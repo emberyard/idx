@@ -94,11 +94,43 @@ describe('copies, badge, setup and safe delete', { timeout: 30_000 }, () => {
     expect(git(project, ['branch', '--list', 'idx/chat1'])).toContain('idx/chat1');
     const badges = await svc.badges(['chat-1']);
     expect(badges.badges[0]).toMatchObject({ branch: 'idx/chat1', worktree: true, dirty: false, copy: true });
+    expect(svc.inProjectFolder('chat-1')).toBe(false);
     const plain = mkdtempSync(join(tmpdir(), 'idx-plain-'));
     const s2 = service(plain);
     s2.add('chat-2');
     await s2.svc.prepare({ id: 'chat-2', projectId: 'p', kind: 'claude' });
     expect(s2.svc.pathFor('chat-2')).toBeNull();
+    expect(s2.svc.inProjectFolder('chat-2')).toBe(true);
+  });
+
+  it('a git project with no commit yet works in the project folder', async () => {
+    const project = mkdtempSync(join(tmpdir(), 'idx-empty-'));
+    git(project, ['init']);
+    git(project, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+    const { svc, add } = service(project);
+    add('chat-empty');
+    await svc.prepare({ id: 'chat-empty', projectId: 'p', kind: 'claude' });
+    expect(svc.pathFor('chat-empty')).toBeNull();
+    expect(svc.inProjectFolder('chat-empty')).toBe(true);
+  });
+
+  it('a hand-over keeps the earlier chat\'s folder and does not delete it while the new chat still uses it', async () => {
+    const project = repo();
+    const { svc, add } = service(project);
+    add('chat-1');
+    await svc.prepare({ id: 'chat-1', projectId: 'p', kind: 'claude' });
+    const path = svc.pathFor('chat-1')!;
+    writeFileSync(join(path, 'notes.txt'), 'KITE\n');
+    add('chat-2');
+    await svc.prepare({ id: 'chat-2', projectId: 'p', kind: 'grok' }, 'chat-1');
+    expect(svc.pathFor('chat-2')).toBe(path);
+    expect(readFileSync(join(svc.pathFor('chat-2')!, 'notes.txt'), 'utf8')).toBe('KITE\n');
+    expect(git(project, ['worktree', 'list'])).toContain(path);
+    await svc.remove('chat-1');
+    expect(existsSync(path)).toBe(true);
+    expect(svc.pathFor('chat-2')).toBe(path);
+    await svc.remove('chat-2');
+    expect(existsSync(path)).toBe(false);
   });
 
   it('the switch off makes no copy', async () => {
@@ -107,6 +139,7 @@ describe('copies, badge, setup and safe delete', { timeout: 30_000 }, () => {
     add('c');
     await svc.prepare({ id: 'c', projectId: 'p', kind: 'claude' });
     expect(svc.pathFor('c')).toBeNull();
+    expect(svc.inProjectFolder('c')).toBe(false);
   });
 
   it('a non-default branch in the project folder shows a badge without a copy', async () => {

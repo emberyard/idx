@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFixture, cleanFixture } from '../huge-fixture.mjs';
-import { ROOT, hold, log, sleep, until } from './lib.mjs';
+import { ROOT, hold, log, sleep, spawnHostToken, until } from './lib.mjs';
 import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
 const arg = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
@@ -47,13 +47,15 @@ try {
 
   // IDX-491: like the app launcher: the host is tracked by exact pid and marked, so a throw, a signal or a SIGKILL of this harness (watchdog) still ends it.
   const guard = runGuard(run);
+  const hostTok = spawnHostToken(); // IDX-1334: the full token is given on stdin, never read from host.json
   child = guard.track(spawn('/bin/sh', ['-c', `ulimit -n ${ulimit}; exec "$0" "$@"`, process.execPath, hostMain], {
-    env: { [MARKER_ENV]: guard.runId, ...(process.env[TAG_ENV] ? { [TAG_ENV]: process.env[TAG_ENV] } : {}), HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
-    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...hostTok.env, [MARKER_ENV]: guard.runId, ...(process.env[TAG_ENV] ? { [TAG_ENV]: process.env[TAG_ENV] } : {}), HOME: join(run, 'home'), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', IDX_DATA_DIR: dataDir, IDX_PHONE_DEFAULT_OFF: '1', IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev' },
+    stdio: ['pipe', 'pipe', 'pipe'],
   }), { detached: false });
+  child.stdin.end(hostTok.stdin);
   let out = ''; child.stdout.on('data', (b) => { out += b; }); child.stderr.on('data', (b) => { out += b; });
   const lock = await until('host lockfile', () => { try { return JSON.parse(readFileSync(join(dataDir, 'host.json'), 'utf8')); } catch { return null; } }, 30_000);
-  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
+  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(hostTok.token)}`);
   await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
   let n = 0; const wait = new Map(); const events = [];
   ws.addEventListener('message', (m) => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { RpcNote } from '../parts/RpcNote';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { PhoneAlertKind, PhoneAlerts } from '@idx/protocol/schemas';
 import { useConn } from '../app';
@@ -68,23 +69,30 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       <div className="form">
         <p className="muted">{C.help}</p>
         {support !== 'ok' || !state?.subscribed ? (
-          <ol className="list" data-testid="alerts-checklist">
-            <li data-testid="alerts-step-home">
-              {support !== 'needs-home-screen' ? <Icon name="check" /> : null}
-              <span>Add to Home Screen</span>
-              {support === 'needs-home-screen' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+          <ol className="list alert-steps" data-testid="alerts-checklist">
+            {/* IDX-1256: three steps in one grouped card. Each says if it is done (a tick) or what to do next (its number and its action). */}
+            <li className="alert-step" data-done={support !== 'needs-home-screen' || undefined} data-testid="alerts-step-home">
+              <span className="alert-step-mark" aria-hidden>{support !== 'needs-home-screen' ? <Icon name="check" /> : 1}</span>
+              <div className="alert-step-body">
+                <b>Add to Home Screen</b>
+                {support === 'needs-home-screen' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+              </div>
             </li>
-            <li data-testid="alerts-step-allow">
-              {state?.subscribed && support === 'ok' ? <Icon name="check" /> : null}
-              <span>Allow alerts</span>
-              {support === 'ok' && state && !state.subscribed ? <Button variant="primary" wide data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</Button> : null}
-              {support === 'denied' ? <p className="error-text" role="status" data-testid="alerts-support">{SUPPORT_LINE.denied}</p> : null}
-              {support === 'needs-https' || support === 'unsupported' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+            <li className="alert-step" data-done={(state?.subscribed && support === 'ok') || undefined} data-testid="alerts-step-allow">
+              <span className="alert-step-mark" aria-hidden>{state?.subscribed && support === 'ok' ? <Icon name="check" /> : 2}</span>
+              <div className="alert-step-body">
+                <b>Allow alerts</b>
+                {support === 'denied' ? <p className="error-text" role="status" data-testid="alerts-support">{SUPPORT_LINE.denied}</p> : null}
+                {support === 'needs-https' || support === 'unsupported' ? <Notice data-testid="alerts-support">{SUPPORT_LINE[support]}</Notice> : null}
+                {support === 'ok' && state && !state.subscribed ? <Button variant="primary" data-testid="alerts-on" disabled={busy || !online} onClick={() => void turnOn()}>{busy ? A.alertsTurningOn : A.alertsOn}</Button> : null}
+              </div>
             </li>
-            <li data-testid="alerts-step-test">
-              {note ? <Icon name="check" /> : null}
-              <span>Send a test</span>
-              <Button wide data-testid="alerts-test" disabled={busy || !online || !state?.subscribed} onClick={() => void test()}>{A.alertsTest}</Button>
+            <li className="alert-step" data-done={note ? true : undefined} data-testid="alerts-step-test">
+              <span className="alert-step-mark" aria-hidden>{note ? <Icon name="check" /> : 3}</span>
+              <div className="alert-step-body">
+                <b>Send a test</b>
+                <Button data-testid="alerts-test" disabled={busy || !online || !state?.subscribed} onClick={() => void test()}>{A.alertsTest}</Button>
+              </div>
             </li>
           </ol>
         ) : null}
@@ -111,7 +119,7 @@ export function AlertsScreen({ support: given }: { support?: AlertSupport }) {
       ) : null}
       <div className="form">
         {note ? <p className="muted" role="status" data-testid="alerts-note">{note}</p> : null}
-        {error ? <p className="error-text" role="alert" data-testid="alerts-error">{error}</p> : null}
+        {error ? <RpcNote raw={error} testID="alerts-error" /> : null}
       </div>
     </main>
   );

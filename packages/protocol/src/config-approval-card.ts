@@ -123,6 +123,10 @@ export const SERIOUS_APPROVAL = {
 } as const;
 
 export const APPROVAL_CARD = {
+  /** A request card never takes more than this share of the thread's height; past it the card scrolls inside, so the text it refers to stays readable above. */
+  maxShare: 0.55,
+  /** ...but never less than this many px: room for the header, the question, two options and the answer buttons. */
+  minPx: 300,
   /** The quiet decision line in the transcript names the command, cut to this many characters. */
   decisionWhatChars: 120,
   /** Steps shown before "Show all" (and line-clamped text for a single long step). */
@@ -131,6 +135,8 @@ export const APPROVAL_CARD = {
   collapsedLines: 3,
   /** ...or longer than this many characters (about three lines of a wide card). */
   collapsedChars: 360,
+  /** IDX-1259: a command word up to this many characters never breaks inside (a flag stays whole); a longer one breaks anywhere. */
+  wrapWordMax: 48,
   /** "Always allow a · b · c +2 more": how many patterns the button names. */
   alwaysShown: 2,
   /** A one-line command that does not fit gives up its middle but keeps this many characters of its end (Inbox row). */
@@ -140,10 +146,56 @@ export const APPROVAL_CARD = {
   /** Longest pattern shown on the button before it is cut (the full list is in its hover text). */
   alwaysPatternChars: 48,
   copy: {
+    /** Name of the box that shows an option's preview. */
+    previewLabel: (option: string): string => `Preview of ${option}`,
+    /** An option with no preview, when other options of the question have one. */
+    previewNone: 'This option has no preview.',
+    /**
+     * The plain-words line for a command whose every step IDX can name ("Claude wants to create the folder notes and write notes/today.md").
+     * A command it cannot name keeps the count line above; nothing is guessed.
+     */
+    plain: {
+      sentence: (agent: string, parts: readonly string[]) => `${agent} wants to ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? ''}`,
+      push: (remote: string | null) => `send your latest commits to ${remote ?? 'the remote copy'}`,
+      pull: (remote: string | null) => `get the latest changes from ${remote ?? 'the remote copy'}`,
+      commit: 'save your changes as a commit',
+      makeFolder: (name: string) => `create the folder ${name}`,
+      writeFile: (name: string) => `write ${name}`,
+      touch: (name: string) => `create ${name}`,
+      runTests: 'run the tests',
+      runBuild: 'build the project',
+      runScript: (name: string) => `run the ${name} script`,
+      install: 'install packages',
+      download: (host: string) => `download from ${host}`,
+    },
     /** The live line above the card while an approval waits (IDX-646 wording, same as the Needs-you rail). */
     waiting: 'Needs your OK to continue',
+    /**
+     * ticket 1259: the card's title is one plain line that says the thing, verb first ("Run tests", "Install packages"). The agent is named
+     * in the small line above it ("Claude · High risk"). `andMore` adds the other steps of a chained command.
+     */
+    titles: {
+      tests: 'Run tests', lint: 'Check the code', types: 'Check types', build: 'Build the project', dev: 'Start the app',
+      script: (name: string) => `Run the ${name} script`, program: 'Run a script', command: 'Run a shell command', readDatabase: 'Read a database', database: 'Change a database', install: 'Install packages', uninstall: 'Remove packages', globalInstall: 'Install a tool on this Mac',
+      read: 'Read files', search: 'Search files', list: 'List files', gitLook: 'Look at git changes', gitCommit: 'Commit changes', gitStage: 'Stage changes',
+      gitSwitch: 'Switch branch', gitPush: 'Push commits', forcePush: 'Force-push commits', gitPull: 'Pull changes', gitRewrite: 'Rewrite git history',
+      discard: 'Throw away changes', gitClean: 'Delete untracked files', deleteBranch: 'Delete a branch', createFolder: 'Create a folder', copy: 'Copy files', move: 'Move files',
+      write: 'Change files', deleteFile: 'Delete a file', deleteFiles: 'Delete files', deleteBuild: 'Delete build folders', deleteFolders: 'Delete folders',
+      deleteProject: 'Delete the whole project folder', fetch: 'Fetch from the web', send: 'Send data to a server', publish: 'Publish a package', deploy: 'Deploy',
+      release: 'Run the release script', readSecret: 'Read a secret file', printSecret: 'Print a password or token', sudo: 'Run as administrator',
+      pipeToShell: 'Download and run a script', containers: 'Check containers', container: 'Run a container', cloud: (provider: string) => `Change ${provider} resources`,
+      cloudRead: (provider: string) => `Read from ${provider}`, cloudDelete: (provider: string) => `Delete ${provider} resources`, stop: 'Stop a process',
+      deleteOutside: 'Delete folders outside this project', gitApply: 'Apply a commit', setup: 'Check the setup',
+      account: (cli: string) => `Change your ${cli} account`, accountRead: (cli: string) => `Look at your ${cli} account`,
+      question: (n: number) => (n > 1 ? `Answer ${n} questions` : 'Answer a question'), plan: 'Review the plan',
+      andMore: (title: string, n: number) => `${title} and ${n} more ${n === 1 ? 'step' : 'steps'}`,
+    },
+    /** The small line above the title: who asks, and the risk in words. */
+    kicker: (agent: string, risk: string) => `${agent} · ${risk}`,
     /** Headline: one step, all read-only, mixed. */
     one: (agent: string, what: string) => `${agent} wants to run ${what}`,
+    /** A delete is a finished sentence. "a command that deletes" stops before saying what. */
+    deleteFiles: (agent: string) => `${agent} wants to delete files`,
     allRead: (agent: string, n: number, cloud: string | null) => `${agent} wants to run ${n} read-only ${n === 1 ? 'check' : 'checks'}${cloud ? ` on ${cloud}` : ''}`,
     someCloud: (n: number, provider: string) => ` (${n} on ${provider})`,
     mixed: (agent: string, n: number, parts: string) => `${agent} wants to run ${n} steps: ${parts}`,
@@ -153,6 +205,12 @@ export const APPROVAL_CARD = {
     /** For a tool that is not a shell command: "<agent> wants to use <tool>". */
     tool: (agent: string, tool: string) => `${agent} wants to use ${tool}`,
     showAll: (n: number) => `Show all ${n}`,
+    /** IDX-1404: the quiet notice for a high-risk request that arrives while you type: the chat and the action in words, never the raw command. */
+    arrival: (chat: string, title: string) => `${chat} wants to ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
+    /** IDX-1404: a long command on the card folds to its first lines; this opens and closes the rest. */
+    showCommand: 'Show the whole command',
+    /** IDX-1404: the list of held lines pinned above a long command (its accessible name). */
+    heldPinned: 'Held lines',
     showAllLines: 'Show all',
     showLess: 'Show less',
     copy: 'Copy',
@@ -203,6 +261,8 @@ export const APPROVAL_FLOW = {
     risk: PHONE_V2.copy.risk,
     confirmTitle: PHONE_V2.copy.confirmTitle,
     notNow: PHONE_V2.copy.confirmCancel,
+    /** A quiet way out of a decision sheet that sends nothing, for a person who cannot reach the scrim (VoiceOver, keyboard). */
+    decideLater: 'Decide later',
     undo: PHONE_V2.copy.undo,
     sendNow: PHONE_V2.copy.runNow,
     allowing: (s: number): string => `Allowing in ${s} s`,
@@ -227,5 +287,46 @@ export const APPROVAL_FLOW = {
     /** Row form: the line before the command when the request is an edit. */
     edit: 'Edit',
     showAll: APPROVAL_CARD.copy.showAllLines,
+  },
+} as const;
+
+/**
+ * IDX-1546: the one record row every question, plan, form and approval leaves in the thread, whatever happened to it (answered, skipped,
+ * closed, allowed, denied, answered for the person while away). The words of every case are here; a surface never spells them.
+ */
+export const DECISION_RECORD = {
+  /** The most options and questions kept in a record, and the longest text of each. */
+  maxQuestions: 10,
+  maxOptions: 20,
+  maxAskedChars: 4000,
+  maxTextChars: 2000,
+  copy: {
+    /** The row's title, by what happened. */
+    answered: (labels: string) => `You answered: ${labels}`,
+    answeredForm: 'You answered a form',
+    declinedForm: 'You declined a form',
+    skippedQuestion: 'You skipped this question',
+    approvedPlan: 'You approved the plan',
+    keptPlanning: 'You kept planning',
+    /** An approval keeps its older wording (verb + who + what), built by the host. */
+    /** The fold's section names. */
+    sectionQuestion: 'Question',
+    sectionOptions: 'Options',
+    sectionPlan: 'Plan',
+    sectionAsked: 'Asked to run',
+    sectionNote: 'Your note',
+    sectionForm: 'Form',
+    chosen: 'You chose this',
+    otherAnswer: 'You wrote',
+    noOptions: 'No options were offered.',
+    /** Who decided and when ("You, on this Mac · 14:52"). `at` is already in the app's time format. */
+    whoLine: {
+      mac: (at: string) => `You, on this Mac · ${at}`,
+      phone: (name: string | undefined, at: string) => `You, on ${name ?? 'your phone'} · ${at}`,
+      away: (app: string, at: string) => `${app}, while you were away · ${at}`,
+      rule: (rule: string, at: string) => `${rule} · ${at}`,
+      agent: (at: string) => `Another chat, for you · ${at}`,
+      none: (at: string) => `Closed with no answer · ${at}`,
+    },
   },
 } as const;

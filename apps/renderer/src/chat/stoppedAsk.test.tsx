@@ -4,7 +4,6 @@ import { makePermission, makeSession } from '../test/fixtures';
 import { IdxProvider } from '../store/context';
 import { renderWithIdx } from '../test/render';
 import { PermissionCard } from './PermissionCard';
-import { NeedsYouRail } from '../sidebar/NeedsYouRail';
 import { stoppedAnswerText } from './stoppedAsk';
 import { questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
 import { makeProject } from '../test/fixtures';
@@ -35,7 +34,7 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
     const { user, client } = renderWithIdx(<PermissionCard permission={question} active />, { state: stoppedState() });
     expect(document.querySelector('[data-stopped-note]')).toBeNull();
     const send = screen.getByRole('button', { name: 'Resume and send answer' });
-    expect(send).toBeDisabled(); // nothing chosen yet
+    expect(send).toHaveAttribute('aria-disabled', 'true'); // nothing chosen yet
     await user.click(screen.getByLabelText(/Disable it/));
     await user.click(send);
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false); // never the dead path
@@ -66,7 +65,9 @@ describe('ticket 371: the card knows its chat is stopped before you click', () =
   it('an approval on a stopped chat: Resume and allow / Resume and deny (no Always), sent as the verdict message', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={tool} active />, { state: stoppedState(tool) });
     expect(screen.queryByRole('button', { name: /Always allow/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Resume and deny/ }));
+    await user.click(screen.getByTestId('approval-deny'));
+    expect(document.querySelector('[data-stopped-note]')?.textContent).toContain('Chat stopped');
+    expect(document.querySelector('details')).toBeNull();
     expect(sends(client.calls)[0]!.text).toMatch(/^Re: your request to .*rm -rf dist.* — I do not allow it\.$/);
     fireEvent.keyDown(window, { key: '2' }); // 2 (Always) does nothing here
     expect(sends(client.calls)).toHaveLength(1);
@@ -92,21 +93,3 @@ describe('ticket 371: the answer text', () => {
   });
 });
 
-describe('ticket 371: the Needs you rail does not call a dead request live', () => {
-  it('a stopped chat\'s question reads "Stopped · question waiting"; a live one does not', () => {
-    const st = (live: boolean) => ({
-      projects: { p1: makeProject({ id: 'p1', name: 'fit', kind: 'repo', path: '/x/fit' }) },
-      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'claude chats history', providerSessionId: 'prov' }) },
-      attention: [{ sessionId: 's1', projectId: 'p1', kind: 'question' as const, since: Date.now() - 1000 }],
-      live: live ? { s1: true as const } : {}, liveKnown: true,
-    });
-    const a = renderWithIdx(<NeedsYouRail />, { state: st(false) });
-    // IDX-1163: the row is one line; the stopped words are its hover text and accessible name.
-    // ticket 1164 (K2): the hover text sits on the kit Row's outer element ([data-needs-row]), not on the button.
-    const row = () => screen.getAllByRole('button').find((b) => !b.getAttribute('aria-label')?.startsWith('Dismiss'))!.closest('[data-needs-row]')!;
-    expect(row()).toHaveAttribute('title', expect.stringContaining('Stopped · question waiting'));
-    a.unmount();
-    renderWithIdx(<NeedsYouRail />, { state: st(true) });
-    expect(row().getAttribute('title')).not.toContain('Stopped');
-  });
-});

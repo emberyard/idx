@@ -3,8 +3,9 @@ import { useCallback } from 'react';
 import type { Actions } from '../store/actions';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { detailsMemory, useChatDetails } from './detailsMemory';
-import { type ItemRef, sameItem } from './itemRef';
+import { type ItemRef, itemKey, sameItem } from './itemRef';
 import { useSubagentBoard } from '../subagents/boardStore';
+import { showAgentRun } from '../agentruns/agentsMemory';
 
 /** The chip that opened the item showing now: Esc in the panel goes back to it (design 4.3). Module state: one panel per window. */
 let opener: { chat: string; ref: ItemRef } | null = null;
@@ -12,11 +13,15 @@ let opener: { chat: string; ref: ItemRef } | null = null;
 const chipOf = (o: { chat: string; ref: ItemRef }): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-detail-chip="${CSS.escape(`${o.ref.kind}:${o.ref.id}`)}"][data-chat="${CSS.escape(o.chat)}"]`);
 
-/** Keyboard open moves focus to the item header (it is tabIndex -1); a mouse open leaves focus alone. Retries while the tab mounts. */
-export function focusDetailsHeader(tries: number = DETAILS.focusRetries): void {
+/**
+ * Keyboard open moves focus to the item header (the tab in front); a mouse open leaves focus alone. Retries while the tab mounts. With `want`
+ * (the item's key) it waits for THAT tab to be in front: right after an open the strip has not re-rendered yet, so the header on the page is
+ * still the previous item's tab, which can leave the strip a moment later and drop focus on the page.
+ */
+export function focusDetailsHeader(tries: number = DETAILS.focusRetries, want?: string): void {
   const el = document.querySelector<HTMLElement>('[data-details-header]');
-  if (el) { el.focus({ preventScroll: true }); return; }
-  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1));
+  if (el && (want == null || el.dataset['tabId'] === want)) { el.focus({ preventScroll: true }); return; }
+  if (tries > 0) requestAnimationFrame(() => focusDetailsHeader(tries - 1, want));
 }
 
 /**
@@ -24,16 +29,18 @@ export function focusDetailsHeader(tries: number = DETAILS.focusRetries): void {
  * non-hook form, so a terminal path or a plain function can open a file in Details too. A key press moves focus to the item header; a click does not.
  */
 export function showInDetails(actions: Pick<Actions, 'openPanel'>, chat: string, ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse'): void {
+  // A sub-agent run opens in the Agents group, never in Opened.
+  if (ref.kind === 'agent') { showAgentRun(actions, chat, ref.id); return; }
   opener = { chat, ref };
   useSubagentBoard.getState().set(false); // ticket 704: an item opened on purpose replaces the board
   detailsMemory.open(chat, ref);
   actions.openPanel('details');
-  if (by === 'keyboard') focusDetailsHeader();
+  if (by === 'keyboard') focusDetailsHeader(DETAILS.focusRetries, itemKey(ref));
 }
 
 /**
  * What a chip (or a tray row, or the panel) does with Details for one chat. Nothing here runs by itself: every call is a click or a
- * key of the user's. `open` shows the item (a pinned one is activated, any other takes the preview tab) and brings the panel forward;
+ * key of the user's. `open` shows the item (an open tab comes to the front, a new one opens as a tab at the end) and brings the panel forward;
  * `toggle` is the chip's click: the item that is already showing closes (and the panel with it when nothing else is open).
  */
 export function useDetails(chat: string | null) {
@@ -47,16 +54,19 @@ export function useDetails(chat: string | null) {
     showInDetails(actions, chat, ref, by);
   }, [actions, chat]);
 
+  /** ticket 1338: closing a tab never closes the pane; the last one leaves the pane's empty state. */
   const closeItem = useCallback((ref: ItemRef) => {
     if (!chat) return;
     detailsMemory.close(chat, ref);
-    if (detailsMemory.tabs(chat).length === 0) actions.closePanel();
-  }, [actions, chat]);
+  }, [chat]);
 
+  /** A chip clicked again closes the item it showed; when that was the last tab, the pane goes too (the chip opened it). */
   const toggle = useCallback((ref: ItemRef, by: 'mouse' | 'keyboard' = 'mouse') => {
-    if (chat && showing && sameItem(detailsMemory.get(chat).active, ref)) closeItem(ref);
-    else open(ref, by);
-  }, [chat, showing, open, closeItem]);
+    if (chat && showing && sameItem(detailsMemory.get(chat).active, ref)) {
+      closeItem(ref);
+      if (detailsMemory.tabs(chat).length === 0) actions.closePanel();
+    } else open(ref, by);
+  }, [actions, chat, showing, open, closeItem]);
 
   /** Esc in the panel: the panel closes (what was open stays remembered) and focus goes back to the chip that opened it, else the message box. */
   const dismiss = useCallback(() => {

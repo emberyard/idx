@@ -102,7 +102,7 @@ const open = async () => {
 const ROWS = `(() => Object.fromEntries([...document.querySelectorAll('[data-found-row]')].map((row) => [row.dataset.foundRow, {
   text: row.innerText.replace(/\\s+/g, ' ').trim(),
   about: row.querySelector('[data-found-about]')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
-  aboutHover: row.querySelector('[data-found-about]')?.getAttribute('title') ?? '',
+  aboutHover: (row.querySelector('[data-found-about]')?.getAttribute('aria-description') || row.querySelector('[data-found-about]')?.getAttribute('title')) ?? '',
   clis: row.querySelector('[data-found-clis]')?.getAttribute('data-found-clis') ?? '',
   flags: row.querySelector('[data-found-flags]')?.innerText ?? '',
   cut: [...row.querySelectorAll('[data-found-about] > *')].some((t) => t.scrollWidth > t.clientWidth + 1),
@@ -119,7 +119,7 @@ const ROW_AUDIT = `(() => {
       if (i > 0 && r.left < cells[i - 1].getBoundingClientRect().right - 1) out.push({ id, why: 'cells overlap', cell: i });
     }
     const about = row.querySelector('[data-found-about]');
-    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title'))) out.push({ id, why: 'ellipsis without hover text' });
+    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title') || t.closest('[data-kit=truncate], [data-middle-cut], [data-path]') || t.querySelector('[data-kit=truncate], [data-middle-cut], [data-path]') || about.getAttribute('aria-description') || t.getAttribute('aria-description'))) out.push({ id, why: 'ellipsis without hover text' });
     for (const b of row.querySelectorAll('button')) { const r = b.getBoundingClientRect(); if (r.width > 0 && (r.right > rr.right + 1 || r.left < rr.left - 1)) out.push({ id, why: 'button outside row' }); }
   }
   const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) out.push({ why: 'page scrolls sideways' });
@@ -174,8 +174,8 @@ try {
   const shot = async (name) => writeFileSync(join(OUT, name), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
   const viewport = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${Math.min(w, 1600)},height:${Math.min(h, 1000)}})`); await C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(800); };
   await C.eval(`window.__idxTest.actions.openProjects()`);
-  await until('Add project', () => C.eval(`!!document.querySelector('[data-testid=projects-add]')`), 30000);
-  await C.eval(`document.querySelector('[data-testid=projects-add]').click()`);
+  await until('Add project', () => C.eval(`!!document.querySelector('[data-projects-page] [data-testid=projects-add]')`), 30000);
+  await C.eval(`document.querySelector('[data-projects-page] [data-testid=projects-add]').click()`);
   await until('Found on this Mac', () => C.eval(`!!document.querySelector('[data-testid=projects-add-dialog]')`), 15000);
   check('Add project lists Found on this Mac, with the count from the cache', await until('found count', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7 ? true : null`), 30000).catch(() => false), await C.eval(`document.querySelectorAll('[data-found-row]').length`));
   await until('found rows', () => C.eval(`document.querySelectorAll('[data-found-row]').length >= 7`), 60000);

@@ -42,11 +42,19 @@ const settingsNow = (): RiskSettings => {
   return { off: p.runShellOff, custom: p.runShellCustom, confirmAll: p.runShellConfirmAll };
 };
 
+const noteTimers = new Map<string, number>();
+
 async function send(links: ChatLinks, key: string, text: string, run: boolean): Promise<boolean> {
   const r = await links.sendToTerminal?.(text, run);
   if (!r || !r.ok) { toast({ title: r?.message ?? C.failed, tone: 'warning' }); return false; }
+  const prev = noteTimers.get(key);
+  if (prev !== undefined) window.clearTimeout(prev);
   useRunState.getState().note(key, { name: r.name, terminalId: r.terminalId, run: r.run, drawer: r.drawer });
-  window.setTimeout(() => { if (useRunState.getState().sent[key]?.terminalId === r.terminalId) useRunState.getState().note(key, null); }, RUN_SHELL.noteMs);
+  const id = window.setTimeout(() => {
+    noteTimers.delete(key);
+    if (useRunState.getState().sent[key]?.terminalId === r.terminalId) useRunState.getState().note(key, null);
+  }, RUN_SHELL.noteMs);
+  noteTimers.set(key, id);
   return true;
 }
 
@@ -102,7 +110,7 @@ export function useRunShell(code: string, lang: string | undefined, wanted: bool
   };
 }
 
-const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-100';
+const HEADER_BTN = 'inline-flex h-control-xs shrink-0 items-center gap-1 rounded-md px-1.5 text-well-muted transition-quick hover:bg-well-border hover:text-well-foreground focus-ring disabled:opacity-100';
 
 /** In the block's header: the note, Run, and Paste without running. */
 export function RunButtons({ run }: { run: RunShell }) {

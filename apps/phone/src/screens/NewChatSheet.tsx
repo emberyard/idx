@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, GLOSSARY, PHONE_REMOTE, permissionModeDescription, permissionModeInfo, phoneStartMode, type PhoneKind, type PhoneMode } from '@idx/protocol/config';
+import { bypassAskNeeded, bypassFlag, firstSend, firstSendKey, rememberBypass, rpcReason, type FirstSendMade } from '@idx/phone-core';
+import type { Session } from '@idx/protocol/schemas';
+import { nameHintOf } from '@idx/protocol/name-hint';
+import { SEND_LATENCY } from '@idx/protocol/config';
 import { modelQueryRank } from '@idx/protocol/model-search';
 import { BrandIcon } from '../parts/ui';
 import { go, hrefOf, loadSafety, useConn } from '../app';
@@ -24,6 +28,9 @@ const E = PHONE_WEB.copy.newChatEmpty;
  * IDX-922: the message comes first, the choices are chips under it and Start is a full-width button above the keyboard. The disabled
  * "Run on N agents" placeholder is gone (a promise is not a control). Nothing is created until Start.
  */
+/** More models than this and the Model field gets a filter above its list. */
+const MODEL_FILTER_FROM = 8;
+
 export function NewChatSheet({ projectId: initialProject }: { projectId: string }) {
   const conn = useConn();
   const known = useListsKnown();
@@ -58,7 +65,7 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   useEffect(() => { if (!touched.current && pid) setMode(phoneStartMode(safety, pid, PHONE_REMOTE.modes) as PhoneMode); }, [safety, pid]);
   useEffect(() => { if (account) void loadModels(conn, account.id); setModel(''); }, [conn, account?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const needsConfirm = (m: PhoneMode) => m === 'bypass' && !bypassConfirmedFor(safety, pid) && !confirmed[pid];
+  const needsConfirm = (m: PhoneMode) => m === 'bypass' && bypassAskNeeded(safety, pid) && !confirmed[pid];
   const pick = (m: PhoneMode) => {
     touched.current = true;
     if (needsConfirm(m)) { setConfirming(true); return; }
@@ -68,32 +75,39 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
   const changeProject = (id: string) => {
     setProjectId(id);
     if (!id && mode === 'bypass') { touched.current = true; setMode(PHONE_REMOTE.defaultMode); return; }
-    if (mode === 'bypass' && !bypassConfirmedFor(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
+    if (mode === 'bypass' && bypassAskNeeded(safety, id) && !confirmed[id]) { touched.current = false; setMode(phoneStartMode(safety, id, PHONE_REMOTE.modes) as PhoneMode); }
   };
   const modes = PHONE_REMOTE.modes.filter((m) => pid || m !== 'bypass');
   const ready = !busy && !!agent && text.trim() !== '' && (pid ? !needsConfirm(mode) : allowNone && mode !== 'bypass');
 
+  // A first send that failed keeps the chat it made; the next tap sends into it (never a second chat or folder).
+  const made = useRef<FirstSendMade<Session> | null>(null);
   const start = async () => {
     if (!ready || !agent) return;
+    if (text.length > SEND_LATENCY.phoneMaxChars) { setError(SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars)); return; }
     setBusy(true);
     setError(null);
     try {
-      const session = pid ? await conn.call('session.create', {
+      const create = async (): Promise<Session> => (pid ? conn.call('session.create', {
         projectId: pid, kind: agent, permissionMode: mode,
-        ...(mode === 'bypass' && confirmed[pid] ? { confirmBypass: true } : {}),
+        ...bypassFlag(mode),
         ...(account ? { profileId: account.id } : {}),
         ...(model ? { model } : {}),
       }) : (await conn.call('session.quickStart', {
         kind: agent, permissionMode: mode,
         ...(account ? { profileId: account.id } : {}),
         ...(model ? { model } : {}),
-        firstPrompt: text.trim(),
-      })).session;
-      upsertSession(session);
-      await conn.call('session.send', { id: session.id, input: { text: text.trim() } });
+        firstPrompt: nameHintOf(text),
+      })).session);
+      const session = await firstSend({
+        made: made.current, key: firstSendKey([pid, agent, account?.id, model, mode]), create,
+        onMade: (m) => { made.current = m; upsertSession(m.session); },
+        send: (s) => conn.call('session.send', { id: s.id, input: { text: text.trim() } }),
+      });
+      made.current = null;
       go({ name: 'chat', id: session.id }, true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(rpcReason(e instanceof Error ? e.message : String(e)).text);
       setBusy(false);
     }
   };
@@ -107,7 +121,14 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
       </header>
       <form className="form" onSubmit={(e) => { e.preventDefault(); void start(); }}>
         {/* IDX-922: the message first (ChatGPT's and the iPhone app's order); where and how it runs are chips under it. */}
-        <Textarea prompt aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+        {/* IDX-1256: the ask is one raised box (the chat's message box); the suggestions sit right under it. */}
+        <div className="composer-box newchat-box">
+          <Textarea bare aria-label={N.prompt} placeholder={N.prompt} value={text} data-testid="first-message" onChange={(e) => setText(e.target.value)} />
+        </div>
+        <div className="chips newchat-templates" data-testid="sheet-templates" role="group" aria-label={N.templates}>
+          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
+        </div>
+        <div className="newchat-opts">
         {/* IDX-1185 PH-55: prompt, Project, CLI (hidden when there is one), Model, Mode, then suggestions. */}
         {choices.length === 0 && !known ? <EmptyState data-testid="new-chat-unknown">{E.unknownYet}</EmptyState> : choices.length === 0 && !allowNone ? (
           <EmptyState>
@@ -131,7 +152,8 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           </fieldset>
         )}
         <Field label={N.model}>
-          <Input data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} />
+          {/* A filter only when the list is long enough to need one. */}
+          {(models?.models.length ?? 0) > MODEL_FILTER_FROM ? <Input data-testid="sheet-model-search" aria-label={N.model} value={modelQuery} onChange={(e) => setModelQuery(e.target.value)} placeholder={N.model} /> : null}
           <Select data-testid="sheet-model" value={model} onChange={(e) => setModel(e.target.value)} disabled={!account}>
             <option value="">{N.modelDefault}</option>
             {(models?.models ?? []).filter((m) => !m.isDefault && modelQueryRank(modelQuery, { id: m.value, name: m.displayName }) !== null).map((m) => <option key={m.value} value={m.value}>{m.displayName} ({m.value})</option>)}
@@ -149,15 +171,13 @@ export function NewChatSheet({ projectId: initialProject }: { projectId: string 
           <Notice as="small" className="pick-note" data-testid="mode-note">{permissionModeDescription(mode, 'claude', safety.bypassHeld)}</Notice>
           {mode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(pid); setNoticeOff(true); }} /> : null}
         </fieldset>
-        <div className="chips" data-testid="sheet-templates" role="group" aria-label={N.templates}>
-          {(pid ? N.templatesList : N.templatesNoProject).map((t) => <Chip key={t.id} variant="value" data-testid={`template-${t.id}`} onClick={() => setText(t.text)}>{t.label}</Chip>)}
         </div>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
       </form>
       <div className="dock">
         <Button variant="primary" size="big" wide data-testid="start-chat" disabled={!ready} onClick={() => void start()}>{busy ? N.starting : N.start}</Button>
       </div>
-      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}
+      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(pid); setConfirmed((c) => ({ ...c, [pid]: true })); setMode('bypass'); }} /> : null}
     </main>
   );
 }

@@ -40,10 +40,10 @@ describe('IDX-742 away answer: critical or not', () => {
 });
 
 describe('IDX-742 away answer: what it picks', () => {
-  it('the option marked Recommended, else the first; multi-select gets a one-item list', () => {
+  it('finding 24: always the first option, never the one the agent labelled Recommended; multi-select gets a one-item list', () => {
     const r = awayAnswers({ questions: [q('Runner?', ['jest', 'vitest (Recommended)']), q('Which?', ['a', 'b'], true)] })!;
-    expect(r.answers).toEqual({ 'Runner?': 'vitest (Recommended)', 'Which?': ['a'] });
-    expect(r.what).toBe('vitest (Recommended) · a');
+    expect(r.answers).toEqual({ 'Runner?': 'jest', 'Which?': ['a'] });
+    expect(r.what).toBe('jest · a');
   });
   it('no options: nothing to pick', () => { expect(awayAnswers({ questions: [q('Name?', [])] })).toBeNull(); });
   it('a plan keeps the chat\'s mode when a plan may switch to it, else Accept edits', () => {

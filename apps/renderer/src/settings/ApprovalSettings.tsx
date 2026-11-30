@@ -7,28 +7,34 @@ import type { ApprovalEntry } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Card as KitCard } from '../ui';
+import { Button, Card as KitCard, Tooltip } from '../ui';
 import { type Choice, type Encoding, Section, SelectRow, SettingRow, SwitchRow, useHostSettings } from './row';
 
 const C = APPROVALS.copy;
 
-/** `approvalTimeoutSec` in the control’s words: unset reads as the default, Never (ticket 1183; the stored value stays whatever it was until a choice is made). */
+/** `approvalTimeoutSec` (a safe request is allowed after N seconds): unset reads as Never. A different thing from answering questions and plans below. */
 const TIMEOUT: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : APPROVALS.timeout.defaultSec), write: (v) => Number(v), default: String(APPROVALS.timeout.defaultSec) };
-const TIMEOUT_CHOICES: readonly Choice<string>[] = APPROVALS.timeout.choices.map((s) => ({ value: String(s), label: s === APPROVALS.timeout.never ? C.never : `Within ${s} s` }));
+const TIMEOUT_CHOICES: readonly Choice<string>[] = APPROVALS.timeout.choices.map((s) => ({ value: String(s), label: s === APPROVALS.timeout.never ? C.never : C.timeoutChoice(s) }));
 /** `approvalAwayMinutes`: 0 (or unset) = wait for me. */
 const AWAY: Encoding<string> = { read: (raw) => String(typeof raw === 'number' ? raw : AWAY_ANSWER.offMinutes), write: (v) => Number(v), default: String(AWAY_ANSWER.offMinutes) };
-const awayLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitLabel : AWAY_ANSWER.copy.minutesText(m));
+const whenLabel = (m: number): string => (m <= AWAY_ANSWER.offMinutes ? AWAY_ANSWER.copy.waitChoice : AWAY_ANSWER.copy.afterChoice(m));
 
-/** Settings ▸ Trust ▸ When I'm away: how long to wait before the judge answers a safe request, and the away rule. Same three writes as before, now in the row components. */
+/**
+ * Settings ▸ Trust ▸ When I'm away: two different rules, each with its own visible row. One allows a safe tool request after a few seconds
+ * (off by default); the other answers an agent question or plan while the person is away (off by default). Neither writes the other.
+ */
 export function ApprovalRows() {
   const host = useHostSettings();
   const stored = host.data?.approvalAwayMinutes;
-  const awayChoices: Choice<string>[] = [{ value: String(AWAY_ANSWER.offMinutes), label: AWAY_ANSWER.copy.waitLabel }, ...AWAY_ANSWER.minuteChoices.map((m) => ({ value: String(m), label: AWAY_ANSWER.copy.minutesText(m) }))];
-  // A stored value that is not one of the choices (set by hand) still shows as itself.
-  if (typeof stored === 'number' && stored > AWAY_ANSWER.offMinutes && !awayChoices.some((c) => c.value === String(stored))) awayChoices.push({ value: String(stored), label: awayLabel(stored) });
+  const awayChoices: Choice<string>[] = [{ value: String(AWAY_ANSWER.offMinutes), label: whenLabel(AWAY_ANSWER.offMinutes) }, ...AWAY_ANSWER.unansweredMinutes.map((m) => ({ value: String(m), label: whenLabel(m) }))];
+  // A stored value that is not one of the choices (set by hand or by an older build) still shows as itself.
+  if (typeof stored === 'number' && stored > AWAY_ANSWER.offMinutes && !awayChoices.some((c) => c.value === String(stored))) awayChoices.push({ value: String(stored), label: whenLabel(stored) });
+  const storedSec = host.data?.approvalTimeoutSec;
+  const timeoutChoices: Choice<string>[] = [...TIMEOUT_CHOICES];
+  if (typeof storedSec === 'number' && storedSec > 0 && !timeoutChoices.some((c) => c.value === String(storedSec))) timeoutChoices.push({ value: String(storedSec), label: C.timeoutChoice(storedSec) });
   return (
     <Section name="When I’m away">
-      <SelectRow<string> k="approvalTimeoutSec" more={C.timeoutHelp} enc={TIMEOUT} options={TIMEOUT_CHOICES} />
+      <SelectRow<string> k="approvalTimeoutSec" more={C.timeoutHelp} enc={TIMEOUT} options={timeoutChoices} />
       <SelectRow<string> k="approvalAwayMinutes" more={AWAY_ANSWER.copy.minutesHelp} enc={AWAY} options={awayChoices} />
       <SwitchRow k="approvalCautionWhenAway" more={C.cautionHelp} />
     </Section>
@@ -52,7 +58,7 @@ export function ApprovalsLog() {
       {entries.slice(0, APPROVALS.logShown).map((e) => (
         <li key={e.id} data-setting-item={e.id} className="flex flex-col gap-1 border-b border-border/70 py-2 last:border-b-0">
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate text-xs" title={e.summary}>{e.summary}</code>
+            <Tooltip bare label={e.summary}><code className="min-w-0 flex-1 truncate text-xs">{e.summary}</code></Tooltip>
             <span className="shrink-0 text-xs text-muted-foreground">{e.level} · {OUTCOME[e.outcome]}{e.always ? ` (${PHONE_REMOTE.copy.logAlways})` : ''}{e.via === 'phone' ? ` · ${PHONE_REMOTE.copy.logFromPhone}` : ''}</span>
           </div>
           <div className="flex items-center gap-2">
@@ -85,7 +91,7 @@ export function BypassLog() {
             <span className="min-w-0 flex-1 truncate text-sm font-medium">{e.kinds.map((k) => BYPASS_HELD.categories[k as HeldCategory]?.label ?? k).join(', ')}</span>
             <span className="shrink-0 text-xs text-muted-foreground">{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{e.chat ? ` · ${e.project} · ${e.chat}` : ''}</span>
           </div>
-          <code className="min-w-0 truncate text-xs" title={e.command}>{e.command}</code>
+          <Tooltip bare label={e.command}><code className="min-w-0 truncate text-xs">{e.command}</code></Tooltip>
           <span className="text-xs text-muted-foreground">{e.reasons[0]}{e.told.length > 0 ? ` · ${BYPASS_HELD.copy.logSent(e.told.join(', '))}` : ''}</span>
         </li>
       ))}

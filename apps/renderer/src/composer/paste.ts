@@ -52,7 +52,7 @@ export function composeMessage(body: string, pasted: readonly { text: string }[]
 export function pasteSummary(text: string): { lines: number; preview: string } {
   const first = text.split('\n').find((l) => l.trim()) ?? '';
   const preview = first.trim().length > COMPOSER.pastePreviewChars ? `${first.trim().slice(0, COMPOSER.pastePreviewChars)}…` : first.trim();
-  return { lines: lineCount(text.replace(/\n$/, '')), preview };
+  return { lines: lineCount(text), preview };
 }
 
 /** Inserts `insert` over the selection [start, end) and returns the new value and caret. */
@@ -93,10 +93,21 @@ export function splitSentText(text: string): SentSplit | null {
   return { body: text.slice(0, bodyEnd), blocks, tail: text.slice(expect).trim() };
 }
 
+/**
+ * What a sent message was made of, to put back in the message box: the typed text and each long paste (a chip again), never the
+ * serialised "Pasted text:" + fence form. Sending that draft again composes the same message.
+ */
+export function draftPartsOf(sent: string): { text: string; pasted: string[] } {
+  const split = splitSentText(sent);
+  if (!split) return { text: sent, pasted: [] };
+  const text = [split.body, split.tail].filter((x) => x.trim()).join('\n\n');
+  return { text, pasted: split.blocks.map((x) => x.text) };
+}
+
 /** A long message with no marked paste (read back from a terminal chat, or sent by an older version): the part shown while folded, or null when it is short. */
 export function foldedLongText(text: string): { shown: string; lines: number } | null {
   const lines = text.replace(/\r?\n$/, '').split('\n');
-  if (lines.length <= COMPOSER.pasteInlineMaxLines && text.length <= COMPOSER.pasteInlineMaxChars) return null;
+  if (lines.length <= COMPOSER.userFoldLines && text.length <= COMPOSER.pasteInlineMaxChars) return null;
   const byLines = lines.slice(0, PASTE_CHIP.fold.previewLines).join('\n');
   const shown = byLines.length > PASTE_CHIP.fold.previewChars ? `${byLines.slice(0, PASTE_CHIP.fold.previewChars).trimEnd()}\u2026` : byLines;
   return { shown, lines: lines.length };

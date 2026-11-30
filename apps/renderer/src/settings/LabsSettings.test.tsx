@@ -60,15 +60,15 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
   });
 
-  it('IDX-785 S4: a Labs path opens the page that exists (Trust, and Diagnostics under About)', async () => {
+  it('IDX-785 S4, IDX-1441: a Labs path opens the page that exists (Trust and permissions, and Diagnostics under About and updates)', async () => {
     // No registered lab names a Settings path today, so the row says so itself.
     const base = fromFeature(LABS.features.find((f) => !f.retired && f.id !== CLI_BRIDGE.labId)!);
-    const client = labsHost([{ ...base, what: 'Moved to Settings > Trust > Answer for me. A note stays in Settings > Diagnostics.' }]);
+    const client = labsHost([{ ...base, id: 'test.links', what: 'Moved to Settings > Trust and permissions > Answer for me. A note stays in Settings > About and updates > Diagnostics.' }]);
     stop = startLabsFeed(client);
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more); // the words with the links sit behind More
-    const trust = await screen.findByRole('button', { name: 'Settings > Trust' });
-    const diagnostics = screen.getAllByRole('button', { name: 'Settings > Diagnostics' });
+    const trust = await screen.findByRole('button', { name: 'Settings > Trust and permissions' });
+    const diagnostics = screen.getAllByRole('button', { name: 'Settings > About and updates > Diagnostics' });
     expect(diagnostics.length).toBeGreaterThan(0);
     expect(screen.queryByText(/Trust & permissions/)).toBeNull();
     expect(screen.queryByText(/Diagnostics > Supervisor/)).toBeNull();
@@ -77,8 +77,8 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     store.setState({ settingsSection: 'labs' });
     await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Trust' }).length).toBeGreaterThan(0));
-    await user.click(screen.getAllByRole('button', { name: 'Settings > Trust' })[0]!);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Trust and permissions' }).length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole('button', { name: 'Settings > Trust and permissions' })[0]!);
     expect(store.getState().settingsSection).toBe('permissions');
     expect(trust).toBeTruthy();
   });
@@ -95,9 +95,12 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(within(li).queryByText('Nothing.')).toBeNull();
     await user.click(within(li).getByRole('button', { name: 'More' }));
     expect(within(li).getByText(/Nothing\./)).toBeInTheDocument();
+    expect(within(li).queryByRole('button', { name: 'Limited to…' })).toBeNull();
+    await user.click(within(li).getByRole('switch'));
+    await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'on'));
     await user.click(within(li).getByRole('button', { name: 'Limited to…' }));
     await waitFor(() => expect(li).toHaveAttribute('data-lab-state', 'limited'));
-    expect(client.calls.find((c) => c.method === 'labs.set')?.params).toEqual({ id: 'test.fixture', state: 'limited' });
+    expect(client.calls.filter((c) => c.method === 'labs.set').at(-1)?.params).toEqual({ id: 'test.fixture', state: 'limited' });
     expect(screen.getByText(LABS.copy.limitedProjectsNone)).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: 'Alpha' }));
     await waitFor(() => expect(labs.allows('test.fixture', { projectId: 'p1' })).toBe(true));
@@ -185,11 +188,11 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     const client = labsHost([row({ id: AUTO_PARK.labId, name: 'Auto-park old chats' })]);
     stop = startLabsFeed(client);
     const old = Date.now() - (AUTO_PARK.idleDays + 1) * DAY_MS;
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', sessions: {
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data', sessions: {
       a: makeSession({ id: 'a', title: 'Old chat', lastEventAt: old, lastActivityAt: old }),
       b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
     } } });
-    expect(await screen.findByText(AUTO_PARK.copy.previewLine(1))).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(AUTO_PARK.copy.previewLine(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Auto-park old chats' }));
     const dlg = await screen.findByRole('dialog');
     expect(within(dlg).getByText(AUTO_PARK.copy.preview(1))).toBeInTheDocument();

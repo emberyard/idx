@@ -1,7 +1,8 @@
+import { limitPercentText } from '@idx/protocol/limit-view';
 import { ACCOUNTS } from '#config';
 import { ArrowUp, Bell, Folder, GitBranch, Plus, Settings, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { Badge, Button, Card, Check, Chip, DateRange, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
+import { Badge, Button, Card, Check, Chip, DateRange, DateTime, DropdownMenu, EmptyState, Field, FoldChevron, FoldHeader, FoldToggle, IconButton, Input, Kbd, KIT_PROPS, Listbox, Loader, Meter, Notice, Popover, Radio, RadioGroup, Row, SearchField, Segmented, Select, SegmentedMeter, Skeleton, SkeletonList, SortTh, StatusGlyph, Switch, Table, Tabs, Td, Textarea, TextLink, Th, Tooltip, Tr, useFold } from '..';
 import { Dialog } from '../Dialog';
 import { DialogFooter } from '../DialogFooter';
 import { ToastViewport, toast } from '../Toast';
@@ -104,6 +105,12 @@ function Fields() {
         <Cell label="rest"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} /></Cell>
         <Cell label="open"><DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} open /></Cell>
       </Line>
+      <Line name="DateTime">
+        <Cell label="rest"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" /></div></Cell>
+        <Cell label="open"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" open /></div></Cell>
+        <Cell label="date"><div className="w-56"><DateTime label="When" mode="date" value="2026-11-13" onValueChange={noop} locale="en-GB" /></div></Cell>
+        <Cell label="disabled"><div className="w-56"><DateTime label="When" value="2026-11-13T14:41" onValueChange={noop} locale="en-GB" disabled /></div></Cell>
+      </Line>
       <Line name="SearchField">
         <Cell label="empty"><div className="w-48"><SearchField label="Search" value="" onValueChange={noop} placeholder="Search chats" /></div></Cell>
         <Cell label="hover" force="hover"><div className="w-48"><SearchField label="Search" value="" onValueChange={noop} placeholder="Search chats" /></div></Cell>
@@ -156,7 +163,7 @@ function Toggles() {
         </Line>
       ))}
       <Line name="Segmented">
-        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Accept edits' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
+        {(['sm', 'xs'] as const).map((s) => <Cell key={s} label={s}><Segmented label="Mode" size={s} value="b" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Edits only' }, { value: 'c', label: 'Plan' }, { value: 'd', label: 'Run without asking', disabled: true }]} /></Cell>)}
         <Cell label="hover" force="hover"><Segmented label="Mode" value="a" onValueChange={noop} options={[{ value: 'a', label: 'Ask' }, { value: 'b', label: 'Plan' }]} /></Cell>
       </Line>
       <Line name="Tabs">
@@ -239,11 +246,11 @@ function Indicators() {
   return (
     <Block title="Meter, Loader, Skeleton, Kbd, StatusGlyph">
       <Line name="Meter bar">
-        {([[FINE, 'ok'], [NEAR, 'near'], [100, 'reached'], [null, 'unknown']] as const).map(([n, s]) => <Cell key={s} label={s}><div className="w-48"><Meter value={n} label="Weekly" valueText={n === null ? 'Not reported' : `${n}% used`} /></div></Cell>)}
+        {([[FINE, 'ok', 'auto'], [NEAR, 'near', 'auto'], [100, 'reached', 'reached'], [null, 'unknown', 'auto']] as const).map(([n, s, tone]) => <Cell key={s} label={s}><div className="w-48"><Meter value={n} label="Weekly" tone={tone} valueText={n === null ? 'Not reported' : limitPercentText(n)} /></div></Cell>)}
         <Cell label="neutral"><div className="w-48"><Meter tone="neutral" value={100} label="Checklist" valueText="3 of 3" /></div></Cell>
         <Cell label="segmented"><div className="w-48"><SegmentedMeter label="Plan" segments={[{ id: 's', label: '5-hour', value: HALF }, { id: 'w', label: 'Weekly', value: NEAR }, { id: 'x', label: 'Opus', value: null }]} /></div></Cell>
       </Line>
-      <Line name="Meter ring">{([[FINE, 'ok'], [NEAR, 'near'], [100, 'reached'], [null, 'unknown']] as const).map(([n, s]) => <Cell key={s} label={s}><Meter variant="ring" value={n} label="Context" /></Cell>)}</Line>
+      <Line name="Meter ring">{([[FINE, 'ok', 'auto'], [NEAR, 'near', 'auto'], [100, 'reached', 'reached'], [null, 'unknown', 'auto']] as const).map(([n, s, tone]) => <Cell key={s} label={s}><Meter variant="ring" value={n} label="Context" tone={tone} /></Cell>)}</Line>
       <Line name="Loader"><Cell label="moving"><Loader /></Cell><Cell label="still"><Loader still /></Cell><Cell label="quiet"><Loader quiet /></Cell></Line>
       <Line name="Skeleton"><Cell label="block"><Skeleton className="h-4 w-48" /></Cell><Cell label="rows"><div className="w-48"><SkeletonList rows={2} rowClassName="h-6" /></div></Cell></Line>
       <Line name="Kbd"><Cell label="md"><Kbd keys="cmd+k" /></Cell><Cell label="sm"><Kbd keys="cmd+k" size="sm" /></Cell></Line>
@@ -336,7 +343,7 @@ export function KitOverlays({ dialog = false }: { dialog?: boolean }) {
       </div>
       <ToastViewport />
       <Dialog open={dialog} onOpenChange={noop} title="Delete this chat?" description="The chat and its changes are removed from this Mac." severity="danger" variant="confirm" closeLabel="Close">
-        <DialogFooter><Button variant="secondary" data-dialog-cancel>Cancel</Button><Button variant="danger">Delete</Button></DialogFooter>
+        <DialogFooter><Button variant="secondary" data-dialog-cancel>Cancel</Button><Button variant="danger" solid>Delete</Button></DialogFooter>
       </Dialog>
     </div>
   );

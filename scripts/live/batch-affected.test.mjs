@@ -283,7 +283,7 @@ test('also-base records a failure that already fails on the base, and an unregis
   git(dir, ['checkout', '-b', 'branch-stale', 'dev']);
   const pkgPath = join(dir, 'package.json');
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
-  pkg.scripts['live:stale'] = 'node scripts/live/stale.mjs';
+  pkg.scripts['live:ghost'] = 'node scripts/live/ghost.mjs';
   pkg.scripts['live:batch'] = 'node scripts/live/batch-affected.mjs';
   writeFileSync(pkgPath, JSON.stringify(pkg));
   writeFileSync(join(dir, outside), 'export const o = 2;\n');
@@ -300,13 +300,13 @@ test('also-base records a failure that already fails on the base, and an unregis
       build: async () => 0,
       runSuite: async (name, cwd) => {
         calls.push([name, readFileSync(join(cwd, archive), 'utf8')]);
-        if (name === 'stale' || name === 'batch') return 1;
+        if (name === 'ghost' || name === 'batch') return 1;
         if (name === 'outside') return 1;
         return readFileSync(join(cwd, archive), 'utf8').includes('a = 2') ? 1 : 0;
       },
     });
-    assert.ok(lines.some((l) => l === 'unregistered live:stale'));
-    assert.equal(calls.some(([n]) => n === 'stale' || n === 'batch'), false);
+    assert.ok(lines.some((l) => l === 'unregistered live:ghost'));
+    assert.equal(calls.some(([n]) => n === 'ghost' || n === 'batch'), false);
     const archiveRow = result.results.find((r) => r.suite === 'archive');
     assert.equal(archiveRow.status, 'fail');
     assert.equal(archiveRow.onBase, 'pass');

@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { LAST_USED } from '#config';
+import { ACP_ISOLATION } from '@idx/protocol/config-acp-agents';
 import type { AccountStatus, Profile } from '../../host/rpc';
 import { modeForProject, rememberMode } from '../../store/modes';
 import { profileForProject, rememberProfile } from '../../store/profiles';
@@ -10,6 +11,7 @@ import { renderWithIdx } from '../../test/render';
 import { preferredModel, rememberModel } from '../../composer/modelPrefs';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { SettingsView } from '../SettingsView';
+import { useLabsStore } from '../../store/labs';
 
 /** ticket 1165 (lane L2): Accounts & CLIs as one card per CLI. Everything runs against a fake host: no real sign-in, no real CLI, no network. */
 const claude = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -38,7 +40,9 @@ function setup(extra: Record<string, (p: never) => unknown> = {}, accounts: Prof
 const openMenu = async (user: ReturnType<typeof setup>['user'], name: string) => { await user.click(await screen.findByRole('button', { name })); };
 const calls = (client: ReturnType<typeof setup>['client'], method: string) => client.calls.filter((c) => c.method === method);
 
-afterEach(() => { localStorage.clear(); usePrefs.setState(sanitizePrefs({})); });
+afterEach(() => { localStorage.clear(); usePrefs.setState(sanitizePrefs({})); useLabsStore.setState({ snapshot: null }); });
+/** A whole Labs row, as the host sends it. */
+const codexLab = (state: 'on' | 'off') => ({ id: 'agents.codex', name: 'Codex as an agent', what: 'Chat with Codex.', writes: 'Starts codex.', since: '0.1.82', ships: 'on', limited: { kind: 'projects' }, state, projects: [], cap: null });
 
 describe('IDX-1165 Accounts & agents: every key once', () => {
   it('each key of the page renders exactly one data-setting-key (the DeepSeek Harness path after Advanced opens)', async () => {
@@ -76,6 +80,34 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
     expect(within(await card('Cursor')).queryByTestId('cli-card-add-account')).toBeNull();
     await user.click(await screen.findByRole('button', { name: 'Add account' }));
     expect(await screen.findByRole('dialog', { name: 'Add an account' })).toBeInTheDocument();
+  });
+});
+
+describe('added agents on the accounts page', () => {
+  it('ticket 1383: Codex is no longer held: it has a card, and its switch sits on this page', async () => {
+    useLabsStore.setState({ snapshot: { features: [codexLab('on')] } as never });
+    setup({});
+    expect(await screen.findByRole('region', { name: 'Claude' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Codex' })).toBeInTheDocument();
+    expect(screen.getAllByText('Codex as an agent').length).toBeGreaterThan(0);
+  });
+  it('Codex takes another account by name, Add agent opens, and DeepSeek says why it stays one account', async () => {
+    // ticket 1327: the Codex card is there only once its switch is on.
+    useLabsStore.setState({ snapshot: { features: [codexLab('on')] } as never });
+    const { user, client } = setup({
+      'account.create': ((p: { kind: string; label: string }) => makeProfile({ id: 'new', label: p.label, provider: 'codex', kind: 'codex-home' })) as never,
+    });
+    const codex = await screen.findByRole('region', { name: 'Codex' });
+    expect(within(codex).queryByRole('button', { name: 'Add account' })).toBeNull();
+    await user.click(within(codex).getByRole('button', { name: 'Another account' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Another account' });
+    await user.type(within(dialog).getByLabelText('Account name'), 'Work');
+    await user.click(within(dialog).getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(calls(client, 'account.create')).toEqual([{ method: 'account.create', params: { kind: 'codex-home', label: 'Work' } }]));
+    await user.click(screen.getByRole('button', { name: 'Add agent' }));
+    expect(await screen.findByRole('dialog', { name: 'Add agent' })).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: /^Advanced/ }));
+    expect(await screen.findByText(ACP_ISOLATION.dsh)).toBeInTheDocument();
   });
 });
 
@@ -167,15 +199,17 @@ describe('IDX-1165 card ⋯: Forget remembered choices… clears one agent and n
 });
 
 describe('IDX-1165 settings writes keep their payloads', () => {
-  it('the Kimi switch writes kimiEnabled: true; the OpenCode switch writes opencodeEnabled', async () => {
+  it('the Kimi and OpenCode switches start on; turning one off writes false', async () => {
     const { user, client } = setup();
     const kimi = await screen.findByRole('switch', { name: 'Offer Kimi in the agent picker' });
     await waitFor(() => expect(kimi).not.toBeDisabled());
-    expect(kimi).not.toBeChecked();
+    expect(kimi).toBeChecked();
     await user.click(kimi);
-    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { kimiEnabled: true } }));
-    await user.click(screen.getByRole('switch', { name: 'Offer OpenCode in the agent picker' }));
-    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { opencodeEnabled: true } }));
+    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { kimiEnabled: false } }));
+    const opencode = screen.getByRole('switch', { name: 'Offer OpenCode in the agent picker' });
+    expect(opencode).toBeChecked();
+    await user.click(opencode);
+    await waitFor(() => expect(calls(client, 'settings.set')).toContainEqual({ method: 'settings.set', params: { opencodeEnabled: false } }));
   });
 
   it('Read plan usage is on by default on Grok, Cursor and Antigravity; switching it off writes false, as before', async () => {

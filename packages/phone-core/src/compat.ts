@@ -14,7 +14,7 @@ export type NegotiationSource = 'hello' | 'version' | 'unknown';
 /** `ok`, `mac-too-old` (the Mac's protocol is below ours), or `app-too-old` (this app is below the Mac's minimum, or the Mac moved past our protocol). */
 export type Verdict = 'ok' | 'mac-too-old' | 'app-too-old';
 
-export interface AppIdentity { client: 'native' | 'web'; appVersion: string; build?: string | undefined }
+export interface AppIdentity { client: 'native' | 'web'; appVersion: string; build?: string | undefined; /** IDX-1373: what the phone is, shown on the Mac. */ device?: Record<string, unknown> | undefined }
 
 export interface Negotiated {
   source: NegotiationSource;
@@ -24,6 +24,8 @@ export interface Negotiated {
   phoneMin: string | null;
   phoneLatest: string | null;
   verdict: Verdict;
+  /** IDX-1344: the Mac's current addresses from `host.hello` (absent from an older Mac). Not checked here: the app cleans them. */
+  addresses?: readonly string[];
 }
 
 export type CallFn = (method: 'host.hello' | 'host.version', params: unknown) => Promise<unknown>;
@@ -50,13 +52,14 @@ const orNull = (v: unknown): string | null => (isVersionString(v) ? v : null);
  */
 export async function negotiate(call: CallFn, app: AppIdentity): Promise<Negotiated> {
   try {
-    const r = (await call('host.hello', { client: app.client, appVersion: app.appVersion, ...(app.build ? { build: app.build } : {}), protocol: { ...PHONE_COMPAT.protocol }, features: OUR_FEATURES })) as Record<string, unknown> | null;
+    const r = (await call('host.hello', { client: app.client, appVersion: app.appVersion, ...(app.build ? { build: app.build } : {}), ...(app.device ? { device: app.device } : {}), protocol: { ...PHONE_COMPAT.protocol }, features: OUR_FEATURES })) as Record<string, unknown> | null;
     const protocol = asRange(r?.protocol);
     if (r && protocol && typeof r.hostVersion === 'string') {
       const phoneMin = orNull(r.phoneMin);
       return {
         source: 'hello', hostVersion: isVersionString(r.hostVersion) ? r.hostVersion : null, protocol, features: new Set(strings(r.features)),
         phoneMin, phoneLatest: orNull(r.phoneLatest), verdict: verdictOf(protocol, phoneMin, app.appVersion),
+        ...(Array.isArray(r.addresses) ? { addresses: strings(r.addresses) } : {}),
       };
     }
   } catch (err) {

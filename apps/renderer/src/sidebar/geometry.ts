@@ -15,11 +15,13 @@ export const TRAIL = 'flex h-control-sm shrink-0 items-center justify-end gap-1.
 export const LABEL_PAD = 'pl-[calc(--spacing(2)+var(--spacing-icon)+--spacing(2))]';
 export const LABEL_PAD_NESTED = 'pl-[calc(var(--spacing-tree-indent)+--spacing(2)+var(--spacing-icon)+--spacing(2))]';
 /** A section header row (Fold button): chevron in the icon column, label in the label column. */
-export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 text-sidebar-muted-foreground hover:text-sidebar-foreground';
+export const SECTION_HEAD = 'h-control-sm min-h-0 gap-2 overflow-hidden pl-2 text-sidebar-header-foreground hover:text-sidebar-foreground';
 /**
  * ticket 1164 (K2), ticket 1192: indent the row's main control only (pass this as `controlProps.className`).
  * Margin, not padding: the selected fill starts after the tree guide. `max-w` keeps the margin inside the row.
  */
+/** The "No chats yet. New chat" line under an empty project: a secondary line, quieter than a real chat row, brightening only on hover or keyboard focus. */
+export const ROW_EMPTY = '[&_[data-row-title]]:text-sidebar-subtle-foreground hover:[&_[data-row-title]]:text-sidebar-foreground focus-visible:[&_[data-row-title]]:text-sidebar-foreground';
 export const ROW_NESTED = 'ms-(--spacing-tree-indent) max-w-[calc(100%-var(--spacing-tree-indent))]';
 /** The same indent for content that is not the row control (smart tags under the row). */
 export const ROW_NESTED_PAD = 'ps-(--spacing-tree-indent)';

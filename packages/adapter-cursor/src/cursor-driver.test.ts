@@ -148,6 +148,59 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(s.log().filter((l) => l.event === 'permission_answer').every((l) => (l.outcome as { optionId: string }).optionId === 'allow-once')).toBe(true)
   })
 
+  it('IDX-1417: Accept edits shows a card for an edit outside the chat folder or to a Git hook; nothing is answered until the person does', async () => {
+    for (const target of ['/etc/idx-1417.txt', `${tmpdir()}/.git/hooks/pre-commit`]) {
+      const e = setup()
+      const ed = e.make()
+      await start(ed.d, 'accept-edits')
+      await ed.d.send({ text: `!edit ${target}` })
+      await until('card', () => ed.ev.permissions.length === 1)
+      ed.d.answerPermission(ed.ev.permissions[0]!.id, { decision: 'deny' })
+      await until('done', () => ed.d.status === 'done')
+    }
+  })
+
+  it('IDX-1411: Always on one command does not allow a different command that shares its title', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!titledperm Terminal :: echo a' })
+    await until('first card', () => ev.permissions.length === 1)
+    expect(ev.permissions[0]!.input).toMatchObject({ command: 'echo a' })
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    await until('done', () => d.status === 'done')
+    await d.send({ text: '!titledperm Terminal :: echo a' })
+    await until('same command answered by memory', () => s.log().filter((l) => l.event === 'permission_answer').length === 2)
+    expect(ev.permissions).toHaveLength(1)
+    await until('idle', () => d.status === 'done')
+    await d.send({ text: '!titledperm Terminal :: echo b' })
+    await until('second command asks or is answered', () => ev.permissions.length === 2 || s.log().filter((l) => l.event === 'permission_answer').length === 3)
+    expect(ev.permissions).toHaveLength(2) // before the fix the memory (keyed on the title) answered it silently
+    expect(ev.permissions[1]!.input).toMatchObject({ command: 'echo b' })
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'deny' })
+    await until('done again', () => d.status === 'done')
+  })
+
+  it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold; without the hold it still auto-allows', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    await d.send({ text: '!permission git push origin HEAD' })
+    await until('card', () => ev.permissions.length === 1)
+    d.answerPermission(ev.permissions[0]!.id, { decision: 'always' })
+    await until('done', () => d.status === 'done')
+    await d.send({ text: '!permission git push origin HEAD' })
+    await until('answered by memory', () => s.log().filter((l) => l.event === 'permission_answer').length === 2)
+    expect(ev.permissions).toHaveLength(1)
+    await until('idle', () => d.status === 'done')
+    d.setShipHold((_tool, input) => ((input as { command?: string }).command?.startsWith('git push') ? 'held' : null))
+    await d.send({ text: '!permission git push origin HEAD' })
+    await until('held push reaches the host', () => ev.permissions.length === 2)
+    d.answerPermission(ev.permissions[1]!.id, { decision: 'deny' })
+    await until('done again', () => d.status === 'done')
+    expect(s.log().filter((l) => l.event === 'permission_answer')).toHaveLength(3)
+  })
+
   it('IDX-739: Bypass hands every request to the host (which allows all but the held list; no --force); Accept edits only edits', async () => {
     const b = setup()
     const bd = b.make()
@@ -161,16 +214,23 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     const e = setup()
     const ed = e.make()
     await start(ed.d, 'accept-edits')
-    await ed.d.send({ text: '!edit /tmp/x.txt' })
+    await ed.d.send({ text: `!edit ${tmpdir()}/x.txt` })
     await until('done edit', () => ed.d.status === 'done')
     expect(ed.ev.permissions).toHaveLength(0)
-    expect(ed.ev.willChange).toContain('/tmp/x.txt') // so the host snapshots the file before Cursor writes it
+    expect(ed.ev.willChange).toContain(`${tmpdir()}/x.txt`) // so the host snapshots the file before Cursor writes it
     const rel = setup()
     const rd = rel.make()
     await rd.d.start({ cwd: rel.dir, mode: 'accept-edits', profileEnv: {} })
     await rd.d.send({ text: '!edit src/a.ts' })
     await until('relative edit', () => rd.d.status === 'done')
     expect(rd.ev.willChange).toContain(`${rel.dir}/src/a.ts`)
+
+    const late = setup()
+    const ld = late.make()
+    await start(ld.d, 'accept-edits')
+    await ld.d.send({ text: `!lateedit ${tmpdir()}/late.ts` })
+    await until('late edit', () => ld.d.status === 'done')
+    expect(ld.ev.willChange).toContain(`${tmpdir()}/late.ts`)
     const changed = rd.ev.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed') as { files: Array<{ path: string }> }
     expect(changed.files.map((f) => f.path)).toContain(`${rel.dir}/src/a.ts`)
     await ed.d.send({ text: '!permission ls' })

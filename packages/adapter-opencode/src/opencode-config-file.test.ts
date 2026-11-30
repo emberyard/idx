@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -26,6 +26,7 @@ describe('OpenCode config file', () => {
     expect(local?.key).toBe('env:LOCAL_API_KEY')
     expect(listed.find((p) => p.id === 'venice')?.key).toBe('set')
     expect(JSON.stringify(listed)).not.toContain('do-not-copy')
+    expect(readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([])
   })
 
   it('refuses a file with comments and a URL that carries credentials', () => {

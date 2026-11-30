@@ -5,10 +5,14 @@ import { installPreloadMock } from './preloadMock';
 import { resetRestoreMemoryForTests } from '../store/restoreMemory';
 import { resetFoldMemoryForTests } from '../store/foldMemory';
 import { resetDetailsMemoryForTests } from '../details/detailsMemory';
+import { useAgentsMemory } from '../agentruns/agentsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
+import { SETTLE_RULE } from '../sidebar/settled';
+import { resetNest } from '../sidebar/nest';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { resetPending } from '../approval/pending';
+import { resetFrontMemoryForTests } from '../panel/reportsModel';
 
 class RO {
   observe() {}
@@ -29,15 +33,20 @@ window.matchMedia ??= ((query: string) => ({
 })) as unknown as typeof window.matchMedia;
 
 beforeEach(() => {
+  // ticket 1264: fixtures use one fixed old time, so every chat would be settled; the Settled tests switch the rule on themselves.
+  SETTLE_RULE.on = false;
   localStorage.clear();
+  resetFrontMemoryForTests();
   resetRestoreMemoryForTests();
   resetFoldMemoryForTests();
   resetDetailsMemoryForTests();
+  useAgentsMemory.setState({ byChat: {} });
   installPreloadMock();
 });
 afterEach(() => {
   cleanup();
   resetPending();
+  resetNest();
   usePrefs.setState(DEFAULT_PREFS);
   useInstalledEditors.setState({ list: null, loading: false });
   useClaudeDefaults.setState({ defaults: null });

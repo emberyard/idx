@@ -1,4 +1,6 @@
-import { FILES_PANEL } from '#config';
+import { filesFoldScope } from './filesFoldScope';
+import { FILES_PANEL, PANES } from '#config';
+import { withTimeout } from '../lib/withTimeout';
 import { File, FileX, Folder } from 'lucide-react';
 import { createContext, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react';
 import type { FileList, FileNode } from '../host/rpc';
@@ -6,7 +8,7 @@ import { cn } from '../lib/cn';
 import { isContextMenuKey } from '../lib/dom';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Button, FoldChevron, FoldScopeContext, Skeleton, Truncate, useFold } from '../ui';
+import { Button, FoldChevron, FoldScopeContext, Skeleton, Tooltip, Truncate, useFold } from '../ui';
 
 /** A folder still loading after FILES_PANEL.slowLoadAfterMs says what it is doing (a huge folder can take seconds); never a silent skeleton. */
 export function SlowLoadNote({ className }: { className?: string }) {
@@ -49,6 +51,22 @@ function Rows({ list, depth, render }: { list: FileList; depth: number; render: 
 export type RowMenu = (path: string, el: HTMLElement) => void;
 interface NodeProps { root: string; version: number; node: FileNode; depth: number; selected: string | null; tabStop: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu | undefined }
 
+/**
+ * ticket 1247 r2: the files this chat changed (project-relative) and every folder above them. A changed file shows its mark at the row's end,
+ * a folder holding one a quiet dot, so the tree says where the agent worked without opening Changes.
+ */
+export const ChangedInChat = createContext<{ files: ReadonlySet<string>; dirs: ReadonlySet<string> }>({ files: new Set(), dirs: new Set() });
+export function changedSets(paths: Iterable<string>): { files: ReadonlySet<string>; dirs: ReadonlySet<string> } {
+  const files = new Set<string>();
+  const dirs = new Set<string>();
+  for (const p of paths) {
+    files.add(p);
+    const parts = p.split('/');
+    for (let i = 1; i < parts.length; i++) dirs.add(parts.slice(0, i).join('/'));
+  }
+  return { files, dirs };
+}
+
 /** Per-folder refresh counts. A change inside `src` bumps `src` only, not the root listing. */
 export const DirTicks = createContext<Readonly<Record<string, number>>>({});
 
@@ -58,7 +76,7 @@ function Children({ root, version, node, depth, selected, tabStop, onSelect, onM
   const ticks = useContext(DirTicks);
   const bust = (ticks[node.path] ?? 0) + version;
   const lazy = useAsync(
-    () => (node.children ? Promise.resolve(node.children) : client.call('files.tree', { root, dir: node.path })),
+    () => (node.children ? Promise.resolve(node.children) : withTimeout(client.call('files.tree', { root, dir: node.path }), PANES.loadTimeoutMs, PANES.copy.tooSlow)),
     [root, node.path, node.children, bust],
   );
   if (!lazy.data) {
@@ -84,8 +102,11 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
   // Sockets, FIFOs, devices: listed so the tree is honest, but they cannot be read or previewed.
   const special = node.kind === 'other';
   const dim = node.name.startsWith('.') || special;
+  const changed = useContext(ChangedInChat);
+  const mark = isDir ? changed.dirs.has(node.path) : changed.files.has(node.path);
   return (
     <li role="none">
+      <Tooltip bare label={special ? 'Special file (socket, pipe or device): no preview' : ''}>
       <button
         type="button"
         role="treeitem"
@@ -97,13 +118,13 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         aria-controls={isDir ? fold.buttonProps['aria-controls'] : undefined}
         aria-selected={node.path === selected}
         aria-disabled={special || undefined}
-        title={special ? 'Special file (socket, pipe or device): no preview' : undefined}
+        aria-description={special ? 'Special file (socket, pipe or device): no preview' : undefined}
         onClick={(e) => { if (special) return; if (isDir) fold.toggle(e); else onSelect(node.path, e.metaKey); }}
         onContextMenu={(e) => { if (special || !onMenu) return; e.preventDefault(); onMenu(node.path, e.currentTarget); }}
         onKeyDown={(e) => { if (!special && onMenu && isContextMenuKey(e)) { e.preventDefault(); onMenu(node.path, e.currentTarget); } }}
         style={{ paddingInlineStart: `calc(var(--idx-size-spacing) * ${2 + depth * 3})` }}
         className={cn(
-          'flex h-control-xs w-full items-center gap-1 rounded-sm pr-2 text-left text-xs transition-quick focus-ring-inset',
+          'flex min-h-control-sm w-full items-center gap-1.5 rounded-md pr-2 text-left text-sm transition-quick focus-ring-inset',
           special ? 'cursor-default' : 'hover:bg-overlay-hover',
           node.path === selected && 'bg-overlay-selected text-foreground-strong',
           dim && 'text-muted-foreground',
@@ -112,7 +133,13 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
         {isDir ? <FoldChevron open={open} /> : <span aria-hidden className="size-icon shrink-0" />}
         {isDir ? <Folder aria-hidden className="size-icon-sm text-muted-foreground" /> : special ? <FileX aria-hidden className="size-icon-sm text-muted-foreground" /> : <File aria-hidden className="size-icon-sm text-muted-foreground" />}
         <Truncate text={node.name} />
+        {mark ? (
+          isDir
+            ? <Tooltip bare label={FILES_PANEL.copy.changedInChatFolder}><span data-changed-mark="dir" role="img" aria-label={FILES_PANEL.copy.changedInChatFolder} className="ml-auto size-1.5 shrink-0 rounded-full bg-muted-foreground" /></Tooltip>
+            : <Tooltip bare label={FILES_PANEL.copy.changedInChat}><span data-changed-mark="file" aria-description={FILES_PANEL.copy.changedInChat} className="ml-auto shrink-0 type-caption font-medium text-muted-foreground">{FILES_PANEL.copy.changedLetter}</span></Tooltip>
+        ) : null}
       </button>
+      </Tooltip>
       {open ? <Children root={root} version={version} node={node} depth={depth} selected={selected} tabStop={tabStop} onSelect={onSelect} onMenu={onMenu} panelId={fold.panelProps.id} /> : null}
     </li>
   );
@@ -121,7 +148,7 @@ function Node({ root, version, node, depth, selected, tabStop, onSelect, onMenu 
 export interface FileTreeProps { root: string; projectId: string; version: number; nodes: FileList; selected: string | null; onSelect: (p: string, other?: boolean) => void; onMenu?: RowMenu; /** Folder path → how many times that folder should re-list. */ dirTicks?: Readonly<Record<string, number>> }
 
 /** The scope a project's Files folds are remembered under (also read by Expand all / Collapse all). */
-export const filesFoldScope = (projectId: string): string => `files:${projectId}`;
+export { filesFoldScope } from './filesFoldScope';
 
 const items = (tree: HTMLElement): HTMLElement[] => [...tree.querySelectorAll<HTMLElement>('[role=treeitem]:not([aria-disabled=true])')];
 /** Tree rows plus a "Show more" control, in document order, so arrows can reach the control. */
@@ -143,7 +170,7 @@ export function FileTree({ root, projectId, version, nodes, selected, onSelect, 
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.altKey || e.ctrlKey || e.metaKey) return;
     const el = tree.current;
-    const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem]');
+    const cur = (e.target as HTMLElement).closest<HTMLElement>('[role=treeitem], [data-show-more]');
     if (!el || !cur) return;
     const rows = rowsAndMore(el);
     const i = rows.indexOf(cur);

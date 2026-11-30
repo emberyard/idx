@@ -10,6 +10,7 @@ import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
 import { NO_SAFETY, usePhone } from './store';
 import { useV2 } from './v2';
+import { forgetBypassConfirms } from '@idx/phone-core';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +36,7 @@ function host(over: Partial<typeof FACTS> = {}) {
 const reset = (over: Partial<ReturnType<typeof usePhone.getState>> = {}) =>
   usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, attention: [], chats: {}, safety: NO_SAFETY, profiles: [{ id: 'personal', provider: 'claude' }] as unknown as Profile[], ...over });
 
-afterEach(() => { cleanup(); window.location.hash = ''; window.localStorage.clear(); });
+afterEach(() => { cleanup(); forgetBypassConfirms(); window.location.hash = ''; window.localStorage.clear(); });
 
 describe('Bypass from the phone (IDX-679): rules shared with the desktop', () => {
   it('asks once per project; Always use Bypass and the Full level never ask', () => {
@@ -77,7 +78,7 @@ describe('Bypass on the phone screens', () => {
     await waitFor(() => expect(call).toHaveBeenCalledWith('session.create', expect.objectContaining({ projectId: 'p1', permissionMode: 'bypass', confirmBypass: true })));
   });
 
-  it('New chat: a project already confirmed (or at Full access) switches straight away, with no extra flag', async () => {
+  it('New chat: a project already confirmed (or at Full access) switches straight away and still sends the flag the Mac checks (IDX-1343)', async () => {
     reset({ safety: { ...NO_SAFETY, bypassConfirmed: { p1: true } } });
     const { call, conn } = host({ bypassConfirmed: { p1: true } as never });
     render(<ConnContext.Provider value={conn}><NewChat projectId="p1" /></ConnContext.Provider>);
@@ -86,7 +87,7 @@ describe('Bypass on the phone screens', () => {
     await userEvent.type(screen.getByTestId('first-message'), 'go');
     await userEvent.click(screen.getByTestId('start-chat'));
     await waitFor(() => expect(call).toHaveBeenCalledWith('session.create', expect.objectContaining({ permissionMode: 'bypass' })));
-    expect(call.mock.calls.find((c) => c[0] === 'session.create')?.[1]).not.toHaveProperty('confirmBypass');
+    expect(call.mock.calls.find((c) => c[0] === 'session.create')?.[1]).toHaveProperty('confirmBypass', true);
   });
 
   it('New chat starts in the project default (Full access = Bypass)', async () => {
@@ -119,7 +120,8 @@ describe('Bypass on the phone screens', () => {
     render(<ConnContext.Provider value={conn}><ChatScreen id="s1" /></ConnContext.Provider>);
     await userEvent.click(screen.getByTestId('mode-button'));
     await userEvent.click(screen.getByTestId('mode-bypass'));
-    await waitFor(() => expect(call).toHaveBeenCalledWith('session.setMode', { id: 's1', mode: 'bypass' }));
+    // IDX-1343 (W5): no prompt, and the flag a released Mac checks on every call (it refused the call without it).
+    await waitFor(() => expect(call).toHaveBeenCalledWith('session.setMode', { id: 's1', mode: 'bypass', confirmBypass: true }));
     expect(screen.queryByTestId('bypass-confirm')).toBeNull();
   });
 });

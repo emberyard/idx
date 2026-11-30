@@ -25,7 +25,7 @@ const world = (sessions: Record<string, ReturnType<typeof makeSession>>, extra: 
   nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] },
   ...extra,
 });
-const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 const base = () => ({ a: chat('a', 'Alpha', 5), b: chat('b', 'Beta', 10), c: chat('c', 'Gamma', 20) });
 
 beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null }); });
@@ -47,15 +47,15 @@ describe('UX-18: one stable tree, newest first', () => {
     expect(rows()).toEqual(['n', 'a', 'b', 'c']);
   });
 
-  it('a chat that was answered comes back without jumping the list under the pointer', async () => {
+  it('a chat that waits and is then answered never jumps the list under the pointer', async () => {
     const st = world({ ...base(), w: chat('w', 'Waits', 1) });
     const { user, store } = renderWithIdx(<Sidebar />, { state: st });
     expect(rows()).toEqual(['w', 'a', 'b', 'c']);
     act(() => store.setState({ attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })], sessions: { ...st.sessions, w: { ...st.sessions.w!, status: 'needs_you' } } }));
-    expect(rows()).toEqual(['a', 'b', 'c']); // listed once: in the Needs you group
+    expect(rows()).toEqual(['w', 'a', 'b', 'c']); // design v5: it keeps its row (and wears the amber dot)
     await user.hover(screen.getByRole('navigation', { name: 'Sidebar' }));
     act(() => store.setState({ attention: [], sessions: { ...st.sessions } }));
-    expect(rows()).toEqual(['a', 'b', 'c', 'w']); // back, appended: nothing moved under the pointer
+    expect(rows()).toEqual(['w', 'a', 'b', 'c']); // answered: nothing moved under the pointer
   });
 
   it('a put-away chat that wakes is appended, so rows under the pointer keep their place', async () => {
@@ -70,11 +70,12 @@ describe('UX-18: one stable tree, newest first', () => {
 });
 
 describe('RM-22 / R2-20: a waiting chat is listed once', () => {
-  it('it is in the Needs you group only; the project list leaves it out, and the project row shows a glyph, not a count', () => {
+  it('design v5: it is in its project list once with the amber dot, and the project row shows no count', () => {
     renderWithIdx(<Sidebar />, { state: world({ ...base(), w: chat('w', 'Please answer', 1, { status: 'needs_you' }) }, { attention: [makeAttention({ sessionId: 'w', projectId: 'p1', kind: 'question', since: now })] }) });
     expect(screen.getAllByText('Please answer')).toHaveLength(1);
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Please answer')).toBeInTheDocument();
-    expect(rows()).toEqual(['a', 'b', 'c']);
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(rows()).toEqual(['w', 'a', 'b', 'c']);
+    expect(document.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     expect(document.querySelector('[data-project-row="p2"] [data-badge-tone]')).toBeNull();
   });
 });
@@ -125,11 +126,17 @@ describe('UX-59 / UX-60: the sidebar is two Tab stops (nav, then chats), moved w
     expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
     expect(document.activeElement!.textContent).not.toMatch(/New chat/);
     await user.keyboard('{End}');
-    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
+    // ticket 1264: the last stop of the chat list is View all chats.
+    expect(document.activeElement!.closest('[data-chat-row], [data-testid="sidebar-view-all-chats"]')).not.toBeNull();
+    // The foot's five icons are ordinary Tab stops, after the chat list.
+    await user.tab();
+    expect(screen.getByTestId('nav-inbox')).toHaveFocus();
+    for (let i = 0; i < 4; i++) await user.tab();
+    expect(screen.getByTestId('phone-entry-button')).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'after' })).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(document.activeElement!.closest('[data-chat-row]')).not.toBeNull();
+    for (let i = 0; i < 6; i++) await user.tab({ shift: true });
+    expect(document.activeElement!.closest('[data-chat-row], [data-testid="sidebar-view-all-chats"]')).not.toBeNull();
   });
 
   it('typing the start of a title jumps to that chat row', async () => {
@@ -153,15 +160,15 @@ describe('RM-25 / RM-28 / R2-23: quieter rows, Activity as a row', () => {
   it('a chat row shows no age at rest (it is revealed on hover) and no state word', () => {
     renderWithIdx(<Sidebar />, { state: world(base()) });
     const row = document.querySelector('[data-chat-row="b"]')!;
-    expect(row.querySelector('[data-row-age]')!.className).toContain('opacity-0');
+    expect(row.querySelector('[data-row-age]')!.closest('[data-reveal-in]')).not.toBeNull(); // ticket 1339: kit reveal
     expect(row.querySelector('[data-state-word]')).toBeNull();
   });
 
-  it('Activity is a labelled row in the nav list, not a bare gauge icon in the footer', async () => {
+  it('Activity is a worded row in the nav list, not a footer icon (owner pick, 26 Nov)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: world(base()) });
     const footer = document.querySelector('footer')!;
-    expect(within(footer).queryByRole('button', { name: 'Activity' })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^Activity/ }));
+    expect(within(footer).queryByRole('button', { name: 'Usage and activity' })).toBeNull();
+    await user.click(screen.getByTestId('nav-activity'));
     expect(store.getState().view).toBe('activity');
   });
 });

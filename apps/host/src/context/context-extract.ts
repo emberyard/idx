@@ -1,4 +1,4 @@
-import { CHAT_LABELS, CHAT_MEMORY, RECAP, type ChatMemoryKind } from '@idx/protocol/config';
+import { CHAT_MEMORY, RECAP, type ChatMemoryKind } from '@idx/protocol/config';
 import { chatChecklist } from '@idx/protocol/checklist';
 import type { ChatLabels, ContextDetail, ContextSource, Message, Permission, Session } from '@idx/protocol/schemas';
 import { relativePath } from '../sessions/chat-labels.js';
@@ -45,18 +45,6 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const firstLine = (s: string): string => oneLine(s.split('\n').find((l) => l.trim() !== '') ?? '');
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
-
-const TICKET_STOP = new Set(CHAT_LABELS.notTickets);
-/** Every ticket key in a text, in order (look-alikes such as UTF-8 left out). */
-export function ticketsIn(text: string): string[] {
-  const out: string[] = [];
-  for (const m of text.matchAll(new RegExp(CHAT_LABELS.ticketSource, 'g'))) {
-    if (TICKET_STOP.has(m[1]!)) continue;
-    const k = `${m[1]}-${m[2]}`;
-    if (!out.includes(k)) out.push(k);
-  }
-  return out;
-}
 
 /** A message is an ask worth keeping as a goal: the person's own words, not "ok", not a slash command. */
 export function isGoalText(text: string): boolean {
@@ -181,25 +169,16 @@ export function extractChatContext(input: ExtractInput): Observed[] {
     add({ key: `command:${id}`, kind: 'command', text: cut(firstLine(command), CHAT_MEMORY.lineChars), detail: { outcome }, source: { kind: 'tool', id, messageId: u.m.id, role: u.m.role, ts: u.m.ts } });
   }
 
-  // Tickets and pull requests named in the chat's text or tool output; the branch from the IDX-702 label (git).
-  const seenTicket = new Set<string>();
+  // Pull requests named in the chat's text or tool output; the ticket and branch come from the IDX-702 label (git) below.
   const seenPr = new Set<string>();
   for (const m of main) {
-    const said: string[] = [];
     const texts: string[] = [];
     for (const p of m.parts) {
-      if (p.type === 'text') { said.push(p.text); texts.push(p.text); }
+      if (p.type === 'text') texts.push(p.text);
       else if (p.type === 'tool_result') texts.push(p.output);
       else if (p.type === 'tool_use' && isObj(p.input) && typeof p.input.command === 'string') texts.push(p.input.command);
     }
     const all = texts.join('\n');
-    if (m.role === 'user' || m.role === 'assistant') {
-      for (const k of ticketsIn(said.join('\n'))) {
-        if (seenTicket.has(k)) continue;
-        seenTicket.add(k);
-        add({ key: `link:ticket:${k}`, kind: 'link', text: CHAT_MEMORY.copy.ticket(k), source: fromMessage(m) });
-      }
-    }
     for (const hit of all.matchAll(new RegExp(RECAP.prPattern.source, 'g'))) {
       const url = hit[0];
       if (seenPr.has(url)) continue;
@@ -207,9 +186,10 @@ export function extractChatContext(input: ExtractInput): Observed[] {
       add({ key: `link:pr:${url}`, kind: 'link', text: CHAT_MEMORY.copy.pr(url), detail: { url }, source: fromMessage(m) });
     }
   }
-  // A ticket only the title or branch names (IDX-702 label): sourced to that label, never invented.
+  // The chat's ticket is its stored label (git branch, or a key the person typed in a title they set), sourced to that label. A key that only appears in
+  // message text is never turned into "Ticket: X": a pasted prompt names other tickets.
   const labelTicket = session.labels?.ticket;
-  if (labelTicket && !seenTicket.has(labelTicket)) add({ key: `link:ticket:${labelTicket}`, kind: 'link', text: CHAT_MEMORY.copy.ticket(labelTicket), source: { kind: 'label', id: 'ticket', ts: session.lastEventAt } });
+  if (labelTicket) add({ key: `link:ticket:${labelTicket}`, kind: 'link', text: CHAT_MEMORY.copy.ticket(labelTicket), source: { kind: 'label', id: 'ticket', ts: session.lastEventAt } });
   const branch = session.labels?.branch;
   if (branch) add({ key: 'link:branch', kind: 'link', text: CHAT_MEMORY.copy.branch(branch), source: { kind: 'label', id: 'branch', ts: session.lastEventAt } });
 

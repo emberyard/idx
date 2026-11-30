@@ -27,7 +27,7 @@ export const AUDIT = `(() => {
       const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
       if (hasText && /(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) {
         if (s.textOverflow !== 'ellipsis') out.clipped.push(name(e) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' "' + e.textContent.trim().slice(0, 24) + '"');
-        else { e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); if (!e.closest('[title]') && !e.querySelector('[title]')) out.notitle.push(name(e) + ' "' + e.textContent.trim().slice(0, 24) + '"'); }
+        else { e.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); if (!e.closest('[title], [data-kit=truncate], [data-middle-cut], [data-path]') && !e.querySelector('[title]') && !e.getAttribute('aria-description') /* ticket 1191: a kit Truncate / MiddleText / path shows the cut text in the kit tooltip */) out.notitle.push(name(e) + ' "' + e.textContent.trim().slice(0, 24) + '"'); e.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })); }
       }
       if (s.overflowX === 'visible' && !fixed && s.display !== 'inline' && s.display !== 'contents') {
         for (const c of e.children) {
@@ -42,6 +42,9 @@ export const AUDIT = `(() => {
         outer: for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
           const a = R(kids[i]); const b = R(kids[j]);
           const w = Math.min(a.right, b.right) - Math.max(a.left, b.left); const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          // IDX-1433: the kit Row (ui/Row.tsx, ticket 1339) puts its trailing actions in the row's own grid cell beside the full-width row control; the body narrows
+          // while they show, so no words are covered (the 'covered' check still catches that). That pair is the kit's contract, not an overlap.
+          if (e.matches('[data-kit=row]') && (kids[i].matches('[data-row-trailing]') || kids[j].matches('[data-row-trailing]')) && !kids[i].matches('[data-row-below]') && !kids[j].matches('[data-row-below]')) continue;
           if (w > 2 && h > 2 && a.width > 4 && b.width > 4) { out.overlap.push(name(e) + ': ' + name(kids[i]) + ' x ' + name(kids[j]) + ' ' + Math.round(w) + 'x' + Math.round(h)); break outer; }
         }
       }

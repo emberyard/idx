@@ -1,30 +1,33 @@
 import { hintSwitch } from '../keys/hints';
-import { RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
-import { FoldChevron } from '../ui/Fold';
+import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { useSidebarFold } from './layout';
 import { Plus } from 'lucide-react';
-import { Button, Row, Tooltip } from '../ui';
+import { Button, Row, Tooltip, Truncate } from '../ui';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
 import { useNow } from '../lib/useNow';
 import { placeMenu, placeNoun, placeTargets } from '../shell/placeMenu';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { projectChats, projectLabel, selectActiveSessionId } from '../store/selectors';
+import { TryRows } from '../compare/TryRows';
+import { triesFor, tryNeedsCount, useTryHideRev } from '../compare/tryHide';
 import { InlineEdit } from '../ui/InlineEdit';
 import { cn } from '../lib/cn';
 import { RowActions } from './RowActions';
-import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectName } from './ProjectRow';
+import { PROJECT_CHATS, PROJECT_CHATS_NESTED, ProjectMarks } from './ProjectRow';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
 import { StartedElsewhereRow } from './StartedElsewhereRow';
-import { SectionLabel } from './marks';
-import { ICON_SLOT, ROW_PAD, ROW_NESTED } from './geometry';
-import { PlaceIcon } from '../shell/PlaceIcon';
+import { ROW_EMPTY, ROW_NESTED } from './geometry';
 import { SessionRow } from './SessionRow';
+import { notPinned } from './waitingOnce';
+import { nestedUnder, useNestRev, workersUnder } from './nest';
+import { useSettledIds } from './settled';
+import { useSectionIndex } from './sections';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
 import { useRowFlip } from './rowFlip';
-import { useWaitingIds, withoutWaiting } from './waitingOnce';
+
 
 /**
  * ticket 295 THIS PROJECT: the project in front, always open and visually apart from the rest: its name in the header (the ⋯ is
@@ -49,8 +52,14 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const byProject = useAttentionByProject();
   const [renaming, setRenaming] = useState(false);
   const dots = useRef<HTMLButtonElement | null>(null);
-  const waiting = useWaitingIds(); // ticket 1183: a chat that waits on you is in the Needs you group only
-  const chats = useMemo(() => withoutWaiting(projectChats({ sessions, pendingArchive: pending }, projectId), waiting, activeSession), [sessions, pending, projectId, waiting, activeSession]);
+  const sectioned = useSectionIndex(); // ticket 1264: a chat in a section the person made is listed there
+  const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
+  const hideRev = useTryHideRev();
+  const nestRev = useNestRev();
+  // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev]);
+  // A window of one project has no project line, so its rows start at the edge. Once a row has rows under it the list takes the tree step, so the fold button has its gap.
+  const tree = header || triesFor(projectId).length > 0 || chats.some((x) => workersUnder(x.id, { sessions, pendingArchive: pending }, sectioned).length > 0);
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
@@ -60,7 +69,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
   const row = (group: RowReorder) => (id: string) => {
     const x = byId.get(id);
-    return x ? <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
+    return x ? <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
   if (!project) return null;
   const noun = placeNoun(project);
@@ -70,19 +79,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
     <section aria-label={SIDEBAR_NAV.copy.thisProject} data-sidebar-section="this-project" data-this-project={projectId} className="flex flex-col">
       {header ? (
         <>
-          {/* ticket 382: the section header, the same style as every other section; the project is the row under it. */}
-          {/* ticket 617: the header folds the project's chats (remembered); a right-click offers Move section up / down. */}
-          {several ? (
-          <h2 data-section-head className="flex h-control-sm items-center group-label">
-            <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="h-full min-w-0 flex-1">
-              <Button variant="quiet" size="sm" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)} className="w-full min-w-0 justify-start gap-2">
-                <FoldChevron open={fold.open} className="text-muted-foreground" /><SectionLabel label={SIDEBAR_NAV.copy.thisProject} />
-                {/* ticket 652: folded, the project's chats roll up onto the header: needs you wins, else the new-reply dot. */}
-                {fold.open ? null : <SectionRollup rollup={rollupFor(byProject, [projectId])} />}
-              </Button>
-            </Tooltip>
-          </h2>
-          ) : null}
+          {/* ticket 1259: one header line per project, the same as Other projects: the fold chevron, then the project name in caption size and
+              tertiary ink; its chats carry the weight. (The separate "This project" label above it was a second header for the same thing.) */}
           {renaming ? (
             <div className="flex min-h-row-slim items-center px-1">
               <InlineEdit value={project.name} label="Rename project" className="w-full" onDone={(next) => {
@@ -92,30 +90,36 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
               }} />
             </div>
           ) : (
-            <div className="group relative" data-menu-open={menuOpen || undefined} data-this-project-row>
-              {/* The chevron slot stays empty: this project is always open, and its icon lines up with the projects below. */}
-              <div className={cn('flex min-h-control items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-20 group-focus-within:pr-20 group-data-[menu-open]:pr-20', ROW_PAD)}>
-                <span className={ICON_SLOT}><PlaceIcon project={project} className="size-icon" /></span>
-                <span className="flex min-w-0 flex-1 items-center gap-2"><ProjectName project={project} icon={false} /></span>
-              </div>
+            <div className="group relative mt-1" data-reveal-group="" data-menu-open={menuOpen || undefined} data-this-project-row>
+              <h2 data-section-head className={cn('group-label flex h-control-sm items-center gap-2 rounded-md pr-2 transition-quick group-hover:pr-24 group-focus-within:pr-24 group-data-[menu-open]:pr-24')}>
+                <Tooltip label={SIDEBAR_LAYOUT.copy.foldHint} className="flex min-w-0 flex-1">
+                  <Button variant="quiet" size="xs" aria-expanded={fold.open} onClick={() => fold.set(!fold.open)}
+                    className="min-w-0 flex-1 justify-start gap-2 text-sidebar-header-foreground hover:text-sidebar-foreground">
+                    <Truncate text={name} className="min-w-0 sidebar-head" />
+                    <ProjectMarks project={project} />
+                    {fold.open ? null : <SectionRollup rollup={(() => { const base = rollupFor(byProject, [projectId]); const extra = tryNeedsCount(projectId, sessions); return extra === 0 ? base : { state: 'needs_you' as const, count: (base?.count ?? 0) + extra, waiting: (base?.waiting ?? 0) + extra, failed: base?.failed ?? 0, fresh: base?.fresh ?? 0 }; })()} />}
+                  </Button>
+                </Tooltip>
+              </h2>
               <RowActions label="Project actions" menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} dotsRef={dots} className="top-0.5"
-                newChat={{ label: SIDEBAR_NAV.copy.newChatNamed(name), run: () => void actions.newChatInProject(projectId) }}
+                {...(fold.open ? { find: { label: ALL_CHATS.copy.viewAllIn(name), run: () => actions.openAllChats(projectId) }, newChat: { label: ALL_CHATS.copy.newChatIn(name), run: () => void actions.newChatInProject(projectId) } } : {})}
                 entries={() => placeMenu(project, actions, { rename: () => setRenaming(true), openIn, places: placeTargets(store.getState(), projectId), close: () => actions.closeProject(projectId) })} />
             </div>
           )}
         </>
       ) : null}
       {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+        <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
-        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={header}
-          renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={header} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
+        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={tree}
+          renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
-        <StartedElsewhereRow projectId={projectId} nested={header} />
+        <StartedElsewhereRow projectId={projectId} nested={tree} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
-        {chats.length === 0 && activeSession === null ? (
+        {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
           <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
-            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ ...(header ? { className: ROW_NESTED } : {}), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
+            onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}
     </section>

@@ -1,9 +1,10 @@
 import { ACCOUNTS, CLI_MARK, USAGE_ABSENT, USAGE_BAR, USAGE_STRIP, usageAbsentCommand, type AgentChoice } from '#config';
+import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { ArrowUpRight, ChevronRight, RefreshCw } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { asOfText, planOf, resetText, usageIsStale, useAccountMeta } from '../accounts/meta';
-import { clockText } from '../activity/limitsModel';
+import { clockText, windowBar } from '../activity/limitsModel';
 import { Popover } from '../chat/ChatStatus';
 import { cn } from '../lib/cn';
 import { Loader } from '../ui/Loader';
@@ -11,23 +12,20 @@ import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { bestNowName, checkedHuman, headlineWindow, newestCheck, tightestWindow } from './barModel';
-import { PaceMeter } from './PaceMeter';
+import { WindowMeter } from './PaceMeter';
 import { setUsagePanelOpen, useUsagePanel } from './usagePanel';
 import { CREDIT_ROLES, stripAccounts, type StripAccount, type StripWindow } from './stripModel';
-import { IconButton, Meter, Row, TextLink, Tooltip } from '../ui';
+import { IconButton, limitTextTone, Row, TextLink, Tooltip, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import type { Profile } from '../host/rpc';
 
 const C = USAGE_BAR.copy;
 const S = USAGE_STRIP.copy;
 
-/** A window's bar with the even-pace marker. Same meaning as the strip's: where usage would stand if spread evenly over the window. */
-const clampPct = (n: number): number => (Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0);
-
+/** A window's bar: the one limit bar (fill = what is left). */
 function Bar({ w, className }: { w: StripWindow; className?: string }) {
   return (
-    <PaceMeter percent={w.percent} evenPace={w.evenPace} label={`${w.label} usage`} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)}
-      paceLabel={w.evenPace === undefined ? undefined : S.paceTick(w.evenPace)} testId="usage-bar-meter" paceTestId="usage-bar-even-pace" {...(className ? { className } : {})} />
+    <WindowMeter w={w} label={`${w.label} usage`} testId="usage-bar-meter" className={cn('min-w-8 flex-1', className)} />
   );
 }
 
@@ -58,7 +56,7 @@ export function sidebarUsageLine(a: StripAccount, w: StripWindow, profile: Profi
   const phrase = windowPhrase(w);
   if (w.reached) return C.sidebarLimit(who, phrase);
   if (w.percent === undefined) return C.sidebarMissing(who, S.notReported);
-  return C.sidebarOf(who, w.percent, phrase);
+  return C.sidebarOf(who, limitPercentText(limitUsed(w.percent)), phrase);
 }
 
 /** Hover keeps the plan word ("Pro") that the line itself does not. */
@@ -75,46 +73,45 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
   if (!w) {
     if (absent !== undefined) {
       return (
-        <span data-bar-account={a.id} data-testid="usage-bar-absent" title={`${a.label}: ${USAGE_ABSENT.notReported}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+        <Tooltip bare label={`${a.label}: ${USAGE_ABSENT.notReported}`}><span data-bar-account={a.id} data-testid="usage-bar-absent" className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
           {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {USAGE_ABSENT.notReported}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{USAGE_ABSENT.notReported}</span></>}
-        </span>
+        </span></Tooltip>
       );
     }
     if (!failed && a.planWindows) {
       return (
-        <span data-bar-account={a.id} data-testid="usage-bar-waiting" title={`${a.label}: ${C.notChecked}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+        <Tooltip bare label={`${a.label}: ${C.notChecked}`}><span data-bar-account={a.id} data-testid="usage-bar-waiting" className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
           {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {C.notChecked}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{C.notChecked}</span></>}
-        </span>
+        </span></Tooltip>
       );
     }
     if (!failed) return null;
     return (
-      <span data-bar-account={a.id} data-testid="usage-bar-unavailable" title={`${a.label}: ${C.unavailableShort}`} className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
+      <Tooltip bare label={`${a.label}: ${C.unavailableShort}`}><span data-bar-account={a.id} data-testid="usage-bar-unavailable" className={cn('flex items-center gap-1 text-muted-foreground', compact ? 'min-w-0 truncate' : 'shrink-0')}>
           {compact ? <span className="min-w-0 truncate"><span className="text-foreground">{a.label}</span> {C.unavailableShort}</span> : <><span className="max-w-24 truncate text-foreground">{a.label}</span><span>{C.unavailableShort}</span></>}
-        </span>
+        </span></Tooltip>
     );
   }
   const reset = resetText(w.resetsAt, now);
   const measure = sidebarUsageLine(a, w, profile);
   const tip = sidebarUsageTip(measure, plan);
-  const figure = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const itemBar = windowBar(w);
   return (
-    <span data-bar-account={a.id} className="flex min-w-0 shrink-0 items-center gap-1.5">
+    <span data-bar-account={a.id} className="flex min-w-0 items-center gap-1.5">
       {compact ? (
         <>
-          <span data-testid="usage-measure" className="min-w-0 truncate text-foreground" title={tip}>{measure}</span>
-          <Meter variant="ring" value={w.percent === undefined ? null : clampPct(w.percent)} label={tip} valueText={w.percent === undefined ? S.notReported : S.used(w.percent)} />
+          <Tooltip bare label={tip}><span data-testid="usage-measure" className="min-w-0 truncate text-foreground">{measure}</span></Tooltip>
+          <WindowMeter variant="ring" w={w} label={tip} />
         </>
       ) : (
-        <span className="max-w-24 truncate text-foreground" title={a.label}>{a.label}</span>
+        <Truncate text={a.label} className="max-w-24 text-foreground" />
       )}
       {compact ? null : (
         <>
-          <span className="text-muted-foreground">{w.short}</span>
           <Bar w={w} className="w-9 flex-none" />
         </>
       )}
-      {compact ? null : <span className="shrink-0 tabular-nums">{figure}</span>}
+      {compact ? null : <span data-state={itemBar.state} className={cn('shrink-0 tabular-nums', limitTextTone(itemBar.state))}>{itemBar.figure}</span>}
       {/* ticket 1176 (W3): the sidebar footer keeps the name, the plan word, the ring and the percent on one line; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}
@@ -143,8 +140,8 @@ export function useRecheck() {
  * with the even-pace marker, when each was last checked, Re-check per account, a plain failure reason, and which account has the most room.
  * Replaces the usage strip while on (the strip returns null then).
  */
-/** `place='sidebar'` (ticket 1176, W3): the one compact item for the sidebar's footer row; the main-area strip is gone. */
-export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}) {
+/** ticket 1259: the sidebar footer is `SidebarUsage` now; this bar has one place (its old `place='sidebar'` branch was dead). */
+export function UsageBar() {
   const lab = useLab(USAGE_BAR.labId);
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
@@ -165,38 +162,36 @@ export function UsageBar({ place = 'main' }: { place?: 'main' | 'sidebar' } = {}
   const onBar = (a: StripAccount): boolean => (a.planWindows ? a.reported || a.check?.ok === false : a.check !== undefined || a.asOf !== undefined);
   // ticket 1183 (R2A2, UX-05, R2-21): the sidebar footer shows a figure (the account, its limit and percent) only when there is one. "Personal unavailable" / "not checked yet" said nothing a person could act on
   // (and an account that had just answered read as broken), so with no figure the footer shows nothing; the Activity page and Settings carry the failure in words.
-  const shown = accounts.filter((a) => onBar(a) && (place !== 'sidebar' || headlineWindow(a)?.percent !== undefined || headlineWindow(a)?.reached === true)).slice(0, place === 'sidebar' ? 1 : USAGE_BAR.maxItems);
+  const shown = accounts.filter(onBar).slice(0, USAGE_BAR.maxItems);
   // Nothing read yet is not a status. The bar appears when a number or a failed check exists.
   if (shown.length === 0) return null;
-  const more = place === 'sidebar' ? 0 : accounts.filter(onBar).length - shown.length;
+  const more = accounts.filter(onBar).length - shown.length;
   const bestName = bestNowName(accounts);
   const checked = checkedHuman(newestCheck(accounts), now);
   if (shown.length === 0) return null;
-  const anyPercent = shown.some((a) => headlineWindow(a)?.percent !== undefined);
   const checksFailed = shown.length > 0 && shown.every((a) => a.check?.ok === false && headlineWindow(a)?.percent === undefined);
 
   const summary = shown.map((a) => {
     if (absentCommand(a) !== undefined && !headlineWindow(a)) return `${a.label} ${USAGE_ABSENT.notReported}`;
     const w = headlineWindow(a);
-    return `${a.label} ${w?.short ?? ''} ${w?.percent !== undefined ? `${w.percent}%` : S.notReported}`;
+    return `${a.label} ${w?.percent !== undefined ? USAGE_STRIP.copy.figureOf(limitPercentText(limitUsed(w.percent)), w.short ?? S.planWord) : S.notReported}`;
   }).join(', ');
   return (
-    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className={cn('app-no-drag flex items-center gap-2 text-xs text-muted-foreground', place === 'sidebar' ? 'min-w-0 flex-1' : 'h-control-sm shrink-0 border-t border-border bg-sidebar px-3')}>
+    <div data-testid="thin-usage-bar" role="group" aria-label={C.barAria} className="app-no-drag flex min-h-control-sm shrink-0 items-center gap-2 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground">
       <Tooltip label={C.open} className="flex min-w-0 flex-1">
       <button ref={anchor} type="button" aria-haspopup="dialog" aria-expanded={open} aria-label={`${C.open}. ${summary}`} onClick={() => setUsagePanelOpen(!open)}
-        className={cn('flex h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring', place === 'sidebar' ? 'px-0' : 'px-1')}>
-        {anyPercent && place !== 'sidebar' ? <span className="shrink-0">{C.used}</span> : null}
+        className={cn('flex min-h-control-xs min-w-0 w-full flex-1 items-center gap-2 overflow-hidden whitespace-nowrap rounded-md text-left state-fill hover:text-foreground focus-ring px-1')}>
         {shown.map((a) => {
           const profile = profiles.find((p) => p.id === a.id);
           const plan = planOf(details[a.id]);
-          return <Item key={a.id} a={a} now={now} compact={place === 'sidebar'} {...(profile ? { profile } : {})} {...(plan ? { plan } : {})} />;
+          return <Item key={a.id} a={a} now={now} compact={false} {...(profile ? { profile } : {})} {...(plan ? { plan } : {})} />;
         })}
         {more > 0 ? <span className="shrink-0">{C.more(more)}</span> : null}
       </button>
       </Tooltip>
       {/* ticket 925: with nothing on the bar, "Usage not read yet" already says it; a second "Not checked yet" on the right repeated it. */}
       {/* ticket 1183: the sidebar footer has no room for an underlined link beside the name (it clipped the name to one letter); "Accounts" is in the panel's failure row. */}
-      {checksFailed && place !== 'sidebar' ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : place === 'sidebar' ? null : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
+      {checksFailed ? <TextLink className="shrink-0" onClick={openAccounts}>{C.openAccounts}</TextLink> : <span data-testid="usage-bar-checked" className="shrink-0">{checked}</span>}
       <Popover anchor={anchor} open={open} onClose={() => setUsagePanelOpen(false)} label={C.panelTitle} side="top" align="start">
         <UsagePanel accounts={accounts} profiles={profiles} now={now} bestName={bestName} checked={checked} busy={busy !== null} onRefresh={() => void run()} onOpenAccounts={openAccounts} onOpenUsage={openUsage} />
       </Popover>
@@ -215,7 +210,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
   const quiet = accounts.filter(isQuiet);
   const [quietOpen, setQuietOpen] = useState(false);
   return (
-    <div data-testid="usage-bar-panel" className="grid w-full items-center gap-x-2 gap-y-0.5 p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
+    <div data-testid="usage-bar-panel" className="grid w-full min-w-0 items-center gap-x-2 gap-y-0.5 overflow-x-auto p-1 text-xs text-foreground" style={{ gridTemplateColumns: USAGE_ROW_COLUMNS }}>
       <p className="col-span-full flex h-7 items-center justify-between gap-2">
         <span className="type-ui font-medium">{C.panelTitle}</span>
         <IconButton label="Refresh" tooltip size="xs" variant="quiet" disabled={busy} onClick={onRefresh}>
@@ -241,7 +236,7 @@ function UsagePanel({ accounts, profiles, now, bestName, checked, busy, onRefres
 }
 
 /** Chevron, mark, name, bar, percent, reset. Every row keeps all six so a row with no chevron still lines up. */
-const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem 2.75rem max-content';
+const USAGE_ROW_COLUMNS = '1rem 1rem minmax(0,1fr) 3rem max-content max-content';
 
 function statusWords(message: string): string {
   return /not signed in/i.test(message) ? 'Not signed in' : message;
@@ -257,13 +252,13 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
   if (!lead && failed) {
     const words = statusWords(failed.message || C.unavailable(a.label));
     return (
-      <div data-bar-detail={a.id} data-testid="usage-bar-failure" title={failed.message} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+      <Tooltip bare label={failed.message}><div data-bar-detail={a.id} data-testid="usage-bar-failure" className="col-span-full grid h-7 grid-cols-subgrid items-center">
         <span aria-hidden />
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
         <span className="truncate text-foreground">{a.label}</span>
         <span className="col-span-2 truncate text-muted-foreground">{words}</span>
         <TextLink className="justify-self-end" onClick={onOpenAccounts}>{C.openAccounts}</TextLink>
-      </div>
+      </div></Tooltip>
     );
   }
   if (!lead && absentCommand(a) !== undefined) {
@@ -278,16 +273,16 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
     );
   }
   if (!lead) return null;
-  const pct = lead.reached ? 'limit' : lead.percent !== undefined ? `${lead.percent}%` : '';
+  const leadBar = windowBar(lead);
   return (
     <section data-bar-detail={a.id} data-usage-window={lead.id} className="col-span-full grid grid-cols-subgrid">
       <button type="button" aria-expanded={others.length > 0 ? open : undefined} onClick={() => { if (others.length > 0) setOpen((v) => !v); }} onKeyDown={(e) => { if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && others.length > 0) { e.preventDefault(); setOpen(e.key === 'ArrowRight'); } }}
         className="col-span-full grid h-7 grid-cols-subgrid items-center text-left focus-ring">
         {others.length > 0 ? <ChevronRight aria-hidden className={cn('size-icon-sm justify-self-center text-muted-foreground transition-quick', open && 'rotate-90')} /> : <span aria-hidden />}
         {agent ? <CliMark agent={agent} always surface="panel" bare /> : <span aria-hidden />}
-        <span className="truncate text-foreground">{a.label}</span>
+        <span className="truncate text-foreground">{a.label}{lead.short ? <span data-usage-window-name className="text-muted-foreground"> · {lead.short}</span> : null}</span>
         <Bar w={lead} className="w-full" />
-        <span className="text-right tabular-nums text-foreground">{pct}</span>
+        <span data-state={leadBar.state} className={cn('text-right tabular-nums', limitTextTone(leadBar.state))}>{leadBar.figure}</span>
         <span className="text-right text-muted-foreground">{reset}</span>
       </button>
       {open ? others.map((w) => <OtherWindow key={w.id} w={w} now={now} />) : null}
@@ -296,16 +291,16 @@ function AccountRow({ a, profile, now, onOpenAccounts, onOpenUsage }: { a: Strip
 }
 
 function OtherWindow({ w, now }: { w: StripWindow; now: number }) {
-  const pct = w.reached ? 'limit' : w.percent !== undefined ? `${w.percent}%` : S.notReported;
+  const bar = windowBar(w);
   const reset = w.resetsAt !== undefined ? `resets ${clockText(w.resetsAt, now).replace(/^Today /, '')}` : '';
   return (
-    <li data-usage-window={w.id} title={w.applies ? `${w.label}. ${w.applies}` : w.label} className="col-span-full grid h-7 grid-cols-subgrid items-center">
+    <Tooltip bare label={w.applies ? `${w.label}. ${w.applies}` : w.label}><li data-usage-window={w.id} aria-description={w.applies || undefined} className="col-span-full grid h-7 grid-cols-subgrid items-center">
       <span aria-hidden />
       <span aria-hidden />
       <span className="truncate text-muted-foreground">{w.label}</span>
       <Bar w={w} className="w-full" />
-      <span className="text-right tabular-nums">{pct}</span>
+      <span data-state={bar.state} className={cn('text-right tabular-nums', limitTextTone(bar.state))}>{bar.figure}</span>
       <span className="text-right text-muted-foreground">{reset}</span>
-    </li>
+    </li></Tooltip>
   );
 }

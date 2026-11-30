@@ -5,7 +5,7 @@ import type { Project, SyncCheckResult, SyncFinding, SyncNote } from '@idx/proto
 import { chatMissesPr, githubBase, gitLogArgs, keysIn, lacksKey, mergedKeys, parseGitLog, prNumberOf, undocumentedCode, type SyncCommit } from '@idx/protocol/sync-check';
 import type { Db } from '../db/database.js';
 import type { LabsService } from '../labs/labs-service.js';
-import { ticketKeys, type ChatRecapReader } from '../recap/chat-recap.js';
+import { labelTicketOf, type ChatRecapReader } from '../recap/chat-recap.js';
 import { makeGitRunner, type RunGit } from '../projects/project-cards.js';
 
 const C = SYNC_CHECK.copy;
@@ -26,7 +26,7 @@ export interface SyncCheckDeps {
   runGit?: RunGit | undefined;
 }
 
-interface SessionRow { id: string; project_id: string; title: string; title_full: string | null; status: string; at: number }
+interface SessionRow { id: string; project_id: string; title: string; title_full: string | null; status: string; labels: string | null; at: number }
 
 /**
  * IDX-520 (Labs `diagnostics.sync-check`): the first slice of layer sync. Read-only drift rules, run only when the renderer asks:
@@ -63,7 +63,7 @@ export class SyncCheckService {
     if (this.inFlight && this.inFlight.scope === scope) return this.inFlight.p;
     const job = this.compute(p.projectId).catch((err: unknown) => { this.d.log('sync check failed', err); throw err; })
       .then((result) => { this.cache = { at: this.d.now(), scope, result }; return result; })
-      .finally(() => { this.inFlight = null; });
+      .finally(() => { if (this.inFlight?.p === job) this.inFlight = null; });
     this.inFlight = { scope, p: job };
     return job;
   }
@@ -140,7 +140,7 @@ export class SyncCheckService {
     const byId = new Map(projects.map((p) => [p.id, p]));
     let rows: SessionRow[] = [];
     try {
-      rows = this.d.db.prepare(`SELECT id, project_id, title, title_full, status, COALESCE(last_activity_at, last_event_at) AS at FROM sessions
+      rows = this.d.db.prepare(`SELECT id, project_id, title, title_full, status, labels, COALESCE(last_activity_at, last_event_at) AS at FROM sessions
         WHERE archived = 0 AND kind <> 'shell' AND COALESCE(last_activity_at, last_event_at) >= ? ORDER BY at DESC LIMIT 1000`)
         .all(now - SYNC_CHECK.windowDays * DAY_MS) as SessionRow[];
     } catch (err) { this.d.log('sync check: chats read failed', err); return 0; }
@@ -149,12 +149,13 @@ export class SyncCheckService {
     for (const s of rows) {
       const project = byId.get(s.project_id);
       if (!project) continue;
-      const key = ticketKeys(`${s.title}\n${s.title_full ?? ''}`)[0] ?? tagged.get(s.id) ?? null;
+      // The chat's stored ticket label (git branch, or a key the person typed in a title), else the key the person linked in the Jira connector. Never a key found in a title or message text.
+      const key = labelTicketOf(s.labels) ?? tagged.get(s.id) ?? null;
       if (!key) continue;
       if (looked >= SYNC_CHECK.maxChats) break;
       looked++;
       try {
-        const recap = this.d.recap.recap({ id: s.id, kind: 'claude', title: s.title, titleFull: s.title_full ?? undefined } as Parameters<ChatRecapReader['recap']>[0], null);
+        const recap = this.d.recap.recap({ id: s.id, kind: 'claude', ...(key ? { labels: { ticket: key } } : {}) }, null);
         const flagged = chatMissesPr({ ticketKey: key, filesChanged: recap.files.count, hasPr: recap.pr !== null, working: s.status === 'working' || s.status === 'needs_you', lastActivityAt: s.at }, now);
         if (!flagged) continue;
         add({

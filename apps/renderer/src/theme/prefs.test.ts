@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREFS, SAFETY_KEYS, cautiousSafety, clearLegacySafety, mergePrefs, readLegacySafety, safetyPatch, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
+import { DEFAULT_PREFS, FLIPPED_PREFS, SAFETY_KEYS, cautiousSafety, clearLegacySafety, mergePrefs, readLegacySafety, safetyPatch, rememberSurface, resolveSurface, sanitizePrefs, setProjectSurface, surfaceForProject, usePrefs } from './prefs';
 
 it('updates and persists prefs', () => {
   expect(usePrefs.getState().chatWidth).toBe(DEFAULT_PREFS.chatWidth);
@@ -23,18 +23,18 @@ describe('chat width (ticket 231)', () => {
     expect(DEFAULT_PREFS.chatWidth).toBe('auto');
     expect(sanitizePrefs({}).chatWidth).toBe('auto');
   });
-  it('older values keep their meaning: normal becomes Auto, wide and full stay', () => {
+  it('older values keep their meaning: normal becomes Auto, Narrow and Medium become Standard, wide and full stay', () => {
     expect(sanitizePrefs({ chatWidth: 'normal' }).chatWidth).toBe('auto');
     expect(sanitizePrefs({ chatWidth: 'wide' }).chatWidth).toBe('wide');
     expect(sanitizePrefs({ chatWidth: 'full' }).chatWidth).toBe('full');
-    expect(sanitizePrefs({ chatWidth: 'medium' }).chatWidth).toBe('medium');
-    expect(sanitizePrefs({ chatWidth: 'narrow' }).chatWidth).toBe('narrow');
+    expect(sanitizePrefs({ chatWidth: 'medium' }).chatWidth).toBe('standard');
+    expect(sanitizePrefs({ chatWidth: 'narrow' }).chatWidth).toBe('standard');
     expect(sanitizePrefs({ chatWidth: 'bogus' }).chatWidth).toBe('auto');
   });
   it('per-project and per-window picks are kept, migrated and filtered', () => {
     const p = sanitizePrefs({ chatWidthByProject: { a: 'normal', b: 'full', c: 'nope' }, chatWidthByWindow: { w1: 'narrow', w2: 7 } });
     expect(p.chatWidthByProject).toEqual({ a: 'auto', b: 'full' });
-    expect(p.chatWidthByWindow).toEqual({ w1: 'narrow' });
+    expect(p.chatWidthByWindow).toEqual({ w1: 'standard' });
     expect(sanitizePrefs(null).chatWidthByProject).toEqual({});
   });
 });
@@ -104,8 +104,8 @@ describe('cross-window prefs (IDX-386, audit S6)', () => {
     localStorage.clear();
     usePrefs.setState({ ...DEFAULT_PREFS });
     localStorage.setItem('idx.prefs', JSON.stringify({ ...DEFAULT_PREFS, chatWidthByProject: { b: 'full' } }));
-    usePrefs.getState().update({ chatWidthByProject: { a: 'narrow' } });
-    expect(stored().chatWidthByProject).toEqual({ a: 'narrow', b: 'full' });
+    usePrefs.getState().update({ chatWidthByProject: { a: 'standard' } });
+    expect(stored().chatWidthByProject).toEqual({ a: 'standard', b: 'full' });
   });
   it('removing a key in this window removes only that key', () => {
     const base = { ...DEFAULT_PREFS, chatSurfaceByProject: { a: 'chat', b: 'terminal' } as const };
@@ -159,18 +159,43 @@ describe('cross-window prefs (IDX-386, audit S6)', () => {
   });
 });
 
-describe('ticket 964: project tabs are on by default', () => {
-  it('a fresh start, 0.1.75 data that was never chosen, and an older stored On are all On', () => {
-    expect(sanitizePrefs({}).showProjectTabs).toBe(true);
-    expect(sanitizePrefs({ showProjectTabs: true }).showProjectTabs).toBe(true);
-    // 0.1.75 forced Off without the person choosing it: that is not a choice
-    expect(sanitizePrefs({ showProjectTabs: false, projectTabsChosen: false })).toMatchObject({ showProjectTabs: true, projectTabsChosen: false });
+describe('retired sidebar and tab settings', () => {
+  it('old saved values load without a crash and are dropped, so nothing carries them forward', () => {
+    const old = sanitizePrefs({ showProjectTabs: false, projectTabsChosen: true, sidebarOrder: ['chats', 'thisProject', 'openProjects'], sidebarItems: { chats: false, openProjects: false, cliMark: true } });
+    expect(old).not.toHaveProperty('showProjectTabs');
+    expect(old).not.toHaveProperty('projectTabsChosen');
+    expect(old).not.toHaveProperty('sidebarOrder');
+    expect(old.sidebarItems).toEqual({ cliMark: true });
   });
-  it('a choice the person made is kept either way, and an older build\'s own Off stays Off', () => {
-    expect(sanitizePrefs({ showProjectTabs: true, projectTabsChosen: true })).toMatchObject({ showProjectTabs: true, projectTabsChosen: true });
-    expect(sanitizePrefs({ showProjectTabs: false, projectTabsChosen: true }).showProjectTabs).toBe(false);
-    const old = sanitizePrefs({ showProjectTabs: false });
-    expect(old).toMatchObject({ showProjectTabs: false, projectTabsChosen: true });
-    expect(sanitizePrefs(old).showProjectTabs).toBe(false); // survives a save and reload
+});
+
+describe('ticket 1383: a flipped default reaches an existing install, a choice stays', () => {
+  it('fresh prefs: shortcut hints are on', () => {
+    expect(DEFAULT_PREFS.showShortcutHints).toBe(true);
+    expect(sanitizePrefs({}).showShortcutHints).toBe(true);
+    expect(FLIPPED_PREFS.showShortcutHints.was).toBe(false);
+  });
+  it('an older build stored every key: on Nightly and dev, which shipped the old default, its copy (false, no marker) follows the new default', () => {
+    for (const flavor of ['nightly', 'dev'] as const) expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }, flavor).showShortcutHints).toBe(true);
+  });
+  it('ticket 1385: on the stable app no release had the old default, so a stored Off (no marker) was a choice and stays off', () => {
+    expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }, 'prod').showShortcutHints).toBe(false);
+    expect(sanitizePrefs({ ...DEFAULT_PREFS, showShortcutHints: false, prefsChosen: undefined }).showShortcutHints).toBe(false); // the test window is the stable app
+  });
+  it('a stored value that differs from the old default stays, with or without a marker', () => {
+    expect(sanitizePrefs({ showShortcutHints: true }).showShortcutHints).toBe(true);
+  });
+  it('an Off the person set from this build on stays off, also after a reload', () => {
+    localStorage.clear();
+    usePrefs.setState({ ...DEFAULT_PREFS });
+    usePrefs.getState().update({ showShortcutHints: false });
+    expect(usePrefs.getState().showShortcutHints).toBe(false);
+    expect(usePrefs.getState().prefsChosen).toEqual(['showShortcutHints']);
+    const stored = JSON.parse(localStorage.getItem('idx.prefs') ?? '{}');
+    expect(stored.prefsChosen).toEqual(['showShortcutHints']);
+    expect(sanitizePrefs(stored).showShortcutHints).toBe(false);
+  });
+  it('a marker for an unknown key is dropped', () => {
+    expect(sanitizePrefs({ prefsChosen: ['nope', 'showShortcutHints', 3] }).prefsChosen).toEqual(['showShortcutHints']);
   });
 });

@@ -1,27 +1,31 @@
 import { showHealthNotice } from '../obs/healthNotice';
+import { showLowMemoryNotice } from '../obs/lowMemoryNotice';
+import { showCarriedOn } from '../chat/restartNotice';
 import { startAccountMetaFeed } from '../accounts/meta';
 import { startSafetyFeed } from './safetyPrefs';
 import { startLabsFeed } from './labs';
-import { CHAT_STOP, HISTORY, SEARCH } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_PRESENCE, CHAT_STOP, HISTORY, SEARCH } from '#config';
 import { toast } from '../ui/Toast';
 import { draftMemory } from './restoreMemory';
 import { foldMemory } from './foldMemory';
 import { detailsMemory } from '../details/detailsMemory';
 import { preloadMarkdown } from '../chat/LazyMarkdown';
 import { preload } from '../host/preload';
-import type { HostClient, Message, Project, SessionEvent, Snooze } from '../host/rpc';
+import type { HostClient, Message, Project, SessionEvent, Snooze, LimitResume, Profile, ChatAgentProc } from '../host/rpc';
 import { DEFAULT_SIZES } from '../shell/layout';
 import { agentOf, modeForProject } from './modes';
 import { preferredModel } from '../composer/modelPrefs';
-import { profileForProject, sortProfiles } from './profiles';
+import { agentChoiceOf, isUnavailable, newChatAccount, profileForProject, sortProfiles } from './profiles';
 import { createSessionEventQueue } from './eventQueue';
 import { acceptTileDelta } from './tileStream';
 import { useTilesStore } from './tiles';
 import { noteSignals } from './liveSignal';
 import { adoptFromMain, shouldAdoptWindowEcho } from './adoptEcho';
 import { applyProjectChanged, applySessionEvents, applyWindowChanged } from './reduce';
+import { migratePickerHidden } from './agentSwitch';
 import { failed, navFromSaved, type History, type IdxState, type IdxStore, LOADING, READY } from './store';
 import { columnsFromSaved } from './columns';
+import { setTryRuns } from '../compare/tryHide';
 import { closesOnArchive, isQuickChat, selectActiveSessionId, windowPlaces } from './selectors';
 import { loadClaudeDefaults, useClaudeDefaults } from './claudeDefaults';
 
@@ -108,12 +112,43 @@ export async function loadUntilMessage(client: HostClient, store: IdxStore, sess
   return has();
 }
 
-/** Page ∪ what live events already put in the store (ids win from the page), in time order. */
-function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
+function partText(m: Message, kind: 'text' | 'thinking'): string {
+  let out = '';
+  for (const part of m.parts) {
+    if (kind === 'text' && part.type === 'text') out += part.text;
+    else if (kind === 'thinking' && part.type === 'thinking') out += part.text;
+  }
+  return out;
+}
+
+/**
+ * Page ∪ live rows, in time order. Live keeps a shared id only when its text is a strict extension of the page text,
+ * or its thinking is and its text is at least as long. Otherwise the page row stays (host metadata on a settled message).
+ */
+export function mergePage(page: readonly Message[], live: readonly Message[]): Message[] {
   if (live.length === 0) return [...page];
-  const ids = new Set(page.map((m) => m.id));
-  const extra = live.filter((m) => !ids.has(m.id));
-  return extra.length === 0 ? [...page] : [...page, ...extra].sort((a, b) => a.ts - b.ts);
+  const liveById = new Map(live.map((m) => [m.id, m]));
+  const pageIds = new Set(page.map((m) => m.id));
+  const merged = page.map((row) => {
+    const fresh = liveById.get(row.id);
+    if (!fresh) return row;
+    const pageText = partText(row, 'text');
+    const liveText = partText(fresh, 'text');
+    const textExtends = liveText.startsWith(pageText) && liveText.length > pageText.length;
+    const pageThink = partText(row, 'thinking');
+    const liveThink = partText(fresh, 'thinking');
+    const thinkExtends = liveThink.startsWith(pageThink) && liveThink.length > pageThink.length && liveText.length >= pageText.length;
+    return textExtends || thinkExtends ? fresh : row;
+  });
+  const extra = live.filter((m) => !pageIds.has(m.id));
+  return extra.length === 0 ? merged : [...merged, ...extra].sort((a, b) => a.ts - b.ts);
+}
+
+/** Prepend older rows. If that page's newest ts is past the current head, stable-sort by ts only (never by id). */
+function concatByTs(older: readonly Message[], current: readonly Message[]): Message[] {
+  const merged = [...older, ...current];
+  if (older.length > 0 && current.length > 0 && older[older.length - 1]!.ts > current[0]!.ts) merged.sort((a, b) => a.ts - b.ts);
+  return merged;
 }
 
 /**
@@ -129,16 +164,18 @@ export async function loadOlderMessages(client: HostClient, store: IdxStore, ses
   setHistory({ hasMore: true, loadingOlder: true });
   try {
     const { messages: page } = await client.call('session.messages', { sessionId, beforeTs: oldest.ts, beforeId: oldest.id, limit: HISTORY.pageSize });
+    let added = 0;
     store.setState((s) => {
       const current = s.messages[sessionId] ?? [];
       const have = new Set(current.map((m) => m.id));
       const older = page.filter((m) => !have.has(m.id));
+      added = older.length;
       return {
-        messages: { ...s.messages, [sessionId]: [...older, ...current] },
-        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize, loadingOlder: false } },
+        messages: { ...s.messages, [sessionId]: concatByTs(older, current) },
+        history: { ...s.history, [sessionId]: { hasMore: page.length >= HISTORY.pageSize && older.length > 0, loadingOlder: false } },
       };
     });
-    return page.length;
+    return added;
   } catch {
     setHistory({ hasMore: true, loadingOlder: false });
     return 0;
@@ -163,7 +200,7 @@ export async function fullHistory(client: HostClient, store: IdxStore, sessionId
     cursor = page[0];
   }
   const have = new Set(loaded.map((m) => m.id));
-  return [...older.filter((m) => !have.has(m.id)), ...loaded];
+  return concatByTs(older.filter((m) => !have.has(m.id)), loaded);
 }
 
 /**
@@ -203,6 +240,10 @@ export function noteAutoStops(batch: readonly SessionEvent[]): void {
 export async function takeReturned(client: HostClient, store: IdxStore, sessionId?: string): Promise<void> {
   try {
     const groups = await client.call('session.takeReturned', sessionId ? { sessionId } : {});
+    const activeProjectId = store.getState().activeProjectId;
+    const activeSessionId = activeProjectId ? store.getState().activeSessionByProject[activeProjectId] : null;
+    let last: { sessionId: string; text: string } | null = null;
+    let active: { sessionId: string; text: string } | null = null;
     for (const g of groups) {
       if (g.messages.length === 0) continue;
       const text = g.messages.map((m) => [m.text, ...m.images.map((p) => `@${p}`)].filter((x) => x !== '').join('\n')).join('\n\n');
@@ -210,11 +251,16 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
       const saved = draftMemory.get(g.sessionId);
       const parked = store.getState().composerDrafts[g.sessionId];
       const before = parked ?? saved?.text ?? '';
-      if (!before.includes(text)) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
-      store.setState((s) => ({ composerPut: { key: g.sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      // "check" inside "please check the logs" is still a new message. Skip only an exact copy, or one already prepended.
+      if (!(before === text || before.startsWith(`${text}\n`))) draftMemory.set(g.sessionId, { text: before.trim() ? `${text}\n${before}` : text, attachments: saved?.attachments ?? [] }, true);
+      const put = { sessionId: g.sessionId, text };
+      last = put;
+      if (g.sessionId === activeSessionId) active = put;
       const reason = g.messages[0]!.reason;
       toast({ title: g.messages.length === 1 ? "A message didn't reach the agent" : `${g.messages.length} messages didn't reach the agent`, description: reason, tone: 'warning' });
     }
+    const chosen = active ?? last;
+    if (chosen) store.setState((s) => ({ composerPut: { key: chosen.sessionId, text: chosen.text, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
   } catch {
     // The host is unreachable right now; the messages stay there for the next ask.
   }
@@ -222,9 +268,16 @@ export async function takeReturned(client: HostClient, store: IdxStore, sessionI
 
 /** ticket 698: the host's snooze list by chat id. */
 const snoozeMap = (items: readonly Snooze[]): Record<string, Snooze> => Object.fromEntries(items.map((x) => [x.sessionId, x]));
+/** ticket 1399: the host's list grouped by chat. */
+export const chatAgentsMap = (items: readonly ChatAgentProc[]): Record<string, ChatAgentProc[]> => {
+  const out: Record<string, ChatAgentProc[]> = {};
+  for (const x of items) (out[x.sessionId] ??= []).push(x);
+  return out;
+};
 
 export async function hydrate(client: HostClient, store: IdxStore): Promise<() => void> {
   const { setState: set, getState: get } = store;
+  const openActive = (): void => set((s) => ({ view: 'chats', chatsFor: null, chatsStartFilter: 'active', chatsOpened: s.chatsOpened + 1 }));
   foldMemory.sweep();
   detailsMemory.sweep();
   // Streaming deltas are applied once per frame; every other event applies at once, in order.
@@ -242,8 +295,16 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     }),
     client.on('attention.changed', ({ items }) => set({ attention: items })),
     client.on('snooze.changed', ({ items }) => set({ snoozes: snoozeMap(items) })),
+    // ticket 1399: programs the chats started on their own (the host scans; windows never do).
+    client.on('chatAgents.changed', ({ items }) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }),
+    // Ticket 1384: an agent found or gone on this Mac re-marks the account list.
+    client.on('profiles.changed', ({ profiles }) => set((s) => profilesPatch(s, profiles))),
+    client.on('limitResume.changed', ({ items }) => set({ resumeAt: Object.fromEntries(items.map((x) => [x.sessionId, x])) })),
+    // Ticket 1382: chats that carried on by themselves after a launch: one notice, with the list of active chats behind it.
+    client.on('restart.carriedOn', (c) => { if (get().windowKind !== 'view') showCarriedOn(c, openActive); }),
     // Ticket 521: a warning that kept repeating (the host sends it only while Labs ▸ Health panel is on): one notice, in the window the person is using.
     client.on('health.notice', (n) => showHealthNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))),
+    client.on('memory.low', (n) => showLowMemoryNotice(n, () => set({ view: 'settings', settingsSection: 'diagnostics' }))), // ticket 1446
     client.on('project.changed', ({ project }) => {
       // ticket 89: this window's own project was archived (here or in another window): the window closes, as is.
       if (project.archived && !get().projects[project.id]?.archived && closesOnArchive(get(), project.id)) {
@@ -255,13 +316,32 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // ticket 108: deleted for good (Settings ▸ Archive ▸ Delete…): it leaves every list; its chats go with it.
     client.on('project.removed', ({ id }) => set((s) => {
       const { [id]: _gone, ...projects } = s.projects;
+      const gone = Object.values(s.sessions).filter((x) => x.projectId === id).map((x) => x.id);
       // ticket 245: the folds the user left in those chats go with them.
-      for (const x of Object.values(s.sessions)) if (x.projectId === id) { foldMemory.forget(x.id); detailsMemory.forget(x.id); }
+      for (const sid of gone) { foldMemory.forget(sid); detailsMemory.forget(sid); }
+      const drop = <T,>(rec: Readonly<Record<string, T>>): Record<string, T> => {
+        const next: Record<string, T> = { ...rec };
+        for (const sid of gone) delete next[sid];
+        return next;
+      };
+      const { [id]: _col, ...columns } = s.columns;
+      const { [id]: _active, ...activeSessionByProject } = s.activeSessionByProject;
       return {
         projects,
         sessions: Object.fromEntries(Object.entries(s.sessions).filter(([, x]) => x.projectId !== id)),
         windowProjectIds: s.windowProjectIds.filter((p) => p !== id),
         ...(s.activeProjectId === id ? { activeProjectId: null } : {}),
+        messages: drop(s.messages),
+        messagesLoad: drop(s.messagesLoad),
+        history: drop(s.history),
+        permissions: drop(s.permissions),
+        live: drop(s.live),
+        activity: drop(s.activity),
+        liveUsage: drop(s.liveUsage),
+        sending: drop(s.sending),
+        outgoing: drop(s.outgoing),
+        columns,
+        activeSessionByProject,
       };
     })),
     client.on('view.changed', ({ view, removed }) => set((s) => {
@@ -297,6 +377,8 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 708: Settings ▸ Labs switches (host-owned, broadcast to every window).
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
+  // ticket 1399: an older host has no such method: nothing is listed then.
+  void client.call('chatAgents.list', {}).then((items) => { if (Array.isArray(items)) set({ chatAgents: chatAgentsMap(items) }); }, () => undefined);
   try {
     const [projects, windows, attention, rawProfiles, snoozes, resumeAt] = await Promise.all([
       client.call('project.list', {}),
@@ -306,7 +388,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       // ticket 698: a host from before snoozes answers with an error: nothing is snoozed then.
       client.call('snooze.list', {}).catch(() => [] as Snooze[]),
       // Ticket 800: a host from before this answers with an error: nothing is set to continue.
-      client.call('limitResume.list', {}).catch(() => [] as { sessionId: string; at: number }[]),
+      client.call('limitResume.list', {}).catch(() => [] as LimitResume[]),
     ]);
     await safety.ready;
     const profiles = sortProfiles(rawProfiles);
@@ -323,13 +405,15 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
       projects: Object.fromEntries(projects.map((p) => [p.id, p])),
       attention,
       snoozes: snoozeMap(snoozes),
-      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x.at])),
+      resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])),
       profiles,
       windowProjectIds,
       activeProjectId,
       // ticket 456 / ticket 727 / ticket 1163: a main window launches into the Inbox (Projects is one click or ⌘0 away); nothing persists a view.
       view: inboxLaunch ? 'home' : 'chat',
       ...(me?.layout?.rightPanel ? { sidebarOpen: me.layout.sidebarOpen, rightPanel: me.layout.rightPanel, sizes: me.layout.sizes ?? DEFAULT_SIZES } : {}),
+      // An expanded panel comes back expanded after a reload or relaunch (only with the panel open).
+      ...(me?.layout?.panelExpanded && me.layout.rightPanel?.open ? { panelMaximized: true } : {}),
       ...(me?.layout?.drawer ? { drawer: me.layout.drawer } : {}),
       ...(me?.layout?.nav ? { nav: navFromSaved(me.layout.nav) } : {}),
       ...(me?.layout?.chatHistory ? { chatHistory: me.layout.chatHistory } : {}),
@@ -355,6 +439,13 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     // A restored chat needs markdown at once (else its rows render as plain text, then re-flow).
     if (front) { void preloadMarkdown(); void loadMessages(client, store, front); }
     await Promise.all([...windowProjectIds.map((id) => loadSessions(client, store, id)), loadViews(client, store), loadLive(client, store), defaults]);
+    try {
+      const listed = await client.call('compare.list', { includeArchived: true });
+      setTryRuns(listed.runs.map((row) => ({
+        id: row.id, projectId: row.projectId, task: row.task, lanes: row.lanes, laneSessionIds: row.laneSessionIds ?? [],
+        archived: row.archived === true, keptLane: row.keptLane, needsYou: row.needsYou === true,
+      })));
+    } catch { /* a failed list leaves the sidebar as it was; opening a try still records it */ }
     set((s) => ({ activeSessionByProject: Object.fromEntries(Object.entries(s.activeSessionByProject).filter(([, sid]) => !sid || !s.sessions[sid]?.archived)) }));
     const st = get();
     // ticket 110: strip-pinned quick chats become pinned sandbox projects (they keep their tab); every other quick chat that
@@ -379,6 +470,14 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
     set({ boot: READY });
     // ticket 199: messages typed before a crash or quit that never reached an agent are back in their chat's message box.
     if (get().windowKind !== 'view') void takeReturned(client, store);
+    // Ticket 1382: a window that opened after the carry-on pass still gets its one notice.
+    if (get().windowKind !== 'view') void client.call('session.restartCarriedOn', {}).then((c) => showCarriedOn(c, openActive), () => undefined);
+    // Ticket 1387: an agent hidden in the model picker before becomes switched off, once (an older host without the setting: nothing).
+    if (get().windowKind !== 'view') void migratePickerHidden(client).then(async (moved) => {
+      if (moved.length === 0) return;
+      const list = await client.call('profile.list', {});
+      set((s) => profilesPatch(s, list));
+    }).catch(() => undefined);
   } catch (e) {
     set({ boot: failed(e) });
   }
@@ -394,9 +493,9 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
       client.call('attention.list', {}),
       client.call('profile.list', {}),
       client.call('snooze.list', {}).catch(() => [] as Snooze[]),
-      client.call('limitResume.list', {}).catch(() => [] as { sessionId: string; at: number }[]),
+      client.call('limitResume.list', {}).catch(() => [] as LimitResume[]),
     ]);
-    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x.at])), profiles: sortProfiles(profiles) });
+    set({ projects: Object.fromEntries(projects.map((p) => [p.id, p])), attention, snoozes: snoozeMap(snoozes), resumeAt: Object.fromEntries(resumeAt.map((x) => [x.sessionId, x])), profiles: sortProfiles(profiles) });
     await loadViews(client, store);
     await loadLive(client, store);
     await Promise.all(get().windowProjectIds.map((id) => loadSessions(client, store, id)));
@@ -406,4 +505,18 @@ export async function refresh(client: HostClient, store: IdxStore): Promise<void
   } catch {
     // The connection dropped again; the next reconnect retries.
   }
+}
+
+/**
+ * Ticket 1384/1387: a new account list (the host re-sent it, or this window asked after a switch). When the new chat in front was on
+ * an agent that is now missing or switched off, it moves to one that runs and says so once.
+ */
+export function profilesPatch(s: Pick<IdxState, 'draft' | 'activeProjectId'>, profiles: readonly Profile[]): Partial<IdxState> {
+  const list = sortProfiles([...profiles]);
+  const cur = list.find((p) => p.id === s.draft.profileId);
+  if (!cur || !isUnavailable(cur)) return { profiles: list };
+  const next = list.find((p) => p.id === newChatAccount(list, s.activeProjectId).id);
+  if (!next || isUnavailable(next)) return { profiles: list };
+  const note = AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(cur)], AGENT_CHOICE_LABEL[agentChoiceOf(next)]);
+  return { profiles: list, draft: { ...s.draft, profileId: next.id, model: null, modelAgent: undefined, mode: modeForProject(s.activeProjectId, agentOf(next.provider)), switchNote: note } };
 }

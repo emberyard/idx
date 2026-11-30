@@ -1,8 +1,9 @@
-import { MODEL_MENU } from '#config';
-import { act, screen } from '@testing-library/react';
+import { MODEL_SWITCHER } from '#config';
+import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, trayRow, trayRows } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { modelForProject } from './modelPrefs';
@@ -38,16 +39,16 @@ describe('composer menus', () => {
   it('model picker works before any session: cached list, Default first, choice remembered per project', async () => {
     const client = host();
     const { user, store } = renderWithIdx(<Composer />, { client, state: state(false) });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
+    const tray = await openModelTray(user, 'Model: Fam A 5.5 · Personal');
     expect(client.calls.find((c) => c.method === 'session.models')?.params).toEqual({});
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam B 4.6' }));
+    await user.click(trayRow(tray, 'Fam B 4.6'));
     expect(store.getState().draft.model).toBe('fam-b-4-6');
     expect(modelForProject('p1')).toBe('fam-b-4-6');
-    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Model: Fam B 4.6 · Personal' })).toBeInTheDocument();
   });
-  it('model picker says "Model: Default model" when no list was ever cached (never "Model: default", never the mode name Auto)', async () => {
+  it('model chip names the agent when no list was ever cached (never "Default model", never "Model: default", never the mode name Auto)', async () => {
     renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Claude · Personal' })).toBeInTheDocument();
   });
   it('@ opens a file listbox; Enter inserts the path', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state() });
@@ -83,37 +84,37 @@ describe('composer menus', () => {
   it('model and mode pickers call the host; profile picker locks once a session exists', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state() });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
-    // ticket 76: the provider label, Auto first and explained. ticket 710: then Latest (each family's newest), the older Fam A one level down.
-    const menu = screen.getByRole('menu', { name: 'Model' });
-    expect(menu).toHaveTextContent(/Claude/);
-    // Four models: search stays off until there are more than eight. The label is still the accessible name on the long list.
-    expect(screen.queryByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeNull();
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model', description: /Claude Code chooses \(now Fam A 5\.5\)/ })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent)).toEqual([
-      'Default modelClaude Code chooses (now Fam A 5.5)', 'Fam A 5.5fam-a', 'Fam B 4.6fam-b-4-6', 'Fam A 5.1fam-a-5-1',
-    ]);
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Fam A 5.1' }));
+    const tray = await openModelTray(user, 'Model: Fam A 5.5 · Personal');
+    // ticket 76 / 1266: the agent in the rail, Default first and explained (now in front, ticked), then Latest; search is always there.
+    expect(within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel }).querySelector('[data-switch-agent="claude"]')).not.toBeNull();
+    expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toHaveFocus();
+    const def = trayRow(tray, /^Default model/);
+    // Ticket 1379: one line; what the Default row means is its tooltip.
+    expect(def).not.toHaveTextContent(/Claude Code chooses/);
+    await user.hover(def.querySelector('[data-option-title]')!);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/Claude Code chooses \(now Fam A 5\.5\)/);
+    // IDX-1259: the tick sits on the model the default runs, with "(default)" after its name, not on the Default row.
+    expect(within(def).queryByLabelText(MODEL_SWITCHER.copy.current)).toBeNull();
+    expect(within(trayRow(tray, /^Fam A 5\.5 \(default\)/)).getByLabelText(MODEL_SWITCHER.copy.current)).toBeInTheDocument();
+    expect(trayRows(tray).map((e) => e.querySelector('[data-option-title]')?.textContent)).toEqual(['Default model', 'Fam A 5.5 (default)', 'Fam B 4.6', 'Fam A 5.1']);
+    await user.click(trayRow(tray, 'Fam A 5.1'));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-5-1' } });
     await user.click(screen.getByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Plan only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'plan' } });
-    const profile = screen.getByRole('button', { name: /^Agent: Claude/ });
-    // IDX-94 / IDX-288: once the session exists the chip keeps the account name; with other accounts of the same CLI it opens a
-    // "Switch this chat to" menu (with a warning before anything moves), without any it is fixed.
-    // ticket 793: a started chat still shows the CLI name. A compact slab is what drops it.
-    expect(profile).toHaveTextContent('Claude');
-    expect(profile).toHaveAccessibleName(/Personal/);
-    expect(profile).toHaveAttribute('data-locked', 'true');
-    expect(profile).toBeEnabled();
-    expect(profile.getAttribute('title')).toContain('Open the menu to move this chat');
+    // v5: the agent is the mark on the one model chip; once the session exists it is marked fixed (another agent continues the chat from the panel).
+    const chip = screen.getByRole('button', { name: /^Model: / });
+    expect(chip).toHaveAttribute('data-cli', 'claude');
+    expect(chip).toHaveAttribute('data-locked', 'true');
+    expect(chip).toBeEnabled();
+    expect(chip).not.toHaveAttribute('title');
   });
-  it('before the first send the profile chip shows its name and can change', async () => {
+  it('before the first send the model chip is not fixed: the agent can change from the panel', async () => {
     renderWithIdx(<Composer />, { client: host(), state: { ...state(), activeSessionByProject: {} } });
-    const profile = await screen.findByRole('button', { name: /^Agent: Claude/ });
-    expect(profile).toBeEnabled();
-    expect(profile).toHaveTextContent('Personal');
-    expect(profile).not.toHaveAttribute('data-locked');
+    const chip = await screen.findByRole('button', { name: /^Model: / });
+    expect(chip).toBeEnabled();
+    expect(chip).toHaveAttribute('data-cli', 'claude');
+    expect(chip).not.toHaveAttribute('data-locked');
   });
 });
 

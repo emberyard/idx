@@ -1,40 +1,50 @@
 import { randomBytes } from 'node:crypto';
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { EMAIL } from '@idx/protocol/config-email';
-import { homedir } from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { cpus, homedir, hostname, loadavg } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
+  CONNECTIONS, DATA_PERMISSIONS, DEFAULT_PROFILE_ID, EAGER_RESUME_COUNT, ENV_INSECURE_SECRETS, insecureSecretsAllowed, DEFAULT_SESSION_TITLE, ENV_PHONE_DIR, ENV_PHONE_LOOPBACK_PAIRING, ENV_PHONE_DEFAULT_OFF, ENV_PHONE_PUSH_TEST_ORIGIN, HOST_BIND_ADDRESS, PHONE_REMOTE, PHONE_USAGE, HOST_PORT, HOST_TOKEN_BYTES, PROTOCOL_VERSION, USAGE_READERS,
   idxPaths, idxPathsFromRoot, hostUrl, type IdxPaths,
 } from '@idx/protocol/config';
 import type { DriverRegistry, ModelOption } from '@idx/protocol/driver';
-import { PROJECT_MEMORY } from '@idx/protocol/config-control';
+import { ENV_CONTROL_CALLER, ENV_CONTROL_TOKEN, PROJECT_MEMORY } from '@idx/protocol/config-control';
+import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
+import { systemAdvertiser } from './phone/advertise.js';
+import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { ProjectMemory } from './search/project-memory.js';
-import { startRpcServer, type RpcServer } from '@idx/protocol/rpc/server';
+import { startRpcServer, type RpcClientInfo, type RpcServer } from '@idx/protocol/rpc/server';
 import { AttentionService } from './attention/attention-service.js';
-import { ClaudeCliService, realRun } from './claude/cli-service.js';
+import { ClaudeCliService, fileRemembered, realRun } from './claude/cli-service.js';
 import type { HostDeps, Log } from './context.js';
 import { migrations, openDatabase, type Db } from './db/database.js';
 import { clearAck, clearProblem, recordVersionSchema } from './db/recovery-files.js';
 import { BackupService, preflightDatabase, problemFromOpenError, recordCleanState } from './db/safety.js';
 import { releaseLock, reserveLock, writeLock } from './lockfile.js';
+import { AgentPresence, type PresenceAgent } from './profiles/agent-presence.js';
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
-import { ACCOUNTS } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE } from '@idx/protocol/config';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
 import { read as readGrokUsage } from './usage-readers/grok.js';
+import { read as readKimiUsage } from './usage-readers/kimi.js';
 import { retitleUntitledChats, shortenAutoTitles } from './projects/chat-titles.js';
 import { ProjectService } from './projects/project-service.js';
 import { loadInsecureKey } from './secrets/insecure-key.js';
 import { SecretStore, type SecretsProvision } from './secrets/secret-store.js';
 import { loadHostId } from './headless/host-id.js';
 import { registerCoreHandlers } from './router.js';
+import { OutputsService } from './outputs/outputs-service.js';
+import { LibrarySearch } from './search/library-search.js';
 import { registerYantraImport } from './yantra-import/index.js';
 import { DraftEdit } from './composer/draft-edit.js';
+import { BrowserDriveHub } from './browser-drive.js';
 import { phonePushBadge } from './phone/phone-badge.js';
 import { PhoneService } from './phone/phone-service.js';
 import { assembleOverview, liveServers, mcpNames, probeClis } from './connections/overview.js';
@@ -42,6 +52,8 @@ import type { PushTransport } from './phone/web-push.js';
 import type { PhoneTailscale } from '@idx/protocol/schemas';
 import { registerTrust } from './trust/index.js';
 import { SharedInstructionsService } from './instructions/shared-instructions-service.js';
+import { ToolboxService } from './toolbox/toolbox-service.js';
+import { agentGetsGateway } from '@idx/protocol/config-toolbox';
 import { ApprovalService } from './approvals/approval-service.js';
 import { BypassNotifier, type EmailTransport } from './approvals/bypass-notifier.js';
 import { EventMailer } from './approvals/event-mailer.js';
@@ -60,9 +72,11 @@ import { visibleSessionIds } from './sessions/visible-sessions.js';
 import { onRowProblem } from './util/tolerant.js';
 import { reapOrphans } from './sessions/orphans.js';
 import { ChildRegistry } from './proc/child-registry.js';
-import { ResourceBudget, simFromEnv } from './proc/resource-budget.js';
+import { ResourceBudget, chatSlots, countedTabs, shouldWarnLowMemory, simFromEnv } from './proc/resource-budget.js';
 import type { ChatLifecycleSettings } from './sessions/chat-lifecycle.js';
 import { children } from '@idx/protocol/proc';
+import { ChatAgentsService } from './chat-agents/chat-agents-service.js';
+import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { ViewService } from './views/view-service.js';
 
 import { HOST_VERSION } from './version.js';
@@ -87,6 +101,10 @@ import { CompareService, laneWorktreeOf } from './compare/compare-service.js';
 import { WorktreeService } from './worktree/worktree-service.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { LinksService } from './links/links-service.js';
+import { VoiceService } from './voice/voice-service.js';
+import { PhoneAttachments, imagePreview } from './phone/attachments.js';
+import { localTranscriber } from './voice/local-whisper.js';
+import { assemblyaiTranscriber } from './voice/assemblyai.js';
 import { ShipStore } from './git/ship-store.js';
 import { GitService } from './git/git-service.js';
 import { PlanBook } from './git/plan-book.js';
@@ -99,21 +117,29 @@ import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
 import { LabsService, rollbackLosses } from './labs/labs-service.js';
 import { CliBridge } from './cli-bridge/cli-bridge-service.js';
-import { cliBridgeCommand } from './cli-bridge/command.js';
+import { cliBridgeCommand, idxServerSpec } from './cli-bridge/command.js';
+import { CallerIdentity, McpAudit, MemoryItems } from './cli-bridge/orchestrate.js';
+import { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import { LAB_TEST_FIXTURE, LABS_TEST_ENV } from './labs/test-fixture.js';
 import { ContextLedger } from './context/context-ledger.js';
 import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
-import { createResumeAtReset } from './sessions/resume-at-reset.js';
+import { LimitContinueService } from './sessions/limit-continue.js';
+import { LimitResumeService } from './sessions/resume-at-reset.js';
+import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
 import { HealthService } from './health/health-service.js';
 import { chatTimeline } from './health/chat-timeline.js';
 import type { RepeatNotice } from '@idx/protocol/log-dedupe';
 import { AnnotationService } from './annotations/annotation-service.js';
 import { OrchestrationService } from './orchestration/orchestration-service.js';
-import { labCap } from '@idx/protocol/labs';
+import { ScheduleService } from './schedules/schedule-service.js';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
+import { workersCap } from '@idx/protocol/config-lead';
+import { leadBrief, type BriefTurn } from '@idx/protocol/lead-brief';
+import type { Message } from '@idx/protocol/schemas';
 import { FrecencyService } from './frecency/frecency-service.js';
 import { LessonsService } from './lessons/lessons-service.js';
 import { OutsideChatsService, providerIds as outsideProviderIds } from './outside/outside-service.js';
@@ -123,10 +149,10 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, ANTIGRAVITY, APPROVALS, CODEX_CLI, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { GeminiCliService } from './gemini/gemini-cli-service.js';
 import { GrokCliService } from './grok/grok-cli-service.js';
 import { GrokDriver } from '@idx/adapter-grok';
@@ -135,7 +161,9 @@ import { KimiCliService } from './kimi/kimi-cli-service.js';
 import { CodexCliService } from './codex/codex-cli-service.js';
 import { CodexSafetyService } from './codex/codex-safety.js';
 import { CodexDriver, offeredModes, probeCodexCatalog } from '@idx/adapter-codex';
-import { createKimiDriver } from '@idx/adapter-kimi';
+import { createAddedAcpDriver, createKimiDriver } from '@idx/adapter-kimi';
+import { ACP_COPY, ACP_USAGE } from '@idx/protocol/config-acp-agents';
+import { AcpAgentService } from './acp/acp-agent-service.js';
 import { OpenCodeCliService } from './opencode/opencode-cli-service.js';
 import { createOpenCodeDriver } from '@idx/adapter-opencode';
 import { DshCliService } from './dsh/dsh-cli-service.js';
@@ -146,6 +174,19 @@ import type { ShellEnvService } from './env/shell-env.js';
 import type { ClaudeDefaults } from '@idx/protocol/schemas';
 import { SessionStore } from './sessions/session-store.js';
 import type { SessionStoreFns } from '@idx/adapter-claude';
+
+/** The command a chat will run, as a full path. A package name is never looked up. */
+function resolveAgentCommand(command: string): string {
+  if (command.startsWith('/')) {
+    try { accessSync(command, constants.X_OK); return command; } catch { throw new Error(`${command} is not installed.`); }
+  }
+  for (const dir of (process.env.PATH ?? '').split(':')) {
+    if (dir === '') continue;
+    const file = join(dir, command);
+    try { accessSync(file, constants.X_OK); return file; } catch { /* the next directory */ }
+  }
+  throw new Error(command === 'npx' || command === 'uvx' ? `${command} was not found.` : `${command} is not installed.`);
+}
 
 export interface StartHostOptions {
   /** IDX-549 (tests): when the daily backup check first runs and how often it repeats. */
@@ -162,6 +203,13 @@ export interface StartHostOptions {
   port?: number | undefined;
   /** IDX-701: the address to listen on (default 127.0.0.1). main.ts allows only loopback or a Tailscale address. */
   bind?: string | undefined;
+  /**
+   * The FULL connection token. IDX-1334: the desktop passes it over stdin and it is never written to disk. Absent: a new random token,
+   * returned as `RunningHost.token`. A headless host that made its own also writes it to `tokenFile` (the ssh flow reads it there).
+   */
+  token?: string | undefined;
+  /** IDX-1334: a headless host's own token file, outside the data folder (`headlessTokenPath`): `{ token, port }`, 0600 in a 0700 folder. */
+  tokenFile?: string | undefined;
   /** IDX-701: started with `--headless` (no desktop); reported by `host.info`. */
   headless?: boolean | undefined;
   /** IDX-701: a headless host's own secrets key (Secret Service or key file), instead of waiting for the desktop. */
@@ -170,6 +218,8 @@ export interface StartHostOptions {
   drivers?: DriverRegistry | ((ctx: { claudeCli: ClaudeCliService; settings: SettingsService; paths: IdxPaths; labs: LabsService; /** IDX-1166: the reason a request is held while the chat's ship hold is on (the agent's own push or PR write during a fix), else null. */ shipHold: (sessionId: string, tool: string, input: unknown) => string | null }) => DriverRegistry) | undefined;
   /** IDX-46: check that a `claude` CLI exists before every Claude launch (the daemon with the real driver). */
   claudePreflight?: boolean | undefined;
+  /** Ticket 1384: which agents can run (tests pass one with fake probes). Default: the real look when `claudePreflight` is on, else none. */
+  agentPresence?: AgentPresence | null | undefined;
   /** IDX-63: what new chats inherit from ~/.claude/settings.json (the daemon with the real driver). */
   claudeDefaults?: (() => ClaudeDefaults) | undefined;
   /** Real CLI runs: warn when a chat's transcript is not being written. */
@@ -242,8 +292,18 @@ export interface StartHostOptions {
   /** IDX-624 tests: the phone app folder (null = none) and Tailscale facts without running the CLI. */
   phoneDir?: string | null | undefined;
   phoneTailscale?: ((port: number) => Promise<PhoneTailscale>) | undefined;
+  /** IDX-1344 tests: this Mac's home addresses and Bonjour name, instead of reading the real ones. */
+  phoneLan?: { addresses: () => string[]; localHostName: () => string | null } | undefined;
   /** IDX-624 S2 tests: a fake push service (no real Apple / Google call). */
   phonePushTransport?: PushTransport | undefined;
+  /** IDX-1356: false = never advertise the Mac with Bonjour (tests; test runs under vitest never do anyway). */
+  phoneAdvertise?: boolean | undefined;
+  /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
+  phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
+  /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
+  phoneDefaultOn?: boolean | undefined;
+  /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
+  phoneFind?: { advertiser?: import('./phone/advertise.js').Advertiser; macName?: () => string | null; type?: string; requestMs?: number; exchanges?: Partial<Record<keyof typeof PHONE_FIND.exchanges, number>> } | undefined;
   /** IDX-916 tests: a fake email sender (no real email ever leaves a test). Default: Resend over HTTPS. */
   bypassEmailTransport?: EmailTransport | undefined;
 }
@@ -272,6 +332,16 @@ export interface HostContext {
   readonly phone: PhoneService;
 }
 
+/** IDX-1334: a headless host's own token, written atomically and owner-only; never into the data folder. */
+function writeTokenFile(file: string, token: string, port: number): void {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+  chmodSync(dir, DATA_PERMISSIONS.dirMode);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ token, port }), { mode: DATA_PERMISSIONS.fileMode });
+  renameSync(tmp, file);
+}
+
 export interface RunningHost {
   readonly port: number;
   readonly token: string;
@@ -279,6 +349,10 @@ export interface RunningHost {
   readonly paths: IdxPaths;
   readonly context: HostContext;
   readonly eagerResume: Promise<void>;
+  /** IDX-1334: live work in plain words (running turns, waiting approvals, open scheduled runs, phone connections); empty when none. */
+  busy(): string[];
+  /** IDX-1334: an older desktop pinged with the old-shape (bridge) token: it cannot adopt this host. */
+  oldDesktopKnocked(): boolean;
   close(): Promise<void>;
 }
 
@@ -314,6 +388,27 @@ export function applyNavMigration(projects: ProjectService, db: Db, log: Log): v
 
 const ok = { ok: true as const };
 
+/** The Mac's own name as its owner set it (System Settings > General > About), not the network host name. Never throws. */
+function macDisplayName(): string {
+  if (process.platform === 'darwin') {
+    try {
+      const out = execFileSync('/usr/sbin/scutil', ['--get', 'ComputerName'], { encoding: 'utf8', timeout: HOST_MAC_NAME_TIMEOUT_MS }).trim();
+      if (out) return out;
+    } catch { /* fall back to the host name */ }
+  }
+  return hostname().split('.')[0] || hostname();
+}
+
+/**
+ * IDX-1362: phone access on by default only for the Mac app: a Mac with its desktop open. Review D-1: a headless host (a remote Linux box,
+ * a cloud VM, `idx-host --headless`) or any other platform keeps it off, so nothing listens on a public interface and nothing is
+ * advertised until someone turns it on. Test runs and the live scripts opt out (VITEST, IDX_PHONE_DEFAULT_OFF=1).
+ */
+export function phoneOnByDefault(o: { headless: boolean; platform: NodeJS.Platform; env: NodeJS.ProcessEnv }): boolean {
+  if (o.headless || o.platform !== 'darwin') return false;
+  return !(o.env.VITEST || o.env[ENV_PHONE_DEFAULT_OFF] === '1');
+}
+
 export async function startHost(options: StartHostOptions = {}): Promise<RunningHost> {
   const paths = options.dataDir ? idxPathsFromRoot(options.dataDir) : idxPaths(homedir());
   const now = options.now ?? Date.now;
@@ -326,7 +421,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let db: ReturnType<typeof openDatabase>;
   let server: RpcServer;
   const errors = options.errors ?? new ErrorStore(join(paths.root, OBSERVABILITY.errors.dir, OBSERVABILITY.errors.file), { version: HOST_VERSION, home: homedir(), now });
-  const token = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  const token = options.token ?? randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-1334: the bridge-only credential (a tool server with no chat, e.g. the `claude mcp add` line). It reaches mcp.call and toolbox.bridge only.
+  const bridgeToken = randomBytes(HOST_TOKEN_BYTES).toString('hex');
+  // IDX-1334: set once the chat identity exists (a little later in startup); until then no chat token is accepted.
+  let verifyChat: ((chatId: string, chatToken: string) => boolean) | null = null;
+  // IDX-1334: only an older desktop pings with the bridge token (it reads it as the old `token`); a tool server never calls host.ping.
+  let oldDesktopKnocked = false;
+  let reportedHostId = 'unknown';
   // IDX-550: a stored row that cannot be read is skipped and logged here, and shows quietly in Diagnostics (an error record of kind `row`).
   onRowProblem((p) => {
     log(`skipped unreadable ${p.table} row ${p.id} (${p.column}): ${p.reason}`);
@@ -359,9 +461,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     throw problemFromOpenError(paths.root, err, { appSchema: migrations.length, now: now(), appVersion: HOST_VERSION }) ?? err;
   }
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
+  /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
+  let onRpcClientClose: (client: RpcClientInfo) => void = () => undefined;
   try {
     server = await startRpcServer({
       host: bind, port: options.port ?? HOST_PORT, token,
+      scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
+      onScopedRefused: (client, method) => {
+        if (client.role === 'bridge' && method === 'host.ping' && !oldDesktopKnocked) { oldDesktopKnocked = true; log('an older desktop pinged with the old-shape token'); }
+      },
+      health: () => ({ ok: true, hostId: reportedHostId, version: HOST_VERSION }),
+      onClientClose: (client) => onRpcClientClose(client),
       onError: (err) => {
         log('rpc handler failed', err);
         // IDX-67: an unexpected handler failure (not a typed RpcError the UI already explains) is an error record.
@@ -377,7 +487,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-624 S2: phone alerts watch the same broadcasts the windows get (set once the phone service exists).
   let broadcastTap: ((event: string, payload: unknown) => void) | null = null;
   const deps: HostDeps = { db, paths, now, log, broadcast: (event, payload) => { server.broadcast(event, payload); broadcastTap?.(event, payload); } };
-  const insecure = options.insecureSecrets ?? process.env[ENV_INSECURE_SECRETS] === '1';
+  const insecure = options.insecureSecrets ?? insecureSecretsAllowed(process.env);
+  if (!insecure && process.env[ENV_INSECURE_SECRETS] === '1') log(`${ENV_INSECURE_SECRETS} ignored: a shipped build keeps profile secrets in the keychain`);
   if (insecure) log(`${ENV_INSECURE_SECRETS}: profile secrets use a key file next to the database, not the keychain`);
   let profilesRef: ProfileService | null = null;
   const secrets = new SecretStore(deps, {
@@ -387,7 +498,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     selfProvide: options.secretsSelfProvide,
   });
   let accountsRef: AccountService | null = null;
-  const profiles = new ProfileService(deps, secrets, { prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); }, codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off' }); // IDX-1167: Codex is listed only while its Labs switch is not Off
+  let settingsRef: SettingsService | null = null;
+  let presenceRef: AgentPresence | null = null;
+  /** Ticket 1387: the person switched this agent off (Settings › Agents and accounts, the old Kimi/OpenCode switches, Labs › Codex). Read live. */
+  const agentOff = (agent: string): boolean => agentSwitchedOff(settingsRef?.get(), agent) || (agent === 'codex' && labs.state(CODEX_CLI.labId) === 'off');
+  /** Switched off, or known to be missing here: nothing runs it, nothing offers it. */
+  const agentCannotRun = (agent: string): boolean => agentOff(agent) || (presenceRef !== null && !presenceRef.usable(agent as PresenceAgent));
+  const offered = (read: (() => boolean | undefined) | undefined): boolean => read == null || read() !== false;
+  const profiles = new ProfileService(deps, secrets, {
+    prepareFolder: async (a) => { await accountsRef?.prepareFolder(a); },
+    codexOffered: () => labs.state(CODEX_CLI.labId) !== 'off',
+    kimiEnabled: () => offered(() => settingsRef?.get().kimiEnabled),
+    opencodeEnabled: () => offered(() => settingsRef?.get().opencodeEnabled),
+    agentUsable: (agent) => presenceRef?.usable(agent as PresenceAgent) ?? true,
+    agentOff,
+  });
   profilesRef = profiles;
   secrets.onUnlock(() => {
     const moved = profiles.encryptPlaintext();
@@ -399,6 +524,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     log(`secrets: ${st.state}${st.message ? ` (${st.message})` : ''}`);
   }
   const hostId = phase('host id', () => loadHostId(paths.root), 'unknown');
+  reportedHostId = hostId;
   const projects = new ProjectService(deps);
   const views = new ViewService(deps);
   const metrics = new MetricsService(db, now);
@@ -406,6 +532,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const windows = new WindowService(deps, views, () => { metrics.count('projectSwitches'); usage.recordEvent('switch', 'project.switch'); });
   const attention = new AttentionService(deps);
   const settings = new SettingsService(deps);
+  settingsRef = settings;
   profiles.syncKimi(true);
   profiles.syncOpenCode(true);
   // IDX-698: snoozed chats (kept in idx.db; a time that passed while closed wakes at start()).
@@ -414,6 +541,29 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, session: (id) => snoozeStore.getSession(id), markNewReply: (s) => { attention.raise(s, 'done'); },
     changed: (items) => deps.broadcast('snooze.changed', { items }),
   });
+  // IDX-897: continue at the limit reset, kept in idx.db; re-armed at start() (a reset that passed while closed continues then).
+  let sendForResume: ((sessionId: string, text: string) => Promise<unknown>) | null = null;
+  let resetForResume: ((profileId: string) => number | undefined) | null = null;
+  // A wait is armed only when the continue policy chooses to wait. The old switch no longer arms one by itself.
+  const arming = { current: false };
+  const limitResume = new LimitResumeService({
+    db, now, log: (m) => log(m),
+    session: (id) => snoozeStore.getSession(id),
+    pendingApprovals: (id) => snoozeStore.pendingPermissions(id).length,
+    // Ticket 1384: a chat whose agent was uninstalled is not woken at the reset (it says why); Antigravity never reaches here.
+    agentGone: (s) => s.kind !== 'shell' && s.kind !== 'acp' && agentCannotRun(s.kind),
+    send: (sessionId, text) => (sendForResume ? sendForResume(sessionId, text) : Promise.reject(new Error('chats are not ready'))),
+    autoOn: () => arming.current,
+    resetFor: (profileId) => resetForResume?.(profileId),
+    changed: (items) => deps.broadcast('limitResume.changed', { items }),
+  });
+  // IDX-1113: the update centre's agent rows (real app only, like the CLI pre-flights: a test host never reaches for the machine's CLIs). Reads versions; runs only when asked.
+  const agentUpdates = options.claudePreflight ? new AgentUpdatesService({
+    db, now, log: (m, e) => log(m, e),
+    changed: (state) => deps.broadcast('agentUpdates.changed', { state }),
+    busy: () => new Set(snoozeStore.listSessions({}).filter((x) => x.status === 'working').map((x) => x.kind)),
+    off: agentOff, // Ticket 1387: no update check for a switched-off agent
+  }) : undefined;
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });
   const usage = new UsageLedger({
@@ -423,7 +573,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
   const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
-  const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: () => runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`) }), now, log });
+  const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: async () => {
+    // IDX-1272: the Ask-first probe on Grok through the app's own driver, when Grok is installed (it once ran rm with no card).
+    const grokPath = agentOff('grok') ? null : await grokCli.usablePath().catch(() => null); // Ticket 1387: never a switched-off agent
+    const askProbes = grokPath ? [{ cli: `grok${REAL_SMOKE.askProbe.suffix}`, make: () => new GrokDriver('real-smoke-ask', { grokPath: () => grokPath, baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => ({ ...GROK_CLI.leanEnv }) }) }] : [];
+    return runRealSmoke({ log: (m) => log(`real-cli-check: ${m}`), askProbes });
+  }, now, log });
   if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
   // IDX-708: Settings ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
@@ -454,7 +609,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, allowed: (pid) => labs.allows(LESSONS.labId, { projectId: pid }),
     changed: (lesson) => deps.broadcast('lessons.changed', { lesson }),
   });
-  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log });
+  const claudeCli = options.claudeCli ?? new ClaudeCliService({ setting: () => settings.get().claudePath, log, remembered: fileRemembered(join(paths.root, CLAUDE_CLI.lastFoundFile)) });
   const geminiCli = options.geminiCli ?? new GeminiCliService({ setting: () => settings.get().geminiPath, log });
   const grokCli = options.grokCli ?? new GrokCliService({ setting: () => settings.get().grokPath, log });
   const cursorCli = options.cursorCli ?? new CursorCliService({ setting: () => settings.get().cursorPath, log });
@@ -466,12 +621,35 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const dshCli = options.dshCli ?? new DshCliService({ setting: () => settings.get().dshPath, enabled: () => true, log });
   profiles.dshEnabled = () => true;
   profiles.ensureDshDefault();
+  // Ticket 1384: which agents can run here, looked at once in the background (all at once, each capped) and on a new login PATH.
+  // Only the real app looks (tests and the fake-driver harness pass `agentPresence`, or get none). A switched-off agent is never looked at.
+  const agentsHere = options.agentPresence ?? (options.claudePreflight ? new AgentPresence({
+    probes: {
+      claude: () => claudeCli.ensure().then(() => true, () => false),
+      gemini: () => geminiCli.usablePath().then((p) => p !== null),
+      antigravity: () => geminiCli.agyFound(),
+      grok: () => grokCli.usablePath().then((p) => p !== null),
+      cursor: () => cursorCli.usablePath().then((p) => p !== null),
+      kimi: () => kimiCli.usablePath().then((p) => p !== null),
+      codex: () => codexCli.usablePath().then((p) => p !== null),
+      opencode: () => opencodeCli.usablePath().then((p) => p !== null),
+      dsh: () => dshCli.usablePath().then((p) => p !== null),
+    },
+    off: agentOff, // Ticket 1387: one switch per agent; off = never looked at
+    changed: () => deps.broadcast('profiles.changed', { profiles: profiles.listPublic() }),
+    log,
+  }) : null);
+  presenceRef = agentsHere;
+  /** Ticket 1384: the first look, waited for at most `AGENT_PRESENCE.launchWaitMs` (a chat that is carried on must not be on a gone agent). */
+  const agentsKnown = (): Promise<void> => (agentsHere ? Promise.race([agentsHere.refresh(), new Promise<void>((r) => { setTimeout(r, AGENT_PRESENCE.launchWaitMs).unref?.(); })]) : Promise.resolve());
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
   const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
   const accounts = new AccountService({
     samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
+    agentOff, // Ticket 1387: no warm-up probe for a switched-off agent
+    showLocalModels: () => settings.get().showLocalModels !== false,
     cursorCheck: (profileEnv) => cursorCli.check({ profileEnv }),
     kimiCheck: (profileEnv) => kimiCli.check({ profileEnv }),
     codexCheck: (profileEnv) => (labs.state(CODEX_CLI.labId) === 'off' ? Promise.resolve(undefined) : codexCli.check({ profileEnv })), // IDX-1167: Off = Codex is not even looked for
@@ -506,12 +684,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
   // IDX-164: the live-chat limit and the Automatic idle stop come from the machine's memory, read once now and then every few seconds.
-  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]) });
+  // IDX-1446: Claude terminal tabs count in the same budget; the terminal service exists later (subsystem E), hence the reference.
+  let terminalTabs = (): ReadonlyArray<{ id: string; pid: number; agentLaunch: boolean; agentAt: number }> => [];
+  let liveChatIds = (): string[] => [];
+  const budget = new ResourceBudget({ log: (m) => log(m), sim: simFromEnv(process.env[CHAT_PROCESSES.envBudgetSimFile]), terminals: () => terminalTabs(), now });
   await budget.refresh().catch(() => undefined);
-  const lifecycle = chatLifecycle(settings, budget);
+  // The tabs counted as an agent right now (an agent CLI seen in the tab at the last sample, or just launched by IDX).
+  const agentTabsNow = (): Array<{ id: string }> => countedTabs(terminalTabs(), budget.agentTabPids(), now());
+  let lowMemoryAt = Number.NEGATIVE_INFINITY;
+  const lowMemoryCooldownMs = envNumber(CHAT_PROCESSES.envLowMemoryCooldownMs) ?? CHAT_PROCESSES.lowMemory.cooldownMs;
+  const lifecycle = chatLifecycle(settings, budget, () => agentTabsNow().length, (not) => {
+    // IDX-1446: critical pressure and the agents already running (the one starting left out) fill the limit: say so (never blocks).
+    const b = budget.current();
+    const agents = liveChatIds().filter((id) => id !== not.sessionId).length + agentTabsNow().filter((t) => t.id !== not.terminalId).length;
+    if (!shouldWarnLowMemory(b, agents, now(), lowMemoryAt, lowMemoryCooldownMs)) return;
+    lowMemoryAt = now();
+    deps.broadcast('memory.low', { agents, maxLive: b.maxLive });
+  });
   // IDX-916: what Bypass ran without asking reaches the person (phone alert, email, Diagnostics). The phone is wired once it exists.
   let phonePushRef: { bypassAlert(sessionId: string, line: string): boolean } | null = null;
   let phoneBaseRef: (() => Promise<string | null>) | null = null;
+  let phoneReachRef: (() => boolean) | null = null;
   const bypassNotifier = new BypassNotifier({
     now, log: (m) => log(m), settings, env: process.env,
     describe: (sessionId) => {
@@ -537,7 +730,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     allow: (sid, pid, rule) => allowOnce(sid, pid, rule),
     // IDX-786: Trust ▸ Answer for me. Absent or 0 waits for the person. The old Labs switch is retired.
     awayAllowed: () => (settings.get().approvalAwayMinutes ?? AWAY_ANSWER.offMinutes) > AWAY_ANSWER.offMinutes,
-    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', extra as AnswerExtra) : Promise.reject(new Error('not ready'))),
+    answerAway: (sid, pid, extra) => (sessionsRef ? sessionsRef.answerPermission(sid, pid, 'allow', { ...(extra as AnswerExtra), via: 'away' }) : Promise.reject(new Error('not ready'))),
     noteAway: (sid, pid, what) => { sessionsRef?.noteAway(sid, pid, what); },
     ran: (r) => bypassNotifier.add(r),
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
@@ -560,6 +753,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     mode: () => settings.get().keepAwake,
     chatsWorking: () => sessionsRef?.workingCount() ?? 0,
     jobsRunning: () => sessionsRef?.jobsRunning() ?? 0,
+    chatExists: (id) => { if (!sessionsRef) return true; try { return sessionsRef.get(id) !== undefined; } catch { return false; } },
+    // IDX-1185: Labs `phone.keep-awake` (ships Off) and a phone that can reach this Mac. Read on every tick, so Off works at once.
+    phoneReach: () => labs.state(KEEP_AWAKE.phoneLabId) !== 'off' && (phoneReachRef?.() ?? false),
     broadcast: (e, payload) => deps.broadcast(e, payload),
     log,
   });
@@ -589,12 +785,69 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cli: (id) => { try { return sessionsRef?.get(id).kind ?? null; } catch { return null; } },
   });
   let copies: WorktreeService | undefined;
-  const sessions = new SessionService({
+  // IDX-1271: every agent program the app starts learns which chat it is (id + token); the agents in ORCH_MCP.serverAgents also get the app's own server.
+  const callerIdentity = new CallerIdentity(db);
+  verifyChat = (chatId, chatToken) => callerIdentity.verify(chatId, chatToken) !== undefined;
+  const readToolNames = CONTROL_TOOLS.filter((t) => t.effect === 'read').map((t) => t.name);
+  const toolboxRef: { current: ToolboxService | null } = { current: null };
+  // Reassigned once orchestration exists. A call happens at launch, so the later function is the one that runs.
+  let leadEnabled = (_id: string): boolean => true;
+  const chatLaunch = (session: { id: string; kind: string }) => {
+    const lab = labs.allows(CLI_BRIDGE.labId);
+    const box = toolboxRef.current;
+    const want = !!box && agentGetsGateway(session.kind) && box.hasGatewayWork(session.kind, session.id);
+    const lead = leadEnabled(session.id);
+    if (!lab && !want && !lead) return null;
+    const token = callerIdentity.token(session.id);
+    const env = { [ENV_CONTROL_CALLER]: session.id, [ENV_CONTROL_TOKEN]: token };
+    const read = [...(lab || lead ? readToolNames : []), ...(box?.readNames(session.id, session.kind) ?? [])];
+    const seen = new Set<string>();
+    const readTools = read.filter((name) => (seen.has(name) ? false : (seen.add(name), true)));
+    return { env, idxServer: { ...idxServerSpec({ dataDir: paths.root, chatId: session.id, token }), readTools } };
+  };
+  // Notes the app keeps. Kept suggestions from the agent connection are handed out too, once that list exists.
+  let keptMemory: MemoryItems | undefined;
+  const appMemory = new AppMemoryService({
+    root: paths.root,
+    home: homedir(),
+    now,
+    log,
+    projectPath: (id) => { try { return projects.get(id).path; } catch { return undefined; } },
+    extraNotes: (projectId) => (keptMemory?.search({ user: true, projectId, limit: APP_MEMORY.prefaceItemMax }) ?? []).map((i) => ({
+      id: `kept:${i.id}`,
+      scope: i.scope === 'user' ? 'you' as const : 'project' as const,
+      text: i.text,
+    })),
+  });
+  let sessions!: SessionService;
+  let answersOnlyGate: ((sessionId: string, tool: string, input: unknown) => 'allow' | 'refuse' | 'ask' | null) | null = null;
+  const limitContinue = new LimitContinueService({
+    db, now, log: (m) => log(m),
+    settings: () => settings.get(),
+    session: (id) => snoozeStore.getSession(id),
+    messages: (id) => snoozeStore.listMessages(id, { limit: 80 }),
+    profiles: () => profiles.list(),
+    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    send: (id, text) => sessions.send(id, { text }),
+    create: (input) => sessions.create(input),
+    linkChats: (parentId, childId) => memory.linkFork(parentId, childId),
+    addRow: (id, message) => sessions.addRow(id, message),
+    limitHit: (id, hit) => { arming.current = true; try { limitResume.limitHit(id, hit); } finally { arming.current = false; } },
+    parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
+  });
+  sessions = new SessionService({
+    appMemory,
+    chatLaunch,
+    toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
+    toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
-    prepareCopy: (session) => copies?.prepare(session) ?? Promise.resolve(),
+    prepareCopy: (session, opts) => copies?.prepare(session, opts) ?? Promise.resolve(),
+    copyInFolder: (sessionId) => { copies?.markInProjectFolder(sessionId); },
+    copyChoice: (projectId) => copies?.ownsCopy(projectId),
+    rememberCopyChoice: (projectId, own) => { copies?.choiceSet(projectId, own ? 'copy' : 'folder'); },
     afterLaunch: (session) => copies?.maybeSetup(session),
     lastUsed: new LastUsedStore(db),
     ...deps, spendGate: () => {
@@ -605,7 +858,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         return monthStopApplies(monthUsd, limits) ? SPEND_ALERTS.copy.stopped(formatUsd(monthUsd), formatUsd(limits.monthUsd)) : null;
       } catch { return null; }
     },
-    drivers, workChanged: () => keepAwake.refresh(), approvals, projects, profiles, attention, snooze, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st) }, memory, contextChanges, settings, rules, labs, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
+    drivers, workChanged: () => keepAwake.refresh(), restartCarriedOn: (ids) => deps.broadcast('restart.carriedOn', { sessionIds: [...ids], at: now() }), accountAtLimit: (profileId) => resetForResume?.(profileId) !== undefined, agentGone: (agent) => agentCannotRun(agent), agentOff, agentsKnown: () => agentsKnown(), approvals, projects, profiles, attention, snooze, limitResume, limitContinue, orchestration: { statusChanged: (id, st) => orchestrationRef?.statusChanged(id, st), isChild: (id) => orchestrationRef?.isChild(id) ?? false }, memory, contextChanges, settings, rules, labs, answersOnly: (sessionId, tool, input) => answersOnlyGate?.(sessionId, tool, input) ?? null, ...(options.claudePreflight ? { claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, opencodeCli, dshCli } : {}), ...(modelProbe ? { modelProbe } : {}),
     // IDX-63: real Claude settings only where a real CLI runs (tests and fake-driver runs pass their own or none).
     ...(options.claudeDefaults ? { claudeDefaults: options.claudeDefaults } : {}),
     ...(options.checkTranscripts ? { checkTranscripts: true } : {}),
@@ -642,31 +895,57 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     cwd: (session) => sessions.cwdFor(session),
     note: (sessionId, command, output, failed, durationMs) => sessions.recordSetup(sessionId, command, output, failed, durationMs),
   });
+  copies.startSweep();
   // IDX-729: Orchestration (Labs, Limited by a cap). Constructing it reads nothing; a child starts only when the person presses Start child.
+  const memoryItems = new MemoryItems(db, now);
   const orchestration = new OrchestrationService({
     db, now, log,
-    lab: () => { const row = labs.row(ORCHESTRATION.labId); return { on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: row ? Math.min(ORCHESTRATION.perMainMax, labCap(row) || ORCHESTRATION.perMainDefault) : ORCHESTRATION.perMainDefault }; },
+    lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
-    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent }),
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
     interrupt: (id) => sessions.interrupt(id),
+    agentGone: (cli) => agentCannotRun(cli),
+    agentOff,
     accounts: () => {
       const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
       return profiles.listPublic().map((pr) => ({
-        id: pr.id, label: pr.label, provider: pr.provider, metered: pr.metered === true,
+        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
+        ...(pr.config?.acpAgentId ? { config: { acpAgentId: pr.config.acpAgentId } } : {}),
         windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
       }));
     },
     post: (mainId, message) => { sessions.addRow(mainId, message); },
     changed: (mainId) => deps.broadcast('orchestration.changed', { mainId }),
+    antigravity: (mainId) => {
+      try { return ACCOUNT_KIND_INFO[profiles.kind(sessions.get(mainId).profileId)].agent === 'antigravity'; } catch { return false; }
+    },
+    brief: (mainId) => {
+      try {
+        const session = sessions.get(mainId);
+        const messages = sessions.messages(mainId, { limit: 80 }).messages;
+        const pack = rules.pack(session.projectId);
+        const notes = memoryItems.search({ user: false, projectId: session.projectId, limit: 50 });
+        return leadBrief({ messages: briefTurns(messages), instructions: pack.text, memory: notes.map((n) => n.text), memoryCount: notes.length });
+      } catch (e) { log(`lead brief failed: ${(e as Error).message}`); return ''; }
+    },
+    work: {
+      leadFolder: (mainId) => sessions.cwdFor(sessions.get(mainId)),
+      seal: (id, lead) => copies!.seal(id, lead),
+      bringIn: (id, lead, opts) => copies!.bringIn(id, lead, opts),
+      inProjectFolder: (id) => copies!.inProjectFolder(id),
+    },
   });
+  leadEnabled = (id) => orchestration.leadOn(id);
   orchestrationRef = orchestration;
-  // IDX-597: Try it N ways (Labs, ships Off). Constructing it does nothing; every action asks the switch first.
+  // Try N ways. Constructing it does nothing. A winner comes back through the same bring-in a worker uses.
   const compare = new CompareService({
     db, now, log, root: paths.root, labs, projects,
+    copies: { bringIn: (id, lead) => copies!.bringIn(id, lead), remove: (id) => copies!.remove(id) },
     sessions: {
       create: (i) => sessions.create(i), send: (id, i) => sessions.send(id, i), get: (id) => sessions.get(id), archive: (id) => sessions.archive(id),
+      interrupt: (id) => sessions.interrupt(id),
       measured: (id) => sessions.measured(id),
       lastAnswer: (id) => {
         const rows = sessions.messages(id, { limit: TRY_N_WAYS.answerScan }).messages.filter((m) => m.role === 'assistant' && !m.queued);
@@ -674,12 +953,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         const text = last ? last.parts.flatMap((x) => (x.type === 'text' ? [x.text] : [])).join('\n').trim() : '';
         return text || null;
       },
+      post: (id, message) => { sessions.addRow(id, message); },
     },
   });
+  answersOnlyGate = (sessionId, tool, input) => {
+    let cwd = '';
+    try { cwd = sessions.cwdFor(sessions.get(sessionId)); } catch { cwd = ''; }
+    return compare.answersOnlyGate(sessionId, tool, input, { cwd, home: homedir() });
+  };
   // IDX-726 / IDX-627: Jira and the chat's PR, read-only, behind Labs `integrations.jira-pr`. Constructing it reads and runs nothing.
   const links = new LinksService({
     db, now, log, labs, secrets,
     session: (id) => { try { const s = sessions.get(id); return s ? { projectId: s.projectId, cwd: sessions.cwdFor(s) } : undefined; } catch { return undefined; } },
+  });
+  // IDX-1247: voice notes from the phone, behind Labs `phone.voice-notes`. Constructing it reads and runs nothing.
+  const voice = new VoiceService({
+    db, now, log, labs, secrets,
+    assemblyai: (key) => assemblyaiTranscriber(key),
+    local: (w) => localTranscriber(w),
   });
   // IDX-1166 lane C: commit, push, open a pull request and read its checks, from the chat. Every git and gh command goes through the allow-list in ShipRunner.
   const chatFocus = new Map<string, { focused: boolean; sessionId: string | null }>();
@@ -695,19 +986,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   let onAccountAnswered: (id: string) => void = () => {};
   const usageMonitor = new UsageMonitor({
     now, log,
-    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude').map((p) => p.id),
+    readable: () => profiles.list().filter((p) => ACCOUNT_KIND_INFO[profiles.kind(p.id)].agent === 'claude' && !agentOff('claude')).map((p) => p.id),
     cliAccounts: () => profiles.list().filter((p) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(p.id)]?.agent;
       const s = settings.get();
+      if (agent && agentOff(agent)) return false; // Ticket 1387: no usage reading for a switched-off agent
       if (agent === 'antigravity') return s.readAgyUsage !== false;
       if (agent === 'grok') return s.readGrokUsage !== false;
       if (agent === 'cursor') return s.readCursorUsage !== false;
+      if (agent === 'kimi') return s.readKimiUsage !== false;
+      if (agent === 'codex') return labs.state(CODEX_CLI.labId) !== 'off';
+      if (agent === 'gemini' || agent === 'opencode' || agent === 'dsh') return true;
       return false;
     }).map((p) => p.id),
     read: options.usageReader?.({ claudeCli, paths, resolveLaunch: (id) => profiles.resolveLaunch(id) }),
-    readCli: async (id, manual) => {
+    readCli: async (id) => {
       const agent = ACCOUNT_KIND_INFO[profiles.kind(id)]?.agent;
       const s = settings.get();
+      if (agent && agentOff(agent)) return { error: AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[agent as keyof typeof AGENT_CHOICE_LABEL] ?? agent) }; // Ticket 1387
       const toInfo = (got: Awaited<ReturnType<typeof readAgyUsage>>) => {
         if (!Array.isArray(got)) return { error: got.error };
         const unifiedWindows: Record<string, { utilization?: number; resetsAt?: number; left?: number; cap?: number }> = {};
@@ -716,18 +1012,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           if (!key) continue;
           if (w.usedPct !== undefined) unifiedWindows[key] = { utilization: w.usedPct / 100, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
           else if (w.used !== undefined && w.limit !== undefined) unifiedWindows[key] = { left: Math.max(0, w.limit - w.used), cap: w.limit, ...(w.resetsAt !== undefined ? { resetsAt: w.resetsAt / UNITS.secondMs } : {}) };
+          else if (w.left !== undefined) unifiedWindows[key] = { left: w.left };
         }
         return Object.keys(unifiedWindows).length ? { info: { unifiedWindows } } : { error: 'No usage windows were reported.' };
       };
       if (agent === 'antigravity') return s.readAgyUsage === false ? { error: USAGE_READERS.agy.tooOld } : toInfo(await readAgyUsage());
-      if (agent === 'grok') return s.readGrokUsage === false ? { error: USAGE_READERS.grok.reason } : toInfo(await readGrokUsage());
+      if (agent === 'grok') {
+        if (s.readGrokUsage === false) return { error: USAGE_READERS.grok.reason };
+        const folder = profiles.kind(id) === 'grok-home' ? profiles.folder(id) : undefined;
+        return toInfo(await readGrokUsage(folder ? { authPath: join(folder, 'auth.json') } : undefined));
+      }
       if (agent === 'cursor') {
         if (s.readCursorUsage === false) return { error: USAGE_READERS.cursor.reason };
-        return toInfo(await readCursorUsage({
-          allowKeychain: manual,
-          ...(manual ? { readKeychain: readCursorKeychain } : {}),
-          http: cursorSessionHttp(),
-        }));
+        if (profiles.kind(id) === 'cursor-home') {
+          const folder = profiles.folder(id);
+          return toInfo(await readCursorUsage({ allowKeychain: false, ...(folder ? { authPath: join(folder, 'auth.json') } : {}), readKeychain: readCursorKeychain, http: cursorSessionHttp() }));
+        }
+        // Current cursor-agent keeps its sign-in only in the Keychain, so "Read plan usage" (on by default) covers it.
+        return toInfo(await readCursorUsage({ allowKeychain: true, readKeychain: readCursorKeychain, http: cursorSessionHttp() }));
       }
       if (agent === 'codex') {
         if (labs.state(CODEX_CLI.labId) === 'off') return { error: CODEX_CLI.gate.off }; // IDX-1167: no Codex process while the switch is Off
@@ -737,12 +1039,21 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
           if (!path) return { error: CODEX_CLI.notFoundMessage };
           if ((await codexCli.signedIn(await profiles.resolveEnv(id).catch(() => ({})))) === false) return { error: CODEX_CLI.signInHint('codex') };
           mkdirSync(join(paths.root, CODEX_CLI.probeDirName), { recursive: true });
-          const cat = await probeCodexCatalog({ codexPath: () => path, cwd: join(paths.root, CODEX_CLI.probeDirName), baseEnv: { ...process.env }, clientVersion: HOST_VERSION });
+          const accountEnv = await profiles.resolveEnv(id).catch(() => ({}));
+          const cat = await probeCodexCatalog({ codexPath: () => path, cwd: join(paths.root, CODEX_CLI.probeDirName), baseEnv: { ...process.env, ...accountEnv }, clientVersion: HOST_VERSION });
           return cat.usage ? { info: cat.usage } : { error: CODEX_CLI.copy.noUsage };
         } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
       }
-      if (agent === 'gemini') return { error: USAGE_READERS.gemini.reason };
-      return { error: USAGE_READERS.codex.reason };
+      // IDX-1267: the saved Kimi Code sign-in (never refreshed here) or the Moonshot API key's balance, whichever kimi's default model uses.
+      if (agent === 'kimi') {
+        if (s.readKimiUsage === false) return { error: USAGE_READERS.kimi.reason };
+        const home = profiles.kind(id) === 'kimi-home' ? (await profiles.resolveLaunch(id, { prepare: false }).catch(() => undefined))?.env.KIMI_CODE_HOME : undefined;
+        return toInfo(await readKimiUsage(home ? { home } : undefined));
+      }
+      if (agent === 'gemini') return { error: ACP_USAGE.gemini };
+      if (agent === 'opencode') return { error: ACP_USAGE.opencode };
+      if (agent === 'dsh') return { error: ACP_USAGE.dsh };
+      return { error: USAGE_READERS.notRead };
     },
     pollOn: () => false,
     accounts, broadcast: (u) => deps.broadcast('account.usage', u),
@@ -758,16 +1069,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const recall = new RecallService({
     dataDir: paths.root, log, now, settings, ...(options.recallHomes ? { homes: options.recallHomes } : {}),
     heldBy: (cli, nativeId) => {
-      if (cli === 'codex') return undefined;
+      // IDX-1405: Codex threads are adopted too (IDX-1167), so a Codex past chat can be held like the rest.
       const held = sessions.heldBy(outsideProviderIds(cli, nativeId));
       return held ? { sessionId: held.id, projectId: held.projectId } : undefined;
     },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
+    // IDX-1405: chats run on a second or third Claude account live in that account's own folder; Past chats lists them too.
+    claudeFolders: () => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [{ folder: f, label: p.label }] : []; }),
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
     nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
   });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
+  const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
+  const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
+  sessions.whenChatText = () => { recall.poke(); };
+  sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
+  outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
   const usageTimeline = new UsageTimelineService({ db, now, log, on: () => labs.allows(USAGE_TIMELINE.labId), recording: () => usage.enabled() });
   const time = new TimeLedger({
@@ -821,6 +1139,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     raised: (flag) => { deps.broadcast('supervisor.flag', flag); phone.push.supervisorFlag(flag.sessionId); },
   });
   supervisor.start();
+  const schedules = new ScheduleService({
+    db, now, log,
+    tryN: (projectId) => labs.allows(TRY_N_WAYS.labId, { projectId }),
+    lead: () => labs.allows(ORCHESTRATION.labId),
+    accounts: () => {
+      const usageByAccount = new Map(accounts.usage().map((u) => [u.accountId, u]));
+      return profiles.listPublic().map((pr) => ({
+        id: pr.id, label: pr.label, provider: pr.provider, kind: pr.kind, metered: pr.metered === true,
+        windows: (usageByAccount.get(pr.id)?.windows ?? []).map((w) => ({ id: w.id, ...(w.percent !== undefined ? { percent: w.percent } : {}) })),
+      }));
+    },
+    project: (id) => { try { const p = projects.get(id); return { id: p.id, name: p.name }; } catch { return undefined; } },
+    profile: (id) => { try { const p = profiles.get(id); return { id: p.id, provider: p.provider, label: p.label }; } catch { return undefined; } },
+    profilesFor: (kind) => profiles.listPublic().filter((p) => p.provider === kind).map((p) => ({ id: p.id, provider: p.provider, label: p.label })),
+    session: (id) => { try { const s = sessions.get(id); return { id: s.id, status: s.status, archived: s.archived, projectId: s.projectId, lastError: s.lastError }; } catch { return undefined; } },
+    create: (p) => sessions.create(p),
+    send: (id, text) => sessions.send(id, { text }),
+    interrupt: (id) => sessions.interrupt(id),
+    compare: (p) => compare.start(p),
+    delegate: (p) => orchestration.delegate(p),
+  });
   const contextIntel = new ContextIntelService({
     now, allowed: (projectId) => labs.allows(CONTEXT_INTEL.labId, { projectId }),
     memory, forks: (chatId) => memory.forks(chatId),
@@ -830,7 +1169,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
-  registerCoreHandlers(server, { supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, git: gitService, pr: prService, memory, contextChanges, contextIntel, contextReview: (p) => {
+  const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
+  const acpAgents = new AcpAgentService({ db, now, profiles });
+  // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
+  const chatAgents = new ChatAgentsService({
+    now, log: (m) => log(m),
+    // A chat of this data folder whose project the Labs switch allows (read at every scan and before Stop).
+    knownChat: (id) => { const s = snoozeStore.getSession(id); return s !== undefined && labs.allows(CHAT_AGENTS.labId, { projectId: s.projectId }); },
+    exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
+    changed: (items) => deps.broadcast('chatAgents.changed', { items }),
+  });
+  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -839,9 +1188,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       try { lines = memory.read({ chatId: p.chatId }).entries.map((e) => ({ kind: e.kind, text: e.text, at: e.writtenAt })); } catch { lines = []; }
     }
     return answerContextReview({ text: p.text, at: p.at, compaction: p.compaction, projectPath, memory: lines, allowed });
-  }, keepAwake, snooze, resumeAt: createResumeAtReset({ now, log: (m) => log(m), send: (sessionId, text) => sessions.send(sessionId, { text }) }), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv }, {
+  }, keepAwake, snooze, chatAgents, resumeAt: limitResume, ...(agentUpdates ? { agentUpdates } : {}), annotations: new AnnotationService({ db, now, labs }), lessons, health, chatTimeline: (id) => chatTimeline(db, id), orchestration, onPresence: (p) => { approvals.presence(p); if (p.appFocused) void usageMonitor.onWindowFocus(); }, shellEnv: options.shellEnv, schedules, ...(agentsHere ? { agentPresence: agentsHere } : {}) }, {
     version: HOST_VERSION, now, terminals: () => terminalCount(), dbPath: paths.db,
-    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind },
+    machine: { hostId, platform: process.platform, headless: options.headless === true, address: bind, name: macDisplayName() },
   });
   // IDX-114 (temporary): Pick projects from Yantra (read-only on Yantra). One line to remove once Rahul is off Yantra.
   registerYantraImport(server, { projects, log });
@@ -857,7 +1206,28 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('draft.editRead', (p) => draftEdit.read(p.id));
   server.handle('draft.editDiscard', (p) => { draftEdit.discard(p.id); return { ok: true as const }; });
   // IDX-624: the phone remote (off by default; Settings ▸ Phone). Its gateway proxies an allow-list of these same methods.
+  // IDX-1113: pictures from a phone go into the same image folder the desktop composer uses, under names this Mac picks.
+  const imageStore = join(paths.root, COMPOSER.imageStoreDir);
+  const phonePictures = new PhoneAttachments({ storeDir: imageStore, now, log, hasSession: (id) => { try { return sessions.get(id) !== undefined; } catch { return false; } } });
   const phone = new PhoneService({
+    // IDX-1356: the Bonjour advert (the system's responder) and "is the Mac app open" for the find prompt. Test runs never advertise.
+    advertiser: options.phoneFind?.advertiser ?? (process.env.VITEST || options.phoneAdvertise === false ? null : systemAdvertiser((m) => log(m), { stateFile: join(paths.root, 'phone-advert.pid') })),
+    macOpen: () => macPresence.appRunning(PHONE_FIND.macOpenMs),
+    defaultOn: options.phoneDefaultOn ?? phoneOnByDefault({ headless: options.headless === true, platform: process.platform, env: process.env }),
+    ...(options.phoneChannel ? { channel: options.phoneChannel.channel, ...(options.phoneChannel.nightlyDir ? { nightlyDir: options.phoneChannel.nightlyDir } : {}) } : {}),
+    ...(options.phoneFind?.macName ? { macName: options.phoneFind.macName } : {}),
+    ...(options.phoneFind?.type ? { findType: options.phoneFind.type } : {}),
+    ...(options.phoneFind?.requestMs ? { findRequestMs: options.phoneFind.requestMs } : {}),
+    ...(options.phoneFind?.exchanges ? { findExchanges: options.phoneFind.exchanges } : {}),
+    // IDX-1347: phones' sealed-path secrets are kept sealed with the same key as profile secrets (Keychain, or the headless key store).
+    linkSealer: {
+      seal: (plaintext, aad) => secrets.sealValue(plaintext, aad),
+      open: (box, aad) => secrets.openValue(box, aad),
+      ready: () => secrets.unlocked,
+      request: () => { void secrets.whenUnlocked(PHONE_LINK.sealerWaitMs * 10).catch(() => undefined); },
+      wait: (ms) => secrets.whenUnlocked(ms).then(() => true, () => false),
+    },
+    attachments: { take: (deviceId, sessionId, ids) => phonePictures.take(deviceId, sessionId, ids) },
     db, now, log, broadcast: deps.broadcast, home: homedir(),
     projects: () => projects.list({ includeArchived: true }),
     upstreamUrl: () => hostUrl(server.port, token, bind),
@@ -874,6 +1244,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
     desktopEnabled: () => labs.allows('desktop.browser'),
     ...(options.phoneTailscale ? { tailscale: options.phoneTailscale } : {}),
+    ...(options.phoneLan ? { lanAddresses: options.phoneLan.addresses, localHostName: options.phoneLan.localHostName } : {}),
     push: {
       initialAttention: attention.list(),
       // Only the project and the chat name: never message text, tool output or paths.
@@ -904,6 +1275,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void eventMailer.checkRelease();
   broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
   phonePushRef = phone.push;
+  phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
   // IDX-674 P0: stepping away from the Mac sends the alerts held while you were there (those that still apply).
   macPresence.onChange((atMac) => { if (!atMac) phone.push.releaseHeld(); });
@@ -939,8 +1311,17 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     });
   });
   server.handle('phone.configure', (p) => phone.configure(p));
-  server.handle('phone.startPairing', (p) => phone.startPairing(p.via));
+  // Review D-4: the code lives only while the window that asked for it is there: its connection closing drops it (the window closed or
+  // the app quit without the page saying so). The page and the sheet also cancel it themselves when it leaves the screen.
+  // Review E-2/E-9: each code belongs to the window (connection) that asked for it; a cancel or a closing window ends only its own.
+  server.handle('phone.startPairing', (p, client) => phone.startPairing(p.via, client.clientId));
+  server.handle('phone.cancelPairing', (_p, client) => { phone.cancelPairing(client.clientId); return { ok: true as const }; });
+  onRpcClientClose = (client) => phone.cancelPairing(client.clientId);
   server.handle('phone.revoke', (p) => phone.revoke(p.deviceId));
+  server.handle('phone.unpairAll', () => phone.unpairAll());
+  server.handle('phone.find.answer', (p) => phone.answerFind(p.id, p.pick));
+  server.handle('phone.find.clear', (p) => phone.clearFind(p.id));
+  server.handle('phone.find.later', (p) => phone.laterFind(p.id));
   server.handle('phone.folders', () => phone.folders());
   // IDX-747 P6: the phone's Usage glance. Read-only, from what each CLI last reported; labels, never ids; empty and `enabled: false` while the Lab is Off.
   server.handle('phone.usage', () => {
@@ -957,6 +1338,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     });
     return { enabled: true, accounts: accountsOut };
   });
+  server.handle('phone.attachment.put', (p) => phonePictures.put(p));
+  server.handle('session.image', (p) => imagePreview({ storeDir: imageStore, message: (sid, mid) => sessions.messageOf(sid, mid), log }, p));
+  server.handle('phone.stepUp.start', (p) => phone.startStepUp(p.deviceId, p.action, p.target));
   server.handle('phone.alerts.get', (p) => phone.push.get(p.deviceId));
   server.handle('phone.alerts.set', (p) => phone.alertsChanged(phone.push.set(p.deviceId, p)));
   server.handle('phone.alerts.subscribe', (p) => phone.alertsChanged(phone.push.subscribe(p.deviceId, p.channel, p.subscription, p.origin)));
@@ -972,6 +1356,29 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   server.handle('instructions.status', (p) => sharedInstructions.status(p));
   server.handle('instructions.preview', (p) => sharedInstructions.preview(p));
   server.handle('instructions.apply', (p) => sharedInstructions.apply(p));
+  const toolbox = new ToolboxService({
+    dataDir: paths.root, home: homedir(), projects, secrets, quiet: quietFiles, now, log,
+    controlOn: () => labs.allows(CLI_BRIDGE.labId), identity: callerIdentity,
+    sessions: { get: (id) => { try { const s = sessions.get(id); return { id: s.id, kind: s.kind, projectId: s.projectId }; } catch { return undefined; } } },
+    cwdFor: (id) => { try { return sessions.cwdFor(sessions.get(id)); } catch { return undefined; } },
+    // IDX-1477: a tb_run_with_secret command meets the person's own Bypass holds, exactly as a Bash command would.
+    judgeCommand: (command, cwd) => { const v = approvals.bypassVerdict('Bash', { command }, cwd); return { held: v.held, reason: v.reason }; },
+    memory: { save: (input) => { appMemory.save(input); } },
+  });
+  toolboxRef.current = toolbox;
+  server.handle('toolbox.status', (p) => toolbox.status(p.chatId));
+  server.handle('toolbox.scan', () => toolbox.scan());
+  server.handle('toolbox.import', (p) => toolbox.import(p.keys));
+  server.handle('toolbox.add', (p) => toolbox.add(p));
+  server.handle('toolbox.set', (p) => toolbox.set(p));
+  server.handle('toolbox.remove', (p) => toolbox.remove(p.id));
+  server.handle('toolbox.probe', (p) => toolbox.probe(p.id));
+  server.handle('toolbox.trust', (p) => toolbox.trust(p.id));
+  server.handle('toolbox.trustImported', () => toolbox.trustImported());
+  server.handle('toolbox.secretDecide', (p) => toolbox.secretDecide(p.id, p.decision));
+  server.handle('toolbox.preview', (p) => toolbox.preview(p));
+  server.handle('toolbox.apply', (p) => toolbox.apply(p));
+  server.handle('toolbox.bridge', (p) => toolbox.bridge(p));
   // Ticket 831: the CLI server's one door. The Labs switch, the three switches and the allow-list are all checked inside CliBridge.
   const projectMemory = new ProjectMemory({ db, search: sessions.searchIndex(), embeddingsOn: () => labs.allows(PROJECT_MEMORY.labId) });
   const cliBridge = new CliBridge({
@@ -980,8 +1387,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     memory: projectMemory,
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
+    // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
+    identity: callerIdentity, audit: new McpAudit(db, now), memoryItems: (keptMemory = memoryItems),
+    orchestration: {
+      on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
+      leadOn: (id) => orchestration.leadOn(id),
+      delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text) => orchestration.note(id, text),
+      mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
+    },
+    machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
+    drive: (p) => browserDrive.ask(p),
+    toolbox: (tool, args, chatId) => toolbox.handle(tool, args, chatId),
   });
-  server.handle('mcp.call', (p) => cliBridge.call(p.tool, p.args, p.caller));
+  // IDX-1334: a scoped connection (an agent's tool server) is told to the bridge, which refuses the tools that approve, change settings or modes.
+  server.handle('mcp.call', (p, client) => cliBridge.call(p.tool, p.args, p.caller, p.callerToken, { scoped: client.role !== undefined && client.role !== 'full' }));
+  server.handle('mcp.memory.decide', (p) => {
+    try { return cliBridge.memoryDecide(p.id, p.decision); } catch (err) { throw new RpcError(RpcErrorCode.NotFound, err instanceof Error ? err.message : String(err)); }
+  });
   server.handle('mcp.state', () => cliBridge.state());
   server.handle('mcp.undo', async (p) => {
     try { return await cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
@@ -990,13 +1413,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
-  }, { onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); }, ...options.subsystemE }));
+  }, {
+    onTerminalOpened: (projectId) => { usage.recordEvent('terminal', 'terminal.open', { projectId }); },
+    // IDX-1446: a Claude terminal is an agent like a chat: warn first at critical memory, then stop idle chat CLIs over the limit.
+    onAgentTerminal: async (terminalId) => { await sessions.makeRoom(); lifecycle.agentStarting?.({ terminalId }); },
+    ...options.subsystemE,
+  }));
   terminalCount = () => subsystemE.terminals.count;
+  terminalTabs = () => subsystemE.terminals.tabs();
+  liveChatIds = () => sessions.liveIds();
   // IDX-77: Return to chat closes the terminal tab that holds the chat.
   sessions.setHandoffTerminals({
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
     // IDX-422: Continue after a restart resumes a restored tab and types the note.
-    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: (id) => subsystemE.terminals.rerun(id),
+    restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
   });
@@ -1029,16 +1459,36 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   if (options.claudePreflight && drivers.dsh === undefined) {
     drivers.dsh = (sessionId) => createDshDriver(sessionId, { binaryPath: () => dshCli.path(), cliVersion: () => dshCli.version(), baseEnv: process.env, clientVersion: HOST_VERSION });
   }
+  if (drivers.acp === undefined) {
+    drivers.acp = (sessionId) => {
+      const session = sessions.get(sessionId);
+      const profile = profiles.get(session.profileId);
+      const agentId = profile.config?.acpAgentId;
+      if (!agentId) throw new Error(ACP_COPY.needsAgent);
+      const agent = acpAgents.require(agentId);
+      const command = process.arch !== 'arm64' && agent.altCommand ? agent.altCommand : agent.command;
+      return createAddedAcpDriver(sessionId, { label: agent.name, args: agent.args, env: agent.env }, {
+        binaryPath: async () => resolveAgentCommand(command),
+        baseEnv: process.env,
+        clientVersion: HOST_VERSION,
+      });
+    };
+  }
 
   const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
   try {
     await options.register?.(context);
-    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
+    if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);
+    // IDX-1334: `token` carries the BRIDGE-only token, never the full one. An older build (a rollback) reads `token` as required: with it the
+    // lock parses, the live pid is seen and the older host refuses to start a second host on this database (it used to treat a token-less
+    // lock as no lock). An older desktop's ping with it is refused (scoped), so it never adopts this host either.
+    writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
   } catch (err) {
+    toolbox.stop();
     await subsystemE.dispose();
     await server.close();
     db.close();
@@ -1059,10 +1509,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('chat lifecycle', () => { sessions.startLifecycle(envNumber(CHAT_PROCESSES.envCheckIntervalMs) ?? CHAT_PROCESSES.checkIntervalMs); }, undefined);
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
+  phase('schedules', () => { schedules.start(); }, undefined);
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
+  phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
+  // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
+  resetForResume = (profileId) => {
+    const t = now();
+    const ends = (accounts.usage().find((u) => u.accountId === profileId)?.windows ?? [])
+      .filter((w) => w.status === 'rejected' && w.covered !== true && w.id !== 'overage' && w.resetsAt !== undefined && w.resetsAt > t).map((w) => w.resetsAt!);
+    return ends.length > 0 ? Math.max(...ends) : undefined;
+  };
+  sendForResume = (sessionId, text) => sessions.send(sessionId, { text });
+  phase('limit resume', () => { limitResume.start(); }, undefined);
+  phase('agent updates', () => { agentUpdates?.start(); }, undefined);
   void sessions.refreshModelsIfStale();
   // IDX-98: every account's model + mode lists warm in the background, so a new chat's menus are ready before a send.
   void accounts.warm().catch((err: unknown) => { log('account model warm-up failed', err); });
+  // Ticket 1389: the lists the picker shows are kept fresh here, on a schedule, never when a menu opens.
+  setInterval(() => { void accounts.warm().catch((err: unknown) => { log('account model refresh failed', err); }); }, ACCOUNTS.usage.modelsTtlMs / 2).unref();
+  void agentsHere?.refresh().catch(() => undefined); // ticket 1384: in the background; never before the window
+  // Ticket 1382: this start counts toward the crash-loop check (more than 3 starts in 10 minutes: nothing carries on by itself).
+  phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
   if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
@@ -1075,9 +1542,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ? reaped.then(() => undefined)
     : reaped.then(() => sessions.resumeRecent(eagerCount, undefined, onScreen)).then(() => undefined, (err: unknown) => { log('eager resume failed', err); });
 
-  // IDX-422: chats of the projects that reopen and were WORKING when IDX closed carry on, only when the setting (or the project) is on.
+  // IDX-422 / ticket 1382: chats of the projects that reopen and were WORKING when the app closed carry on (on unless turned off), the chats on screen first.
   const reopenedProjects = new Set(phase('reopened projects', () => windows.list().flatMap((w) => w.projectIds), [] as string[]));
-  void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects)).then(
+  void eagerResume.then(() => sessions.restart.autoContinue(reopenedProjects, { first: onScreen })).then(
     (ids) => { if (ids.length > 0) log(`auto-continued ${ids.length} chat(s) interrupted by the restart`); },
     (err: unknown) => { log('auto-continue after restart failed', err); });
 
@@ -1089,6 +1556,24 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     paths,
     context,
     eagerResume,
+    busy() {
+      const out: string[] = [];
+      try {
+        const all = sessions.list({ includeArchived: true });
+        const working = all.filter((x) => x.status === 'working').length;
+        const waiting = all.filter((x) => x.status === 'needs_you').length;
+        if (working > 0) out.push(`${working} chat turn(s) running (workers and try lanes included)`);
+        if (waiting > 0) out.push(`${waiting} approval(s) or question(s) waiting`);
+      } catch (err) { out.push('chat state unknown'); log('busy check: chats', err); }
+      try {
+        const open = (db.prepare('SELECT COUNT(*) AS n FROM work_schedule_runs WHERE finished_at IS NULL').get() as { n: number }).n;
+        if (open > 0) out.push(`${open} scheduled run(s) open`);
+      } catch (err) { log('busy check: schedules', err); }
+      const phones = phone.liveConnections();
+      if (phones > 0) out.push(`${phones} phone connection(s)`);
+      return out;
+    },
+    oldDesktopKnocked: () => oldDesktopKnocked,
     async close() {
       if (closed) return;
       closed = true;
@@ -1097,6 +1582,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         smokeScheduler.stop();
         usageMonitor.stop();
         supervisor.stop();
+        chatAgents.dispose();
         projectCards.dispose();
         foundFolders.dispose();
         memory.dispose();
@@ -1109,9 +1595,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
         await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
         snooze.stop();
+        limitResume.stop();
+        agentUpdates?.stop();
+        copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
         recall.stop();
+        toolbox.stop();
         time.close();
         macPresence.stop();
         await phone.close();
@@ -1143,19 +1633,41 @@ function envNumber(name: string): number | undefined {
  * the user's explicit Settings ▸ Diagnostics choice when there is one, else Automatic (follows free memory). Env overrides
  * (tests) win over both.
  */
-function chatLifecycle(settings: SettingsService, budget: ResourceBudget): ChatLifecycleSettings {
+function chatLifecycle(settings: SettingsService, budget: ResourceBudget, agentTerminals: () => number = () => 0, agentStarting?: (not: { sessionId?: string; terminalId?: string }) => void): ChatLifecycleSettings {
   const chosen = (): number | undefined => {
     const m = settings.get().chatIdleStopMinutes;
     return m === undefined || m === CHAT_PROCESSES.idleStopAutomatic ? undefined : m;
   };
   return {
     idleStopMs: () => envNumber(CHAT_PROCESSES.envIdleStopMs) ?? (chosen() ?? budget.current().idleAutoMinutes) * UNITS.minuteMs,
-    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? budget.current().maxLive,
+    // IDX-1446: the Claude terminal tabs open now take their share of the limit (live count, not the last sample).
+    maxLive: () => envNumber(CHAT_PROCESSES.envMaxLive) ?? chatSlots(budget.current().maxLive, agentTerminals()),
     view: () => {
       const b = budget.current();
-      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: b.maxBytes };
+      const tabs = agentTerminals();
+      // IDX-1446: Diagnostics shows the chat places left after the terminals, so the memory figure is for those places too.
+      return { automatic: chosen() === undefined, pressure: b.pressure, totalBytes: b.totalBytes, availableBytes: b.availableBytes, perChatBytes: b.perChatBytes, maxBytes: chatSlots(b.maxLive, tabs) * b.perChatBytes, agentTerminals: tabs };
     },
+    ...(agentStarting ? { agentStarting } : {}),
   };
+}
+
+/** Paths already named in a turn: a tool's file_path or path, and files the turn changed. */
+function briefTurns(messages: readonly Message[]): BriefTurn[] {
+  return messages.map((m) => {
+    const paths: string[] = [];
+    let text = '';
+    for (const p of m.parts) {
+      if (p.type === 'text') text += (text ? '\n' : '') + p.text;
+      if (p.type === 'files_changed') for (const f of p.files) paths.push(f.path);
+      if (p.type === 'tool_use' && p.input && typeof p.input === 'object') {
+        const input = p.input as Record<string, unknown>;
+        if (typeof input.file_path === 'string') paths.push(input.file_path);
+        if (typeof input.path === 'string') paths.push(input.path);
+      }
+    }
+    return { role: m.role, text, ...(paths.length > 0 ? { paths } : {}) };
+  });
 }
 
 /** The real path of an absolute path; a path that does not exist yet resolves through its nearest existing folder. */

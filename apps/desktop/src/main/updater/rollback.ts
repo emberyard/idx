@@ -113,9 +113,21 @@ export class RollbackController {
       return { ok: false, fallback: true, message: ROLLBACK.copy.updaterFailed(why) };
     }
     u.removeListener('download-progress', onProgress);
+    // Security review 22 Nov, finding 25: downgrade is only needed for the check above. The verified download is installed whatever
+    // this flag says, so it goes back off now: if the switch below never happens (restore fails, quitAndInstall returns), a stable
+    // app does not keep accepting older builds from the feed.
+    u.allowDowngrade = false;
     this.d.emit({ phase: 'installing', version });
-    // Point of no return: the older app is downloaded and verified. Stop everything, then restore, then switch.
-    await this.d.stopEverything();
+    // The older app is downloaded. If stopping fails, nothing has been restored yet: give the updater back.
+    try {
+      await this.d.stopEverything();
+    } catch (err) {
+      this.putBack();
+      const why = err instanceof Error ? err.message : String(err);
+      this.d.log('warn', `rollback to ${version}: could not stop the app: ${why}`);
+      this.d.emit({ phase: 'failed', version, message: why });
+      return { ok: false, message: why };
+    }
     if (plan.info.restore.kind === 'required') {
       try {
         this.d.restore(plan.info.restore.backup.name);
@@ -151,7 +163,13 @@ export class RollbackController {
     const plan = await this.planFor(version);
     if (!plan.ok) return { ok: false, message: plan.message };
     if (!(await this.d.confirmStop())) return { ok: false, cancelled: true, message: '' };
-    await this.d.stopEverything();
+    try {
+      await this.d.stopEverything();
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err);
+      this.d.log('error', `guided rollback: could not stop the app: ${why}`);
+      return { ok: false, message: why };
+    }
     if (plan.info.restore.kind === 'required') {
       try { this.d.restore(plan.info.restore.backup.name); } catch (err) {
         this.d.log('error', `guided rollback: restore failed: ${String(err)}`);

@@ -1,11 +1,13 @@
 import { BrowserWindow, Menu, Notification, app, crashReporter, dialog, ipcMain, nativeTheme, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, webContents } from 'electron';
+import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
-import { ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { NIGHTLY_CHANNEL, ATTENTION, BROWSER_PREFS, BROWSER_REPORTS, COVERAGE_FLUSH_MS, DATA_PERMISSIONS, ENV_DEV_MARKER, ENV_SECRETS_PROVIDER_STDIN, HOST_RPC_SCOPE, OBSERVABILITY, SECRETS, UNITS, devTitleMarker, idxPathsFromRoot, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { PANES_DRIVE } from '@idx/protocol/config-panes';
 import { MainObservability } from './obs/main-obs';
 import { buildBundle, previewOf } from './obs/bundle';
 import { writeZip } from '@idx/protocol/zip';
@@ -19,7 +21,10 @@ import { IPC } from '../shared/ipc';
 import { DockMenuController, type DockAction, type DockRow } from './attention/dock-menu';
 import { bounceDock, setDockBadge, setDockMenu, showNotification } from './attention/electron';
 import { createReminders } from './attention/reminders';
+import { PhoneFindNotice } from './attention/phone-find-notice';
+import { menuChats, needsCount } from './attention/menu-bar';
 import { AttentionNotifier } from './attention/notifier';
+import { startMenuBar } from './attention/tray';
 import { BrowserManager, type SavedBrowser } from './browser/browser-manager';
 import { readBrowserState, writeBrowserState } from './browser/browser-state';
 import { readReportsState, ReportsStore, type SavedReports, writeReportsState } from './browser/reports';
@@ -27,9 +32,13 @@ import { RunningProcesses } from '@idx/protocol/schemas';
 import { DevServerScanner, type ProjectRoot } from './browser/dev-servers';
 import { debounced, execText, probeHttp } from './browser/host-probe';
 import { createElectronView, debugPages, windowViewHost } from './browser/electron-views';
+import { setPageProjectFolders, shownUrlOf } from './browser/page-protocol';
 import { toHostInfo } from './host/endpoint';
 import { HostConnection, pingHost } from './host/host-api';
+import { proveHost } from './host/prove-host';
+import { isHostProcess } from './host/host-pid';
 import { isPidAlive, readHostLock, waitForHostLock } from './host/lockfile';
+import { resolveHostToken } from './host/host-token';
 import { protocolClientFactory } from './host/protocol-client';
 import { createHostSpawner } from './host/spawn';
 import { HostSupervisor } from './host/supervisor';
@@ -47,10 +56,11 @@ if (process.env.NODE_V8_COVERAGE) {
   const timer = setInterval(flush, COVERAGE_FLUSH_MS);
   timer.unref();
 }
-import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry } from './paths';
+import { nightlySharesStableData, readBundleId, resolveDataDir, resolveHostCommand, resolveRendererEntry, shippedHostEnv } from './paths';
 import { installFileProtocol, realRoots, registerFileSchemePrivileged } from './files/electron';
 import { pathInfo } from './shell/path-info';
 import { readMarkdown } from './shell/read-markdown';
+import { fileThumbnail } from './shell/file-thumbnail';
 import { lastScreenshotPath, listInstalledEditors, openPathInEditor, openRuntimeLicences, pickFolder, saveTextFile, revealInFinder, saveClipboardImageTo, screenshotFolder, prepareAttachmentsIn } from './shell/electron';
 import { keyFileIo } from './secrets/key-file';
 import { issueProviderToken, readProviderToken } from './secrets/provider-token';
@@ -60,7 +70,10 @@ import { flushRendererStorage } from './windows/flush-storage';
 import { wireSleepWake } from './power/sleep-wake';
 import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
+import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
+import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
+import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
 import { UpdaterController, type UpdateNotice } from './updater/updater';
 import { ReleaseEventTap } from './updater/release-events';
@@ -70,6 +83,7 @@ import { listBackups, readMarker, readVersionSchemas, restoreBackup } from '@idx
 import { readSkippedVersion, writeSkippedVersion } from './updater/prefs';
 import { DragCoordinator } from './windows/drag';
 import { createElectronWindowFactory } from './windows/electron-window';
+import { installAppProtocol, migrateRendererStorage } from './app-scheme/electron';
 import { createFolderOpener } from './windows/open-folders';
 import { WindowPersister } from './windows/persister';
 import { readWindowHint, writeWindowHint } from './windows/window-hint';
@@ -93,6 +107,13 @@ function devCommit(): DevCommit | null {
   if (devCommitCache === undefined) devCommitCache = loadDevCommit(FLAVOR);
   return devCommitCache;
 }
+// IDX-1411: a packaged app never runs with a debugger port open (no fuse covers the Chromium switches). Before anything starts.
+const refusedSwitch = refusedDebugSwitch(app.isPackaged, (n) => app.commandLine.hasSwitch(n));
+if (refusedSwitch !== null) {
+  process.stderr.write(`${IDENTITY.productName} refuses --${refusedSwitch} (a debugger would bypass every approval)\n`);
+  app.exit(1);
+  process.exit(1); // app.exit can be deferred; stop before any listener or lock starts
+}
 const PRODUCT_NAME = IDENTITY.productName;
 app.setName(PRODUCT_NAME); // first thing: before ready, so the menu, About and Keychain item use it
 // Data root is a fixed codename folder (renaming the product never moves data). IDX_DATA_DIR overrides it (dev/test).
@@ -104,6 +125,29 @@ if (FLAVOR === 'nightly') {
   const here = app.getPath('userData');
   if (nightlySharesStableData(here, stable) || nightlySharesStableData(here, dev)) {
     throw new Error('Nightly cannot use the stable or dev data folder. Unset IDX_DATA_DIR or point it at its own folder.');
+  }
+}
+
+/** IDX-1113: a Nightly built by scripts/nightly/update.mjs updates through that script, never through the GitHub feed. */
+const NIGHTLY_LOCAL = FLAVOR === 'nightly' && app.isPackaged && nightlyBuildFile({ resourcesPath: process.resourcesPath, appPath: app.getAppPath() }) !== null;
+
+/** IDX-1113: copy from the stable app on the first start, or when asked. Returns a line for the log, or null. */
+function seedNightlyIfAsked(userData: string): string | null {
+  const request = join(userData, NIGHTLY_CHANNEL.seedRequest);
+  // The update script's smoke start runs on a scratch folder and must not copy anything.
+  if (process.env.IDX_NIGHTLY_NO_SEED === '1') return null;
+  const asked = existsSync(request);
+  if (!asked && (existsSync(join(userData, 'idx.db')) || existsSync(join(userData, NIGHTLY_CHANNEL.seedRecord)))) return null;
+  const stable = resolveDataDir({ appData: app.getPath('appData'), flavor: 'prod', env: {} });
+  if (!existsSync(stable)) return 'no stable data folder: Nightly starts empty';
+  try {
+    const r = seedFromStable(stable, userData, { now: Date.now(), alive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } }, settingsFiles: NIGHTLY_CHANNEL.seedFiles });
+    writeFileSync(join(userData, NIGHTLY_CHANNEL.seedRecord), JSON.stringify({ at: r.at, source: r.source, name: r.name, files: r.files }));
+    return `copied from the stable app: ${r.name} (${r.source}); set aside: ${r.setAside ?? 'nothing'}`;
+  } catch (err) {
+    return `copy from the stable app failed: ${err instanceof CopyStableError ? err.message : String(err)}`;
+  } finally {
+    if (asked) { try { renameSync(request, `${request}.done`); } catch { /* next start would copy again; harmless */ } }
   }
 }
 
@@ -147,6 +191,9 @@ async function main(): Promise<void> {
   if (IDENTITY.dockIcon !== undefined) app.dock?.setIcon(join(app.getAppPath(), IDENTITY.dockIcon));
   const userData = app.getPath('userData');
   mkdirSync(join(userData, 'logs'), { recursive: true });
+  // IDX-1113 (21 Nov): Nightly's first start (or "Bring my data over again") copies the stable app's projects, chats and
+  // settings in, before the host opens the database. One way: the stable folder is only read. After that, never automatic.
+  const nightlySeedNote = FLAVOR === 'nightly' ? seedNightlyIfAsked(userData) : null;
   const clipboardImageDir = join(userData, C.CLIPBOARD_IMAGE_DIR);
   mkdirSync(clipboardImageDir, { recursive: true });
   // IDX-67: one rotated, redacted JSON-lines log (logs/main.jsonl), shared error records, crash dumps, host restarts.
@@ -167,6 +214,7 @@ async function main(): Promise<void> {
     l(level, msg);
   });
   const log = createLogger('main');
+  if (nightlySeedNote) log('info', `nightly: ${nightlySeedNote}`);
   if (SCRUBBED_ENV.length > 0) log('info', `removed inherited Claude Code session env: ${SCRUBBED_ENV.join(', ')}`);
   // A main-process bug is recorded and noticed; the app keeps running (Electron's default is a blocking dialog).
   process.on('uncaughtException', (err) => { log('error', `uncaught exception: ${err instanceof Error ? err.message : String(err)}`); obs.fault('uncaught', err); });
@@ -191,23 +239,48 @@ async function main(): Promise<void> {
   const providerTokenFile = join(userData, SECRETS.providerTokenFile);
   const hostSpawner = createHostSpawner(join(userData, 'logs', 'host.log'), C.HOST_OUTPUT_TAIL_LINES);
   const renderer = resolveRendererEntry({ isPackaged: app.isPackaged, env: process.env, resourcesPath: process.resourcesPath, devDefaultUrl: C.RENDERER_DEV_URL_DEFAULT });
+  if (renderer.kind === 'scheme') {
+    // IDX-1336: the packaged UI comes from idx-app://, not file://; settings kept under the old origin are copied over once, first.
+    installAppProtocol(session.defaultSession, renderer.root);
+    await migrateRendererStorage({ dataDir: userData, log: createLogger('app-scheme') });
+  }
 
   const host = new HostConnection(protocolClientFactory, C.HOST_RECONNECT_DELAY_MS);
+  // IDX-1334: the host's FULL token. Made here, given to each host this run spawns on its stdin, kept only in this process's memory: never in
+  // host.json, env or argv, so an agent (same Mac user) cannot read it. Agents get their chat's scoped token instead.
+  const hostTokenFile = join(userData, SECRETS.hostTokenFile);
+  const earlier = await readHostLock(lockPath).catch(() => null);
+  const hostToken = await resolveHostToken({
+    safeStorage: auditedSafeStorage(safeStorage, (m) => createLogger('secrets')('info', `keychain access (host token): ${m}`)),
+    platform: process.platform,
+    read: () => { try { return readFileSync(hostTokenFile); } catch { return null; } },
+    write: (sealed) => { const tmp = `${hostTokenFile}.tmp`; writeFileSync(tmp, sealed, { mode: SECRETS.fileMode }); renameSync(tmp, hostTokenFile); },
+    liveHostWithoutToken: earlier !== null && earlier.token === undefined && isPidAlive(earlier.pid),
+    // A signed, installed app owns its Keychain item (no prompt), so it always keeps the copy and a crash relaunch adopts the host still
+    // running, as before IDX-1334. A dev build only does when the folder already uses the Keychain (no new prompt on every rebuild).
+    secureStoreInUse: app.isPackaged || existsSync(join(userData, SECRETS.keyFile)),
+    log: (m) => createLogger('host')('info', m),
+  });
   const supervisor = new HostSupervisor(
     {
       command: () => {
         const cmd = resolveHostCommand({ execPath: process.execPath, appPath: app.getAppPath(), dataDir: userData, env: process.env, ...(app.isPackaged ? { phoneDir: join(process.resourcesPath, 'phone') } : {}) });
         // IDX-34: a fresh one-time provider token per spawned host, on its stdin (never env: `ps eww` shows env).
-        return { ...cmd, env: { ...cmd.env, [ENV_SECRETS_PROVIDER_STDIN]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n` };
+        // IDX-1113 phone half: only a Nightly host serves /nightly/phone/* (the phone bundle built from the same dev sha) and defaults its phone port to 47625.
+        const nightlyPhone = FLAVOR === 'nightly' ? { IDX_NIGHTLY_PHONE_DIR: join(homedir(), NIGHTLY_CHANNEL.dir) } : {};
+        return { ...cmd, env: { ...cmd.env, ...nightlyPhone, ...shippedHostEnv({ isPackaged: app.isPackaged, flavor: FLAVOR }), [ENV_SECRETS_PROVIDER_STDIN]: '1', [HOST_RPC_SCOPE.tokenStdinEnv]: '1' }, stdin: `${issueProviderToken(providerTokenFile)}\n${hostToken}\n` };
       },
       spawn: (cmd) => hostSpawner.spawn(cmd),
       readLock: () => readHostLock(lockPath),
+      hostToken: () => hostToken,
       waitForLock: (pid, signal) => waitForHostLock({
         read: () => readHostLock(lockPath), pid, signal, timeoutMs: C.HOST_START_TIMEOUT_MS, intervalMs: C.HOST_LOCK_POLL_MS,
         sleep: (ms) => new Promise<void>((r) => { setTimeout(r, ms); }), now: Date.now,
       }),
       isPidAlive: (pid) => isPidAlive(pid),
       killPid: (pid, signal) => { try { process.kill(pid, signal); } catch { /* already gone */ } },
+      isHostPid: (pid) => isHostProcess(pid),
+      proveHost: (port, pid, token) => proveHost(port, pid, token, C.HOST_PING_TIMEOUT_MS),
       ping: (endpoint) => pingHost(endpoint, C.HOST_PING_TIMEOUT_MS, protocolClientFactory),
       now: Date.now,
       log: createLogger('host'),
@@ -264,7 +337,7 @@ async function main(): Promise<void> {
     background: () => (nativeTheme.shouldUseDarkColors ? windowBackground.dark : windowBackground.light),
     title: IDENTITY.windowTitle,
     // IDX-7 scratch instances (dev builds only, opt-in): never on screen; CDP drives and captures them.
-    hidden: FLAVOR === 'dev' && process.env[C.ENV_HIDE_WINDOWS] === '1',
+    hidden: (FLAVOR === 'dev' || FLAVOR === 'nightly') && process.env[C.ENV_HIDE_WINDOWS] === '1',
   });
   const rosterFile = join(userData, C.WINDOW_ROSTER_FILE);
   const windows = new WindowManager({
@@ -282,6 +355,22 @@ async function main(): Promise<void> {
     log: createLogger('keep-awake'),
   });
   host.onKeepAwake((w) => keepAwake.update(w));
+  if (FLAVOR === 'nightly') {
+    // IDX-1113: the update script reads this so it never swaps the app under a running chat or while a window is in front.
+    let lastFocusedAt = Date.now();
+    const beat = (): void => {
+      const focused = BrowserWindow.getFocusedWindow() !== null;
+      if (focused) lastFocusedAt = Date.now();
+      const s = keepAwake.snapshot();
+      writeActivity(homedir(), { pid: process.pid, at: Date.now(), focused, lastFocusedAt, chats: s.chats, jobs: s.jobs });
+    };
+    const t = setInterval(beat, NIGHTLY_CHANNEL.activityEveryMs);
+    t.unref();
+    app.on('browser-window-blur', beat);
+    app.on('browser-window-focus', beat);
+    app.on('will-quit', () => { clearInterval(t); });
+    beat();
+  }
   host.onDisconnected(() => keepAwake.hostGone());
   host.onConnected(() => { void host.keepAwakeNow().then((w) => { if (w) keepAwake.update(w); }, () => { /* the event follows */ }); });
   // IDX-732: idle time, screen lock, sleep and app focus for the time ledger (only what main can read; no app names, no titles).
@@ -367,8 +456,22 @@ async function main(): Promise<void> {
       stopDevServer: (projectId: string, pid: number) => devScanner.stopServer(projectId, pid, stopDeps),
       browserPages: () => debugPages(),
       // IDX-53 live check: a key pressed in a Browser page (as the OS sends it: main's before-input-event sees it first).
+      // IDX-1247 live check: what Edit ▸ Select All (the native role) does to a window's focused page. Hidden scratch windows are never the key
+      // window, so the menu's ⌘A cannot reach them; the check presses ⌘A in the page (nothing there may swallow it) and then runs the role's action.
+      selectAllIn: (id: string) => {
+        const wc = factory.browserWindow(id)?.webContents;
+        if (!wc) return false;
+        wc.selectAll();
+        return true;
+      },
+      selectAllMenu: () => {
+        const found: { role: string | undefined; label: string }[] = [];
+        const walk = (items: Electron.MenuItem[]): void => { for (const i of items) { if (i.role?.toLowerCase() === 'selectall' || i.label === 'Select All') found.push({ role: i.role, label: i.label }); if (i.submenu) walk(i.submenu.items); } };
+        walk(Menu.getApplicationMenu()?.items ?? []);
+        return found;
+      },
       pageKey: (url: string, keyCode: string, modifiers: string[]) => {
-        const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && w.getURL() === url);
+        const wc = webContents.getAllWebContents().find((w) => !w.isDestroyed() && shownUrlOf(w.getURL()) === url);
         if (!wc) return false;
         wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers: modifiers as never });
         wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers: modifiers as never });
@@ -429,6 +532,7 @@ async function main(): Promise<void> {
       }
     },
     revealLogs: () => { void shell.openPath(join(userData, 'logs')); },
+    readLog: (name: string) => obs.readLog(name),
     report: (windowId: string, r: { component: string; kind: string; message: string; stack?: string | undefined }) => { obs.rendererError(windowId, r, false); },
   };
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_OBS_HOOK] === '1') {
@@ -510,6 +614,9 @@ async function main(): Promise<void> {
     } catch { return undefined; }
   };
   let projectRoots: ProjectRoot[] = [];
+  let namedProjectRoots: ProjectRoot[] = [];
+  // IDX-1359, rule 3 (a): a local page may embed another folder's files from the tree of a project open in a window (as named and realpath'd).
+  setPageProjectFolders(() => [...projectRoots, ...namedProjectRoots].filter((r) => windows.windowOf(r.id) !== undefined).map((r) => r.path));
   const ownProcessIds = async (): Promise<Set<number>> => {
     const own = new Set<number>([process.pid, ...app.getAppMetrics().map((m) => m.pid)]);
     const lock = await readHostLock(lockPath).catch(() => null);
@@ -545,7 +652,8 @@ async function main(): Promise<void> {
     emit: (projectId, servers) => { const wid = windows.windowOf(projectId); if (wid) windows.send(wid, IPC.browserDevServersChanged, { projectId, servers }); },
   }, C.DEV_SERVER.scanIntervalMs);
   devScanner.start();
-  app.on('will-quit', () => { devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
+  let stopMenuBar: (() => void) | null = null;
+  app.on('will-quit', () => { stopMenuBar?.(); devScanner.stop(); saveBrowserState.flush(); reports.stop(); saveReports.flush(); });
   windows.onEvent((e) => {
     if (e.type === 'resized') browser.onWindowResized(e.windowId);
     else if (e.type === 'closed') browser.onWindowClosed(e.windowId);
@@ -599,6 +707,7 @@ async function main(): Promise<void> {
       projectRoots = await Promise.all(projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []))
         .map(async (r) => ({ id: r.id, path: (await realRoots([r.path]))[0] ?? r.path })));
       const paths = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [p.path] : []));
+      namedProjectRoots = projects.flatMap((p) => (!p.archived && p.path !== undefined ? [{ id: p.id, path: p.path }] : []));
       previewRoots = await realRoots([...paths, await screenshotFolder(), clipboardImageDir]);
     } catch (err) { log('warn', `project.list failed: ${String(err)}`); }
   };
@@ -640,6 +749,31 @@ async function main(): Promise<void> {
   // IDX-932: a CLI's idx_chat_open follows the same open rule as a notification click.
   host.onOpenChat(({ projectId, sessionId }) => { if (sessionId) focusSession(projectId, sessionId); else openProjectFromDock(projectId, false); });
 
+  // ticket 1356: a phone on this Wi-Fi waits for the owner's click while no window is in front: one silent notification per request;
+  // clicking it brings a window forward (every window shows the prompt). Withdrawn once the request is answered or gone.
+  const phoneFind = new PhoneFindNotice({
+    focused: () => BrowserWindow.getFocusedWindow() !== null,
+    notify: (copy, onClick) => showNotification(copy, onClick, [], { silent: true }),
+    bringForward: () => {
+      const all = windows.describe();
+      const id = windows.defaultOpener() ?? all.find((w) => w.role !== 'view')?.id ?? all[0]?.id;
+      app.focus({ steal: true });
+      if (id) windows.focus(id);
+    },
+  });
+  host.onPhoneFind((r) => phoneFind.update(r));
+  host.onConnected(() => { void host.phoneFindNow().then((r) => phoneFind.update(r), () => { /* the next phone.changed carries it */ }); });
+  app.on('browser-window-blur', () => { setTimeout(() => phoneFind.blurred(), 250); }); // moving between two of its windows is not leaving the app
+
+  host.onBrowserDrive((req) => {
+    void (async () => {
+      const result = await browser.drive(req).catch(() => ({ id: req.id, ok: false as const, error: PANES_DRIVE.copy.noAnswer }));
+      await host.browserDriveResult(result).catch(() => {});
+      const wid = windows.windowOf(req.projectId);
+      if (wid) windows.send(wid, IPC.browserShow, { projectId: req.projectId });
+    })();
+  });
+
   const attention = new AttentionNotifier({
     list: () => host.attentionList(),
     setBadge: setDockBadge,
@@ -652,11 +786,37 @@ async function main(): Promise<void> {
     sessionTitles: () => host.sessionTitles(),
     pendingPermission: (sessionId) => host.pendingPermission(sessionId),
     allowOnce: (sessionId, permissionId) => host.allowOnce(sessionId, permissionId),
+    denyOnce: (sessionId, permissionId) => host.denyOnce(sessionId, permissionId),
+    snoozedIds: () => host.snoozedIds(),
+    extra: () => host.inboxNotices(),
     projectName: (id) => projectNames.get(id),
     focusSession,
     appName: IDENTITY.notificationTitle,
     log: createLogger('attention'),
   });
+
+  const menuBar = startMenuBar({
+    working: () => host.workingCount(),
+    needs: async () => needsCount(await host.attentionList()),
+    chats: async () => {
+      const attention = await host.attentionList();
+      const [titles, workers] = await Promise.all([host.sessionTitles().catch(() => ({})), host.waitingWorkers()]);
+      const pending: Record<string, string | undefined> = {};
+      await Promise.all(attention.filter((i) => i.kind === 'permission').slice(0, 12).map(async (i) => {
+        const p = await host.pendingPermission(i.sessionId).catch(() => null);
+        if (p) pending[i.sessionId] = p.id;
+      }));
+      return menuChats({ attention, titles, pending, workers });
+    },
+    projectName: (id) => projectNames.get(id),
+    act: (a) => {
+      if (a.type === 'allow') { void host.allowOnce(a.sessionId, a.permissionId); return; }
+      if (a.type === 'deny') { void host.denyOnce(a.sessionId, a.permissionId); return; }
+      if (a.type === 'open') { focusSession(a.projectId, a.sessionId); return; }
+      sendMenuCommand('go-inbox');
+    },
+  });
+  stopMenuBar = () => menuBar.stop();
 
   // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
   const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
@@ -674,7 +834,16 @@ async function main(): Promise<void> {
   const hintFile = join(userData, C.WINDOW_HINT_FILE);
   const saveHint = (): void => { const h = windows.hint(); if (h) writeWindowHint(hintFile, h); };
   let windowsReady = false;
-  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, log: (m) => createLogger('shutdown')('warn', m) });
+  const hostsController = createHostsController({
+    dir: join(userData, 'remote-hosts'),
+    send: (windowId, info) => windows.send(windowId, IPC.hostChanged, info),
+    listWindows: () => windows.describe().map((w) => w.id),
+    local: () => {
+      const ep = supervisor.currentEndpoint;
+      return ep ? toHostInfo(ep) : null;
+    },
+  });
+  const shutdown = createShutdown({ windows, persister, supervisor, host, saveHint, releaseRemotes: () => hostsController.close(), log: (m) => createLogger('shutdown')('warn', m) });
   // IDX-41: "Check for Updates…" answers like a Mac app; a downloaded update asks for a restart (it used to show
   // only inside Settings ▸ About, so a ready update went unnoticed).
   const N = C.UPDATE_NOTICE;
@@ -715,7 +884,7 @@ async function main(): Promise<void> {
     notify: notifyUpdate,
     updater: updaterImpl,
     // A dev build must never auto-update: the feed is prod's, and installing it would swap IDX Dev for IDX.
-    isDev: FLAVOR === 'dev',
+    isDev: FLAVOR === 'dev' || NIGHTLY_LOCAL,
     currentVersion: app.getVersion(),
     skipStore: { get: () => readSkippedVersion(updatePrefsFile), set: (v) => writeSkippedVersion(updatePrefsFile, v) },
     chatsWorking: async () => (await host.activeChatLabels()).length > 0,
@@ -730,11 +899,38 @@ async function main(): Promise<void> {
     retryBackoffMs: C.UPDATE_RETRY_BACKOFF_MS,
     checkRetryMs: C.UPDATE_CHECK_RETRY_MS,
   });
+  // IDX-1113: a script-built Nightly shows its staged build in the same quiet "Update ready" pill; one click runs the update script's
+  // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
+  let nightlyStaged: string | null = null;
+  const stagedNow = (): { sha: string; prs: string[]; applyError?: string; failedAt?: number } | null => {
+    if (!NIGHTLY_LOCAL) return null;
+    const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
+    // IDX-1363: a Restart that did not install shows why (from the update script), with "Try again".
+    return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [], ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
+  };
+  const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
+    getStatus: () => { const st = stagedNow(); return st ? { phase: 'ready', version: `Nightly ${st.sha}`, ...(st.applyError ? { applyError: st.applyError, failedAt: st.failedAt } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
+    check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
+    install: async () => {
+      if (!(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return;
+      startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'apply', execPath: process.execPath, home: homedir() });
+    },
+    skip: () => undefined,
+  };
+  if (NIGHTLY_LOCAL) {
+    const t = setInterval(() => {
+      const s = stagedNow();
+      const st = s ? `${s.sha}:${s.failedAt ?? ''}` : null; // a new refusal is pushed too, not only a new staged build
+      if (st !== nightlyStaged) { nightlyStaged = st; windows.broadcast(IPC.updateStatus, nightlyAwareUpdater.getStatus()); }
+    }, NIGHTLY_CHANNEL.activityEveryMs);
+    t.unref();
+    app.on('will-quit', () => { clearInterval(t); });
+  }
   // IDX-708: Settings ▸ About ▸ Install previous version. A dev build never installs a release; with the test feed
   // (live checks only) it reads a local fake feed and stops at the DMG path.
   const rollbackFeedOverride = FLAVOR === 'dev' ? process.env[C.ROLLBACK.testFeedEnv] : undefined;
   const rollbackLog = createLogger('rollback');
-  const rollback = FLAVOR === 'dev' && !rollbackFeedOverride ? devRollback() : new RollbackController({
+  const rollback = (FLAVOR === 'dev' && !rollbackFeedOverride) || NIGHTLY_LOCAL ? devRollback() : new RollbackController({
     currentVersion: app.getVersion(),
     updaterAllowed: FLAVOR !== 'dev' && app.isPackaged,
     feed: rollbackFeedOverride ? { ...defaultFeed(), base: rollbackFeedOverride } : defaultFeed(),
@@ -820,10 +1016,21 @@ async function main(): Promise<void> {
     windowHint: { read: () => readWindowHint(hintFile), write: (h) => writeWindowHint(hintFile, h) },
     markWindowsReady: () => { windowsReady = true; },
     attention,
+    menuBar,
     updater,
     log,
+    deliverHost: (info) => hostsController.deliverLocal(info),
     registerIpc: () => registerIpc(ipcMain, {
-      windows, drag, browser, updater, showProjectMenu, views,
+      windows, drag, browser, updater: nightlyAwareUpdater, showProjectMenu, views,
+      hosts: {
+        list: () => hostsController.list(),
+        current: (windowId) => hostsController.current(windowId),
+        addAddress: (input) => hostsController.addAddress(input),
+        addSsh: (input) => hostsController.addSsh(input),
+        remove: (id) => hostsController.remove(id),
+        use: (windowId, id) => hostsController.use(windowId, id),
+        preview: (windowId, port) => hostsController.preview(windowId, port),
+      },
       openExternal: (url) => shell.openExternal(url),
       reminders,
       attention: { report: (windowId, ids) => attention.report(windowId, ids) },
@@ -836,6 +1043,7 @@ async function main(): Promise<void> {
       openInEditor: openPathInEditor,
       pathInfo,
       readMarkdown,
+      fileThumbnail: (abs) => fileThumbnail(abs, async () => previewRoots),
       listEditors: listInstalledEditors,
       openRuntimeLicences,
       resetSavedKeys: () => secretsProvider.reset(),
@@ -865,6 +1073,22 @@ async function main(): Promise<void> {
         return { host: windowsReady && ep ? toHostInfo(ep) : null, appVersion: app.getVersion(), productName: PRODUCT_NAME, recovery: recovery.current, devCommit: devCommit(), devMarker: devTitleMarker(FLAVOR === 'dev', process.env[ENV_DEV_MARKER]) };
       },
       rollback,
+      nightly: FLAVOR !== 'nightly' ? undefined : {
+        info: () => readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }),
+        run: async (action) => {
+          if (action === 'reseed') {
+            const { response } = await dialog.showMessageBox({ type: 'warning', message: NIGHTLY_CHANNEL.words.bringData, detail: `${NIGHTLY_CHANNEL.words.bringDataWarn} ${NIGHTLY_CHANNEL.words.flow}`, buttons: [NIGHTLY_CHANNEL.words.bringDataConfirm, C.QUIT_GUARD.cancelButton], defaultId: 1, cancelId: 1 });
+            if (response !== 0 || !(await confirmStopChats(NIGHTLY_CHANNEL.words.bringDataConfirm))) return { ok: false, cancelled: true, message: '' };
+            writeFileSync(join(userData, NIGHTLY_CHANNEL.seedRequest), String(Date.now()));
+            void shutdown.run().finally(() => { app.relaunch(); app.quit(); });
+            return { ok: true };
+          }
+          if (action !== 'update' && !(await confirmStopChats(NIGHTLY_CHANNEL.words.updateNow))) return { ok: false, cancelled: true, message: '' };
+          const info = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build;
+          return startNightlyScript({ info, action, execPath: process.execPath, home: homedir() }) ? { ok: true } : { ok: false, message: NIGHTLY_CHANNEL.words.noScript };
+        },
+        seedNote: () => nightlySeedNote,
+      },
       recovery: {
         run: (action, name) => recovery.run(action, name),
         // IDX-549 Settings > Restore…: ask first when chats are working, write the request, then restart; the new host applies it before it opens idx.db.
@@ -898,12 +1122,6 @@ async function main(): Promise<void> {
           if (projectId) windows.reattach(projectId);
         },
         checkForUpdates: () => updater.check({ manual: true }),
-        selectAll: () => {
-          const f = webContents.getFocusedWebContents();
-          const w = windows.focused();
-          const own = w !== undefined ? factory.browserWindow(w)?.webContents : undefined;
-          if (f && own && f.id !== own.id) f.selectAll(); else sendMenuCommand('select-all');
-        },
         openExternal: (url) => { void shell.openExternal(url); },
       })));
       menuInstalled = true;

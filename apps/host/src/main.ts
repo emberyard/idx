@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
-import { APPROVALS, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { headlessTokenPath, hostTokenOk } from '@idx/protocol/remote-host';
+import { APPROVALS, HOST_ORPHAN, HOST_RPC_SCOPE, COMPOSER, COVERAGE_FLUSH_MS, NEXT_STEPS, ENV_DATA_DIR, HEADLESS, hostUrl, GROK_CLI, ENV_FAKE_DRIVER, ENV_SECRETS_PROVIDER_STDIN, SECRETS, scrubClaudeSessionEnv } from '@idx/protocol/config';
 import { readClaudeDefaults } from './claude/user-settings.js';
 import { ShellEnvService } from './env/shell-env.js';
 import { setLoginEnvReady } from './env/login-shell.js';
 import { defaultAccountProbe, defaultCodexProbe, defaultCursorProbe, defaultKimiProbe, defaultOpenCodeProbe, defaultDrivers, defaultGeminiProbe, defaultGrokProbe, defaultModelProbe, defaultUsageReader } from './drivers.js';
 import { installLastResortHandlers } from './last-resort.js';
-import { readFirstLine } from './secrets/stdin-token.js';
+import { readLines } from './secrets/stdin-token.js';
 import { startHost } from './start-host.js';
 import { handleStartFailure } from './startup-failure.js';
 import { DB_SAFETY } from '@idx/protocol/config-db-safety';
@@ -18,6 +20,10 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { historyImageSaver } from './sessions/history-images.js';
 import { parseHostArgs } from './headless/options.js';
+import { checkHealth } from './headless/health.js';
+import { detachAndWait } from './headless/detach.js';
+import { HostAlreadyRunningError, readLock } from './lockfile.js';
+import { startOrphanWatch } from './lifecycle/orphan-watch.js';
 import { headlessSecretsKey } from './secrets/headless-key.js';
 
 // IDX-774: Node writes NODE_V8_COVERAGE only on a normal exit. The live harness stops this process by signal, so flush on a timer while coverage is on.
@@ -32,8 +38,33 @@ if (process.env.NODE_V8_COVERAGE) {
 const args = parseHostArgs(process.argv.slice(2), process.env, homedir());
 if (args.kind === 'help' || args.kind === 'error') {
   if (args.kind === 'error') process.stderr.write(`idx-host: ${args.message}\n`);
-  process.stderr.write(`${HEADLESS.copy.usage}\n`);
+  process.stderr.write(`${REMOTE_HOST.usage}\n${HEADLESS.copy.usage}\n`);
   process.exit(args.kind === 'error' ? 2 : 0);
+}
+if (args.kind === 'health') {
+  const result = await checkHealth(args.address, args.port);
+  process.stdout.write(result.body);
+  process.exit(result.ok ? 0 : 1);
+}
+if (args.kind === 'headless' && args.options.detach) {
+  if (args.options.port === 0) {
+    process.stderr.write(`idx-host: ${REMOTE_HOST.copy.detachPort}\n`);
+    process.exit(2);
+  }
+  const detached = await detachAndWait({
+    execPath: process.execPath,
+    execArgv: process.execArgv,
+    script: process.argv[1] ?? '',
+    argv: process.argv.slice(2),
+    address: args.options.bind,
+    port: args.options.port,
+  });
+  if (!detached.ok) {
+    process.stderr.write(`idx-host: ${detached.message}\n`);
+    process.exit(1);
+  }
+  process.stdout.write(`${JSON.stringify({ type: 'detached', port: args.options.port })}\n`);
+  process.exit(0);
 }
 const headless = args.kind === 'headless' ? args.options : null;
 
@@ -43,10 +74,18 @@ const scrubbed = scrubClaudeSessionEnv(process.env);
 if (scrubbed.length > 0) console.error(`[idx-host] removed inherited Claude Code session env: ${scrubbed.join(', ')}`);
 
 // IDX-34: the desktop's one-time provider token arrives on stdin (never in env, where `ps eww` would show it).
-const secretsProviderToken = !headless && process.env[ENV_SECRETS_PROVIDER_STDIN] === '1'
-  ? await readFirstLine(process.stdin, SECRETS.providerStdinTimeoutMs)
-  : undefined;
+// IDX-1334: the host's full RPC token comes the same way, as the next line, and is never written to host.json.
+const wantProvider = !headless && process.env[ENV_SECRETS_PROVIDER_STDIN] === '1';
+const wantHostToken = !headless && process.env[HOST_RPC_SCOPE.tokenStdinEnv] === '1';
+const stdinLines = wantProvider || wantHostToken
+  ? await readLines(process.stdin, (wantProvider ? 1 : 0) + (wantHostToken ? 1 : 0), Math.max(SECRETS.providerStdinTimeoutMs, HOST_RPC_SCOPE.tokenStdinTimeoutMs))
+  : [];
+const secretsProviderToken = wantProvider ? stdinLines[0] : undefined;
+const stdinHostToken = wantHostToken ? stdinLines[wantProvider ? 1 : 0] : undefined;
+const hostToken = stdinHostToken !== undefined && hostTokenOk(stdinHostToken) ? stdinHostToken : undefined;
+if (wantHostToken && hostToken === undefined) console.error('[idx-host] no usable connection token on stdin; made a new one (nothing can connect with the full token)');
 delete process.env[ENV_SECRETS_PROVIDER_STDIN];
+delete process.env[HOST_RPC_SCOPE.tokenStdinEnv];
 const dataDir = headless?.dataDir ?? process.env[ENV_DATA_DIR];
 // IDX-67: structured, rotated, redacted host log (`logs/host.jsonl`) and error records (`diagnostics/errors.jsonl`).
 const obs = hostObservability(dataDir ? idxPathsFromRoot(dataDir) : hostDataPaths(homedir(), process.platform, process.env), HOST_VERSION);
@@ -68,8 +107,8 @@ let host!: Awaited<ReturnType<typeof startHost>>;
 try {
   host = await startHost({
     logRepeats: obs,
-    // IDX-742: a brand-new data folder starts new chats in Autonomous (IDX_AUTONOMOUS_DEFAULT=0 for tests that expect the old default).
-    autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT !== '0',
+    // A fresh folder keeps Run without asking as a choice on each chat. IDX_AUTONOMOUS_DEFAULT=1 writes the old first-run choice.
+    autonomousDefault: process.env.IDX_AUTONOMOUS_DEFAULT === '1',
     drivers: ({ claudeCli, settings, paths, labs, shipHold }) => defaultDrivers(process.env, { saveImage: historyImageSaver(join(paths.root, COMPOSER.imageStoreDir)), claudeExecutable: () => claudeCli.currentPath(), macAutomationAllowed: () => settings.get().agentsControlMacApps === true, agentProgressSummaries: () => settings.get().agentProgressSummaries !== false, promptSuggestions: () => labs.state(NEXT_STEPS.labId) !== 'off', bypassPolicy: (sessionId) => ({ askSecrets: true, alwaysAsk: settings.get().approvalAlwaysAsk ?? [], heldCategories: settings.get().approvalBypassHeld ?? BYPASS_HELD.defaultHeld, shipHold: (tool, input) => shipHold(sessionId, tool, input) }) }),
     claudePreflight: process.env[ENV_FAKE_DRIVER] !== '1',
     // IDX-63: new chats start like a terminal `claude` (defaultMode, thinking summaries, Remote Control at startup).
@@ -78,6 +117,8 @@ try {
     accountProbe: ({ claudeCli, paths }) => defaultAccountProbe(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root }),
     // IDX-747: plan usage with no chat (the SDK's experimental usage call); absent under the fake driver.
     usageReader: ({ claudeCli, paths, resolveLaunch }) => defaultUsageReader(process.env, { ensureClaude: () => claudeCli.ensure(), cwd: paths.root, resolveLaunch }),
+    // A fake-driver run lists nothing from a real agent. Those probes start the real binary.
+    ...(process.env[ENV_FAKE_DRIVER] === '1' ? {} : {
     geminiProbe: ({ geminiCli, paths }) => defaultGeminiProbe(process.env, { geminiPath: () => geminiCli.path(), dataRoot: paths.root }),
     // IDX-532: Grok and Cursor lists with no chat and no prompt (initialize + session/new in an empty folder, then killed).
     grokProbe: ({ grokCli, settings, paths }) => defaultGrokProbe(process.env, {
@@ -88,10 +129,14 @@ try {
     kimiProbe: ({ kimiCli, paths }) => defaultKimiProbe(process.env, { kimiPath: () => kimiCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     opencodeProbe: ({ opencodeCli, paths }) => defaultOpenCodeProbe(process.env, { opencodePath: () => opencodeCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
     cursorProbe: ({ cursorCli, paths }) => defaultCursorProbe(process.env, { cursorPath: () => cursorCli.path(), dataRoot: paths.root, clientVersion: HOST_VERSION }),
-    shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}),
+    }),
+    shellEnv, secretsProviderToken, ...(dataDir ? { dataDir } : {}), ...(hostToken ? { token: hostToken } : {}),
     log: obs.log, errors: obs.errors,
     ...(headless ? {
       headless: true, bind: headless.bind, port: headless.port,
+      // IDX-1334: an explicit --token stays off disk; a token the host makes itself goes to its own owner-only file outside the data folder
+      // (`~/.config/idx-host/<data folder>.token`), which the ssh flow reads. Never host.json.
+      ...(headless.token ? { token: headless.token } : { tokenFile: headlessTokenPath(homedir(), headless.dataDir) }),
       secretsSelfProvide: () => headlessSecretsKey({
         root: headless.dataDir, mode: headless.secrets,
         warn: (m) => { process.stderr.write(`[idx-host] ${m}\n`); obs.log(m); },
@@ -100,6 +145,10 @@ try {
   });
 } catch (err) {
   starting = false; // the failure is handled here, not by the last-resort catch
+  if (headless && err instanceof HostAlreadyRunningError && err.lock) {
+    process.stdout.write(`${JSON.stringify({ type: 'already', port: err.lock.port })}\n`);
+    process.exit(0);
+  }
   stopNow(handleStartFailure(err, { dataDir: dataDir ?? hostDataPaths(homedir(), process.platform, process.env).root, log: obs.log, stdout: (line) => process.stdout.write(line) }));
   await new Promise<never>(() => undefined); // wait for the exit; nothing below runs
 }
@@ -107,9 +156,9 @@ starting = false;
 // The only stdout line on a good start. The desktop supervisor matches on pid; the token is read from the 0600 lockfile, never printed.
 process.stdout.write(`${JSON.stringify({ type: 'ready', port: host.port, pid: process.pid })}\n`);
 if (headless) {
-  // Never the token: it is in the owner-only host.json of the data folder.
+  // Never the token: it is in its owner-only file (~/.config/idx-host/<data folder>.token), or the person gave it with --token.
   const where = hostUrl(host.port, '', headless.bind).replace(/\?token=$/, '');
-  process.stderr.write(`[idx-host] headless host ${HOST_VERSION} listening on ${where} (data ${headless.dataDir}; token in host.json, owner-only)\n`);
+  process.stderr.write(`[idx-host] headless host ${HOST_VERSION} listening on ${where} (data ${headless.dataDir}; token in ~/.config/idx-host, owner-only)\n`);
 }
 
 // IDX-158: last resort if the host exits without close() (an uncaught error path): no CLI group outlives it.
@@ -119,5 +168,21 @@ const shutdown = (signal: string): void => {
   obs.log(`host stopping (${signal})`);
   void host.close().finally(() => process.exit(0));
 };
+// IDX-1334: a desktop-started host that lost its desktop keeps running while work is live (a relaunched desktop adopts it, as before) and
+// closes cleanly HOST_ORPHAN.graceMs after the last work ends; at once if another live pid owns host.json or an older desktop knocks.
+// The full rule and why: lifecycle/orphan-watch.ts.
+if (!headless) {
+  const startPpid = process.ppid;
+  startOrphanWatch({
+    ...HOST_ORPHAN, startPpid, selfPid: process.pid, now: Date.now, log: obs.log,
+    ppid: () => process.ppid,
+    fullClients: () => host.context.server.fullClientCount(),
+    busy: () => host.busy(),
+    oldDesktopKnocked: () => host.oldDesktopKnocked(),
+    lockPid: () => readLock(host.paths.lockfile)?.pid ?? null,
+    alive: (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; } },
+    stop: (why) => shutdown(`orphan: ${why}`),
+  });
+}
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));

@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { RENDERER } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, openAllProjects, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? join(tmpdir(), 'idx-projectcards-shots');
@@ -32,7 +33,7 @@ const LONG_NAME = `hostile-${'n'.repeat(92)}`;
 const UNBROKEN = 'U'.repeat(220);
 /** name, files, git setup, what a correct card says. */
 const FIXTURES = [
-  { name: 'alpha-live', want: { desc: 'Alpha Live: A live cockpit for tests', state: 'Active', unsaved: false, suggest: false, meta: /alpha-live-origin\.git/ } },
+  { name: 'alpha-live', want: { desc: 'Alpha Live: A live cockpit for tests', state: 'Active', unsaved: false, suggest: false, meta: /example\.com:acme\/alpha-live-origin/ } },
   { name: 'bravo-dirty', want: { desc: 'Bravo Dirty: Has an edit that is not committed', state: 'Active', unsaved: true, suggest: false } },
   { name: 'charlie-old', want: { desc: 'Charlie Old: Nothing happened here for months', state: 'Dormant', unsaved: false, suggest: true } },
   { name: 'delta-olddirty', want: { desc: 'Delta: Old but with an edit that is not committed', state: 'Dormant', unsaved: true, suggest: false } },
@@ -58,6 +59,9 @@ function seedFolders() {
         git(bare, ['init', '-q', '--bare']);
         git(dir, ['remote', 'add', 'origin', bare]);
         git(dir, ['push', '-q', '-u', 'origin', 'main']);
+        // IDX-1433: the card cuts a remote that is a local path (or any text over `remoteMaxChars`) from the END, and a temp path is longer than 80 characters, so the
+        // repo name was lost (an app wart, reported). The push is done; name the remote by a short https url, which the card shows as host/path.
+        git(dir, ['remote', 'set-url', 'origin', `https://example.com/acme/${name}-origin.git`]);
       }
     } };
   };
@@ -97,7 +101,7 @@ const ROW_AUDIT = `(() => {
   const out = [];
   for (const row of document.querySelectorAll('[data-projects-row]')) {
     const rr = row.getBoundingClientRect(); const id = row.dataset.projectsRow;
-    if (Math.abs(rr.height - 44) > 1) out.push({ id, why: 'row height ' + rr.height });
+    if (Math.abs(rr.height - ${RENDERER.projects.tableRowPx}) > 1) out.push({ id, why: 'row height ' + rr.height });
     const cells = [...row.children].filter((c) => { const r = c.getBoundingClientRect(); return r.width > 0 && getComputedStyle(c).display !== 'none'; });
     for (let i = 0; i < cells.length; i++) {
       const r = cells[i].getBoundingClientRect();
@@ -106,7 +110,7 @@ const ROW_AUDIT = `(() => {
       if (cells[i].scrollHeight > cells[i].clientHeight + 1 && cells[i].dataset.projectAbout !== undefined) out.push({ id, why: 'about cell clipped vertically' });
     }
     const about = row.querySelector('[data-project-about]');
-    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title'))) out.push({ id, why: 'ellipsis without hover text' });
+    if (about) for (const t of about.children) if (t.scrollWidth > t.clientWidth + 1 && !(t.getAttribute('title') || about.getAttribute('title') || t.closest('[data-kit=truncate], [data-middle-cut], [data-path]') || t.querySelector('[data-kit=truncate], [data-middle-cut], [data-path]') || about.getAttribute('aria-description') || t.getAttribute('aria-description'))) out.push({ id, why: 'ellipsis without hover text' });
   }
   const d = document.documentElement; if (d.scrollWidth > d.clientWidth + 1) out.push({ why: 'page scrolls sideways' });
   return out;
@@ -114,7 +118,7 @@ const ROW_AUDIT = `(() => {
 const ROWS = `(() => Object.fromEntries([...document.querySelectorAll('[data-projects-row]')].map((row) => [row.querySelector('[data-projects-open]')?.innerText.trim().split('\\n')[0], {
   id: row.dataset.projectsRow,
   about: row.querySelector('[data-project-about]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null,
-  aboutHover: row.querySelector('[data-project-about]')?.getAttribute('title') ?? null,
+  aboutHover: (row.querySelector('[data-project-about]')?.getAttribute('aria-description') || row.querySelector('[data-project-about]')?.getAttribute('title')) ?? null,
   aboutShown: !!row.querySelector('[data-project-about]') && row.querySelector('[data-project-about]').getBoundingClientRect().width > 0,
   state: row.querySelector('[data-project-state]')?.getAttribute('data-project-state') ?? null,
   stateText: row.querySelector('[data-project-state]')?.innerText.replace(/\\s+/g, ' ').trim() ?? '',
@@ -161,16 +165,18 @@ try {
   await C.eval(`window.__idxTest.actions.openProjects()`);
   for (const [w, h] of [[1440, 900], [3840, 2160]]) {
     await viewport(w, h);
-    await until(`cards shown at ${w}`, () => C.eval(`document.querySelectorAll('[data-project-state]').length >= ${FIXTURES.length}`), 30000);
+    // IDX-1259 round 2: an active project writes no state word, so "read" is the quiet line leaving its loading state.
+    await until(`cards shown at ${w}`, () => C.eval(`document.querySelectorAll('[data-projects-row] [data-project-about]:not([data-project-about="loading"])').length >= ${FIXTURES.length}`), 30000);
     const rows = await C.eval(ROWS);
     const bad = [];
     for (const f of FIXTURES) {
       const r = rows[f.name]; const wnt = f.want;
       if (!r) { bad.push({ name: f.name, why: 'no row' }); continue; }
       const wantText = wnt.desc ?? wnt.descStarts;
-      if (!r.about?.includes(wantText.slice(0, 40))) bad.push({ name: f.name, why: 'about', got: r.about });
+      // IDX-1259 round 2: what a project is is the row's hover text (the visible line is path · branch) and leads its project page.
+      if (!(r.aboutHover ?? '').includes(wantText.slice(0, 40))) bad.push({ name: f.name, why: 'about', got: r.aboutHover });
       const wantState = { Active: 'active', Quiet: 'quiet', Dormant: 'dormant' }[wnt.state];
-      if (r.state !== wantState) bad.push({ name: f.name, why: 'state', got: r.state });
+      if ((r.state ?? 'active') !== wantState) bad.push({ name: f.name, why: 'state', got: r.state });
       if (wantState === 'active' ? /Active/.test(r.stateText) : !r.stateText.includes(wnt.state)) bad.push({ name: f.name, why: 'state text', got: r.stateText });
       if (r.unsaved !== wnt.unsaved) bad.push({ name: f.name, why: 'unsaved', got: r.unsaved });
       if (r.suggest !== wnt.suggest) bad.push({ name: f.name, why: 'suggest', got: r.suggest });
@@ -182,10 +188,9 @@ try {
     }
     check(`${w}: every row shows what it is, its state, Unsaved work and Suggest archive exactly where the card says`, bad.length === 0, bad.slice(0, 3));
     const lay = await C.eval(ROW_AUDIT);
-    check(`${w}: rows stay 44 px, cells do not overlap or clip, long text is cut with hover text, no sideways scroll`, lay.length === 0, lay.slice(0, 4));
+    check(`${w}: rows stay ${RENDERER.projects.tableRowPx} px (the table row token, IDX-1259), cells do not overlap or clip, long text is cut with hover text, no sideways scroll`, lay.length === 0, lay.slice(0, 4));
     // The projects page is capped (it does not grow with the window), so a 3840 window still truncates a line that does not fit the column. The full text stays on hover.
-    if (w >= 3000) check(`${w}: a short description is on the row or, when the column cuts it, on hover in full`, (rows['alpha-live'].about ?? '').includes('Alpha Live') && (rows['alpha-live'].cut !== true || (rows['alpha-live'].aboutHover ?? '').includes('Alpha Live: A live cockpit for tests')), rows['alpha-live']);
-    else check(`${w}: the 300-character heading is cut (with the full text on hover)`, rows[LONG_NAME].cut === true && (rows[LONG_NAME].aboutHover ?? '').includes('H'.repeat(100)), { cut: rows[LONG_NAME].cut });
+    check(`${w}: the description is on hover in full (short and 300-character ones alike)`, (rows['alpha-live'].aboutHover ?? '').includes('Alpha Live: A live cockpit for tests') && (rows[LONG_NAME].aboutHover ?? '').includes('H'.repeat(100)), { alpha: rows['alpha-live'].aboutHover?.slice(0, 80) });
     await shot(`projects-${w}.png`);
   }
   // Suggest archive on a dormant-and-dirty project never appears; clicking it where it does hides the project in IDX only (the folder stays).

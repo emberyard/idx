@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { basename, dirname } from 'node:path'
-import { picturesLeftOut } from '@idx/protocol'
+import { picturesLeftOut, resolvedChangePath } from '@idx/protocol'
 import { CODEX_CLI, INTERRUPT } from '@idx/protocol/config'
 import type {
   DriverEvents, DriverMessage, DriverPermission, EffortId, FileChange, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput,
@@ -299,6 +299,8 @@ export class CodexDriver implements SessionDriver {
   async #launch(opts: StartOptions, resumeId: string | undefined, fork: boolean): Promise<void> {
     this.#mode = opts.mode
     if (opts.model !== undefined) this.#model = opts.model
+    // IDX-1269: an effort chosen before the chat ran is on the chat; every turn/start then carries it.
+    if (opts.chatOptions?.effort !== undefined) this.#effort = opts.chatOptions.effort
     if (this.running && !fork && (resumeId === undefined || resumeId === this.#providerSessionId)) { this.#setStatus('idle'); return }
     if (this.#conn) await this.stop()
     this.#stopping = false
@@ -507,7 +509,9 @@ export class CodexDriver implements SessionDriver {
         this.#lastTotal = turn.usage.total
         if (turn.baseline !== undefined) {
           const d = tokensBetween(turn.usage.total, turn.baseline)
-          if (d) this.events.emit('turnUsage', { inputTokens: d.inputTokens, outputTokens: d.outputTokens })
+          // Ticket 1383 (#1200 open point 2): an update that still equals the baseline (nothing counted for this turn yet) is unknown,
+          // not 0 in / 0 out, so no line is stamped until Codex reports a real figure.
+          if (d && d.inputTokens + d.outputTokens > 0) this.events.emit('turnUsage', { inputTokens: d.inputTokens, outputTokens: d.outputTokens })
         }
         return
       }
@@ -567,7 +571,10 @@ export class CodexDriver implements SessionDriver {
     if (item.type === 'fileChange') {
       // The write comes after the approval, so the host can snapshot the old content now. Only files inside the project are read.
       for (const c of readChanges(item.raw.changes, 'fileChange.changes')) {
-        if (insideProject(this.#cwd, c.path)) this.events.emit('fileWillChange', { path: absolute(this.#cwd, c.path), toolUseId: item.id })
+        const targets = [c.path, ...(c.kind.move_path ? [c.kind.move_path] : [])]
+        for (const target of targets) {
+          if (insideProject(this.#cwd, target)) this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, target), toolUseId: item.id })
+        }
       }
     }
     const now = this.#d.now ?? Date.now
@@ -608,7 +615,6 @@ export class CodexDriver implements SessionDriver {
       const files = changes.map((c) => c.path).join(', ')
       const text = `Codex changed files without asking IDX (${clip(files, 300)}). IDX stopped the chat. Check the Changes view, and look for an allow rule in your Codex config (~/.codex).`
       this.events.emit('message', { id: `codex-unapproved:${item.id}`, sessionId: this.sessionId, role: 'system', ts: (this.#d.now ?? Date.now)(), parts: [{ type: 'notice', kind: 'info', tone: 'error', title: 'Codex changed files without an approval', detail: text }] })
-      this.events.emit('failure', { message: text, code: 'unapproved_write' })
       this.#abort(turn, text, 'unapproved_write')
     }
   }
@@ -785,8 +791,6 @@ export class CodexDriver implements SessionDriver {
     this.events.emit('status', { status: s, ...(att ? { attention: att } : {}), ...(detail ? { detail } : {}) })
   }
 }
-
-const absolute = (cwd: string, p: string): string => (p.startsWith('/') ? p : `${cwd.replace(/\/$/, '')}/${p}`)
 
 function aggregate(list: FileChange[]): FileChange[] {
   const by = new Map<string, FileChange>()

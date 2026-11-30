@@ -57,9 +57,7 @@ test('IA.md applies the 20 Nov naming rulings and leaves no undecided cell', () 
   assert.match(cells(row('The landing page'))[3] ?? '', /^Inbox/);
 });
 
-test('CI runs this test on every pull request', () => {
-  const ci = read('.github/workflows/ci.yml');
-  const changes = ci.split('\n  changes:')[1]?.split('\n  release-bump-fast:')[0] ?? '';
-  assert.match(changes, /node --test scripts\/ci\/product-docs\.test\.mjs/);
+test('CI runs this test on pull requests into dev and main', () => {
+  for (const f of ['ci.yml', 'ci-dev.yml']) assert.match(read(`.github/workflows/${f}`), /node --test scripts\/ci\/product-docs\.test\.mjs/, f);
   assert.match(read('package.json'), /"test:docs": "node --test scripts\/ci\/product-docs\.test\.mjs"/);
 });

@@ -204,10 +204,10 @@ try {
     await clickProjectNewChat(M, project.id);
     await until('draft', () => M.eval(draftView), 10000);
     await M.eval(`window.__idxTest.actions.setDraftProfile(${JSON.stringify(agy.id)})`);
-    await until('Open Antigravity', () => M.eval(`[...document.querySelectorAll('[data-testid=antigravity-start] button')].some((b) => b.innerText.trim() === 'Open Antigravity')`), 10000);
+    await until('Open Antigravity (the start card button, data-open-terminal since IDX-1259)', () => M.eval(`!!document.querySelector('[data-testid=antigravity-start] button[data-open-terminal]')`), 10000);
     await arm(M, `!!document.querySelector('[data-testid=antigravity-chat], [data-testid=antigravity-start][data-starting]')`);
     // The start time is taken in the same task as the click (no reliance on a listener seeing a synthetic click).
-    const origin = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=antigravity-start] button')].find((x) => x.innerText.trim() === 'Open Antigravity'); window.__lat.t0 = performance.now(); b.click(); return performance.timeOrigin; })()`);
+    const origin = await M.eval(`(() => { const b = document.querySelector('[data-testid=antigravity-start] button[data-open-terminal]'); window.__lat.t0 = performance.now(); b.click(); return performance.timeOrigin; })()`);
     const agyMs = await read(M, 'antigravity view');
     const agyWhy = agyMs === null ? await M.eval(`({ reloaded: performance.timeOrigin !== ${origin}, lat: window.__lat ? { t0: window.__lat.t0, t1: window.__lat.t1 } : null, chat: !!document.querySelector('[data-testid=antigravity-chat]'), start: document.querySelector('[data-testid=antigravity-start]')?.outerHTML.slice(0, 300) ?? null })`).catch((e) => String(e)) : undefined;
     await arm(M, `!!document.querySelector('[data-testid=antigravity-chat] .xterm')`);

@@ -1,20 +1,8 @@
-import { useMemo } from 'react';
-import { useNeedsYouList } from '../store/attention';
-
 /**
- * ticket 1183: a chat that waits on you is listed once, in the pinned Needs you group; the project lists leave it out while it waits (it returns to
- * its place when answered). The ids come from the same list the group draws (`useNeedsYouList`), so the two can never disagree.
+ * Design v5: a chat that waits on you stays in its own project list and wears the amber dot there; there is no separate Needs you group in the sidebar
+ * (the bell in the footer lists them). `NO_IDS` is the empty set the list builders take where they once took the waiting chats.
  */
-export function useWaitingIds(): ReadonlySet<string> {
-  const list = useNeedsYouList();
-  return useMemo(() => new Set(list.map((e) => e.sessionId)), [list]);
-}
+export const NO_IDS: ReadonlySet<string> = new Set<string>();
 
-/**
- * `chats` without the ones that wait. The open chat stays in its project list (the fill can show in both places) even while it also
- * sits in Needs you. The Needs you row is the one current item. Returns the same array when none waits (no new identity, no re-render of memoised lists).
- */
-export function withoutWaiting<T extends { id: string }>(chats: readonly T[], waiting: ReadonlySet<string>, openId?: string | null): readonly T[] {
-  if (waiting.size === 0 || !chats.some((c) => waiting.has(c.id) && c.id !== openId)) return chats;
-  return chats.filter((c) => c.id === openId || !waiting.has(c.id));
-}
+/** ticket 1264: a pinned chat is listed in the Pinned group, not in its project group (one row per chat). */
+export const notPinned = (x: { pinned: boolean }): boolean => !x.pinned;

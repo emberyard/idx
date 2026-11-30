@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ANTIGRAVITY } from '#config';
+import { AGY_CHAT, ANTIGRAVITY } from '#config';
 import { ProfilePicker } from '../composer/Pickers';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -10,6 +10,7 @@ import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
 import { AntigravityNote } from '../settings/Accounts';
 import { AntigravityChat, AntigravityStart } from './AntigravityChat';
+import { tipOf } from '../test/tooltip';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const personal = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
@@ -25,22 +26,26 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
       state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, agy, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } },
     });
     const trigger = screen.getByRole('button', { name: 'Agent: Antigravity · Pro one' });
-    expect(trigger.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
-    expect(trigger.getAttribute('title')).toContain('does not allow wrapping agy');
+    expect(trigger.getAttribute('aria-description')).toContain(ANTIGRAVITY.copy.explain);
+    expect(trigger.getAttribute('aria-description')).toContain('does not allow wrapping agy');
+    expect(trigger).not.toHaveAttribute('title');
     await user.click(trigger);
     const menu = screen.getByRole('menu');
     for (const head of ['Claude', 'Gemini', 'Antigravity']) expect(within(menu).getAllByText(head).length).toBeGreaterThan(0);
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Pro one/ });
     expect(row).toHaveTextContent('Opens in a terminal');
-    expect(row.getAttribute('title')).toContain(ANTIGRAVITY.copy.explain);
+    expect(row).not.toHaveAttribute('title');
+    expect(tipOf(row)).toContain(ANTIGRAVITY.copy.explain);
   });
 });
 
 describe('ticket 275: the Antigravity note and start surface', () => {
-  it('Settings note: what it does, the boundary, no rotation, the FAQ link', () => {
-    renderWithIdx(<AntigravityNote />);
+  it('Settings note: one sentence, with the boundary behind Details', async () => {
+    const { user } = renderWithIdx(<AntigravityNote />);
     const note = screen.getByTestId('antigravity-note');
     expect(note).toHaveTextContent(ANTIGRAVITY.copy.explain);
+    expect(note).not.toHaveTextContent(ANTIGRAVITY.copy.boundary);
+    await user.click(within(note).getByRole('button', { name: 'Details' }));
     expect(note).toHaveTextContent(ANTIGRAVITY.copy.boundary);
     expect(note).toHaveTextContent(ANTIGRAVITY.copy.noRotation);
     expect(within(note).getByRole('button', { name: ANTIGRAVITY.copy.faqLink })).toBeInTheDocument();
@@ -55,9 +60,9 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     // IDX-734: the draft's mode is kept (here Bypass, which agy has as --dangerously-skip-permissions); the model is still never sent.
     expect(client.calls.find((c) => c.method === 'session.create')?.params).toEqual({ projectId: PROJECT, profileId: 'pro1', kind: 'gemini', permissionMode: 'bypass', asPicked: true });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
-    expect(screen.getByText(ANTIGRAVITY.copy.explain)).toBeInTheDocument();
+    expect(screen.getByText(AGY_CHAT.copy.terminalLine, { exact: false })).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Open Antigravity' }));
+    await user.click(screen.getByRole('button', { name: AGY_CHAT.copy.openInTerminal }));
     await waitFor(() => expect(client.calls.filter((c) => c.method === 'session.create')).toHaveLength(2));
   });
 
@@ -79,5 +84,20 @@ describe('ticket 275: the Antigravity note and start surface', () => {
     await user.click(screen.getByRole('button', { name: ANTIGRAVITY.copy.resume }));
     expect(sent()).toEqual([{ method: 'session.resume', params: { sessionId: 's9' } }]);
     expect(client.calls.some((c) => (c.method as string) === 'session.send' || (c.method as string) === 'terminal.write')).toBe(false);
+  });
+});
+
+describe('ticket 1259: the start card offers the chat view switch', () => {
+  it('shows "Use Antigravity in the chat view" with its risk wording, and turning it on saves the account opt-in', async () => {
+    const client = createFakeHost({ 'profile.setEnv': () => ({ ok: true }) } as never);
+    const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } });
+    const { user } = renderWithIdx(<AntigravityStart />, { store, client });
+    await user.click(screen.getByRole('button', { name: AGY_CHAT.copy.chatViewLink }));
+    const box = await screen.findByTestId('antigravity-chat-switch');
+    expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatToggle);
+    expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatHint);
+    expect(box).toHaveTextContent(AGY_CHAT.copy.chatViewRisk);
+    await user.click(within(box).getByRole('switch', { name: AGY_CHAT.copy.personalChatToggle }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'pro1', name: AGY_CHAT.personalChatEnv, value: AGY_CHAT.personalChatValue }));
   });
 });

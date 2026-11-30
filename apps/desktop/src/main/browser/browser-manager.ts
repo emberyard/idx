@@ -1,4 +1,6 @@
 import { BROWSER, BROWSER_LOAD, cleanRecent, recentUrl } from '@idx/protocol/config';
+import { PANES_DRIVE } from '@idx/protocol/config-panes';
+import type { BrowserDriveEvent, BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { annotateCallScript, annotatePageScript, type AnnotateTake } from '@idx/protocol/annotate-page';
 import type { BrowserCommand, BrowserLoadError, BrowserSnapshot, BrowserTab, BrowserTabMove, BrowserTabsEvent, ConsoleEntry, DeviceMode, DevToolsMode, FindState, ThrottleId } from '../../shared/bridge';
 import type { Rect, Size } from '../windows/bounds';
@@ -8,9 +10,11 @@ import { movedTabs } from './tab-order';
 import { classifyNetError } from './load-error';
 import { hasBlockedScheme, isNavigableInPanel, isPageOpenableUrl, normalizeAddress, partitionFor, sanitizeAddressInput } from './url';
 import { clampViewRect } from './view-bounds';
+import { clickPageScript, parsePageAnswer, readPageScript, typePageScript } from './drive-page';
 
 export interface ViewHandle {
-  load(url: string): void;
+  /** IDX-1360 (L3-4): `byPage` = a restored tab a page navigated to (not the owner): loaded without the owner's rights. */
+  load(url: string, opts?: { byPage?: boolean }): void;
   url(): string;
   title(): string;
   loading(): boolean;
@@ -26,6 +30,8 @@ export interface ViewHandle {
   selection(): Promise<string>;
   /** IDX-516: runs one Annotate script (`@idx/protocol/annotate-page`) in the page's own isolated world and returns its JSON answer. */
   annotate(code: string): Promise<string>;
+  /** Runs a read, click or type script in its own isolated world and returns its JSON answer. */
+  run(code: string): Promise<string>;
   /** IDX-516: PNG of the box `view` (viewport CSS px, `vw` = the viewport's CSS width) with a margin, hidden overlay included by the caller. */
   captureRect(view: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer>;
   /** Places the page (and docked DevTools, when open). */
@@ -62,6 +68,8 @@ export interface ViewCallbacks {
   onLoadFailed(code: number, description: string, url: string): void;
   /** Ticket 524: the page finished loading and has nothing to show. */
   onBlank(url: string): void;
+  /** The same address has something to show. Drops a blank error latched before the page had laid out. */
+  onNotBlank?(url: string): void;
 }
 export interface ViewHost {
   attach(v: ViewHandle): void;
@@ -70,7 +78,7 @@ export interface ViewHost {
   zoomFactor(): number;
 }
 /** What persists per project (IDX-65): tabs (url, title, zoom, device, throttle), the active tab, recent URLs. */
-export interface SavedTab { id: string; url: string; title: string; zoom: number; device: DeviceMode | null; throttle: ThrottleId }
+export interface SavedTab { id: string; url: string; title: string; zoom: number; device: DeviceMode | null; throttle: ThrottleId; /** IDX-1360: a page, not the owner, navigated the tab here. */ byPage?: boolean | undefined }
 export interface SavedProject { tabs: SavedTab[]; activeId: string | null; recent: string[] }
 export type SavedBrowser = Record<string, SavedProject>;
 
@@ -123,6 +131,9 @@ interface Tab {
   loadedAt: number | null;
   /** IDX-556: where the view was last placed (window DIP) and the window's zoom then; null = not on screen. */
   shown: { page: Rect; devtools: Rect | null; zoom: number } | null;
+  /** IDX-1360 (L3-4): the address the owner last loaded in this tab ('' = none), and whether a page has since moved the tab elsewhere. */
+  ownerUrl: string;
+  byPage: boolean;
 }
 interface Placement { windowId: string; rect: Rect }
 
@@ -145,7 +156,7 @@ export class BrowserManager {
       const ids: string[] = [];
       for (const s of p.tabs) {
         if (this.tabs.has(s.id)) continue;
-        this.tabs.set(s.id, this.blank(s.id, projectId, { url: s.url, title: s.title, zoom: s.zoom, device: s.device, throttle: s.throttle }));
+        this.tabs.set(s.id, this.blank(s.id, projectId, { url: s.url, title: s.title, zoom: s.zoom, device: s.device, throttle: s.throttle, byPage: s.byPage === true, ownerUrl: s.byPage === true ? '' : s.url }));
         ids.push(s.id);
       }
       this.order.set(projectId, ids);
@@ -162,7 +173,7 @@ export class BrowserManager {
   private blank(id: string, projectId: string, s: Partial<Tab> = {}): Tab {
     return {
       id, projectId, view: null, url: '', title: '', favicon: null, zoom: 1, device: null, throttle: 'none', devtools: null,
-      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ...s,
+      console: [], errors: 0, warnings: 0, find: null, scale: 1, loaded: false, error: null, loadedAt: null, shown: null, ownerUrl: '', byPage: false, ...s,
     };
   }
 
@@ -179,7 +190,11 @@ export class BrowserManager {
     const same = input !== undefined && input.trim() !== '' && !hasBlockedScheme(input) ? this.tabWithUrl(projectId, normalizeAddress(input, this.searchTemplate, this.d.homeDir)) : null;
     if (same) {
       this.activate(same.id);
-      if (/^file:/i.test(same.url) && same.view && !same.error) same.view.reload();
+      if (/^file:/i.test(same.url)) {
+        // An error page is still that file: the next open reads it again (the file may exist now).
+        if (same.view) same.view.reload();
+        else this.navigate(same.id, same.url);
+      }
       return same.id;
     }
     const id = this.d.newId();
@@ -267,6 +282,8 @@ export class BrowserManager {
     if (!isNavigableInPanel(url)) { this.setError(t, { kind: 'unsupported', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); return; }
     t.error = null;
     t.url = url;
+    t.ownerUrl = url;
+    t.byPage = false;
     t.loaded = true;
     this.ensureView(t).load(url);
     this.sync(t.projectId);
@@ -331,6 +348,76 @@ export class BrowserManager {
     const v = this.tabs.get(tabId)?.view;
     if (!v) return '';
     try { return await v.selection(); } catch { return ''; }
+  }
+
+  /** Open, move or read a page in this project's browser. `ok: false` carries a sentence the person can read. */
+  async drive(req: BrowserDriveEvent): Promise<BrowserDriveResult> {
+    const fail = (error: string, extra?: { tabId?: string; url?: string }): BrowserDriveResult => ({
+      id: req.id, ok: false, error: error.slice(0, PANES_DRIVE.errorMax),
+      ...(extra?.tabId ? { tabId: extra.tabId } : {}),
+      ...(extra?.url ? { url: extra.url.slice(0, PANES_DRIVE.urlMax) } : {}),
+    });
+    try {
+      if (req.op === 'open') {
+        if (!req.url) return fail(PANES_DRIVE.copy.needUrl);
+        let id: string;
+        try { id = this.openTab(req.projectId, req.url); } catch { return fail(PANES_DRIVE.copy.noProject); }
+        const t = this.tabs.get(id);
+        if (!t) return fail(PANES_DRIVE.copy.noTab);
+        if (t.error?.kind === 'blocked') return fail(PANES_DRIVE.copy.blocked, { tabId: id, url: t.error.url });
+        if (t.error?.kind === 'unsupported') return fail(PANES_DRIVE.copy.unsupported, { tabId: id, url: t.error.url });
+        const view = t.view ?? this.ensureView(t);
+        await this.settle(view);
+        return this.told(req.id, t);
+      }
+      const t = this.tabFor(req.projectId, req.tabId);
+      if (!t) return fail(PANES_DRIVE.copy.noTab);
+      if (!t.view && t.url === '') return fail(PANES_DRIVE.copy.noPage);
+      if (req.op === 'back' || req.op === 'forward' || req.op === 'reload') {
+        const view = this.ensureView(t);
+        if (req.op === 'back') { if (view.canGoBack()) view.goBack(); }
+        else if (req.op === 'forward') { if (view.canGoForward()) view.goForward(); }
+        else view.reload();
+        await this.settle(view);
+        return this.told(req.id, t);
+      }
+      if ((req.op === 'click' || req.op === 'type') && !req.selector) return fail(PANES_DRIVE.copy.needSelector);
+      if (req.op === 'type' && req.text === undefined) return fail(PANES_DRIVE.copy.needText);
+      const view = this.ensureView(t);
+      await this.settle(view);
+      const script = req.op === 'read' ? readPageScript() : req.op === 'click' ? clickPageScript(req.selector!) : typePageScript(req.selector!, req.text ?? '');
+      let raw: string;
+      try { raw = await view.run(script); } catch { return fail(PANES_DRIVE.copy.noAnswer, { tabId: t.id }); }
+      const parsed = parsePageAnswer(raw);
+      const base = this.told(req.id, t);
+      if (!parsed.ok) return { ...base, ok: false, error: parsed.error ?? PANES_DRIVE.copy.noAnswer };
+      return { ...base, ...(parsed.text ? { text: parsed.text } : {}) };
+    } catch {
+      return fail(PANES_DRIVE.copy.noAnswer);
+    }
+  }
+
+  private tabFor(projectId: string, tabId?: string): Tab | undefined {
+    if (tabId) {
+      const t = this.tabs.get(tabId);
+      return t && t.projectId === projectId ? t : undefined;
+    }
+    const id = this.active.get(projectId);
+    return id ? this.tabs.get(id) : undefined;
+  }
+
+  private told(id: string, t: Tab): BrowserDriveResult {
+    const url = this.urlOf(t).slice(0, PANES_DRIVE.urlMax);
+    const title = (t.view?.title() || t.title).slice(0, PANES_DRIVE.titleMax);
+    return { id, ok: true, tabId: t.id, ...(url !== '' ? { url } : {}), ...(title !== '' ? { title } : {}) };
+  }
+
+  private async settle(view: ViewHandle): Promise<void> {
+    const start = Date.now();
+    while (view.loading()) {
+      if (Date.now() - start >= PANES_DRIVE.waitMs) return;
+      await new Promise((resolve) => setTimeout(resolve, PANES_DRIVE.pollMs));
+    }
   }
 
   /**
@@ -509,7 +596,7 @@ export class BrowserManager {
     for (const [projectId, ids] of this.order) {
       const tabs = ids.flatMap((id) => {
         const t = this.tabs.get(id);
-        return t ? [{ id, url: this.urlOf(t), title: t.view?.title() || t.title, zoom: t.zoom, device: t.device, throttle: t.throttle }] : [];
+        return t ? [{ id, url: this.urlOf(t), title: t.view?.title() || t.title, zoom: t.zoom, device: t.device, throttle: t.throttle, ...(t.byPage ? { byPage: true } : {}) }] : [];
       });
       const recent = this.recent.get(projectId) ?? [];
       if (tabs.length === 0 && recent.length === 0) continue;
@@ -541,6 +628,13 @@ export class BrowserManager {
         this.setError(t, { kind, url: url.slice(0, BROWSER_LOAD.urlMaxChars), code, detail: description.slice(0, BROWSER_LOAD.detailMaxChars) });
       },
       onBlank: (url) => { if (!t.error) this.setError(t, { kind: 'blank', url: url.slice(0, BROWSER_LOAD.urlMaxChars), code: null, detail: '' }); },
+      onNotBlank: (url) => {
+        const kept = url.slice(0, BROWSER_LOAD.urlMaxChars);
+        if (t.error?.kind !== 'blank' || t.error.url !== kept) return;
+        t.error = null;
+        this.sync(projectId);
+        this.emit(projectId);
+      },
       onConsole: (e) => {
         t.console.push(e);
         if (t.console.length > BROWSER.consoleMax) t.console.splice(0, t.console.length - BROWSER.consoleMax);
@@ -584,6 +678,7 @@ export class BrowserManager {
 
   private noteVisit(t: Tab, url: string): void {
     t.url = url;
+    t.byPage = url !== t.ownerUrl; // IDX-1360 (L3-4): anything but the owner's own address was reached by the page
     t.loadedAt = Date.now();
     // IDX-527: local files are remembered too (the start page offers the last one).
     // IDX-631: never a sign-in page, never a query string or fragment (tokens, codes, tracking); a search keeps only its text.
@@ -594,6 +689,9 @@ export class BrowserManager {
     }
     // A new page has its own find results and console.
     t.find = null;
+    t.console = [];
+    t.errors = 0;
+    t.warnings = 0;
     this.emit(t.projectId);
     this.persist();
   }
@@ -612,7 +710,7 @@ export class BrowserManager {
       const r = host ? clampViewRect(where.rect, host.contentSize(), this.d.topInset, host.zoomFactor()) : null;
       if (!host || !r) { this.detachTab(tabId); continue; }
       const view = this.ensureView(t);
-      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url); } // a restored tab loads on first show
+      if (!t.loaded && t.url !== '') { t.loaded = true; view.load(t.url, t.byPage ? { byPage: true } : undefined); } // a restored tab loads on first show
       const lay = tabLayout(r, t.device, t.devtools);
       if (t.scale !== lay.scale) { view.setDevice(t.device, lay.scale); t.scale = lay.scale; }
       if (this.attached.get(tabId) !== where.windowId) {

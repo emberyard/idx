@@ -1,9 +1,10 @@
-import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES } from '#config';
+import { limitLeft, limitUsed } from '@idx/protocol/limit-view';
+import { ACCOUNTS, UNITS, USAGE_BAR, USAGE_SAMPLES, modelScopeOf } from '#config';
 import { whenText } from '../accounts/meta';
 import { CREDIT_ROLES, PLAN_ROLES, type StripAccount, type StripWindow } from './stripModel';
 
 /** The windows that decide whether an account can take a new chat: every general window (a model's own weekly one and extra usage do not). */
-const general = (w: StripWindow): boolean => !(w.id in ACCOUNTS.usage.modelScoped) && !ACCOUNTS.usage.infoOnly.includes(w.id);
+const general = (w: StripWindow): boolean => modelScopeOf(w.id) === undefined && !ACCOUNTS.usage.infoOnly.includes(w.id);
 
 /**
  * Ticket 798: the plan windows beside a chat title. Weekly first, then the 5-hour window when it was reported.
@@ -32,7 +33,8 @@ export function tightestWindow(a: StripAccount): StripWindow | undefined {
 
 /** The line on the bar: the weekly limit, else the 5-hour window, else the one plan-like window. Never a credit. */
 export function headlineWindow(a: StripAccount): StripWindow | undefined {
-  const weekly = a.windows.find((w) => w.role === 'weekly');
+  // ticket 1267: the account-wide weekly window leads; a model's own weekly window only when it is the only one.
+  const weekly = a.windows.find((w) => w.role === 'weekly' && general(w)) ?? a.windows.find((w) => w.role === 'weekly');
   if (weekly) return weekly;
   const session = a.windows.find((w) => w.role === 'session');
   if (session) return session;
@@ -57,7 +59,7 @@ export function headroomOf(a: StripAccount): { free: number; window: StripWindow
   const known = ws.filter((w) => w.percent !== undefined);
   if (known.length === 0) return undefined;
   const fullest = known.reduce((m, w) => ((w.percent ?? 0) > (m.percent ?? 0) ? w : m));
-  return { free: Math.max(0, Math.round(ACCOUNTS.usage.percent - (fullest.percent ?? 0))), window: fullest };
+  return { free: limitLeft(limitUsed(fullest.percent))!, window: fullest };
 }
 
 /**
@@ -111,4 +113,25 @@ export function checkedHuman(at: number | undefined, now: number): string {
   if (hours < day * 2) return hours === 1 ? 'Checked 1 h ago' : `Checked ${hours} h ago`;
   const days = Math.floor(hours / day);
   return days === 1 ? 'Checked 1 day ago' : `Checked ${days} days ago`;
+}
+
+/**
+ * ticket 1247: a reset time read two ways at once: how long until it ("in 3 h 20 m") and when it is ("Fri 09:00", "Today 14:00").
+ * Undefined when the time is unknown or already past.
+ */
+export function resetParts(at: number | undefined, now: number): { relative: string; absolute: string } | undefined {
+  if (at === undefined || at <= now) return undefined;
+  const { minuteMs, minutesPerHour, hoursPerDay } = UNITS;
+  const mins = Math.max(1, Math.round((at - now) / minuteMs));
+  const hours = Math.floor(mins / minutesPerHour);
+  const days = Math.floor(hours / hoursPerDay);
+  const relative = mins < minutesPerHour ? `in ${mins} m`
+    : hours < 2 * hoursPerDay ? `in ${hours} h${mins % minutesPerHour ? ` ${mins % minutesPerHour} m` : ''}`
+      : `in ${days} d${hours % hoursPerDay ? ` ${hours % hoursPerDay} h` : ''}`;
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const sameDay = new Date(now).toDateString() === d.toDateString();
+  const far = at - now > 6 * hoursPerDay * minutesPerHour * minuteMs;
+  const day = sameDay ? 'Today' : d.toLocaleDateString([], far ? { weekday: 'short', day: 'numeric', month: 'short' } : { weekday: 'short' });
+  return { relative, absolute: `${day} ${time}` };
 }

@@ -1,7 +1,9 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CLI_BRIDGE, LABS, settingsOf, type LabFeature, type SettingsEntryId } from '#config';
+import { LABS, settingsOf, type LabFeature, type SettingsEntryId } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
+import { labHeld, labStaysInLabs } from '@idx/protocol/config-default-on';
+import { labEntries } from './settingsIndex';
 import { startLabsFeed, useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -58,16 +60,29 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     });
   }
 
-  it('Labs has 12 rows, one line each, and no row for the Connections master switch', async () => {
-    await page('labs');
+  it('IDX-1440: Labs lists every Labs switch; a switch placed on another page sits under that page with a way there (Codex: Agents and accounts)', async () => {
+    const { store } = await page('labs');
+    await waitFor(() => expect(document.querySelectorAll('[data-lab]').length).toBeGreaterThan(0));
     const rows = document.querySelectorAll('[data-lab]');
-    expect(rows).toHaveLength(12);
-    expect(document.querySelector(`[data-lab="${CLI_BRIDGE.labId}"]`)).toBeNull();
+    const listed = [...rows].map((li) => li.getAttribute('data-lab'));
+    const expected = LABS.features.filter((f) => !('retired' in f && f.retired) && !labHeld(f.id)).map((f) => f.id);
+    expect([...listed].sort()).toEqual([...expected].sort());
+    expect(screen.queryByText(LABS.copy.empty)).toBeNull();
+    expect(labStaysInLabs('agents.codex')).toBe(false);
+    expect(document.querySelector('[data-lab-home="profiles"] [data-lab="agents.codex"]')).not.toBeNull();
+    expect(screen.getByRole('region', { name: LABS.copy.placedSection('Agents and accounts') })).toBeInTheDocument();
+    expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
+    const groups = [...document.querySelectorAll('[data-lab-home]')].map((g) => g.getAttribute('data-lab-home'));
+    expect(groups.indexOf('profiles')).toBeLessThan(groups.indexOf('data'));
+    // Ticket 1383: Codex is not held any more, so Settings search finds its switch on Accounts and agents.
+    expect(labEntries([{ id: 'agents.codex', name: 'Codex as an agent', state: 'off' }]).map((e) => e.page)).toEqual(['profiles']);
     for (const li of rows) {
       expect(within(li as HTMLElement).getByRole('switch')).toBeInTheDocument();
-      expect(within(li as HTMLElement).getByRole('button', { name: 'Limited to…' })).toBeInTheDocument();
+      const on = (li as HTMLElement).getAttribute('data-lab-state') !== 'off';
+      expect(within(li as HTMLElement).queryByRole('button', { name: 'Limited to…' }) !== null).toBe(on);
     }
-    expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
+    await act(async () => { screen.getByRole('button', { name: LABS.copy.openPage('Agents and accounts') }).click(); });
+    expect(store.getState().settingsSection).toBe('profiles');
   });
 
   it('Data: Record usage and time writes usageTracking through settings.set', async () => {

@@ -1,0 +1,27 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113 item 2: change the mode of an existing chat and back; Run without asking is listed with the desktop's words. Fixture scene: chat (Ask first).
+# Run without asking is selectable from the phone (see owner-bypass.yaml); here it only has to be listed, with no "on the Mac" refusal.
+---
+- extendedWaitUntil:
+    visible:
+      id: chat-details
+    timeout: 15000
+- tapOn:
+    id: chat-details
+- assertVisible:
+    id: mode-bypass
+- assertVisible: ".*Run without asking.*"
+- assertNotVisible: ".*Change to Run without asking on the Mac.*"
+- tapOn:
+    id: mode-plan
+- tapOn:
+    id: settings-done
+- tapOn:
+    id: chat-details
+- assertVisible: ".*Plan only.*"
+- tapOn:
+    id: mode-ask
+- tapOn:
+    id: settings-done
+- assertNotVisible:
+    id: settings-done

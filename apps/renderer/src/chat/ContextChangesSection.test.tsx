@@ -42,7 +42,7 @@ describe('IDX-757 Since last turn', () => {
     const shown = { ...view, diff: diffContextSnapshots(view.previous, view.current!) };
     renderWithIdx(<ContextChangesSection view={shown} cliName="Claude Code" variant="details" />);
     const box = screen.getByTestId('context-changes');
-    expect(box).toHaveTextContent('Since last turn');
+    expect(box).toHaveTextContent(CONTEXT_CHANGES.title);
     expect(box).toHaveTextContent('CLAUDE.md edited · memory file');
     expect(box).toHaveTextContent('Skill added · review');
     expect(box).toHaveTextContent('Memory line added');
@@ -60,7 +60,7 @@ describe('IDX-757 Since last turn', () => {
       activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
       projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo' as const, path: '/repo' }) },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'done' as const, kind: 'claude' as const }) },
-      messages: { s1: [makeMessage({ id: 'c', sessionId: 's1', role: 'system' as const, parts: [{ type: 'context' as const, usedTokens: 150_000, maxTokens: 200_000, percentage: 75 }], ts: 1 })] },
+      messages: { s1: [makeMessage({ id: 'c', sessionId: 's1', role: 'system' as const, parts: [{ type: 'context' as const, usedTokens: 170_000, maxTokens: 200_000, percentage: 85 }], ts: 1 })] },
       messagesLoad: { s1: { status: 'ready' as const, error: null } },
     };
     const off = renderWithIdx(<ContextMeter sessionId="s1" />, { state, client });

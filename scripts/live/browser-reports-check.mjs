@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hold, hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-reports-'));
@@ -80,22 +81,23 @@ try {
   utimesSync(files.swap, ago(120_000), ago(120_000));
   const url = (p) => pathToFileURL(p).href;
 
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /reports chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: no "This project" sidebar section any more; open the chat through the store (nav.mjs).
+  await nav.chat(M, 'chat-rep', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
   const tabs = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`);
   const reports = () => run.main.eval(`__idxWindows.browserReports(${JSON.stringify(proj.id)})`);
   await until('site tab', async () => (await tabs()).some((t) => t.url.startsWith(FIX) && !t.isLoading), WAIT);
-  const radio = (name) => M.eval(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith(${JSON.stringify(name)})); return r ? { text: r.textContent, on: r.getAttribute('aria-checked') === 'true', disabled: r.getAttribute('aria-disabled') === 'true' } : null; })()`);
-  const stripTabs = () => M.eval(`[...document.querySelectorAll('[role=tablist][aria-label="Browser tabs"] [role=tab]')].map((t) => t.textContent)`);
+  // IDX-1433 (ticket 1247): Sites and Reports are two panel tabs of their own (`[data-pane=browser]`, `[data-pane=reports]`), not a Sites | Reports radio.
+  const paneOn = (kind) => M.eval(`!!document.querySelector('[data-pane=${kind}]')`);
+  const stripTabs = () => M.eval(`[...document.querySelectorAll('[data-pane=browser] [role=tablist][aria-label="Browser tabs"] [role=tab]')].map((t) => t.textContent)`);
 
   step('sites');
+  // IDX-1168: the browser view is its own chunk. The main-process tab can exist while the row is still empty.
+  await until('Dev server in the tab row', async () => (await stripTabs()).includes('Dev server') ? true : null, WAIT);
   check('1 Sites: the tab row lists the site only', JSON.stringify(await stripTabs()) === JSON.stringify(['Dev server']), await stripTabs());
-  check('1 Sites is the mode; Reports is off until a report exists', (await radio('Sites'))?.on === true && (await radio('Reports'))?.disabled === true, { sites: await radio('Sites'), reports: await radio('Reports') });
+  check('1 Sites is the Browser tab; there is no Reports tab until a report exists', (await paneOn('browser')) === true && (await paneOn('reports')) === false, { browser: await paneOn('browser'), reports: await paneOn('reports') });
   await M.shot(join(OUT, '1-sites-1440-dark.png'));
 
   step('open reports');
@@ -104,9 +106,10 @@ try {
     await sleep(300);
   }
   await until('three reports listed', async () => (await reports()).length === 3, WAIT);
-  await until('reports mode', async () => (await radio('Reports'))?.on === true, WAIT);
-  check('2 Reports 3 | Sites 1, Reports on (the report in front)', (await radio('Reports'))?.text === 'Reports 3' && (await radio('Sites'))?.text === 'Sites 1', { r: await radio('Reports'), s: await radio('Sites') });
-  check('2 the tab row is gone in Reports', (await M.eval(`(() => { const t = document.querySelector('[role=tablist][aria-label="Browser tabs"]'); return !t || t.hidden || !!t.closest('[hidden]') || t.getClientRects().length === 0; })()`)) === true); // IDX-659: kept mounted, hidden on an ancestor
+  await until('reports pane', () => paneOn('reports'), WAIT);
+  await until('report in front', async () => (await tabs()).find((t) => t.active)?.url === url(files.swap), WAIT);
+  check('2 three reports and one site: the Reports tab opens with the report in front, the Browser tab keeps the site only', (await reports()).length === 3 && JSON.stringify(await stripTabs()) === JSON.stringify(['Dev server']), { reports: (await reports()).length, sites: await stripTabs() });
+  check('2 the tab row is gone in Reports', (await M.eval(`(() => { const t = document.querySelector('[data-pane=reports] [role=tablist][aria-label="Browser tabs"]'); return !t || t.hidden || !!t.closest('[hidden]') || t.getClientRects().length === 0; })()`)) === true); // IDX-659: kept mounted, hidden on an ancestor
   // The default panel is narrow: the list starts folded to a rail. Open it.
   const folded = await M.eval(`document.querySelector('[data-testid=browser-reports]')?.hasAttribute('data-folded') ?? null`);
   check('2 at the default panel width the list starts as a thin rail', folded === true, folded);
@@ -171,11 +174,11 @@ try {
   await sleep(600);
 
   step('sites again, remove');
-  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('Sites')).click()`);
+  await M.eval(`[...document.querySelectorAll('[data-pane=browser] [role=tablist][aria-label="Browser tabs"] [role=tab]')].find((x) => x.textContent.startsWith('Dev server'))?.click()`);
   await until('site in front', async () => (await tabs()).find((t) => t.active)?.url.startsWith(FIX), WAIT);
   check('5 Sites from Reports goes back to the site tab', JSON.stringify(await stripTabs()) === JSON.stringify(['Dev server']), await stripTabs());
-  await M.eval(`[...document.querySelectorAll('[role=radio]')].find((x) => x.textContent.startsWith('Reports')).click()`);
-  await until('reports again', async () => (await radio('Reports'))?.on === true, WAIT);
+  await M.eval(`[...document.querySelectorAll('[role=list][aria-label=Reports] [role=listitem]')].find((li) => li.querySelector('[data-row-title]')?.textContent.startsWith('L40S bench'))?.querySelector('button')?.click()`);
+  await until('reports again', async () => /^file:/.test((await tabs()).find((t) => t.active)?.url ?? ''), WAIT);
   const nTabs = (await tabs()).length;
   await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Remove from list: Five cuts')?.click()`);
   await until('removed', async () => (await reports()).length === 2, WAIT).catch(() => {});

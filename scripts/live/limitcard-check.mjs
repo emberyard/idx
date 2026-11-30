@@ -5,15 +5,16 @@
 //   pnpm build && scripts/live/live-lock.sh limitcard pnpm live:limitcard [outDir]
 // Proves, per CLI:
 //   1. the quota failure leaves ONE `limit` notice in the chat (host), with the CLI's words in its detail and no invented reset time;
-//   2. the chat shows the card (title names the account, the CLI is named, "did not say when" because no reset is known, no Wait button);
-//   3. Continue in another CLI opens the hand-off dialog; confirming it opens a NEW draft with the hand-off pack in the message box;
-//      nothing is created or sent by it (no new session row, no extra prompt reached any fake CLI);
+//   2. the chat shows the card (title names the CLI and account once, IDX-1499; "reset time not reported", no reset choice can be picked);
+//   3. Switch agent opens the one model picker on its agents (IDX-1266); nothing is created or sent by it (no new session row,
+//      no extra prompt reached any fake CLI);
 // Limit card is finished: labs.set off still leaves the note and the card. Never automatic: no account switch happens by itself.
 // NOT DETECTED (no signal to read, so no card and no guess): Antigravity and terminal chats.
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LIMIT_CARD } from '../../packages/protocol/src/config.ts';
+import { LIMIT_CONTINUE_COPY } from '../../packages/protocol/src/config-limit-continue.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, sleep, until } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limitcard-scratch-')));
@@ -84,18 +85,19 @@ try {
       await until(`${cli}: card on screen`, () => M.eval(`!!document.querySelector('[data-testid=limit-banner]')`), 15000);
       const title = await q('[data-testid=limit-title]');
       const next = await q('[data-testid=limit-next]');
-      check(`${cli}: the card names the limit and the CLI, says the reset is unknown, has no Wait`, /^Usage limit reached/.test(title ?? '') && next?.includes(NAME[cli]) && /did not say when/.test(next ?? '') && (await q('[data-testid=limit-wait]')) === null, { title, next });
+      check(`${cli}: the card names the limit and the CLI, says the reset is unknown, has no Wait`, (title ?? '').trim() === LIMIT_CONTINUE_COPY.cardTitle(NAME[cli], NAME[cli], undefined, true) && !(title ?? '').includes(`${NAME[cli]} ${NAME[cli]}`) && next?.includes(NAME[cli]) && /did not say when/.test(next ?? '') && (await M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].every((o) => o.getAttribute('aria-disabled') === 'true')`)), { title, next });
       check(`${cli}: the hand-off button reads ${LIMIT_CARD.copy.continueElsewhere}`, (await q('[data-testid=limit-handoff]')) === LIMIT_CARD.copy.continueElsewhere, await q('[data-testid=limit-handoff]'));
-      const tick = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled, label: e.getAttribute('aria-label') || e.closest('label')?.innerText || '' } : null })()`);
-      const closed = await q('[data-testid=limit-resume-closed]');
-      check(`${cli}: the continue box is unticked, off until a time is known, and says a closed app does not continue`, tick?.checked === false && tick?.disabled === true && /Continue this chat when the limit resets/.test(tick?.label ?? '') && /does not continue this chat/.test(closed ?? ''), { tick, closed });
+      // IDX-1328: the old tick is one choice (Continue / Tell me); with no reset time neither option can be picked.
+      const when = await M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].map((o) => ({ name: o.innerText.trim(), checked: o.getAttribute('aria-checked'), disabled: o.getAttribute('aria-disabled') }))`);
+      const closed = await M.eval(`document.querySelector('[data-testid=limit-resume-closed]')?.textContent ?? null`);
+      check(`${cli}: the reset choice is unpicked, off until a time is known, and says a closed app continues when it opens again`, when.length === 2 && when.every((o) => o.checked === 'false' && o.disabled === 'true') && when.some((o) => o.name === LIMIT_CARD.copy.whenContinue) && closed === LIMIT_CARD.copy.resumeClosed, { when, closed });
       const sessionsBefore = (await host.call('session.list', { projectId: project.id })).length;
       const promptsBefore = prompts();
+      // IDX-1266: Switch agent opens the one model picker on its agents (the chat moves in place, by the person's pick); it creates and sends nothing.
       await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`);
-      await until(`${cli}: hand-off dialog`, () => M.eval(`!!document.querySelector('[data-fork-to]')`), 10000);
-      await M.eval(`document.querySelector('[data-fork-confirm]')?.click(); 0`);
-      await until(`${cli}: hand-off draft has the pack in the box`, () => M.eval(`(document.querySelector('form[aria-label=Composer] textarea')?.value ?? '').length > 40`), 20000);
-      check(`${cli}: the hand-off opened a draft and created / sent nothing`, await hold('no new session', async () => (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, 800), { sessionsBefore, promptsBefore });
+      await until(`${cli}: model picker open on its agents`, () => M.eval(`!!document.querySelector('[data-model-tray] [data-switch-agent]')`), 10000);
+      await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`);
+      check(`${cli}: the hand-off opened the picker and created / sent nothing`, await hold('no new session', async () => (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, 800), { sessionsBefore, promptsBefore });
     } catch (e) { check(`${cli}: section ran to the end`, false, String(e.stack ?? e).slice(0, 400)); }
   }
 

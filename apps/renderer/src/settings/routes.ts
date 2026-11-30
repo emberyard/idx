@@ -16,9 +16,10 @@ export type SettingsRoute =
   | { view: 'projects'; tab: ProjectsTab; query?: string };
 
 /** The ids that are real entries or pages of Settings. */
-const SAME: readonly SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const SAME: readonly SettingsSection[] = ['capabilities', 'general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
 
 export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = {
+  capabilities: { view: 'settings', section: 'capabilities' },
   general: { view: 'settings', section: 'general' },
   notifications: { view: 'settings', section: 'notifications' },
   appearance: { view: 'settings', section: 'appearance' },
@@ -57,7 +58,7 @@ export function settingsSectionOf(id: string): SettingsSection | null {
 
 /** A stored or legacy Projects tab id read as one of today's three. */
 export function normalizeProjectsTab(tab: string | undefined | null): ProjectsTab {
-  return tab === 'past' || tab === 'archived' ? tab : 'projects';
+  return tab === 'idx' || tab === 'past' || tab === 'archived' ? tab : 'projects';
 }
 
 /** The ids that exist as Settings pages, for tests. */

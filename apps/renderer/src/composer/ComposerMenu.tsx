@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { SlashCommand } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Card, Listbox, TextLink, type ListboxOption, SkeletonList, useAvailableHeight } from '../ui';
+import { Card, Listbox, TextLink, type ListboxOption, SkeletonList } from '../ui';
+import { AnchoredLayer } from '../ui/AnchoredLayer';
 import { flattenEntries, isTerminalOnly, rankCommands, rankPaths, type Trigger } from './trigger';
 
 export const COMPOSER_MENU_ID = 'composer-menu';
@@ -30,10 +31,7 @@ export interface ComposerMenuProps {
  */
 export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActiveChange, onOptions, onSelect, onCommands }: ComposerMenuProps) {
   const client = useClient();
-  const box = useRef<HTMLDivElement>(null);
   // ticket 76: in a short window the room above the composer can be less than the cap; the list scrolls inside it.
-  const room = useAvailableHeight(box, 'top');
-  const maxHeight = room === null ? undefined : Math.min(room, Number.parseFloat(size['composer-max']));
   const root = useIdx((s) => (projectId ? s.projects[projectId]?.path ?? '' : ''));
   const isAt = trigger.kind === '@';
   const files = useAsync(
@@ -86,7 +84,9 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
   return (
     // ticket 82: opaque, not glass. It sits inside the composer slab, whose own backdrop blur is the backdrop root for
     // anything inside it, so a glass menu here could not blur what is behind it: text showed through, crisp, in dark.
-    <Card variant="raised" padded={false} ref={box} data-composer-menu style={{ maxHeight }} className="absolute inset-x-0 bottom-full z-30 mb-2 max-h-composer-max overflow-y-auto overscroll-contain shadow-menu">
+    // ticket 1339: drawn in the shared floating layer (ui/AnchoredLayer) across the message box, so nothing can cut it.
+    <AnchoredLayer side="top" gap={8}>{(room) => (
+    <Card variant="raised" padded={false} data-composer-menu style={{ maxHeight: room === undefined ? undefined : Math.min(room, Number.parseFloat(size['composer-max'])) }} className="max-h-composer-max overflow-y-auto overscroll-contain shadow-menu">
       {source.status === 'loading' && !source.data ? (
         <div className="p-2"><SkeletonList rows={3} rowClassName="h-menu-item" label={COMPOSER.mentionLoading} /></div>
       ) : source.status === 'error' ? (
@@ -100,10 +100,15 @@ export function ComposerMenu({ trigger, projectId, sessionId, activeId, onActive
           options={options}
           activeId={activeId}
           onActiveChange={onActiveChange}
-          onSelect={(id) => onSelect(isAt ? `@${id}` : `/${id}`)}
+          onSelect={(id) => {
+            if (isAt) { onSelect(`@${id}`); return; }
+            const command = (withRewind ?? []).find((c) => c.name === id);
+            onSelect(command?.insert ?? `/${id}`);
+          }}
           emptyText={emptyText}
         />
       )}
     </Card>
+    )}</AnchoredLayer>
   );
 }

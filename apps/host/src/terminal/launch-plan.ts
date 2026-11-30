@@ -1,11 +1,11 @@
 import { AGY_MODE, GEMINI_MODE } from '@idx/adapter-gemini'
-import { CLAUDE_TERMINAL_MODE, CODEX_CLI, CURSOR_CLI, GROK_CLI, KIMI_CLI, OPENCODE_CLI, TERMINAL_START } from '@idx/protocol/config'
+import { CLAUDE_TERMINAL_MODE, CODE_MODE, CODEX_CLI, CURSOR_CLI, GROK_CLI, KIMI_CLI, OPENCODE_CLI, TERMINAL_START } from '@idx/protocol/config'
 import { buildClaudeLaunchCommand, buildExecLine, shellQuote } from '@idx/salvage-pty'
 import type { TerminalOpenParams } from '@idx/protocol'
 import type { HandoffTarget } from '../sessions/session-service.js'
 
 export type { HandoffTarget }
-export interface LaunchPlan { cwd: string; profileId: string | undefined; launchLine: string | undefined; captureClaude: boolean }
+export interface LaunchPlan { cwd: string; profileId: string | undefined; launchLine: string | undefined; captureClaude: boolean; /** IDX-1540: the Claude line sets Code Mode (a new tab remembers it in its launch). */ codeMode?: boolean }
 export interface LaunchDeps {
   /** IDX-77: `terminalId` = the tab that will hold the chat (Return to chat / closing it unlocks the chat). */
   pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>
@@ -19,7 +19,11 @@ export interface LaunchDeps {
   claudeSettings?: (() => string | null) | undefined
   /** IDX-287: the shared MCP servers file of an account (Share my setup), for `claude --mcp-config`. */
   claudeMcpConfig?: ((profileId: string | undefined) => Promise<string | undefined>) | undefined
+  /** IDX-1540: the Labs switch for Code Mode, read at each launch (Off = new starts do not set it). */
+  codeMode?: ((projectId: string) => boolean) | undefined
 }
+
+const codeModeEnv = (on: boolean): { env?: Record<string, string> } => (on ? { env: { [CODE_MODE.envVar]: CODE_MODE.envValue } } : {})
 
 /**
  * IDX-68: a CLI typed into a login shell would see whatever the user's rc files export (e.g. an ANTHROPIC_API_KEY that
@@ -68,12 +72,16 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
   switch (launch.type) {
     case 'shell':
       return { cwd: p.cwd, profileId: p.profileId, launchLine: undefined, captureClaude: false }
-    case 'claude':
+    case 'claude': {
+      // IDX-1540: a conversation that began in Code Mode keeps it on resume whatever the switch says; a new one gets it only with the switch on.
+      const codeMode = launch.codeMode === true || (launch.resumeId === undefined && deps.codeMode?.(p.projectId) === true)
       return {
         cwd: p.cwd, profileId: p.profileId,
-        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath, ...mcp(await deps.claudeMcpConfig?.(p.profileId)) }),
+        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath, ...codeModeEnv(codeMode), ...mcp(await deps.claudeMcpConfig?.(p.profileId)) }),
         captureClaude: launch.resumeId === undefined,
+        codeMode,
       }
+    }
     case 'claude-handoff': {
       // One-writer rule (spec §6): the chat driver is paused before the terminal resumes the session.
       const t = await deps.pauseChatForHandoff(launch.sessionId, terminalId)
@@ -110,7 +118,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
-        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...codeModeEnv(t.codeMode === true), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
         captureClaude: false,
       }
     }

@@ -1,13 +1,14 @@
 appId: dev.emberyard.idx.phone
 ---
 - launchApp
+# Ticket 1375: the Inbox is home. Settings opens from its top bar, and the left-edge swipe goes back to it.
 - tapOn:
-    id: "open-new-chat"
+    id: "home-settings"
 - assertVisible:
     id: "bar-back"
 - swipe:
     direction: RIGHT
     from:
-      id: "bar-back"
+      point: "2%,50%"
 - assertVisible:
     id: "screen-inbox"

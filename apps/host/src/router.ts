@@ -1,9 +1,13 @@
+import type { AgentPresence, PresenceAgent } from './profiles/agent-presence.js';
 import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
 import type { RulesService } from './rules/rules-service.js';
+import type { AppMemoryService } from './memory/app-memory-service.js';
+import { APP_MEMORY } from '@idx/protocol/config-memory';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
 import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
+import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import type { RpcServer } from '@idx/protocol/rpc/server';
@@ -30,6 +34,8 @@ import { runningProcesses } from './proc/running.js';
 import type { WindowService } from './windows/window-service.js';
 import type { ViewService } from './views/view-service.js';
 import type { MetricsService } from './metrics/metrics-service.js';
+import type { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
+import type { AcpAgentService } from './acp/acp-agent-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
@@ -43,10 +49,12 @@ import type { LabsService } from './labs/labs-service.js';
 import type { HealthService } from './health/health-service.js';
 import type { ChatTimeline, ContextReviewParams, ContextReviewResult } from '@idx/protocol/schemas';
 import type { ContextLedger } from './context/context-ledger.js';
+import { previewHandoverPack, runHandover } from './context/handover.js';
 import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { ChatAgentsService } from './chat-agents/chat-agents-service.js';
 import type { ResumeAtReset } from './sessions/resume-at-reset.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
 import type { OrchestrationService } from './orchestration/orchestration-service.js';
@@ -59,12 +67,25 @@ import type { BgAgentsService } from './bgagents/bg-agents-service.js';
 import type { CompareService } from './compare/compare-service.js';
 import type { WorktreeService } from './worktree/worktree-service.js';
 import type { LinksService } from './links/links-service.js';
+import type { VoiceService } from './voice/voice-service.js';
 import type { GitService } from './git/git-service.js';
 import type { PrService } from './links/pr-service.js';
 import type { SyncCheckService } from './sync/sync-check-service.js';
 import { sdkVersions } from './util/package-versions.js';
 import { statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { children } from '@idx/protocol/proc';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
 import type { RecallService } from './recall/recall-service.js';
+import type { LibrarySearch } from './search/library-search.js';
+import type { OutputsService } from './outputs/outputs-service.js';
+import { invalid } from './errors.js';
+import { cloneGitRepo } from './projects/clone.js';
+import { listChildListenPorts } from './preview/ports.js';
+import type { BrowserDriveResult } from '@idx/protocol/browser-drive';
+import type { ScheduleService } from './schedules/schedule-service.js';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 
 export interface HostServices {
   profiles: ProfileService;
@@ -79,6 +100,8 @@ export interface HostServices {
   settings: SettingsService;
   /** IDX-547 (optional so older test wiring keeps compiling; startHost always passes it). */
   rules?: RulesService | undefined;
+  /** Notes the app keeps for every agent. Optional so older test wiring keeps compiling. */
+  appMemory?: AppMemoryService | undefined;
   layered?: LayeredDefaultsService | undefined;
   /** Ticket 487 (optional so older test wiring keeps compiling; startHost always passes it). */
   intel?: IntelService | undefined;
@@ -121,8 +144,14 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
-  /** Ticket 800: one Continue at a limit reset. In memory only. */
+  /** IDX-1399: programs the chats started on their own. */
+  chatAgents?: ChatAgentsService | undefined;
+  /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
   resumeAt?: ResumeAtReset | undefined;
+  /** IDX-1113: the update centre's agent rows (real app only). */
+  agentUpdates?: AgentUpdatesService | undefined;
+  /** Agents added by command. Absent in a host that was wired before this existed. */
+  acpAgents?: AcpAgentService | undefined;
   /** IDX-516: comments on Browser pages. */
   annotations?: AnnotationService | undefined;
   /** IDX-729: child chats under a main chat (Labs ▸ Orchestration). */
@@ -146,6 +175,8 @@ export interface HostServices {
   compare?: CompareService | undefined;
   /** IDX-726 / IDX-627: Jira and the chat's PR (Labs). */
   links?: LinksService | undefined;
+  /** IDX-1247: voice notes from the phone (Labs ▸ Voice notes from the phone). */
+  voice?: VoiceService | undefined;
   /** IDX-1166 lane C: commit, push and pull request from the chat (optional so older test wiring keeps compiling; startHost always passes them). */
   git?: GitService | undefined;
   pr?: PrService | undefined;
@@ -158,6 +189,10 @@ export interface HostServices {
   outside?: OutsideChatsService | undefined;
   /** IDX-920 Past chats (optional so older test wiring keeps compiling; startHost always passes it). */
   recall?: RecallService | undefined;
+  /** Full-text across every chat, plus memory notes and output files. Absent: session.search stays the older path. */
+  library?: LibrarySearch | undefined;
+  /** Copies of files a chat wrote. Absent: the output calls say they are not available. */
+  outputs?: OutputsService | undefined;
   /** IDX-460 (optional so older test wiring keeps compiling; startHost always passes it). */
   memory?: ContextLedger | undefined;
   /** Ticket 757 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -166,6 +201,12 @@ export interface HostServices {
   contextReview?: ((p: ContextReviewParams) => ContextReviewResult) | undefined;
   /** The login-shell env merged into the host's (absent in tests that do not manage it). */
   shellEnv?: ShellEnvService | undefined;
+  /** Host-owned schedules (optional so older test wiring keeps compiling; startHost always passes it). */
+  schedules?: ScheduleService | undefined;
+  /** Ticket 1384: which agents can run here (marks `profile.list`). */
+  agentPresence?: AgentPresence | undefined;
+  /** The app reports what a browser drive did. Absent when nothing is listening. */
+  browserDrive?: { answer(p: BrowserDriveResult): void } | undefined;
 }
 
 const ok = { ok: true as const };
@@ -173,7 +214,7 @@ const ok = { ok: true as const };
 export function registerCoreHandlers(
   server: Pick<RpcServer, 'handle'>,
   s: HostServices,
-  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string; machine?: { hostId: string; platform: string; headless: boolean; address: string } },
+  info: { version: string; now: () => number; terminals?: () => number; dbPath?: string; machine?: { hostId: string; platform: string; headless: boolean; address: string; name?: string } },
 ): void {
   // IDX-67: Settings ▸ Diagnostics and the Report bundle. Counts and versions only, never content.
   server.handle('diagnostics.info', () => {
@@ -199,6 +240,12 @@ export function registerCoreHandlers(
   const safety = (): SafetyPrefsService => { if (!s.safety) throw new RpcError(RpcErrorCode.Conflict, 'Safety settings are not available'); return s.safety; };
   // IDX-699: what keeps the Mac awake now; main asks once after it connects, then follows `power.keepAwake`.
   server.handle('power.keepAwake', () => s.keepAwake?.snapshot() ?? { chats: 0, jobs: 0, mode: 'never' as const });
+  // IDX-1265: "Keep this Mac awake for this chat". Without the service (old test wiring) nothing is held, and the answer says so.
+  server.handle('power.chatAwake', (p) => {
+    if (!s.keepAwake) return { ids: [] };
+    if (p.sessionId && p.on !== undefined) return { ids: s.keepAwake.setChat(p.sessionId, p.on) };
+    return { ids: s.keepAwake.heldIds() };
+  });
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
@@ -221,7 +268,12 @@ export function registerCoreHandlers(
   server.handle('context.remove', (p) => { memory().remove(p.entryId); return ok; });
   server.handle('context.refresh', (p) => { memory().rebuild(p.chatId); return memory().read({ chatId: p.chatId }); });
   // IDX-460 A3: Fork to another CLI. The transcript path comes from the recap (only the session service knows the account's folder).
-  server.handle('context.pack', async (p) => { const r = await s.sessions.recap(p.chatId); return known(() => memory().pack(p.chatId, r.transcriptPath)); });
+  server.handle('context.pack', async (p) => {
+    const r = await s.sessions.recap(p.chatId);
+    const toProfileId = p.toProfileId;
+    if (toProfileId) return known(() => previewHandoverPack({ sessions: s.sessions, ledger: memory() }, p.chatId, toProfileId, r.transcriptPath));
+    return known(() => memory().pack(p.chatId, r.transcriptPath, r.files.paths, p.before));
+  });
   server.handle('context.linkFork', (p) => { known(() => memory().linkFork(p.parentId, p.childId)); return ok; });
   server.handle('context.forks', (p) => memory().forks(p.chatId));
   server.handle('context.layers', (p) => {
@@ -236,6 +288,13 @@ export function registerCoreHandlers(
   server.handle('orchestration.delegate', (p) => orch().delegate(p));
   server.handle('orchestration.stop', async (p) => { await orch().stop(p.childId); return ok; });
   server.handle('orchestration.collect', (p) => orch().collect(p.childId));
+  server.handle('orchestration.bringIn', (p) => orch().bringIn(p.childId, p.asUncommitted));
+  server.handle('orchestration.note', async (p) => { await orch().note(p.childId, p.text); return ok; });
+  server.handle('orchestration.stopAll', async (p) => { await orch().stopAll(p.mainId); return ok; });
+  server.handle('orchestration.rerun', (p) => orch().rerun(p.childId));
+  server.handle('orchestration.setLead', (p) => { orch().setLead(p.mainId, p.on); return { on: orch().leadOn(p.mainId) }; });
+  server.handle('orchestration.waiting', () => orch().waiting());
+  server.handle('orchestration.links', () => orch().links());
   // IDX-522: the lessons ledger. Without the service (old test wiring) the RPC is a Conflict; with Labs ▸ Lessons Off the service says so.
   const lessons = (): LessonsService => { if (!s.lessons) throw new RpcError(RpcErrorCode.Conflict, 'Lessons is not available'); return s.lessons; };
   server.handle('lesson.search', (p) => lessons().search(p));
@@ -248,7 +307,21 @@ export function registerCoreHandlers(
   server.handle('limitResume.list', () => resumeAt().list());
   server.handle('limitResume.arm', (p) => resumeAt().arm(p.sessionId, p.at));
   server.handle('limitResume.clear', (p) => { resumeAt().clear(p.sessionId); return ok; });
+  // IDX-1113: a host without the real CLIs (tests) answers with nothing to update.
+  const noUpdates = { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null };
+  server.handle('agentUpdates.get', (p) => s.agentUpdates?.get(p) ?? noUpdates);
+  server.handle('agentUpdates.run', (p) => s.agentUpdates?.run(p) ?? noUpdates);
+  server.handle('agentUpdates.inventory', () => s.agentUpdates?.inventory() ?? []);
+  const added = (): AcpAgentService => { if (!s.acpAgents) throw new RpcError(RpcErrorCode.Conflict, 'Added agents are not available'); return s.acpAgents; };
+  server.handle('acpAgents.list', () => added().list());
+  server.handle('acpAgents.catalog', () => added().catalog());
+  server.handle('acpAgents.add', (p) => added().add(p));
+  server.handle('acpAgents.remove', (p) => { added().remove(p.id); return ok; });
   server.handle('snooze.list', () => snooze().list());
+  // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
+  server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);
+  server.handle('chatAgents.stop', async (p) => ({ stopped: (await s.chatAgents?.stop(p.sessionId, p.pid)) ?? false }));
+  server.handle('chatAgents.readLog', (p) => s.chatAgents?.readLog(p.sessionId, p.pid) ?? { found: false, text: '', bytes: 0, cut: false });
   server.handle('snooze.set', (p) => snooze().set(p.sessionId, p.wakeAt));
   // IDX-516: comments on Browser pages (Labs > Annotate).
   const annotations = (): AnnotationService => { if (!s.annotations) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is not available'); return s.annotations; };
@@ -279,6 +352,15 @@ export function registerCoreHandlers(
     return s.usage.exportActivity(p);
   });
   server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
+  const schedules = (): ScheduleService => {
+    if (!s.schedules) throw new RpcError(RpcErrorCode.Conflict, SCHEDULES.copy.unavailable);
+    return s.schedules;
+  };
+  server.handle('schedules.list', () => schedules().list());
+  server.handle('schedules.save', (p) => schedules().save(p));
+  server.handle('schedules.remove', (p) => schedules().remove(p.id));
+  server.handle('schedules.setPaused', (p) => schedules().setPaused(p.id, p.paused));
+  server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
@@ -320,7 +402,11 @@ export function registerCoreHandlers(
   }));
   // IDX-701: which machine this is (the `host` of `{ host, path }`).
   server.handle('host.info', () => ({ hostId: 'unknown', platform: process.platform, headless: false, address: HOST_BIND_ADDRESS, ...info.machine, version: info.version }));
-  server.handle('profile.list', () => s.profiles.listPublic());
+  server.handle('host.previewPorts', async () => {
+    const ports = await listChildListenPorts(children.list());
+    return { ports: ports.map((row) => ({ port: row.port, pid: row.pid, address: row.address })) };
+  });
+  server.handle('profile.list', () => { s.agentPresence?.refreshIfStale(); return s.profiles.listPublic(); });
   server.handle('profile.setEnv', (p) => {
     // Leaving the Antigravity chat view would end the live turn and cancel its waiting request: refuse until it is answered.
     if (p.name === AGY_CHAT.personalChatEnv && p.value !== AGY_CHAT.personalChatValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
@@ -351,6 +437,8 @@ export function registerCoreHandlers(
   });
   server.handle('account.setNote', (p) => { s.profiles.setNote(p.id, p.note); return ok; });
   server.handle('account.validateFolder', (p) => s.profiles.validateFolder(p.provider, p.path, p.selfId));
+  server.handle('account.claudeSignIns', () => s.profiles.claudeSignIns());
+  server.handle('account.validateSlot', (p) => s.profiles.validateSlot(p.path, p.selfId));
   server.handle('account.sharing', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.sharing(p.id);
@@ -402,13 +490,16 @@ export function registerCoreHandlers(
   }));
   server.handle('account.models', async (p) => {
     // The built-in Claude account keeps the existing path: live chat list, then the shared cache / cold-start probe.
+    // Ticket 1389: opening the picker never starts an agent; only an explicit Refresh (`refresh: true`) may.
+    const probe = p.refresh === true;
     if (s.profiles.kind(p.id) === 'claude-default') {
-      const models = await s.sessions.models(undefined, p.id);
+      const models = await s.sessions.models(undefined, p.id, { probe });
       return { models, source: models.length ? 'cli' as const : 'none' as const };
     }
     if (!s.accounts) return { models: [], source: 'none' as const };
-    return s.accounts.models(p.id);
+    return s.accounts.models(p.id, { probe });
   });
+  server.handle('account.localOffer', async () => (s.accounts ? s.accounts.localOffer() : { models: [] }));
   server.handle('account.checkEndpoint', (p) => {
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.checkEndpoint(p);
@@ -429,13 +520,21 @@ export function registerCoreHandlers(
   server.handle('syncCheck.run', (p) => s.syncCheck?.check(p) ?? { enabled: false, ranAt: null, findings: [], more: 0, notes: [], counts: { projects: 0, commits: 0, chats: 0 } });
   server.handle('project.cards', (p) => s.projectCards?.cards(p) ?? { cards: [], refreshing: 0 });
   // IDX-597: Try it N ways (Labs). Off answers an empty list; every other call is refused by the service.
-  const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'Try it N ways is not available in this host'); return s.compare; };
+  const needCompare = (): CompareService => { if (!s.compare) throw new RpcError(RpcErrorCode.NotFound, 'This is not available.'); return s.compare; };
+  server.handle('compare.canCopy', (p) => s.compare ? s.compare.canCopy(p.projectId) : { copies: false });
   server.handle('compare.list', (p) => s.compare?.list(p) ?? { enabled: false, runs: [] });
   server.handle('compare.start', (p) => needCompare().start(p));
   server.handle('compare.get', (p) => needCompare().get(p.id));
   server.handle('compare.runTests', (p) => needCompare().runTests(p.id, p.n));
   server.handle('compare.keep', (p) => needCompare().keep(p.id, p.n));
   server.handle('compare.discard', (p) => needCompare().discard(p.id, p.n));
+  server.handle('compare.steer', (p) => needCompare().steer(p.id, p.n, p.text));
+  server.handle('compare.stop', (p) => needCompare().stop(p.id, p.n));
+  server.handle('compare.note', (p) => needCompare().note(p.id, p.text));
+  server.handle('compare.pick', (p) => needCompare().pick(p.id, p.n));
+  server.handle('compare.archive', (p) => needCompare().archive(p.id));
+  server.handle('compare.keepRun', (p) => needCompare().keepRun(p.id));
+  server.handle('compare.cleanup', () => needCompare().cleanup());
   // IDX-725: Found folders (Labs). Off answers an empty list and does no work; nothing here adds a project or writes in a folder.
   const noFound = { enabled: false, cap: null, folders: [], ignored: 0, scan: { running: false, startedAt: null, finishedAt: null, dirsListed: 0, reading: 0, partial: false, skippedHuge: 0, error: null } };
   // IDX-539: frecency. Without the service (old test wiring) records are dropped and the list is empty.
@@ -450,6 +549,14 @@ export function registerCoreHandlers(
   server.handle('jira.issue', (p) => links().issue(p.key, p.projectId));
   server.handle('jira.tag', (p) => links().tag(p.sessionId, p.key));
   server.handle('jira.chat', (p) => s.links?.chat(p.sessionId) ?? null);
+  // IDX-1247: voice notes. `voice.status` / `voice.transcribe` are phone methods; config and the key stay on the Mac.
+  const voice = (): VoiceService => { if (!s.voice) throw new RpcError(RpcErrorCode.Conflict, VOICE_NOTES.copy.errors.noEngine); return s.voice; };
+  server.handle('voice.status', () => voice().status());
+  server.handle('voice.transcribe', (p) => voice().transcribe(p));
+  server.handle('voice.config', () => voice().config());
+  server.handle('voice.save', (p) => voice().save(p));
+  server.handle('voice.clearKey', () => voice().clearKey());
+  server.handle('voice.test', () => voice().test());
   server.handle('pr.status', (p) => s.links?.prStatus(p.sessionId) ?? null);
   // IDX-1166 (wave 5 lane C): commit, push, open a pull request and send failed checks back. Every git and gh command is checked by the allow-list first.
   const gitSvc = (): GitService => { if (!s.git) throw new RpcError(RpcErrorCode.Conflict, 'Git is not available'); return s.git; };
@@ -485,6 +592,16 @@ export function registerCoreHandlers(
   server.handle('found.config', () => s.foundFolders?.config() ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('found.setConfig', (p) => s.foundFolders?.setConfig(p) ?? { roots: [], excludes: [], depth: 4, isDefault: true });
   server.handle('project.create', (p) => s.projects.create(p));
+  server.handle('project.clone', async (p) => {
+    const parent = p.parent ?? join(homedir(), 'src');
+    let dest: string;
+    try {
+      dest = await cloneGitRepo({ url: p.url, parent, ...(p.name ? { name: p.name } : {}) });
+    } catch (err) {
+      throw invalid(err instanceof Error ? err.message : REMOTE_HOST.copy.cloneFailed);
+    }
+    return s.projects.create({ path: dest, ...(p.name ? { name: p.name } : {}) });
+  });
   server.handle('project.createSandbox', (p) => s.projects.createSandbox(p));
   server.handle('project.promote', async (p) => {
     await s.sessions.stopProject(p.id);
@@ -512,6 +629,7 @@ export function registerCoreHandlers(
 
   server.handle('session.list', (p) => s.sessions.list(p));
   server.handle('session.create', (p) => s.sessions.create(p));
+  server.handle('session.handover', (p) => runHandover({ sessions: s.sessions, ledger: memory() }, p));
   server.handle('session.quickStart', (p) => s.sessions.quickStart(p));
   server.handle('session.setChatOptions', (p) => s.sessions.setChatOptions(p.id, { effort: p.effort, fastMode: p.fastMode, outputStyle: p.outputStyle }));
   server.handle('session.chatOptionsInfo', (p) => s.sessions.chatOptionsInfo(p.id));
@@ -561,6 +679,12 @@ export function registerCoreHandlers(
   server.handle('worktree.conflicts', (p) => copyCall(() => copies().conflicts(p.id)));
   server.handle('worktree.copies', () => copyCall(() => copies().copies()));
   server.handle('worktree.reclaim', (p) => copyCall(() => copies().reclaim(p.id, p.paths)));
+  server.handle('worktree.includeGet', (p) => copyCall(() => copies().includeGet(p.projectId)));
+  server.handle('worktree.includeSet', (p) => copyCall(() => copies().includeSet(p.projectId, p.text)));
+  server.handle('worktree.bringIn', (p) => copyCall(() => copies().bringChat(p.id, p.asUncommitted === undefined ? undefined : { asUncommitted: p.asUncommitted })));
+  server.handle('worktree.choiceGet', (p) => copyCall(() => copies().choiceGet(p.projectId)));
+  server.handle('worktree.choiceSet', (p) => copyCall(() => copies().choiceSet(p.projectId, p.mode)));
+  server.handle('worktree.keepSet', (p) => copyCall(() => copies().keepSet(p.days)));
   server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
@@ -573,11 +697,13 @@ export function registerCoreHandlers(
   });
   server.handle('session.returnToChat', (p) => s.sessions.returnToChat(p.id));
   server.handle('session.continueAfterRestart', (p) => s.sessions.continueAfterRestart(p.id));
+  server.handle('session.restartCarriedOn', () => s.sessions.restartCarriedOn());
   server.handle('session.dismissRestart', (p) => { s.sessions.dismissRestart(p.id); return ok; });
   server.handle('runstate.snapshot', () => ({ marked: s.sessions.snapshotRunState() }));
   server.handle('session.transcript', (p) => s.sessions.transcriptMessages(p.id));
   server.handle('session.keepChatBranch', (p) => s.sessions.keepChatBranch(p.id, p.messageId));
   server.handle('session.startOver', (p) => s.sessions.startOver(p.id));
+  server.handle('session.startInFolder', (p) => s.sessions.startInProjectFolder(p.id));
   server.handle('session.takeQueued', (p) => s.sessions.takeQueued(p.id, p.then));
   server.handle('session.cancelQueued', (p) => s.sessions.cancelQueued(p.id, p.messageId));
   server.handle('session.promoteQueued', (p) => s.sessions.promoteQueued(p.id, p.messageId));
@@ -599,10 +725,10 @@ export function registerCoreHandlers(
     await s.sessions.stopTask(p.id, p.taskId);
     return ok;
   });
-  server.handle('session.jobTail', (p) => s.sessions.jobTail(p.id, p.taskId));
+  server.handle('session.jobTail', (p) => s.sessions.jobTail(p.id, p.taskId, p.full === true));
   server.handle('session.answerPermission', (p) => s.sessions.answerPermission(p.id, p.permissionId, p.decision, { message: p.message, answers: p.answers, mode: p.mode, elicitation: p.elicitation, via: p.via ?? 'mac', phoneName: p.phoneName, phonePath: p.phonePath }));
   server.handle('session.setModel', (p) => s.sessions.setModel(p.id, p.model));
-  server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode));
+  server.handle('session.setMode', (p) => s.sessions.setMode(p.id, p.mode, p.phoneName));
   server.handle('session.rename', (p) => s.sessions.rename(p.id, p.title));
   server.handle('session.smartSummarise', (p) => s.sessions.smartSummarise(p.id));
   server.handle('session.archive', async (p) => {
@@ -634,10 +760,21 @@ export function registerCoreHandlers(
   server.handle('prompt.history', (p) => s.sessions.promptHistory(p.projectId, p.limit));
   // IDX-716: hits in chats started elsewhere (Labs-allowed projects) join IDX's own.
   // IDX-920: while Past chats is on, those chats come from its own index (its own ⌘K group), so they are not added here twice.
-  server.handle('session.search', (p) => { const base = s.sessions.search(p.query, p.limit); return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base; });
+  server.handle('session.search', (p) => {
+    if (s.library) return s.library.search(p);
+    const base = s.sessions.search(p.query, p.limit);
+    return s.outside && !s.recall?.enabled() ? s.outside.withHits(p.query, base, p.limit ?? SEARCH.defaultLimit) : base;
+  });
+  const outputs = (): OutputsService => { if (!s.outputs) throw new RpcError(RpcErrorCode.Conflict, 'Outputs are not available'); return s.outputs; };
+  server.handle('output.list', (p) => outputs().list(p.projectId));
+  server.handle('output.preview', (p) => outputs().preview(p.id));
+  server.handle('output.reveal', (p) => outputs().reveal(p.id));
+  server.handle('output.open', (p) => outputs().open(p.id));
+  server.handle('output.continue', (p) => outputs().continue(p.id));
   const recall = (): RecallService => { if (!s.recall) throw new RpcError(RpcErrorCode.Conflict, 'Past chats are not available'); return s.recall; };
   server.handle('recall.search', (p) => recall().search(p));
   server.handle('recall.recent', (p) => recall().recent(p));
+  server.handle('recall.folders', (p) => recall().folders(p));
   server.handle('recall.read', (p) => recall().read(p));
   server.handle('recall.status', () => recall().status());
   server.handle('recall.rebuild', () => recall().rebuild());
@@ -690,6 +827,19 @@ export function registerCoreHandlers(
     const session = s.sessions.get(p.sessionId);
     return s.rules.forChat(session.id, session.kind, session.projectId);
   });
+  const appMemory = (): AppMemoryService => {
+    if (!s.appMemory) throw new RpcError(RpcErrorCode.InternalError, APP_MEMORY.copy.unavailable);
+    return s.appMemory;
+  };
+  server.handle('memory.page', (p) => appMemory().page(p.scope, p.projectId, p.query));
+  server.handle('memory.save', (p) => appMemory().save(p));
+  server.handle('memory.update', (p) => appMemory().update(p.id, p));
+  server.handle('memory.remove', (p) => { appMemory().remove(p.id); return ok; });
+  server.handle('memory.setEnabled', (p) => appMemory().setEnabled(p.id, p.enabled));
+  server.handle('memory.given', (p) => appMemory().given(p.sessionId));
+  server.handle('memory.pending', (p) => appMemory().pending(p.sessionId));
+  server.handle('memory.decide', (p) => appMemory().decide(p.sessionId, p.accept, p.reject, p.scope ?? 'project'));
+  server.handle('memory.importCopy', (p) => appMemory().importCopy(p.id, p.scope, p.projectId));
   // Ticket 487: opt-in context pointer files (preview, write for one project, take back).
   const intel = (): IntelService => { if (!s.intel) throw new Error('Context pointers are not available'); return s.intel; };
   server.handle('intel.preview', (p) => intel().preview(p.projectId));
@@ -710,6 +860,7 @@ export function registerCoreHandlers(
     if (has('dshPath')) s.dshCli?.invalidate();
     if (has('dshEnabled')) s.profiles.ensureDshDefault();
     if (has('keepAwake')) s.keepAwake?.refresh(); // IDX-699: main hears the new choice at once
+    if (has('agentsOff') || has('kimiEnabled') || has('opencodeEnabled')) { s.agentPresence?.switched(); void s.sessions.stopSwitchedOff().catch(() => undefined); } // Ticket 1387: windows and phones hear the switch at once; idle processes of an off agent stop
   };
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);
@@ -722,18 +873,23 @@ export function registerCoreHandlers(
     settingsApplied(p.keys);
     return next;
   });
-  server.handle('claude.check', (p) => s.claudeCli.check({ ignoreSetting: p.ignoreSetting }));
+  // Ticket 1384: a check someone asked for also answers "can this agent run here" (a Detect that ignores the saved path does not).
+  const noted = <T extends { found: boolean }>(agent: PresenceAgent, ignoreSetting: boolean | undefined, check: Promise<T>): Promise<T> => check.then((r) => {
+    if (!ignoreSetting) s.agentPresence?.record(agent, r.found);
+    return r;
+  });
+  server.handle('claude.check', (p) => noted('claude', p.ignoreSetting, s.claudeCli.check({ ignoreSetting: p.ignoreSetting })));
   server.handle('gemini.check', async (p) => {
     // Whose GEMINI_API_KEY counts: the asked profile, else the first Gemini profile; a locked key store counts as none.
     // IDX-68: the built-in Gemini account (your setup) unless asked; never a metered one picked on its own.
     const id = p.profileId ?? ACCOUNTS.defaultIds.gemini;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
-    return s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('gemini', p.ignoreSetting, s.geminiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('grok.check', async (p) => {
     // IDX-458: the built-in Grok account; only the presence of a saved login or XAI_API_KEY is looked at, never its content.
     const profileEnv = await s.profiles.resolveEnv(ACCOUNTS.defaultIds.grok).catch(() => ({}));
-    return s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('grok', p.ignoreSetting, s.grokCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   // IDX-1167: read only; starts nothing.
   server.handle('codex.safety', () => {
@@ -751,21 +907,21 @@ export function registerCoreHandlers(
     const id = p.profileId ?? ACCOUNTS.defaultIds.codex;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.codexCli) return { found: false, tried: [], error: CODEX_CLI.notFoundMessage };
-    return s.codexCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('codex', p.ignoreSetting, s.codexCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('kimi.check', async (p) => {
     // IDX-969: the built-in Kimi account unless asked. `--version` and a presence check only: never a login.
     const id = p.profileId ?? ACCOUNTS.defaultIds.kimi;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.kimiCli) return { found: false, tried: [], error: KIMI_CLI.notFoundMessage };
-    return s.kimiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('kimi', p.ignoreSetting, s.kimiCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('opencode.check', async (p) => {
     // IDX-970: the built-in OpenCode account unless asked. `--version` and a presence check only: never a login.
     const id = p.profileId ?? ACCOUNTS.defaultIds.opencode;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.opencodeCli) return { found: false, tried: [], error: OPENCODE_CLI.notFoundMessage };
-    return s.opencodeCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('opencode', p.ignoreSetting, s.opencodeCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('opencode.providers', () => {
     const path = openCodeConfigPath(process.env);
@@ -782,12 +938,12 @@ export function registerCoreHandlers(
     const id = p.profileId ?? ACCOUNTS.defaultIds.cursor;
     const profileEnv = id ? await s.profiles.resolveEnv(id).catch(() => ({})) : {};
     if (!s.cursorCli) return { found: false, tried: [], error: CURSOR_CLI.notFoundMessage };
-    return s.cursorCli.check({ ignoreSetting: p.ignoreSetting, profileEnv });
+    return noted('cursor', p.ignoreSetting, s.cursorCli.check({ ignoreSetting: p.ignoreSetting, profileEnv }));
   });
   server.handle('dsh.check', async (p) => {
     // IDX-971: `--version` only; a DeepSeek key is looked for (env / credentials file exists), never read.
     if (!s.dshCli) return { found: false, tried: [], keyFound: false, enabled: false, error: DSH_CLI.notFoundMessage };
-    return s.dshCli.check({ ignoreSetting: p.ignoreSetting });
+    return noted('dsh', p.ignoreSetting, s.dshCli.check({ ignoreSetting: p.ignoreSetting }));
   });
   server.handle('claude.defaults', () => s.sessions.claudeDefaults());
   server.handle('shellEnv.status', async () => {
@@ -801,6 +957,8 @@ export function registerCoreHandlers(
     s.claudeCli.invalidate();
     s.geminiCli.invalidate();
     s.grokCli.invalidate();
+    void s.agentPresence?.refresh().catch(() => undefined); // ticket 1384: a new PATH can add or remove an agent
     return status;
   });
+  server.handle('browser.driveResult', (p) => { s.browserDrive?.answer(p); return ok; });
 }

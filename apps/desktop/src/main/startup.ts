@@ -1,4 +1,5 @@
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
+import type { HostInfo } from '../shared/bridge';
 import { IPC } from '../shared/ipc';
 import type { AttentionNotifier } from './attention/notifier';
 import { toHostInfo } from './host/endpoint';
@@ -18,6 +19,8 @@ export interface StartupDeps {
   /** From here on the preload bootstrap hands out the host endpoint (windows are restored and registered). */
   markWindowsReady(): void;
   attention: Pick<AttentionNotifier, 'refresh'>;
+  /** The menu-bar counts. Absent in tests that only start the windows. */
+  menuBar?: { refresh(): void | Promise<void> };
   updater: Pick<UpdaterController, 'start'>;
   installMenu(): void;
   registerIpc(): void;
@@ -34,6 +37,11 @@ export interface StartupDeps {
    */
   fatal?: { next(): Promise<unknown>; handle(): Promise<'retry' | 'quit'> };
   log: Log;
+  /**
+   * A local host restart must not move a window that is on another machine.
+   * When omitted, every window still receives the local endpoint.
+   */
+  deliverHost?(info: HostInfo): void;
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
@@ -87,9 +95,11 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
   d.host.connect(endpoint);
   d.supervisor.onReady((ep) => {
     d.host.connect(ep);
-    d.windows.broadcast(IPC.hostChanged, toHostInfo(ep));
+    const info = toHostInfo(ep);
+    if (d.deliverHost) d.deliverHost(info);
+    else d.windows.broadcast(IPC.hostChanged, info);
   });
-  d.host.onEvent('attention.changed', () => { void d.attention.refresh(); });
+  d.host.onEvent('attention.changed', () => { void d.attention.refresh(); void d.menuBar?.refresh(); });
   const r = await d.windows.restore();
   d.log('info', `restored ${r.opened} window(s), skipped ${r.skipped}`);
   d.markWindowsReady();
@@ -98,6 +108,7 @@ export async function startApp(d: StartupDeps): Promise<boolean> {
   const hint = d.windows.hint();
   if (hint) d.windowHint.write(hint);
   await d.attention.refresh();
+  void d.menuBar?.refresh();
   d.updater.start();
   return true;
 }
@@ -110,6 +121,8 @@ export interface ShutdownDeps {
   supervisor: Pick<HostSupervisor, 'stop'>;
   host: Pick<HostApi, 'close'> & Partial<Pick<HostApi, 'snapshotRunState'>>;
   log?: (msg: string) => void;
+  /** Drops local port forwards. Does not stop a host on another machine. */
+  releaseRemotes?: () => Promise<void>;
 }
 
 export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonly done: boolean } {
@@ -118,14 +131,20 @@ export function createShutdown(d: ShutdownDeps): { run(): Promise<void>; readonl
   return {
     run() {
       running ??= (async () => {
-        d.saveHint();
-        d.windows.setQuitting();
-        await d.persister.flush();
-        // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
-        await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
-        await d.supervisor.stop();
-        d.host.close();
-        done = true;
+        try {
+          d.saveHint();
+          d.windows.setQuitting();
+          await d.persister.flush();
+          // IDX-422: the run-state snapshot is written BEFORE the host stops its chats; a slow or failing host never blocks the quit.
+          await withTimeout(Promise.resolve().then(() => d.host.snapshotRunState?.()).catch((err: unknown) => { d.log?.(`run-state snapshot failed: ${String(err)}`); }), QUIT_GUARD.snapshotTimeoutMs);
+          await d.supervisor.stop();
+        } catch (err) {
+          d.log?.(`shutdown failed: ${String(err)}`);
+        } finally {
+          try { d.host.close(); } catch (err) { d.log?.(`host close failed: ${String(err)}`); }
+          await d.releaseRemotes?.().catch((err: unknown) => { d.log?.(`remote release failed: ${String(err)}`); });
+          done = true;
+        }
       })();
       return running;
     },

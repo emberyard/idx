@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, PUT_AWAY, SNOOZE, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, type SnoozePresetId, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { AlarmClock, Archive, ArrowDownToLine, CheckCheck, CircleCheckBig, Undo2, Columns2, Copy, Flag, FlagOff, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -71,6 +71,8 @@ export interface ChatActionOps {
   rename(): void;
   pin(pinned: boolean): void;
   fork(): void;
+  /** Fork where the agent cannot copy a chat: a new chat on the same account with the hand-off summary in the box. */
+  forkSummary?(): void;
   /** ticket 460 A3: Fork to another CLI (opens its dialog). */
   forkTo?(): void;
   retry(promptId: string): void;
@@ -202,27 +204,26 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
 type Add = (id: ChatActionId, run: () => void, o?: { disabled?: boolean; reason?: string; hint?: string; submenu?: MenuEntry[] }) => void;
 
 /**
- * ticket 737 (Simpler layout): the one lifecycle pair. Put away (until it replies, or a time; the snooze engine) while the chat is listed; Bring back
- * while it is put away (snoozed, or parked by an older build). Not offered while the chat waits on the person: Needs you lists it anyway.
+ * One way to take a chat out of view: Archive (in the tail). Nothing new is put away from a menu any more; a chat that is already put away
+ * (snoozed, or parked by an older build) keeps its Bring back here, and the engine and its stored data are untouched.
  */
 function addPutAway(f: ChatFacts, ops: ChatActionOps, add: Add): void {
-  if (!ops.putAway || !ops.bringBack) return;
-  const { putAway, bringBack } = ops;
-  if (f.chatSnoozed || f.parked) { add('bringBack', bringBack); return; }
-  const reason = f.turn === 'you' && TURN.blockers.includes(f.turnCause as never) ? R.answerFirst : undefined;
-  const label = (id: SnoozePresetId): string => (id === 'reply' ? PUT_AWAY.copy.untilReply : SNOOZE.presets.find((x) => x.id === id)!.label);
-  add('putAway', () => putAway(PUT_AWAY.presets[0]!), {
-    disabled: reason !== undefined, ...(reason ? { reason } : {}),
-    submenu: PUT_AWAY.presets.map((id) => ({ kind: 'item', id: `put-away-${id}`, label: label(id), onSelect: () => putAway(id) } satisfies MenuEntry)),
-  });
+  if (!ops.bringBack) return;
+  if (f.chatSnoozed || f.parked) add('bringBack', ops.bringBack);
 }
 
 /** Every chat action after Put away. */
 function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   // Fork is Claude-only (the host forks Claude history); ticket 473: other CLIs keep the row, dimmed with the reason.
   const fork = f.cli === null ? { reason: CLI_FEATURES.unavailable } : featureState(f.cli, 'fork');
-  const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
-  add('fork', ops.fork, { disabled: forkReason !== undefined, ...(forkReason ? { reason: forkReason } : { hint: 'Copy into a new chat' }) });
+  if ('reason' in fork && f.cli !== null && ops.forkSummary) {
+    // no native fork: the same row starts a new chat on this agent from the hand-off summary (the app's own fork).
+    const ready = f.started || f.hasMessages;
+    add('fork', ops.forkSummary, { disabled: !ready, ...(ready ? { hint: R.forkBySummary(CLI_FEATURES.names[f.cli]) } : { reason: R.nothingToFork }) });
+  } else {
+    const forkReason = 'reason' in fork ? fork.reason : !f.started ? R.nothingToFork : undefined;
+    add('fork', ops.fork, { disabled: forkReason !== undefined, ...(forkReason ? { reason: forkReason } : { hint: 'Copy into a new chat' }) });
+  }
   // ticket 460 A3: hand the chat to another CLI, behind Labs ▸ Chat memory record. Any CLI with something said or started.
   if (ops.forkTo && f.forkToCli) {
     const ready = f.started || f.hasMessages;

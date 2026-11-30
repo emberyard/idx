@@ -6,6 +6,7 @@ import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
+import { openModelTray } from '../test/modelTray';
 
 // ticket 710: these cases check the flat list (Settings > Latest models first: Off); the Latest / More split is latestModels.test.tsx.
 beforeEach(() => usePrefs.getState().update({ latestModelsFirst: false }));
@@ -18,10 +19,10 @@ const LIST = [
 ];
 
 type Answer = { models: Array<{ value: string; displayName: string; description?: string }>; source: 'acp' | 'none'; at?: number; stale?: boolean; refreshing?: boolean; detail?: string };
-function setup(answers: Answer[]) {
+function setup(answers: Answer[] | (() => Answer)) {
   let n = 0;
   const client = createFakeHost({
-    'account.models': () => answers[Math.min(n++, answers.length - 1)]!,
+    'account.models': () => (typeof answers === 'function' ? answers() : answers[Math.min(n++, answers.length - 1)]!),
     'session.models': () => [],
   });
   const state = {
@@ -38,42 +39,44 @@ function setup(answers: Answer[]) {
 describe('model menu on a new Grok chat (IDX-532)', () => {
   it('shows the remembered list before any message is sent', async () => {
     const { user } = setup([{ models: LIST, source: 'acp', at: Date.now() }]);
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
-    expect(await screen.findByRole('menuitemcheckbox', { name: /Grok One/ })).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Grok Two/ })).toBeInTheDocument();
+    await openModelTray(user);
+    expect(await screen.findByRole('option', { name: /Grok One/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Grok Two/ })).toBeInTheDocument();
     expect(screen.queryByText(MODELS.emptyLabel)).toBeNull();
     expect(screen.queryByText(MODELS.refreshingLabel)).toBeNull();
   });
 
   it('a list being refreshed says so, then swaps in the new list on its own', async () => {
-    const { user } = setup([
-      { models: LIST, source: 'acp', at: Date.now() - 1000, stale: true, refreshing: true },
-      { models: [...LIST, { value: 'g-3', displayName: 'Grok Three' }], source: 'acp', at: Date.now() },
-    ]);
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    // ticket 1266: several parts of the box read the same account; the host keeps saying "refreshing" until its probe is done.
+    let done = false;
+    const { user } = setup(() => (done
+      ? { models: [...LIST, { value: 'g-3', displayName: 'Grok Three' }], source: 'acp', at: Date.now() }
+      : { models: LIST, source: 'acp', at: Date.now() - 1000, stale: true, refreshing: true }));
+    await openModelTray(user);
     expect(await screen.findByText(MODELS.refreshingLabel)).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Grok One/ })).toBeInTheDocument();
-    expect(await screen.findByRole('menuitemcheckbox', { name: /Grok Three/ }, { timeout: MODELS.refreshPollMs * 4 })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Grok One/ })).toBeInTheDocument();
+    done = true;
+    expect(await screen.findByRole('option', { name: /Grok Three/ }, { timeout: MODELS.refreshPollMs * 4 })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(MODELS.refreshingLabel)).toBeNull(), { timeout: MODELS.refreshPollMs * 4 });
   });
 
   it('an old list that is not being refreshed carries the stale line with its age', async () => {
     const { user } = setup([{ models: LIST, source: 'acp', at: Date.now() - 3 * 3_600_000, stale: true }]);
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await openModelTray(user);
     expect(await screen.findByText(MODELS.staleLabel('3h ago'))).toBeInTheDocument();
-    expect(screen.getByRole('menuitemcheckbox', { name: /Grok One/ })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Grok One/ })).toBeInTheDocument();
   });
 
   it('no list because the probe failed: the reason, never "No models listed"', async () => {
     const { user } = setup([{ models: [], source: 'none', detail: 'Run `grok` once in a terminal to sign in' }]);
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await openModelTray(user);
     expect(await screen.findByText('Run `grok` once in a terminal to sign in')).toBeInTheDocument();
     expect(screen.queryByText(MODELS.emptyLabel)).toBeNull();
   });
 
   it('"No models listed" only when the CLI answered and really lists none', async () => {
     const { user } = setup([{ models: [], source: 'acp' }]);
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    await openModelTray(user);
     expect(await screen.findByText(MODELS.emptyLabel)).toBeInTheDocument();
   });
 });

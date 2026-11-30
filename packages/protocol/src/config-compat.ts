@@ -53,8 +53,22 @@ export const PHONE_COMPAT = {
     // Edit and Remove on a queued message. An older Mac refuses the call; the phone says it could not take the message back and leaves it queued.
     { id: 'queue.edit', since: '0.1.86', methods: ['session.cancelQueued'] },
     { id: 'review.ship', since: '0.1.82', methods: ['pr.status', 'pr.checks', 'review.get', 'pr.failureReport', 'pr.sendFailure'] },
-    // A chat with no project. Macs through 0.1.86 do not offer this method to the phone; the phone must not call it (NotSupported, never a raw refusal).
+    // A chat with no project. Macs through 0.1.84 do not list this method; the phone must not call it (NotSupported, never a raw refusal).
     { id: 'quick.chat', since: '0.1.87', methods: ['session.quickStart'] },
+    // IDX-1247: voice notes turned into text on the Mac. An older Mac does not list it; the phone says "update IDX on the Mac" (or uses the iPhone's own speech).
+    { id: 'voice.notes', since: '0.1.89', methods: ['voice.status', 'voice.transcribe'] },
+    // IDX-897: chats waiting for a usage limit to reset. An older Mac does not list it; the phone shows no waiting line.
+    // IDX-1113: pictures sent from a phone and shown in its chat. An older Mac refuses `input.attachments`; the phone hides the picture button.
+    { id: 'phone.attachments', since: '0.1.91', methods: ['phone.attachment.put', 'session.image'] },
+    { id: 'limit.resume', since: '0.1.90', methods: ['limitResume.list'] },
+    // IDX-1335: the step-up challenge for Run without asking from a phone. An older Mac does not list it; the phone keeps Bypass on the Mac.
+    { id: 'bypass.stepup', since: '0.1.92', methods: ['phone.stepUp.start'] },
+    // IDX-1347: the sealed home Wi-Fi path (`/v1/link`), set up only at QR pairing. An older Mac does not list it; the phone pairs plain.
+    { id: 'link.v1', since: '0.1.93', methods: [] },
+    // IDX-1356: the phone finds this Mac on the same Wi-Fi (Bonjour) and pairs with one tap and one click on the Mac (`/v1/find`).
+    { id: 'find.v1', since: '0.1.93', methods: [] },
+    // Ticket 1382: Continue on a chat a restart cut off, from the phone. An older Mac refuses it; the phone says it could not continue.
+    { id: 'restart.continue', since: '0.1.94', methods: ['session.continueAfterRestart'] },
   ],
   /** TestFlight's own link scheme: opens the TestFlight app (the phone's update path). */
   testflightUrl: 'itms-beta://',

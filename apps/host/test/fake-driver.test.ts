@@ -90,6 +90,49 @@ describe('FakeDriver', () => {
   });
 });
 
+describe('FakeDriver hold steps (capture)', () => {
+  it('emits the asked mix of steps, stays working, and queues a message sent mid-turn', async () => {
+    const d = new FakeDriver('s1', { autoReply: true, holdPrefix: '!hold', holdSteps: 12, now: () => 5 });
+    const seen = record(d);
+    const usage: unknown[] = [];
+    d.events.on('turnUsage', (u) => usage.push(u));
+    await d.send({ text: '!hold rewrite the column' });
+    expect(d.status).toBe('working');
+    const assistant = seen.messages.find((m) => m.role === 'assistant');
+    const steps = assistant?.parts.filter((p) => p.type === 'tool_use' || p.type === 'thinking') ?? [];
+    expect(steps).toHaveLength(12);
+    expect(steps.map((p) => (p.type === 'thinking' ? 'Thinking' : p.type === 'tool_use' ? p.name : 'other'))).toEqual([
+      'Bash', 'Read', 'Edit', 'Thinking', 'Bash', 'Read', 'Edit', 'Thinking', 'Bash', 'Read', 'Edit', 'Bash',
+    ]);
+    const open = steps.filter((p): p is Extract<typeof p, { type: 'tool_use' }> => p.type === 'tool_use').at(-1);
+    expect(open).toMatchObject({ name: 'Bash', input: { description: 'Run the layout checks' } });
+    expect(seen.messages.filter((m) => m.role === 'tool').some((m) => m.parts.some((p) => p.type === 'tool_result' && p.id === open?.id))).toBe(false);
+    expect(usage).toEqual([{ inputTokens: 600_900, outputTokens: 4_100 }]);
+    await d.send({ text: 'Still waiting on the quieter column' });
+    expect(d.status).toBe('working');
+    expect(seen.messages.at(-1)).toMatchObject({ role: 'user', queued: true, queuedAs: 'next', parts: [{ type: 'text', text: 'Still waiting on the quieter column' }] });
+  });
+
+  it('holds on a plain sentence that contains the match text, with no prefix and no edit of the message', async () => {
+    const d = new FakeDriver('s1', { holdMatch: 'pin the title.', holdSteps: 3 });
+    const seen = record(d);
+    await d.send({ text: 'Earlier note' });
+    expect(d.status).not.toBe('working');
+    await d.send({ text: 'Rewrite it and leave the tests that pin the title.' });
+    expect(d.status).toBe('working');
+    expect(seen.messages.find((m) => m.role === 'user' && m.parts.some((p) => p.type === 'text' && p.text.startsWith('Rewrite')))).toBeDefined();
+  });
+
+  it('leaves a hold with no step count as the single sleep', async () => {
+    const d = new FakeDriver('s1', { holdPrefix: '!hold', holdSteps: 1 });
+    const seen = record(d);
+    await d.send({ text: '!hold' });
+    const tools = seen.messages.flatMap((m) => m.parts).filter((p) => p.type === 'tool_use');
+    expect(tools).toEqual([expect.objectContaining({ name: 'Bash', input: { command: 'sleep 600' } })]);
+    expect(d.status).toBe('working');
+  });
+});
+
 describe('FakeDriver permission prompt (IDX-7 live checks)', () => {
   it('a prompt with the permission prefix asks a Bash permission; answering resolves it', async () => {
     const d = new FakeDriver('s1', { autoReply: true, permissionPrefix: '!permission' });
@@ -122,5 +165,15 @@ describe('FakeDriver edit <file> stays inside the session folder (IDX-55 verify)
     expect(existsSync(join(outside, 'new.txt'))).toBe(false);
     await d.send({ text: 'edit ok.txt' });
     expect(readFileSync(join(cwd, 'ok.txt'), 'utf8')).toMatch(/^fake edit/);
+  });
+});
+
+describe('!pace after a lead brief (IDX-1502)', () => {
+  it('the marker counts at the start of the message or of the task after `Task:`; anywhere else it does not', async () => {
+    const { pacedTask } = await import('../src/sessions/fake-driver.js');
+    expect(pacedTask('!pace one')).toBe('!pace one');
+    expect(pacedTask('Lead brief: be brief.\n\nTask:\n!pace two')).toBe('!pace two');
+    expect(pacedTask('Lead brief\n\nTask:\ndo it, then !pace')).toBeNull();
+    expect(pacedTask('say !pace please')).toBeNull();
   });
 });

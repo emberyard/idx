@@ -12,6 +12,7 @@
 //                                        from your hooks/plugins/MCP. Prompt: "Reply with the single word OK".
 // Needs `pnpm build` first. Options: --n <fake turns, 30> --warmup <3> --model <alias> --out <json file> --update-baseline
 import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, loadavg, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -53,13 +54,16 @@ if (REAL) {
 async function startHost(env) {
   const dir = mkdtempSync(join(tmpdir(), 'idx-bench-chat-'));
   mkdirSync(join(dir, 'data'));
-  const host = spawn(process.execPath, [join(ROOT, 'apps/host/dist/main.js')], { env: { PATH: process.env.PATH, USER: process.env.USER ?? 'idx', IDX_DATA_DIR: join(dir, 'data'), IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // IDX-1334: the host's full token is handed over on stdin (it is never in host.json).
+  const token = randomBytes(32).toString('hex');
+  const host = spawn(process.execPath, [join(ROOT, 'apps/host/dist/main.js')], { env: { PATH: process.env.PATH, USER: process.env.USER ?? 'idx', IDX_DATA_DIR: join(dir, 'data'), IDX_PHONE_DEFAULT_OFF: '1', IDX_INSECURE_SECRETS: '1', IDX_BUILD_FLAVOR: 'dev', IDX_HOST_TOKEN_STDIN: '1', ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
+  host.stdin.end(`${token}\n`);
   let out = '';
   host.stdout.on('data', (d) => { out += d; }); host.stderr.on('data', (d) => { out += d; });
   let lock;
   for (let i = 0; i < 150 && !lock; i++) { try { lock = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8')); } catch { await sleep(100); } }
   if (!lock) throw new Error(`host did not start: ${out.slice(-500)}`);
-  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
+  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(token)}`);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
   let n = 0; const wait = new Map(); const subs = new Set();
   ws.onmessage = (m) => { const t = now(); const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } else if (d.method) for (const f of subs) f(d, t); };

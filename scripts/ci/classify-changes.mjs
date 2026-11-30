@@ -66,6 +66,7 @@ export const LIGHT_PACKAGES = [
   ['packages/link/', '@idx/link'],
   ['packages/mcp/', '@idx/mcp'],
   ['packages/phone-core/', '@idx/phone-core'],
+  ['packages/phone-relay/', '@idx/phone-relay'],
   ['packages/protocol/', '@idx/protocol'],
   ['packages/tokens/', '@idx/tokens'],
   // Nested workspace (packages/salvage/*, not packages/*). Left out, a salvage-only
@@ -94,12 +95,26 @@ export function withDependents(changed, deps) {
   return [...out].sort();
 }
 
+/**
+ * IDX-1207: files outside the packages that a pull request into dev may carry and stay on the fast lane. They add no package; the
+ * fast lane runs every test that names them instead (scripts/ci/related-tests.mjs): a doc (docs/KT.md is read by the in-app guide test),
+ * a changelog fragment (the fragment tests, plus the `changelog-fragment` job), a live suite script (the host and protocol tests that
+ * import scripts/live, plus `live:stale` and a syntax check). Returns the text such a test contains, or '' for any other file.
+ */
+export function outsideNeedle(path) {
+  if (/^scripts\/live\/[A-Za-z0-9._/-]+$/.test(path)) return 'scripts/live/';
+  if (FRAGMENT_RE.test(path)) return 'changelog.d';
+  if (/^docs\/[A-Za-z0-9._/-]+$/.test(path)) return path;
+  return '';
+}
+
 /** Pure: package names for a dev PR, or null when any file is outside a known package (that PR stays full). */
 export function changedPackages(files) {
   const names = new Set();
   for (const f of files) {
     const doc = DOC_READS.find(([path]) => path === f);
     if (doc) { names.add(doc[1]); continue; }
+    if (outsideNeedle(f)) continue;
     const hit = LIGHT_PACKAGES.find(([prefix]) => f.startsWith(prefix));
     if (!hit) return null;
     names.add(hit[1]);
@@ -145,17 +160,25 @@ export function parseNameStatus(text) {
 export function parseDiff(text) {
   const out = new Map();
   let cur = null;
+  // Two file headers (`--- a/…`, `+++ b/…`) come before the hunk. A changed line whose text
+  // itself starts with `++` or `--` is also `+++…` / `---…`. Skipping every such line let a
+  // release-bump diff hide an extra edit and take the fast lane.
+  let headers = 0;
   for (const line of text.split('\n')) {
     if (line.startsWith('diff --git ')) {
       const m = /^diff --git a\/(.+) b\/(.+)$/.exec(line);
       if (!m || m[1] !== m[2]) return null;
       cur = [];
       out.set(m[2], cur);
+      headers = 2;
     } else if (cur === null) {
       if (line !== '') return null;
-    } else if (line.startsWith('+++') || line.startsWith('---')) {
-      continue;
+    } else if (line.startsWith('@@')) {
+      headers = 0;
+    } else if (headers > 0 && (line.startsWith('--- ') || line.startsWith('+++ '))) {
+      headers -= 1;
     } else if (line.startsWith('+') || line.startsWith('-')) {
+      headers = 0;
       cur.push(line);
     } else if (line.startsWith('\\')) {
       return null; // "\ No newline at end of file": the bump never changes line endings, so treat as doubt

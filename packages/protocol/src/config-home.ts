@@ -55,16 +55,26 @@ export const HOME_PAGE = {
     title: 'Inbox',
     navLabel: 'Inbox',
     paletteCommand: 'Inbox',
-    counts: (needs: number, working: number, done: number, failed = 0) => `${needs === 0 ? 'Nothing needs you' : needs === 1 ? '1 needs you' : `${needs} need you`} · ${working} working · ${done} done today${failed === 0 ? '' : failed === 1 ? ' · 1 failed' : ` · ${failed} failed`}`,
+    countsNothing: 'Nothing needs you',
+    /** IDX-1259 (pages): the page's keys, said once under Needs you. The card's own keys sit on its buttons. */
+    keyHints: [
+      { keys: ['j', 'k'], word: 'Move' },
+      { keys: ['Enter'], word: 'Open chat' },
+      { keys: ['a'], word: 'Allow' },
+      { keys: ['d'], word: 'Deny' },
+      { keys: ['h'], word: 'Copy handoff' },
+    ],
+    /** The working and done pieces of the counts line, after the needs-you piece. */
+    countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
     columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
     empty: {
-      needs: 'Nothing needs you.',
-      working: 'No chat is working.',
-      done: 'Nothing finished today.',
+      needs: 'All clear',
+      working: 'No chat is working',
+      done: 'Nothing finished today',
     },
     /** ticket 1179: "nothing needs you" is a calm page, not a bare line. What it means, then ONE next step. */
     calm: {
-      title: 'Nothing needs you',
+      title: 'All clear',
       /** Says what lands here, once. */
       meaning: 'When a chat needs an OK, an answer or a look, it shows up here.',
       /** The Needs you column when other columns have content. */
@@ -81,6 +91,7 @@ export const HOME_PAGE = {
         { id: 'working', word: 'Working', line: 'Chats that are busy right now' },
         { id: 'done', word: 'Done today', line: 'What finished, with a way into the changes' },
       ],
+      /** ticket 1259 (large display): the small invented Inbox drawn beside the empty state. */
     },
     /** First launch / no chat at all: one line and one next step. */
     nextTitle: 'A project is a folder on this Mac.',
@@ -94,7 +105,8 @@ export const HOME_PAGE = {
     working: 'Working',
     stop: 'Stop this chat',
     elapsed: (t: string) => t,
-    quiet: (t: string) => `No output ${t}`,
+    quiet: (t: string) => `No new output for ${t}`,
+    look: 'Stuck',
     /** Needs you row. */
     moreInChat: (n: number) => `+${n} more in this chat`,
     denyNote: 'Deny with a note…',
@@ -127,6 +139,11 @@ export const HOME_PAGE = {
     /** Folds under Done today. */
     unsaved: 'Unsaved work',
     tickets: 'My tickets',
+    /** IDX-1259 round 2 (owner sweep): what each fold holds, said once beside its name. */
+    unsavedHint: 'Projects with changes not committed or not pushed',
+    ticketsHint: 'Chats whose title or branch names a ticket',
+    /** A working row never shows a raw tool line ("Bash sleep 600"): a shell command is this, in words. */
+    runningCommand: 'Running a command',
     ticketChats: (n: number) => (n === 1 ? '1 chat' : `${n} chats`),
     ticketNoJira: 'From chat titles and branches on this Mac; Jira is not read.',
     keys: 'J K move · Return opens · 1 allow · 3 deny · H copies the handoff',

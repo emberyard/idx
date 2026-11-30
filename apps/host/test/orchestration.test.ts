@@ -1,10 +1,12 @@
+import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION, type GateAccount } from '@idx/protocol/config-orchestration';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
 import { RpcErrorCode } from '@idx/protocol/rpc';
 import type { Message, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { migrations } from '../src/db/database.js';
-import { OrchestrationService } from '../src/orchestration/orchestration-service.js';
+import { OrchestrationService, type OrchestrationDeps } from '../src/orchestration/orchestration-service.js';
 
 /** IDX-729: Orchestration, the host service on a real database with the rest of the host replaced by a few fakes (no CLI, no spend). */
 describe('migration v42 (IDX-729)', () => {
@@ -21,7 +23,7 @@ describe('migration v42 (IDX-729)', () => {
 
 const MIN = 60_000;
 
-function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean } = {}) {
+function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean; agentGone?: (cli: string) => boolean; agentOff?: (cli: string) => boolean } = {}) {
   const db = new Database(':memory:');
   for (const m of migrations) db.exec(m);
   let t = 1_000_000;
@@ -55,6 +57,11 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     accounts: () => accounts,
     post: (_m, message) => { posted.push(message); },
     changed: (m) => { changed.push(m); },
+    ...(opts.brief ? { brief: opts.brief } : {}),
+    ...(opts.antigravity ? { antigravity: opts.antigravity } : {}),
+    ...(opts.agentGone ? { agentGone: opts.agentGone } : {}),
+    ...(opts.agentOff ? { agentOff: opts.agentOff } : {}),
+    work: opts.work,
   });
   const finish = (id: string, text: string, status: SessionStatus = 'done', files: string[] = []) => {
     rows.set(id, [
@@ -81,6 +88,19 @@ describe('OrchestrationService', () => {
     expect(board.rows[0]).toMatchObject({ state: 'working', cli: 'claude', sessionId: 'child1' });
     expect(h.changed).toContain('main');
   });
+
+  // Ticket 1384: a lead asks for a worker on an agent that is not installed on this Mac: nothing is made, the lead hears why in one line.
+  it('never starts a worker on an agent that is not installed here; other agents still start', async () => {
+    const h = setup({ agentGone: (cli: string) => cli === 'codex', accounts: [{ id: 'acc1', label: 'Work', provider: 'claude', metered: false, windows: [] }, { id: 'cx', label: 'Codex', provider: 'codex', metered: false, windows: [] }] });
+    await expect(h.svc.delegate(task({ cli: 'codex' }))).rejects.toThrow(ORCHESTRATION.errors.agentGone('Codex'));
+    expect(h.created).toEqual([]);
+    expect((await h.svc.delegate(task())).status).toBe('started');
+  });
+  it('ticket 1387: a lead never starts a worker on a switched-off agent, and says it is off (not missing)', async () => {
+    const h = setup({ agentOff: (cli: string) => cli === 'grok', agentGone: (cli: string) => cli === 'grok', accounts: [{ id: 'acc1', label: 'Work', provider: 'claude', metered: false, windows: [] }, { id: 'gk', label: 'Grok', provider: 'grok', metered: false, windows: [] }] });
+    await expect(h.svc.delegate(task({ cli: 'grok' }))).rejects.toThrow(ORCHESTRATION.errors.agentOff('Grok'));
+  });
+
 
   it('refuses when the switch is off, for a child as main, an empty or huge task, and a shell', async () => {
     await expect(setup({ on: false }).svc.delegate(task())).rejects.toMatchObject({ code: RpcErrorCode.Conflict });
@@ -111,12 +131,35 @@ describe('OrchestrationService', () => {
     expect(h.svc.board('main').rows.map((r) => r.state)).toEqual(['done', 'working', 'queued']);
   });
 
+  it('waiting lists a queued worker and a worker that needs you, newest first, and leaves a working child out', async () => {
+    const h = setup({ cap: 1 });
+    const a = await h.svc.delegate(task({ task: 'first' }));
+    h.advance(5);
+    const b = await h.svc.delegate(task({ task: 'second' }));
+    expect(a.status).toBe('started');
+    expect(b.status).toBe('queued');
+    expect(h.svc.waiting().rows.map((r) => r.task)).toEqual(['second']);
+    expect(h.svc.waiting().rows[0]).toMatchObject({ state: 'queued', projectId: 'p1', ahead: 0 });
+    const working = h.svc.board('main').rows.find((r) => r.state === 'working');
+    h.mk(working!.sessionId!, { ...h.sessions.get(working!.sessionId!)!, status: 'needs_you' });
+    const rows = h.svc.waiting().rows;
+    expect(rows.map((r) => [r.task, r.state])).toEqual([['second', 'queued'], ['first', 'needs_you']]);
+  });
+
   it('holds the machine-wide cap across main chats', async () => {
     const h = setup({ cap: 8 });
     for (let i = 0; i < ORCHESTRATION.machineMax; i++) h.mk(`m${i}`);
     for (let i = 0; i < ORCHESTRATION.machineMax; i++) await h.svc.delegate(task({ mainId: `m${i}` }));
     const extra = await h.svc.delegate(task());
     expect(extra.status).toBe('queued');
+  });
+
+  it('IDX-1329: links name every started worker with its lead, newest first; a queued worker has no chat yet and is left out', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task());
+    await h.svc.delegate(task());
+    expect(h.svc.links().rows).toEqual([{ childId: h.svc.board('main').rows.find((r) => r.sessionId === 'child1')!.childId, mainId: 'main', sessionId: 'child1', task: task().task.replace(/\s+/g, ' ').trim() }]);
+    expect(h.svc.board('main').rows.map((r) => r.state)).toContain('queued');
   });
 
   it('collects a finished child into one summary card in the main chat: its own words, quoted, marked as from a child', async () => {
@@ -127,7 +170,7 @@ describe('OrchestrationService', () => {
     const part = h.posted[0]!.parts[0]!;
     expect(part).toMatchObject({ type: 'notice', kind: 'info', linkSessionId: 'child1', childResult: { outcome: 'done', cli: 'claude', filesChanged: 2 } });
     expect((part as { detail: string }).detail).toContain('Added 12 tests; all pass.');
-    expect((part as { title: string }).title).toContain('Child Done');
+    expect((part as { title: string }).title).toContain('Worker done');
     const row = h.svc.collect(h.svc.board('main').rows[0]!.childId);
     expect(row).toMatchObject({ state: 'done', result: { outcome: 'done', filesChanged: 2, text: 'Added 12 tests; all pass.' } });
     // Finishing twice (a repeated status) posts one card.
@@ -219,5 +262,156 @@ describe('OrchestrationService', () => {
       expect((await h.svc.delegate(task({ allowMetered: true }))).status).toBe('started');
       expect(h.created[0]!.meteredConsent).toBe(true);
     });
+  });
+});
+
+describe('account choice for a worker', () => {
+  it('skips an account that cannot run workers: gemini starts on the Gemini agent\'s own account, not the Antigravity one listed first', async () => {
+    const accounts: GateAccount[] = [
+      { id: 'anti', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', metered: false, windows: [] },
+      { id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default', metered: false, windows: [] },
+    ];
+    const h = setup({ accounts });
+    await h.svc.delegate(task({ cli: 'gemini' }));
+    expect(h.created.map((c) => c.profileId)).toEqual(['gem']);
+  });
+  it('a named account is used as given', async () => {
+    const accounts: GateAccount[] = [
+      { id: 'anti', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', metered: false, windows: [] },
+      { id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-default', metered: false, windows: [] },
+    ];
+    const h = setup({ accounts });
+    await h.svc.delegate(task({ cli: 'gemini', profileId: 'anti' }));
+    expect(h.created.map((c) => c.profileId)).toEqual(['anti']);
+  });
+});
+
+describe('work comes back (IDX-1286)', () => {
+  const info = (files: string[]) => ({ branch: 'idx/w1', folder: '/data/chat-copies/child1', base: 'abc', files: files.map((path) => ({ path, status: 'added' as const })) });
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0));
+
+  it('the card counts the files from the worker branch (a new untracked file counts, though the chat has no files-changed row), names them and the branch', async () => {
+    const sealed: string[] = [];
+    const h = setup({ work: { leadFolder: () => '/lead', seal: async (id, lead) => { sealed.push(`${id}@${lead}`); return info(['hello-1.txt']); }, bringIn: async () => ({ ok: true, branch: 'idx/w1', files: [], alreadyIn: false, copyRemoved: true, message: '' }) } });
+    await h.svc.delegate(task());
+    h.finish('child1', 'Wrote hello-1.txt.');
+    await flush();
+    expect(sealed).toEqual(['child1@/lead']);
+    expect(h.posted).toHaveLength(1);
+    expect(h.posted[0]!.parts[0]).toMatchObject({ childResult: { filesChanged: 1, files: ['hello-1.txt'], branch: 'idx/w1' } });
+    expect(h.svc.collect(h.svc.board('main').rows[0]!.childId).result).toMatchObject({ filesChanged: 1, branch: 'idx/w1', folder: '/data/chat-copies/child1', files: [{ path: 'hello-1.txt', status: 'added' }] });
+    // A repeated status posts no second card.
+    h.svc.statusChanged('child1', 'done');
+    await flush();
+    expect(h.posted).toHaveLength(1);
+  });
+
+  it('bring in merges through the host, keeps the outcome on the result and tells the window; a conflict keeps nothing', async () => {
+    let outcome: Awaited<ReturnType<NonNullable<OrchestrationDeps['work']>['bringIn']>> = { ok: false, reason: 'conflict', files: ['a.txt'], message: 'These files conflict: a.txt. Nothing was changed.' };
+    const calls: string[] = [];
+    const h = setup({ work: { leadFolder: () => '/lead', seal: async () => info(['a.txt', 'b.txt']), bringIn: async (id, lead) => { calls.push(`${id}@${lead}`); return outcome; } } });
+    await h.svc.delegate(task());
+    h.finish('child1', 'done');
+    await flush();
+    const childId = h.svc.board('main').rows[0]!.childId;
+    expect(await h.svc.bringIn(childId)).toMatchObject({ ok: false, reason: 'conflict', files: ['a.txt'] });
+    expect(h.svc.collect(childId).result?.broughtIn).toBeUndefined();
+    outcome = { ok: true, branch: 'idx/w1', files: ['a.txt', 'b.txt'], alreadyIn: false, copyRemoved: true, message: 'Brought in 2 files from idx/w1.' };
+    expect(await h.svc.bringIn(childId)).toMatchObject({ ok: true, copyRemoved: true });
+    expect(h.svc.collect(childId).result?.broughtIn).toMatchObject({ files: ['a.txt', 'b.txt'], copyRemoved: true });
+    expect(calls).toEqual(['child1@/lead', 'child1@/lead']);
+  });
+
+  it('bring in before the worker finished, or for a worker with no copy, says so', async () => {
+    const h = setup({ work: { leadFolder: () => '/lead', seal: async () => null, bringIn: async () => ({ ok: true, branch: '', files: [], alreadyIn: false, copyRemoved: false, message: '' }) } });
+    await h.svc.delegate(task());
+    const childId = h.svc.board('main').rows[0]!.childId;
+    await expect(h.svc.bringIn(childId)).rejects.toThrow(ORCHESTRATION.errors.noResult);
+    h.finish('child1', 'done');
+    await flush();
+    await expect(h.svc.bringIn(childId)).rejects.toThrow(ORCHESTRATION.errors.noBranch);
+  });
+
+  it('sends a briefing ahead of the task, and still sends the task when the briefing throws', async () => {
+    const h = setup({ brief: () => 'Goal: parse it' });
+    await h.svc.delegate(task());
+    expect(h.sent[0]?.[1]).toContain('Goal: parse it');
+    expect(h.sent[0]?.[1]).toContain('Task:\nWrite the parser tests');
+    const thrown = setup({ brief: () => { throw new Error('nope'); } });
+    await thrown.svc.delegate(task());
+    expect(thrown.sent).toEqual([['child1', 'Write the parser tests']]);
+  });
+
+  it('the per-chat switch defaults on, and off refuses a new worker', async () => {
+    const h = setup();
+    expect(h.svc.leadOn('main')).toBe(true);
+    expect(h.svc.board('main').leadOn).toBe(true);
+    h.svc.setLead('main', false);
+    expect(h.svc.board('main').leadOn).toBe(false);
+    await expect(h.svc.delegate(task())).rejects.toThrow(LEAD.switchOff);
+    h.svc.setLead('main', true);
+    expect((await h.svc.delegate(task())).status).toBe('started');
+  });
+
+  it('a note is sent to a started worker and refused for one still queued', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ task: 'first' }));
+    const second = await h.svc.delegate(task({ task: 'second' }));
+    if (second.status !== 'queued') throw new Error('expected queued');
+    const started = h.svc.board('main').rows.find((r) => r.state === 'working')!;
+    await h.svc.note(started.childId, '  look at the tests  ');
+    expect(h.sent.at(-1)).toEqual(['child1', 'look at the tests']);
+    await expect(h.svc.note(second.row.childId, 'wait')).rejects.toThrow(LEAD.notStarted);
+  });
+
+  it('stop all interrupts the running worker and does not start the queued one', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ task: 'first' }));
+    await h.svc.delegate(task({ task: 'second' }));
+    await h.svc.stopAll('main');
+    expect(h.interrupted).toEqual(['child1']);
+    expect(h.sent.map((s) => s[1])).toEqual(['first']);
+    expect(h.svc.board('main').rows.map((r) => r.state)).toEqual(['stopped', 'stopped']);
+  });
+
+  it('re-run sends the same task again', async () => {
+    const h = setup();
+    const first = await h.svc.delegate(task());
+    if (first.status !== 'started') throw new Error('expected started');
+    h.finish('child1', 'done');
+    const again = await h.svc.rerun(first.row.childId);
+    expect(again.status).toBe('started');
+    expect(h.sent.at(-1)?.[1]).toBe('Write the parser tests');
+  });
+
+  it('needs you posts one notice, and a later wait posts again', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    const titles = () => h.posted.filter((m) => m.parts.some((p) => p.type === 'notice' && p.title === LEAD.needsYouTitle));
+    h.svc.statusChanged('child1', 'needs_you');
+    h.svc.statusChanged('child1', 'needs_you');
+    expect(titles()).toHaveLength(1);
+    expect(titles()[0]?.parts[0]).toMatchObject({ type: 'notice', tone: 'warning', linkSessionId: 'child1' });
+    h.svc.statusChanged('child1', 'working');
+    h.svc.statusChanged('child1', 'needs_you');
+    expect(titles()).toHaveLength(2);
+  });
+
+  it('says what a worker is doing, and which agents can start workers themselves', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'working', activity: { step: 'Reading src/a.ts', since: 1 } });
+    expect(h.svc.board('main').rows[0]?.doing).toBe('Reading src/a.ts');
+    const folder = setup({ work: { leadFolder: () => '/proj', seal: async () => null, bringIn: async () => ({ ok: false, message: 'no' }) as never, inProjectFolder: (id) => id === 'child1' } });
+    await folder.svc.delegate(task());
+    folder.mk('child1', { ...folder.sessions.get('child1')!, status: 'working', activity: { step: 'Reading src/a.ts', since: 1 } });
+    expect(folder.svc.board('main').rows[0]?.doing).toBe(WORKTREE_TASK.copy.inProjectFolder);
+    h.mk('main', { ...h.sessions.get('main')!, kind: 'codex' });
+    expect(h.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotCodex });
+    h.mk('main', { ...h.sessions.get('main')!, kind: 'claude' });
+    expect(h.svc.board('main')).toMatchObject({ via: 'tools', cannot: null });
+    expect(h.svc.board('missing')).toMatchObject({ via: 'tools', cannot: null });
+    const agy = setup({ antigravity: () => true });
+    expect(agy.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotAntigravity });
   });
 });

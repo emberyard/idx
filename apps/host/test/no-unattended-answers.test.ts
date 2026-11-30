@@ -1,6 +1,9 @@
+import { judgeTool } from '@idx/protocol/approvals';
+import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApprovalService } from '../src/approvals/approval-service.js';
+import { answersOnlyCall } from '../src/compare/compare-rules.js';
 import type { SessionService } from '../src/sessions/session-service.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -150,5 +153,25 @@ describe('IDX-1183: answers nobody pressed for say which rule gave them', () => 
     expect(answered(d)).toEqual(['plan']);
     expect(lines(s.id).some((t) => /Run without asking/.test(t))).toBe(true);
     expect(env!.sessions.messages(s.id).pendingPermissions.map((p) => p.id)).toEqual(['held']);
+  });
+
+  it('an answers-only run allows a safe read and refuses a write, even in Run without asking, and the decision line names the rule', async () => {
+    env = makeSessionEnv({
+      answersOnly: (_id, tool, input) => answersOnlyCall(judgeTool(tool, input, { cwd: env!.root, home: env!.root })),
+    });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', permissionMode: 'bypass' });
+    const d = env.lastDriver();
+    d.requestPermission({ id: 'read', tool: 'Bash', input: { command: 'ls -la' } });
+    d.requestPermission({ id: 'write', tool: 'Write', input: { file_path: 'a.txt', content: 'x' } });
+    d.requestPermission({ id: 'q', tool: 'AskUserQuestion', input: { questions: [] }, isQuestion: true });
+    await flush();
+    expect(answered(d).sort()).toEqual(['read', 'write']);
+    expect(env.sessions.messages(s.id).pendingPermissions.map((p) => p.id)).toEqual(['q']);
+    expect(lines(s.id)).toEqual([
+      `Allowed by ${TRY_N_WAYS.copy.answersOnlyRule}: ls -la`,
+      `Denied by ${TRY_N_WAYS.copy.answersOnlyRule}: Write a.txt`,
+    ]);
+    const text = env.sessions.messages(s.id).messages.flatMap((m) => m.parts).flatMap((p) => p.type === 'text' ? [p.text] : []);
+    expect(text).toContain(TRY_N_WAYS.copy.writeRefused);
   });
 });

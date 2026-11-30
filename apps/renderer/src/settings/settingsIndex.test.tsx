@@ -16,7 +16,7 @@ import { useSettingReveal } from './reveal';
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
 /** Every page renders inside the frame; the rows that already carry a home key must belong to that page's entry. */
-const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const PAGES: SettingsSection[] = ['capabilities', 'general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
 
 async function keysOf(page: SettingsSection) {
   const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) });
@@ -111,7 +111,7 @@ describe('ticket 935: the search box in Settings', () => {
   it('says so when nothing matches', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.type(screen.getByRole('combobox', { name: 'Search settings' }), 'qqqq');
-    expect(screen.getByTestId('settings-search-empty')).toHaveTextContent('No setting matches “qqqq”.');
+    expect(screen.getByTestId('settings-search-empty')).toHaveTextContent('No setting matches “qqqq”');
   });
   it('shows the colour scheme in use', async () => {
     useTheme.getState().setPreference('dark');

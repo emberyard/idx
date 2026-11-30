@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import type { ChatResult, PrCheck, PrInfo } from '@idx/protocol/schemas';
 import { PrChip, ShipCard } from '../src/chat/ShipCard';
-import { ChatScreen } from '../src/screens/Chat';
+import { ChatV2 } from '../src/screens/ChatV2';
 import { ChangesScreen } from '../src/screens/Changes';
 import { putPr, usePrs } from '../src/ship';
 import { useApp } from '../src/store';
@@ -77,34 +77,38 @@ describe('the turn-end card (iPhone app)', () => {
 });
 
 describe('Send failure to agent (iPhone app)', () => {
-  const open = async () => {
+  // IDX-1354: as on the Mac, the first and second send are one press; the Mac's loop guard (third send) opens the sheet to ask.
+  const mount = async () => {
     useApp.setState({ conn: 'online' });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
     await wrap(<ShipCard id="s" conn={conn} working={false} />);
-    fireEvent.press(await screen.findByTestId('send-failure'));
-    await waitFor(() => expect(screen.getByTestId('send-failure-go').props.accessibilityState.disabled).toBe(false));
   };
-  it('Not now sends nothing', async () => {
-    await open();
-    fireEvent.press(screen.getByTestId('send-failure-cancel'));
-    expect(calls.map((c) => c[0])).not.toContain('pr.sendFailure');
-  });
-  it('sends one message and says the fix was sent', async () => {
-    await open();
-    await act(async () => { fireEvent.press(screen.getByTestId('send-failure-go')); });
+  it('one press sends one message and says the fix was sent; no sheet', async () => {
+    await mount();
+    await act(async () => { fireEvent.press(await screen.findByTestId('send-failure')); });
     await waitFor(() => expect(screen.getByTestId('fix-sent')).toBeTruthy());
     expect(calls.filter((c) => c[0] === 'pr.sendFailure')).toEqual([['pr.sendFailure', { sessionId: 's' }]]);
+    expect(screen.queryByTestId('send-failure-sheet')).toBeNull();
   });
-  it('from the 3rd send the sheet asks "Send again?" at Medium risk, then sends with confirmThird', async () => {
+  it('from the 3rd send the sheet asks "Send again?" at Medium risk; Not now sends nothing more; Send sends with confirmThird', async () => {
     sendFailure = (p) => { if (p.confirmThird !== true) throw new Error('The agent has tried 3 times on this PR. Send again?'); return { messageId: 'm' }; };
-    await open();
-    await act(async () => { fireEvent.press(screen.getByTestId('send-failure-go')); });
+    await mount();
+    await act(async () => { fireEvent.press(await screen.findByTestId('send-failure')); });
     await screen.findByText('The agent has already tried 3 times on this PR. This would be try 4. Send again?');
     expect(screen.getByTestId('risk-word').props.children).toBe('Medium risk');
     expect(calls.filter((c) => c[0] === 'pr.sendFailure')).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId('send-failure-go').props.accessibilityState.disabled).toBe(false));
     await act(async () => { fireEvent.press(screen.getByTestId('send-failure-go')); });
     await waitFor(() => expect(calls.filter((c) => c[0] === 'pr.sendFailure')).toHaveLength(2));
     expect(calls.filter((c) => c[0] === 'pr.sendFailure')[1]![1]).toEqual({ sessionId: 's', confirmThird: true });
+  });
+  it('a send that fails for another reason opens the sheet with the reason and Send again', async () => {
+    sendFailure = () => { throw new Error('The pull request is closed.'); };
+    await mount();
+    await act(async () => { fireEvent.press(await screen.findByTestId('send-failure')); });
+    expect(await screen.findByText('The pull request is closed.')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('send-failure-cancel'));
+    expect(calls.filter((c) => c[0] === 'pr.sendFailure')).toHaveLength(1);
   });
 });
 
@@ -117,11 +121,12 @@ describe('the Changes screen and the chat (iPhone app)', () => {
     expect(screen.queryByText(/Revert|Accept|Undo$/)).toBeNull();
     expect(calls.find((c) => c[0] === 'session.diff')![1]).toEqual({ sessionId: 's', messageId: 'sum' });
   });
-  it('the chat header carries the PR chip once the Mac has said there is a pull request', async () => {
+  it('the chat details carry the pull request row once the Mac has said there is a pull request', async () => {
     useApp.setState({ conn: 'online', hosts: [], sessions: { s: { id: 's', projectId: 'p', kind: 'claude', title: 'Chat', status: 'idle', archived: false, lastEventAt: 1, model: 'opus', permissionMode: 'ask' } as never }, projects: [], attention: [], labs: null,
       chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } } });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
-    await wrap(<ChatScreen id="s" conn={conn} />);
-    expect((await screen.findAllByTestId('pr-chip')).length).toBeGreaterThan(0);
+    await wrap(<ChatV2 id="s" conn={conn} />);
+    await fireEvent.press(await screen.findByTestId('chat-details'));
+    expect(within(await screen.findByTestId('sheet-pr')).getByText(/#894/)).toBeTruthy();
   });
 });

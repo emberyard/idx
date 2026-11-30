@@ -1,0 +1,29 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113 item 4: every New chat picker opens inside the screen and closes again. Fixture scene: new.
+---
+- extendedWaitUntil:
+    visible:
+      id: project-picker
+    timeout: 15000
+- tapOn:
+    id: project-picker
+- assertVisible:
+    id: project-none
+- tapOn:
+    id: project-none
+- tapOn:
+    id: model-picker
+- assertVisible:
+    id: model-default
+- tapOn:
+    id: model-default
+- tapOn:
+    id: mode-picker
+- assertVisible:
+    id: mode-ask
+- assertVisible:
+    id: mode-bypass
+- tapOn:
+    id: mode-ask
+- assertVisible:
+    id: mode-picker

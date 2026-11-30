@@ -29,6 +29,30 @@ describe('turn', () => {
     ] });
     expect(outcome).toEqual({ status: 'done', attention: 'done' });
   });
+  it('IDX-1495: a background worker\'s edits never land on the lead\'s reply; a foreground subagent\'s still do', () => {
+    const t = new TurnTracker();
+    const edit = (id: string, path: string, parent: string) => {
+      t.observe({ kind: 'toolUse', id, name: 'Write', input: { file_path: path, content: 'x' }, sub: true, parent });
+      t.observe({ kind: 'toolResult', id, isError: false, toolUseResult: undefined, sub: true });
+    };
+    // Turn 1: the lead starts a background worker (run_in_background) and a foreground one; the CLI also reports a third as backgrounded.
+    t.observe({ kind: 'toolUse', id: 'bg', name: 'Agent', input: { description: 'IDX-1477 secret value leak', prompt: 'p', run_in_background: true } });
+    t.observe({ kind: 'toolUse', id: 'fg', name: 'Agent', input: { description: 'Review', prompt: 'p' } });
+    t.observe({ kind: 'toolUse', id: 'moved', name: 'Agent', input: { description: 'Moved', prompt: 'p' } });
+    t.observe({ kind: 'task', part: { type: 'task', taskId: 't3', taskType: 'local_agent', description: 'Moved', status: 'running', background: true, startedAt: 1, toolUseId: 'moved' } });
+    edit('w1', '/wt/secret/test/fixtures/fake-vault.mjs', 'bg');
+    edit('w2', '/p/src/review.ts', 'fg');
+    edit('w3', '/wt/moved/STATUS.log', 'moved');
+    const first = t.finish(result(), ctx).summary;
+    expect(first?.parts.find((p) => p.type === 'files_changed')).toEqual({ type: 'files_changed', files: [{ path: '/p/src/review.ts', add: 1, del: 0 }] });
+    // Turn 2: the lead continues on its own while the worker started in turn 1 keeps writing in its worktree.
+    t.observe({ kind: 'toolUse', id: 'own', name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'a', new_string: 'b' } });
+    t.observe({ kind: 'toolResult', id: 'own', isError: false, toolUseResult: undefined });
+    edit('w4', '/wt/secret/host/test/toolbox-secret.test.ts', 'bg');
+    edit('w5', '/wt/other/x.ts', 'unknown-parent');
+    const second = t.finish(result(), ctx).summary;
+    expect(second?.parts.find((p) => p.type === 'files_changed')).toEqual({ type: 'files_changed', files: [{ path: '/p/a.ts', add: 1, del: 1 }] });
+  });
   it('emits no summary for tool-free turns and resets between turns', () => {
     const t = new TurnTracker();
     t.observe({ kind: 'toolUse', id: 'a', name: 'Bash', input: {} });

@@ -3,17 +3,20 @@ import { cachedLoginShell, loginEnvReady } from '../env/login-shell.js';
 import { lstat, mkdir, readFile, readdir, realpath, stat, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { detectGeminiAuth } from '@idx/adapter-gemini';
+import { detectGeminiAuth, parseAgyModels } from '@idx/adapter-gemini';
 import { revealPath } from '../files/reveal.js';
 import { folderExists, folderInUse } from './account-folders.js';
-import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { carryGeminiRetention } from './gemini-retention.js';
+import { ensureRetention, inspectRetention, isShort, repairRetention } from './retention.js';
+import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, setupGap, syncPlugins, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
+import { ACCOUNT_CAPABILITIES, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { ModelOption } from '@idx/protocol/driver';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, type LaunchEnv } from './account-env.js';
+import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, probeHomeBlock, type LaunchEnv } from './account-env.js';
 import { clearAnswered, freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
 
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
@@ -62,6 +65,8 @@ export function childEnv(base: Readonly<Record<string, string | undefined>>, lau
 
 export interface AccountServiceDeps {
   profiles: ProfileService;
+  /** Ticket 1387: the person switched this agent off; its accounts are never warmed. */
+  agentOff?: ((agent: string) => boolean) | undefined;
   claudePath(): Promise<string>;
   geminiPath(): Promise<string>;
   /** IDX-459: the Cursor pre-flight (`--version` + `status`, never a login) under the account's env. Absent = Cursor status is unknown. */
@@ -79,6 +84,8 @@ export interface AccountServiceDeps {
   env?: Readonly<Record<string, string | undefined>> | undefined;
   home?: string | undefined;
   run?: EnvRun | undefined;
+  /** Ticket 1389: tests pass 'darwin'; absent = this machine. */
+  platform?: string | undefined;
   now(): number;
   log?: Log | undefined;
   /** Reads only Gemini's settings file (the chosen auth type), never a token file. */
@@ -91,6 +98,10 @@ export interface AccountServiceDeps {
   probe?: AccountProbe | undefined;
   /** IDX-78: the endpoint "Check" (tests pass a fake). */
   fetch?: FetchFn | undefined;
+  /** IDX-1371: the "Show local models when Ollama is running" setting. Absent = on. */
+  showLocalModels?: (() => boolean) | undefined;
+  /** IDX-1371: where the zero-setup offer looks (tests point it at a loopback stub). Default `ACCOUNTS.custom.localOffer.baseUrl`. */
+  localOfferBase?: string | undefined;
   /**
    * IDX-98: a Gemini account's catalog with no chat (`initialize` + `session/new`, no prompt, no tokens) under its env.
    * Absent = Gemini lists are only learnt from running chats.
@@ -134,6 +145,13 @@ export class AccountService {
    */
   async prepareFolder(a: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }): Promise<void> {
     await mkdir(a.folder, { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+    if ((ACP_OWN_FOLDER_KINDS as readonly string[]).includes(a.kind)) {
+      if (a.kind === 'acp-home') {
+        await mkdir(join(a.folder, '.config'), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+        await mkdir(join(a.folder, '.local', 'share'), { recursive: true, mode: DATA_PERMISSIONS.dirMode });
+      }
+      return;
+    }
     if (a.kind === 'antigravity-google') { await this.prepareAntigravityHome(a); return; }
     const authType = geminiAuthTypeFor(a.kind);
     // Gemini settings: with Share my setup they are rebuilt from the user's own (IDX-286); otherwise only the sign-in choice is written.
@@ -158,6 +176,9 @@ export class AccountService {
       await applyShare({ provider: ACCOUNT_KIND_INFO[a.kind].provider as ShareProvider, folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected })
         .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not apply Share my setup`, e));
       if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
+        // IDX-1418: a settings copy this module made keeps following the plugins you turn on (only ids it has not set itself are added).
+        await syncPlugins({ folder: a.folder, sourceRoot: userDir, mode: a.sharing.mode, selected: a.sharing.selected }, 'copy', this.d.now())
+          .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not add your plugins`, e));
         await applyMcp({ folder: a.folder, claudeJson: ownClaude && ownClaude.trim() !== '' ? join(ownClaude, ACCOUNTS.share.mcp.sourceFile) : join(home, ACCOUNTS.share.mcp.sourceFile), mode: a.sharing.mode, selected: a.sharing.selected })
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not write the shared MCP servers`, e));
       }
@@ -166,7 +187,27 @@ export class AccountService {
           .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not copy Gemini settings`, e));
       }
     }
+    // IDX-1508: last, so a home whose settings are rebuilt from yours (retention included) is a no-op; any other Gemini home still keeps
+    // chats as long as you do (its `.gemini/tmp` is your store).
+    if (authType !== undefined) {
+      await carryGeminiRetention(join(a.folder, ACCOUNTS.geminiSettingsRelative), join(userDir, ACCOUNTS.geminiSettingsRelative), this.d.now())
+        .catch((e: unknown) => this.d.log?.(`account ${a.id}: could not carry Gemini chat retention`, e));
+    }
+    // IDX-1508: last, after Share my setup had its chance to link or copy your settings. A folder with no settings file gets your chat
+    // retention (the shared `projects` store is swept by it); a shorter value in a file of the account's own is reported, never changed.
+    if (ACCOUNT_KIND_INFO[a.kind].provider === 'claude') {
+      const r = await ensureRetention({ folder: a.folder, sourceRoot: userDir, now: this.d.now() })
+        .catch((e: unknown) => { this.d.log?.(`account ${a.id}: could not check chat retention`, e); return undefined; });
+      if (r?.action === 'wrote' || r?.action === 'raised') this.d.log?.(`account ${a.id}: chat retention set to ${r.facts?.days ?? '?'} days (${r.action})`);
+      if (r?.action === 'short' && r.facts && !this.#retentionWarned.has(a.id)) {
+        this.#retentionWarned.add(a.id);
+        this.d.log?.(`account ${a.id}: its own settings keep chats ${r.facts.days} days, your setup ${r.facts.yours}; Diagnose offers a Repair`);
+      }
+    }
   }
+
+  /** IDX-1508: accounts whose shorter retention was already logged this run (once each). */
+  readonly #retentionWarned = new Set<string>();
 
   /** Ticket 282: the version each CLI reports for itself (`--version`), looked up at most every few minutes; undefined when it cannot be run. */
   readonly #versions = new Map<string, { at: number; version: string | undefined }>();
@@ -176,6 +217,11 @@ export class AccountService {
     const meta = ACCOUNT_KIND_INFO[kind];
     const agent = meta.agent === 'antigravity' ? 'antigravity' : meta.provider;
     let version: string | undefined;
+    if (agent === 'acp') {
+      const models = this.d.meta?.get(id).models;
+      const note = this.d.profiles.note(id);
+      return { id, agent, usedBy: this.d.profiles.usedBy(id), ...(models && models.list.length > 0 ? { models: { count: models.list.length, listedAt: models.at } } : {}), ...(note ? { note } : {}) };
+    }
     const cached = this.#versions.get(agent);
     if (cached && this.d.now() - cached.at < ACCOUNTS.info.versionTtlMs) version = cached.version;
     else {
@@ -265,7 +311,7 @@ export class AccountService {
     if (info.agent === 'kimi') throw new Error(KIMI_CLI.signInHint('kimi')); // IDX-969: IDX never starts a Kimi sign-in
     if (info.agent === 'codex') throw new Error(CODEX_CLI.signInHint('codex')); // IDX-1167: IDX never starts a Codex sign-in (the owner runs `codex login` in a terminal)
     if (info.agent === 'opencode') throw new Error(OPENCODE_CLI.signInHint('opencode')); // IDX-970: IDX never starts an OpenCode sign-in
-    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Accounts`);
+    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Agents and accounts`);
     if (info.agent === 'antigravity') {
       if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
       if (!this.d.agyPath) throw new Error(ANTIGRAVITY.copy.notFound);
@@ -317,7 +363,7 @@ export class AccountService {
       launch = await this.d.profiles.resolveLaunch(id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Accounts\.$/, '') };
+      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '') };
     }
     if (kind === 'claude-custom') {
       const p = this.d.profiles.get(id);
@@ -517,7 +563,7 @@ export class AccountService {
         const o = this.d.meta?.get(other.id).details;
         if (o?.email?.trim().toLowerCase() !== email) continue;
         if (mine?.organization && o.organization && mine.organization !== o.organization) continue;
-        const isDefault = other.id === ACCOUNTS.defaultIds[other.provider];
+        const isDefault = other.provider !== 'acp' && other.id === ACCOUNTS.defaultIds[other.provider];
         warnings.push({ kind: isDefault ? 'same-as-default' : 'same-identity', text: isDefault ? ACCOUNTS.folder.copy.sameAsDefault(other.label) : ACCOUNTS.folder.copy.sameIdentity(other.label) });
       }
     }
@@ -564,6 +610,14 @@ export class AccountService {
   /** IDX-98: one probe per account at a time (a second caller shares it). */
   readonly #probing = new Map<string, Promise<void>>();
 
+  /** Ticket 1389: the launch env for a list or status process; refuses (nothing started) when the account's own HOME would hide the login keychain on macOS. */
+  async #probeLaunch(id: string, opts?: { prepare?: boolean }): Promise<LaunchEnv> {
+    const launch = await this.d.profiles.resolveLaunch(id, opts);
+    const why = probeHomeBlock(this.env, launch, this.d.platform ?? process.platform, this.d.profiles.kind(id));
+    if (why !== undefined) throw new Error(why);
+    return launch;
+  }
+
   /** Runs `fn` once per account at a time; failures are logged, never thrown. */
   #refresh(id: string, fn: () => Promise<void>): Promise<void> {
     const running = this.#probing.get(id);
@@ -581,7 +635,7 @@ export class AccountService {
 
   /** IDX-532: can this Grok / Cursor account be probed now? Found and signed in (checked with the CLI's own `--version` / status, never a login). */
   async #cliState(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex'): Promise<{ ok: boolean; version?: string | undefined; reason?: string | undefined }> {
-    const launch = await this.d.profiles.resolveLaunch(id);
+    const launch = await this.#probeLaunch(id);
     if (agent === 'grok') {
       const g = await this.d.grokCheck?.(launch.env).catch(() => undefined);
       if (!g) return { ok: true };
@@ -629,7 +683,7 @@ export class AccountService {
       try {
         const state = await this.#cliState(id, agent);
         if (!state.ok) { this.#lastProbe.set(id, { at: this.d.now(), error: state.reason }); return; }
-        const r = await probe(await this.d.profiles.resolveLaunch(id));
+        const r = await probe(await this.#probeLaunch(id));
         const modes = (r as { modes?: string[] }).modes;
         if (r.models.length === 0) { this.#lastProbe.set(id, { at: this.d.now(), empty: true }); return; }
         this.recordModels(id, r.models, 'acp', modes, state.version);
@@ -655,13 +709,15 @@ export class AccountService {
    * time-to-live or came from another CLI version, with a refresh started in the background and `refreshing` set); with nothing
    * remembered this waits for the promptless probe (the menu shows "Loading models…"), and says why when it fails.
    */
-  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex'): Promise<AccountModels> {
-    const probe = this.#probeOf(agent);
-    const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : 'Cursor';
-    const read = () => this.d.meta?.get(id).models;
+  async #agentModels(id: string, agent: 'grok' | 'cursor' | 'kimi' | 'opencode' | 'codex' | 'dsh', probing = true): Promise<AccountModels> {
+    const probed = agent === 'dsh' ? undefined : agent;
+    const probe = probed === undefined ? undefined : this.#probeOf(probed);
+    const name = agent === 'grok' ? 'Grok' : agent === 'codex' ? 'Codex' : agent === 'kimi' ? 'Kimi' : agent === 'opencode' ? 'OpenCode' : agent === 'dsh' ? 'DeepSeek Harness' : 'Cursor';
+    // IDX-1270: only a list this agent reported counts; a Claude list ('cli') recorded on this account by the old fall-through is ignored.
+    const read = () => { const m = this.d.meta?.get(id).models; return m?.source === 'acp' ? m : undefined; };
     const answer = (c: NonNullable<ReturnType<typeof read>>): AccountModels => {
       const fresh = c.v === ACCOUNTS.usage.modelsSchema && this.d.now() - c.at < ACCOUNTS.usage.modelsTtlMs && !this.#versionStale.has(id);
-      if (!fresh && probe && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, agent);
+      if (probing && !fresh && probe && probed && !this.#probing.has(id) && this.#probeDue(id)) void this.#probeAgent(id, probed);
       const refreshing = this.#probing.has(id);
       const error = this.#lastProbe.get(id)?.error;
       return {
@@ -672,8 +728,10 @@ export class AccountService {
     };
     const cached = read();
     if (cached) return answer(cached);
-    if (!probe) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
-    await this.#probeAgent(id, agent).catch(() => undefined);
+    // Ticket 1389: opening a menu never starts the CLI; the list comes from the background refresh or an explicit Refresh.
+    if (!probing) return { models: [], source: 'none', ...(this.#probing.has(id) ? { refreshing: true } : {}), detail: this.#lastProbe.get(id)?.error ?? `${name} lists its models in the background` };
+    if (!probe || !probed) return { models: [], source: 'none', detail: agent === 'grok' ? `${name} lists its models when a chat starts` : `${name} lists its models once a chat is open` };
+    await this.#probeAgent(id, probed).catch(() => undefined);
     const after = read();
     if (after) return answer(after);
     const last = this.#lastProbe.get(id);
@@ -688,7 +746,7 @@ export class AccountService {
     return this.#refresh(id, async () => {
       const probe = this.d.geminiProbe;
       if (!probe) return;
-      const r = await probe(await this.d.profiles.resolveLaunch(id));
+      const r = await probe(await this.#probeLaunch(id));
       this.recordModels(id, r.models, 'acp', r.modes);
     });
   }
@@ -697,7 +755,7 @@ export class AccountService {
     return this.#refresh(id, async () => {
       const probe = this.d.probe;
       if (!probe) return;
-      const r = await probe(await this.d.profiles.resolveLaunch(id));
+      const r = await probe(await this.#probeLaunch(id));
       this.recordModels(id, r.models.map(toInfo), 'cli');
       if (r.account) this.recordAccountInfo(id, r.account);
     });
@@ -712,6 +770,7 @@ export class AccountService {
     for (const p of this.d.profiles.list()) {
       if (ids && !ids.includes(p.id)) continue;
       const kind = this.d.profiles.kind(p.id);
+      if (this.d.agentOff?.(ACCOUNT_KIND_INFO[kind].agent) === true) continue; // Ticket 1387
       if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') continue; // never started in the background: agy talks to Google
       const cliAgent = ACCOUNT_KIND_INFO[kind].agent;
       if (cliAgent === 'grok' || cliAgent === 'cursor' || cliAgent === 'kimi' || cliAgent === 'opencode' || cliAgent === 'codex') {
@@ -727,7 +786,7 @@ export class AccountService {
         await this.#probeAgent(p.id, cliAgent).catch(() => undefined);
         continue;
       }
-      if (kind === 'claude-default' || kind === 'claude-custom' || kind === 'claude-bedrock' || kind === 'claude-vertex') continue;
+      if (kind === 'claude-default' || ACCOUNT_CAPABILITIES[kind].modelsSource === 'configured') continue;
       const cached = this.d.meta?.get(p.id).models;
       if (cached && cached.v === ACCOUNTS.usage.modelsSchema && this.d.now() - cached.at < ACCOUNTS.usage.modelsTtlMs) continue;
       // A tool without its own catalog probe is left alone. It is not asked with another tool's probe.
@@ -736,14 +795,55 @@ export class AccountService {
     }
   }
 
+  /** `agy models` under the account's own sign-in: the models that account can run, remembered per account. [] when agy is missing, signed out or silent. */
+  async #agyModels(id: string): Promise<ModelInfo[]> {
+    if (!this.d.agyPath) return [];
+    try {
+      const launch = await this.#probeLaunch(id, { prepare: false });
+      const file = await this.d.agyPath();
+      const r = await (this.d.run ?? realEnvRun)(file, AGY_CHAT.modelsArgs, { ...childEnv(this.env, launch), NO_COLOR: '1' }, AGY_CHAT.probeTimeoutMs);
+      if (r.code !== 0) return [];
+      const list = parseAgyModels(r.stdout).map((m): ModelInfo => ({ value: m.value, displayName: m.displayName, description: m.description }));
+      this.recordModels(id, list, 'cli');
+      return list;
+    } catch { return []; }
+  }
+
   /**
    * IDX-78 host API for the model picker: the models one account offers. Never calls AWS / Google Cloud: Bedrock and
    * Vertex accounts list the ids saved on them; a custom endpoint its typed ids; Gemini its CLI's last ACP list.
    * Subscription / API-key accounts: the SDK's supportedModels() under the account's own env (cached).
    */
-  async models(id: string): Promise<AccountModels> {
+  async models(id: string, opts: { probe?: boolean } = {}): Promise<AccountModels> {
     const kind = this.d.profiles.kind(id);
-    if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') return { models: [], source: 'none', detail: 'Antigravity shows its models inside the terminal' };
+    // Ticket 1389: `probe: false` (the picker opening) never starts a CLI: the remembered list answers, marked stale when old. A switched-off agent is never probed either.
+    const probe = opts.probe !== false && this.d.agentOff?.(ACCOUNT_KIND_INFO[kind].agent) !== true;
+    if (!probe) {
+      const agent = ACCOUNT_KIND_INFO[kind].agent;
+      if (agent === 'grok' || agent === 'cursor' || agent === 'kimi' || agent === 'codex' || agent === 'opencode' || agent === 'dsh') return this.#agentModels(id, agent, false);
+      // Saved ids and a local server's own list start no CLI; everything else answers from what is remembered.
+      if (ACCOUNT_CAPABILITIES[kind].modelsSource !== 'configured') {
+        const have = this.d.meta?.get(id).models;
+        const refreshing = this.#probing.has(id) ? { refreshing: true as const } : {};
+        if (!have || have.list.length === 0) return { models: [], source: 'none', ...refreshing, ...(agent === 'antigravity' ? { detail: 'Antigravity lists its models once a chat is open' } : {}) };
+        const fresh = have.v === ACCOUNTS.usage.modelsSchema && this.d.now() - have.at < ACCOUNTS.usage.modelsTtlMs;
+        return { models: have.list, source: agent === 'gemini' ? 'acp' : have.source, at: have.at, ...(fresh ? {} : { stale: true }), ...refreshing, ...(have.modes ? { modes: have.modes } : {}) };
+      }
+    }
+    if (ACCOUNT_KIND_INFO[kind].agent === 'antigravity') {
+      // IDX-1270: agy is never started just to list models (it talks to Google). The list its last chat-view chat reported on this
+      // account is shown (each Google sign-in has its own plan, so its own list); with none yet, the terminal shows them.
+      const last = this.d.meta?.get(id).models;
+      const fresh = last !== undefined && last.list.length > 0 && last.v === ACCOUNTS.usage.modelsSchema && this.d.now() - last.at < ACCOUNTS.usage.modelsTtlMs;
+      if (last && last.list.length > 0 && fresh) return { models: last.list, source: last.source, at: last.at, ...(last.modes ? { modes: last.modes } : {}) };
+      // The account's own list, read once with `agy models` (no prompt, no quota) and kept with its time; never a list from config.
+      const listed = await this.#agyModels(id);
+      if (listed.length > 0) return { models: listed, source: 'cli', at: this.d.now() };
+      if (last && last.list.length > 0) return { models: last.list, source: last.source, at: last.at, ...(last.modes ? { modes: last.modes } : {}) };
+      return { models: [], source: 'none', detail: 'Antigravity did not list its models for this account' };
+    }
+    // IDX-1270: DeepSeek Harness has no promptless probe; it was falling through to the Claude probe and showing Claude's models.
+    if (ACCOUNT_KIND_INFO[kind].agent === 'dsh') return this.#agentModels(id, 'dsh');
     // Ticket 499 / IDX-459 / IDX-532: Grok and Cursor lists are remembered per account (a running chat or the promptless probe wrote them).
     if (ACCOUNT_KIND_INFO[kind].agent === 'grok') return this.#agentModels(id, 'grok');
     if (ACCOUNT_KIND_INFO[kind].agent === 'cursor') return this.#agentModels(id, 'cursor');
@@ -755,7 +855,19 @@ export class AccountService {
     const configured = (ids: string[]): ModelInfo[] => ids.map((v) => ({ value: v, displayName: v, description: 'Saved on this account' }));
     if (kind === 'claude-custom') {
       const ids = customModels(c);
-      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Accounts' }) };
+      // IDX-1371: a local server (Ollama) lists what it has right now; the saved ids stay, after the live ones.
+      if (c.endpointMode === 'local' && isLocalUrl(c.baseUrl)) {
+        const live = await this.#localModels(id, c);
+        if (live !== null) {
+          const have = new Set(live.map((m) => m.value));
+          const saved = ids.filter((v) => !have.has(v)).map((v): ModelInfo => ({ value: v, displayName: v, description: ACCOUNTS.custom.discoverCopy.savedOnly }));
+          return { models: [...live, ...saved], source: 'configured' };
+        }
+        const url = normalizeBaseUrl(c.baseUrl);
+        const host = url ? new URL(url).host : (c.baseUrl ?? '');
+        return { models: configured(ids), source: 'configured', detail: ACCOUNTS.custom.discoverCopy.notRunning(host) };
+      }
+      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Agents and accounts' }) };
     }
     if (kind === 'claude-bedrock' || kind === 'claude-vertex') {
       const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
@@ -778,6 +890,67 @@ export class AccountService {
     cached = read();
     if (cached) return { models: cached.list, source: gemini ? 'acp' : 'cli', ...(cached.modes ? { modes: cached.modes } : {}) };
     return { models: [], source: 'none', detail: gemini ? 'Gemini CLI did not list its models (is it signed in?)' : 'The CLI did not list its models' };
+  }
+
+  /**
+   * IDX-1371: zero setup. With the setting on and no Ollama account yet, the installed chat models of an Ollama on its default LOOPBACK
+   * address (one quick GET, cached like `#localModels`); else none. Never a pull or a download; never a non-loopback address.
+   */
+  async localOffer(): Promise<{ models: ModelInfo[]; baseUrl?: string }> {
+    const O = ACCOUNTS.custom.localOffer;
+    if (this.d.showLocalModels && !this.d.showLocalModels()) return { models: [] };
+    const base = normalizeBaseUrl(this.d.localOfferBase ?? O.baseUrl);
+    if (base === undefined) return { models: [] };
+    const target = new URL(base);
+    if (!O.loopbackHosts.includes(target.hostname)) return { models: [] };
+    const portOf = (u: URL): string => u.port || (u.protocol === 'https:' ? '443' : '80');
+    // An account already pointing at a local Ollama (any loopback name, same port) means the offer is not needed.
+    const have = this.d.profiles.listPublic().some((p) => {
+      if (this.d.profiles.kind(p.id) !== 'claude-custom') return false;
+      const u = normalizeBaseUrl(this.d.profiles.get(p.id).config?.baseUrl);
+      if (u === undefined) return false;
+      const url = new URL(u);
+      return O.loopbackHosts.includes(url.hostname) && portOf(url) === portOf(target);
+    });
+    if (have) return { models: [] };
+    const list = await this.#localModels('__local-offer__', { baseUrl: base });
+    return list && list.length > 0 ? { models: list, baseUrl: base } : { models: [] };
+  }
+
+  /** IDX-1371: the last live list per local account, so opening the picker twice in a row asks the server once. */
+  #localCache = new Map<string, { at: number; list: ModelInfo[] }>();
+
+  /**
+   * IDX-1371: the models a local custom endpoint serves right now, or null when nothing answered. GETs only the saved base URL
+   * (`ACCOUNTS.custom.discover.paths`), never following a redirect, with the account's own token when one is saved. Models that only
+   * embed (Ollama says `capabilities: ["embedding"]`) are left out: they cannot chat.
+   */
+  async #localModels(id: string, c: AccountConfig): Promise<ModelInfo[] | null> {
+    const D = ACCOUNTS.custom.discover;
+    const hit = this.#localCache.get(id);
+    if (hit && this.d.now() - hit.at < D.cacheMs) return hit.list;
+    const base = normalizeBaseUrl(c.baseUrl);
+    if (base === undefined) return null;
+    const headers: Record<string, string> = { accept: 'application/json' };
+    const launch = await this.d.profiles.resolveLaunch(id).catch(() => undefined);
+    const token = launch?.env.ANTHROPIC_AUTH_TOKEN ?? launch?.env.ANTHROPIC_API_KEY;
+    if (token !== undefined && token !== '' && token !== ACCOUNTS.custom.placeholderToken) {
+      if (c.authHeader === 'x-api-key') headers['x-api-key'] = token; else headers.authorization = `Bearer ${token}`;
+    }
+    const doFetch: FetchFn = this.d.fetch ?? ((u, init) => fetch(u, init));
+    for (const path of D.paths) {
+      try {
+        const r = await doFetch(`${base}${path}`, { method: 'GET', headers, redirect: 'manual', signal: AbortSignal.timeout(D.timeoutMs) });
+        if (r.status < 200 || r.status > 299) continue;
+        const list = localModelList(await r.text(), D.maxBytes, D.maxModels);
+        if (list === null) continue;
+        this.#localCache.set(id, { at: this.d.now(), list });
+        return list;
+      } catch {
+        return null; // nothing listening: the other path will not answer either
+      }
+    }
+    return null;
   }
 
   /**
@@ -973,13 +1146,24 @@ export class AccountService {
         linkFacts.push({ id: r.id, label: r.label, source: r.source, target, state: r.state, wanted, sourceExists });
       }
     }
+    // 2b. IDX-1418: what of your setup (plugins on, MCP servers) the account does not have. Read only; Repair `share-sync` brings it in.
+    let gap: DiagnoseFacts['setupGap'];
+    if (sharing?.applicable && claude && folder) {
+      gap = await setupGap({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), claudeJson: this.d.profiles.defaultClaudeJson(), mode: sharing.mode, selected: sharing.selected }).catch(() => undefined);
+    }
+    // 2c. IDX-1508: how long this account's folder keeps chats against your own setup. Read only; Repair `retention` fixes it.
+    let retention: DiagnoseFacts['retention'];
+    if (claude && folder && out.folderState === 'ok') {
+      const r = await inspectRetention({ folder, sourceRoot: this.d.profiles.defaultClaudeDir() }).catch(() => undefined);
+      if (r && isShort(r)) retention = { days: r.days, yours: r.yours, target: r.target, file: r.file, exists: r.exists };
+    }
     // 3. The CLI's own read-only status (10 s), or for key/cloud accounts whether a key is saved (never its value).
     const lines: string[] = [];
     let launch: LaunchEnv | undefined;
     let incomplete: string | undefined;
     try { launch = await this.d.profiles.resolveLaunch(id, { prepare: false }); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Accounts\.$/, '');
+      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '');
       lines.push(`Account setup: ${msg}`);
     }
     await loginEnvReady();
@@ -1082,7 +1266,7 @@ export class AccountService {
     // 5. One next step per problem.
     out.findings = diagnoseFindings({
       cls, cliName: CLI_MARK.products[info.agent], outsideSignInHint: outsideHint, folder, folderState: out.folderState, links: linkFacts, cli,
-      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking,
+      credentialPresent: out.credentialPresent, incomplete, folderMatches: out.folderMatches, outranking: out.outranking, setupGap: gap, retention,
     });
     const yes = (b: boolean | undefined): string => (b === undefined ? 'unknown' : b ? 'yes' : 'no');
     const C = ACCOUNT_DIAGNOSE.copy;
@@ -1131,6 +1315,16 @@ export class AccountService {
       await this.prepareFolder({ id, kind: this.d.profiles.kind(id), folder, sharing: this.d.profiles.sharing(id) });
     } else if (repair.startsWith('relink:')) {
       await this.relinkShare(id, repair.slice('relink:'.length), false);
+    } else if (repair === 'share-sync') {
+      const folder = this.d.profiles.folder(id);
+      const cur = this.d.profiles.sharing(id);
+      if (!folder || !cur) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+      await syncPlugins({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), mode: cur.mode, selected: cur.selected }, 'own', this.d.now());
+      await applyMcp({ folder, claudeJson: this.d.profiles.defaultClaudeJson(), mode: cur.mode, selected: cur.selected });
+    } else if (repair === 'retention') {
+      const folder = this.d.profiles.folder(id);
+      if (!folder) throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
+      await repairRetention({ folder, sourceRoot: this.d.profiles.defaultClaudeDir(), now: this.d.now() });
     } else throw new Error(ACCOUNT_DIAGNOSE.copy.repairRefused);
     return this.diagnose(id);
   }
@@ -1191,6 +1385,45 @@ export function modelIds(body: string): string[] {
     return typeof id === 'string' && id.length <= ACCOUNTS.custom.modelIdMax ? [id] : [];
   });
   return [...new Set(ids)].slice(0, ACCOUNTS.custom.modelsMax);
+}
+
+/**
+ * IDX-1371: a local server's model list as picker rows. Ollama's `/api/tags` (`models[]` with `name`, `size`, `details.parameter_size`,
+ * `details.quantization_level`; `details.context_length` and `capabilities` when the server sends them) or an OpenAI-style `/v1/models`
+ * (`data[].id`). Null when the body is neither. Only what the server said; nothing is guessed from a name.
+ */
+export function localModelList(body: string, maxBytes: number, maxModels: number): ModelInfo[] | null {
+  if (body.length > maxBytes) return null;
+  let j: unknown;
+  try { j = JSON.parse(body); } catch { return null; }
+  const o = typeof j === 'object' && j !== null ? (j as Record<string, unknown>) : null;
+  if (!o) return null;
+  const rows = Array.isArray(o.models) ? o.models : Array.isArray(o.data) ? o.data : null;
+  if (!rows) return null;
+  const str = (v: unknown, max = 32): string | undefined => (typeof v === 'string' && v.trim() !== '' && v.length <= max ? v.trim() : undefined);
+  const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+  const out: ModelInfo[] = [];
+  const seen = new Set<string>();
+  for (const m of rows) {
+    if (typeof m !== 'object' || m === null) continue;
+    const r = m as Record<string, unknown>;
+    const name = str(r.name ?? r.model ?? r.id, ACCOUNTS.custom.modelIdMax);
+    if (!name || seen.has(name)) continue;
+    const caps = Array.isArray(r.capabilities) ? r.capabilities.filter((x): x is string => typeof x === 'string') : null;
+    if (caps && caps.includes('embedding') && !caps.includes('completion')) continue;
+    seen.add(name);
+    const d = typeof r.details === 'object' && r.details !== null ? (r.details as Record<string, unknown>) : {};
+    const size = num(r.size);
+    const ctx = num(d.context_length);
+    const params = str(d.parameter_size);
+    const quant = str(d.quantization_level);
+    out.push({
+      value: name, displayName: name,
+      facts: { local: true, ...(size ? { sizeBytes: size } : {}), ...(params ? { parameterSize: params } : {}), ...(quant ? { quantization: quant } : {}), ...(ctx ? { contextTokens: Math.round(ctx) } : {}) },
+    });
+    if (out.length >= maxModels) break;
+  }
+  return out;
 }
 
 /** IDX-78: a custom endpoint's auto label: Local / Gateway and the host (never the token). */

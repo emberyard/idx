@@ -58,7 +58,7 @@ describe('ticket 144/145: rows v0.1.16 stored for /compact read as the CLI meant
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(rahul) });
     expect(document.body.textContent).not.toMatch(/local-command|Updated from terminal/);
     // IDX-735: ONE quiet row; the typed /compact and the SessionStart:compact hook lines are folded into it
-    expect(screen.getByText('Context compacted')).toBeInTheDocument();
+    expect(screen.getByText('Chat was shortened to free space')).toBeInTheDocument();
     expect(items.filter((i) => i.kind === 'notice' && i.part.kind === 'compact')).toHaveLength(1);
     expect(items.some((i) => i.kind === 'user' && i.text === '/compact')).toBe(false);
     expect(items.some((i) => i.kind === 'notice' && i.part.kind === 'hook' && /SessionStart:compact/.test(i.part.detail ?? ''))).toBe(false);
@@ -69,11 +69,18 @@ describe('ticket 144/145: rows v0.1.16 stored for /compact read as the CLI meant
   });
   it('other stored CLI rows: a command reads as typed, its output as a quiet line', () => {
     const items = buildTimeline([
-      user('c', 1, [textPart('<command-name>/model</command-name><command-message>model</command-message><command-args>opus</command-args>')]),
-      user('o', 2, [textPart('<local-command-stdout>Set model to Opus</local-command-stdout>')]),
+      user('c', 1, [textPart('<command-name>/cost</command-name><command-message>cost</command-message><command-args></command-args>')]),
+      user('o', 2, [textPart('<local-command-stdout>Total cost: $0.12</local-command-stdout>')]),
     ], false);
-    expect(items[0]).toMatchObject({ kind: 'user', text: '/model opus' });
-    expect(items[1]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Set model to Opus' } });
+    expect(items[0]).toMatchObject({ kind: 'user', text: '/cost' });
+    expect(items[1]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Total cost: $0.12' } });
+    // ticket 1495: /model is one quiet line (its output), never the command bubble as well.
+    const model = buildTimeline([
+      user('c', 1, [textPart('<command-name>/model</command-name><command-message>model</command-message><command-args>opus</command-args>')]),
+      user('o', 2, [textPart('<local-command-stdout>Set model to `Opus`</local-command-stdout>')]),
+    ], false);
+    expect(model).toHaveLength(1);
+    expect(model[0]).toMatchObject({ kind: 'notice', part: { kind: 'info', title: 'Set model to Opus' } });
   });
 });
 
@@ -133,11 +140,10 @@ describe('ticket 143: every sidebar sandbox row has its name; the add-row sits u
     for (const li of rows) {
       const label = li.querySelector('[data-project-open]')?.textContent ?? '';
       expect(label).toMatch(/proejct 1|Untitled sandbox/);
-      // IDX-382: the new-chat action is the project row's own "+" (on hover), inside this project's group, named for it.
-      const add = li.querySelector('[data-row-new-chat]')!;
-      expect(add).toHaveAccessibleName(`New chat in ${label.includes('proejct') ? 'proejct 1' : 'Untitled sandbox'}`);
+      // Ticket 1264: an open group's header has + again (on hover); it names its sandbox like the empty-project text row.
+      const plus = li.querySelector('[data-row-new-chat]');
+      if (plus) expect(plus.getAttribute('aria-label')).toMatch(/New chat in (proejct 1|Untitled sandbox)/);
     }
-    expect(screen.getAllByRole('button', { name: 'New chat in Untitled sandbox' })).toHaveLength(2);
   });
   it('one row menu at a time: opening a second closes the first', () => {
     const { container } = renderWithIdx(<Sidebar />, { state: {

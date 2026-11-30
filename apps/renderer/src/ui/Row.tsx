@@ -1,12 +1,13 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, HTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { Loader } from './Loader';
-import { Truncate } from './Truncate';
+import { revealGroup } from './Reveal';
+import { Truncate, withoutCutMark } from './Truncate';
 
 /**
  * ticket 1164 (wave 3 kit): the one row. Heights are the polish rule R2: `sm` 28 for a list, `md` 32 for navigation and settings, `lg` 40 when there is a second line.
  * The whole row is ONE control (a `button`, or an `a` when `href` is given) or a plain `div` with nothing clickable in it; trailing actions sit beside that
- * control, never inside it, and appear on hover or focus without reserving width. Slots: a 16 px `leading` glyph, the `title` (one line, ellipsis, a tooltip
+ * control, never inside it, and appear on hover or focus (ticket 1339: the kit reveal; the title narrows to make room while they show, so they never sit on it). Slots: a 16 px `leading` glyph, the `title` (one line, ellipsis, a tooltip
  * only when it is cut), a quiet `description` line under it, `meta` (tabular, on one right edge per column) and `trailing`.
  * States: rest, hover, pressed, focus (inset: rows sit in clipping lists), selected, disabled, loading (the leading slot becomes a 12 px Loader).
  * A plain function component: no ref forwarding, no context, no timers per row.
@@ -36,6 +37,8 @@ export interface RowProps {
   /** Trailing actions show only on hover or keyboard focus of the row. */
   trailingOnHover?: boolean;
   selected?: boolean;
+  /** ticket 1259: the selected row paints the accent tint (the accent-surface role). Only the sidebar's open chat / project / place uses it. */
+  accent?: boolean;
   disabled?: boolean;
   loading?: boolean;
   href?: string;
@@ -54,23 +57,28 @@ export interface RowProps {
   /** A second block inside the control, under the title (a result line that stays part of the click). */
   note?: ReactNode;
 }
-export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
+export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData, description, leading, meta, trailing, trailingOnHover = true, selected = false, accent = false, disabled = false, loading = false, href, onClick, className, controlProps, testId, rootProps, rootRef, children, note, 'aria-describedby': ariaDescribedBy }: RowProps) {
   const interactive = onClick !== undefined || href !== undefined;
+  const hoverTrail = Boolean(trailing) && trailingOnHover;
+  // ticket 1339: the body takes the whole row at rest; while the row is active (hover, focus inside, a menu open) and its trailing actions show,
+  // it narrows to the first column, so the title truncates to make room and the actions never sit on its words. Nothing else moves.
+  const bodySpan = !trailing ? 'col-span-full' : hoverTrail ? undefined : 'col-span-1';
   const inner = (
-    <>
+    <span data-row-body {...(hoverTrail ? { 'data-reveal-narrow': '' } : {})} className={cn('row-start-1 flex min-w-0 items-center gap-2', bodySpan)}>
       {loading ? <span aria-hidden data-row-leading className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status" /></span> : leading ? <span data-row-leading className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg:not([class*=size-])]:size-icon">{leading}</span> : null}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <Truncate text={title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
+      {/* ticket 1345: the title keeps a floor (6rem, or half a narrow row) before `meta` may take room; meta then shrinks and cuts with "…". */}
+      <span className={cn('flex min-w-0 flex-1 flex-col', meta ? 'min-w-[min(6rem,50%)]' : undefined)}>
+        <Truncate text={titleFull && titleFull !== title ? withoutCutMark(title) : title} full={titleFull} className={cn('type-ui', selected ? 'text-foreground-strong' : 'text-foreground')} data-row-title="" {...titleData} />
         {description ? <Truncate text={description} className="type-meta text-muted-foreground" data-row-description="" /> : null}
         {note}
       </span>
-      {meta ? <span data-row-meta className="ml-auto shrink-0 pl-2 text-right text-meta tabular-nums text-muted-foreground">{meta}</span> : null}
-    </>
+      {meta ? <span data-row-meta className="ml-auto inline-flex h-5 min-w-0 shrink items-center justify-end overflow-hidden pl-2 text-right text-meta tabular-nums text-muted-foreground [&_*]:min-w-0 [&_span]:truncate">{meta}</span> : null}
+    </span>
   );
-  const frame = cn('flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
+  const frame = cn('col-span-full row-start-1 grid w-full min-w-0 grid-cols-subgrid items-center rounded-md px-2 text-left transition-quick', heights[size], size === 'lg' && 'py-1');
   const state = cn(
     interactive && !disabled && 'state-fill focus-ring-inset',
-    selected && 'bg-overlay-selected',
+    selected && (accent ? 'bg-accent-surface' : 'bg-overlay-selected'),
     disabled && 'pointer-events-none opacity-(--idx-effect-disabled-opacity)',
   );
   const { className: controlClass, ...controlRest } = controlProps ?? {};
@@ -83,17 +91,28 @@ export function Row({ variant = 'list', size = 'sm', title, titleFull, titleData
     ...(ariaDescribedBy ? { 'aria-describedby': ariaDescribedBy } : {}),
   };
   const control = href !== undefined
-    ? <a href={href} aria-disabled={disabled || undefined} {...common}>{inner}</a>
+    ? (
+      <a
+        href={href}
+        {...common}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : common.tabIndex}
+        onClick={(e) => {
+          if (disabled) { e.preventDefault(); return; }
+          common.onClick?.(e);
+        }}
+      >{inner}</a>
+    )
     : onClick !== undefined
       ? <button type="button" disabled={disabled} aria-pressed={variant === 'selectable' ? selected : undefined} onClick={onClick} {...common}>{inner}</button>
       : <div {...(common as object)}>{inner}</div>;
   return (
-    <div ref={rootRef} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative flex min-w-0 items-center', Boolean(children) && 'flex-wrap', className)}>
+    <div ref={rootRef} {...revealGroup()} {...rootProps} data-kit="row" data-variant={variant} data-size={size} data-testid={testId} data-interactive={interactive || undefined} className={cn('group/row relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1', className)}>
       {control}
       {trailing ? (
-        <div data-row-trailing className={cn('absolute inset-y-0 right-1 flex items-center gap-1', trailingOnHover && 'opacity-0 transition-quick group-focus-within/row:opacity-100 group-hover/row:opacity-100')}>{trailing}</div>
+        <div data-row-trailing {...(hoverTrail ? { 'data-reveal': '' } : {})} className="relative col-start-2 row-start-1 mr-1 flex items-center gap-1">{trailing}</div>
       ) : null}
-      {children ? <div data-row-below className="w-full basis-full">{children}</div> : null}
+      {children ? <div data-row-below className="col-span-full w-full">{children}</div> : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { DAY_MS, PALETTE_MATCH, RENDERER } from '#config';
+import { DAY_MS, OUTSIDE_CHATS, PALETTE_MATCH, PALETTE_VIEW, type PaletteKind, RENDERER } from '#config';
 import { FRECENCY } from '@idx/protocol/config-frecency';
 import type { ComponentType, ReactNode } from 'react';
 import type { GlyphKind } from '../ui';
@@ -40,14 +40,26 @@ export interface PaletteItem {
   marks?: ReadonlyArray<readonly [number, number]>;
   /** ticket 712: the chat a Chats row opens: its CLI mark follows the label (left out for the default CLI, like the sidebar). */
   sessionId?: string;
-  /** ticket 935: the hint when the row ends up alone under its heading (the heading is dropped, so the hint names the project). */
-  loneHint?: string;
+  /** A chat row's project, drawn in its own column (the same place on every row) and matched like the hint. */
+  project?: string;
+  /** A search hit's matching text, drawn on a second, quieter line under the row (only when the query matched message text). */
+  snippet?: { text: string; marks?: ReadonlyArray<readonly [number, number]> };
+  /** A chat's first message: hidden text that, when the query matched it and not the title, is shown as the row's second line. */
+  said?: string;
+  /** A project open as a tab: an empty box lists these first. */
+  openTab?: boolean;
+  /** A "Show N more" row: choosing it switches to this filter (the palette stays open). */
+  more?: PaletteKind;
   /** ticket 539: the row's frecency score (Labs ▸ Frecency On); absent = no habit known, the usual order. */
   frecency?: number;
   /** ticket 935: a Settings row's section icon (as in the Settings sidebar). */
   settingIcon?: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   /** ticket 935: a score already worked out by the row's own matcher (Settings); ranked beside the rest on the same scale. */
   score?: number;
+  /** ticket 1327: which chat a hit is in; consecutive hits with the same chat and the same text are one row (`mergeRepeats`). */
+  chatKey?: string;
+  /** ticket 1327: how many identical hits this row stands for (absent = one). */
+  repeats?: number;
 }
 const GROUP_ORDER = { 'Needs you': 0, Projects: 1, Chats: 2, Settings: 3, 'From terminal': 4, Commands: 5, Messages: 6, 'Past chats': 7, Archive: 8 } as const;
 const recencyBoost = (recency: number, now: number) => (recency > 0 ? Math.max(0, RENDERER.paletteRecencyMaxBoost - (now - recency) / DAY_MS) : 0);
@@ -94,7 +106,7 @@ export function matchScore(query: string, label: string, extra = ''): number | n
 export function rankPalette(items: readonly PaletteItem[], query: string, now: number, limit: number, groupCaps?: Partial<Record<PaletteItem['group'], number>>): PaletteItem[] {
   if (!query.trim()) {
     const sorted = [...items]
-      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.current ?? false) - Number(a.current ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
+      .sort((a, b) => GROUP_ORDER[a.group] - GROUP_ORDER[b.group] || Number(b.pinned ?? false) - Number(a.pinned ?? false) || Number(b.openTab ?? false) - Number(a.openTab ?? false) || Number(b.current ?? false) - Number(a.current ?? false) || Number(b.running) - Number(a.running) || (b.frecency ?? 0) - (a.frecency ?? 0) || b.recency - a.recency);
     if (!groupCaps) return sorted.slice(0, limit);
     const seen = new Map<PaletteItem['group'], number>();
     return sorted.filter((i) => {
@@ -104,7 +116,7 @@ export function rankPalette(items: readonly PaletteItem[], query: string, now: n
     });
   }
   const scored = items
-    .map((i) => ({ i, s: i.score ?? matchScore(query, i.label, `${i.hint ?? ''}${i.match ? ` ${i.match}` : ''}`), seen: i.score !== undefined || !i.match || i.group !== 'Chats' || matchScore(query, i.label, i.hint ?? '') !== null }))
+    .map((i) => { const shown = [i.hint, i.project].filter(Boolean).join(' '); return { i, s: i.score ?? matchScore(query, i.label, `${shown}${i.match ? ` ${i.match}` : ''}`), seen: i.score !== undefined || !i.match || i.group !== 'Chats' || matchScore(query, i.label, shown) !== null }; })
     .filter((x): x is { i: PaletteItem; s: number; seen: boolean } => x.s !== null);
   // ticket 1183 (R2-69): a row that matched only through hidden text (a chat's first prompt, a path) shows nothing the person typed. While any row matches in what
   // is drawn (label or hint), those are dropped; with none, the hidden hits stay so a search by hidden text still finds something.
@@ -147,43 +159,70 @@ export function matchRanges(query: string, label: string): Array<[number, number
 }
 const withMarks = (i: PaletteItem, query: string): PaletteItem => {
   const marks = matchRanges(query, i.label);
-  return marks.length > 0 ? { ...i, marks } : i;
+  if (marks.length > 0) return { ...i, marks };
+  // the words were found in the chat's first message, not its title: that line is shown under the title, the words marked.
+  if (i.said && !i.snippet) {
+    const line = i.said.replace(/\s+/g, ' ').trim();
+    const saidMarks = matchRanges(query, line).filter(([, n]) => n > 1);
+    if (saidMarks.length > 0) return { ...i, snippet: { text: line, marks: saidMarks } };
+  }
+  return i;
 };
 
 const core = (s: string): string => s.trim().replace(/(\u2026|\.\.\.)$/, '').trim();
 /**
- * ticket 935: what `hint` adds to `label`. A hint the label already says (a first prompt that became the title) is dropped; one that goes
- * on past the title keeps only the rest ("hi" + "hi, refactor the billing page" -> "…refactor the billing page").
+ * ticket 1327: a group whose name on screen is not its id. Chats an agent saved outside the app are "Chats started elsewhere", the words Settings
+ * uses for the same thing ("From terminal" named one of five sources and matched no setting).
  */
-export function distinctHint(label: string, hint: string): string {
-  const l = core(label);
-  const h = core(hint);
-  if (!h) return '';
-  if (!l) return hint;
-  const hl = h.toLowerCase();
-  const ll = l.toLowerCase();
-  if (ll.startsWith(hl)) return '';
-  if (!hl.startsWith(ll)) return hint;
-  // The rest reads as the continuation it is.
-  const rest = hint.trim().slice(l.length).replace(/^[\s\p{P}]+/u, '');
-  return rest ? `\u2026${rest}` : '';
-}
-
-/** ticket 935: the heading a row is drawn under (its own `heading`, else its group). */
-export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? i.group;
+export const GROUP_HEADINGS: Partial<Record<PaletteItem['group'], string>> = { 'From terminal': OUTSIDE_CHATS.copy.settingName };
+/** ticket 935: the heading a row is drawn under (its own `heading`, else its group's name on screen). */
+export const headingOf = (i: Pick<PaletteItem, 'group' | 'heading'>): string => i.heading ?? GROUP_HEADINGS[i.group] ?? i.group;
 
 /**
- * ticket 935: a project heading over a single chat is noise (a list of twelve headings for twelve chats): such a row goes back under its
- * group's own heading and says its project in the hint instead.
+ * ticket 1327: a chat is one row in a group. Every hit in the same chat becomes the first hit's row, which says how many there are ("3 matches");
+ * Enter opens the first place it matched. Rows without a `chatKey` (a memory, an output) are left as they are.
  */
-export function dropLoneHeadings<T extends Pick<PaletteItem, 'group' | 'heading' | 'hint' | 'loneHint'>>(rows: readonly T[]): T[] {
-  const count = new Map<string, number>();
-  for (const r of rows) if (r.heading) count.set(r.heading, (count.get(r.heading) ?? 0) + 1);
-  return rows.map((r) => {
-    if (!r.heading || (count.get(r.heading) ?? 0) > 1) return r;
-    const { heading: _h, loneHint, ...rest } = r;
-    return (loneHint ? { ...rest, hint: loneHint } : { ...rest }) as T;
-  });
+export function oncePerChat<T extends Pick<PaletteItem, 'chatKey' | 'repeats'>>(rows: readonly T[]): T[] {
+  const at = new Map<string, number>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const i = r.chatKey === undefined ? undefined : at.get(r.chatKey);
+    if (i === undefined) { if (r.chatKey !== undefined) at.set(r.chatKey, out.length); out.push(r); }
+    else out[i] = { ...out[i]!, repeats: (out[i]!.repeats ?? 1) + (r.repeats ?? 1) };
+  }
+  return out;
+}
+
+/**
+ * ticket 1327: a chat already listed under Chats is not listed again under Messages. Its hits are counted on the chat's own row ("3 matches") and
+ * the Messages rows for it are dropped; hits in chats that are not listed stay under Messages, one row per chat.
+ */
+export function foldHitsIntoChats(top: readonly PaletteItem[], hits: readonly PaletteItem[]): { top: PaletteItem[]; hits: PaletteItem[] } {
+  const merged = oncePerChat(hits);
+  const listed = new Set(top.filter((r) => r.group === 'Chats' || r.group === 'Needs you').map((r) => r.sessionId ? `session:${r.sessionId}` : r.id));
+  const folded = new Map<string, PaletteItem>();
+  const rest: PaletteItem[] = [];
+  for (const h of merged) {
+    if (h.chatKey && listed.has(h.chatKey)) folded.set(h.chatKey, h);
+    else rest.push(h);
+  }
+  return {
+    // The chat's row opens where its Messages row would have: the chat, at the first match.
+    top: top.map((r) => { const h = r.group === 'Chats' ? folded.get(r.sessionId ? `session:${r.sessionId}` : r.id) : undefined; return h ? { ...r, repeats: h.repeats ?? 1, run: h.run, ...(h.snippet ? { snippet: h.snippet } : {}) } : r; }),
+    hits: rest,
+  };
+}
+
+/**
+ * ticket 1327: a chat's title as wide as the row allows. A stored title is its first message cut short ("Write the sync conflict tests for two…");
+ * when the first message is known and the title is its start, the row shows the message (first line, at most `max` characters) and the row cuts it
+ * only where it runs out of room.
+ */
+export function fullTitle(label: string, first: string | undefined, max = 160): string {
+  const l = core(label);
+  const f = (first ?? '').split('\n')[0]!.trim();
+  if (!f || !l || l === label.trim() || !f.toLowerCase().startsWith(l.toLowerCase()) || f.length <= l.length) return label;
+  return f.length > max ? `${f.slice(0, max - 1).trimEnd()}\u2026` : f;
 }
 
 /**
@@ -198,4 +237,46 @@ export function inDrawnOrder<T extends Pick<PaletteItem, 'group' | 'heading'>>(r
     if (list) list.push(r); else by.set(h, [r]);
   }
   return [...by.values()].flat();
+}
+
+/** Which filter a row belongs to. Chats started elsewhere have their own filter only while that Labs switch is on; else they are chats. */
+export function kindOf(i: Pick<PaletteItem, 'group' | 'id'>, elsewhereOn: boolean): Exclude<PaletteKind, 'all'> {
+  switch (i.group) {
+    case 'Projects': return 'projects';
+    case 'Commands': case 'Settings': return 'commands';
+    case 'From terminal': return elsewhereOn ? 'elsewhere' : 'chats';
+    case 'Archive': return i.id.startsWith('archived:project:') ? 'projects' : 'chats';
+    case 'Messages': return i.id.startsWith('outside:') && elsewhereOn ? 'elsewhere' : 'chats';
+    default: return 'chats';
+  }
+}
+
+/**
+ * Each group (in drawn order) keeps its first `caps[group]` rows; the rest are folded into one "Show N more" row at the group's end, which
+ * opens that group's filter. A group without a cap is drawn whole.
+ */
+export function capWithMore(rows: readonly PaletteItem[], caps: Partial<Record<PaletteItem['group'], number>>, elsewhereOn: boolean): PaletteItem[] {
+  const by = new Map<string, PaletteItem[]>();
+  for (const r of rows) { const h = headingOf(r); const l = by.get(h); if (l) l.push(r); else by.set(h, [r]); }
+  const out: PaletteItem[] = [];
+  for (const [h, list] of by) {
+    const first = list[0]!;
+    const cap = caps[first.group];
+    if (cap === undefined || list.length <= cap) { out.push(...list); continue; }
+    out.push(...list.slice(0, cap));
+    const n = list.length - cap;
+    out.push({ id: `more:${h}`, group: first.group, ...(first.heading ? { heading: first.heading } : {}), label: PALETTE_VIEW.copy.more(n), more: kindOf(first, elsewhereOn), recency: 0, running: false, run: () => {} });
+  }
+  return out;
+}
+
+/** The footer count: how many rows of each kind are listed ("Show N more" rows are not results). */
+export function paletteCounts(rows: readonly PaletteItem[], elsewhereOn: boolean): Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>> {
+  const c: Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>> = {};
+  for (const r of rows) {
+    if (r.more) continue;
+    const k = r.group === 'Settings' ? 'settings' : r.group === 'Messages' && !r.sessionId && kindOf(r, elsewhereOn) === 'chats' ? 'messages' : kindOf(r, elsewhereOn);
+    c[k] = (c[k] ?? 0) + 1;
+  }
+  return c;
 }

@@ -12,6 +12,7 @@
 //   - a chat whose folder has no PR (gh exits 1), and a Mac without gh on PATH, show no PR chip and no error;
 //   - labs.set off leaves the chips and still answers jira.issue; the fixture only ever saw GET.
 // Pictures of the Settings card and the header go to outDir. A harness that could not run here: read its first run on the Mac.
+import { JIRA_LINKS } from '../../packages/protocol/src/config-jira.ts';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -59,6 +60,9 @@ case "$PWD" in
 esac
 `);
 chmodSync(join(BIN, 'gh'), 0o755);
+// IDX-1433: the first send is held when the Claude CLI cannot be found ("Not sent: fix the notice above first"); this run's PATH is restricted to BIN, so a stub that answers --version stands in for it (the chat itself runs on the fake driver).
+writeFileSync(join(BIN, 'claude'), '#!/bin/sh\necho "2.1.0 (Claude Code)"\n');
+chmodSync(join(BIN, 'claude'), 0o755);
 const ghCalls = () => { try { return readFileSync(GH_LOG, 'utf8').split('\n').filter(Boolean); } catch { return []; } };
 
 const git = (cwd, ...a) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { stdio: 'ignore' });
@@ -98,8 +102,8 @@ try {
 
   // Settings card
   await C.eval(`window.__idxTest.actions.openSettings('connections')`);
-  const card = await until('Jira card shows the saved connection', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); if (!c) return null; const text = c.innerText.replace(/\\s+/g, ' '); if (!/Connected:/.test(text)) return null; return { text, token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) }; })()`), 15_000).catch(() => null);
-  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com at /.test(card.text) && /sealed/.test(card.text) && /your own `?gh`? agent/.test(card.text) && card.token.some((t) => t.startsWith('password:') && !t.slice('password:'.length).includes(TOKEN)) && !card.text.includes(TOKEN), card);
+  const card = await until('Jira card shows the saved connection', () => C.eval(`(() => { const c = document.querySelector('[data-jira-card]'); if (!c) return null; /* the "where it lives" lines sit in a Details fold, closed by default (IDX-1165): open it, then read */ const fb = c.querySelector('[data-fold-head] button[aria-expanded=false]'); if (fb) { fb.click(); return null; } const text = c.innerText.replace(/\\s+/g, ' '); if (!/Connected:/.test(text)) return null; return { text, token: [...c.querySelectorAll('input')].map((i) => i.type + ':' + i.value) }; })()`), 15_000).catch(() => null);
+  check('Settings > Connections has the Jira card: connected line and both "where it lives" lines, token field is a password box that is empty', !!card && /Connected: me@example\.com at /.test(card.text) && JIRA_LINKS.copy.whereLines.every((l) => card.text.includes(l.replaceAll('`', ''))) && /Keychain/.test(card.text) && card.token.some((t) => t.startsWith('password:') && !t.slice('password:'.length).includes(TOKEN)) && !card.text.includes(TOKEN), card);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, 'settings-jira.png'), Buffer.from((await C.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 

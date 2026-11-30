@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactTime, formatAge, formatDuration, formatElapsed, formatShortcut, plural, pluralWord } from './format';
+import { backupAge, compactTime, formatAge, formatDuration, formatElapsed, formatShortcut, joinSentences, plural, pluralWord } from './format';
 
 it('formats durations like the transcript fold', () => {
   expect(formatDuration(11_000)).toBe('11s');
@@ -8,6 +8,10 @@ it('formats durations like the transcript fold', () => {
   expect(formatDuration(50 * 3_600_000)).toBe('2d 2h');
 });
 it('formats ages compactly', () => {
+  expect(formatAge(0)).toBe('now');
+  expect(backupAge(0)).toBe('just now');
+  expect(backupAge(20_000)).toBe('just now');
+  expect(backupAge(5 * 60_000)).toBe('5m ago');
   expect(formatAge(20_000)).toBe('now');
   expect(formatAge(5 * 60_000)).toBe('5m');
   expect(formatAge(2 * 3_600_000)).toBe('2h');
@@ -85,5 +89,19 @@ describe('formatElapsed (IDX-1179, polish R10)', () => {
     expect(formatElapsed(65 * 60_000)).toBe('1h 05m');
     expect(formatElapsed(51 * 3_600_000)).toBe('2d 3h');
     expect(formatElapsed(-5)).toBe('0s');
+  });
+});
+
+describe('IDX-1408 joinSentences', () => {
+  it('never doubles a full stop a phrase already has', () => {
+    expect(joinSentences(['Model: Opus 5.5', 'Effort: High', 'Fixed for this chat. Start a new chat to use another agent.', 'Most capable'])).toBe('Model: Opus 5.5. Effort: High. Fixed for this chat. Start a new chat to use another agent. Most capable');
+    expect(joinSentences(['Fast variant. 2x the price.', 'Next'])).toBe('Fast variant. 2x the price. Next');
+    expect(joinSentences(['Is it ready?', 'Yes!', 'Then: ', 'go'])).toBe('Is it ready? Yes! Then: go');
+    expect(joinSentences(['He said “done.”', 'Next'])).toBe('He said “done.” Next');
+  });
+  it('drops empty phrases and keeps a closing bracket that is not a sentence end', () => {
+    expect(joinSentences([null, '', '  ', undefined, false, 'One', 'Claude (metered)', 'Two'])).toBe('One. Claude (metered). Two');
+    expect(joinSentences([])).toBe('');
+    expect(joinSentences(['Only'])).toBe('Only');
   });
 });

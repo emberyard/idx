@@ -1,4 +1,4 @@
-import { LIVE_STATUS, RENDERER, sendingCopyFor } from '#config';
+import { LIVE_STATUS, RENDERER, UNITS, sendingCopyFor } from '#config';
 import { LifeBuoy, Square } from 'lucide-react';
 import { memo, useMemo, useRef, useState } from 'react';
 import { formatDuration } from '../lib/format';
@@ -8,7 +8,7 @@ import { lastSignal } from '../store/liveSignal';
 import { waitCauseOf } from '../store/needsYou';
 import { useStopNow } from '../composer/useRequestStop';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { Button, StatusGlyph, Tooltip } from '../ui';
+import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { useDetailLevelInForce } from './detailLevel';
 import { isToolApproval, liveStatus, liveStatusText, quietLevel, type LiveStatus, type LiveStatusInput } from './liveStatus';
 import type { TimelineItem } from './timeline';
@@ -24,18 +24,29 @@ import type { TimelineItem } from './timeline';
  * brings them back the next time it goes quiet. Per window, never stored.
  */
 const keptWaiting = new Map<string, number | undefined>();
-const sigHit = new WeakMap<object, { len: number; prev: object | undefined; last: object; sig: string }>();
+const sigHit = new WeakMap<object, { len: number; prev: object | undefined; last: object; sig: string; stamp: string }>();
+
+type SigPart = { type: string; taskId?: string | undefined; status?: string | undefined };
+type SigMessage = { id: string; role: string; queued?: boolean | undefined; parts: readonly SigPart[] };
+
+/** A task's status is part of the signature: completing one must refresh the line even when the counts stay the same. */
+function taskStamp(messages: readonly SigMessage[]): string {
+  const bits: string[] = [];
+  for (const m of messages) for (const p of m.parts) if (p.type === 'task') bits.push(`${p.taskId ?? ''}:${p.status ?? ''}`);
+  return bits.join(',');
+}
 
 /** Stable while a streamed tail is not a new prompt and not a new task. */
-function messageSig(messages: readonly { id: string; role: string; queued?: boolean | undefined; parts: readonly { type: string }[] }[]): string {
+function messageSig(messages: readonly SigMessage[]): string {
   const head = messages[0];
   const last = messages[messages.length - 1];
   const len = messages.length;
   const prev = len > 1 ? messages[len - 2] : undefined;
+  const stamp = taskStamp(messages);
   const hit = head ? sigHit.get(head) : undefined;
-  const moves = (m: typeof last): boolean => !!m && (m.role === 'user' || m.parts.some((p) => p.type === 'task' || p.type === 'tool_result'));
-  if (head && hit && last && hit.len === len && hit.prev === prev && (hit.last === last || (!moves(hit.last as typeof last) && !moves(last)))) {
-    if (hit.last !== last) sigHit.set(head, { len, prev, last, sig: hit.sig });
+  const moves = (m: SigMessage | undefined): boolean => !!m && (m.role === 'user' || m.parts.some((p) => p.type === 'task' || p.type === 'tool_result'));
+  if (head && hit && last && hit.len === len && hit.prev === prev && hit.stamp === stamp && (hit.last === last || (!moves(hit.last as SigMessage) && !moves(last)))) {
+    if (hit.last !== last) sigHit.set(head, { len, prev, last, sig: hit.sig, stamp });
     return hit.sig;
   }
   let prompts = 0;
@@ -44,8 +55,8 @@ function messageSig(messages: readonly { id: string; role: string; queued?: bool
     if (m.role === 'user' && !m.queued) prompts += 1;
     for (const p of m.parts) if (p.type === 'task') tasks += 1;
   }
-  const sig = `${prompts}:${tasks}:${len}`;
-  if (head && last) sigHit.set(head, { len, prev, last, sig });
+  const sig = `${prompts}:${tasks}:${len}:${stamp}`;
+  if (head && last) sigHit.set(head, { len, prev, last, sig, stamp });
   return sig;
 }
 
@@ -63,13 +74,13 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
   if (!s || s.kind === 'background') return null;
   const quiet = quietLevel(s);
   // ticket 1161: the step's own clock is on the line (the header clock is the whole chat's).
-  const text = liveStatusText(s, level, now, true);
   const age = quiet === 'age' && s.quietMs !== null ? LIVE_STATUS.copy.lastOutput(formatDuration(s.quietMs)) : null;
-  const fullText = age ? `${text} · ${age}` : text;
   const spoken = liveStatusText(s, level, now, false);
   if (quiet === 'quiet' && s.quietMs !== null) {
     // ticket 839: the calm stalled state. How long, what the CLI last said about it (or the plain why), and the three ways on.
     const ago = formatDuration(s.quietMs);
+    // The visible clock ticks every second. What is spoken changes once a minute, so the live region does not chatter.
+    const spokenAgo = s.quietMs < UNITS.minuteMs ? LIVE_STATUS.copy.stalledUnderMinute : LIVE_STATUS.copy.stalledMinutes(Math.floor(s.quietMs / UNITS.minuteMs));
     const why = s.note ?? LIVE_STATUS.copy.stalledWhy(sendingCopyFor(kind).name);
     const kept = keptWaiting.has(sessionId) && keptWaiting.get(sessionId) === signalAt;
     // Only a named step is worth saying beside the silence ("Bash npm test"); a bare "Working" would contradict "No activity".
@@ -79,46 +90,66 @@ const Line = memo(function Line({ sessionId, input }: { sessionId: string; input
         <div className="flex min-h-control-sm min-w-0 items-center gap-2">
           <StatusGlyph kind="idle" label={LIVE_STATUS.copy.stalled(ago)} title={LIVE_STATUS.copy.stalled(ago)} />
           <span aria-hidden data-live-stalled className="shrink-0 tabular-nums text-foreground">{LIVE_STATUS.copy.stalled(ago)}</span>
-          {step ? <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={step}>{`· ${step}`}</span> : null}
-          <span role="status" aria-live="polite" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(ago)}. ${why}`}</span>
+          {step ? (
+            <span aria-hidden className="min-w-0 overflow-hidden">
+              <Truncate data-live-text className="block tabular-nums" text={`· ${step}`} full={step} />
+            </span>
+          ) : null}
+          <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{`${spoken}. ${LIVE_STATUS.copy.stalled(spokenAgo)}. ${why}`}</span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pl-6">
-          <span data-live-why className="min-w-0 flex-1 basis-64" title={why}>{why}</span>
+          <Tooltip label={why} className="min-w-0 flex-1 basis-64">
+            <span data-live-why aria-description={why} className="min-w-0">{why}</span>
+          </Tooltip>
           {kept ? null : (
             <span data-live-actions className="flex shrink-0 items-center gap-1">
-              <Tooltip label={LIVE_STATUS.copy.keepWaitingTitle}><Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button></Tooltip>
-              {s.stoppable ? <Tooltip label={LIVE_STATUS.copy.stopTitle}><Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button></Tooltip> : null}
-              <Tooltip label={LIVE_STATUS.copy.logTitle}><Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button></Tooltip>
+              <Button size="sm" variant="secondary" onClick={() => { keptWaiting.set(sessionId, signalAt); rerender((n) => n + 1); }}>{LIVE_STATUS.copy.keepWaiting}</Button>
+              {s.stoppable ? <Button size="sm" variant="secondary" onClick={() => askStop(sessionId)}><Square />{LIVE_STATUS.copy.stop}</Button> : null}
+              <Button size="sm" variant="secondary" onClick={() => actions.openSettings('diagnostics')}><LifeBuoy />{LIVE_STATUS.copy.log}</Button>
             </span>
           )}
         </div>
       </div>
     );
   }
+  // v5: the ONE running line of a thread: the mark, the present-tense step, and the time it has run in mono. The work row above names no running step.
+  const step = level === 'summary' ? s.stepShort ?? s.step : s.step;
+  const words = step ? (s.sentence ? step : `${s.label} · ${step}`) : s.label;
+  const clock = s.since !== null ? formatDuration(Math.max(0, now - s.since)) : null;
   return (
-    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2 type-ui text-muted-foreground">
+    <div data-testid="live-status" data-kind={s.kind} data-quiet={quiet} className="-mt-4 flex min-h-control-sm min-w-0 items-center gap-2.5 type-ui text-muted-foreground [&_[data-loader-mark]]:text-accent-text!">
       <StatusGlyph kind={s.kind === 'waiting-you' ? 'approval' : s.kind === 'reconnecting' || s.kind === 'stopped' ? 'idle' : 'working'} label={s.label} title={s.label} />
-      {/* ticket 1177 T9/T10: one string, parts joined with " · " in liveStatus.ts; the quiet part appears only after 30 s without output. */}
-      <span aria-hidden data-live-text className="min-w-0 truncate tabular-nums" title={fullText}>{text}{age ? <span data-live-age>{` · ${age}`}</span> : null}</span>
-      {s.note ? <span data-live-note className="min-w-0 truncate" title={s.note}>{`· ${s.note}`}</span> : null}
-      <span role="status" aria-live="polite" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
+      <span aria-hidden className="min-w-0 overflow-hidden">
+        <Truncate data-live-text className="block" text={clock ? `${words} ${clock}` : words}>{words}</Truncate>
+      </span>
+      {clock ? <span data-live-clock aria-hidden className="type-caption shrink-0 font-mono font-normal text-subtle-foreground">{clock}</span> : null}
+      {age ? <span data-live-age aria-hidden className="type-meta min-w-0 shrink truncate text-subtle-foreground">{age}</span> : null}
+      {s.note ? <Truncate data-live-note className="type-meta text-subtle-foreground" text={s.note} full={s.note} /> : null}
+      <span role="status" aria-live="polite" aria-atomic="true" className="sr-only">{s.note ? `${spoken}. ${s.note}` : spoken}</span>
     </div>
   );
 });
 
 /** The open step, not the sentence being typed. A new text object with the same id does not redraw the line. */
-function itemsSig(items: readonly TimelineItem[]): string {
+export function itemsSig(items: readonly TimelineItem[]): string {
   const last = items[items.length - 1];
   let live = '';
-  let agents = 0;
+  const agents: string[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
     if (!it) continue;
-    if (it.kind === 'agent' && it.live) agents += 1;
-    if (!live && it.kind === 'work' && it.live) live = `${it.id}:${it.entries.length}`;
+    if (it.kind === 'agent' && it.live) {
+      const lastStep = it.steps.at(-1);
+      const mark = lastStep?.kind === 'tool' ? `${lastStep.call.id}:${lastStep.call.output === null ? 0 : 1}` : lastStep?.kind ?? '';
+      agents.push(`${it.id}:${it.steps.length}:${it.task?.summary ?? ''}:${mark}`);
+    }
+    if (!live && it.kind === 'work' && it.live) {
+      const open = it.entries.flatMap((e) => (e.kind === 'tool' && e.call.output === null ? [e.call.id] : []));
+      live = `${it.id}:${it.entries.length}:${open.join(',')}`;
+    }
   }
   // A finished sub-agent does not add a row. The countdown still has to move from 3 to 2 to 1.
-  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents}`;
+  return `${items.length}:${last ? `${last.kind}:${last.id}` : ''}:${live}:a${agents.join('|')}`;
 }
 
 export function LiveStatusLine({ sessionId, items, slot = 'turn' }: { sessionId: string; items: readonly TimelineItem[]; /** `after` is the line under the error card. `turn` is the line under a live turn. */ slot?: 'turn' | 'after' }) {

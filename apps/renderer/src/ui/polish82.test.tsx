@@ -3,7 +3,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
-import { detailWithout, meterTone, UsageMeter } from '../accounts/parts';
+import { detailWithout, UsageMeter } from '../accounts/parts';
+import { limitBar } from '@idx/protocol/limit-view';
 import { Dialog } from './Dialog';
 import { DropdownMenu } from './DropdownMenu';
 import { InlineCode } from './InlineCode';
@@ -35,6 +36,34 @@ describe('ticket 82 polish', () => {
     expect(screen.getByRole('radio', { name: 'A' })).not.toBeChecked();
   });
 
+  it('arrows skip a disabled segment, and nothing picked steps onto an enabled end', async () => {
+    const user = userEvent.setup();
+    function Mode({ start }: { start: string | null }) {
+      const [v, setV] = useState<string | null>(start);
+      return (
+        <Segmented label="Mode" value={v} onValueChange={setV} options={[
+          { value: 'a', label: 'A' },
+          { value: 'b', label: 'B', disabled: true },
+          { value: 'c', label: 'C' },
+        ]} />
+      );
+    }
+    const picked = render(<Mode start="a" />);
+    expect(screen.getByRole('radio', { name: 'A' }).className).toMatch(/border-muted-foreground/);
+    await user.tab();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'C' })).toBeChecked();
+    picked.unmount();
+    const blank = render(<Mode start={null} />);
+    await user.tab();
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('radio', { name: 'C' })).toBeChecked();
+    blank.unmount();
+    render(<Segmented label="Mode" value={null} onValueChange={() => {}} options={[{ value: 'a', label: 'A', disabled: true }, { value: 'c', label: 'C' }]} />);
+    expect(screen.getByRole('radio', { name: 'C' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: 'A' })).toHaveAttribute('tabindex', '-1');
+  });
+
   it('InlineCode shows `backticked` text as code, never literal backticks', () => {
     const { container } = render(<p><InlineCode text="Pull it (for example `ollama pull x`) first" /></p>);
     expect(container.textContent).toBe('Pull it (for example ollama pull x) first');
@@ -58,10 +87,11 @@ describe('ticket 82 polish', () => {
     expect(detailWithout(undefined, 'x')).toBe('');
   });
 
-  it('usage meter tones: ink, amber from warnAt, red from criticalAt', () => {
-    expect(meterTone(12)).toBe('bg-foreground/70'); // ink below warn: no green for "fine" (ticket 1172)
-    expect(meterTone(81)).toBe('bg-attn');
-    expect(meterTone(96)).toBe('bg-danger');
+  it('usage meter tones come from the one limit rule: ink, amber at 20% left or less, red when nothing is left', () => {
+    expect(limitBar({ percent: 12 }).state).toBe('ok'); // ink: no green for "fine" (ticket 1172)
+    expect(limitBar({ percent: 81 }).state).toBe('near');
+    expect(limitBar({ percent: 96 }).state).toBe('near');
+    expect(limitBar({ percent: 100 }).state).toBe('reached');
     expect(ACCOUNTS.usage.criticalAtPercent).toBeGreaterThan(ACCOUNTS.usage.warnAtPercent);
   });
 

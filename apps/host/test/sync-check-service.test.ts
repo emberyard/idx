@@ -24,7 +24,7 @@ const msg = (db: Db, sid: string, role: string, parts: string, ts: number): void
 
 interface Rig { svc: SyncCheckService; db: Db; labs: LabsService; gitCalls: string[][]; jiraCalls: string[]; now: { v: number } }
 
-function rig(o: { logs?: Record<string, string | null>; remote?: string | null; jira?: 'none' | 'unconfigured' | Record<string, { status: string; done: boolean } | Error>; state?: 'on' | 'limited' | 'off'; limitedTo?: string[]; projects?: Project[] } = {}): Rig {
+function rig(o: { logs?: Record<string, string | null>; remote?: string | null; jira?: 'none' | 'unconfigured' | Record<string, { status: string; done: boolean } | Error>; state?: 'on' | 'limited' | 'off'; limitedTo?: string[]; projects?: Project[]; hold?: (cwd: string, args: string[]) => Promise<void> } = {}): Rig {
   const db = openDatabase(':memory:');
   db.prepare("INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, 'idx', '/a', 'repo', 1, 1), (?, 'site', '/b', 'repo', 1, 1)").run(P1, P2);
   const labs = new LabsService({ db, log: () => undefined, features: LABS.features });
@@ -34,6 +34,7 @@ function rig(o: { logs?: Record<string, string | null>; remote?: string | null; 
   const now = { v: NOW };
   const logs = o.logs ?? { '/a': '', '/b': '' };
   const runGit = async (cwd: string, args: string[]): Promise<string | null> => {
+    if (o.hold) await o.hold(cwd, args);
     gitCalls.push([cwd, ...args]);
     if (args[0] === 'remote') return o.remote === undefined ? 'git@github.com:emberyard/idx.git' : o.remote;
     if (args[0] !== 'log') throw new Error(`fake git: unexpected ${args.join(' ')}`);
@@ -114,18 +115,21 @@ describe('Sync check service (IDX-520)', () => {
 
   it('chat-no-pr: a quiet chat with a key and changed files and no PR link; not one with a PR, no files, working or too recent', async () => {
     const r = rig();
-    const s = r.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived) VALUES (?, ?, 'personal', 'claude', ?, ?, 1, 1, ?, ?)");
+    const s = r.db.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived, labels) VALUES (?, ?, 'personal', 'claude', ?, ?, 1, 1, ?, ?, ?)");
+    const lab = (k: string): string => JSON.stringify({ ticket: k });
     const old = NOW - 3 * 3_600_000;
-    s.run('flag', P1, 'IDX-7 sync the layers', 'idle', old, 0);
-    s.run('haspr', P1, 'IDX-8 other', 'idle', old, 0);
-    s.run('nofiles', P1, 'IDX-9 reading only', 'idle', old, 0);
-    s.run('busy', P1, 'IDX-10 busy', 'working', old, 0);
-    s.run('fresh', P1, 'IDX-11 fresh', 'idle', NOW - 60_000, 0);
-    s.run('nokey', P1, 'no ticket here', 'idle', old, 0);
-    s.run('archived', P1, 'IDX-12 gone', 'idle', old, 1);
-    s.run('tagged', P1, 'untitled', 'idle', old, 0);
+    s.run('flag', P1, 'Sync the layers', 'idle', old, 0, lab('IDX-7'));
+    s.run('haspr', P1, 'Other', 'idle', old, 0, lab('IDX-8'));
+    s.run('nofiles', P1, 'Reading only', 'idle', old, 0, lab('IDX-9'));
+    s.run('busy', P1, 'Busy', 'working', old, 0, lab('IDX-10'));
+    s.run('fresh', P1, 'Fresh', 'idle', NOW - 60_000, 0, lab('IDX-11'));
+    s.run('nokey', P1, 'no ticket here', 'idle', old, 0, null);
+    // IDX-1530: a key only in a title, no stored label: never read, never flagged.
+    s.run('titleonly', P1, 'IDX-14 only in the title', 'idle', old, 0, null);
+    s.run('archived', P1, 'Gone', 'idle', old, 1, lab('IDX-12'));
+    s.run('tagged', P1, 'untitled', 'idle', old, 0, null);
     r.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run(`${JIRA_LINKS.chatKeyPrefix}tagged`, JSON.stringify({ key: 'IDX-13', summary: null }));
-    for (const id of ['flag', 'haspr', 'busy', 'fresh', 'nokey', 'archived', 'tagged']) msg(r.db, id, 'system', JSON.stringify([{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }] }]), old);
+    for (const id of ['flag', 'haspr', 'busy', 'fresh', 'nokey', 'titleonly', 'archived', 'tagged']) msg(r.db, id, 'system', JSON.stringify([{ type: 'files_changed', files: [{ path: 'a.ts', add: 1, del: 0 }] }]), old);
     msg(r.db, 'haspr', 'assistant', text('Opened https://github.com/emberyard/idx/pull/470'), old);
     const res = await r.svc.check();
     expect(rule(res, 'chat-no-pr').map((f) => f.id).sort()).toEqual(['chat-no-pr:flag', 'chat-no-pr:tagged']);
@@ -188,6 +192,34 @@ describe('Sync check service (IDX-520)', () => {
     r.now.v += 2;
     await r.svc.check({ refresh: true });
     expect(r.gitCalls.length).toBeGreaterThan(calls);
+  });
+
+  it('finishing one project does not drop another project that is still running', async () => {
+    const release: Record<string, () => void> = {};
+    const waits = new Map<string, Promise<void>>();
+    let hits = 0;
+    const r = rig({
+      logs: { '/a': '', '/b': '' },
+      hold: (cwd) => {
+        hits += 1;
+        let p = waits.get(cwd);
+        if (!p) { p = new Promise<void>((res) => { release[cwd] = res; }); waits.set(cwd, p); }
+        return p;
+      },
+    });
+    const a = r.svc.check({ projectId: P1 });
+    const b = r.svc.check({ projectId: P2 });
+    for (let i = 0; i < 50 && (release['/a'] === undefined || release['/b'] === undefined); i++) await new Promise((res) => setTimeout(res, 0));
+    expect(release['/a']).toBeTypeOf('function');
+    expect(release['/b']).toBeTypeOf('function');
+    release['/a']!();
+    await a;
+    const held = hits;
+    const again = r.svc.check({ projectId: P2 });
+    for (let i = 0; i < 20; i++) await new Promise((res) => setTimeout(res, 0));
+    expect(hits).toBe(held);
+    release['/b']!();
+    expect(await again).toBe(await b);
   });
 
   it('writes nothing to IDX\'s database either', async () => {

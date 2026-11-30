@@ -36,6 +36,9 @@ describe('composeMessage', () => {
   });
   it('summary and splice', () => {
     expect(pasteSummary('\n  first line\nsecond\n')).toEqual({ lines: 3, preview: 'first line' });
+    // A blank line after the last line of text is a line. One trailing newline is not (lineCount already drops that).
+    expect(pasteSummary('a\n\n')).toEqual({ lines: 2, preview: 'a' });
+    expect(pasteSummary('hello\nworld\n\n')).toEqual({ lines: 3, preview: 'hello' });
     expect(pasteSummary('x'.repeat(COMPOSER.pastePreviewChars + 5)).preview.endsWith('…')).toBe(true);
     expect(spliceText('hello world', 6, 11, 'there')).toEqual({ text: 'hello there', caret: 11 });
   });
@@ -73,6 +76,8 @@ describe('IDX-346 foldedLongText', () => {
     const f = foldedLongText(long);
     expect(f?.lines).toBe(40);
     expect(f?.shown.split('\n')).toHaveLength(PASTE_CHIP.fold.previewLines);
+    expect(foldedLongText(Array.from({ length: COMPOSER.userFoldLines }, (_, i) => `row ${i}`).join('\n'))).toBeNull();
+    expect(foldedLongText(Array.from({ length: COMPOSER.userFoldLines + 1 }, (_, i) => `row ${i}`).join('\n'))?.lines).toBe(COMPOSER.userFoldLines + 1);
     expect(foldedLongText('x'.repeat(COMPOSER.pasteInlineMaxChars + 1))?.shown.length).toBeLessThanOrEqual(PASTE_CHIP.fold.previewChars + 1);
   });
 });

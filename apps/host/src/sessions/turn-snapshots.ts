@@ -10,6 +10,7 @@ import { DIFFS } from '@idx/protocol/config';
 import { REVIEW } from '@idx/protocol/config-review';
 import type { FileDiff } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
+import { GUARD_UNKNOWN, gitReadEnv, guardArgs } from '../git/safe-git.js';
 import { applyOps, type FileOp } from '../review/file-ops.js';
 import { describe as describeDiff, hunkHashes, hunkLines, splitHunks } from '../review/hunks.js';
 import { type Content, UNDO_DIR, UndoStore } from '../review/undo-store.js';
@@ -51,9 +52,12 @@ interface Pending {
 const MANIFEST = 'manifest.json';
 const PENDING_PREFIX = 'pending-';
 
-function run(args: string[], cwd: string, maxBuffer: number): Promise<{ code: number; stdout: Buffer }> {
+async function run(args: string[], cwd: string, maxBuffer: number): Promise<{ code: number; stdout: Buffer }> {
+  // IDX-1411: the folder's own config can name programs (fsmonitor, filters); a host read never runs them.
+  const env = await gitReadEnv(cwd);
+  if (env === null) return { code: GUARD_UNKNOWN, stdout: Buffer.from('') }; // could not list the folder's programs: no git, "unknown"
   return new Promise((done) => {
-    execFile('git', args, { cwd, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs }, (err, stdout) => {
+    execFile('git', guardArgs(args), { cwd, env, encoding: 'buffer', maxBuffer, timeout: DIFFS.gitTimeoutMs }, (err, stdout) => {
       const code = err === null ? 0 : typeof (err as { code?: unknown }).code === 'number' ? (err as { code: number }).code : -1;
       done({ code, stdout: Buffer.isBuffer(stdout) ? stdout : Buffer.from('') });
     });
@@ -465,7 +469,10 @@ export class TurnSnapshots {
       const top = await this.git(['rev-parse', '--show-toplevel'], cwd, DIFFS.gitLineMaxBytes);
       if (top.code !== 0) return null;
       const topDir = canonical(top.stdout.toString('utf8').trim());
-      const head = (await this.git(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes)).code === 0;
+      const headRun = await this.git(['rev-parse', '--verify', '-q', 'HEAD'], topDir, DIFFS.gitLineMaxBytes);
+      // IDX-1411: exit 1 is "no HEAD" (a repository with no commit); a refused start, a kill or a timeout is unknown, never "no HEAD".
+      if (headRun.code !== 0 && headRun.code !== 1) return null;
+      const head = headRun.code === 0;
       const status = await this.git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], topDir, DIFFS.gitStatusMaxBytes);
       if (status.code !== 0) return null;
       const dirty = new Set<string>();
@@ -487,10 +494,14 @@ export class TurnSnapshots {
     if (rel.startsWith('..') || isAbsolute(rel) || git.dirty.has(file)) return { kind: 'unknown' };
     if (!git.head) return { kind: 'absent' };
     const shown = await this.git(['show', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.maxFileBytes + 1);
+    // IDX-1411: a guard that could not check is "unknown", never "did not exist" (Undo this turn would delete a tracked file).
+    if (shown.code === GUARD_UNKNOWN) return { kind: 'unknown' };
     if (shown.code !== 0) {
       // Clean and not in HEAD: the file did not exist before the turn. A too-big blob also fails here.
       const exists = await this.git(['cat-file', '-e', `HEAD:${rel.split(sep).join('/')}`], git.top, DIFFS.gitProbeMaxBytes);
-      return exists.code === 0 ? { kind: 'too_large' } : { kind: 'absent' };
+      if (exists.code === 0) return { kind: 'too_large' };
+      // Only git's own "not found" (a positive exit code) means absent; a kill, a timeout or a refused start does not.
+      return exists.code > 0 ? { kind: 'absent' } : { kind: 'unknown' };
     }
     mkdirSync(p.dir, { recursive: true });
     const blob = `b${p.blobs++}`;

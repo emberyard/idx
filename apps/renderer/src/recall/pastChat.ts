@@ -48,23 +48,28 @@ export function wordMarks(text: string, words: readonly string[], perWord: numbe
   return merged;
 }
 
-/** The CLIs whose past chats can be opened as a chat here (Codex has no driver: its chats are read-only). Shared by the reader and the Projects page. */
-export const OUTSIDE_OPENABLE: ReadonlySet<string> = new Set(['claude', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
+/**
+ * The CLIs whose past chats can be opened as a chat here. Shared by the reader and the Projects page. ticket 1405: Codex too (ticket 1167 gave the host
+ * `outside.open` for Codex: the chat resumes the thread by its id with `thread/resume`).
+ */
+export const OUTSIDE_OPENABLE: ReadonlySet<string> = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
 
 /** What Resume does for one past chat (the reader's "Open as a chat here" follows the same rules). */
 export type ResumePlan =
   | { kind: 'open-held'; sessionId: string; projectId: string }
   | { kind: 'import'; projectId: string }
   | { kind: 'add-and-import'; folder: string }
-  | { kind: 'read-only' }
+  | { kind: 'read-only'; why?: string }
   | { kind: 'none' };
 
 const trimSlash = (p: string): string => (p.length > 1 ? p.replace(/\/+$/, '') : p);
 
 /** Held by a chat here: open that chat. Codex: read-only. A folder that is a project: import there. A folder that is not: add it, then import. Else nothing. */
-export function resumePlan(hit: { cli: RecallCliId; folder: string; held?: { sessionId: string; projectId: string } | undefined }, projectByFolder: ReadonlyMap<string, string>): ResumePlan {
+export function resumePlan(hit: { cli: RecallCliId; folder: string; held?: { sessionId: string; projectId: string } | undefined; account?: string | undefined }, projectByFolder: ReadonlyMap<string, string>): ResumePlan {
   if (hit.held) return { kind: 'open-held', sessionId: hit.held.sessionId, projectId: hit.held.projectId };
   if (!OUTSIDE_OPENABLE.has(hit.cli)) return { kind: 'read-only' };
+  // ticket 1405: the import reads the default Claude folder; a chat in another account's folder is read here, not resumed by it.
+  if (hit.account) return { kind: 'read-only', why: RECALL.page.otherAccountWhy(hit.account) };
   if (!hit.folder) return { kind: 'none' };
   const id = projectByFolder.get(trimSlash(hit.folder));
   return id ? { kind: 'import', projectId: id } : { kind: 'add-and-import', folder: hit.folder };
@@ -88,3 +93,16 @@ export function whenText(hit: { startedAt: number; updatedAt: number }, now: num
 /** ticket 1183: where a past chat was: its project, else its folder, else "Folder not recorded" (Cursor keeps no folder). */
 export const whereText = (projectName: string | undefined, folder: string, short: (path: string) => string): string =>
   projectName ?? (folder ? short(folder) : RECALL.page.folderNone);
+
+/**
+ * ticket 1405: Resume / Open as a chat here in one click: the host adopts the chat (`outside.open`: the next send resumes it by the CLI's own id in its
+ * folder) and it opens in front. When the host cannot (the Labs switch is off for that project, the store changed), the Started elsewhere
+ * dialog opens on that chat instead, and says why.
+ */
+export async function continueHere(
+  actions: { openOutsideChat(c: { projectId: string; cli: RecallCliId; nativeId: string }, o?: { quiet?: boolean }): Promise<boolean>; openImport(projectId: string | null, focus?: { cli: RecallCliId; nativeId: string }): void },
+  projectId: string, cli: RecallCliId, nativeId: string,
+): Promise<void> {
+  if (await actions.openOutsideChat({ projectId, cli, nativeId }, { quiet: true })) return;
+  actions.openImport(projectId, { cli, nativeId });
+}

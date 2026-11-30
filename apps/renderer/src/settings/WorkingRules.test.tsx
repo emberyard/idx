@@ -106,7 +106,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     expect(h.get().workingRules).toEqual({ [FIRST.id]: { on: false } });
   });
 
-  it('one wrapper carries data-setting-key="workingRules"; each rule is an item; defaults are 8 on and 2 off', async () => {
+  it('one wrapper carries data-setting-key="workingRules"; each rule is an item; defaults are all 10 on (ticket 1383)', async () => {
     const h = host();
     renderWithIdx(<WorkingRules />, { client: h.client });
     await card(FIRST.title);
@@ -115,7 +115,7 @@ describe('Settings ▸ Working rules (IDX-547)', () => {
     const items = document.querySelectorAll('[data-setting-key="workingRules"] [data-setting-item]');
     expect(items).toHaveLength(C.rules.length);
     expect([...items].filter((e) => (e.querySelector('input[role=switch], input[type=checkbox]') as HTMLInputElement).checked)).toHaveLength(C.rules.filter((r) => r.defaultOn).length);
-    expect(C.rules.filter((r) => r.defaultOn)).toHaveLength(8);
+    expect(C.rules.filter((r) => r.defaultOn)).toHaveLength(11);
     expect(document.querySelectorAll('[data-setting-key="workingRules"] [data-setting-key]')).toHaveLength(0);
   });
 });

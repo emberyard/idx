@@ -1,7 +1,8 @@
-import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SETTINGS_NAV, SIMPLER, SNOOZE } from '#config';
+import { CHAT_ACTIONS, CHAT_LIST, LABS, PUT_AWAY, SIMPLER, SNOOZE } from '#config';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
+import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { useToasts } from '../ui/Toast';
 import { resetKept } from './listKeep';
@@ -9,7 +10,7 @@ import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
 import { buildChatMenu } from '../chat/chatMenu';
-import { migrationPlan } from '../store/putAway';
+import { archiveMigrationPlan } from '../store/putAway';
 import { isSimpler, setSimplerForTest } from '../store/labs';
 import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
@@ -26,10 +27,10 @@ const base = (sessions: Record<string, ReturnType<typeof s>>, extra: object = {}
   projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' }) },
   sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra,
 });
-const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 const three = () => ({ a: s('a', { createdAt: now - 1000 }), b: s('b', { createdAt: now - 2000 }), c: s('c', { createdAt: now - 3000 }) });
 
-beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayMigrated: now }); });
+beforeEach(() => { localStorage.clear(); resetKept(); useToasts.setState({ items: [] }); usePrefs.getState().update({ putAwayMigrated: now, putAwayArchived: now }); });
 afterEach(() => setSimplerForTest(null));
 
 const facts = (o: Partial<ChatFacts> = {}): ChatFacts => ({
@@ -58,20 +59,14 @@ describe('the only layout', () => {
 
 describe('one lifecycle verb (pure)', () => {
   const ids = (f: ChatFacts) => buildChatActions('header', f, ops()).map((a) => a.id);
-  it('Archive replaces the eight lifecycle rows; Bring back when archive or parked by the old layout', () => {
+  it('Archive is the one way out of view: no menu offers Put away, Bring back stays for a chat already put away or parked', () => {
     const listed = ids(facts());
-    expect(listed).toContain('putAway');
+    expect(listed).toContain('archive');
+    expect(listed).not.toContain('putAway');
     for (const id of LEGACY) expect(listed, id).not.toContain(id);
     expect(ids(facts({ chatSnoozed: true }))).toContain('bringBack');
     expect(ids(facts({ parked: true }))).toEqual(expect.arrayContaining(['bringBack']));
-    expect(ids(facts({ chatSnoozed: true }))).not.toContain('putAway');
-  });
-  it('Archive offers Until it replies first, then the snooze times; dimmed while the chat waits on you', () => {
-    const a = buildChatActions('header', facts(), ops()).find((x) => x.id === 'putAway')!;
-    expect(a.submenu!.map((e) => (e.kind === 'item' ? e.label : ''))).toEqual([PUT_AWAY.copy.untilReply, '1 hour', 'This evening', 'Tomorrow morning', 'Pick a time…']);
-    const waiting = buildChatActions('header', facts({ turn: 'you', turnCause: 'approval' }), ops()).find((x) => x.id === 'putAway')!;
-    expect(waiting.disabled).toBe(true);
-    expect(waiting.reason).toBe(CHAT_ACTIONS.reasons.answerFirst);
+    expect(ids(facts())).not.toContain('bringBack');
   });
   it('the chat menu keeps at most SIMPLER.maxMenuRows rows at the top; every copy action is under Copy', () => {
     const menu = buildChatMenu(buildChatActions('header', facts(), ops()), { inFront: true });
@@ -83,54 +78,80 @@ describe('one lifecycle verb (pure)', () => {
   });
 });
 
-describe('the one-time copy into Archive (pure)', () => {
-  const st = { sessions: { a: s('a'), b: s('b'), c: s('c', { archived: true }), d: s('d') }, snoozes: { d: z('d') } };
-  it('parked chats become "until it replies"; a future come-back reminder becomes its time; nothing else moves', () => {
-    const plan = migrationPlan(st, { a: 1, c: 1, d: 1, gone: 1 }, { b: { flagAt: 1, remindAt: now + 7_200_000 }, a: { flagAt: 1 }, x: { flagAt: 1, remindAt: now + 7_200_000 } }, now);
-    expect(plan).toEqual([{ sessionId: 'a', wakeAt: null }, { sessionId: 'b', wakeAt: now + 7_200_000 }]);
+describe('the one-time move of put-away chats into Archive', () => {
+  const st = { sessions: { a: s('a'), b: s('b'), c: s('c', { archived: true }), d: s('d'), e: s('e') }, snoozes: { d: z('d'), e: z('e', null), c: z('c') } };
+  it('takes every snoozed or parked chat unless it is known to be archived; a chat this window has not loaded is taken too', () => {
+    expect(archiveMigrationPlan(st, { a: 1, c: 1, other: 1 }).sort()).toEqual(['a', 'd', 'e', 'other']);
+    expect(archiveMigrationPlan(st, {})).toEqual(['d', 'e']);
+    expect(archiveMigrationPlan({ sessions: {}, snoozes: { elsewhere: true } }, {})).toEqual(['elsewhere']);
   });
-  it('a reminder that is due (or a flag with none) stays as it is: the chat stays listed', () => {
-    expect(migrationPlan(st, {}, { b: { flagAt: 1, remindAt: now - 1 }, a: { flagAt: 1 } }, now)).toEqual([]);
+  const calls = (client: { calls: { method: string; params: unknown }[] }, method: string) =>
+    client.calls.filter((c) => c.method === method).map((c) => (c.params as { sessionId: string }).sessionId).sort();
+  it('runs once from the host snooze list: put-away and parked chats are archived, the notice says how many, no chat is lost', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
+    const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
+    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(calls(client, 'session.archive')).toEqual(['b', 'c']);
+    expect(usePrefs.getState().parked).toEqual({});
+    expect(calls(client, 'snooze.wake')).toEqual(['c']);
+    expect(useToasts.getState().items.some((t) => String(t.title).includes('now in Archive'))).toBe(true);
   });
-  it('runs once with the chats loaded, and keeps the old flags (Off shows them as before)', async () => {
-    usePrefs.getState().update({ putAwayMigrated: null, parked: { b: now } });
-    const { client } = renderWithIdx(<Sidebar />, { state: base(three()) });
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null }));
-    await waitFor(() => expect(usePrefs.getState().putAwayMigrated).not.toBeNull());
+  it('a put-away chat in a project this window never loaded is archived too, not left hidden', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: {} });
+    const client = createFakeHost({ 'snooze.list': () => [{ sessionId: 'far', projectId: 'p9', wakeAt: null, since: now }] });
+    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(calls(client, 'session.archive')).toEqual(['far']);
+  });
+  it('an archived chat is never touched: not archived again, not woken, so it cannot come back into view', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { c: now } });
+    const sessions = { ...three(), c: s('c', { archived: true }) };
+    const client = createFakeHost({ 'snooze.list': () => [z('c', null)] });
+    renderWithIdx(<Sidebar />, { client, state: base(sessions, { snoozes: { c: z('c', null) } }) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(calls(client, 'session.archive')).toEqual([]);
+    expect(calls(client, 'snooze.wake')).toEqual([]);
+    expect(calls(client, 'session.unarchive')).toEqual([]);
+  });
+  it('when the host cannot list put-away chats, nothing is marked done: the move runs again next time', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
+    const client = createFakeHost({ 'snooze.list': (() => { throw new Error('host busy'); }) as never });
+    renderWithIdx(<Sidebar />, { client, state: base(three()) });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.list')).toBe(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(usePrefs.getState().putAwayArchived).toBeNull();
     expect(usePrefs.getState().parked).toEqual({ b: now });
+    expect(calls(client, 'session.archive')).toEqual([]);
+  });
+  it('a chat that cannot be archived is brought back to the list, never hidden', async () => {
+    usePrefs.getState().update({ putAwayArchived: null, parked: { b: now } });
+    const client = createFakeHost({ 'snooze.list': () => [z('c', null)], 'session.archive': (() => { throw new Error('gone'); }) as never });
+    renderWithIdx(<Sidebar />, { client, state: base(three(), { snoozes: { c: z('c', null) } }) });
+    await waitFor(() => expect(usePrefs.getState().putAwayArchived).not.toBeNull());
+    expect(usePrefs.getState().parked).toEqual({});
+    expect(calls(client, 'snooze.wake')).toEqual(['c']);
+    expect(useToasts.getState().items.some((t) => String(t.title).includes('now in Archive'))).toBe(false);
   });
 });
 
-describe('Archive in the sidebar', () => {
-  it('the row menu has Archive (no Snooze, Done with this, Come back or Mark as handled); Until it replies asks the host with no time and offers Undo', async () => {
-    const { user, client } = renderWithIdx(<Sidebar />, { state: base(three()) });
+describe('Put away in the sidebar', () => {
+  it('the row menu has Archive and none of Put away, Snooze, Done with this, Come back or Mark as handled', async () => {
+    const { user } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    for (const gone of [SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
+    expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'More' }));
+    for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.menu }));
-    await user.click(await screen.findByRole('menuitem', { name: PUT_AWAY.copy.untilReply }));
-    expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 'b', wakeAt: null });
-    await waitFor(() => expect(useToasts.getState().items.at(-1)?.title).toContain('Archived “Chat b”'));
-    act(() => useToasts.getState().items.at(-1)!.action!.onClick());
-    await waitFor(() => expect(client.calls.some((c) => c.method === 'snooze.wake' && (c.params as { quiet?: boolean }).quiet === true)).toBe(true));
   });
 
-  it('snoozed and parked chats share ONE "N archive" fold, each with when it comes back and Bring back', async () => {
+  it('there is no "put away" fold: a chat an older build parked is listed like any other, until the one-time move archives it', () => {
     usePrefs.getState().update({ parked: { c: now } });
-    const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b', now + 3_600_000) } }) });
-    expect(rows()).toEqual(['a']);
-    expect(document.querySelector('[data-parked-chats]')).toBeNull();
-    expect(document.querySelector('[data-snoozed-chats]')).toBeNull();
-    const fold = screen.getByRole('button', { name: new RegExp(PUT_AWAY.copy.row(2)) });
-    await user.click(fold);
+    renderWithIdx(<Sidebar />, { state: base(three()) });
+    expect(document.querySelector('[data-put-away-chats]')).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(PUT_AWAY.copy.row(1)) })).toBeNull();
     expect(rows()).toEqual(['a', 'b', 'c']);
-    expect(document.querySelector('[data-put-away-line="c"]')).toHaveTextContent(PUT_AWAY.copy.untilReply);
-    await user.click(within(document.querySelector<HTMLElement>('[data-put-away-line="b"]')!).getByRole('button', { name: PUT_AWAY.copy.back }));
-    expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b', quiet: true });
-    await user.click(within(document.querySelector<HTMLElement>('[data-put-away-line="c"]')!).getByRole('button', { name: PUT_AWAY.copy.back }));
-    expect(usePrefs.getState().parked).toEqual({});
   });
 
   it('no Watch list, no Your reply filter and no clock, even when their old switches are on', () => {
@@ -147,14 +168,13 @@ describe('Archive in the sidebar', () => {
     expect(effectiveChatSort({ ...DEFAULT_NAV, chatSort: 'turn' }, 'p1')).toBe(CHAT_LIST.defaultSort);
   });
 
-  it('⌘K: one command per Archive choice for the chat in front', async () => {
-    const { user, client } = renderWithIdx(<CommandPalette />, { state: { ...base({ a: s('a') }), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
+  it('⌘K lists Archive for the chat in front and no Put away or Snooze command', async () => {
+    const { user } = renderWithIdx(<CommandPalette />, { state: { ...base({ a: s('a') }), activeSessionByProject: { p1: 'a' }, paletteOpen: true } });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'Archive');
     const labels = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-    expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}: ${PUT_AWAY.copy.untilReply}`))).toBe(true);
-    expect(labels.some((l) => l.startsWith('Snooze'))).toBe(false);
-    await user.click(screen.getAllByRole('option').find((o) => o.textContent?.startsWith(`${PUT_AWAY.copy.menu}: 1 hour`))!);
-    expect((client.calls.find((c) => c.method === 'snooze.set')?.params as { wakeAt: number }).wakeAt).toBeGreaterThan(now);
+    expect(labels.some((l) => l.startsWith(CHAT_ACTIONS.archive.label))).toBe(true);
+    // No timed choices ("Archive: Until it replies", "Archive: 1 hour"), which would be the old put-away under the new word.
+    expect(labels.some((l) => l.startsWith(`${PUT_AWAY.copy.menu}:`) || l.includes(PUT_AWAY.copy.untilReply) || l.startsWith('Snooze'))).toBe(false);
   });
 });
 
@@ -178,15 +198,12 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists ten entries, then a closed Advanced group (IDX-1165)', async () => {
-    const { user } = renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
+  it('the nav lists the sections a person directing agents uses', () => {
+    renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels.slice(0, SETTINGS_NAV.entries.length)).toEqual(SETTINGS_NAV.entries.map((g) => g.label));
-    expect(labels).not.toContain('Labs');
-    expect(labels).not.toContain('Diagnostics');
-    await user.click(screen.getByTestId('settings-nav-advanced'));
-    for (const a of SETTINGS_NAV.advanced) expect(screen.getByTestId(`settings-nav-${a.id}`)).toBeInTheDocument();
+    expect(labels).toEqual(['What IDX can do', 'Agents and accounts', 'Trust and permissions', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates']);
+    expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
   });
   it('General shows a short list before Advanced is opened; Advanced opens the rest', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });

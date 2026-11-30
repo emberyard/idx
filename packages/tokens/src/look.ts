@@ -33,18 +33,18 @@ const NH = 85;
 const n = (l: number, c = 0.005, a?: number) => oklch(l, c, NH, a);
 
 /**
- * Hairline ink, percent alpha (border, sidebar border): 12% on the dark themes (IDX-1170: 8% measured 1.21:1 on the window and vanished on
+ * Hairline ink, percent alpha (border, sidebar border): 12% on the dark themes (IDX-1259 kept 12 over DESIGN-V3 8-10%: 10% measured 1.27 on the window, under the 1.3 floor; IDX-1170: 8% measured 1.21:1 on the window and vanished on
  * cards; 12% is 1.38 on the window and 1.41 on a card). Light needs 10% (the lab's light value): at 8% even near-black ink on the ivory page
  * measures 1.19:1, under the 1.2 the contrast engine asks of a border.
  */
 export const HAIRLINE_PCT = { dark: 12, light: 10 } as const;
 
-const hairDark = n(0.95, 0.01, HAIRLINE_PCT.dark / 100);
+const hairDark = n(0.97, 0.004, HAIRLINE_PCT.dark / 100);
 const hairLight = n(0.27, 0.02, HAIRLINE_PCT.light / 100);
 
 const lightV2: Record<ColorRole, string> = applyAliases({
   ...colors.light,
-  border: hairLight, 'sidebar-border': hairLight,
+  border: hairLight, 'sidebar-border': hairLight, 'popover-border': hairLight,
 });
 
 const darkV2: Record<ColorRole, string> = applyAliases({
@@ -59,13 +59,14 @@ const darkV2: Record<ColorRole, string> = applyAliases({
  */
 const balancedV2: Record<ColorRole, string> = applyAliases({
   ...darkV2,
-  background: n(0.3, 0.004), card: n(0.33, 0.004), popover: n(0.356, 0.005), message: n(0.375, 0.007),
+  /* IDX-1194 (folded in by IDX-1259): card, popover and message lifted so each steps >= 1.08:1 above the sidebar (the card had landed on it, 1.015). */
+  background: n(0.3, 0.004), card: n(0.347, 0.004), popover: n(0.367, 0.005), message: n(0.386, 0.007), composer: n(0.347, 0.004),
   foreground: n(0.945, 0.007), 'foreground-strong': n(0.98, 0.005),
   'muted-foreground': n(0.84, 0.011), 'subtle-foreground': n(0.86, 0.011),
   /* IDX-1191 gap B: dark 0.70 on the lifted message (L 0.375) paints 4.49, under 4.5. 0.75 paints about 4.56. */
-  'composer-placeholder': n(0.75, 0.011),
+  'composer-placeholder': n(0.78, 0.011),
   sidebar: n(0.26, 0.004), 'sidebar-foreground': n(0.94, 0.007),
-  'sidebar-muted-foreground': n(0.8, 0.011), 'sidebar-subtle-foreground': n(0.75, 0.011),
+  'sidebar-muted-foreground': n(0.8, 0.011), 'sidebar-subtle-foreground': n(0.75, 0.011), 'sidebar-header-foreground': n(0.75, 0.011),
   'project-icon': n(0.76, 0.02),
   well: n(0.235, 0.004),
   'status-idle': n(0.7, 0.01), 'attn-running': n(0.66, 0.01),

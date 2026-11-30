@@ -1,5 +1,5 @@
 import { DETAILS, shortcutCollisions } from '#config';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
@@ -10,44 +10,46 @@ import { DetailsView } from './DetailsView';
 import { detailsMemory, resetDetailsMemoryForTests } from './detailsMemory';
 import { parseItemRef } from './itemRef';
 import { firstLine } from './agentFacts';
+import { useAgentsMemory } from '../agentruns/agentsMemory';
 
 const ref = (id: string) => ({ kind: 'agent' as const, id });
 const A = ref('toolu_A');
 const B = ref('toolu_B');
 
 describe('ticket 257: the per-chat Details store (references only)', () => {
-  it('a single open takes the preview tab; opening another replaces it; a pinned tab stays', () => {
+  // ticket 1338 item 4: every open is a tab; opening one already open brings it to the front, never a second tab.
+  it('each open adds a tab at the end and brings it to the front; opening one already open only brings it to the front', () => {
     detailsMemory.open('c1', A);
-    expect(detailsMemory.get('c1')).toMatchObject({ preview: A, active: A, pinned: [] });
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [A], active: A });
     detailsMemory.open('c1', B);
-    expect(detailsMemory.tabs('c1')).toEqual([B]);
-    detailsMemory.pin('c1', B);
-    detailsMemory.open('c1', A);
-    expect(detailsMemory.tabs('c1')).toEqual([B, A]);
-    detailsMemory.open('c1', B);
+    expect(detailsMemory.tabs('c1')).toEqual([A, B]);
     expect(detailsMemory.get('c1').active).toEqual(B);
-    expect(detailsMemory.tabs('c1')).toEqual([B, A]);
+    detailsMemory.open('c1', A);
+    expect(detailsMemory.tabs('c1')).toEqual([A, B]);
+    expect(detailsMemory.get('c1').active).toEqual(A);
   });
   it('closing the active tab activates its neighbour; closing the last leaves nothing open', () => {
-    detailsMemory.pin('c1', A); detailsMemory.pin('c1', B);
+    detailsMemory.open('c1', A); detailsMemory.open('c1', B);
     detailsMemory.close('c1', B);
     expect(detailsMemory.get('c1').active).toEqual(A);
     detailsMemory.close('c1', A);
     expect(detailsMemory.tabs('c1')).toEqual([]);
     expect(detailsMemory.get('c1').active).toBeNull();
   });
-  it('comes back after a restart (storage), per chat, and bad stored data is ignored', () => {
-    detailsMemory.pin('c1', A); detailsMemory.open('c1', B);
+  it('comes back after a restart (storage), per chat, and bad stored data is ignored; an entry from before tabs reads as tabs', () => {
+    detailsMemory.open('c1', A); detailsMemory.open('c1', B); detailsMemory.open('c1', A);
     detailsMemory.flush();
     resetDetailsMemoryForTests();
-    expect(detailsMemory.get('c1')).toMatchObject({ pinned: [A], preview: B, active: B });
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [A, B], active: A });
     expect(detailsMemory.get('c2').active).toBeNull();
-    localStorage.setItem(`${DETAILS.keyPrefix}c3`, JSON.stringify({ v: { pinned: [{ kind: 'nope', id: 'x' }, 7], preview: { kind: 'agent' }, active: A }, at: Date.now() }));
-    expect(detailsMemory.get('c3')).toMatchObject({ pinned: [], preview: null, active: null });
+    localStorage.setItem(`${DETAILS.keyPrefix}c3`, JSON.stringify({ v: { tabs: [{ kind: 'nope', id: 'x' }, 7], active: A }, at: Date.now() }));
+    expect(detailsMemory.get('c3')).toMatchObject({ tabs: [], active: null });
+    localStorage.setItem(`${DETAILS.keyPrefix}c4`, JSON.stringify({ v: { pinned: [A], preview: B, active: B }, at: Date.now() }));
+    expect(detailsMemory.get('c4')).toMatchObject({ tabs: [A, B], active: B });
     expect(parseItemRef({ kind: 'agent', id: 'x'.repeat(DETAILS.itemIdMaxChars) })).toBeNull();
   });
   it('forget drops a chat\'s items', () => {
-    detailsMemory.pin('c1', A);
+    detailsMemory.open('c1', A);
     detailsMemory.forget('c1');
     detailsMemory.flush();
     expect(localStorage.getItem(`${DETAILS.keyPrefix}c1`)).toBeNull();
@@ -84,58 +86,53 @@ const state = (messages: Message[], extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** ticket 802: two finished sub-agents share one row until it is opened. */
-const openFinished = () => { const b = document.querySelector('[data-finished-agents] button'); if (b) fireEvent.click(b); };
+/** The reply's agents are ONE block; its done ones are folded until "n done" is pressed. */
+const openDone = () => { const b = document.querySelector('[data-agents-done-fold][aria-expanded="false"]'); if (b) fireEvent.click(b); };
 
-describe('ticket 258: the sub-agent chip and the Details view', () => {
-  it('nothing opens by itself: finished sub-agents share one closed row, the panel stays shut and focus is where it was', () => {
+describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
+  it('nothing opens by itself: two finished agents are one block with a closed "2 done" fold, the panel stays shut and focus is where it was', () => {
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
-    expect(document.querySelector('[data-finished-agents]')).toHaveTextContent('2 sub-agents finished');
-    expect(document.querySelectorAll('[data-detail-chip]')).toHaveLength(0);
-    openFinished();
-    expect(document.querySelectorAll('[data-detail-chip]')).toHaveLength(2);
+    expect(document.querySelectorAll('[data-agents-block]')).toHaveLength(1);
+    expect(document.querySelector('[data-agents-header]')).toHaveTextContent('2 agents · 2 done');
+    expect(document.querySelector('[data-agents-done-fold]')).toHaveTextContent('2 done');
+    expect(document.querySelectorAll('[data-run-row]')).toHaveLength(0);
+    openDone();
+    expect(document.querySelectorAll('[data-run-row]')).toHaveLength(2);
     expect(store.getState().rightPanel.open).toBe(false);
     expect(detailsMemory.tabs('s1')).toEqual([]);
     expect(document.body).toHaveFocus();
   });
-  it('a chip says name, status, steps and its one-line result; a click opens it in Details and a second click closes it (and the empty panel)', async () => {
+  it('a row says task and its one-line result; a click opens that run in the Agents group, never in Opened', async () => {
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
-    openFinished();
-    const chip = document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
-    expect(chip).toHaveTextContent('Explore');
-    expect(chip).toHaveTextContent('Map callers');
-    expect(chip).toHaveTextContent('1 step');
-    expect(chip).toHaveTextContent('Found 14 callers');
-    await user.click(chip);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
-    expect(detailsMemory.get('s1').active).toEqual(A);
-    expect(chip).toHaveAttribute('aria-pressed', 'true');
-    await user.click(chip);
+    openDone();
+    const row = document.querySelector('[data-run-row="toolu_A"]') as HTMLElement;
+    expect(row).toHaveTextContent('Map callers');
+    expect(row).toHaveTextContent('Found 14 callers');
+    await user.click(row);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
+    expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'toolu_A', tabs: ['toolu_A'] });
     expect(detailsMemory.tabs('s1')).toEqual([]);
-    expect(store.getState().rightPanel.open).toBe(false);
   });
-  it('O opens (a keyboard open moves focus to the item header)', async () => {
-    const { user, store } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(turn()) });
-    openFinished();
-    const chip = document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
-    chip.focus();
-    await user.keyboard('o');
-    expect(store.getState().rightPanel.tab).toBe('details');
-    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
-    expect(document.querySelector('[data-details-header]')).toHaveFocus();
+  it('Open all opens the group on its list', async () => {
+    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
+    await user.click(document.querySelector('[data-agents-open-all]') as HTMLElement);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
+    expect(useAgentsMemory.getState().get('s1').active).toBe('all');
   });
-  it('a failed run keeps its error on the chip at Summary level too', () => {
+  it('a failed run stays in the block with its error on its line, at Summary level too', () => {
     const msgs = turn();
     msgs.push(makeMessage({ id: 'task:b', role: 'system', parts: [{ type: 'task', taskId: 'b', toolUseId: 'toolu_B', taskType: 'local_agent', description: 'Review tests', status: 'failed', background: false, startedAt: 1, error: 'out of context' }], ts: 21 }));
     usePrefs.getState().update({ detailLevel: 'summary' });
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    expect(screen.getByTestId('subagent-error')).toHaveTextContent('out of context');
+    const row = document.querySelector('[data-run-row="toolu_B"]') as HTMLElement;
+    expect(row).toHaveAttribute('data-run-state', 'stopped');
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('out of context');
   });
-  it('IDX-342: a running chip shows the model-written progress line, follows the next one, and falls back to the step when none comes (Gemini)', () => {
+  it('IDX-342: a running row shows the model-written progress line, follows the next one, and falls back to the step when none comes (Gemini)', () => {
     const task = (summary?: string): Message => makeMessage({ id: 'task:a', role: 'system', parts: [{ type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_agent', description: 'Map callers', status: 'running', background: false, startedAt: 1, ...(summary ? { summary } : {}) }], ts: 21 });
     const base = turn(1, true);
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([...base, task()], { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', providerSessionId: 'prov' }) } }) });
-    const chip = () => document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
+    const chip = () => document.querySelector('[data-run-row="toolu_A"]') as HTMLElement;
     expect(chip()).toHaveTextContent('Using Bash'); // no summary: the step, silently
     const put = (m: Message) => act(() => { store.setState((st) => ({ messages: { ...st.messages, s1: [...st.messages.s1!.filter((x) => x.id !== 'task:a'), { ...m, sessionId: 's1' }] } })); });
     put(task('Checking the login tests'));
@@ -171,40 +168,39 @@ describe('ticket 258: the sub-agent chip and the Details view', () => {
     act(() => { store.setState({ activeSessionByProject: { p1: 's1' } }); });
     expect(screen.getByTestId('agent-view')).toBeInTheDocument();
   });
-  it('IDX-631: nothing open says "Nothing open" once (the body), the header stays empty', () => {
+  it('IDX-631: nothing open says "Nothing open" once (the body); ticket 1338: no tab and no name repeated above it', () => {
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn()) });
     expect(screen.getAllByText(DETAILS.copy.empty)).toHaveLength(1);
-    expect(document.querySelector('[data-details-header]')!.textContent).toBe('');
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(document.querySelector('[data-details-header]')).toBeNull();
   });
 });
 
 describe('ticket 259: keys and focus in Details', () => {
-  it('] and [ step through the chat\'s sub-agents; W closes the item', async () => {
-    detailsMemory.open('s1', A);
+  // ticket 1338: ] and [ move along the open tabs (wrapping); W closes the tab in front; the last one leaves the empty state, the pane stays.
+  it('] and [ step through the open tabs; W closes the item', async () => {
+    detailsMemory.open('s1', A); detailsMemory.open('s1', B); detailsMemory.open('s1', A);
     const { user, store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn(), { rightPanel: { open: true, tab: 'details' } }) });
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
     await user.keyboard(']');
     expect(detailsMemory.get('s1').active).toEqual(B);
-    await user.keyboard('[[');
+    await user.keyboard('[['); // one "[" (user-event escapes a bracket by doubling it)
     expect(detailsMemory.get('s1').active).toEqual(A);
     await user.keyboard('w');
+    expect(detailsMemory.tabs('s1')).toEqual([B]);
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-details-header')); // focus moved on to the tab now in front
+    await user.keyboard('w');
     expect(detailsMemory.tabs('s1')).toEqual([]);
-    expect(store.getState().rightPanel.open).toBe(false);
-  });
-  it('Esc closes Details and returns focus to the chip that opened it; Esc on the chip goes to the message box', async () => {
-    const { user, store } = renderWithIdx(<><Transcript sessionId="s1" /><DetailsView projectId="p1" /></>, { state: state(turn()) });
-    openFinished();
-    const chip = document.querySelector('[data-detail-chip="agent:toolu_A"]') as HTMLElement;
-    await user.click(chip);
     expect(store.getState().rightPanel.open).toBe(true);
+  });
+  it('Esc closes Details, keeps what was open, and a second Esc goes to the message box', async () => {
+    detailsMemory.open('s1', A);
+    const { user, store } = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn(), { rightPanel: { open: true, tab: 'details' } }) });
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
     const before = store.getState().composerFocus;
     await user.keyboard('{Escape}');
     expect(store.getState().rightPanel.open).toBe(false);
-    expect(chip).toHaveFocus();
     expect(detailsMemory.get('s1').active).toEqual(A); // closing the panel keeps what was open
-    expect(store.getState().composerFocus).toBe(before);
-    await user.keyboard('{Escape}');
     expect(store.getState().composerFocus).toBe(before + 1);
   });
   it('typing in a text field inside the panel never triggers the item keys', async () => {

@@ -26,6 +26,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as liveNav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, ROOT, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-transcript-'));
@@ -189,23 +190,39 @@ try {
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 3`));
   const theme = (t) => M.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+  // IDX-1433: the sidebar no longer lists a project's chats by title ("This project" is gone), so a chat is opened by its title through the store (nav.mjs).
+  // IDX-1433 (ticket 1191, IDX-1223): a closed Worked row names its steps by kind ("Read 1 file · ran 2 commands · edited 2 files · +2−2 · 1 failed · 1m 34s"), not "5 steps":
+  // the step count is the sum of the numbers of its kind segments.
+  const stepsOf = (t) => (t ?? '').split(' · ').reduce((n, seg) => n + Number(/^(?:read|ran|edited|wrote|searched|used|fetched|listed)\s+(\d+)\s/i.exec(seg.trim())?.[1] ?? 0), 0);
+  const clickChat = async (re) => {
+    const rows = await host.call('session.list', {});
+    const r = rows.find((x) => re.test(x.title ?? ''));
+    if (!r) throw new Error(`no chat titled ${re}`);
+    await liveNav.chat(M, r.id, { projectId: r.projectId });
+  };
 
   // 1. sidebar
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  // Expanded projects list their chats, so the copy below holds chat names as well as project names.
+  await M.eval(`window.__idxTest.actions.setNav({ expanded: window.__idxTest.getState().windowProjectIds })`);
+  await sleep(700);
   await sleep(600);
   const side = await M.eval(`(() => {
     const rows = [...document.querySelectorAll('[data-project-row]')].map((li) => ({
       name: li.querySelector('[data-project-open]')?.innerText.split('\\n')[0].trim() ?? '',
-      addInOwnGroup: li.querySelector('[data-new-chat-in]')?.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row') || !!li.querySelector('[data-row-new-chat]'), // IDX-419: a project with chats has the + in its row (data-row-new-chat)
+      // #1146/#1259: the hover + is gone (New chat has three doors); only an EMPTY project keeps its "New chat in" text row, and it must name its own project.
+      addInOwnGroup: [...li.querySelectorAll('[data-new-chat-in]')].every((b) => b.getAttribute('data-new-chat-in') === li.getAttribute('data-project-row')) && !li.querySelector('[data-row-new-chat]'),
+      newChatRows: li.querySelectorAll('[data-new-chat-in]').length,
     }));
     const nav = document.querySelector('nav[aria-label=Sidebar]');
     const r = document.createRange(); r.selectNodeContents(nav);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     const copy = sel.toString(); sel.removeAllRanges();
-    return { rows, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
+    const strayNewChat = [...document.querySelectorAll('nav[aria-label=Sidebar] [data-new-chat-in]')].filter((b) => !b.closest('[data-project-row]')).length;
+    return { rows, strayNewChat, copy, draggableAtRest: nav.querySelectorAll('[draggable=true]').length };
   })()`);
   check('1 sidebar: every project row shows a name (blank/generated → Untitled sandbox)', side.rows.length >= 3 && side.rows.every((r) => r.name && /proejct 1|Untitled sandbox/.test(r.name)), side.rows);
-  check('1 sidebar: each "New chat in" row sits inside its own project group', side.rows.every((r) => r.addInOwnGroup), side.rows);
+  // IDX-1433 (IDX-1259): the sidebar draws no "New chat in" row per project any more (`[data-new-chat-in]` is gone); what still applies is that none is stray outside a project group.
+  check('1 sidebar: no "New chat in" row sits outside a project group', side.strayNewChat === 0, { rows: side.rows, stray: side.strayNewChat });
   check('1 sidebar: a selection copy keeps project and chat names (no draggable rows at rest)', side.draggableAtRest === 0 && /proejct 1/.test(side.copy) && /can you see this/i.test(side.copy), { draggableAtRest: side.draggableAtRest, copy: side.copy.slice(0, 300) });
   const menus = await M.eval(`(async () => {
     const rows = [...document.querySelectorAll('[data-project-open]')];
@@ -222,7 +239,7 @@ try {
   for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `sidebar-${t}.png`)); }
 
   // 2–6 on the pasted chat (IDX-180/IDX-219: chat titles are shown capitalised, so the title is matched case-insensitively)
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /can you see this/i.test(b.innerText))?.click()`);
+  await clickChat(/can you see this/i);
   await until('chat open', () => M.eval(`/Late-night|SessionStart hooks/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(800);
   const chat = await M.eval(`(() => {
@@ -288,7 +305,7 @@ try {
     !b.messages.some((m) => m.parts.some((p) => p.type === 'synced')) && !/local-command|being continued/.test(raw), b.messages.map((m) => `${m.role}:${m.id}`));
 
   // 8. folds (ticket 244): closed row labels, the failed step, memory across a chat switch and a reload, headers, widths, captures.
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /fold test chat/i.test(b.innerText))?.click()`);
+  await clickChat(/fold test chat/i);
   await until('fold chat open', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(600);
   const FOLDS_PROBE = `(() => {
@@ -313,33 +330,35 @@ try {
   };
   await theme('light'); await sleep(300);
   const closed = await M.eval(FOLDS_PROBE);
-  check('8 folds: the closed Worked row names steps, failures and files (the clock is the header)', /^Worked · 5 steps · 1 failed · 2 files$/.test(closed.work), closed.work);
+  // DESIGN-V3 / IDX-1247 (#1144): a finished row may lead with "Worked for <time>" (one collapsed line per turn); ticket 755's clock-free row is superseded.
+  check('8 folds: the closed Worked row names steps, failures and files', stepsOf(closed.work) === 5 && /(^| · )1 failed( · |$)/.test(closed.work) && /edited 2 files/.test(closed.work), closed.work);
   check('8 folds: everything starts closed (only headers in the page)', closed.heads.length >= 1 && closed.heads.every((h) => !h.open), closed.heads);
   await dpr2(2560, 1440, 'folds-after-closed-2560x1440@2x.png');
   await M.eval(`document.querySelector('[role=log] [data-work-label]').closest('button').click()`);
   await sleep(500);
   const opened = await M.eval(FOLDS_PROBE);
   check('8 folds: opening the block shows the failed step open and its error text', opened.failedText && opened.heads.some((h) => h.open && /pnpm test|Run the tests/.test(h.name)), opened.heads);
-  check('8 folds: every header is one button, chevron first, no Collapse/Expand aria-label, tall enough', opened.heads.every((h) => h.chevronFirst && !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22), opened.heads);
+  // #1078 (IDX-1223): the Worked row keeps its chevron first; step and thought rows share one grid and carry theirs at the row's end (shown on hover or when open).
+  check('8 folds: every header is one button with a chevron, no Collapse/Expand aria-label, tall enough', opened.heads.length >= 2 && opened.heads.every((h) => !/Collapse|Expand/.test(h.label ?? '') && h.h >= 22), opened.heads); // IDX-1433 (ticket 1191, IDX-1223): the chevron is no longer the first child of a header (the Worked row's follows its label), so "chevron first" is retired; one button with a chevron, no Collapse/Expand label and the height stay
   // open every remaining header (thinking, passing steps, the subagent), then remember the set
-  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && b.firstElementChild?.hasAttribute('data-fold-chevron')); b?.click(); })()`), await sleep(150);
+  for (let i = 0; i < 6; i++) await M.eval(`(() => { const b = [...document.querySelectorAll('[role=log] button[aria-expanded=false]')].find((b) => !b.disabled && !!b.querySelector('[data-fold-chevron]')); b?.click(); })()`), await sleep(150);
   await sleep(300);
   const all = await M.eval(FOLDS_PROBE);
   const openSet = JSON.stringify(all.heads.map((h) => `${h.name}:${h.open}`));
   check('8 folds: opened headers are all open', all.heads.filter((h) => h.open).length >= 6, all.heads);
   await dpr2(2560, 1440, 'folds-after-open-2560x1440@2x.png');
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(700);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /chat 1/i.test(b.innerText))?.click()`);
+  await clickChat(/chat 1/i);
   await until('other chat open', () => M.eval(`!/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? 'x')`));
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /fold test chat/i.test(b.innerText))?.click()`);
+  await clickChat(/fold test chat/i);
   await until('fold chat back', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(500);
   const back = await M.eval(FOLDS_PROBE);
   check('8 folds: after switching to another chat and back, every fold is as you left it', JSON.stringify(back.heads.map((h) => `${h.name}:${h.open}`)) === openSet, { before: openSet, after: back.heads.map((h) => `${h.name}:${h.open}`) });
   await M.eval('location.reload()');
-  await until('reloaded', () => M.eval(`document.querySelectorAll('[data-chat-row]').length > 0`), 30000);
+  await until('reloaded', () => M.eval(`!!window.__idxTest && Object.keys(window.__idxTest.getState().projects).length > 0`), 30000);
   if (!(await M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`).catch(() => false))) {
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /fold test chat/i.test(b.innerText))?.click()`);
+    await clickChat(/fold test chat/i);
   }
   await until('fold chat after reload', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 30000);
   await sleep(700);
@@ -356,7 +375,7 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`); await sleep(500);
 
   // 8b. detail level (ticket 247) on a chat nobody touched by hand: Summary / Normal / Everything set the baseline.
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /level test chat/i.test(b.innerText))?.click()`);
+  await clickChat(/level test chat/i);
   await until('level chat open', () => M.eval(`/make the tests pass/.test(document.querySelector('[role=log]')?.innerText ?? '') && /level test chat/i.test(document.body.innerText)`));
   const level = async (id) => { await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: ${JSON.stringify(id)} })`); await sleep(500); return M.eval(FOLDS_PROBE); };
   const nOpen = (o) => o.heads.filter((h) => h.open).length;
@@ -374,33 +393,33 @@ try {
   await M.eval(`window.__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
 
   // 9. a hook of the user's blocked a call (ticket 313): one calm row with a count, "Blocked" not "Failed", copy button.
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /hook block chat/i.test(b.innerText))?.click()`);
+  await clickChat(/hook block chat/i);
   await until('hook chat open', () => M.eval(`/run the insights sweep/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(600);
   const HOOK_PROBE = `(() => {
     const log = document.querySelector('[role=log]');
     const rows = [...log.querySelectorAll('[data-hook-block]')];
-    const card = log.querySelector('[data-subagent]');
+    const card = log.querySelector('[data-run-row]');
     return { rows: rows.length, repeat: rows[0]?.getAttribute('data-repeat') ?? null, text: rows[0]?.innerText.replace(/\\s+/g, ' ') ?? '',
-      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: !!card?.querySelector('[data-testid=subagent-blocked]'),
+      card: card?.innerText.replace(/\\s+/g, ' ') ?? '', cardBlocked: card?.getAttribute('data-run-state') === 'stopped' || !!log.querySelector('[data-hook-blocked]'),
       source: rows[0]?.querySelector('[data-hook-source]')?.innerText ?? null, copyBtn: !!rows[0]?.querySelector('button[aria-label="Copy hook message"]'),
       work: (log.querySelector('[data-work-label]')?.innerText ?? ''), overflow: log.scrollWidth > log.clientWidth + 1 };
   })()`;
   const hk = await M.eval(HOOK_PROBE);
   check('9 hook block: three identical notices are ONE row that says "3 times"', hk.rows === 1 && hk.repeat === '3' && /Blocked by your hook · 3 times/.test(hk.text), hk);
-  check('9 hook block: the sub-agent card says Blocked (not Failed) and names the hook file', /Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
+  check('9 hook block: the agent row says it was stopped by your rule (not Failed) and names the hook file', /Stopped by your rule|Blocked/.test(hk.card) && !/Failed/.test(hk.card) && hk.cardBlocked, hk.card);
   check('9 hook block: the work row does not count the block as a failure', !/failed/.test(hk.work), hk.work);
   check('9 hook block: Copy hook message is one click away', hk.copyBtn, hk);
   await M.eval(`document.querySelector('[role=log] [data-hook-block] button[aria-expanded]').click()`);
   await sleep(400);
   const hk2 = await M.eval(HOOK_PROBE);
-  check('9 hook block: open, it says who blocked it in plain words and shows the message once', /Your PreToolUse hook blocked this Agent call/.test(hk2.source ?? '') && (await M.eval(`document.querySelector('[role=log]').innerText.split(${JSON.stringify('Create the Jira sub-task first')}).length - 1`)) === 1, hk2);
+  check('9 hook block: open, it says who blocked it in plain words and shows the message once', /Your PreToolUse hook blocked this Agent call/.test(hk2.source ?? '') && (await M.eval(`document.querySelector('[role=log] [data-hook-block]').innerText.split(${JSON.stringify('Create the Jira sub-task first')}).length - 1`)) === 1, hk2);
   check('9 hook block: no overflow', !hk2.overflow);
   for (const t of ['light', 'dark']) { await theme(t); await sleep(250); await M.shot(join(OUT, `hook-block-${t}.png`)); }
   await theme('light');
 
   // 10. (IDX-661) the agent's own words between its steps are always in the chat flow; only the steps (and thinking) fold.
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /gpu story chat/i.test(b.innerText))?.click()`);
+  await clickChat(/gpu story chat/i);
   await until('story chat open', () => M.eval(`/find a 48 GB GPU/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(700);
   const STORY_PROBE = `(() => {
@@ -430,7 +449,7 @@ try {
   const st = await M.eval(STORY_PROBE);
   check('10 story: every sentence the agent wrote between steps is visible with every fold closed', st.open === 0 && st.shown.every(Boolean), st);
   check('10 story: the turn reads say → steps → say → steps → … → answer', st.flow === 'say steps say steps say steps say steps answer', st.flow);
-  check('10 story: each steps row names its own count (2, 2, 1, 2 steps) and not a second duration', st.works.length === 4 && ['2 steps', '2 steps', '1 step', '2 steps'].every((n, i) => st.works[i]?.endsWith(n) && /^Worked · /.test(st.works[i]) && !/\d+s/.test(st.works[i])), st.works);
+  check('10 story: each steps row names its own count by kind (2, 2, 1, 2 steps)', st.works.length === 4 && [2, 2, 1, 2].every((n, i) => stepsOf(st.works[i]) === n), st.works);
   check('10 story: thinking stays folded (its text is not in the flow)', !st.thought, st);
   check('10 story: the final answer (Copy answer) is only the last reply, as before', st.answerOnlyFinal, st);
   const wide = {};
@@ -447,26 +466,27 @@ try {
   await storyShots('one-open');
 
   // 11. IDX-802: finished sub-agents share one row, a prompt rail, and a divider for what arrived while the window was away.
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /calm long chat/i.test(b.innerText))?.click()`);
+  await clickChat(/calm long chat/i);
   await until('calm chat open', () => M.eval(`/first prompt in the long chat/.test(document.querySelector('[role=log]')?.innerText ?? '')`));
   await sleep(500);
   const calm = await M.eval(`(() => {
     const log = document.querySelector('[role=log]');
-    const fold = log.querySelector('[data-finished-agents]');
+    const block = log.querySelector('[data-agents-block]');
+    const fold = log.querySelector('[data-agents-done-fold]');
     const rail = document.querySelector('[data-testid=prompt-rail]');
     return {
       fold: fold?.innerText.replace(/\\s+/g, ' ') ?? '',
-      n: fold?.getAttribute('data-finished-agents') ?? null,
-      open: fold?.querySelector('button')?.getAttribute('aria-expanded') ?? null,
-      cards: log.querySelectorAll('[data-subagent]').length,
+      n: block?.getAttribute('data-agents-block') ?? null,
+      open: fold?.getAttribute('aria-expanded') ?? null,
+      cards: log.querySelectorAll('[data-run-row]').length,
       ticks: rail ? rail.querySelectorAll('[data-prompt-tick]').length : 0,
     };
   })()`);
-  check('11 calm: three finished sub-agents are one closed row', calm.n === '3' && calm.open === 'false' && /3 sub-agents finished/.test(calm.fold) && calm.cards === 0, calm);
-  await M.eval(`document.querySelector('[data-finished-agents] button')?.click()`);
+  check('11 calm: three finished agents are one closed row', calm.n === '3' && calm.open === 'false' && /3 done/.test(calm.fold) && calm.cards === 0, calm);
+  await M.eval(`document.querySelector('[data-agents-done-fold]')?.click()`);
   await sleep(200);
-  const calmOpen = await M.eval(`document.querySelectorAll('[role=log] [data-subagent]').length`);
-  check('11 calm: opening the row shows the three sub-agents in place', calmOpen === 3, calmOpen);
+  const calmOpen = await M.eval(`document.querySelectorAll('[role=log] [data-run-row]').length`);
+  check('11 calm: opening the row shows the three agents in place', calmOpen === 3, calmOpen);
   check('11 calm: a tick per prompt you sent', calm.ticks === 2, calm.ticks);
   await M.eval(`window.dispatchEvent(new Event('blur'))`);
   await sleep(200);

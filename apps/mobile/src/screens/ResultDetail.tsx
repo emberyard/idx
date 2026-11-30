@@ -6,8 +6,9 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { ChatResult } from '@idx/protocol/schemas';
 import { back, go, useApp } from '../store';
 import { HAIRLINE, SPACE, TYPE, useTheme } from '../theme';
-import { Bar, Group, Screen, SectionTitle } from '../ui';
-import { Badge, Button, EmptyState, Skeleton, T, TextButton } from '../kit';
+import { ConnectionLine, Screen } from '../ui';
+import { Button, EmptyState, Grouped, NavBar, Row, Section, Skeleton, T, TextButton } from '../kit';
+import { useProbe } from '../probe';
 
 const A = PHONE_REMOTE.app;
 const R = PHONE_REMOTE.v2.result;
@@ -18,6 +19,7 @@ const R = PHONE_REMOTE.v2.result;
  * app has no file diff yet.
  */
 export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string }) {
+  const viewport = useProbe('viewport', 'result-list', 'result');
   const { c } = useTheme();
   const session = useApp((x) => x.sessions[id]);
   const [result, setResult] = useState<ChatResult | null | undefined>(undefined);
@@ -32,7 +34,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   if (result === undefined) {
     return (
       <Screen testID="screen-result">
-        <Bar title={A.result} onBack={back} />
+        <NavBar title={A.result} onBack={back} backLabel={A.back} />
         <Skeleton testID="result-loading" />
       </Screen>
     );
@@ -40,7 +42,7 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   if (!result) {
     return (
       <Screen testID="screen-result">
-        <Bar title={A.result} onBack={back} />
+        <NavBar title={A.result} onBack={back} backLabel={A.back} />
         <EmptyState title={R.detailsMissing} testID="result-missing" />
       </Screen>
     );
@@ -50,13 +52,13 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   const worked = result.workedMs !== null ? A.worked(Math.round(result.workedMs / UNITS.secondMs), result.steps ?? 0) : null;
   const lines = (items: readonly string[], testID: string) => (
     items.length === 0 ? null : (
-      <Group testID={testID}>
+      <Grouped testID={testID}>
         {items.map((x, i) => (
-          <View key={x} style={[st.line, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
-            <T style={[TYPE.subhead, { color: c.foreground }]}>{x}</T>
-          </View>
+          <Row key={x} variant="setting" first={i === 0} testID={`${testID}-${i}`}>
+            <T style={[TYPE.secondary, { color: c.foreground }]}>{x}</T>
+          </Row>
         ))}
-      </Group>
+      </Grouped>
     )
   );
   const fileTone = (add: number, del: number) => (del === 0 && add > 0 ? c['ok-text'] : add === 0 && del > 0 ? c['danger-text'] : c.foreground);
@@ -64,63 +66,67 @@ export function ResultDetailScreen({ conn, id }: { conn: Connection; id: string 
   const hiddenFiles = result.files.list.length - shownFiles.length;
   return (
     <Screen testID="screen-result">
-      <Bar title={A.result} subtitle={title} onBack={back} />
-      <ScrollView testID="result-detail" contentContainerStyle={st.page}>
-        {d && d.happened.length > 0 ? <><SectionTitle title={R.happened} />{lines(d.happened, 'result-happened')}</> : (
-          <T style={[TYPE.body, st.pad, { color: c.foreground }]} testID="result-summary">{result.spokenSummary ?? PHONE_WEB.copy.noMessage}</T>
+      <NavBar title={A.result} subtitle={title} onBack={back} backLabel={A.back} />
+      <ConnectionLine />
+      <ScrollView ref={viewport} testID="result-detail" contentContainerStyle={st.page}>
+        {d && d.happened.length > 0 ? <Section first title={R.happened}>{lines(d.happened, 'result-happened')}</Section> : (
+          <T style={[TYPE.reading, st.pad, { color: c.foreground }]} testID="result-summary">{result.spokenSummary ?? PHONE_WEB.copy.noMessage}</T>
         )}
-        {d && d.why.length > 0 ? <><SectionTitle title={R.why} />{lines(d.why, 'result-why')}</> : d ? null : (
-          <T style={[TYPE.subhead, st.pad, { color: c['muted-foreground'] }]} testID="result-no-detail">{R.detailsMissing}</T>
+        {d && d.why.length > 0 ? <Section title={R.why}>{lines(d.why, 'result-why')}</Section> : d ? null : (
+          <T style={[TYPE.secondary, st.pad, { color: c['ink-2'] }]} testID="result-no-detail">{R.detailsMissing}</T>
         )}
-        {d && d.notDone.length > 0 ? <><SectionTitle title={R.notDone} />{lines(d.notDone, 'result-notdone')}</> : null}
+        {d && d.notDone.length > 0 ? <Section title={R.notDone}>{lines(d.notDone, 'result-notdone')}</Section> : null}
         {d ? (
-          <>
-            <SectionTitle title={R.checks} />
-            {d.checks.length === 0 ? <T style={[TYPE.subhead, st.pad, { color: c['muted-foreground'] }]} testID="result-checks-none">{R.checksNone}</T> : (
-              <View style={st.chips} testID="result-checks">
-                {d.checks.map((ch) => (
-                  <Badge key={ch.id} tone={ch.ok ? 'ok' : 'danger'} text={`${ch.ok ? R.checkPassed : R.checkFailed} ${ch.label}`} testID={`check-${ch.id}`} />
+          <Section title={R.checks}>
+            {d.checks.length === 0 ? <T style={[TYPE.secondary, st.pad, { color: c['ink-2'] }]} testID="result-checks-none">{R.checksNone}</T> : (
+              <Grouped testID="result-checks">
+                {d.checks.map((ch, i) => (
+                  <Row key={ch.id} variant="setting" first={i === 0} testID={`check-${ch.id}`}>
+                    <T style={[TYPE.secondary, { color: ch.ok ? c['ok-text'] : c['danger-text'] }]}>{`${ch.ok ? R.checkPassed : R.checkFailed} ${ch.label}`}</T>
+                  </Row>
                 ))}
-              </View>
+              </Grouped>
             )}
-          </>
+          </Section>
         ) : null}
         {result.files.count > 0 ? (
-          <>
-            <SectionTitle title={`${R.files} · ${result.files.count}`} />
-            <Group testID="result-files">
+          <Section title={`${R.files} \u00b7 ${result.files.count}`}>
+            <Grouped testID="result-files">
               {shownFiles.map((f, i) => (
-                <View key={f.path} style={[st.file, i > 0 ? { borderTopWidth: HAIRLINE, borderTopColor: c.separator } : null]}>
-                  <T style={[TYPE.code, st.path, { color: fileTone(f.add, f.del) }]} numberOfLines={1} ellipsizeMode="middle">{f.path}</T>
-                  <T style={[TYPE.footnote, { color: f.add > 0 ? c['ok-text'] : c['muted-foreground'] }]}>+{f.add}</T>
-                  <T style={[TYPE.footnote, { color: f.del > 0 ? c['danger-text'] : c['muted-foreground'] }]}>−{f.del}</T>
-                </View>
+                <Row key={f.path} variant="setting" first={i === 0} testID={`result-file-${i}`}>
+                  <View style={st.file}>
+                    <T style={[TYPE.code, st.path, { color: fileTone(f.add, f.del) }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{f.path}</T>
+                    <T style={[TYPE.meta, TYPE.num, { color: f.add > 0 ? c['ok-text'] : c['ink-3'] }]}>+{f.add}</T>
+                    <T style={[TYPE.meta, TYPE.num, { color: f.del > 0 ? c['danger-text'] : c['ink-3'] }]}>{`\u2212${f.del}`}</T>
+                  </View>
+                </Row>
               ))}
               {hiddenFiles > 0 ? (
-                <View style={st.line}><TextButton label={R.moreFiles(hiddenFiles)} onPress={() => setFilesOpen(true)} testID="result-files-more" /></View>
+                <Row variant="setting" testID="result-files-more-row"><TextButton label={R.moreFiles(hiddenFiles)} onPress={() => setFilesOpen(true)} testID="result-files-more" /></Row>
               ) : null}
-            </Group>
-          </>
+            </Grouped>
+          </Section>
         ) : null}
-        {worked ? <T style={[TYPE.footnote, st.pad, { color: c['muted-foreground'] }]}>{worked}</T> : null}
-        <View style={st.next} testID="result-next">
-          <T style={[TYPE.subhead, { color: c['muted-foreground'] }]}>
-            {next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : R.nextDone}
-          </T>
+        {worked ? <T style={[TYPE.meta, st.pad, { color: c['ink-3'] }]}>{worked}</T> : null}
+        <T style={[TYPE.secondary, st.pad, st.next, { color: c['ink-2'] }]} testID="result-next">
+          {next.kind === 'reply' ? R.nextReply(next.question) : next.kind === 'review' ? R.nextReview : R.nextDone}
+        </T>
+      </ScrollView>
+      {next.kind === 'reply' || next.kind === 'review' ? (
+        <View style={[st.actions, { borderTopColor: c.hairline, backgroundColor: c.background }]}>
           {next.kind === 'reply' ? <Button size="big" variant="primary" label={R.actionReply} onPress={() => go({ name: 'chat', id })} testID="result-reply" /> : null}
           {next.kind === 'review' ? <Button size="big" variant="primary" label={R.actionReview} onPress={() => go({ name: 'chat', id })} testID="result-review" /> : null}
         </View>
-      </ScrollView>
+      ) : null}
     </Screen>
   );
 }
 
 const st = StyleSheet.create({
-  page: { paddingBottom: SPACE.xxl },
+  page: { paddingBottom: SPACE.xl },
   pad: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm },
-  line: { paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, marginHorizontal: SPACE.lg },
-  file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
+  next: { marginTop: SPACE.xl },
+  file: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
   path: { flex: 1 },
-  next: { margin: SPACE.lg, gap: SPACE.sm },
+  actions: { paddingHorizontal: SPACE.lg, paddingTop: SPACE.md, paddingBottom: SPACE.sm, borderTopWidth: HAIRLINE },
 });

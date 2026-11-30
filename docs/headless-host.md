@@ -4,6 +4,8 @@ The IDX host is a plain Node process. With `--headless` it runs on its own, with
 on a remote machine once clients can connect to more than one host (B2). Without `--headless` nothing changes: the
 Mac app spawns the same file and talks to it over loopback.
 
+`idx-host start` is the same host, plus a token, a health check and detach. See [REMOTE-HOST.md](REMOTE-HOST.md).
+
 ## Run it
 
 ```sh
@@ -23,7 +25,7 @@ is never printed or logged.
 
 ## Connect
 
-- `<data>/host.json` (mode 0600) holds `{ pid, port, token, version, protocol, startedAt, address, hostId }`.
+- `<data>/host.json` (mode 0600) holds `{ pid, port, token, bridgeToken, version, protocol, startedAt, address, hostId }`. `token` is never written here (IDX-1334). A host that made its own token (no `--token`) keeps it in `~/.config/idx-host/<data folder, %-encoded>.token` as `{ token, port }` (0600); with `--token` it stays off disk.
 - Connect to `ws://<address>:<port>/?token=<token>`; a wrong token is refused before the socket opens.
 - `host.info` returns `{ hostId, platform, headless, address, version }`. `hostId` is this data folder's stable id
   (`<data>/host-id`, 0600): the `host` of a `{ host, path }` pair (`HostPath` in the protocol). Every path a host
@@ -37,7 +39,7 @@ is never printed or logged.
 Values are AES-256-GCM sealed in `idx.db` exactly as on the Mac; only where the 32-byte data key lives differs. The key
 is never on argv, in the env or in a log, and never written into `idx.db`.
 
-| Situation | State shown in Settings ▸ Accounts | Where the key is |
+| Situation | State shown in Settings ▸ Agents and accounts | Where the key is |
 |---|---|---|
 | Linux, `secret-tool` (package `libsecret-tools`) reaches a Secret Service (GNOME Keyring, KeePassXC…) | `secret-service` | An item `service=idx-host data-root=<data>` in the default collection |
 | No `secret-tool`, no D-Bus session, locked collection, macOS headless, or `--secrets keyfile` | `keyfile` (warning, with the path and the reason) | `<data>/secrets.headless.key`, 0600; a looser mode is tightened at start |

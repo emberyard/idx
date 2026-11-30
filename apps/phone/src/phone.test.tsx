@@ -2,12 +2,14 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, Message, Permission, Profile, Session } from '@idx/protocol/schemas';
 import { ConnContext, hrefOf, parseRoute } from './app';
 import type { Connection } from './connection';
 import { MessageView } from './parts/Message';
 import { PermissionCard } from './parts/PermissionCard';
 import { accountFor, agentsOf } from './screens/NewChat';
+import { accountFor as coreAccountFor } from '@idx/phone-core';
 import { questionsOf, stepTitle } from './steps';
 import { NO_SAFETY, applySessionEvent, chatsOf, needsYou, usePhone, type PhoneState } from './store';
 
@@ -16,7 +18,7 @@ const session = (over: Partial<Session> = {}): Session => ({
   pinned: false, archived: false, ...over,
 } as Session);
 const msg = (id: string, text: string, role: Message['role'] = 'assistant'): Message => ({ id, sessionId: 's1', role, ts: 1, parts: [{ type: 'text', text }] });
-const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {} };
+const empty: PhoneState = { conn: 'online', projects: [], sessions: { s1: session() }, attention: [], snoozes: [], profiles: [], chats: {}, safety: NO_SAFETY, results: {}, catchUp: [], loadedAt: 1, loadFailed: null, fromCache: false, lastOnlineAt: 1, waiting: {}, macName: null };
 
 describe('phone store (IDX-624)', () => {
   it('streams text, then replaces it with the delivered message', () => {
@@ -42,7 +44,7 @@ describe('phone store (IDX-624)', () => {
     expect(s.sessions.s1?.status).toBe('working');
   });
 
-  it('Needs you: one row per live chat with an urgent item, oldest first; done and archived chats never count', () => {
+  it('Needs you: one row per live chat with an urgent item, newest first; done and archived chats never count', () => {
     const items: Attention[] = [
       { sessionId: 's2', projectId: 'p1', kind: 'question', since: 5 },
       { sessionId: 's1', projectId: 'p1', kind: 'permission', since: 3 },
@@ -51,7 +53,7 @@ describe('phone store (IDX-624)', () => {
       { sessionId: 's4', projectId: 'p1', kind: 'permission', since: 2 },
     ];
     const sessions = { s1: session(), s2: session({ id: 's2' }), s3: session({ id: 's3' }), s4: session({ id: 's4', archived: true }) };
-    expect(needsYou({ attention: items, sessions, projects: [] }).map((r) => r.session.id)).toEqual(['s1', 's2']);
+    expect(needsYou({ attention: items, sessions, projects: [], snoozes: [] }).map((r) => r.session.id)).toEqual(['s2', 's1']);
     expect(chatsOf({ sessions }, 'p1').map((x) => x.id)).not.toContain('s4');
   });
 });
@@ -94,21 +96,31 @@ describe('routes, steps and questions', () => {
     expect(agentsOf(profiles)).toEqual(['claude', 'grok']);
     expect(accountFor(profiles, 'claude')?.id).toBe('c-sub');
   });
+
+  // Ticket 1384: a Mac with only Claude and Gemini. The host marks the other agents' accounts `available: false`: the phone never offers them.
+  it('never offers an agent the Mac marks as not installed (web and iPhone share the rule)', () => {
+    const profiles = [
+      { id: 'personal', provider: 'claude' }, { id: 'gemini', provider: 'gemini' }, { id: 'codex', provider: 'codex', available: false },
+      { id: 'grok', provider: 'grok', available: false }, { id: 'cursor', provider: 'cursor', available: false },
+    ] as unknown as Profile[];
+    expect(agentsOf(profiles)).toEqual(['claude', 'gemini']);
+    expect(accountFor(profiles, 'grok')).toBeUndefined();
+    expect(coreAccountFor(profiles, 'codex')).toBeUndefined();
+    expect(coreAccountFor(profiles, 'gemini')?.id).toBe('gemini');
+  });
 });
 
 describe('approval card on the phone', () => {
   const conn = (call: ReturnType<typeof vi.fn>) => ({ call } as unknown as Connection);
 
-  it('Allow on an unrated request shows the whole command in a confirm sheet, then answers the request with the host', async () => {
+  it('Allow on an unrated request whose whole command is on the card answers it in one tap (IDX-1343)', async () => {
     const call = vi.fn().mockResolvedValue({});
     usePhone.setState({ conn: 'online' });
     render(<ConnContext.Provider value={conn(call)}><PermissionCard sessionId="s1" p={{ id: 'r1', sessionId: 's1', tool: 'Bash', input: { command: 'npm test' }, ts: 1, allowAlways: true } as Permission} /></ConnContext.Provider>);
     expect(screen.getByTestId('command').textContent).toBe('npm test');
-    expect(screen.getByRole('button', { name: PHONE_REMOTE.app.always })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: PHONE_WEB.copy.approval.alwaysChat })).toBeInTheDocument();
     await userEvent.click(screen.getByTestId('allow'));
-    expect(call).not.toHaveBeenCalled();
-    expect(screen.getByTestId('allow-confirm-command').textContent).toBe('npm test');
-    await userEvent.click(screen.getByTestId('allow-confirm-send'));
+    expect(screen.queryByTestId('allow-confirm')).toBeNull();
     expect(call).toHaveBeenCalledWith('session.answerPermission', { id: 's1', permissionId: 'r1', decision: 'allow' });
   });
 

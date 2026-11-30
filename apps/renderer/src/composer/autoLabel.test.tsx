@@ -1,9 +1,10 @@
-import { CURSOR_CLI, GEMINI_MODE_COPY, GROK_CLI, MODELS, permissionModeDescription, PERMISSION_MODES } from '#config';
+import { CURSOR_CLI, GEMINI_MODE_COPY, GROK_CLI, MODE_MENU, MODELS, permissionModeDescription, PERMISSION_MODES } from '#config';
 import { screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, trayRows } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
@@ -41,22 +42,24 @@ function render(agent: 'claude' | 'gemini' | 'grok' | 'cursor', phase: 'draft' |
 }
 
 describe('IDX-789: the model chip does not say Auto (that word is the permission mode)', () => {
-  const chipName = { claude: 'Model: Fam A 5.5', gemini: 'Model: Default model', grok: 'Model: Default model', cursor: 'Model: composer-2.5' } as const;
+  // A started chat never says "Default model": it names the model, or the agent when its default is not reported yet (IDX-1259). A draft keeps the plain words.
+  const chipName = { claude: 'Model: Fam A 5.5', gemini: 'Model: Gemini', grok: 'Model: Grok', cursor: 'Model: composer-2.5' } as const;
+  const startedName = { ...chipName, gemini: 'Model: Gemini', grok: 'Model: Grok' } as const;
   for (const agent of ['claude', 'gemini', 'grok', 'cursor'] as const) {
     for (const phase of ['draft', 'started'] as const) {
       it(`${phase} ${agent}`, async () => {
         render(agent, phase);
-        expect(await screen.findByRole('button', { name: chipName[agent] })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: (phase === 'started' ? startedName : chipName)[agent] })).toBeInTheDocument();
       });
     }
   }
-  it('Grok: the draft chip (no list yet) and the started chip (list loaded) read the same', async () => {
+  it('Grok: the draft chip (no list yet) and the started chip say the agent, never "Default model"', async () => {
     const { unmount } = render('grok', 'draft', { list: false });
-    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Grok' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model: default' })).toBeNull();
     unmount();
     render('grok', 'started');
-    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Grok' })).toBeInTheDocument();
   });
   it('Cursor: a started chat on the model the default resolved to names that model; a real pick shows its name', async () => {
     const { unmount } = render('cursor', 'started', { model: 'composer-2.5' });
@@ -76,12 +79,11 @@ describe('IDX-789: the model chip does not say Auto (that word is the permission
 describe('IDX-470: Cursor model menu, two groups', () => {
   it('Included in your plan, then Billed per token with a tag; Auto resolves to the plain included model', async () => {
     const { user } = render('cursor', 'draft');
-    await user.click(await screen.findByRole('button', { name: 'Model: composer-2.5' }));
-    const menu = screen.getByRole('menu', { name: 'Model' });
+    const menu = await openModelTray(user, 'Model: composer-2.5');
     const content = menu.textContent ?? '';
     expect(content.indexOf(MODELS.cursorGroups.included)).toBeGreaterThan(-1);
     expect(content.indexOf(MODELS.cursorGroups.billed)).toBeGreaterThan(content.indexOf(MODELS.cursorGroups.included));
-    const items = within(menu).getAllByRole('menuitemcheckbox').map((e) => e.textContent ?? '');
+    const items = trayRows(menu).map((e) => e.textContent ?? '');
     const at = (id: string) => items.findIndex((t) => t.startsWith(id));
     // included rows (plan) come before every billed row
     for (const i of ['composer-2.5', 'composer-2.5-fast', 'cursor-grok-4.6-high']) for (const b of ['gpt-5.3-codex-high', 'claude-opus-5-thinking-high', 'gemini-3.7-flash-high']) expect(at(i)).toBeLessThan(at(b));
@@ -109,7 +111,7 @@ describe('IDX-470: mode copy per agent', () => {
     expect(permissionModeDescription('auto', 'grok')).toBe(GROK_CLI.modeCopy.auto);
     for (const id of ['ask', 'accept-edits', 'plan', 'bypass'] as const) expect(permissionModeDescription(id, 'cursor')).toBe(CURSOR_CLI.modeCopy[id]);
   });
-  it('Cursor Accept edits and Run without asking, and Grok Accept edits, say the product does it', () => {
+  it('Cursor Edits only and Run without asking, and Grok Edits only, say the product does it', () => {
     expect(permissionModeDescription('accept-edits', 'cursor')).toMatch(/^Done by /);
     expect(permissionModeDescription('bypass', 'cursor')).toMatch(/^This chat runs every command without asking first/);
     expect(permissionModeDescription('accept-edits', 'grok')).toMatch(/^Done by /);
@@ -120,17 +122,20 @@ describe('IDX-470: mode copy per agent', () => {
     expect(permissionModeDescription('bypass', 'gemini')).toMatch(/^This chat runs every command without asking first/);
   });
   it('the Grok mode menu shows Grok\'s Auto line', async () => {
+    usePrefs.setState({ moreModesInMenu: true }); // ticket 1406: Auto is listed only with Settings ▸ Trust ▸ Advanced on
     const { user } = render('grok', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
     await user.click(screen.getByRole('menuitem', { name: 'More modes' }));
+    usePrefs.setState({ moreModesInMenu: false });
     const auto = screen.getByRole('menuitemcheckbox', { name: /^Auto/ });
     expect(auto).toHaveTextContent(GROK_CLI.modeCopy.auto!);
     expect(auto).not.toHaveTextContent(/classifier/i);
   });
-  it('the Cursor mode menu says IDX handles Accept edits and Run without asking', async () => {
+  it('the Cursor mode menu says IDX handles Edits only and Run without asking', async () => {
     const { user } = render('cursor', 'draft');
     await user.click(await screen.findByRole('button', { name: /Mode: Ask first/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Accept edits/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Run without asking/ })).toHaveTextContent(CURSOR_CLI.modeCopy.bypass!);
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Edits only/ })).toHaveTextContent(CURSOR_CLI.modeCopy['accept-edits']!);
+    // ticket 1406: Run without asking reads the one short line for every CLI.
+    expect(screen.getByRole('menuitemcheckbox', { name: /^Run without asking/ })).toHaveTextContent(MODE_MENU.lines.bypass);
   });
 });

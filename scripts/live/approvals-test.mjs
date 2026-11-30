@@ -70,6 +70,18 @@ try {
   const dflt = await chat('bypass', '!cmd npm publish');
   await until('default Bypass: npm publish replies', () => replied(dflt), 20000);
   check('IDX-916 Claude Bypass by default: npm publish runs with no card', (await pending(dflt)) === 0);
+  // IDX-1406 (owner, 25 Nov): by default Run without asking holds nothing, IDX's own data included (was always held, IDX-1334), and the
+  // bedtime case (a brief written with a here-doc whose TEXT names the data folder and the database) never waits. The fake only reports.
+  const night = [
+    ["the here-doc brief that held a chat at bedtime", "mkdir -p /tmp/ov/H\ncat > /tmp/ov/H/BRIEF.md <<'EOF'\n- Never touch the data folders (`~/Library/Application Support/IDX*`), idx.db, host.json or secrets.key.\nEOF\necho written"],
+    ['a read-only sqlite3 query of the database', 'sqlite3 -readonly "$HOME/Library/Application Support/IDX/idx.db" "select count(*) from sessions"'],
+  ];
+  for (const [label, cmd] of night) {
+    const s = await chat('bypass', `!cmd ${cmd}`);
+    await until(`default Bypass: ${label} replies`, () => replied(s), 20000);
+    const asked = events().some((e) => e.event === 'hook' && e.command === cmd && e.decision === 'ask');
+    check(`IDX-1406 Claude Run without asking by default: ${label} runs with no card`, (await pending(s)) === 0 && !asked);
+  }
   await host.call('settings.set', { approvalBypassHeld: ['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell'] });
   const okRun = await chat('bypass', '!cmd npm publish --dry-run');
   await until('dry-run replies', () => replied(okRun), 20000);
@@ -189,7 +201,8 @@ try {
   const forced = await chat('ask', '!bash');
   await until('forced chat asks', async () => (await pending(forced)) === 1, 10000);
   check('"Always ask for this kind": a SAFE kind is now held even when away', await hold('forced kind stays', async () => (await pending(forced)) === 1, 7000) && (await approvals()).entries.some((e) => e.id && e.outcome === 'held' && e.ruleId === 'read.safe'));
-  // 7. IDX-742 Answer for me when away: a non-critical question is answered with its recommended option once the wait passes while
+  // 7. IDX-742 Answer for me when away: a non-critical question is answered with its FIRST option (security review 22 Nov, finding 24:
+  // an option the agent labelled Recommended is never preferred) once the wait passes while
   // you are away; free text, money / deploy words and held Bypass requests keep waiting; the Labs switch Off and a window in front stop it.
   await host.call('approvals.focus', { windowId: 'w1', focused: false, sessionId: null });
   const answeredEv = (text) => events().find((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === text);
@@ -206,12 +219,12 @@ try {
   await until('in-focus question waits', async () => (await pending(focusChat)) === 1, 15000);
   check('IDX-742: with a window in front and you active, the question keeps waiting past the time', await hold('in-focus question stays', async () => (await pending(focusChat)) === 1, 7000));
   await presence({ idleMs: 0, locked: true, asleep: false, appFocused: true }); // screen locked = away
-  await until('locked: answered with the recommended option', async () => (await pending(focusChat)) === 0, 30000);
+  await until('locked: answered with the first option', async () => (await pending(focusChat)) === 0, 30000);
   const got = events().filter((e) => e.event === 'asked' && e.tool === 'AskUserQuestion' && e.command === '!ask').at(-1);
-  check('IDX-742: away (locked) -> IDX answered the recommended option', got?.behavior === 'allow' && got?.answers?.['Which test runner?'] === 'vitest (Recommended)', got);
+  check('IDX-742: away (locked) -> IDX answered the first option, not the one the agent labelled Recommended (finding 24)', got?.behavior === 'allow' && got?.answers?.['Which test runner?'] === 'jest', got);
   const noteMsg = (await host.call('session.messages', { id: focusChat.id })).messages.find((m) => m.parts.some((x) => x.type === 'notice' && x.awayChoice));
-  check('IDX-742: a visible note says what IDX chose and why (with Change)', /^IDX chose "vitest \(Recommended\)" because you were away/.test(noteMsg?.parts?.[0]?.title ?? '') && noteMsg?.parts?.[0]?.awayChoice?.chose === 'vitest (Recommended)', noteMsg?.parts?.[0]);
-  check('IDX-742: it is recorded in Diagnostics (approvals.log: away-chose)', (await approvals()).entries.some((e) => e.outcome === 'away-chose' && e.sessionId === focusChat.id && e.summary === 'vitest (Recommended)'));
+  check('IDX-742: a visible note says what IDX chose and why (with Change)', /^IDX chose "jest" because you were away/.test(noteMsg?.parts?.[0]?.title ?? '') && noteMsg?.parts?.[0]?.awayChoice?.chose === 'jest', noteMsg?.parts?.[0]);
+  check('IDX-742: it is recorded in Diagnostics (approvals.log: away-chose)', (await approvals()).entries.some((e) => e.outcome === 'away-chose' && e.sessionId === focusChat.id && e.summary === 'jest'));
   check('IDX-742: the question that arrived while the switch was Off is not answered behind your back after it is turned On', (await pending(offChat)) === 1);
   for (const [text, label] of [['!askfree', 'a free-text question (no options)'], ['!askrisk', 'a question about deploying to production']]) {
     const c = await chat('bypass', text);
@@ -221,6 +234,33 @@ try {
   const heldChat = await chat('bypass', '!cmd npm publish');
   await until('held request waits', async () => (await pending(heldChat)) === 1, 15000);
   check('IDX-742: a held Bypass request (npm publish) still waits while away', await hold('held publish stays', async () => (await pending(heldChat)) === 1, 7000) && !(await approvals()).entries.some((e) => e.sessionId === heldChat.id && e.outcome === 'away-chose'));
+  // IDX-1546: every question leaves one record row, whatever he did with it. Away answering is off and he is at the Mac.
+  await host.call('settings.set', { approvalAwayMinutes: 0 });
+  await presence({ idleMs: 0, locked: false, asleep: false, appFocused: true });
+  const record = async (s, permId) => (await host.call('session.messages', { id: s.id })).messages.filter((m) => m.id === `decision:${permId}`).flatMap((m) => m.parts);
+  const waiting = async (s) => (await host.call('session.messages', { id: s.id })).pendingPermissions?.[0];
+  const recChat = await chat('ask', '!ask');
+  await until('record: question waits', async () => (await pending(recChat)) === 1, 15000);
+  const q1 = await waiting(recChat);
+  await host.call('session.answerPermission', { id: recChat.id, permissionId: q1.id, decision: 'allow', answers: { 'Which test runner?': 'vitest (Recommended)' } });
+  const r1 = (await record(recChat, q1.id))[0];
+  check('IDX-1546: answered: one record "You answered: <option>", options with the chosen one marked, no internal tool name',
+    r1?.title === 'You answered: vitest (Recommended)' && r1.decision?.questions?.[0]?.options?.find((o) => o.label === 'vitest (Recommended)')?.chosen === true && !JSON.stringify(r1).includes('AskUserQuestion'), r1);
+  const sk = await chat('ask', '!ask');
+  await until('record: second question waits', async () => (await pending(sk)) === 1, 15000);
+  const q2 = await waiting(sk);
+  await host.call('session.answerPermission', { id: sk.id, permissionId: q2.id, decision: 'deny', message: "The user doesn't want to proceed with this tool use. The tool use was rejected (nothing ran or changed). To tell you how to proceed, the user said:\nJust pick the simplest" });
+  const r2 = (await record(sk, q2.id))[0];
+  check('IDX-1546: skipped with a note: "You skipped this question", the offered options and his words kept', r2?.title === 'You skipped this question' && r2.decision?.note === 'Just pick the simplest' && r2.decision?.questions?.[0]?.options?.length === 2, r2);
+  const ot = await chat('ask', '!ask');
+  await until('record: third question waits', async () => (await pending(ot)) === 1, 15000);
+  const q3 = await waiting(ot);
+  await host.call('session.answerPermission', { id: ot.id, permissionId: q3.id, decision: 'allow', answers: { 'Which test runner?': 'node:test' } });
+  const r3 = (await record(ot, q3.id))[0];
+  check('IDX-1546: Other with text: the typed words are the answer', r3?.title === 'You answered: node:test' && r3.decision?.questions?.[0]?.other === 'node:test', r3);
+  const reloaded = (await host.call('session.messages', { id: recChat.id })).messages.find((m) => m.id === `decision:${q1.id}`);
+  check('IDX-1546: the record is a stored row (a reload still has it)', reloaded?.parts?.[0]?.decision?.kind === 'question');
+  check('IDX-1546: away answer is the same row, with the chosen option marked', noteMsg?.parts?.[0]?.decision?.outcome === 'away' && noteMsg.parts[0].decision.questions?.[0]?.options?.find((o) => o.label === 'jest')?.chosen === true, noteMsg?.parts?.[0]);
   const asked = events().filter((e) => e.event === 'asked');
   check('the fake CLI saw judge-allowed answers only for safe/timeout cases (no sudo allowed)', !asked.some((e) => e.command.startsWith('sudo') && e.behavior === 'allow'), asked.map((e) => `${e.command}:${e.behavior}`));
 } catch (err) {

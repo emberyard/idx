@@ -27,6 +27,9 @@ export const IPC = {
   /** Ticket 519: the display this window sits on (id and size), so each screen keeps its tile arrangement. */
   displayCurrent: 'idx:display:current',
   displayChanged: 'idx:display:changed',
+  /** IDX-1259: whether the native window buttons (traffic lights) are on screen: a Mac window that is not in native full screen. Asked once, then pushed on every change. */
+  windowButtons: 'idx:window:buttons',
+  windowButtonsChanged: 'idx:window:buttons-changed',
   browserOpen: 'idx:browser:open',
   browserClose: 'idx:browser:close',
   browserActivate: 'idx:browser:activate',
@@ -72,6 +75,7 @@ export const IPC = {
   pathInfo: 'idx:shell:path-info',
   /** IDX-917: the text of a markdown note outside every project, so it opens as a page (read only, markdown files only). */
   readMarkdown: 'idx:shell:read-markdown',
+  fileThumbnail: 'idx:shell:file-thumbnail',
   listEditors: 'idx:shell:list-editors',
   openRuntimeLicences: 'idx:shell:open-runtime-licences',
   secretsReset: 'idx:secrets:reset',
@@ -89,6 +93,9 @@ export const IPC = {
   updateSkip: 'idx:update:skip',
   updateGetStatus: 'idx:update:get-status',
   /** IDX-708: Install previous version. */
+  /** IDX-1113: the Nightly channel (build, previous, staged update, last copy from the stable app) and its actions. */
+  nightlyInfo: 'idx:nightly:info',
+  nightlyRun: 'idx:nightly:run',
   rollbackInfo: 'idx:rollback:info',
   rollbackInstall: 'idx:rollback:install',
   rollbackOpenDmg: 'idx:rollback:open-dmg',
@@ -104,6 +111,7 @@ export const IPC = {
   obsBundlePreview: 'idx:obs:bundle-preview',
   obsBundleSave: 'idx:obs:bundle-save',
   obsRevealLogs: 'idx:obs:reveal-logs',
+  obsReadLog: 'idx:obs:read-log',
   // renderer → main (send)
   obsReport: 'idx:obs:report',
   dragStart: 'idx:drag:start',
@@ -122,6 +130,8 @@ export const IPC = {
   /** IDX-104: start a new chat in this window's project (asked for from another window). */
   newChatIn: 'idx:new-chat-in',
   browserTabs: 'idx:browser:tabs',
+  /** The agent opened or drove a page: show this project's browser. */
+  browserShow: 'idx:browser:show',
   browserDevServersChanged: 'idx:browser:dev-servers-changed',
   browserReportsChanged: 'idx:browser:reports-changed',
   browserUi: 'idx:browser:ui',
@@ -131,4 +141,11 @@ export const IPC = {
   obsNotice: 'idx:obs:notice',
   /** IDX-549: the Recovery screen's report (or null: it is over). */
   recoveryChanged: 'idx:recovery:changed',
+  hostsList: 'idx:hosts:list',
+  hostsCurrent: 'idx:hosts:current',
+  hostsAddAddress: 'idx:hosts:add-address',
+  hostsAddSsh: 'idx:hosts:add-ssh',
+  hostsRemove: 'idx:hosts:remove',
+  hostsUse: 'idx:hosts:use',
+  hostsPreview: 'idx:hosts:preview',
 } as const;

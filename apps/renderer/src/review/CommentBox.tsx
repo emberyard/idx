@@ -5,7 +5,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { ReviewComment } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
-import { Button, DropdownMenu, IconButton } from '../ui';
+import { Button, DropdownMenu, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import type { DraftTarget } from './flatten';
 import { VIEW } from './config';
@@ -18,12 +18,14 @@ export function Pin({ comment }: { comment: ReviewComment }) {
   const n = b.pinNumber(comment);
   const sent = comment.state !== 'draft';
   return (
-    <button type="button" data-testid="comment-pin" data-state={comment.state} aria-label={`Comment ${n}${sent ? `, ${comment.state}` : ', draft'}`} title={comment.text}
+    <Tooltip bare label={comment.text}>
+    <button type="button" data-testid="comment-pin" data-state={comment.state} aria-label={`Comment ${n}${sent ? `, ${comment.state}` : ', draft'}`} aria-description={comment.text}
       aria-expanded={b.expandedPins.has(comment.id)} onClick={(e) => { e.stopPropagation(); b.act.togglePin(comment.id); }}
       className={cn('type-caption inline-grid size-icon shrink-0 place-items-center rounded-full tabular-nums focus-ring',
-        sent ? (comment.state === 'outdated' ? 'bg-overlay-selected text-muted-foreground' : 'bg-primary text-primary-foreground') : 'border border-input text-muted-foreground')}>
+        sent ? (comment.state === 'outdated' ? 'bg-overlay-selected text-muted-selected' : 'bg-primary text-primary-foreground') : 'border border-input text-muted-foreground')}>
       {n}
     </button>
+    </Tooltip>
   );
 }
 
@@ -46,11 +48,11 @@ export function CommentBox({ target }: { target: DraftTarget }) {
   const range = target.endLine > target.line ? `lines ${target.line}-${target.endLine}` : `line ${target.line}`;
   return (
     <div data-testid="comment-box" className="flex h-full flex-col gap-2 border-y border-border bg-card px-3 py-2" style={{ width: b.viewportW }}>
-      <span className="type-meta text-muted-foreground">{`${target.path}, ${range}${target.side === 'old' ? ' (removed lines)' : ''}`}</span>
+      <span className="min-w-0 break-all type-meta text-muted-foreground">{`${target.path}, ${range}${target.side === 'old' ? ' (removed lines)' : ''}`}</span>
       <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKeyDown} aria-label={C.commentPlaceholder} placeholder={C.commentPlaceholder}
         rows={Math.min(VIEW.draft.maxLines, Math.max(VIEW.draft.minLines, lines))}
         className="type-ui min-h-0 w-full flex-1 resize-none rounded-md border border-input bg-input/40 px-2 py-1 text-foreground placeholder:text-subtle-foreground focus-ring" />
-      <div className="flex h-control-xs items-center justify-end gap-2">
+      <div className="flex min-h-control-xs flex-wrap items-center justify-end gap-2">
         {asking ? (
           <>
             <span role="alertdialog" aria-label={C.discardComment} className="type-meta text-foreground">{C.discardComment}</span>
@@ -81,7 +83,7 @@ export function ThreadRow({ comment }: { comment: ReviewComment }) {
   return (
     <div data-testid="comment-thread" data-state={state} className="flex h-full items-center gap-2 border-y border-border bg-card pl-3 pr-2" style={{ width: b.viewportW }}>
       <span className="type-caption inline-grid size-icon shrink-0 place-items-center tabular-nums text-muted-foreground">{b.pinNumber(comment)}</span>
-      <span className={cn('type-ui min-w-0 flex-1 truncate', state === 'outdated' || state === 'resolved' ? 'text-muted-foreground' : 'text-foreground')} title={comment.text}>{comment.text}</span>
+      <Truncate text={comment.text} className={cn('type-ui flex-1', state === 'outdated' || state === 'resolved' ? 'text-muted-foreground' : 'text-foreground')} />
       {word ? <span className="type-caption shrink-0 text-subtle-foreground">{word}</span> : null}
       <DropdownMenu label={`Comment ${b.pinNumber(comment)}`} entries={entries} align="end"
         trigger={(p) => <IconButton {...p} label={`Comment ${b.pinNumber(comment)} menu`} size="xs" variant="quiet"><Ellipsis /></IconButton>} />

@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { DETAILS, RENDERER } from '../../packages/protocol/dist/config.js';
+import * as liveNav from './nav.mjs';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, step, until, untilGone, openAllProjects, livePorts } from './lib.mjs';
 
 // Drawer mount under load: slide-in settle, retried for the same bound a keyboard open uses before it gives up.
@@ -40,7 +41,7 @@ const dpr = async (n) => M.send('Emulation.setDeviceMetricsOverride', { width: 0
 const key = (k, opts = {}) => M.eval(`(() => { const t = document.activeElement ?? document.body; t.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true, ...${JSON.stringify(opts)} })); })()`);
 const st = () => M.eval('JSON.parse(JSON.stringify({ panel: __idxTest.getState().rightPanel }))');
 const active = `(() => { const a = document.activeElement; return { tag: a?.tagName, chip: a?.getAttribute?.('data-detail-chip') ?? null, header: a?.hasAttribute?.('data-details-header') ?? false, composer: !!a?.closest?.('[data-testid=composer-slot]') }; })()`;
-const chipSel = (id) => `[data-detail-chip="agent:${id}"]`;
+const chipSel = (id) => `[data-run-row="${id}"]`;
 // A real pointer click (CDP mouse events: detail 1, focus goes to the button as for a person), not element.click() (detail 0 = a keyboard click).
 const mouseClick = async (sel) => {
   // macOS drops a CDP click once this hidden window is no longer key (another app, or the relaunch).
@@ -54,7 +55,7 @@ const mouseClick = async (sel) => {
 const clickChip = async (id) => {
   // ticket 802: two quiet finished sub-agents share one closed row, so the chip is not in the DOM until that row is opened.
   if (!(await M.eval(`!!document.querySelector(${JSON.stringify(chipSel(id))})`))) {
-    if (await mouseClick('[data-finished-agents] button[aria-expanded="false"]')) await sleep(200);
+    if (await mouseClick('[data-agents-done-fold][aria-expanded="false"]')) await sleep(200);
   }
   return mouseClick(chipSel(id));
 };
@@ -75,7 +76,7 @@ const openBg = async () => {
   }
   return true;
 };
-const jobLine = () => M.eval(`document.querySelector('[data-bg-job="ag2"] [data-bg-line]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
+const jobLine = () => M.eval(`document.querySelector('[data-run-frame="ag2"] [data-run-line]')?.innerText.replace(/\\s+/g, ' ').trim() ?? ''`);
 // ticket 756: the first button on a running job is Stop. Open in Details is the one that shows the agent.
 const openRunning = async () => { if (!await openBg()) return false; return mouseClick('[data-bg-job="ag2"] button:not([data-bg-stop])'); };
 /** While the job runs it lives on the Background work row; once the host reads it as stopped, the chip is back. Open whichever is on screen. */
@@ -88,7 +89,7 @@ const PROBE = `(() => {
     placement: aside?.getAttribute('data-placement') ?? null, aside: r(aside), main: r(document.querySelector('main')), logs,
     scrim: !!document.querySelector('[data-testid=details-scrim]'), vw: innerWidth,
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-    tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText?.trim() ?? null,
+    tab: document.querySelector('aside[aria-label=Panel] [role=tab][aria-selected=true]')?.innerText?.trim() ?? null,
   };
 })()`;
 
@@ -97,6 +98,7 @@ try {
   run = await launch(DIR, PORTS);
   let host = await hostRpc(DIR);
   const proj = await host.call('project.createSandbox', { asProject: true, name: 'details check' });
+  const proj2 = await host.call('project.createSandbox', { asProject: true, name: 'details check two' });
   host.close();
   await run.close();
   run = undefined;
@@ -173,15 +175,16 @@ try {
     first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
     M = await rendererFor(PORTS, first.id);
     await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-chat-row]').length >= 1 || document.querySelectorAll('[data-project-row]').length >= 1`)).catch(async (e) => { throw new Error(`${e.message}; page: ${(await M.eval('document.body.innerText.slice(0, 300)')).replace(/\\s+/g, ' ')}`); });
+  // IDX-1433: the sidebar no longer lists chats of the project in front; wait for the window's store instead.
+  await until('window ready', () => M.eval(`!!window.__idxTest && Object.keys(window.__idxTest.getState().projects).length > 0`));
   };
   await boot();
   await setBounds(1440, 960);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
   const openChat = async (re = 'Audit invoice sync', expect = 'Audit the invoice module') => {
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /${re}/i.test(b.innerText))?.click()`);
+    // IDX-1433: no "This project" sidebar section any more; open the chat through the store (nav.mjs).
+    const ids = { 'Audit invoice sync': 'chat-main', 'Outputs check': 'chat-out', 'Files check': 'chat-files', 'Gemini check': 'chat-gem', 'Second chat': 'chat-b' };
+    await liveNav.chat(M, ids[re], { projectId: proj.id });
     await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes(${JSON.stringify(expect)})`));
     await sleep(500);
   };
@@ -194,13 +197,17 @@ try {
 
   // 1. chips, nothing open by itself
   step('chips');
-  const chips = await M.eval(`[...document.querySelectorAll('[data-detail-chip]')].map((c) => ({ id: c.getAttribute('data-detail-chip'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
-  // ticket 755: the finished run stays a chip. The running job is listed once, on the Background work row, and its progress line stays there.
+  // IDX-1259 / IDX-1517 (#1491): a reply's helpers are ONE Agents block of rows ([data-run-row], state in data-run-state). A finished helper is a done row with its
+  // result line; a running one is listed once there, never again on the Background work block (which only counts it).
+  const rowsOf = (state) => M.eval(`[...document.querySelectorAll('[data-run-row][data-run-state=${state}]')].map((c) => ({ id: c.getAttribute('data-run-row'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
+  const chips = await rowsOf('done');
+  const runningRows = await rowsOf('working');
   const bgOpen = await openBg();
-  const job = await M.eval(`(() => { const r = document.querySelector('[data-bg-job="ag2"]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), title: r.querySelector('[data-bg-name]')?.title ?? '', line: r.querySelector('[data-bg-line]')?.innerText ?? '' } : null; })()`);
-  const chipFacts = (t) => /Explore/.test(t) && /Done/.test(t) && /14 steps/.test(t) && /Callers of syncInvoices/.test(t);
-  check('1 the thread holds one calm chip per finished sub-agent (name, status, steps, one-line result); a running job is the Background work row, not a second chip (ticket 755)', chips.length === 1 && chipFacts(chips[0].text) && bgOpen && job && /Review retry and backoff tests/.test(job.text) && /Running/.test(job.text) && /Reading sync\.test\.ts/.test(`${job.line} ${job.text}`), { chips, job });
-  check('1 the row carries no token count; it is in the tooltip', !chips.some((c) => /tokens/.test(c.text)) && !!job && !/tokens/.test(job.text) && /21\.3k tokens/.test(job.title), { chips, job });
+  const job = await M.eval(`(() => { const f = document.querySelector('[data-run-frame="ag2"]'); const r = f?.querySelector('[data-run-row]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), line: f.querySelector('[data-run-line]')?.innerText ?? '', inBg: !!document.querySelector('[data-bg-job="ag2"]') } : null; })()`);
+  const chipFacts = (t) => /Map every caller of syncInvoices/.test(t) && /Callers of syncInvoices/.test(t);
+  check('1 the thread holds one calm row per finished sub-agent (title, one-line result); a running helper is listed once, in the reply\'s Agents block, and only counted on Background work (IDX-1517)', chips.length === 1 && chipFacts(chips[0].text) && runningRows.length === 1 && job && /Review retry and backoff tests/.test(job.text) && !job.inBg && /Reading sync\.test\.ts/.test(`${job.line} ${job.text}`), { chips, runningRows, job, bgOpen });
+  // Token counts left the chat rows with the Agents block (IDX-1259); they are on the Agents list in Details (data-run-tokens).
+  check('1 the rows carry no token count in the thread', !chips.some((c) => /tokens/.test(c.text)) && !!job && !/tokens/.test(job.text), { chips, job });
   // IDX-342: the model-written line follows the next progress event in place, and a task without one shows the step it is on.
   const setSummary = (v) => M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => { const { summary, ...rest } = p; return ${'${v}'} === null ? rest : { ...rest, summary: ${'${v}'} }; }) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs } }); })()`.replaceAll('${v}', JSON.stringify(v)));
   await setSummary('Checking the retry backoff tests');
@@ -209,92 +216,25 @@ try {
   await until('fallback to the step', async () => /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()));
   check('1 IDX-342 a running job shows the model-written progress line on its Background work row, follows the next one in place, and falls back to the step when there is none', /Using Read/.test(await jobLine()) && !/Checking the retry/.test(await jobLine()), await jobLine());
   await setSummary('Reading sync.test.ts');
-  check('1 no inline steps in the thread (the card is a chip)', await M.eval(`!document.querySelector('[role=log] [data-subagent] [data-tool-step]')`));
+  check('1 no inline steps in the thread (the card is a row)', await M.eval(`!document.querySelector('[role=log] [data-run-row] [data-tool-step]')`));
   const closedState = await M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]'), tabs: Object.keys(localStorage).filter((k) => k.startsWith('idx.details.')).length })`);
   check('1 nothing opens by itself: no panel, no remembered item', !closedState.open && !closedState.aside && closedState.tabs === 0, closedState);
   const shotThread = async (name) => { await setBounds(2560, 1440); await dpr(2); await sleep(500); await M.shot(join(OUT, name)); await dpr(1); await setBounds(1440, 960); };
   await shotThread('details-1-thread-chips-2560x1440@2x.png');
 
-  // 2. open by click: focus stays; keyboard open moves focus to the header
+  // 2. IDX-1259 (#1250): a sub-agent is a row in the reply's Agents block, and a click opens its run page in the Agents group of the panel, not an
+  // agent item in Details. The old sub-agent chip checks (focus returns to the chip, O, [ and ], W, Esc, pinned tab and relaunch, Follow, Back/Forward)
+  // were retired with that chip; the same item mechanics stay covered by the output, change, plan and to-do chips in section 8.
   step('open');
   await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
   await clickChip('ag1');
-  await until('details tab', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
+  await until('agent run page', () => M.eval(`!!document.querySelector('[data-testid=agent-run]')`));
   const afterClick = await M.eval(active);
-  check('2 a click opens the item and focus stays on what was clicked (the chip), never jumps into the panel', afterClick.chip === 'agent:ag1' && !afterClick.header, afterClick);
-  const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-view]'); return { tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim(), prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText, head: document.querySelector('[data-testid=agent-title]')?.innerText }; })()`);
-  check('2 Details tab (selected, no count badge) shows the prompt, six steps and the result of the run', /^Details$/.test(view.tab) && /Find every caller/.test(view.prompt) && view.steps === 6 && /Two callers swallow/.test(view.result) && view.head === 'Explore', view);
-  await clickChip('ag1');
-  await untilGone('details panel', () => M.eval(`document.querySelector('aside[aria-label=Panel]')`));
-  check('2 a second click on the same chip closes the item and the empty panel', await M.eval(`!document.querySelector('aside[aria-label=Panel]')`));
-  await M.eval(`document.querySelector('${chipSel('ag1')}')?.focus()`);
-  await key('o');
-  await until('keyboard open', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
-  await until('focus on the item header', async () => (await M.eval(active)).header ? true : null, 4000);
-  check('2 O on a focused chip opens it and focus moves to the item header', (await M.eval(active)).header, await M.eval(active));
-  await shotThread('details-2-open-finished-2560x1440@2x.png').catch(() => {});
-
-  // 3. live updates on the running agent
-  step('live');
-  await openRunning();
-  await until('ag2 view', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
-  const stepsBefore = await M.eval(`document.querySelectorAll('[data-testid=agent-steps] [data-tool-step]').length`);
-  const working = await M.eval(`document.querySelector('[data-testid=agent-view]').innerText.includes('Working')`);
-  await M.eval(`(() => { const s = __idxTest.getState(); const m = { id: 'ag2-s2', sessionId: 'chat-main', role: 'assistant', ts: Date.now(), parentToolUseId: 'ag2', parts: [{ type: 'tool_use', id: 'ag2-t2', name: 'Grep', input: { pattern: 'backoff' } }] }; __idxTest.setState({ messages: { ...s.messages, 'chat-main': [...s.messages['chat-main'], m] } }); })()`);
-  await until('live step', () => M.eval(`document.querySelectorAll('[data-testid=agent-steps] [data-tool-step]').length === ${stepsBefore + 1}`));
-  check('3 a running agent shows Working and adds steps as they land (panel open, nothing else moves)', working && stepsBefore === 2, { working, stepsBefore });
-  await shotThread('details-3-open-running-2560x1440@2x.png').catch(() => {});
-
-  // 4. keys
-  step('keys');
-  await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
-  await key('[');
-  const prev = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
-  await key(']');
-  const next = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
-  check('4 [ and ] step to the previous and next sub-agent of the chat', prev === 'Explore' && next === 'Agent', { prev, next });
-  await M.eval(`(() => { const i = document.createElement('input'); i.id = 'probe-input'; i.setAttribute('aria-label', 'probe'); document.querySelector('[data-testid=details-panel]').appendChild(i); i.focus(); })()`);
-  await key('w'); await key(']');
-  const typed = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
-  await M.eval(`document.getElementById('probe-input')?.remove()`);
-  check('4 typing in a text field inside the panel does not trigger the item keys', typed === 'Agent', typed);
-  await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
-  await key('w'); await sleep(300);
-  const afterW = await M.eval(`({ panel: !!document.querySelector('aside[aria-label=Panel]'), tabs: document.querySelectorAll('[data-details-tab]').length })`);
-  check('4 W closes the item, and the panel with it when nothing else is open', !afterW.panel && afterW.tabs === 0, afterW);
-  // Esc: back to the chip, then to the message box
-  await M.eval(`document.querySelector('${chipSel('ag1')}')?.focus()`);
-  await key('o'); await sleep(400);
-  await key('Escape'); await sleep(300);
-  const esc1 = await M.eval(`({ ...${active}, panel: !!document.querySelector('aside[aria-label=Panel]') })`);
-  check('4 Esc closes Details and focus returns to the chip that opened it', !esc1.panel && esc1.chip === 'agent:ag1', esc1);
-  await key('Escape');
-  await until('focus in the message box', async () => (await M.eval(active)).composer ? true : null, 4000);
-  check('4 Esc again goes to the message box', (await M.eval(active)).composer, await M.eval(active));
-
-  // 5. pin + relaunch
-  step('pin');
-  await clickUntil('ag1 open', () => clickChip('ag1'), () => M.eval(`!!document.querySelector('[data-details-tab]')`));
-  // pin is idempotent: send the double click again until the tab says it is kept (a late first render ignores an early event)
-  const pinned = await until('tab pinned', async () => {
-    await M.eval(`document.querySelector('[data-details-tab]')?.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-    await sleep(300);
-    return M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`);
-  }, 6000, 100).catch(() => false);
-  check('5 a double click keeps the tab (pinned)', pinned);
-  await hold('the pin stays while the layout is saved', () => M.eval(`!!document.querySelector('[data-details-tab][data-pinned]')`), 1200);
-  await run.close();
-  await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
-  run = undefined;
-  await boot();
-  await setBounds(1440, 960);
-  await openChat();
-  await M.eval(`__idxTest.actions.openPanel('details')`);
-  await until('restored tab', () => M.eval(`!!document.querySelector('[data-details-tab]')`), 6000).catch(() => {});
-  const restored = await until('pinned tab back', () => M.eval(`(() => { const v = { pinned: !!document.querySelector('[data-details-tab][data-pinned]'), head: document.querySelector('[data-testid=agent-title]')?.innerText ?? null }; return v.pinned && v.head === 'Explore' ? v : null; })()`), 4000).catch(() => null);
-  check('5 after a relaunch the pinned tab and the open item are back', !!restored?.pinned && restored?.head === 'Explore', restored);
+  const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-run]'); return { title: v.querySelector('[data-testid=agent-title]')?.innerText, prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText ?? '' }; })()`);
+  check('2 a click on a finished sub-agent row opens its run page (title, prompt, result) in the Agents group and focus stays out of the panel (IDX-1259)', /Map every caller/.test(view.title) && /Find every caller/.test(view.prompt) && /Two callers swallow/.test(view.result) && !afterClick.header, { view, afterClick });
   await M.eval(`__idxTest.actions.closePanel()`);
 
+  // IDX-1338 (#1294): a tab in the Opened pane is named by its item ("Bash · pnpm test"), not "Opened".
   // 8. Phase 2 (IDX-261/262): outputs, changes, plan and to-do in Details
   step('outputs');
   await setBounds(1440, 960);
@@ -309,8 +249,8 @@ try {
   await clickUntil('output view', () => mouseClick(outChip), () => M.eval(`!!document.querySelector('[data-testid=output-view]')`));
   const f8 = await M.eval(active);
   check('8 a click on the chip opens the output and focus stays on the chip, never jumps into the panel', f8.chip === 'output:o-bash' && !f8.header, f8);
-  const ov = await M.eval(`(() => { const v = document.querySelector('[data-testid=output-view]'); return { cmd: v.querySelector('[data-testid=output-summary]')?.innerText, failing: v.querySelector('[data-testid=output-failing]')?.innerText, lines: v.querySelectorAll('[data-line]').length, frames: v.querySelector('[data-frames]')?.innerText ?? null, tab: document.querySelector('[role=tablist][aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim() }; })()`);
-  check('8 the viewer shows the command, the first failing line, numbered lines and the stack frames folded', /pnpm test/.test(ov.cmd) && /FAIL src\/sync\.test\.ts/.test(ov.failing) && ov.lines > 100 && /6 stack frames/.test(ov.frames ?? '') && /^Details/.test(ov.tab), ov);
+  const ov = await M.eval(`(() => { const v = document.querySelector('[data-testid=output-view]'); return { cmd: v.querySelector('[data-testid=output-summary]')?.innerText, failing: v.querySelector('[data-testid=output-failing]')?.innerText, lines: v.querySelectorAll('[data-line]').length, frames: v.querySelector('[data-frames]')?.innerText ?? null, tab: document.querySelector('aside[aria-label=Panel] [role=tab][aria-selected=true]')?.innerText.replace(/\\s+/g, ' ').trim() }; })()`);
+  check('8 the viewer shows the command, the first failing line, numbered lines and the stack frames folded', /pnpm test/.test(ov.cmd) && /FAIL src\/sync\.test\.ts/.test(ov.failing) && ov.lines > 100 && /6 stack frames/.test(ov.frames ?? '') && /^Bash · pnpm test/.test(ov.tab), ov);
   const setQuery = (q) => M.eval(`(() => { const i = document.querySelector('[data-testid=output-view] input[type=text], [data-testid=output-view] input:not([type])'); if (!i) throw new Error('the output search box is not on screen'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, ${JSON.stringify(q)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await setQuery('case 7');
   await until('search filtered', () => M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length === 11`), 4000).catch(() => {});
@@ -325,11 +265,14 @@ try {
   await shotThread('details-5-output-2560x1440@2x.png').catch(() => {});
   // keyboard: O on the Edit's Open opens the change and moves focus to the header; Esc returns to that button
   await M.eval(`document.querySelector('[data-detail-chip="diff:o-edit"]')?.focus()`);
+  const preO = await M.eval(active);
+  await M.eval(`window.__fh = []; document.addEventListener('focusin', (e) => window.__fh.push((e.target.tagName||'') + ':' + (e.target.getAttribute?.('data-detail-chip') || e.target.hasAttribute?.('data-details-header') && 'HEADER' || e.target.getAttribute?.('data-testid') || e.target.getAttribute?.('aria-label') || '')), true)`);
   await key('o'); await sleep(500);
+  const fh = await M.eval('window.__fh');
   const df = await M.eval(`({ ...${active}, view: !!document.querySelector('[data-testid=diff-view]'), counts: document.querySelector('[data-testid=diff-view] [data-counts]')?.innerText ?? null })`);
-  check('8 O on the Edit button opens the change at full size (+N) and moves focus to the item header', df.view && df.header && /\+1/.test(df.counts ?? ''), df);
+  check('8 O on the Edit button opens the change at full size (+N) and moves focus to the item header', df.view && df.header && /\+1/.test(df.counts ?? ''), { ...df, preO, fh });
   await key('Escape');
-  await until('focus back on the Edit chip', async () => (await M.eval(active)).chip === 'diff:o-edit' ? true : null, 4000);
+  await until('focus back on the Edit chip', async () => (await M.eval(active)).chip === 'diff:o-edit' ? true : null, 4000).catch(() => {}); // a timeout must fail the check below, not end the whole run (the later sections still need to run)
   check('8 Esc closes Details and focus returns to the Edit button', (await M.eval(active)).chip === 'diff:o-edit', await M.eval(active));
   await mouseClick(`[data-detail-chip="plan:o-plan"]`); await sleep(500);
   const pv = await M.eval(`({ body: document.querySelector('[data-testid=plan-body]')?.innerText ?? '', status: document.querySelector('[data-plan-status]')?.getAttribute('data-plan-status') })`);
@@ -372,10 +315,12 @@ try {
   await sleep(500);
   const previewOf = async (i) => {
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
-    await mouseClick(`[data-detail-chip="diff:f-w${i}"]`);
-    await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
+    // A click while the closed panel is still leaving can land on it: click again until the change opens (as section 8 does).
+    await clickUntil('diff view', () => mouseClick(`[data-detail-chip="diff:f-w${i}"]`), () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
     await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
-    await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]')`));
+    // Wait for THIS file's view: the previous file's view can still be on screen for a moment (its tab is named by the file).
+    const base = keys[i].split('/').pop();
+    await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]') && [...document.querySelectorAll('[data-details-tab][aria-selected=true], [data-details-header]')].some((t) => t.textContent.includes(${JSON.stringify(base)}))`));
     await sleep(500);
   };
   const keys = Object.keys(FILES);
@@ -393,13 +338,13 @@ try {
   await until('json tree', () => M.eval(`!!document.querySelector('[data-testid=json-tree]')`));
   const js = await M.eval(`({ paths: [...document.querySelectorAll('[data-json-path]')].map((e) => e.getAttribute('data-json-path')) })`);
   check('9 JSON is a tree with pasteable paths', js.paths.includes('$.deps.react') && js.paths.includes('$.tags[1]'), js);
-  // ticket 510: an HTML page opens in the Browser panel (scripts can run there); the sandboxed Details frame is covered by files.test.tsx.
+  // ticket 510, IDX-1247: an HTML page opens in the Reports pane (scripts can run there); the sandboxed Details frame is covered by files.test.tsx.
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await mouseClick(`[data-detail-chip="diff:f-w${keys.indexOf('site/page.html')}"]`);
   await until('diff view', () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
   await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
-  await until('browser panel', () => M.eval(`__idxTest.getState().rightPanel.tab === 'browser'`));
-  check('9 HTML opens in the Browser panel, not the script-less Details frame (ticket 510)', await M.eval(`__idxTest.getState().rightPanel.tab === 'browser' && !document.querySelector('[data-testid=html-frame]')`), null);
+  await until('reports panel', () => M.eval(`__idxTest.getState().rightPanel.tab === 'reports'`));
+  check('9 HTML opens in the Reports pane (IDX-1247, #1124: reports apart from the browser), not the script-less Details frame (ticket 510)', await M.eval(`__idxTest.getState().rightPanel.tab === 'reports' && !document.querySelector('[data-testid=html-frame]')`), null);
   await previewOf(keys.indexOf('lab/run.ipynb'));
   const nb = await M.eval(`document.querySelector('[data-testid=notebook]')?.innerText ?? ''`);
   check('9 a notebook shows its cells and output, read only', /Analysis/.test(nb) && /Read only/.test(nb) && /\b1\b/.test(nb), nb.slice(0, 200));
@@ -431,40 +376,12 @@ try {
   await setBounds(1440, 960);
   await openChat(); // back to the first chat for the width checks below
 
-  // 10. Phase 4 (IDX-267/268): back and forward, Follow agent
-  step('history and follow');
+  // 10. Phase 4 (IDX-267/268): Back / Forward and Follow agent walked sub-agent items opened from chat chips; those chips became Agents-group rows (IDX-1259, #1250),
+  // so the checks are retired. Header clarity below keeps the part that still applies.
+  step('header clarity');
   await setBounds(1440, 960);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
-  await clickChip('ag1'); await until('ag1 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Explore'`));
-  await openAg2(); await until('ag2 shown', () => M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText === 'Agent'`));
-  const nav = () => M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, back: !document.querySelector('button[aria-label="Previous item opened"]')?.disabled, fwd: !document.querySelector('button[aria-label="Next item opened"]')?.disabled })`);
-  const h1 = await nav();
-  await M.eval(`document.querySelector('button[aria-label="Previous item opened"]')?.click()`); await sleep(300);
-  const h2 = await nav();
-  await M.eval(`document.querySelector('[data-details-header]')?.focus()`);
-  await key('ArrowRight', { altKey: true }); await sleep(300);
-  const h3 = await nav();
-  await key('ArrowLeft', { altKey: true }); await sleep(300);
-  const h4 = await nav();
-  check('10 Back and Forward walk the items shown (buttons and Alt+arrows)', h1.title === 'Agent' && h1.back && !h1.fwd && h2.title === 'Explore' && h2.fwd && h3.title === 'Agent' && h4.title === 'Explore', { h1, h2, h3, h4 });
-  // The other sections reloaded this chat from the host (which reads a run with no process as Stopped): simulate the running agent again.
-  await M.eval(`(() => { const s = __idxTest.getState(); const msgs = s.messages['chat-main'].map((m) => m.id === 'task:ag2' ? { ...m, parts: m.parts.map((p) => ({ ...p, status: 'running' })) } : m); __idxTest.setState({ messages: { ...s.messages, 'chat-main': msgs }, sessions: { ...s.sessions, 'chat-main': { ...s.sessions['chat-main'], status: 'working' } } }); })()`);
-  await sleep(300);
-  // Follow: off by default; on, the running agent shows without moving focus; opening another one pauses it; Resume brings it back
-  const off = await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.getAttribute('aria-pressed')`);
-  await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
-  await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`); await sleep(500);
-  const on = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, status: document.querySelector('[data-testid=follow-status]')?.innerText, composer: !!document.activeElement?.closest?.('[data-testid=composer-slot]') })`);
-  check('10 Follow agent is off by default; on, it shows the running sub-agent and focus stays in the message box', off === 'false' && on.title === 'Agent' && /Following the running sub-agent/.test(on.status) && on.composer, { off, on });
-  await clickChip('ag1'); await sleep(500);
-  const paused = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, paused: document.querySelector('[data-testid=follow-status]')?.hasAttribute('data-paused') })`);
-  await M.eval(`[...document.querySelectorAll('[data-testid=follow-status] button')].find((b) => /Resume following/.test(b.innerText))?.click()`); await sleep(500);
-  const resumed = await M.eval(`document.querySelector('[data-testid=agent-title]')?.innerText`);
-  check('10 opening another item yourself pauses Follow; Resume following brings the running agent back', paused.title === 'Explore' && paused.paused && resumed === 'Agent', { paused, resumed });
-  await M.eval(`document.querySelector('button[aria-label="Follow agent"]')?.click()`);
-  await M.eval(`__idxTest.actions.closePanel()`);
-  // IDX-528: header clarity. Without sub-agents there is no Follow; with them it is a text toggle; no tab count badge; nothing unlabelled.
-  step('header clarity');
+  // IDX-528: header clarity. Without sub-agents there is no Follow; no tab count badge; nothing unlabelled.
   const hdr = () => M.eval(`(() => { const h = document.querySelector('[data-details-header]')?.parentElement; if (!h) return { missing: true, follow: false, buttons: [], badge: false }; return { buttons: [...h.querySelectorAll('button')].map((b) => ({ name: b.getAttribute('aria-label') || b.innerText.trim(), text: b.innerText.trim() })), follow: [...h.querySelectorAll('button')].some((b) => b.getAttribute('aria-label') === 'Follow agent'), badge: !!document.querySelector('[data-tab-badge]') }; })()`);
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
@@ -476,10 +393,7 @@ try {
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'normal' })`);
   await openChat();
-  await clickChip('ag1'); await openAg2(); await until('agent header', () => M.eval(`!!document.querySelector('[data-details-header]')`));
-  const withAg = await hdr();
-  await setBounds(1440, 900); await M.shot(join(OUT, 'details-header-with-subagents-1440x900.png'));
-  check('IDX-528 with sub-agents Follow is a text toggle and the previous / next item opened controls are named', withAg.follow && withAg.buttons.some((b) => b.text === 'Follow') && withAg.buttons.some((b) => b.name === 'Previous item opened') && !withAg.badge, withAg);
+  // IDX-528 with-sub-agents header (Follow text toggle, Previous / Next item opened): retired with the sub-agent chip (IDX-1259); Follow and the item arrows stay in DetailsView for items opened from elsewhere.
   await M.eval(`__idxTest.actions.closePanel()`);
   await setBounds(1440, 960);
 
@@ -489,10 +403,10 @@ try {
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
   await openChat('Gemini check', 'Plan and build the thing');
   await sleep(500);
-  await mouseClick(`[data-detail-chip="agent:g-agent"]`);
-  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-view]')`));
-  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-view]')?.innerText ?? '' })`);
-  check('11 a Gemini sub-agent is a chip and opens in Details with the plain "No steps recorded" (ACP sends none)', ga.title === 'codebase_investigator' && /No steps recorded/.test(ga.text), ga);
+  await mouseClick(`[data-run-row="g-agent"]`);
+  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')`));
+  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')?.innerText ?? '' })`);
+  check('11 a Gemini sub-agent is a chip and opens its run page with the plain "Nothing else ran" (ACP sends no steps; words changed with IDX-1259)', ga.title === 'codebase_investigator' && /Nothing else ran/.test(ga.text), ga);
   await mouseClick(`[data-detail-chip="plan:g-plan"]`); await sleep(400);
   const gp = await M.eval(`document.querySelector('[data-testid=plan-body]')?.innerText ?? ''`);
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(400);
@@ -506,17 +420,23 @@ try {
   await openChat();
 
   // 6. widths
+  // IDX-1259 (#1250): a sub-agent row opens the Agents group, whose Esc and width rules are the pane group's. The Details panel (Opened pane) is
+  // opened by an output chip, so the layout checks below use that chip, in the Outputs chat.
+  await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
+  await openChat('Outputs check', 'Run the tests and fix');
+  const openItem = async () => { await mouseClick(outChip); };
   step('widths');
   const bad = {};
   for (const [w, h] of [[3840, 2160], [2560, 1440], [1440, 900], [1100, 700], [1099, 700], [1000, 700], [720, 520]]) {
     await setBounds(w, h);
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
-    await clickChip('ag1'); await sleep(600);
+    await openItem(); await sleep(600);
     const p = await M.eval(PROBE);
     const want = w >= 1200 ? 'dock' : 'replace';
     const why = [];
     if (p.placement !== want) why.push(`placement ${p.placement} want ${want}`);
-    if (!p.aside || p.aside.w < 420 && w >= 480) why.push(`panel ${p.aside?.w}px under 420`);
+    // IDX-1259 (#1242): a docked panel is never narrower than LAYOUT.rightPanel.min (320); it was 420 before the pane groups (the chat keeps its reading width).
+    if (!p.aside || p.aside.w < 320 && w >= 480) why.push(`panel ${p.aside?.w}px under 320`);
     if (p.aside && p.aside.r > p.vw + 1) why.push('panel past the window');
     if (p.overflow) why.push('page overflow');
     if (want === 'dock' && p.main && p.main.w < 360) why.push(`chat ${p.main.w}px under 360`);
@@ -529,15 +449,15 @@ try {
       await key('Escape'); await sleep(300);
       const escClosed = await M.eval(`!document.querySelector('aside[aria-label=Panel]')`);
       if (!escClosed) bad[`${w}x${h} replace`] = { escClosed };
-      if (w === 1000) { await clickChip('ag1'); await sleep(500); await dpr(2); await sleep(400); await M.shot(join(OUT, 'details-4-drawer-1000x700@2x.png')); await dpr(1); }
+      if (w === 1000) { await openItem(); await sleep(500); await dpr(2); await sleep(400); await M.shot(join(OUT, 'details-4-drawer-1000x700@2x.png')); await dpr(1); }
     }
   }
-  check('6 side by side from 1200 px (panel >= 420, chat >= 360, nothing under the panel), the panel takes the chat\'s place below that (Escape closes it, no scrim), no overflow, 720 to 3840', Object.keys(bad).length === 0, bad);
+  check('6 side by side from 1200 px (panel >= 320, chat >= 360, nothing under the panel), the panel takes the chat\'s place below that (Escape closes it, no scrim), no overflow, 720 to 3840', Object.keys(bad).length === 0, bad);
 
   // chat width setting and chat columns with the panel open
   step('chat width and columns');
   await setBounds(2560, 1440);
-  await M.eval(`__idxTest.actions.closePanel()`); await clickChip('ag1'); await sleep(500);
+  await M.eval(`__idxTest.actions.closePanel()`); await openItem(); await sleep(500);
   const widthBad = {};
   for (const id of ['narrow', 'medium', 'wide', 'full', 'auto']) {
     await M.eval(`__idxTest.prefs.getState().update({ chatWidth: ${JSON.stringify(id)} })`); await sleep(500);
@@ -546,25 +466,54 @@ try {
   }
   await M.eval(`__idxTest.prefs.getState().update({ chatWidth: 'auto' })`);
   check('6 with the chat width control on Narrow, Medium, Wide, Full and Auto the chat never runs under or past the panel', Object.keys(widthBad).length === 0, widthBad);
-  // Columns: a column is shown only when it keeps 640 px, so the count steps down when the panel takes room; whatever the count, no column may run under the panel.
+  // Columns: a column is shown only when it keeps 640 px, so the count steps down as room shrinks.
+  const pnl = () => M.eval(`({ open: __idxTest.getState().rightPanel.open, aside: !!document.querySelector('aside[aria-label=Panel]') })`);
+  const dbg = { pre: await pnl() };
   await setBounds(3840, 2160);
+  dbg.afterBounds = await pnl();
   await M.eval(`__idxTest.actions.openInColumn('chat-b')`);
+  dbg.afterColumn = await pnl();
+  // IDX-1551 (ticket 1273): with two or more chats side by side each chat group draws its own panes, so the window's Panel steps aside. The check is no
+  // longer "the columns sit beside the window's panel" (it is gone by design) but "both columns fit, inside the chat area, nothing overflows". The panel that
+  // closed on the switch to chat-b (panes belong to a chat, IDX-1433) is not reopened.
+  await sleep(400);
   // Under load the column node is in the DOM before its transcript (role=log) has a box. Wait for those boxes.
-  // The assertion below is unchanged: still two columns when the chat area fits them, none under the panel.
+  // Still two columns when the chat area fits them.
   let cols;
   try {
-    cols = await until('chat columns laid out beside the panel', async () => {
+    cols = await until('chat columns laid out', async () => {
       const c = await M.eval(PROBE);
       const room = c.main && c.main.w >= 1280;
-      const ok = c.logs.length >= (room ? 2 : 1) && c.logs.every((l) => c.aside && l.r <= c.aside.l + 1) && !c.overflow;
+      const ok = c.logs.length >= (room ? 2 : 1) && c.logs.every((l) => c.main && l.l >= c.main.l - 1 && l.r <= c.main.r + 1) && !c.overflow;
       return ok ? c : null;
     }, 8000);
   } catch {
     cols = await M.eval(PROBE);
   }
   const roomForTwo = cols.main && cols.main.w >= 1280;
-  check('6 chat columns beside the panel (3840 wide): as many columns as fit, every one inside the chat area and none under the panel', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.aside && l.r <= cols.aside.l + 1) && !cols.overflow, cols);
+  check('6 chat columns (3840 wide): as many columns as fit, every one inside the chat area, nothing overflows; the window Panel steps aside (each chat group draws its own panes)', cols.logs.length >= (roomForTwo ? 2 : 1) && cols.logs.every((l) => cols.main && l.l >= cols.main.l - 1 && l.r <= cols.main.r + 1) && !cols.overflow && (!roomForTwo || cols.aside === null), { cols, dbg });
   await M.eval(`__idxTest.actions.closeColumn?.()`);
+
+  // IDX-1544: on a New chat draft, changing the project never opens, closes or flickers the Details panel: it stays as the person left it.
+  step('draft project switch');
+  await setBounds(1440, 960);
+  await openAllProjects(M);
+  await liveNav.newChat(M, proj.id);
+  const panelWrites = `window.__panelWrites`;
+  await M.eval(`(() => { window.__panelWrites = []; const t = window.__idxTest; if (window.__panelUnsub) window.__panelUnsub(); window.__panelUnsub = t.subscribe((s, p) => { if (s.rightPanel !== p.rightPanel) window.__panelWrites.push(s.rightPanel.open + '/' + s.rightPanel.tab); }); })()`);
+  for (const want of [true, false]) {
+    await M.eval(want ? `__idxTest.actions.openPanel('info')` : `__idxTest.actions.closePanel()`);
+    await sleep(600);
+    await M.eval(`${panelWrites}.length = 0`);
+    const seen = [];
+    for (const id of [proj2.id, proj.id]) {
+      await liveNav.newChat(M, id);
+      await sleep(500);
+      seen.push(await M.eval(`__idxTest.getState().rightPanel.open`));
+    }
+    const writes = await M.eval(`${panelWrites}.slice()`);
+    check(`13 IDX-1544 a New chat draft keeps Details ${want ? 'open' : 'closed'} when the project changes (no open, close or flicker write)`, writes.length === 0 && seen.every((o) => o === want), { want, seen, writes });
+  }
 
   const guard = await run.screenGuard();
   check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);

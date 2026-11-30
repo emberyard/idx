@@ -41,13 +41,27 @@ describe('⌘K message search', () => {
     expect(row.querySelector('[data-option-meta]')).toHaveTextContent(/^3h$/);
   });
 
-  it('ticket 935: a message in a chat already listed under Chats is not listed again', async () => {
-    const client = createFakeHost({ 'session.search': () => [hit({ snippet: 'launch post draft', matchStart: 0, matchLength: 6, matches: [[0, 6]] })] });
+  it('ticket 1327 / a chat already listed carries its matching line under its title (and a count past one), and is listed once', async () => {
+    const client = createFakeHost({ 'session.search': () => [hit({ snippet: 'launch post draft', matchStart: 0, matchLength: 6, matches: [[0, 6]] }), hit({ messageId: 'm10', snippet: 'the launch went well', matchStart: 4, matchLength: 6, matches: [[4, 6]] })] });
     const { user } = renderWithIdx(<CommandPalette />, { state, client });
     await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'launch');
-    expect(await screen.findByRole('option', { name: /Launch post/ })).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 400));
+    const chats = await screen.findByRole('group', { name: 'Chats' });
+    await waitFor(() => expect(within(chats).getByRole('option', { name: /Launch post/ }).querySelector('[data-option-second]')).toHaveTextContent('launch post draft'));
+    const row = within(chats).getByRole('option', { name: /Launch post/ });
+    expect(row).toHaveTextContent('2 matches');
+    expect(row.querySelector('[data-option-second] mark')).toHaveTextContent('launch');
+    expect(within(chats).getAllByRole('option')).toHaveLength(1);
     expect(screen.queryByRole('group', { name: 'Messages' })).toBeNull();
+  });
+  it('a chat listed only for its title shows no second line; the preview never repeats the title', async () => {
+    const client = createFakeHost({ 'session.search': () => [] });
+    const st = { ...state, sessions: { s1: makeSession({ id: 's1', projectId: 'p2', title: 'Mayank photo studio project', preview: 'Mayank photo studio project, set up the shoot list' }) } };
+    const { user } = renderWithIdx(<CommandPalette />, { state: st, client });
+    await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'mayank');
+    const row = await screen.findByRole('option', { name: /Mayank photo studio/ });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'session.search')).toBe(true));
+    expect(row.querySelector('[data-option-second]')).toBeNull();
+    expect((row.textContent ?? '').split('Mayank photo studio project').length - 1).toBe(1);
   });
 
   it('sends the whole query to the host, prefixes included, and still ranks projects and chats on the words alone', async () => {

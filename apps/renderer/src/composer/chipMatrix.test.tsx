@@ -1,8 +1,9 @@
-import { MODELS, permissionModeInfo } from '#config';
+import { MODEL_SWITCHER, MODELS, permissionModeInfo } from '#config';
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, pickAgent, trayRows } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { modelLabel } from './models';
@@ -38,27 +39,23 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
       describe(`${phase} ${agent} chat`, () => {
         const modelLabel = agent === 'claude' ? 'Fam B 4.6' : 'Gemini 3.8 Flash';
         const accountLabel = agent === 'claude' ? 'Claude' : 'Gemini';
-        it('shows the real model, mode and account, never blank', async () => {
+        it('shows the real model, mode and agent, never blank', async () => {
           render(agent, phase);
-          expect(await screen.findByRole('button', { name: `Model: ${modelLabel}` })).toBeEnabled();
+          const chip = await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          expect(chip).toBeEnabled();
           expect(screen.getByRole('button', { name: `Mode: ${permissionModeInfo('plan').label}` })).toBeEnabled();
-          // A started chat names its CLI in the header: the locked chip is gone from the box (IDX-1162).
-          const chip = screen.queryByRole('button', { name: `CLI: ${accountLabel}` });
-          if (phase === 'draft') expect(chip).toBeInTheDocument(); else expect(chip).toBeNull();
+          // v5: the agent is the mark on the one model chip; a started chat's is marked fixed (another agent continues it from the panel).
+          expect(chip).toHaveAttribute('data-cli', agent);
+          expect(chip.getAttribute('aria-description')).toContain(accountLabel);
+          if (phase === 'draft') expect(chip).not.toHaveAttribute('data-locked'); else expect(chip).toHaveAttribute('data-locked', 'true');
+          expect(chip.querySelector('[data-picker-label]')!.textContent).toBe(modelLabel);
         });
-        it('the model and mode chips are editable; the account chip is editable only before the first send, and says why when not', async () => {
-          render(agent, phase);
-          await screen.findByRole('button', { name: `Model: ${modelLabel}` });
-          if (phase !== 'draft') { expect(screen.queryByRole('button', { name: `CLI: ${accountLabel}` })).toBeNull(); return; }
-          const account = screen.getByRole('button', { name: `CLI: ${accountLabel}` });
-          if (phase === 'draft') {
-            expect(account).toBeEnabled();
-            expect(account).not.toHaveAttribute('data-locked');
-          } else {
-            expect(account).toBeDisabled();
-            expect(account.getAttribute('title')).toContain('Fixed for this chat');
-            expect(account.getAttribute('title')).toContain('Start a new chat');
-          }
+        it('the model chip opens the panel in both; the agent changes before the first send, and in a started chat says why not', async () => {
+          const { user } = render(agent, phase);
+          const chip = await screen.findByRole('button', { name: `Model: ${modelLabel}` });
+          await user.click(chip);
+          expect(await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeInTheDocument();
+          if (phase !== 'draft') expect(chip.getAttribute('aria-description')).toContain('Fixed for this chat');
         });
       });
     }
@@ -67,12 +64,11 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
   it('in a draft, switching agent swaps the model list at once and drops the other agent\'s model', async () => {
     const { user, store } = render('claude', 'draft');
     await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
-    await user.click(screen.getByRole('button', { name: 'CLI: Claude' }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /Gem/ }));
+    await pickAgent(user, /^Gem/);
     expect(store.getState().draft.profileId).toBe('gem');
     expect(store.getState().draft.model).toBeNull(); // no Claude alias reaches Gemini
-    await user.click(await screen.findByRole('button', { name: 'Model: Default model' }));
-    const rows = screen.getAllByRole('menuitemcheckbox').map((e) => e.textContent ?? '');
+    await user.keyboard('{Escape}');
+    const rows = trayRows(await openModelTray(user)).map((e) => e.textContent ?? '');
     expect(rows.some((r) => r.includes('Fam'))).toBe(false);
     expect(rows.some((r) => r.includes('Gemini 3.8 Flash'))).toBe(true);
   });
@@ -96,7 +92,7 @@ describe('ticket 176: a started chat\'s model chip is the chat\'s own, never a r
   for (const loaded of [true, false]) {
     it(`Gemini chat on Auto (no model of its own), list ${loaded ? 'loaded' : 'not loaded'}: chip says Auto, not "${claudeRemembered}"`, async () => {
       started('gemini', undefined, loaded);
-      expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Model: Gemini' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /sonnet/i })).toBeNull();
     });
   }
@@ -106,7 +102,7 @@ describe('ticket 176: a started chat\'s model chip is the chat\'s own, never a r
   });
   it('Claude chat with no model of its own shows the default row, not the draft', async () => {
     started('claude', undefined, true);
-    expect(await screen.findByRole('button', { name: 'Model: Default model' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Model: Fam A 5.5' })).toBeInTheDocument();
   });
   it('mode chip shows the chat\'s real mode (Full access = Bypass), not the draft\'s', async () => {
     started('gemini', undefined, true);

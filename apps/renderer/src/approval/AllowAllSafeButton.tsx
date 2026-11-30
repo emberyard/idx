@@ -8,6 +8,7 @@ import { useActionsOr, useClient, useIdx, useIdxStore } from '../store/context';
 import { sessionLabel } from '../store/selectors';
 import type { IdxState, IdxStore } from '../store/store';
 import { Button, Card, Check, Tooltip } from '../ui';
+import { AnchoredLayer } from '../ui/AnchoredLayer';
 import { toast, useToasts } from '../ui/Toast';
 import { isChatStopped } from '../chat/stoppedAsk';
 import { PRESSED_ALLOW } from './pressedCopy';
@@ -50,11 +51,14 @@ const useFlow = create<Flow>(() => EMPTY);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let deps: { client: HostClient; store: IdxStore } | undefined;
 let watchStop: (() => void) | undefined;
+/** The confirmation's "left the Inbox" listener. One at a time: opening again replaces it. */
+let confirmStop: (() => void) | undefined;
 let toastId: string | undefined;
 let inlineUndo = false;
 
 const clearTimer = (): void => { if (timer !== undefined) { clearTimeout(timer); timer = undefined; } };
 const clearWatch = (): void => { watchStop?.(); watchStop = undefined; };
+const stopConfirmWatch = (): void => { confirmStop?.(); confirmStop = undefined; };
 const dismissToast = (): void => {
   if (toastId === undefined) return;
   useToasts.getState().dismiss(toastId);
@@ -85,7 +89,7 @@ function setInlineUndo(on: boolean): void {
 }
 
 /** For tests: forget everything, including a pending countdown. */
-export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); dismissToast(); inlineUndo = false; deps = undefined; useFlow.setState(EMPTY, true); }
+export function resetAllowAllSafe(): void { clearTimer(); clearWatch(); stopConfirmWatch(); dismissToast(); inlineUndo = false; deps = undefined; useFlow.setState(EMPTY, true); }
 
 /** The reason this request could not be allowed by Allow all safe, in words (null = no failure). For the Needs you row of that request. */
 export function useAllowFailure(permissionId: string): string | null {
@@ -128,6 +132,7 @@ async function send(): Promise<void> {
 function closeFlow(): void {
   clearTimer();
   clearWatch();
+  stopConfirmWatch();
   dismissToast();
   useFlow.setState({ phase: 'idle', items: [], ticked: {}, outcome: null });
 }
@@ -212,10 +217,14 @@ export function useAllowAllSafe(): { count: number; open(): void; close(): void;
     if (items.length === 0) return;
     deps = { client, store };
     clearTimer();
+    stopConfirmWatch();
     useFlow.setState({ phase: 'confirm', items, ticked: Object.fromEntries(items.map((i) => [i.id, true])), outcome: null });
     actions?.openHome();
     // ticket 1183 (R2-29): the confirmation never outlives the page it was opened on; any other view closes it.
-    const stop = store.subscribe((st) => { if (useFlow.getState().phase !== 'confirm') stop(); else if (st.view !== 'home') { stop(); closeFlow(); } });
+    confirmStop = store.subscribe((st) => {
+      if (useFlow.getState().phase !== 'confirm') { stopConfirmWatch(); return; }
+      if (st.view !== 'home') { stopConfirmWatch(); closeFlow(); }
+    });
   }, [store, client, actions]);
   return { count, open, close: closeFlow, phase };
 }
@@ -281,11 +290,12 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
   }, [phase]);
 
   const root = useRef<HTMLDivElement>(null);
+  const layer = useRef<HTMLDivElement | null>(null);
   // ticket 1183 (R2-29): Escape and a press outside close the confirmation (it stayed open across pages and resizes).
   useEffect(() => {
     if (phase !== 'confirm') return;
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') closeFlow(); };
-    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target)) closeFlow(); };
+    const onDown = (e: PointerEvent): void => { if (e.target instanceof Node && !root.current?.contains(e.target) && !layer.current?.contains(e.target)) closeFlow(); };
     window.addEventListener('keydown', onKey);
     window.addEventListener('pointerdown', onDown);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('pointerdown', onDown); };
@@ -299,16 +309,19 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
     <div ref={root} data-testid="allow-all-safe-root" className={cn('relative inline-flex flex-col items-end', className)}>
       {showButton ? (
         <Tooltip label={C.buttonHint}><Button data-testid="allow-all-safe" variant="secondary" size="sm" aria-label={C.button(count)} aria-expanded={phase === 'confirm'} onClick={open}>
-          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">{count}</span>
+          {C.buttonLabel} <span data-testid="allow-all-safe-count" className="type-caption tabular-nums">({count})</span>
         </Button></Tooltip>
       ) : null}
       {phase === 'confirm' ? (
+        // ticket 1339: drawn in the shared floating layer under the button (flips above near the window's bottom), so no card or list can cut it.
+        <AnchoredLayer ref={layer} side="bottom" align="end" match={false}>{(room) => (
         <Card variant="raised" size="sm"
           data-testid="allow-all-safe-confirm"
+          style={{ maxHeight: room }}
           role="group"
           aria-label={C.confirmTitle(chosen.length)}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFlow(); } }}
-          className="absolute right-0 top-full z-30 mt-2 w-xl max-w-[90vw] border-border shadow-menu"
+          className="w-xl max-w-[90vw] overflow-y-auto border-border shadow-menu"
         >
           <p className="font-medium text-foreground">{C.confirmTitle(chosen.length)}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">{C.confirmNote}</p>
@@ -321,12 +334,12 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
                   checked={flow.ticked[i.id] === true}
                   onChange={() => useFlow.setState((s) => ({ ticked: { ...s.ticked, [i.id]: !s.ticked[i.id] } }))}
                 />
-                <span className="min-w-0 flex-1 truncate">
+                <Tooltip bare label={[i.project, i.chat, i.what].filter((part) => part !== '').join(' · ')}><span className="min-w-0 flex-1 truncate">
                   <span className="text-muted-foreground">{i.project ? `${i.project} · ` : ''}</span>
                   <span className="text-foreground">{i.chat}</span>
                   <span className="text-muted-foreground"> · </span>
                   <code className="type-code text-foreground">{i.what}</code>
-                </span>
+                </span></Tooltip>
               </li>
             ))}
           </ul>
@@ -335,6 +348,7 @@ export function AllowAllSafeButton({ className }: { className?: string }) {
             <Button data-testid="allow-all-safe-go" disabled={chosen.length === 0} onClick={() => start(client, store)}>{C.confirmGo(chosen.length)}</Button>
           </div>
         </Card>
+        )}</AnchoredLayer>
       ) : null}
       {phase === 'undo' ? (
         <div data-testid="allow-all-safe-undo" role="status" className="flex items-center gap-2 text-sm text-foreground">

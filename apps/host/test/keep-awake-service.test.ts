@@ -96,3 +96,71 @@ describe('power.keepAwake over RPC (IDX-699)', () => {
     await vi.waitFor(() => { expect(heard.at(-1)).toMatchObject({ chats: 0 }); }, { timeout: 3000 });
   });
 });
+
+describe('KeepAwakeService (IDX-1265): keep the Mac awake for one chat', () => {
+  it('a held chat counts even while idle, is broadcast, and lets go when turned off or the chat is gone', () => {
+    const t = make({ mode: 'never' });
+    t.svc.refresh();
+    expect(t.svc.setChat('s1', true)).toEqual(['s1']);
+    expect(t.svc.snapshot()).toEqual({ chats: 0, jobs: 0, mode: 'never', held: 1 });
+    expect(t.sent.at(-1)).toMatchObject({ held: 1 });
+    t.svc.setChat('s1', false);
+    expect(t.svc.snapshot()).toEqual({ chats: 0, jobs: 0, mode: 'never' });
+    expect(t.sent.at(-1)?.held).toBeUndefined();
+  });
+  it('a held chat that no longer exists stops holding', () => {
+    let alive = true;
+    const svc = new KeepAwakeService({ mode: () => 'ac', chatsWorking: () => 0, jobsRunning: () => 0, broadcast: vi.fn(), log: vi.fn(), chatExists: () => alive });
+    svc.setChat('s1', true);
+    expect(svc.heldIds()).toEqual(['s1']);
+    alive = false;
+    expect(svc.heldIds()).toEqual([]);
+    expect(svc.snapshot().held).toBeUndefined();
+  });
+});
+
+describe('KeepAwakeService (IDX-1185): Keep the Mac awake for the phone', () => {
+  function withPhone() {
+    let reach = false;
+    const sent: KeepAwakeWork[] = [];
+    let tick: (() => void) | null = null;
+    const svc = new KeepAwakeService({
+      mode: () => undefined, chatsWorking: () => 0, jobsRunning: () => 0, phoneReach: () => reach,
+      broadcast: (_e, p) => { sent.push(p); }, log: vi.fn(),
+      setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; },
+    });
+    return { svc, sent, set: (on: boolean) => { reach = on; }, tick: () => tick?.() };
+  }
+
+  it('off (the default) never sends the phone flag', () => {
+    const t = withPhone();
+    t.svc.start();
+    t.tick();
+    expect(t.sent).toEqual([{ chats: 0, jobs: 0, mode: 'ac' }]);
+  });
+
+  it('on: tells main at once, repeats it as a heartbeat, and tells main when it goes off', () => {
+    const t = withPhone();
+    t.svc.start();
+    t.set(true); t.svc.refresh();
+    expect(t.sent.at(-1)).toEqual({ chats: 0, jobs: 0, mode: 'ac', phone: true });
+    t.tick();
+    expect(t.sent).toHaveLength(3);
+    t.set(false); t.tick();
+    expect(t.sent.at(-1)).toEqual({ chats: 0, jobs: 0, mode: 'ac' });
+    t.tick();
+    expect(t.sent).toHaveLength(4);
+  });
+
+  it('a throwing check reads as off', () => {
+    const svc = new KeepAwakeService({ mode: () => undefined, chatsWorking: () => 0, jobsRunning: () => 0, phoneReach: () => { throw new Error('x'); }, broadcast: vi.fn(), log: vi.fn() });
+    expect(svc.snapshot().phone).toBeUndefined();
+  });
+
+  it('the Labs row ships Off and lives on the Phone page', async () => {
+    const { LABS } = await import('@idx/protocol/config');
+    const { labHome } = await import('@idx/protocol/config-default-on');
+    expect(LABS.features.find((f) => f.id === KEEP_AWAKE.phoneLabId)?.ships).toBe('off');
+    expect(labHome(KEEP_AWAKE.phoneLabId)).toBe('phone');
+  });
+});

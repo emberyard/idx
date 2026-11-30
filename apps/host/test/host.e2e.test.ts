@@ -44,7 +44,11 @@ describe('host end-to-end', { timeout: 30_000 }, () => {
   it('publishes a 0600 lockfile and removes it on close', async () => {
     const host = await boot([]);
     const lock = readLock(host.paths.lockfile);
-    expect(lock).toMatchObject({ pid: process.pid, port: host.port, token: host.token, protocol: 1 });
+    expect(lock).toMatchObject({ pid: process.pid, port: host.port, protocol: 1 });
+    // IDX-1334: the full token is never on disk for a host the desktop starts; only the bridge-only token is.
+    expect(lock?.token).toBe(lock?.bridgeToken); // the bridge-only token, for an older build to see the host alive
+    expect(readFileSync(host.paths.lockfile, 'utf8')).not.toContain(host.token);
+    expect(lock?.bridgeToken).toMatch(/^[a-f0-9]{64}$/);
     expect(statSync(host.paths.lockfile).mode & 0o777).toBe(0o600);
     await host.close();
     expect(existsSync(host.paths.lockfile)).toBe(false);
@@ -140,7 +144,8 @@ describe('host end-to-end', { timeout: 30_000 }, () => {
     await first.close();
     expect(existsSync(first.paths.lockfile)).toBe(false);
     const again = await boot([]);
-    expect(readLock(again.paths.lockfile)?.token).toBe(again.token);
+    expect(readLock(again.paths.lockfile)?.port).toBe(again.port);
+    expect(readFileSync(again.paths.lockfile, 'utf8')).not.toContain(again.token);
   });
 });
 
@@ -157,7 +162,7 @@ describe('IDX-9 quick chats over the wire', () => {
     expect(project).toMatchObject({ kind: 'sandbox', name: expect.stringMatching(/^chat-/) });
     await c.call('session.send', { id: session.id, input: { text: 'Plan the launch email' } });
     await waitFor(() => changed.find((e) => e.project.name === 'Plan the launch email'));
-    expect(await c.call('settings.set', { sandboxCleanupDays: 7 })).toEqual({ sandboxCleanupDays: 7, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: false, agentProgressSummaries: true });
+    expect(await c.call('settings.set', { sandboxCleanupDays: 7 })).toEqual({ sandboxCleanupDays: 7, claudePath: '', phoneAccessDefault: 'off', tidyEmptyChats: true, agentProgressSummaries: true });
     c.close();
     await host.close();
     hosts.splice(0);

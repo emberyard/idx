@@ -1,13 +1,13 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FOLDS } from '#config';
+import { FILES_PANEL, FOLDS } from '#config';
 import type { FileNode } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { foldMemory, resetFoldMemoryForTests } from '../store/foldMemory';
 import { DiffView } from './DiffView';
-import { filesFoldScope } from './FileTree';
+import { FileTree, filesFoldScope } from './FileTree';
 import { runFoldAllInRegion } from '../store/foldRegions';
 import { SHORTCUTS, shortcutCollisions } from '#config';
 
@@ -63,6 +63,18 @@ describe('ticket 250: Files tree', () => {
     expect(document.activeElement).toHaveAttribute('data-path', 'src');
     // the one tab stop followed the focus
     expect(screen.getAllByRole('treeitem').filter((r) => r.tabIndex === 0).map((r) => r.getAttribute('data-path'))).toEqual(['src']);
+  });
+  it('IDX-1196: arrow keys move through Show more instead of stopping on it', async () => {
+    const nodes = Array.from({ length: FILES_PANEL.rowChunk + 1 }, (_, i) => ({ name: `f${i}.txt`, path: `f${i}.txt`, kind: 'file' as const }));
+    const { user } = renderWithIdx(<FileTree root="/work/idx" projectId="p1" version={0} nodes={nodes} selected={null} onSelect={() => {}} />);
+    const lastShown = `f${FILES_PANEL.rowChunk - 1}.txt`;
+    const last = screen.getAllByRole('treeitem').at(-1)!;
+    expect(last).toHaveAttribute('data-path', lastShown);
+    act(() => last.focus());
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toHaveAttribute('data-show-more');
+    await user.keyboard('{ArrowUp}');
+    expect(document.activeElement).toHaveAttribute('data-path', lastShown);
   });
   it('open folders are remembered per project (a remount restores them; another project does not see them)', async () => {
     const client = createFakeHost({ 'files.tree': () => tree });

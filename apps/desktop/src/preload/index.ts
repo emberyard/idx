@@ -2,13 +2,14 @@ import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'ele
 import { parseBridgeArgs } from '../shared/bridge-args';
 import type {
   PreparedAttachment, PermissionState, PathInfo, MarkdownRead,
-  BundlePreview, BundleSaveResult, MainDiagnostics, ObsNotice, ObsReport,
-  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostInfo, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
+  BundlePreview, BundleSaveResult, LogRead, MainDiagnostics, ObsNotice, ObsReport,
+  BridgeBootstrap, StopDevServerResult, RecoveryResult, RecoveryRun, AnnotateTake, BrowserCommand, BrowserReport, BrowserSnapshot, PickFolderOptions, SaveTextResult, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DevServer, DockedView, PopOutOutcome, ViewSpec, DataPlan, EditorId, HostChoice, HostInfo, HostSummary, IdxBridge, MenuCommand, MoveOutcome, PanelRect, Unsubscribe, UpdateStatus, WindowPatch, WindowState, RollbackInfo, RollbackProgress, RollbackResult,
 } from '../shared/bridge';
 import { toIdxFileUrl } from '../shared/file-url';
 import { heldChannel, latestChannel } from '../shared/held-channel';
 import { MENU_COMMAND_QUEUE_MAX } from '@idx/protocol/config-desktop';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
+import type { NightlyInfo } from '@idx/protocol/config';
 import { IPC } from '../shared/ipc';
 
 const args = parseBridgeArgs(process.argv);
@@ -38,6 +39,10 @@ const dockedViews = heldChannel<DockedView>((deliver) => {
 // IDX-104: a new-chat request for a window main just opened arrives before the app subscribes: hold it.
 const newChatRequests = heldChannel<{ projectId: string }>((deliver) => {
   ipcRenderer.on(IPC.newChatIn, (_e: IpcRendererEvent, t: { projectId: string }) => deliver(t));
+}, MENU_COMMAND_QUEUE_MAX);
+
+const browserShows = heldChannel<{ projectId: string }>((deliver) => {
+  ipcRenderer.on(IPC.browserShow, (_e: IpcRendererEvent, t: { projectId: string }) => deliver(t));
 }, MENU_COMMAND_QUEUE_MAX);
 
 // IDX-699: main's keep-awake note, listened for from preload time (a window opened while holding shows it at once).
@@ -70,6 +75,15 @@ const bridge: IdxBridge = {
   windowKind: args.kind ?? 'project',
   platform: process.platform,
   onHost: (cb) => hostUpdates.subscribe(cb),
+  hosts: {
+    list: () => invoke<HostSummary[]>(IPC.hostsList),
+    current: () => invoke<{ hostId: string | null; label: string; remote: boolean }>(IPC.hostsCurrent),
+    addAddress: (input) => invoke<HostSummary>(IPC.hostsAddAddress, input),
+    addSsh: (input) => invoke<HostSummary>(IPC.hostsAddSsh, input),
+    remove: (id) => invoke<void>(IPC.hostsRemove, id),
+    use: (id) => invoke<HostChoice>(IPC.hostsUse, id),
+    preview: (port) => invoke<{ url: string }>(IPC.hostsPreview, port),
+  },
   display: {
     setZoom: (factor) => invoke<number>(IPC.displaySetZoom, factor),
     setTheme: (pref) => invoke<void>(IPC.displaySetTheme, pref),
@@ -92,6 +106,8 @@ const bridge: IdxBridge = {
     closeSelf: () => invoke<void>(IPC.windowCloseSelf),
     showProjectMenu: (projectId) => invoke<void>(IPC.windowProjectMenu, projectId),
     onState: (cb) => subscribe<WindowState>(IPC.windowState, cb),
+    buttons: () => invoke<boolean>(IPC.windowButtons),
+    onButtons: (cb) => subscribe<boolean>(IPC.windowButtonsChanged, cb),
   },
   views: {
     popOut: (spec: ViewSpec) => invoke<PopOutOutcome>(IPC.viewPopOut, spec),
@@ -158,6 +174,7 @@ const bridge: IdxBridge = {
     openInEditor: (absPath, editor) => invoke<boolean>(IPC.openInEditor, absPath, editor),
     pathInfo: (paths) => invoke<(PathInfo | null)[]>(IPC.pathInfo, paths),
     readMarkdown: (absPath) => invoke<MarkdownRead | null>(IPC.readMarkdown, absPath),
+    fileThumbnail: (absPath) => invoke<string | null>(IPC.fileThumbnail, absPath),
     listEditors: () => invoke<EditorId[]>(IPC.listEditors),
     openRuntimeLicences: () => invoke<boolean>(IPC.openRuntimeLicences),
     previewUrl: (absPath) => toIdxFileUrl(absPath),
@@ -180,6 +197,10 @@ const bridge: IdxBridge = {
     plan: () => invoke<DataPlan>(IPC.dataPlan),
     removeAllAndQuit: () => invoke<{ ok: true } | { ok: false; message: string }>(IPC.dataRemoveAll),
   },
+  nightly: {
+    info: () => invoke<NightlyInfo>(IPC.nightlyInfo),
+    run: (action) => invoke<{ ok: true } | { ok: false; cancelled?: true; message: string }>(IPC.nightlyRun, action),
+  },
   rollback: {
     info: () => invoke<RollbackInfo>(IPC.rollbackInfo),
     install: (version) => invoke<RollbackResult>(IPC.rollbackInstall, version),
@@ -201,12 +222,14 @@ const bridge: IdxBridge = {
     bundlePreview: (note) => invoke<BundlePreview>(IPC.obsBundlePreview, note),
     bundleSave: (note) => invoke<BundleSaveResult>(IPC.obsBundleSave, note),
     revealLogs: () => invoke<void>(IPC.obsRevealLogs),
+    readLog: (name) => invoke<LogRead>(IPC.obsReadLog, name),
     report: (r: ObsReport) => { ipcRenderer.send(IPC.obsReport, r); },
     onNotice: (cb) => subscribe<ObsNotice>(IPC.obsNotice, cb),
   },
   onMenuCommand: (cb) => menuCommands.subscribe(cb),
   onFocusSession: (cb) => subscribe<{ projectId: string; sessionId: string }>(IPC.focusSession, cb),
   onNewChatIn: (cb) => newChatRequests.subscribe(cb),
+  onBrowserShow: (cb) => browserShows.subscribe(cb),
   onKeepAwake: (cb) => keepAwakeNotes.subscribe(cb),
 };
 

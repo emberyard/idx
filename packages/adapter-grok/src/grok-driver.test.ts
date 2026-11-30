@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DriverMessage, DriverPermission, StartOptions } from '@idx/protocol/driver'
-import { GrokDriver } from './grok-driver.js'
+import { GROK_CLI } from '@idx/protocol/config'
+import { GrokDriver, type GrokDeps } from './grok-driver.js'
 
 const FAKE = resolve(__dirname, '../../../scripts/live/fake-grok.mjs')
 const drivers: GrokDriver[] = []
 afterEach(async () => { await Promise.all(drivers.splice(0).map((d) => d.stop())) })
 
-function make(env: Record<string, string> = {}) {
+function make(env: Record<string, string> = {}, extra: Partial<GrokDeps> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'grok-test-'))
   const logFile = join(dir, 'log.jsonl')
   writeFileSync(logFile, '')
@@ -18,6 +19,7 @@ function make(env: Record<string, string> = {}) {
     grokPath: () => FAKE,
     baseEnv: { PATH: process.env.PATH, FAKE_GROK_LOG: logFile, XAI_API_KEY: 'xai-should-not-matter', GROK_TELEMETRY_ENABLED: '1', ...env },
     handshakeTimeoutMs: 8000, quietHintMs: 60_000, turnEndGraceMs: 200, cancelGraceMs: 300,
+    ...extra,
   })
   drivers.push(d)
   const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
@@ -28,12 +30,14 @@ function make(env: Record<string, string> = {}) {
   d.events.on('message', (m) => messages.push(m))
   d.events.on('status', (s) => statuses.push(s.status))
   d.events.on('failure', (f) => failures.push(f))
+  const permissions: Array<{ id: string }> = []
+  d.events.on('permission', (p) => permissions.push(p))
   const settle = (status: string) => new Promise<void>((ok, bad) => {
     const t = setTimeout(() => bad(new Error(`timeout waiting for ${status}; saw ${statuses.join(',')}`)), 8000)
     const on = (s: { status: string }) => { if (s.status === status) { clearTimeout(t); d.events.off('status', on); ok() } }
     d.events.on('status', on)
   })
-  return { d, dir, log, opts, messages, statuses, failures, settle }
+  return { d, dir, log, opts, messages, statuses, failures, settle, permissions }
 }
 
 describe('GrokDriver over the fake CLI', () => {
@@ -57,6 +61,13 @@ describe('GrokDriver over the fake CLI', () => {
     expect(init).toMatchObject({ model: 'fake-grok-a', permissionMode: 'ask' })
     expect(t.d.status).toBe('idle')
     expect(t.d.providerSessionId).toBeTruthy()
+    expect(log.find((l) => l.event === 'session_new')).toMatchObject({ mcp: 0, mcpName: null })
+  })
+
+  it('forwards the app server on session/new', async () => {
+    const t = make()
+    await t.d.start(t.opts({ idxServer: { name: 'idx', command: '/bin/idx', args: ['--data-dir', '/d'], env: { IDX_CHAT_ID: 's1' }, readTools: [] } }))
+    expect(t.log().find((l) => l.event === 'session_new')).toMatchObject({ mcp: 1, mcpName: 'idx' })
   })
 
   it('a profile cannot turn the privacy switches back on', async () => {
@@ -149,6 +160,30 @@ describe('GrokDriver over the fake CLI', () => {
     await done
   })
 
+  it('IDX-1411: an earlier Always on `git push` does not skip the chat\'s ship hold; without the hold it still auto-allows', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    const cards: DriverPermission[] = []
+    t.d.events.on('permission', (p) => cards.push(p))
+    const waitCards = async (n: number) => { for (let i = 0; i < 200 && cards.length < n; i++) await new Promise((r) => setTimeout(r, 10)) }
+    let done = t.settle('done')
+    await t.d.send({ text: '!permission git push origin HEAD' })
+    await waitCards(1)
+    t.d.answerPermission(cards[0]!.id, { decision: 'always' } as never)
+    await done
+    done = t.settle('done')
+    await t.d.send({ text: '!permission git push origin HEAD' })
+    await done // no hold: the memory answers, no card
+    expect(cards).toHaveLength(1)
+    t.d.setShipHold((_tool, input) => ((input as { command?: string }).command?.startsWith('git push') ? 'held' : null))
+    done = t.settle('done')
+    await t.d.send({ text: '!permission git push origin HEAD' })
+    await waitCards(2)
+    expect(cards).toHaveLength(2) // held: the host sees it again
+    t.d.answerPermission(cards[1]!.id, { decision: 'deny' } as never)
+    await done
+  })
+
   it('IDX-513: Auto and Bypass chats still bring a command that needs approval to the card (never refused as headless)', async () => {
     for (const mode of ['auto', 'bypass'] as const) {
       const t = make()
@@ -161,18 +196,33 @@ describe('GrokDriver over the fake CLI', () => {
       t.d.answerPermission(p.id, { decision: 'allow' } as never)
       await done
       expect(t.log().some((l) => l.event === 'refused_non_interactive')).toBe(false)
-      expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual(mode === 'auto' ? { autoMode: true } : {}) // IDX-739: Bypass = Grok's ask + IDX answers
+      expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual(mode === 'auto' ? { autoMode: true, yoloMode: false } : { yoloMode: false, autoMode: false }) // IDX-739: Bypass = Grok's ask + IDX answers
     }
   })
 
-  it('Accept edits answers edit requests itself but still asks for commands', async () => {
+  it('Accept edits answers edit requests inside the chat folder itself but still asks for commands', async () => {
     const t = make()
     await t.d.start(t.opts({ mode: 'accept-edits' }))
     const done = t.settle('done')
-    await t.d.send({ text: '!edit' })
+    await t.d.send({ text: `!edit ${t.dir}/a.txt` })
     await done // no card was needed
     expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: 'allow-once' })
-    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: '/tmp/fake/a.txt', add: 1, del: 0 }] })
+    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'files_changed')).toMatchObject({ files: [{ path: `${t.dir}/a.txt`, add: 1, del: 0 }] })
+  })
+
+  const until = async (what: string, f: () => boolean, ms = 8000) => { const t0 = Date.now(); while (!f()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)) } }
+  it('IDX-1417: Accept edits shows a card for an edit outside the chat folder or to a Git hook, and nothing is answered until the person does', async () => {
+    for (const target of ['', '.git/hooks/pre-commit']) {
+      const t = make()
+      await t.d.start(t.opts({ mode: 'accept-edits' }))
+      await t.d.send({ text: target === '' ? '!edit' : `!edit ${t.dir}/${target}` })
+      await until('card', () => t.permissions.length === 1)
+      expect(t.log().some((l) => l.event === 'permission_answer')).toBe(false)
+      const done = t.settle('done')
+      t.d.answerPermission(t.permissions[0]!.id, { decision: 'deny' })
+      await done
+      expect(t.log().find((l) => l.event === 'permission_answer')).toMatchObject({ optionId: expect.stringMatching(/reject/) })
+    }
   })
 
   it('lean by default: extraEnv (no MCP / skills / hooks from Claude Code) reaches the process, and the privacy switches still win', async () => {
@@ -337,6 +387,7 @@ describe('GrokDriver over the fake CLI', () => {
       expect(await ended).toBe('done')
       expect(t.log().some((l) => l.event === 'lost_answer')).toBe(true)
       expect(t.messages.some((m) => m.role === 'assistant')).toBe(true)
+      expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 100, outputTokens: 20 })
       // The next message starts a normal turn (nothing is queued behind a ghost).
       const again = settleIdleOrDone(t)
       await t.d.send({ text: 'hello again' })
@@ -380,6 +431,49 @@ describe('GrokDriver over the fake CLI', () => {
     })
   })
 
+  it('stop during a picture read does not arm a turn on the dead process', async () => {
+    let release: (v: { data: string; mimeType: string }) => void = () => undefined
+    const t = make({}, { readImage: () => new Promise((r) => { release = r }) })
+    await t.d.start(t.opts())
+    const sent = t.d.send({ text: 'hi', imagePaths: ['/x.png'] })
+    await t.d.stop()
+    release({ data: 'aa', mimeType: 'image/png' })
+    await sent
+    expect(t.d.status).toBe('idle')
+    expect(t.messages.filter((m) => m.role === 'user')).toEqual([])
+  })
+
+  it('stop clears the cancel retry interval armed for a taken prompt', async () => {
+    const t = make()
+    await t.d.start(t.opts())
+    await t.d.send({ text: '!slow head' })
+    await t.d.send({ text: '!slow c-one' })
+    await vi.waitFor(() => expect(t.log().some((l) => l.event === 'queued')).toBe(true))
+    t.d.takeQueued()
+    const armed: unknown[] = []
+    const cleared: unknown[] = []
+    const realSet = global.setInterval
+    const realClear = global.clearInterval
+    const setSpy = vi.spyOn(global, 'setInterval').mockImplementation(((fn: TimerHandler, ms?: number, ...args: unknown[]) => {
+      const id = realSet(fn as never, ms, ...args as never[])
+      if (ms === GROK_CLI.absorbCancelRetryMs) { armed.push(id); queueMicrotask(() => { void t.d.stop() }) }
+      return id
+    }) as unknown as typeof setInterval)
+    const clearSpy = vi.spyOn(global, 'clearInterval').mockImplementation(((id?: unknown) => {
+      cleared.push(id)
+      return realClear(id as never)
+    }) as unknown as typeof clearInterval)
+    try {
+      await t.d.interrupt()
+      await vi.waitFor(() => expect(armed.length).toBeGreaterThan(0))
+      await vi.waitFor(() => expect(cleared).toContain(armed[0]))
+      expect(t.d.status).toBe('idle')
+    } finally {
+      setSpy.mockRestore()
+      clearSpy.mockRestore()
+    }
+  })
+
   it('a rate limit becomes a calm error with a code', async () => {
     const t = make()
     await t.d.start(t.opts())
@@ -393,17 +487,39 @@ describe('GrokDriver over the fake CLI', () => {
   it('modes: auto goes in session _meta (IDX-739: bypass sends none); live switches use the ext notification; plan uses set_mode', async () => {
     const t = make()
     await t.d.start(t.opts({ mode: 'bypass' }))
-    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({}) // IDX-739: no always-approve; IDX answers every ask
+    // IDX-739: no always-approve; IDX answers every ask. IDX-1272: both flags always sent, never left to the person's own Grok settings.
+    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ yoloMode: false, autoMode: false })
     await t.d.setMode('auto')
     await t.d.setMode('plan')
     await t.d.setMode('ask')
     await new Promise((r) => setTimeout(r, 100))
     const log = t.log()
-    expect(log.filter((l) => l.event === 'mode_changed').map((l) => (l.params as { permission_mode: string }).permission_mode)).toEqual(['auto', 'ask'])
+    // IDX-1272: the live switch goes out at start and on every change (plan is Grok's ask plus set_mode).
+    expect(log.filter((l) => l.event === 'mode_changed').map((l) => (l.params as { permission_mode: string }).permission_mode)).toEqual(['ask', 'auto', 'ask', 'ask'])
     expect(log.filter((l) => l.event === 'set_mode').map((l) => l.modeId)).toEqual(['plan', 'default'])
     const a = make()
     await a.d.start(a.opts({ mode: 'auto' }))
-    expect(a.log().find((l) => l.event === 'session')).toMatchObject({ meta: { autoMode: true } })
+    expect(a.log().find((l) => l.event === 'session')).toMatchObject({ meta: { autoMode: true, yoloMode: false } })
+  })
+
+  it('IDX-1272: Ask first wins over the person\'s own always-approve setting: a command still asks', async () => {
+    const t = make({ FAKE_GROK_CONFIG_ALWAYS_APPROVE: '1' })
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const asked = new Promise<void>((ok) => t.d.events.once('permission', () => ok()))
+    void t.d.send({ text: '!permission rm -f probe-target.txt' })
+    await asked
+    expect(t.log().some((l) => l.event === 'yolo_auto')).toBe(false)
+    expect(t.failures).toEqual([])
+  })
+
+  it('IDX-1272: if Grok still reports always-approve, the reply is stopped and the chat says why (fail closed)', async () => {
+    const t = make({ FAKE_GROK_CONFIG_ALWAYS_APPROVE: '1', FAKE_GROK_IGNORE_MODE: '1' })
+    await t.d.start(t.opts({ mode: 'ask' }))
+    const err = t.settle('error')
+    void t.d.send({ text: '!permission rm -f probe-target.txt' }).catch(() => undefined)
+    await err
+    expect(t.failures.at(-1)).toMatchObject({ code: 'unsafe_config', message: GROK_CLI.unsafeModeText })
+    await vi.waitFor(() => expect(t.log().some((l) => l.event === 'cancel')).toBe(true))
   })
 
   it('models: a listed model is applied, an unlisted one is refused out loud', async () => {
@@ -553,7 +669,7 @@ describe('GrokDriver over the fake CLI', () => {
   it('IDX-557: a 500k chat sends _meta.contextWindow and the meter uses 500k even though the model still advertises 256k', async () => {
     const t = make()
     await t.d.start(t.opts({ chatOptions: { contextWindow: 500_000 } }))
-    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ contextWindow: 500_000 })
+    expect((t.log().find((l) => l.event === 'session') as { meta?: unknown }).meta).toEqual({ yoloMode: false, autoMode: false, contextWindow: 500_000 })
     const done = t.settle('done')
     await t.d.send({ text: 'hello' })
     await done

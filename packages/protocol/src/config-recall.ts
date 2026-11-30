@@ -9,7 +9,7 @@
  */
 import { PAST_CHAT_TOOLS } from './config.js';
 
-export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity'] as const;
+export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity', 'kimi', 'opencode'] as const;
 export type RecallCliId = (typeof RECALL_CLIS)[number];
 
 export const RECALL = {
@@ -18,8 +18,10 @@ export const RECALL = {
   /** Id prefix of the quiet line a chat shows when it read another chat. */
   noticePrefix: 'past-chat-read:',
   /** Bumped when the tables change: an index of another version is dropped and rebuilt (it is only a cache). */
-  schemaVersion: 1,
-  /** Defaults of the two host settings (Settings > Data and Settings > Connections; each has Reset to default). */
+  /** IDX-1405: how long the list of Claude account folders is reused (labelling a page of rows asks the profiles once). */
+  accountFoldersCacheMs: 5000,
+  schemaVersion: 2, // IDX-1405: Cursor chats carry their folder, Grok's opening line drops the <user_query> tags (a rebuild fills both)
+  /** Defaults of the two host settings (Settings > Data and privacy and Settings > Toolbox; each has Reset to default). */
   defaults: { index: true, tools: true },
 
   /** Where each CLI keeps its chats, relative to the home folder (or to the CLI's own env override). */
@@ -28,8 +30,11 @@ export const RECALL = {
     codex: { env: 'CODEX_HOME', dir: '.codex', sessions: 'sessions', archived: 'archived_sessions' },
     gemini: { env: 'GEMINI_CLI_HOME', dir: '.gemini', tmp: 'tmp', chats: 'chats', filePrefix: 'session-' },
     grok: { env: 'GROK_HOME', dir: '.grok', sessions: 'sessions', history: 'chat_history.jsonl', summary: 'summary.json' },
-    cursor: { env: 'CURSOR_CONFIG_DIR', dir: '.cursor', projects: 'projects', transcripts: 'agent-transcripts' },
+    cursor: { env: 'CURSOR_CONFIG_DIR', dir: '.cursor', projects: 'projects', transcripts: 'agent-transcripts', chats: 'chats' },
     antigravity: { summaries: ['.gemini', 'antigravity-cli', 'conversation_summaries.db'] as readonly string[] },
+    /** IDX-1405: Kimi Code (`session_index.jsonl` + each session's wire log) and OpenCode (one SQLite file under the XDG data home). */
+    kimi: { env: 'KIMI_CODE_HOME', dir: '.kimi-code' },
+    opencode: { env: 'XDG_DATA_HOME', dir: '.local/share' },
   },
 
   /**
@@ -39,6 +44,10 @@ export const RECALL = {
    * `maxWholeFileBytes` is skipped and named.
    */
   limits: {
+    /** IDX-1405: an OpenCode chat with more messages than this is listed by its title only (never loaded whole). */
+    maxWholeChatMessages: 5000,
+    /** IDX-1405: a Cursor chat's meta.json bigger than this is not read for its folder. */
+    metaBytes: 64 * 1024,
     chunkBytes: 1 << 20,
     maxLineBytes: 2 << 20,
     maxDocChars: 20_000,
@@ -99,6 +108,8 @@ export const RECALL = {
 
   /** IDX-1165: the Past chats list (no query): rows per page. */
   recent: { defaultLimit: 50, maxLimit: 100 },
+  /** IDX-1405: the By folder view: folders per page, and the newest chats shown under each folder. */
+  folders: { defaultLimit: 20, maxLimit: 60, chatsEach: 3 },
 
   read: {
     /** Characters of messages one read returns (a chat cannot pull months of history into its context at once). */
@@ -178,11 +189,11 @@ export const RECALL = {
     copyResume: 'Copy resume command',
     copiedResume: 'Resume command copied',
     more: 'More',
-    empty: 'No past chats found.',
+    empty: 'No chats yet.',
     noMatch: (q: string) => `No past chat matches \u201c${q}\u201d.`,
     off: 'Past chats are not indexed.',
     turnOn: 'Turn on',
-    building: (n: number) => `Reading agent stores\u2026 ${n.toLocaleString()} chats so far`,
+    building: (n: number) => `Looking for chats on this Mac\u2026 ${n.toLocaleString()} so far`,
     unreadable: (names: string) => `Could not read: ${names}.`,
     /** The search box waits this long after a keystroke; the index status is asked this often while it builds. */
     debounceMs: 200,
@@ -195,6 +206,24 @@ export const RECALL = {
     failed: 'Past chats did not load.',
     retry: 'Try again',
     resumeCommand: { codex: (id: string) => `codex resume ${id}` } as Readonly<Record<string, (id: string) => string>>,
+    /** IDX-1405: By folder (the default) or one list, newest first; the folder header and its actions. */
+    view: { label: 'Arrange', byFolder: 'By folder', newest: 'Newest' },
+    viewKey: 'idx.pastChats.view',
+    chatCount: (n: number) => (n === 1 ? '1 chat' : `${n.toLocaleString()} chats`),
+    showAll: (n: number) => `Show all ${n.toLocaleString()}`,
+    allFolders: 'All folders',
+    moreFolders: 'Show more folders',
+    addAsProject: 'Add as project',
+    addAsProjectHint: (path: string) => `Adds ${path} to your projects. Nothing in the folder changes.`,
+    added: (name: string) => `Added ${name}`,
+    addFailed: "Couldn't add the folder",
+    folderList: 'Past chats by folder',
+    isProject: 'Project',
+    /** IDX-1405: a chat saved under another Claude account's own folder that no chat here holds yet. */
+    otherAccountWhy: (account: string) => `Saved under the ${account} account. Read it here; resume it from a chat on that account.`,
+    /** IDX-1405: the ⌘K command's hint and the hidden words that find it ("all chats", "everywhere", a CLI's name). */
+    paletteHint: 'Every chat the agents saved on this Mac, by folder',
+    paletteMatch: 'all chats everywhere every folder history other apps terminal claude codex gemini grok cursor antigravity resume continue',
   },
 
   copy: {
@@ -230,7 +259,7 @@ export const RECALL = {
     settingTools: 'Chats can look up past chats',
     settingToolsHelp: 'Gives every chat two read-only tools: search past chats and read one. Each read shows as one line in the chat. No approval is asked.',
     reset: 'Reset to default',
-    status: (chats: number, bytes: number) => { const mb = bytes / (1 << 20); return `${chats.toLocaleString()} chats indexed, ${mb < 1 ? '<1' : Math.round(mb)} MB`; },
+    status: (chats: number) => `${chats.toLocaleString()} chats searchable`,
     rebuild: 'Rebuild index',
     inFront: 'In front',
     quoteSearch: 'Find a chat',
@@ -238,8 +267,8 @@ export const RECALL = {
     unreadable: (cli: string) => `Can't read ${cli} history`,
     toolSearchHelp: PAST_CHAT_TOOLS.searchHelp,
     toolReadHelp: PAST_CHAT_TOOLS.readHelp,
-    toolOff: 'Looking up past chats is off in Settings > Connections.',
-    indexOff: 'Past-chat search is off in Settings > Data.',
+    toolOff: 'Looking up past chats is off in Settings > Toolbox.',
+    indexOff: 'Past-chat search is off in Settings > Data and privacy.',
     notFound: 'No past chat with that id.',
     tooMany: 'Read limit for this reply reached. Ask the person before reading more past chats.',
     stepTitle: 'Past chats',
@@ -252,7 +281,7 @@ export const RECALL = {
 
 /** Display names of the CLIs (⌘K rows, the reader, tool answers). */
 export const RECALL_CLI_NAMES: Record<RecallCliId, string> = {
-  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity',
+  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity', kimi: 'Kimi', opencode: 'OpenCode',
 };
 
 /** Removes every secret shape from a text. Pure: used before indexing and again on the way out. */

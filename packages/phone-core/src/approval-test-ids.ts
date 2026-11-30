@@ -11,12 +11,13 @@ export const APPROVAL_TEST_IDS = {
   runNow: 'allow-run-now',
   hold: 'allow-confirm-send',
   confirm: 'allow-confirm',
-  confirmCancel: 'allow-confirm-cancel',
+  confirmDeny: 'allow-confirm-deny',
   denyNote: 'deny-note',
   questionSend: 'question-send',
   questionSkip: 'question-skip',
   questionOther: 'question-other',
   allowAll: 'allow-all-low',
+  always: 'always',
 } as const;
 
 export type ApprovalTestId = (typeof APPROVAL_TEST_IDS)[keyof typeof APPROVAL_TEST_IDS];

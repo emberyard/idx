@@ -298,6 +298,8 @@ export const REVIEW = {
     maxMarksPerChat: 5000,
     /** Output cap of a one-line `git show` (the commit time). */
     gitOneLineMaxBytes: 1024,
+    /** IDX-1349: git reads of "since last commit" run this many at a time (one at a time took 210 ms for 6 files: 22 git processes in a row). */
+    readConcurrency: 8,
     msPerSecond: 1000,
     /** Directory levels walked up to find the real folder of a path. */
     maxAncestorWalk: 4096,
@@ -354,7 +356,8 @@ export const REVIEW = {
     // ---- shared ----
     tabLabel: 'Changes',
     review: 'Review',
-    openDiff: 'Open diff',
+    /** IDX-1259 polish: named after the panel tab it opens (Changes), the same words on every surface. */
+    openDiff: 'Open changes',
     undo: 'Undo',
     notNow: APPROVAL_FLOW.copy.notNow,
     risk: APPROVAL_FLOW.copy.risk,
@@ -377,6 +380,8 @@ export const REVIEW = {
       undoCommit: 'Undo commit',
       /** The head's "put this turn's files back" action. It is not "Undo": the footer's Undo commit would read as the same thing. */
       discard: 'Discard changes',
+      /** The card's overflow. Discard lives here so it does not sit beside Review. */
+      more: 'More',
       pushed: (remoteBranch: string): string => `Pushed to ${remoteBranch}`,
       prRunning: (n: number, done: number, total: number): string => `PR #${n} · Checks running ${done} of ${total}`,
       prPassing: (n: number): string => `PR #${n} · Checks passed`,
@@ -393,6 +398,9 @@ export const REVIEW = {
       /** A fix from the last send is still running: the button says so, and still works (a send is allowed by the same rules). */
       fixRunning: 'Fix running… Send again',
       rerunFailed: 'Re-run failed checks',
+      /** Actions that do not fit the row, full words, never a cut label. */
+      moreActions: 'More',
+      moreActionsHint: 'Opens the other actions',
       undoTheUndo: SNAPSHOTS.copy.undo,
       undoWorking: SNAPSHOTS.copy.working,
       moreFiles: 'more files',
@@ -410,7 +418,7 @@ export const REVIEW = {
     scope: { turn: 'This reply', commit: 'Since last commit', chat: 'Whole chat' },
     scopeLatestTurn: 'Latest reply',
     scopeTurnPick: (n: number, files: number): string => `Reply ${n} · ${files} ${files === 1 ? 'file' : 'files'}`,
-    scopeDisabled: { notGit: 'Not a git repository', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
+    scopeDisabled: { notGit: 'Not a git repository', couldNotCheck: 'Could not check this folder\'s git settings', snapshotsOff: 'Snapshots are off for this project', tooOld: 'The start of this chat is older than 30 days of snapshots' },
     chatReadOnly: 'Read only: revert in This reply or Since last commit',
     notFromChat: 'Not from this chat',
     notReviewed: (n: number): string => `Not reviewed (${n} ${n === 1 ? 'change' : 'changes'})`,
@@ -462,6 +470,11 @@ export const REVIEW = {
     upToDate: (branch: string): string => `Up to date with origin/${branch}`,
     commitsNotPushed: (n: number): string => `${n} ${n === 1 ? 'commit' : 'commits'} not pushed`,
     turnRunning: 'Reply running: changes so far',
+    /** A running turn with nothing to diff yet. One line. The steps stay in the chat. */
+    turnLive: 'No file changes yet',
+    /** The two groups on the changes bar. */
+    scopeGroup: 'Which changes',
+    readGroup: 'How to read the diff',
     // ---- 4. line comments ----
     commentPlaceholder: 'Comment for the agent',
     commentAdd: 'Add',
@@ -682,6 +695,8 @@ export const SHIP_HOST = {
   /** Words for refusals. Plain; the first thing a person reads when a ship step cannot run. Nothing has changed when one of these is shown. */
   copy: {
     notGit: 'This folder is not a git repository.',
+    ownProgram: 'This folder sets its own git filter or signing program; commit it in your terminal.',
+    settingsUnchecked: 'Could not check this folder\'s git settings, so nothing was run.',
     detached: 'This folder is not on a branch (detached HEAD). Switch to a branch, then try again.',
     conflicts: 'This folder has files with merge conflicts. Resolve them by hand, then try again.',
     noRemote: 'This repository has no remote called origin, so there is nowhere to push.',

@@ -1,11 +1,12 @@
 import { MCP } from '#config';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { CircleAlert, Ellipsis, Plug, Power, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { McpServer } from '../host/rpc';
 import { errorMessage } from '../lib/useAsync';
 import { plural } from '../lib/format';
 import { useClient } from '../store/context';
-import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast } from '../ui';
+import { Badge, type BadgeTone, Button, DropdownMenu, EmptyState, IconButton, Loader, SkeletonList, Switch, toast, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { SettingRow } from './row';
 
@@ -34,20 +35,27 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
   const [error, setError] = useState<string | null>(null);
   /** The chat asked about, or (when none is open) the most recent running Claude chat the host picked. */
   const [target, setTarget] = useState<string | null>(null);
+  const gen = useRef(0);
+  const busyTicket = useRef(0);
   useEffect(() => {
+    const mine = ++gen.current;
     if (initial) return;
     let live = true;
     client.call('mcp.status', sessionId ? { sessionId } : {}).then(
-      (r) => { if (live) { setServers(r.servers); setTarget(r.sessionId); setError(null); } },
-      (e) => { if (live) setError(errorMessage(e)); },
+      (r) => { if (live && mine === gen.current) { setServers(r.servers); setTarget(r.sessionId); setError(null); } },
+      (e) => { if (live && mine === gen.current) setError(errorMessage(e)); },
     );
     return () => { live = false; };
   }, [client, sessionId, initial, reload]);
   const act = async (s: McpServer, kind: 'reconnect' | 'on' | 'off') => {
     if (!target) return;
+    const mine = gen.current;
+    const session = target;
+    const ticket = ++busyTicket.current;
     setBusy(s.name);
     try {
-      const r = kind === 'reconnect' ? await client.call('mcp.reconnect', { sessionId: target, name: s.name }) : await client.call('mcp.toggle', { sessionId: target, name: s.name, enabled: kind === 'on' });
+      const r = kind === 'reconnect' ? await client.call('mcp.reconnect', { sessionId: session, name: s.name }) : await client.call('mcp.toggle', { sessionId: session, name: s.name, enabled: kind === 'on' });
+      if (mine !== gen.current) return;
       setServers(r.servers);
       const now = r.servers.find((x) => x.name === s.name);
       if (kind === 'reconnect') {
@@ -57,26 +65,26 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
     } catch (e) {
       toast({ title: kind === 'reconnect' ? MCP.copy.reconnectFailed(s.name) : MCP.copy.toggleFailed(s.name), description: errorMessage(e), tone: 'error' });
     } finally {
-      setBusy(null);
+      if (ticket === busyTicket.current) setBusy(null);
     }
   };
   // A raw program error (e.g. "Cannot read properties of undefined") is not for the person; the host log keeps it.
   if (error) return <EmptyState compact centered icon={Plug} title={MCP.copy.statusFailedTitle} description={MCP.copy.statusFailed} />;
-  if (servers === null) return <SkeletonList rows={3} label="Loading MCP servers" />;
-  if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description="Open or start a chat to see its MCP servers." />;
-  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} description="Add one with claude mcp add, or in a project's .mcp.json." />;
+  if (servers === null) return <SkeletonList rows={3} label={SETTINGS_LOOK.copy.toolsLoading} />;
+  if (!target) return <EmptyState compact centered icon={Plug} title="No chat is running" description={MCP.copy.emptyRunning} />;
+  if (servers.length === 0) return <EmptyState compact centered icon={Plug} title={MCP.copy.none} />;
   if (variant === 'rows') {
     return (
-      <ul aria-label="MCP servers" className="flex flex-col">
+      <ul aria-label={SETTINGS_LOOK.copy.toolsList} className="flex flex-col">
         {servers.map((s) => {
           const off = s.status === 'disabled';
           const pending = busy === s.name;
           const help = (
             <div className="flex flex-col gap-0.5">
-              <p className={s.error ? 'break-words text-danger-text' : 'break-words'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
+              <p className={s.error ? 'break-words text-danger-text' : 'break-words'}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
               {MCP.statusHelp[s.status] ? <p>{MCP.statusHelp[s.status]}</p> : null}
               {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
-                ? <p className="truncate type-code-inline" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+                ? <Tooltip bare label={s.toolNames.join(', ')}><p className="truncate type-code-inline">{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p></Tooltip> : null}
             </div>
           );
           return (
@@ -98,7 +106,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
     );
   }
   return (
-    <ul aria-label="MCP servers" className="flex flex-col">
+    <ul aria-label={SETTINGS_LOOK.copy.toolsList} className="flex flex-col">
       {servers.map((s) => {
         const off = s.status === 'disabled';
         const pending = busy === s.name;
@@ -107,8 +115,8 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
             <div className="flex items-center gap-3">
               <BrandIcon id="mcp" size="icon" className="text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium" title={s.name}>{s.name}</p>
-                <p className={s.error ? 'truncate text-xs text-danger-text' : 'truncate text-xs text-muted-foreground'} title={detail(s)}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p>
+                <Tooltip bare label={s.name}><p className="truncate text-sm font-medium">{s.name}</p></Tooltip>
+                <Tooltip bare label={detail(s)}><p className={s.error ? 'truncate text-xs text-danger-text' : 'truncate text-xs text-muted-foreground'}>{s.error ? <CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{detail(s)}</p></Tooltip>
               </div>
               <Badge tone={MCP_TONE[s.status] ?? 'neutral'}>{MCP.statusLabels[s.status] ?? s.status}</Badge>
               <div className="flex shrink-0 items-center gap-1">
@@ -118,7 +126,7 @@ export function McpServers({ sessionId, initial, reload = 0, variant = 'list' }:
             </div>
             <p className="text-xs text-muted-foreground">{MCP.statusHelp[s.status] ?? ''}</p>
             {s.status === 'connected' && s.toolNames && s.toolNames.length > 0
-              ? <p className="truncate type-code-inline text-muted-foreground" title={s.toolNames.join(', ')}>{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p> : null}
+              ? <Tooltip bare label={s.toolNames.join(', ')}><p className="truncate type-code-inline text-muted-foreground">{s.toolNames.join(', ')}{s.toolCount > s.toolNames.length ? ', …' : ''}</p></Tooltip> : null}
           </li>
         );
       })}

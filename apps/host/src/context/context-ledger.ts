@@ -235,7 +235,7 @@ export class ContextLedger {
   // ---------- IDX-460 A3: Fork to another CLI ----------
 
   /** The hand-off pack of a chat (rebuilt first so it is current). Refused when the Labs switch does not allow the chat's project. */
-  pack(chatId: string, transcriptPath: string | null): ForkPack {
+  pack(chatId: string, transcriptPath: string | null, files: readonly string[] = [], before?: string): ForkPack {
     const session = this.d.getSession(chatId);
     if (!session) throw new Error(`Unknown chat ${chatId}`);
     const memoryOn = this.d.allowed(session.projectId);
@@ -244,8 +244,11 @@ export class ContextLedger {
     if (memoryOn) this.rebuild(chatId);
     return buildForkPack({
       chatId, title: session.title, cli: CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? session.kind,
-      entries: this.rowsOf(chatId), messages: this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), transcriptPath,
-      budget: CHAT_FORK.budgetChars,
+      // IDX-1266: the hand-over carries the conversation itself (word for word, budgeted), not the record's quoted lines: those read
+      // as a task list and made the next agent go investigating. The record stays in Details. IDX-1269: from an earlier message only
+      // the turns before it are carried, and no file list.
+      entries: [], messages: upTo(this.d.messages(chatId, 0, CHAT_MEMORY.scanMessages), before), transcriptPath,
+      budget: CHAT_FORK.budgetChars, files: before === undefined ? files : [], model: session.model ?? null,
     });
   }
 
@@ -275,4 +278,12 @@ export class ContextLedger {
     const down = this.d.db.prepare('SELECT child_id, created_at FROM chat_forks WHERE parent_id = ? ORDER BY created_at DESC').all(chatId) as Array<{ child_id: string; created_at: number }>;
     return { parent: up ? peer(up.parent_id, up.created_at) : null, children: down.map((r) => peer(r.child_id, r.created_at)).filter((x): x is NonNullable<typeof x> => x !== null) };
   }
+}
+
+/** IDX-1269: the messages before `before` (an unknown id refuses rather than carrying the whole chat). Absent = all of them. */
+function upTo<T extends { id: string }>(messages: readonly T[], before: string | undefined): readonly T[] {
+  if (before === undefined) return messages;
+  const at = messages.findIndex((m) => m.id === before);
+  if (at < 0) throw new Error('That message is not in this chat');
+  return messages.slice(0, at);
 }

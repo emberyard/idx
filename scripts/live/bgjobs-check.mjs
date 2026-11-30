@@ -13,7 +13,7 @@
 //      IDX-686: a later send that finishes a normal turn clears that item.
 //   C  "Notify when a chat finishes" on: a job that finishes notifies once ("Finished"), still not Needs you.
 //   D  a detached job (`nohup node upload.mjs > upload.log 2>&1 & echo $!`, no SDK task at all): listed in Background work, its log tailed,
-//      the "Started with &" note on hover; when its process is gone it reads "Background job ended … Exit code not reported", quiet mark.
+//      the "Started with &" note on hover; when its process is gone it reads "Background job ended … its exit code is not known", quiet mark.
 //   E  Stop on a detached job ends its process (SIGTERM to that pid) after the inline confirm.
 //   F  IDX-732 P5: the job history (time.insights + the Settings > Diagnostics "Background jobs" card) holds all five jobs with their outcomes.
 // Exit 0 only when every check passes.
@@ -60,7 +60,7 @@ try {
   const attn = async (s) => (await host.call('attention.list', {})).find((a) => a.sessionId === s.id) ?? null;
   const row = async (taskId) => {
     const read = () => M.eval(`(() => { const r = document.querySelector('[data-testid=background-work] [data-bg-job="${taskId}"]'); if (!r) return null; return {
-    name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') ?? null,
+    name: r.querySelector('[data-bg-name]')?.textContent ?? null, hover: r.querySelector('[data-bg-name]')?.getAttribute('title') || r.querySelector('[data-bg-name]')?.getAttribute('aria-description') || null,
     tail: [...r.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent), meta: r.querySelector('[data-bg-meta]')?.textContent ?? '',
     bar: r.querySelector('[role=meter]')?.getAttribute('aria-valuenow') ?? null, detached: r.hasAttribute('data-bg-detached'),
     stop: !![...r.querySelectorAll('button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')),
@@ -71,8 +71,11 @@ try {
     await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
     return read();
   };
-  const needsRow = (s) => M.eval(`(() => { const r = document.querySelector('[data-needs-row="${s.id}"]'); return r ? { reason: r.getAttribute('data-needs-reason'), text: r.innerText.replace(/\\s+/g, ' ') } : null; })()`);
-  const newReplyMark = (s) => M.eval(`[...document.querySelectorAll('[data-chat-row="${s.id}"] [role=img], [data-chat-row="${s.id}"] [aria-label]')].some((e) => /New reply/.test((e.getAttribute('aria-label') ?? '') + (e.getAttribute('title') ?? '')))`);
+  // IDX-1433: the sidebar's Needs you group (`[data-needs-row]`) is retired (IDX-1221, IDX-1259): a chat that needs you is its ordinary row with ONE mark (RowMark: needs | failed),
+  // and the Inbox lists it. `needsRow` reads that mark back as { reason } ('error' for failed, 'approve' for needs), null when the row has neither.
+  const needsRow = (s) => M.eval(`(() => { const r = document.querySelector('[data-chat-row="${s.id}"]'); const m = r?.querySelector('[data-row-mark-kind=needs], [data-row-mark-kind=failed]'); return m ? { reason: m.getAttribute('data-row-mark-kind') === 'failed' ? 'error' : 'approve', text: r.innerText.replace(/\\s+/g, ' ') } : null; })()`);
+  // An unread finished chat has no dot in the v5 row: it reads in full ink and its row description says "Done" (or "New reply") until it is read.
+  const newReplyMark = (s) => M.eval(`/(^| · )(Done|New reply)( · |$)/.test(document.querySelector('[data-chat-row="${s.id}"] > button')?.getAttribute('aria-description') ?? '')`);
   /** The chat's SDK background task (its id is the fake CLI's). */
   const sdkTask = (s) => until('task stored', async () => (await host.call('session.messages', { id: s.id, limit: 200 })).messages.flatMap((m) => m.parts).find((p) => p.type === 'task' && !p.detached)?.taskId ?? null, 10000);
   const section = async (name, fn) => { try { await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); } };
@@ -116,7 +119,7 @@ try {
     const err = await until('job failure', async () => { const x = await attn(b); return x?.kind === 'error' ? x : null; }, 20000).catch(() => null);
     check('B: a failed job is Needs you (error) with its line', err?.summary === 'Background job failed: python3 pull2.py --all', err);
     const nr = await until('needs row', () => needsRow(b), 8000).catch(() => null);
-    // The Needs you group is the one list for this error (the row is that chat). It is not a second inbox beside the attention record.
+    // The failure is one mark on its own chat row and the attention record; the sidebar has no second Needs you inbox (IDX-1221).
     check('B: the failure is the attention record, not a second sidebar inbox', nr?.reason === 'error' && err?.kind === 'error' && /Background job failed: python3 pull2\.py --all/.test(err?.summary ?? ''), { nr, err });
     const n = await until('notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
     check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
@@ -172,8 +175,57 @@ try {
     const ended = await until('detached job ended', async () => { const m = (await msgs()).find((x) => x.id === job.id); return m?.parts[0]?.status === 'completed' ? m.parts[0] : null; }, 25000).catch(() => null);
     check('D: when its process is gone it is ended with the exit code unknown (never "Done")', ended?.exitUnknown === true, ended);
     const notice = (await msgs()).find((m) => m.id === `job-ended:${job.id}`)?.parts[0];
-    check('D: the quiet row names the job and says the exit code is not reported', notice?.title === 'Background job ended: node upload.mjs' && /Exit code not reported/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
+    check('D: the quiet row names the job and says the exit code is not known', notice?.title === 'Background job ended: Start the upload in the background' /* IDX-1495: the row is named by the agent's own description (the same name Background work lists), not the raw command */ && /exit code is not known/.test(notice?.detail ?? '') && notice?.tone === 'info', notice);
     check('D: the quiet New reply mark, not Needs you', (await attn(d))?.kind === 'done' && (await needsRow(d)) === null, await attn(d));
+  });
+
+  // IDX-1410 (owner, 25 Nov): View log handed `<id>.output` to macOS ("There is no application set to open the document"). It now opens the
+  // job's log in Details, live while it runs. shell.openPath / openExternal / showItemInFolder are stubbed in main and RECORDED (nothing opens
+  // on the screen). Pictures at the owner's window size (2576x1449) go to the folder given as the first argument, when there is one.
+  await section('V', async () => {
+    await run.main.eval(`(() => { const { shell } = process.mainModule.require('electron'); globalThis.__v = [];
+      shell.openPath = async (p) => { globalThis.__v.push(['openPath', p]); return ''; }; shell.openExternal = async (u) => { globalThis.__v.push(['openExternal', u]); };
+      shell.showItemInFolder = (p) => { globalThis.__v.push(['show', p]); }; return true; })()`);
+    const opened = () => run.main.eval('globalThis.__v.slice()');
+    const shots = process.argv[2] ?? null;
+    if (shots) mkdirSync(shots, { recursive: true });
+    const sized = async (w, h) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(900); };
+    const shot = async (name) => { if (shots) await M.shot(join(shots, name)); };
+    const v = await chat();
+    await openChat(v.id);
+    await sized(2576, 1449);
+    await send(v, '!bgjob 0 80');
+    await calm(v);
+    const id = await sdkTask(v);
+    await until('job row with tail', async () => { const x = await row(id); return x && x.tail.length > 0 ? x : null; }, 12000);
+    await shot('1-background-row-2576.png');
+    const viewLog = `[...document.querySelectorAll('[data-testid=background-work] [data-bg-job="${id}"] button')].find((b) => b.textContent.trim() === 'View log')`;
+    check('V: the running row offers View log', await M.eval(`!!${viewLog}`));
+    await M.eval(`${viewLog}.click()`);
+    // Settled: either the log view is up (new build) or an open was recorded (old build).
+    await until('View log settled', async () => (await M.eval(`!!document.querySelector('[data-testid=job-log-view]')`)) || (await opened()).length > 0, 5000).catch(() => null);
+    const after = await opened();
+    check('V: View log hands nothing to another app (no openPath, no open in an editor)', after.filter(([k]) => k === 'openPath' || k === 'openExternal').length === 0, after);
+    const read = () => M.eval(`(() => { const v = document.querySelector('[data-testid=job-log-view]'); if (!v) return null; return { status: v.getAttribute('data-status'), reason: v.getAttribute('data-reason'),
+      lines: [...v.querySelectorAll('[data-line]')].map((e) => e.textContent.replace(/^\\d+/, '').replace(/\u200b/g, '')), live: !!v.querySelector('[data-job-log-live]'),
+      path: v.querySelector('[data-job-log-path]')?.textContent ?? null, tab: document.querySelector('[data-details-tab="job:${id}"]')?.textContent ?? null }; })()`);
+    const first1 = await until('log in Details', async () => { const r = await read(); return r && r.lines.length > 0 ? r : null; }, 8000).catch(() => null);
+    await shot('2-after-view-log-2576.png');
+    check('V: the log opens in Details, inside IDX, with the job\'s own lines', !!first1 && first1.lines.every((l) => /step \d+\/80/.test(l)), first1);
+    check('V: it is the job\'s own .output file in the scratch folder, named on the tab', !!first1 && /\.output$/.test(first1.path ?? '') && /^Log · /.test(first1.tab ?? ''), first1 && { path: first1.path, tab: first1.tab });
+    check('V: it says Live while the job runs', first1?.live === true, first1);
+    const grown = await until('log grows live', async () => { const r = await read(); return r && first1 && r.lines.length > first1.lines.length ? r : null; }, 6000).catch(() => null);
+    check('V: new lines arrive while it runs (live tail)', !!grown, { before: first1?.lines.length, after: grown?.lines.length });
+    await shot('3-live-log-later-2576.png');
+    await M.eval(`[...document.querySelectorAll('[data-testid=job-log-view] button')].find((b) => /Finder|folder/.test(b.textContent))?.click()`);
+    await sleep(500);
+    const shown = (await opened()).filter(([k]) => k === 'show');
+    check('V: Reveal in Finder is the secondary way out (showItemInFolder, never openPath)', shown.length === 1 && /\.output$/.test(shown[0][1]) && (await opened()).every(([k]) => k !== 'openPath'), await opened());
+    const done = await until('job finished', async () => { const r = await read(); return r && r.status === 'completed' ? r : null; }, 50000).catch(() => null);
+    check('V: when it finishes the log stays, complete, and Live goes', !!done && done.live === false && done.lines.some((l) => /step 80\/80/.test(l)), done && { status: done.status, last: done.lines.at(-1), live: done.live });
+    await shot('4-finished-log-2576.png');
+    for (const [w, h] of [[1440, 900], [3840, 2160]]) { await sized(w, h); await shot(`5-finished-log-${w}.png`); }
+    await sized(1440, 960);
   });
 
   await section('E', async () => {
@@ -186,7 +238,7 @@ try {
     await until('row', () => row(t.taskId), 10000);
     await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => /^Stop /.test(b.getAttribute('aria-label') ?? '')).click()`);
     await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop')?.click()`);
+    await M.eval(`[...document.querySelectorAll('[data-bg-job="${t.taskId}"] button')].find((b) => b.innerText.trim() === 'Stop' && !/^Stop /.test(b.getAttribute('aria-label') ?? ''))?.click()`); // the confirm's Stop, not the row's own Stop
     const gone = await until('process gone', () => { try { process.kill(t.pid, 0); return false; } catch { return true; } }, 8000).catch(() => false);
     check('E: Stop (after the inline confirm) ends that job\'s process', gone, t.pid);
     const after = (await host.call('session.messages', { id: e.id, limit: 200 })).messages.find((m) => m.id === job.id)?.parts[0];

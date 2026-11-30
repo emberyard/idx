@@ -1,6 +1,6 @@
 import { BrowserWindow, screen, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
 import type { BridgeBootstrap, EditorChoice, EditorId, MarkdownRead, PathInfo, PickFolderOptions, RecoveryResult, RecoveryRun, SaveTextResult } from '../../shared/bridge';
-import { DISPLAY, resolveSearchTemplate, resolveStartUrl } from '@idx/protocol/config';
+import { DISPLAY, resolveSearchTemplate, resolveStartUrl, type NightlyAction, type NightlyInfo } from '@idx/protocol/config';
 import { IPC } from '../../shared/ipc';
 import type { BrowserManager } from '../browser/browser-manager';
 import { isSafeExternalUrl } from '../browser/url';
@@ -10,6 +10,7 @@ import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
 import type { WindowManager } from '../windows/window-manager';
+import { windowButtonsShown } from '../windows/window-buttons';
 import type { ViewController } from '../windows/view-controller';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
 import type { PreparedAttachment } from '../shell/attachments';
@@ -69,6 +70,8 @@ export interface IpcDeps {
   pathInfo(paths: readonly string[]): Promise<(PathInfo | null)[]>;
   /** IDX-917: a markdown note's text (outside the projects), or null. */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
+  /** ticket 1247 r2: a PDF's first page as a data URL (Quick Look), or null. */
+  fileThumbnail(absPath: string): Promise<string | null>;
   listEditors(): Promise<EditorId[]>;
   /** Browser tab → PNG under the screenshots folder; null when the capture failed. */
   captureTab(tabId: string): Promise<string | null>;
@@ -85,8 +88,20 @@ export interface IpcDeps {
   recovery?: { run(action: RecoveryRun, name?: string): Promise<RecoveryResult>; restoreBackup(name: string): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> };
   /** IDX-708: Install previous version (absent in tests that predate it). */
   rollback?: Pick<import('../updater/rollback').RollbackController, 'info' | 'install' | 'openDmg' | 'restoreAndQuit'>;
+  /** IDX-1113: the Nightly app only. */
+  nightly?: { info(): NightlyInfo; run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>; seedNote(): string | null } | undefined;
   /** Host endpoint (null while booting) + app version for the preload; a refused sender gets null. */
   bootstrap(): BridgeBootstrap;
+  /** Absent in tests that predate a host on another machine. */
+  hosts?: {
+    list(): unknown;
+    current(windowId: string): unknown;
+    addAddress(input: { name: string; address: string; port: number; token: string }): Promise<unknown>;
+    addSsh(input: { name: string; target: string; sshPort?: number | undefined; identity?: string | undefined; dataDir: string; remotePort: number }): Promise<unknown>;
+    remove(id: string): Promise<unknown>;
+    use(windowId: string, id: string | null): Promise<unknown>;
+    preview(windowId: string, port: number): Promise<unknown>;
+  };
   isTrusted(url: string): boolean;
   resolveWindowId(sender: WebContents): string | undefined;
   log: Log;
@@ -184,6 +199,10 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     return f;
   });
   handle(IPC.displaySetTheme, (_e, [pref]) => { d.setThemePreference?.(pref); });
+  handle(IPC.windowButtons, (e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    return windowButtonsShown(process.platform, !!win && !win.isDestroyed() && win.isFullScreen());
+  });
   handle(IPC.displayCurrent, (e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const bounds = win && !win.isDestroyed() ? win.getBounds() : { x: 0, y: 0, width: 1, height: 1 };
@@ -271,6 +290,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.revealInFinder, (e, [absPath]) => { who(e); d.revealInFinder(absPath); });
   handle(IPC.openInEditor, (e, [absPath, editor]) => { who(e); return d.openInEditor(absPath, editor); });
   handle(IPC.readMarkdown, (e, [absPath]) => { who(e); return d.readMarkdown(absPath); });
+  handle(IPC.fileThumbnail, (e, [absPath]) => { who(e); return d.fileThumbnail(absPath); });
   handle(IPC.pathInfo, (e, [paths]) => { who(e); return d.pathInfo(paths); });
   handle(IPC.listEditors, (e) => { who(e); return d.listEditors(); });
   handle(IPC.openRuntimeLicences, (e) => { who(e); return d.openRuntimeLicences(); });
@@ -295,6 +315,11 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
+  const nightly = d.nightly;
+  if (nightly) {
+    handle(IPC.nightlyInfo, (e) => { who(e); return nightly.info(); });
+    handle(IPC.nightlyRun, (e, [action]) => { who(e); return nightly.run(action); });
+  }
   const rollback = d.rollback;
   if (rollback) {
     handle(IPC.rollbackInfo, (e) => { who(e); return rollback.info(); });
@@ -311,6 +336,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     handle(IPC.obsBundlePreview, (e, [note]) => { who(e); return obs.bundlePreview(note); });
     handle(IPC.obsBundleSave, (e, [note]) => { who(e); return obs.bundleSave(note); });
     handle(IPC.obsRevealLogs, (e) => { who(e); obs.revealLogs(); });
+    handle(IPC.obsReadLog, (e, [name]) => { who(e); return obs.readLog(name); });
     safeOn(IPC.obsReport, (e, [r]) => { obs.report(who(e), r); });
   }
 
@@ -326,5 +352,16 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
     handle(IPC.viewDock, async (e, [viewId]) => { who(e); await views.dock(viewId); });
     handle(IPC.viewDockWindow, (e) => views.dockWindow(who(e)));
     handle(IPC.viewFocus, (e, [viewId]) => { who(e); return views.focusView(viewId); });
+  }
+
+  const hosts = d.hosts;
+  if (hosts) {
+    handle(IPC.hostsList, (e) => { who(e); return hosts.list(); });
+    handle(IPC.hostsCurrent, (e) => hosts.current(who(e)));
+    handle(IPC.hostsAddAddress, (e, [input]) => { who(e); return hosts.addAddress(input); });
+    handle(IPC.hostsAddSsh, (e, [input]) => { who(e); return hosts.addSsh(input); });
+    handle(IPC.hostsRemove, (e, [id]) => { who(e); return hosts.remove(id); });
+    handle(IPC.hostsUse, (e, [id]) => hosts.use(who(e), id));
+    handle(IPC.hostsPreview, (e, [port]) => hosts.preview(who(e), port));
   }
 }

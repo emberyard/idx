@@ -1,5 +1,6 @@
-import { keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
-import { Gauge, Inbox, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
+import { APP_MEMORY, keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
+import { attentionBadge } from '@idx/protocol/chat-facts';
+import { Bell, BookOpen, Gauge, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -27,7 +28,8 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
   const actions = useActions();
   const waiting = useNeedsYouList();
   const failed = waiting.filter((i) => i.waiting.cause === 'error').length;
-  const n = waiting.length - failed;
+  const badge = attentionBadge(waiting.length, failed);
+  const n = badge.count;
   const view = useIdx((s) => s.view);
   const inFront = useIdx(thisProjectId);
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
@@ -41,11 +43,11 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
       <div aria-hidden className="app-drag h-topbar w-full shrink-0" />
       <RailButton label="Open sidebar" keys={keysFor('sidebar.toggle')} testId="rail-expand" onClick={onExpand}><PanelLeft aria-hidden className={icon} /></RailButton>
-      <RailButton label="New chat" keys={inFront ? undefined : keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void (inFront ? actions.newChatInProject(inFront) : actions.newChat())}><SquarePen aria-hidden className={icon} /></RailButton>
-      <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${n} need you` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home' || view === 'cockpit'} testId="rail-inbox" onClick={() => actions.openHome()}>
-        <Inbox aria-hidden className={icon} />
+      <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><SquarePen aria-hidden className={icon} /></RailButton>
+      <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
+        <Bell aria-hidden className={icon} />
         {n > 0 ? <span data-nav-count={n} className="absolute right-0 top-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-attn-text">{n}</span> : null}
-        {failed > 0 ? <span data-failed-count={failed} className="absolute bottom-0 right-0 min-w-4 rounded-full bg-sidebar px-0.5 text-center text-2xs tabular-nums text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
+        {failed > 0 ? <span aria-hidden data-failed-dot className="absolute bottom-0 right-0 size-1.5 rounded-full bg-error" /> : null}
       </RailButton>
       <RailButton label="Projects" keys={keysFor('projects.go')} selected={view === 'projects'} testId="rail-projects" onClick={() => actions.openProjects()}><LayoutList aria-hidden className={icon} /></RailButton>
       <RailButton label="Activity" keys={keysFor('activity.go')} selected={view === 'activity'} testId="rail-activity" onClick={() => actions.openActivity()}><Gauge aria-hidden className={icon} /></RailButton>
@@ -63,6 +65,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
           );
         })}
       </ul>
+      <RailButton label={APP_MEMORY.copy.pageTitle} selected={view === 'memory'} testId="rail-memory" onClick={() => actions.openMemory()}><BookOpen aria-hidden className={icon} /></RailButton>
       <RailButton label="Settings" keys={keysFor('settings.open')} selected={view === 'settings'} testId="rail-settings" onClick={() => actions.openSettings()}><Settings aria-hidden className={icon} /></RailButton>
     </nav>
   );

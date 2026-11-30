@@ -63,13 +63,26 @@ async function seed() {
 const notes = () => run.main.eval('JSON.stringify(globalThis.__idxNotifications ?? [])').then(JSON.parse);
 const dock = () => run.main.eval('JSON.stringify(globalThis.__idxDock ?? { badge: [], bounce: [] })').then(JSON.parse);
 let C;
-const surfaces = () => C.eval(`(() => ({
+// IDX-1259: the header no longer draws project tabs (sidebar shown or hidden). A project's state is read from its sidebar row (`[data-project-row]`, its header line only,
+// not the chats listed under it), so everything that reads it opens the sidebar first. The title alone is read without touching the sidebar.
+const setSidebar = (open) => C.eval(`(() => { const s = window.__idxTest; if (s.getState().sidebarOpen !== ${open}) s.actions.toggleSidebar(); return s.getState().sidebarOpen; })()`);
+async function withSidebar(fn) {
+  await setSidebar(true);
+  await until('project rows (sidebar shown)', () => C.eval(`!!document.querySelector('[data-project-row]')`), 6000).catch(() => null);
+  await sleep(300);
+  return fn();
+}
+const titleNow = () => C.eval(`document.title.replace(/^DEV · /, '')`);
+const surfaces = () => withSidebar(() => surfacesRaw());
+const surfacesRaw = () => C.eval(`(() => ({
   title: document.title.replace(/^DEV · /, ''),
-  // IDX-652: a tab may also carry the new-reply roll-up (the chat row's ink dot, never a spinner, check or count); it is read on its own.
-  marked: [...document.querySelectorAll('[data-strip-tab]')].filter((t) => t.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((t) => t.getAttribute('data-strip-tab')),
-  tabGlyphs: [...document.querySelectorAll('[data-strip-tab] [data-glyph]:not([data-glyph="unread"])')].map((g) => g.getAttribute('data-glyph')),
-  dots: [...document.querySelectorAll('[data-strip-tab] [data-rollup="new_reply"] [data-glyph="unread"]')].length,
-  strayDots: [...document.querySelectorAll('[data-strip-tab] [data-glyph="unread"]')].filter((g) => !g.closest('[data-rollup="new_reply"]')).length,
+  // IDX-652 / IDX-1259: a project row may carry the new-reply roll-up (the ink dot, never a spinner, check or count); it is read on its own. Only the row's header line counts.
+  marked: [...document.querySelectorAll('[data-project-row]')].filter((r) => r.firstElementChild?.querySelector('[data-glyph]:not([data-glyph="unread"])')).map((r) => r.getAttribute('data-project-row')),
+  tabGlyphs: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-glyph]:not([data-glyph="unread"])') ?? [])]).map((g) => g.getAttribute('data-glyph')),
+  // IDX-1433: a folded project row shows its roll-up as up to three small dots (ticket 1264: amber waits, red failed, ink = new reply); the ink one is data-rollup-dot=fresh.
+  dots: document.querySelectorAll('nav[aria-label=Sidebar] [data-rollup-dot="fresh"], nav[aria-label=Sidebar] [data-rollup="new_reply"] [data-glyph="unread"]').length,
+  strayDots: [...document.querySelectorAll('[data-project-row]')].flatMap((r) => [...(r.firstElementChild?.querySelectorAll('[data-glyph="unread"]') ?? [])]).filter((g) => !g.closest('[data-rollup]')).length,
+  stripInHeader: !!document.querySelector('header [data-strip-tab]'),
 }))()`);
 const lastBadge = async () => (await dock()).badge.at(-1) ?? '';
 
@@ -85,15 +98,17 @@ try {
   await until('seed on screen', () => C.eval(`(() => { const st = window.__idxTest.getState(); return Object.keys(st.projects).length >= 13 && Object.keys(st.sessions).length === 120 ? true : null; })()`), 8000).catch(() => null);
 
   // ---------- 1. calm ----------
-  const seen = await C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, tabs: document.querySelectorAll('[data-strip-tab]').length }; })()`);
-  check('seeded: 13 projects (all tabs), 120 chats, 45 unread finished replies', seen.projects >= 13 && seen.chats === 120 && seen.unread === 45 && seen.tabs >= 13, seen);
+  const seen = await withSidebar(() => C.eval(`(() => { const st = window.__idxTest.getState(); return { projects: Object.keys(st.projects).length, open: st.windowProjectIds.length, chats: Object.keys(st.sessions).length, unread: st.attention.filter((a) => a.kind === 'done').length, strip: !!document.querySelector('header [data-strip-tab]') }; })()`));
+  const seenHostChats = (() => { const d = new DatabaseSync(join(DIR, 'data', 'idx.db'), { readOnly: true }); try { return d.prepare('SELECT COUNT(*) AS n FROM sessions').get().n; } finally { d.close(); } })(); // IDX-1433: the window loads a project's chats when it is opened, so the seed is counted on the host
+  check('seeded: 13 projects (all open), 120 chats, 45 unread finished replies, no project tab strip in the header (IDX-1259)', seen.projects >= 13 && seen.open >= 13 && seenHostChats === 120 && seen.unread === 45 && !seen.strip, { ...seen, seenHostChats });
   const s1 = await surfaces();
   const d1 = await dock();
   const n1 = await notes();
   check('1 calm: Dock badge empty (45 finished replies never count)', (d1.badge.at(-1) ?? '') === '', d1.badge.slice(-5));
   check('1 calm: title has no "(N)"', !/^\(\d+\)/.test(s1.title), s1.title);
-  check('1 calm (IDX-652): the 45 unread replies roll up as the ink dot on their tabs, nothing else', s1.dots > 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots });
-  check('1 calm: no tab marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
+  // IDX-1433: the ink roll-up of unread replies on a project row (IDX-652) is retired: ProjectRow marks only waiting, failed and working (projectMarkKind), so 45 unread replies leave every project row calm.
+  check('1 calm: the 45 unread replies add no mark to any project row (only waiting, failed or working would)', s1.dots === 0 && s1.strayDots === 0, { dots: s1.dots, stray: s1.strayDots });
+  check('1 calm: no project row marked (no spinner, no check, no count)', s1.tabGlyphs.length === 0, s1);
   check('1 calm: no notification, no Dock bounce at launch', n1.length === 0 && d1.bounce.length === 0, { n1, bounce: d1.bounce });
 
   // ---------- 2. one approval ----------
@@ -102,15 +117,18 @@ try {
   await host.call('session.send', { id: ask.id, input: { text: '!permission sudo rm -rf node_modules && pnpm install' } });
   await until('host permission', async () => (await host.call('attention.list', {})).some((a) => a.sessionId === ask.id && a.kind === 'permission'), 15000);
   await until('badge 1', async () => (await lastBadge()) === '1', 10000);
-  await until('title shows the count', async () => /^\(1\) /.test((await surfaces()).title) ? true : null, 8000);
+  await until('title shows the count', async () => /^\(1\) /.test(await titleNow()) ? true : null, 8000);
   const s2 = await surfaces();
+  await until('approval notification and bounce', async () => (await notes()).length >= 1 && (await dock()).bounce.length >= 1, 8000).catch(() => null);
   const d2 = await dock();
   const n2 = await notes();
   check('2 approval: Dock badge 1', d2.badge.at(-1) === '1', d2.badge.slice(-5));
   check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
-  // Ticket 1183: the amber mark left the project tab. The Needs you group and the Inbox row carry it.
-  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-needs-row]')?.getAttribute('data-needs-row') ?? null, inbox: document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? null, tabs: [...document.querySelectorAll('[data-strip-tab] [data-glyph="needs-you-count"]')].length }))()`);
-  check('2 approval: the Needs you row and the Inbox count carry it, and no project tab does', attn.row === ask.id && attn.inbox === '1' && attn.tabs === 0 && s2.marked.length === 0, { attn, s2 });
+  // The amber mark left the project tab and the tabs left the header. The sidebar's Inbox icon carries the count; the Inbox page lists the chat.
+  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  await until('inbox row', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session="${ask.id}"]')`), 5000).catch(() => null);
+  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-testid=inbox-row][data-session]')?.getAttribute('data-session') ?? null, inbox: document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
+  check('2 approval: the Inbox lists it and the Inbox icon counts it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
   check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);
 
@@ -123,10 +141,11 @@ try {
   await hold('a finished reply stays quiet', async () => (await notes()).length === notesAtDone && (await dock()).bounce.length === bouncesAtDone, 2500);
   const d3 = await dock();
   const n3 = await notes();
-  check('3 finished reply: no notification, no bounce (default)', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
-  check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test((await surfaces()).title), d3.badge.slice(-4));
+  // IDX-1501 (#1463): "Notify when a chat finishes" is OFF by default again: a finished reply gives no notification and no bounce.
+  check('3 finished reply (default Off): no notification, no bounce', n3.length === n2.length && d3.bounce.length === d2.bounce.length, n3.slice(n2.length));
+  check('3 finished reply: badge still 1, title still (1)', d3.badge.at(-1) === '1' && /^\(1\) /.test(await titleNow()), d3.badge.slice(-4));
 
-  // ---------- 4. opt-in finished banners ----------
+  // ---------- 4. opt-in: the switch On ----------
   await host.call('settings.set', { notifyFinished: true });
   const done2 = await host.call('session.create', { projectId: ids[3], kind: 'claude', profileId: 'personal' });
   await host.call('session.send', { id: done2.id, input: { text: 'hello again' } });
@@ -134,7 +153,7 @@ try {
   await until('finished notification', async () => (await notes()).length > n3.length, 8000).catch(() => null);
   const d4 = await dock();
   const n4 = await notes();
-  check('4 "Notify when a chat finishes" on: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && /Finished/.test(n4.at(-1)?.body ?? '') && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
+  check('4 "Notify when a chat finishes" On: one notification for the finished reply, no bounce, badge still 1', n4.length === n3.length + 1 && /Finished/.test(n4.at(-1)?.body ?? '') && d4.bounce.length === d3.bounce.length && d4.badge.at(-1) === '1', { new: n4.slice(n3.length), bounce: d4.bounce });
   await host.call('settings.set', { notifyFinished: false });
 
   // ---------- 5. answering clears everything ----------
@@ -142,9 +161,9 @@ try {
   const pid = msgs?.pendingPermissions?.[0]?.id;
   if (pid) await host.call('session.answerPermission', { id: ask.id, permissionId: pid, decision: 'allow' }).catch((e) => log('answer', String(e).slice(0, 160)));
   await until('badge cleared', async () => (await lastBadge()) === '', 10000).catch(() => null);
-  await until('title cleared', async () => !/^\(\d+\)/.test((await surfaces()).title) ? true : null, 8000).catch(() => null);
+  await until('title cleared', async () => !/^\(\d+\)/.test(await titleNow()) ? true : null, 8000).catch(() => null);
   const s5 = await surfaces();
-  check('5 approval answered: badge empty, no "(N)", no tab marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
+  check('5 approval answered: badge empty, no "(N)", no project row marked', (await lastBadge()) === '' && !/^\(\d+\)/.test(s5.title) && s5.tabGlyphs.length === 0, { pid, s5, badge: (await dock()).badge.slice(-4) });
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));
   if (run) log('app output tail:', run.output().slice(-1500));

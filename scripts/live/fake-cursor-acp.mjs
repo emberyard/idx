@@ -30,6 +30,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+// idx-fake-lifeline v1 (ticket 1377; canonical text: scripts/live/fake-lifeline.mjs, kept identical by packages/protocol/test/fake-lifeline.test.ts).
+// This fake ends itself when its parent goes away or after IDX_FAKE_MAX_LIFE_MS (default 30 min); IDX_KEEPALIVE is the `node -e` source for a child that does the same.
+const IDX_KEEPALIVE = "/*idx-fake-keepalive*/const idxP=process.ppid;setInterval(()=>{if(process.ppid!==idxP||(process.ppid===1&&process.platform==='darwin'))process.exit(0)},2000);setTimeout(()=>process.exit(0),Number(process.env.IDX_FAKE_MAX_LIFE_MS)||1800000)";
+{ const p = process.ppid; setInterval(() => { if (process.ppid !== p || (process.ppid === 1 && process.platform === 'darwin')) process.exit(0); }, 2000).unref(); setTimeout(() => process.exit(0), Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000).unref(); }
 
 const argv = process.argv.slice(2);
 const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
@@ -274,6 +278,25 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
         if (ok) upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'ok' } }] });
         else upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'failed', content: [{ type: 'content', content: { type: 'text', text: 'rejected' } }] });
         chunk(p.sessionId, ok ? 'Ran it.' : 'Not run.');
+      } else if (text.startsWith('!titledperm')) {
+        // IDX-1411: one shared title over different commands (`!titledperm <title> :: <command>`): the card shows the command, the title is generic.
+        const [title, cmd] = text.slice('!titledperm'.length).split('::').map((x) => x.trim());
+        const callId = `call_${Date.now()}`;
+        upd(p.sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title, kind: 'execute', status: 'pending', rawInput: { command: cmd } });
+        const r = await ask(p.sessionId, { toolCallId: callId, title, kind: 'execute', status: 'pending', content: [], rawInput: { command: cmd } });
+        const ok = r?.outcome?.outcome === 'selected' && String(r.outcome.optionId).startsWith('allow');
+        log({ event: 'permission_answer', outcome: r?.outcome ?? null, command: cmd });
+        upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: ok ? 'completed' : 'failed', content: [{ type: 'content', content: { type: 'text', text: ok ? 'ok' : 'rejected' } }] });
+        chunk(p.sessionId, ok ? 'Ran it.' : 'Not run.');
+      } else if (text.startsWith('!lateedit')) {
+        // The path shows up on tool_call_update, not the first tool_call. IDX must still snapshot before the write.
+        const path = text.slice('!lateedit'.length).trim();
+        const callId = `call_${Date.now()}`;
+        upd(p.sessionId, { sessionUpdate: 'tool_call', toolCallId: callId, title: `Edit \`${path}\``, kind: 'edit', status: 'pending' });
+        const diff = { type: 'diff', path, oldText: 'old line\n', newText: 'new line\n' };
+        upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'in_progress', content: [diff] });
+        upd(p.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: callId, status: 'completed', content: [diff] });
+        chunk(p.sessionId, 'Edited.');
       } else if (text.startsWith('!edit')) {
         const path = text.slice('!edit'.length).trim();
         const callId = `call_${Date.now()}`;

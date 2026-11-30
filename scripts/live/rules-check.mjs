@@ -13,6 +13,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WORKING_RULES } from '../../packages/protocol/src/config.ts';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-rules-'));
@@ -71,7 +72,8 @@ try {
   // IDX's Automation guard note (when that switch is off) rides the same append, ahead of the pack.
   const pack = appended.includes('IDX working rules') ? appended.slice(appended.indexOf('IDX working rules')) : '';
   check('Claude: the chat process got appendSystemPrompt = the pack (header + Parallel thinking)', pack.startsWith('IDX working rules') && pack.includes('## Parallel thinking') && pack.includes('longest wait first'), { n: inits.length, raw: JSON.stringify(inits.map((e) => e.appendSystemPrompt).filter(Boolean)).slice(0, 200) });
-  check('Claude: only the default-on rules are in the pack (IDX-693: No unverified claims and Verify before done are; the two suggestions are not)', !/Human wall-clock first|Capture real behaviour/.test(pack) && pack.includes('## No unverified claims') && pack.includes('## Verify before done'), pack.length);
+  // IDX-1433: every rule in WORKING_RULES ships On now (all `defaultOn: true`), so the pack holds exactly the rules the config marks on; read it from the config, not a fixed list.
+  check('Claude: exactly the default-on rules are in the pack (read from WORKING_RULES.rules)', WORKING_RULES.rules.every((r) => pack.includes(`## ${r.title}`) === (r.defaultOn === true)), WORKING_RULES.rules.map((r) => [r.id, r.defaultOn, pack.includes(`## ${r.title}`)]));
   check('Claude: the first message is exactly what was typed', readLog(CLAUDE_LOG).find((e) => e.event === 'turn')?.prompt === 'hello claude');
   const rc = await host.call('rules.forChat', { sessionId: c.id });
   check('Claude: rules.forChat = system-prompt channel, enabled, sent text equals the initialize field', rc.channel === 'system-prompt' && rc.enabled === true && rc.sent?.text === pack, { channel: rc.channel, enabled: rc.enabled, same: rc.sent?.text === pack });
@@ -96,7 +98,8 @@ try {
   const msgs = (await host.call('session.messages', { id: g.id })).messages.filter((m) => m.role === 'user');
   check('Grok: the chat shows only what was typed (no rules text in any user message)', msgs.length >= 1 && !JSON.stringify(msgs).includes('IDX working rules'), msgs.length);
   const rg1 = await host.call('rules.forChat', { sessionId: g.id });
-  check('Grok after: forChat.sent.text equals the first block', rg1.sent?.text === p1[0].blocks[0].text, { sentLen: rg1.sent?.text?.length });
+  // IDX-1433: the fake Grok logs a block cut at 4000 characters (fake-grok.mjs `blocksOf`); the pack is longer now (11 rules on), so the sent text equals the first block up to that cut.
+  check('Grok after: forChat.sent.text equals the first block (as far as the fake logs it)', !!rg1.sent?.text && rg1.sent.text.startsWith(p1[0].blocks[0].text) && p1[0].blocks[0].text.length === Math.min(4000, rg1.sent.text.length), { sentLen: rg1.sent?.text?.length, blockLen: p1[0].blocks[0].text.length });
 
   // ---------- 2b. IDX-662: measured actuals reach Claude too, and the chat header shows the chat's total ----------
   await until('claude idle', async () => ['done', 'idle'].includes((await host.call('session.list', {})).find((x) => x.id === c.id)?.status), 20000);
@@ -162,9 +165,9 @@ try {
   await M.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await until('projects loaded', () => M.eval(`!!window.__idxTest && !!window.__idxTest.getState().projects[${JSON.stringify(project.id)}]`), 30000);
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ windowProjectIds: [${JSON.stringify(project.id)}] }); s.actions.openSettings('rules'); })()`);
-  await until('rules page', () => M.eval(`!!document.querySelector('[data-settings-dialog] [data-rule-id=parallel-thinking]')`), 15000);
+  await until('rules page', () => M.eval(`!!document.querySelector('[data-settings-page] [data-rule-id=parallel-thinking]')`), 15000);
   const page = await M.eval(`document.body.innerText`);
-  check('Settings > Working rules lists the rules; Parallel thinking, Verify before done, No unverified claims (IDX-693), Expected vs actual, Answer every question on; the two suggestions off', ['Parallel thinking', 'Human wall-clock first', 'Capture real behaviour before building', 'Verify before done', 'No unverified claims', 'Expected vs actual', 'Answer every question asked'].every((t) => page.includes(t)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('no-unverified-claims'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === 'true,false,false,true,true,true,true');
+  check('Settings > Working rules lists the rules; every listed rule has its switch, and each is on where the config says defaultOn (all of them now)', ['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question'].every((id) => page.includes(WORKING_RULES.rules.find((r) => r.id === id).title)) && (await M.eval(`(() => { const on = (id) => document.querySelector('[data-rule-id=' + id + '] input[type=checkbox]')?.checked; return [on('parallel-thinking'), on('wall-clock-first'), on('capture-real-behaviour'), on('verify-before-done'), on('no-unverified-claims'), on('expected-vs-actual'), on('answer-every-question')].join(); })()`)) === ['parallel-thinking', 'wall-clock-first', 'capture-real-behaviour', 'verify-before-done', 'no-unverified-claims', 'expected-vs-actual', 'answer-every-question'].map((id) => WORKING_RULES.rules.find((r) => r.id === id).defaultOn === true).join()); // IDX-1433: the two former "suggestions" ship On
   for (const t of ['light', 'dark']) { await theme(t); await shot(`settings-working-rules-${t}`); }
   await M.eval(`(() => { const s = window.__idxTest; s.setState({ view: 'chat', activeProjectId: ${JSON.stringify(project.id)}, activeSessionByProject: { ${JSON.stringify(project.id)}: ${JSON.stringify(g.id)} } }); })()`);
   // IDX-662: the one-row header no longer wears the chip. The same total is a row under More chat actions ▸ More; its hover text still has the turns and the last turn.
@@ -174,12 +177,13 @@ try {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await until('chat menu', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((x) => x.innerText.trim().startsWith('More'))`), 2000).catch(() => false);
     await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || '' } : null; })()`), 2000).catch(() => null);
+    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || document.getElementById(e.id + '-desc')?.textContent || '' } : null; })()`), 2000).catch(() => null);
   }, 20000).catch(() => null);
   check('662 header menu "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, \d+ steps, .* over 2 replies\./.test(chipNow.title) && /Last reply: \d+s, \d+ step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   const workRows = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.innerText.trim())`);
-  check('755 each finished turn names its steps, not a second duration ("Worked · 1 step")', workRows.length >= 2 && workRows.every((t) => /^Worked · 1 step/.test(t) && !/\d+s/.test(t)), workRows);
+  // DESIGN-V3 / IDX-1247 (#1144): a finished row may lead with "Worked for <time>" (one collapsed line per turn); ticket 755's clock-free row is superseded.
+  check('755 each finished turn names its steps on one Worked line ("Worked for 1s · 1 step")', workRows.length >= 2 && workRows.every((t) => /^(?:Worked(?: for [^·]+)? · 1 step|Read 1 file · \d+s)$/.test(t)), workRows); // IDX-1433: the one-step row names its step ("Read 1 file · 0s")
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-measured-${t}`); }
   // ticket 632 (H6): no rules icon in the chat header any more; the chat menu's "Working rules sent to this chat" row says on/off and opens the text.
   await until('chat header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 15000);

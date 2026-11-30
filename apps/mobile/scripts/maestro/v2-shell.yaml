@@ -1,38 +1,39 @@
-# IDX-746 P4, updated by IDX-1164 K5: the v2 shell, by testID. Needs a paired app whose Mac has Settings > Labs > Phone app v2 on (the pairing screen flow in
-# sim-smoke.mjs covers the unpaired app). Not run in CI; run on the Mac:  maestro test apps/mobile/scripts/maestro/v2-shell.yaml
-# The bar has two tabs, Inbox and Projects (Activity and Search were unreachable and are gone).
+# Ticket 1375: the app opens on the Inbox (title, search, Usage, Settings, the Mac line; New chat bar at the foot). Fixture scene: home.
 appId: dev.emberyard.idx.phone
 ---
 - assertVisible:
-    id: "shell-v2"
-- assertVisible:
-    id: "tab-inbox"
-- assertVisible:
-    id: "tab-projects"
-- assertNotVisible:
-    id: "tab-search"
-- assertNotVisible:
-    id: "tab-activity"
-# The Inbox keeps the testIDs the old Inbox had.
-- assertVisible:
     id: "screen-inbox"
 - assertVisible:
-    id: "open-new-chat"
+    id: "new-chat"
+- tapOn:
+    id: "inbox-search"
 - assertVisible:
-    id: "open-results"
+    id: "inbox-filter"
+- tapOn:
+    id: "inbox-search"
+- assertNotVisible:
+    id: "tab-bar"
+- scrollUntilVisible:
+    element:
+      id: "open-results"
 - tapOn:
     id: "open-results"
 - assertVisible:
     id: "screen-results"
 - tapOn:
     id: "bar-back"
+- scrollUntilVisible:
+    element:
+      id: "home-projects"
 - tapOn:
-    id: "tab-projects"
+    id: "home-projects"
 - assertVisible:
     id: "screen-projects"
 - assertVisible:
     id: "projects-filter"
-- tapOn:
-    id: "tab-inbox"
+- swipe:
+    direction: RIGHT
+    from:
+      point: "2%,50%"
 - assertVisible:
     id: "screen-inbox"

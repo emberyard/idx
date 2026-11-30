@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PROJECT_CARDS, cardState } from '@idx/protocol/config-project-cards';
-import { composeCard, describeNotes, describeReadme, makeGitRunner, readCardFacts, shortRemote, type CardFacts } from '../src/projects/project-cards.js';
+import { composeCard, cutMiddle, describeNotes, describeReadme, makeGitRunner, readCardFacts, shortRemote, type CardFacts } from '../src/projects/project-cards.js';
 import { ProjectCardService } from '../src/projects/project-cards-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
@@ -55,6 +55,13 @@ describe('README and notes reading (IDX-706)', () => {
     expect(shortRemote('https://gitlab.com/g/p')).toBe('gitlab.com:g/p');
     expect(shortRemote('ssh://git@example.org:2222/a/b.git')).toBe('example.org:a/b');
     expect(shortRemote('')).toBeNull();
+    // a long local-path remote keeps its end (the repo name) and loses the middle
+    const local = `/Users/someone/${'very-long-folder-name/'.repeat(5)}the-repo-name.git`;
+    const short = shortRemote(local)!;
+    expect(short.length).toBe(80);
+    expect(short.endsWith('the-repo-name.git')).toBe(true);
+    expect(short.startsWith('/Users/someone/')).toBe(true);
+    expect(short).toContain('…');
   });
 });
 
@@ -119,7 +126,9 @@ describe('reading a folder (IDX-706)', () => {
     git(dir, 'init', '-q', '-b', 'main'); write(join(dir, 'a.txt')); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'one');
     git(dir, 'remote', 'add', 'origin', bare); git(dir, 'push', '-q', '-u', 'origin', 'main');
     const clean = await read(dir);
-    expect(clean).toMatchObject({ dirty: 0, unpushed: 0, remote: bare });
+    // A local-path remote longer than PROJECT_CARDS.remoteMaxChars loses its middle, so the repo name at the end stays (IDX-1502).
+    const shown = cutMiddle(bare, PROJECT_CARDS.remoteMaxChars);
+    expect(clean).toMatchObject({ dirty: 0, unpushed: 0, remote: shown });
     expect(composeCard({ id: 'p' }, clean, { chats: 0, lastChatAt: null }, 1, Date.now()).unsaved).toBe(false);
     write(join(dir, 'b.txt')); git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'two');
     const ahead = await read(dir);

@@ -1,13 +1,14 @@
 import { APPROVALS, NEEDS_YOU, RENDERER, STOPPED_ASK } from '#config';
 import { APPROVAL_CARD, APPROVAL_FLOW, SERIOUS_APPROVAL } from '@idx/protocol/config-approval-card';
-import { heldShellSteps } from '@idx/protocol/bypass-policy';
-import { alwaysLabel, alwaysScope, commandHeadline, describeCommand, type CommandStep } from '@idx/protocol/command-steps';
-import { useEffect, useRef, useState } from 'react';
+import { heldShellSteps, isAppDataHold } from '@idx/protocol/bypass-policy';
+import { alwaysLabel, alwaysScope, describeCommand, type CommandStep } from '@idx/protocol/command-steps';
+import { commandTitle } from '@idx/protocol/command-title';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import type { Permission } from '../host/rpc';
-import { CommandSteps, RiskMark } from '../chat/CommandSteps';
+import { CodeWell, WholeCommand } from '../chat/CommandSteps';
 import { focusCardIfIdle, focusIsIdle, guardKeyboard, refocusCard, useArmed } from '../chat/cardFocus';
 import { HoldAllow } from '../chat/HoldAllow';
 import { useStoppedChat } from '../chat/stoppedAsk';
@@ -15,14 +16,12 @@ import { mcpName, str, toolTitle } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
 import { sessionLabel } from '../store/selectors';
 import { useIdx } from '../store/context';
-import { copyText } from '../lib/clipboard';
-import { Check, Copy } from 'lucide-react';
-import { Button, IconButton, Kbd, Tooltip } from '../ui';
-import { useOverflowing } from '../ui/Truncate';
+import { Button, Tooltip } from '../ui';
+import { Truncate, useOverflowing } from '../ui/Truncate';
 import { CliMark } from '../ui/CliMark';
-import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
-import { CardFrame, FrameHead, RiskChipView } from './CardFrame';
-import { riskHint, riskTier } from './riskWord';
+import { useAgentName, AutoAllowNote, denyMessage, HeldLine, KEY, KEYS, KeyHint, PermissionBody, ReasonBox, StoppedNote, useCardKeys } from './parts';
+import { CardFrame, FrameHead, RiskChipView, RiskLabel } from './CardFrame';
+import { judgeContextOf, riskHint, riskReason, riskTier } from './riskWord';
 import { setCardUndoVisible } from './PendingAllowWatch';
 import { useAnswerFlow } from './useAnswerFlow';
 
@@ -47,7 +46,8 @@ export interface ApprovalCardProps {
 
 /** The two answer slots keep one width in every state, so Allow never moves under the pointer. */
 const SLOT = 'min-w-24';
-const hint = 'opacity-0 transition-opacity group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100 group-data-[selected]/perm:opacity-100';
+/** Inbox rows: every Deny / Allow is one fixed width, so the buttons of every card share two columns whatever the variant. */
+const SLOT_ROW = 'w-44';
 
 /** The risk chip: shape (icon) plus word, never colour alone (drawn by `CardFrame`'s `RiskChipView`). */
 export function RiskChip({ permission }: { permission: Permission }) {
@@ -55,23 +55,6 @@ export function RiskChip({ permission }: { permission: Permission }) {
   // ticket 1183: the sentence that sat under every High card ("never offers always allow") lives in the chip's hover text.
   const hint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   return <RiskChipView tier={tier} hint={hint} />;
-}
-
-/** One short step is a line of mono with a copy icon: no tag chip (the risk chip already says what kind of request this is). */
-function PlainCommand({ text, step, calm = false }: { text: string; step?: CommandStep; /** A Low card carries no danger mark. */ calm?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async (): Promise<void> => { if (await copyText(text, 'Command')) { setCopied(true); setTimeout(() => setCopied(false), APPROVAL_CARD.copiedMs); } };
-  return (
-    <div data-command data-steps="1" className="mt-2 flex items-start gap-2">
-      {step && !calm ? <RiskMark step={step} /> : null}
-      <span className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</span>
-      <Tooltip label={copied ? APPROVAL_CARD.copy.copied : APPROVAL_CARD.copy.copyTitle} className="ml-auto">
-        <IconButton size="xs" variant="quiet" label={APPROVAL_CARD.copy.copyTitle} data-copy-command className="shrink-0" onClick={() => void copy()}>
-          {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-        </IconButton>
-      </Tooltip>
-    </div>
-  );
 }
 
 /** What the answer row says once the answer has gone. */
@@ -148,7 +131,8 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const bare = (t: string): string => t.trim().replace(/^Execute\s+/, '').replace(/^`([\s\S]*)`$/, '$1').trim();
   const isCommand = (t: string): boolean => bare(t) === toolSummary(permission.tool, permission.input).trim() || (command !== null && bare(t) === command.trim());
   const ownTitle = permission.title && !isCommand(permission.title) ? permission.title : null;
-  const title = steps ? commandHeadline(steps, agent, heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
+  // ticket 1259: one plain line that says the thing ("Run tests"); the agent is named in the small line above it.
+  const title = steps && command ? commandTitle(command, judgeContextOf(permission), heldSteps.map((h) => h.text)) : ownTitle ?? `Allow ${name}?`;
   const rawNote = permission.description ?? permission.decisionReason ?? (steps ? (ownTitle ?? str(permission.input, 'description') ?? str((permission.input as { raw?: unknown } | null)?.raw, 'description')) : null);
   const note = rawNote && !isCommand(rawNote) && rawNote.trim() !== title && (steps !== null || rawNote !== ownTitle) ? rawNote : null;
   const scope = alwaysScope(cli, permission);
@@ -156,7 +140,7 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const unfold = state === 'confirm' || state === 'review';
   const plainStep = !!steps && !!command && steps.steps.length === 1 && !permission.held && !command.includes('\n') && command.length <= APPROVAL_CARD.collapsedChars && steps.steps[0]!.text.split('\n').length <= APPROVAL_CARD.collapsedLines;
   const compact = variant === 'row' && !unfold;
-  const reasonText = permission.risk?.reason ?? null;
+  const reasonText = riskReason(permission);
   const send = (d: 'allow' | 'deny' | 'always', how: 'pointer' | 'key') => guardKeyboard(armed, () => flow.press(d, undefined, how));
   const click = (d: 'allow' | 'deny' | 'always') => (e: { detail: number }) => send(d, e.detail === 0 ? 'key' : 'pointer')(e);
   const allowLabel = stopped ? (resuming ? STOPPED_ASK.copy.resuming : STOPPED_ASK.copy.allow) : APPROVAL_FLOW.copy.allow;
@@ -164,53 +148,62 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
   const riskChipHint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
   const canAnswer = (state === 'idle' || state === 'failed') && !resuming;
 
-  const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} showChip={!compact} /> : null;
+  const [expandable, setExpandable] = useState(false);
+  const showAllButton = compact && expandable ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null;
+  const rowLine = variant === 'row' ? <RowHead permission={permission} now={age} showProject={showProject} extra={showAllButton} /> : null;
   const reasonLine = permission.held
     ? <HeldLine held={permission.held} {...(variant === 'row' ? { className: 'mt-1' } : {})} />
-    : reasonText ? <p data-risk-reason={permission.risk?.level} title={riskHint(permission)} className="mt-1 text-sm text-muted-foreground">{reasonText}</p> : null;
-  const askLine = <RowCommand permission={permission} command={command} showAll={showAll} onShowAll={() => setShowAll((v) => !v)} className="mt-0 min-w-0 w-full" expandable={!!reasonText || !!permission.held} />;
+    : reasonText ? (
+      <Tooltip label={riskHint(permission)} className="block w-full">
+        <p data-risk-reason={permission.risk?.level} aria-description={riskHint(permission)} className="mt-1 type-ui text-muted-foreground">{reasonText}</p>
+      </Tooltip>
+    ) : null;
 
+  const slot = compact ? SLOT_ROW : SLOT;
   const answerRow = state === 'undo' ? (
-        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 items-center justify-end gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
+        <div data-testid="approval-undo-line" role="status" className={cn('flex min-w-0 flex-wrap items-center justify-end gap-2', compact ? 'ml-auto shrink-0' : 'mt-4 w-full')}>
           <span className="min-w-0 flex-1 text-sm text-muted-foreground">{APPROVAL_FLOW.copy.allowing(flow.secondsLeft(Date.now()))}</span>
-          <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} onClick={click('deny')}>{denyLabel}</Button>
-          <Button size="sm" variant="secondary" data-testid="approval-undo" className={SLOT} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
-          <Button size="sm" data-testid="approval-send-now" className={SLOT} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
+          <Button size="md" variant="secondary" data-testid="approval-deny" className={slot} onClick={click('deny')}>{denyLabel}</Button>
+          <Button size="md" variant="secondary" data-testid="approval-undo" className={slot} onClick={flow.undo}>{APPROVAL_FLOW.copy.undo}</Button>
+          <Tooltip label={APPROVAL_FLOW.copy.sendNow} keys={KEYS.allow}><Button size="md" data-testid="approval-send-now" className={slot} onClick={guardKeyboard(armed, flow.sendNow)}>{APPROVAL_FLOW.copy.sendNow}</Button></Tooltip>
         </div>
       ) : state === 'sent' ? (
         <p data-testid="approval-sent" role="status" className="mt-3 text-right text-sm text-muted-foreground">{sentWord(flow.decision, resuming)}</p>
       ) : reason ? null : (
         // While the note box is open it carries the one Deny (Enter) and Close (Esc): a second Deny above it would send without the note.
-        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'shrink-0' : 'mt-3 w-full')}>
+        <div data-answer-row className={cn('flex min-w-0 items-center gap-2', compact ? 'ml-auto shrink-0' : 'mt-4 w-full')}>
         <div data-permission-actions data-testid="approval-actions" className="flex min-w-0 shrink-0 items-center justify-end gap-2">
           {state === 'confirm' ? (
             <>
-              <Button size="sm" variant="secondary" data-testid="approval-not-now" className={SLOT} onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{APPROVAL_FLOW.copy.notNow}</Button>
-              <Button size="sm" data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel} <Kbd keys={KEYS.allow} tone="on-primary" className={hint} /></Button>
+              <Button size="md" variant="secondary" data-testid="approval-not-now" className={slot} onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{APPROVAL_FLOW.copy.notNow}</Button>
+              <Tooltip label={allowLabel} keys={KEYS.allow}><Button size="md" data-testid="approval-allow" className={slot} disabled={resuming} onClick={click('allow')}>{allowLabel} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button></Tooltip>
             </>
           ) : (
             <>
-              <Button size="sm" variant="secondary" data-testid="approval-deny" className={SLOT} disabled={resuming} onClick={click('deny')}>{denyLabel} <Kbd keys={KEYS.deny} className={hint} /></Button>
+              <Tooltip label={denyLabel} keys={KEYS.deny}><Button size="md" variant="secondary" data-testid="approval-deny" className={slot} disabled={resuming} onClick={click('deny')}>{denyLabel} <KeyHint keys={KEYS.deny} /></Button></Tooltip>
               {state === 'review' ? (
-                <HoldAllow armed={armed} disabled={resuming} className={SLOT} onDone={flow.holdDone} />
+                <HoldAllow armed={armed} disabled={resuming} className={slot} onDone={flow.holdDone} />
               ) : high ? (
-                <Button size="sm" variant="secondary" data-testid="approval-review" data-review disabled={resuming} className={SLOT} onClick={click('allow')}>
-                  {SERIOUS_APPROVAL.copy.review} <Kbd keys={KEYS.allow} className={hint} /></Button>
+                <Tooltip label={SERIOUS_APPROVAL.copy.review} keys={KEYS.allow}><Button size="md" variant="primary" data-testid="approval-review" data-review disabled={resuming} className={slot} onClick={click('allow')}>
+                  {SERIOUS_APPROVAL.copy.review} <KeyHint keys={KEYS.allow} tone="on-primary" /></Button></Tooltip>
               ) : (
-                <Button size="sm" variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={SLOT} disabled={resuming} onClick={click('allow')}>{allowLabel} <Kbd keys={KEYS.allow} tone={primary ? 'on-primary' : 'default'} className={hint} /></Button>
+                <Tooltip label={allowLabel} keys={KEYS.allow}><Button size="md" variant={primary ? 'primary' : 'secondary'} data-testid="approval-allow" className={slot} disabled={resuming} onClick={click('allow')}>{allowLabel} <KeyHint keys={KEYS.allow} tone={primary ? 'on-primary' : 'default'} /></Button></Tooltip>
               )}
             </>
           )}
         </div>
-          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus (nothing here is the next action). */}
+          {/* Secondary answers: after the slots in tab order, drawn at the row's left edge, visible on hover or focus. Always allow is a
+              permanent grant, so it never sits drawn next to Allow (review N2-97-02): it shows with the note on hover or keyboard focus. */}
           {(canAnswer || state === 'review') && !reason ? (
-            <div data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 opacity-0 transition-quick group-hover/perm:opacity-100 group-has-[:focus-visible]/perm:opacity-100">
+            <div data-reveal="" data-testid="approval-secondary" className="order-first mr-auto -ml-2 flex min-w-0 flex-1 flex-wrap items-center gap-1 transition-quick">
               {state === 'review' ? <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-not-now" data-review-close onClick={() => { flow.cancel(); refocusCard(sectionRef.current); }}>{SERIOUS_APPROVAL.copy.notNow}</Button> : null}
               {allowAlways && state !== 'review' ? (
-                <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind} title={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join('\n')}\n${scope.hint}` : scope.hint}
-                  className="type-meta max-w-full" onClick={click('always')}>
-                  <span className="min-w-0 truncate">{alwaysLabel(scope)}</span> <Kbd keys={KEYS.always} className={hint} />
-                </Button>
+                <Tooltip className="min-w-0 max-w-full" label={scope.kind === 'patterns' || scope.kind === 'rules' ? `${scope.patterns.join(', ')}. ${scope.hint}` : scope.hint} keys={KEYS.always}>
+                  <Button size="sm" variant="quiet" data-testid="approval-always" data-always-scope={scope.kind}
+                    className="type-meta max-w-full" onClick={click('always')}>
+                    <span className="min-w-0 truncate">{alwaysLabel(scope)}</span>
+                  </Button>
+                </Tooltip>
               ) : null}
               <Button size="sm" variant="quiet" className="type-meta" data-testid="approval-deny-note" aria-expanded={false} onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.denyNote}</Button>
             </div>
@@ -224,13 +217,12 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
       {compact ? (
         <div data-testid="inbox-two-line" className="flex flex-col gap-1">
           {rowLine}
-          {/* Command (and Show all) on its own line. The chip and answer buttons sit under it so a long command cannot paint over the risk. */}
-          <div className="flex min-w-0 flex-col gap-1">
-            {askLine}
-            <div className="flex min-w-0 items-center gap-2">
-              <RiskChip permission={permission} />
-              {answerRow}
-            </div>
+          {/* ticket 1259: the chat card in the Inbox: the small line (risk · where · chat · Show all · age), the plain title, then the
+              command with Deny and Allow pinned to one right column. */}
+          <p data-headline data-plain-ask className="min-w-0 truncate card-title">{title}</p>
+          <div data-inbox-action-line className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <RowCommand permission={permission} command={command} showAll={showAll} onExpandable={setExpandable} className="mt-0 min-w-0 w-full text-muted-foreground" expandable={Boolean(reasonLine)} />
+            <div className="min-w-0 justify-self-end">{answerRow}</div>
           </div>
           {showAll ? reasonLine : null}
           {reason ? (
@@ -240,12 +232,12 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
         </div>
       ) : (
         <>
-          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} /> : rowLine}
-          {variant === 'full' && note ? <p data-note className="mt-1 text-sm text-muted-foreground">{note}</p> : null}
+          {variant === 'full' ? <FrameHead tier={tier} title={title} hint={riskChipHint} who={agent} /> : <>{rowLine}<p data-headline className="mt-1 min-w-0 card-title">{title}</p></>}
+          {variant === 'full' && note ? <p data-note className="mt-1 type-ui text-muted-foreground">{note}</p> : null}
           {reasonLine}
           {state === 'confirm' ? <p data-testid="approval-confirm" role="status" className="mt-3 text-sm font-medium text-foreground">{APPROVAL_FLOW.copy.confirmTitle}</p> : null}
-          {steps && command && plainStep ? <PlainCommand text={steps.steps[0]!.text} step={steps.steps[0]!} calm={tier === 'low'} />
-            : steps && command ? <CommandSteps command={command} d={steps} held={heldSteps} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
+          {steps && command && plainStep ? <CodeWell text={steps.steps[0]!.text} step={steps.steps[0]!} calm={tier === 'low'} />
+            : steps && command ? <WholeCommand command={command} d={steps} held={heldSteps} pinHeld={!isAppDataHold(permission.held?.key)} expanded={unfold} calm={tier === 'low'} /> : <PermissionBody permission={permission} />}
           {permission.held ? null : bypass && variant === 'full' ? <p data-bypass-note className="mt-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.bypassNote(agent)}</p> : null}
           {answerRow}
           {state === 'review' ? <p data-hold-hint className="mt-2 text-right type-caption text-muted-foreground">{SERIOUS_APPROVAL.copy.holdDuration(SERIOUS_APPROVAL.holdMs)}</p> : null}
@@ -265,17 +257,22 @@ export function ApprovalCard({ permission, variant, active, enter: enterProp = f
 }
 
 /** Row form, line 1: project · CLI mark (only if not the default) · chat title · age since it started waiting. */
-function RowHead({ permission, now, showProject, showChip = true }: { permission: Permission; now: number; showProject: boolean; showChip?: boolean }) {
+function RowHead({ permission, now, showProject, extra = null }: { permission: Permission; now: number; showProject: boolean; /** Sits beside the age in the title row (Show all). */ extra?: ReactNode }) {
   const session = useIdx((s) => s.sessions[permission.sessionId]);
   const project = useIdx((s) => (session ? s.projects[session.projectId]?.name : undefined));
   const waited = Math.max(0, (now || Date.now()) - permission.ts);
+  const tier = riskTier(permission);
+  const hint = tier === 'high' ? `${riskHint(permission)}. ${APPROVAL_FLOW.copy.highNote}` : riskHint(permission);
+  // ticket 1259: the Inbox row's small line matches the chat card's ("Medium risk · Repo · Composer"), with Show all and the age at the right.
   return (
-    <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-2">
-      {showProject && project ? <span className="shrink-0 text-sm text-muted-foreground">{project}</span> : null}
+    <div data-testid="approval-row-head" className="flex min-h-6 min-w-0 items-center gap-1.5 group-label">
+      <RiskLabel tier={tier} hint={hint} />
+      {showProject && project ? <><span aria-hidden className="text-muted-foreground">·</span><Truncate text={project} className="max-w-1/3 text-muted-foreground" /></> : null}
+      <span aria-hidden className="text-muted-foreground">·</span>
       {session ? <CliMark session={session} /> : null}
-      <span className="min-w-0 flex-1 truncate card-title">{session ? sessionLabel(session) : NEEDS_YOU.label}</span>
-      {showChip ? <RiskChip permission={permission} /> : null}
-      <time data-testid="approval-row-age" className="shrink-0 text-sm tabular-nums text-muted-foreground transition-quick group-hover/row:opacity-0 group-has-[[data-row-menu]:focus-visible]/row:opacity-0">{formatAge(waited)}</time>
+      <Truncate text={session ? sessionLabel(session) : NEEDS_YOU.label} className="flex-1 text-muted-foreground" />
+      {extra}
+      <time data-reveal-rest="" data-testid="approval-row-age" className="shrink-0 tabular-nums text-muted-foreground transition-quick">{formatAge(waited)}</time>
     </div>
   );
 }
@@ -284,23 +281,25 @@ function RowHead({ permission, now, showProject, showChip = true }: { permission
  * Row form, line 3: what it asks. One mono line that gives up its MIDDLE when it does not fit ("pnpm --filter web test … --reporter=verbose":
  * the start says what it is, the end says how it ends), the whole text on hover (title) and, wrapped, in the expanded state (Show all).
  */
-function RowCommand({ permission, command, showAll, onShowAll, className, expandable }: { permission: Permission; command: string | null; showAll: boolean; onShowAll: () => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean }) {
+function RowCommand({ permission, command, showAll, onExpandable, className, expandable }: { permission: Permission; command: string | null; showAll: boolean; /** Tells the title row whether Show all is owed (it lives there, beside the age). */ onExpandable: (owed: boolean) => void; className?: string; /** A reason or other detail is waiting behind Show all. */ expandable?: boolean }) {
   const text = command ?? toolSummary(permission.tool, permission.input);
   const flat = text.replace(/\s+/g, ' ').trim();
   const head = useRef<HTMLSpanElement>(null);
   const cut = useOverflowing([head], [flat, showAll]);
   const long = expandable || text.includes('\n') || text.length > APPROVAL_CARD.collapsedChars / 3 || cut;
   const [start, end] = splitMiddle(flat);
+  useLayoutEffect(() => { onExpandable(long); }, [long, onExpandable]);
   return (
     <div data-command className={cn('flex min-w-0 items-start gap-2', className)}>
       {showAll ? (
         <code data-testid="approval-command" data-clamped="false" className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere type-code text-foreground">{text}</code>
       ) : (
-        <code data-testid="approval-command" data-clamped="true" title={text} className="flex min-w-0 flex-1 type-code text-foreground">
-          <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
-        </code>
+        <Tooltip label={text} className="min-w-0 flex-1">
+          <code data-testid="approval-command" data-clamped="true" aria-description={text} className="flex min-w-0 flex-1 type-code text-foreground">
+            <span ref={head} className="min-w-0 overflow-hidden text-ellipsis whitespace-pre">{start}</span>{end ? <span className="shrink-0 whitespace-pre">{end}</span> : null}
+          </code>
+        </Tooltip>
       )}
-      {long ? <Button size="xs" variant="quiet" data-testid="approval-show-all" aria-expanded={showAll} onClick={onShowAll}>{showAll ? APPROVAL_CARD.copy.showLess : APPROVAL_CARD.copy.showAllLines}</Button> : null}
     </div>
   );
 }

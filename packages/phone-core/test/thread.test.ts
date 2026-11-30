@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ACP_TURN, INTERRUPT, PHONE_CHAT_V2 } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import type { Message } from '@idx/protocol/schemas';
-import { continuePieceKey, foldLabel, friendlyRpc, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
+import { continuePieceKey, foldLabel, friendlyRpc, rpcReason, isReachabilityError, longChatFixture, modelLabel, piecesOf, pxFromEnd, queueSend, sticksToEnd, threadItems, toolCardsOf } from '../src/index.ts';
 
 const msg = (id: string, parts: Message['parts']): Message => ({ id, sessionId: 's', role: 'assistant', parts, ts: 1 } as Message);
 
@@ -39,6 +39,11 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(friendlyRpc('Forbidden').detail).toBe('Forbidden');
     expect(friendlyRpc('something odd').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
     expect(isReachabilityError('socket hang up')).toBe(true);
+    // IDX-1113: the Mac's own plain refusal is shown as written; machine output stays generic (the raw text is behind Details).
+    expect(rpcReason('Change to Run without asking on the Mac').text).toBe('Change to Run without asking on the Mac');
+    expect(rpcReason('[{"code":"invalid_type","path":["firstPrompt"]}]').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
+    expect(rpcReason('Forbidden').text).toBe('This phone cannot do that.');
+    expect(rpcReason('').text).toBe(PHONE_CHAT_V2.copy.errorGeneric);
     expect(queueSend(['a'], '  b ')).toEqual(['a', 'b']);
     expect(queueSend([], '  ')).toEqual([]);
   });
@@ -76,9 +81,9 @@ describe('IDX-807 phone chat behaviour', () => {
     const user = { id: 'u', sessionId: 's', role: 'user', parts: [{ type: 'text', text: 'Look' }, { type: 'image', path: '/Users/x/Library/IDX/images/shot-1.png' }], ts: 1 } as Message;
     const reply = msg('a', [{ type: 'image', path: 'C:\\tmp\\chart.png' }]);
     const items = threadItems([user, reply], toolCardsOf([user, reply]), [], false);
-    expect(items[0]).toMatchObject({ kind: 'user', text: `Look\n${PHONE_NATIVE.chat.pictureOnMac('shot-1.png')}` });
+    expect(items[0]).toMatchObject({ kind: 'user', text: 'Look', pictures: [{ index: 0, name: 'shot-1.png' }] });
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[0]).toBe(items[0]);
-    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'note', text: PHONE_NATIVE.chat.pictureOnMac('chart.png') }] });
+    expect(items[1]).toMatchObject({ kind: 'agent', pieces: [{ kind: 'picture', index: 0, name: 'chart.png' }] });
     expect(threadItems([user, reply], toolCardsOf([user, reply]), [], false)[1]).toBe(items[1]);
   });
 
@@ -96,5 +101,26 @@ describe('IDX-807 phone chat behaviour', () => {
     expect(continuePieceKey(answered, true)).toBeNull();
     const kept = threadItems([user, msg('c', [{ type: 'notice', kind: 'stopped', title: INTERRUPT.copy.stoppedRow }, { type: 'worked', durationMs: 1000, toolCount: 0 }])], new Map(), [], false);
     expect(continuePieceKey(kept, true)).toBeTruthy();
+  });
+});
+
+describe('a fold says Done only when its turn is over (IDX-1244)', () => {
+  const steps = [{ name: 'Bash' }, { name: 'Bash' }];
+  const parts: Message['parts'] = [
+    { type: 'tool_use', id: '1', name: 'Bash', input: { command: 'a' } },
+    { type: 'tool_use', id: '2', name: 'Bash', input: { command: 'b' } },
+  ];
+  const messages = [msg('a', parts), { id: 't', sessionId: 's', role: 'tool', ts: 1, parts: [{ type: 'tool_result', id: '1', output: 'ok', isError: false }, { type: 'tool_result', id: '2', output: 'ok', isError: false }] } as Message];
+  const labelOf = (working: boolean): string => {
+    const row = threadItems(messages, toolCardsOf(messages), [], working).find((i) => i.kind === 'agent');
+    const fold = row && row.kind === 'agent' ? row.pieces.find((p) => p.kind === 'fold') : undefined;
+    return fold && fold.kind === 'fold' ? fold.label : '';
+  };
+  it('while it runs: the steps only', () => {
+    expect(foldLabel(steps, true)).toBe('Ran 2 commands');
+    expect(labelOf(true)).toBe('Ran 2 commands');
+  });
+  it('once the turn is over: the same fold says Done (the row is not cached from the running turn)', () => {
+    expect(labelOf(false)).toBe('Ran 2 commands · Done');
   });
 });

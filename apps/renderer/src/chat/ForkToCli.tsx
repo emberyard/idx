@@ -23,21 +23,25 @@ export const useForkTo = create<{ sessionId: string | null; open(sessionId: stri
 }));
 
 /** The accounts a chat can be handed to: every chat-view account (Antigravity runs only in a terminal: no box to put a pack in). */
-export const forkTargets = (profiles: readonly Profile[]): Profile[] => profiles.filter((p) => !isAntigravity(p));
+/** Ticket 1387: a hand-off never goes to an agent that is switched off or not installed. */
+export const forkTargets = (profiles: readonly Profile[]): Profile[] => profiles.filter((p) => !isAntigravity(p) && p.available !== false);
 const cliName = (provider: string): string => CLI_MARK.names[provider as keyof typeof CLI_MARK.names] ?? provider;
 
 /** Opens the fork draft: the parent's project, a New chat on `profileId` (and `model`), the pack in the box, the link marked for the first send. */
-export async function startFork(client: { call: (m: 'context.pack', p: { chatId: string }) => Promise<{ text: string }> }, actions: Actions, store: IdxStore, parentId: string, profileId: string, model: string | null): Promise<boolean> {
+export async function startFork(client: { call: (m: 'context.pack', p: { chatId: string; before?: string }) => Promise<{ text: string }> }, actions: Actions, store: IdxStore, parentId: string, profileId: string, model: string | null,
+  /** start again from an earlier message: only the turns before `before`, then `then` (that message's words) after the pack. */
+  from?: { before: string; then: string }): Promise<boolean> {
   const parent = store.getState().sessions[parentId];
   if (!parent) return false;
-  const pack = await client.call('context.pack', { chatId: parentId });
+  const pack = await client.call('context.pack', { chatId: parentId, ...(from ? { before: from.before } : {}) });
+  const text = from && from.then.trim() ? `${pack.text}\n\n${from.then}` : pack.text;
   await actions.openChat(parent.projectId, parentId);
   await actions.newSession();
   if (store.getState().draft.profileId !== profileId) actions.setDraftProfile(profileId, { remember: false });
   if (model) store.setState((s) => ({ draft: { ...s.draft, model } }));
   store.setState((s) => ({
     forkPending: { projectId: parent.projectId, parentId },
-    composerPut: { key: parent.projectId, text: pack.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+    composerPut: { key: parent.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
     composerFocus: s.composerFocus + 1,
   }));
   return true;

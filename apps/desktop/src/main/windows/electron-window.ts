@@ -4,7 +4,10 @@ import { isTrustedRendererUrl } from '../ipc/trusted';
 import type { RendererEntry } from '../paths';
 import type { WindowFactory, WindowHandle } from './window-manager';
 import { buildWindowOptions } from './window-options';
+import { IPC } from '../../shared/ipc';
+import { windowButtonsShown } from './window-buttons';
 import { finalTitles } from './window-title';
+import { installMediaPermission } from './media-permission';
 
 export function createElectronWindowFactory(o: {
   preloadPath: string;
@@ -30,8 +33,14 @@ export function createElectronWindowFactory(o: {
       if (o.hidden) opts.paintWhenInitiallyHidden = true;
       const win = new BrowserWindow(opts);
       wins.set(windowId, win);
+      // IDX-1259: the page learns when the native window buttons come and go (native full screen only; zoomed and tiled windows keep them).
+      const buttonsChanged = (full: boolean): void => { if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(IPC.windowButtonsChanged, windowButtonsShown(process.platform, full)); };
+      win.on('enter-full-screen', () => buttonsChanged(true));
+      win.on('leave-full-screen', () => buttonsChanged(false));
       win.on('closed', () => { wins.delete(windowId); pageTitles.delete(windowId); retitle(); });
       const wc = win.webContents;
+      // IDX-1268: the microphone for dictation, audio only, for the app's own page.
+      installMediaPermission(wc.session, o.renderer);
       wc.on('page-title-updated', (event, title) => { event.preventDefault(); pageTitles.set(windowId, title); retitle(); });
       wc.on('will-navigate', (event) => {
         if (isTrustedRendererUrl(event.url, o.renderer)) return;
@@ -43,7 +52,7 @@ export function createElectronWindowFactory(o: {
         return { action: 'deny' };
       });
       if (!o.hidden) win.once('ready-to-show', () => win.show());
-      if (o.renderer.kind === 'url') void win.loadURL(o.renderer.url);
+      if (o.renderer.kind === 'url' || o.renderer.kind === 'scheme') void win.loadURL(o.renderer.url);
       else void win.loadFile(o.renderer.path);
       return toHandle(win, o.hidden === true);
     },

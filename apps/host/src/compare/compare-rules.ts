@@ -1,3 +1,4 @@
+import type { Judgement } from '@idx/protocol/approvals';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 
 const T = TRY_N_WAYS;
@@ -80,8 +81,66 @@ export function portFor(n: number): number { return Math.min(T.port.max, T.port.
 
 export function branchFor(runId: string, n: number): string { return `${T.branch.prefix}${runId.replace(/-/g, '').slice(0, T.branch.idChars)}-${n}`; }
 
-export function laneTitle(n: number, total: number, task: string): string {
+/** The first sentence of an answer, or a short slice when it has no sentence yet. */
+export function summaryOf(answer: string | null): string | null {
+  if (!answer) return null;
+  const first = sentencesOf(answer)[0];
+  if (first) return first;
+  const t = answer.replace(/\s+/g, ' ').trim();
+  if (!t) return null;
+  return t.length > T.agreement.maxSentenceChars ? `${t.slice(0, T.agreement.maxSentenceChars - 1)}…` : t;
+}
+
+export type PkgRunner = 'pnpm' | 'yarn' | 'bun' | 'npm';
+
+/** Which runner a project folder uses, from the lockfile names present (pnpm, then yarn, then bun, else npm). */
+export function runnerFromLocks(names: readonly string[]): PkgRunner {
+  if (names.includes('pnpm-lock.yaml')) return 'pnpm';
+  if (names.includes('yarn.lock')) return 'yarn';
+  if (names.includes('bun.lock') || names.includes('bun.lockb')) return 'bun';
+  return 'npm';
+}
+
+/**
+ * Dev and test scripts from a package.json. Dev prefers `dev`, then `start`.
+ * The npm placeholder that only says no test is specified is not a test command. Nothing here is started.
+ */
+export function commandsFromPackage(pkg: unknown, runner: PkgRunner): { dev: string | null; test: string | null } {
+  const scripts = pkg && typeof pkg === 'object' && 'scripts' in pkg && (pkg as { scripts?: unknown }).scripts && typeof (pkg as { scripts?: unknown }).scripts === 'object'
+    ? (pkg as { scripts: Record<string, unknown> }).scripts : {};
+  const script = (name: string): string | null => { const v = scripts[name]; return typeof v === 'string' && v.trim() ? v : null; };
+  const devName = script('dev') ? 'dev' : script('start') ? 'start' : null;
+  const testRaw = script('test');
+  return {
+    dev: devName ? `${runner} run ${devName}` : null,
+    test: testRaw && !/no test specified/i.test(testRaw) ? `${runner} run test` : null,
+  };
+}
+
+/** The lane chat's title is the task. The run number stays off it, so a renamed chat still is not a sidebar row. */
+export function laneTitle(_n: number, _total: number, task: string): string {
   const one = task.replace(/\s+/g, ' ').trim();
-  const short = one.length > T.titleTaskChars ? `${one.slice(0, T.titleTaskChars - 1)}…` : one;
-  return `Try ${n}/${total}: ${short}`;
+  return one.length > T.titleTaskChars ? `${one.slice(0, T.titleTaskChars - 1)}…` : one;
+}
+
+const readOnlyRule = (ruleId: string): boolean => ruleId.startsWith('read.') || ruleId === 'mcp.read' || ruleId === 'agent.internal';
+
+/**
+ * What an answers-only run does with one judged call.
+ * A read the app rates safe is allowed. A question, or a read that is not safe, is left to the chat's own mode.
+ * A write, or anything that might write, is refused. No judgement is a refusal.
+ */
+export function answersOnlyCall(j: Judgement | null): 'allow' | 'refuse' | 'ask' {
+  if (!j) return 'refuse';
+  const readOnly = readOnlyRule(j.ruleId);
+  if (j.level === 'safe' && readOnly) return 'allow';
+  if (j.ruleId === 'content.needs-you' || (readOnly && j.level !== 'safe')) return 'ask';
+  return 'refuse';
+}
+
+/** `allow` and `refuse` are answered here. `ask` falls through to the chat's own permission mode. */
+export function answersOnlyAction(call: 'allow' | 'refuse' | 'ask'): 'allow' | 'deny' | 'next' {
+  if (call === 'allow') return 'allow';
+  if (call === 'refuse') return 'deny';
+  return 'next';
 }

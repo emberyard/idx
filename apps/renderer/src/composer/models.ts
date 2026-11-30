@@ -1,8 +1,11 @@
 import { ACCOUNTS, CHAT_IDENTITY, CURSOR_CLI, MODELS, MODEL_MENU, OPENCODE_CLI, parseModelIds, type EarlyModel } from '#config';
+import { effortParenToDot } from '@idx/protocol/config-chatstd';
 import { geminiModelName, isAutoModel, type GeminiName } from '@idx/protocol/model-names';
 import type { ModelInfo, Profile } from '../host/rpc';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
 import { useAsync } from '../lib/useAsync';
+import { formatBytes, formatTokens } from '../lib/format';
 import { useClient, useIdx, useIdxOr, useIdxStore } from '../store/context';
 import { useChatSessionId } from '../store/chatScope';
 import { rememberGrokModels } from '../store/grokStart';
@@ -58,7 +61,7 @@ export const isDefaultModel = (m: ModelInfo): boolean => m.isDefault === true ||
 
 export type ModelProvider = keyof typeof MODELS.providerLabel;
 
-export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed' }
+export interface ModelRow { value: string; label: string; description?: string; /** Ticket 812: the CLI list gave no description, so `description` is the muted "no description from …" line. */ unsourced?: boolean; /** ticket 710: the id its family and version are read from (the resolved model when the CLI gives one). */ familyId?: string; /** ticket 97: typed by the user, saved on the account. */ custom?: boolean; /** ticket 153: built-in early model (shows the Early tag). */ early?: boolean; /** ticket 470, Cursor: the model draws on the plan (`included`) or bills per token (`billed`); unset on other CLIs. */ billing?: 'included' | 'billed'; /** ticket 1370: the quiet facts line (Local · 32B · Q5_K_M · 18 GB · 128k context), when the server reported them. */ facts?: string }
 
 /** Ticket 812: the CLI's own words, cut to the cap, or the muted line. Never a hint invented from the id. */
 function cliDescription(provider: ModelProvider, text: string | null | undefined): { description: string; unsourced?: boolean } {
@@ -116,10 +119,10 @@ export function tierHint(id: string): string | null {
 // ticket 155: the Gemini name shape moved to the protocol package so the host names models the same way.
 export { geminiModelName, type GeminiName } from '@idx/protocol/model-names';
 
-/** The name a row shows: the CLI's own name, unless it is just the raw id and the id has a known shape (ticket 92). */
+/** The one name a model has: the picker's row, the reply header, and a switch line. An effort in parentheses matches the dotted form. */
 export function displayNameOf(m: Pick<ModelInfo, 'value' | 'displayName'>): string {
-  if (m.displayName !== '' && m.displayName !== m.value) return m.displayName;
-  return geminiModelName(m.value)?.label ?? m.value;
+  const raw = m.displayName !== '' && m.displayName !== m.value ? m.displayName : (geminiModelName(m.value)?.label ?? m.value);
+  return effortParenToDot(raw);
 }
 
 /**
@@ -150,7 +153,13 @@ function orderModels(list: readonly ModelInfo[]): ModelInfo[] {
  * The flat model menu for one agent. The list is already scoped to the chat's agent and account by the host
  * (`session.models`); nothing about models is written here except the aliases and copy in config.
  */
-export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider]): ModelMenu {
+/**
+ * The built-in "early" rows are written for the Gemini agent on an API key. An account that reports its own list (Antigravity: `agy models`) offers
+ * only what it reports: no config row is added to it.
+ */
+export const earlyFor = (provider: ModelProvider, agent?: string | null): readonly EarlyModel[] => (agent === 'antigravity' ? [] : MODELS.early[provider]);
+
+export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProvider, custom: readonly string[] = [], early: readonly EarlyModel[] = MODELS.early[provider], agent?: string | null): ModelMenu {
   const def = models.find(isDefaultModel);
   const now = provider === 'claude' ? defaultName(models) : null;
   // ticket 470: ONE name for "the CLI picks": Auto. Cursor reads "Auto · included" only while an included model really exists to resolve to.
@@ -159,7 +168,8 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   const auto: ModelRow = {
     value: def?.value ?? (provider !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias), // an agent's own alias, never the other agent's
     label: provider === 'cursor' && autoTarget ? MODELS.cursorAutoLabel : MODELS.autoLabel,
-    description: provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'grok' ? MODELS.autoHint.grok() : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint.gemini(),
+    // Ticket 1370: each agent's Default row names that agent (Antigravity runs on the Gemini provider but is its own agent).
+    description: agent === 'antigravity' ? MODELS.autoHint.antigravity() : provider === 'claude' ? MODELS.autoHint.claude(now) : provider === 'cursor' ? (autoTarget ? MODELS.autoHint.cursor(cursorNow) : MODELS.cursorNoIncludedHint) : MODELS.autoHint[provider](),
   };
   const rest = models.filter((m) => m !== def);
   const rows = provider === 'gemini' ? geminiRows(rest) : orderModels(rest).map((m): ModelRow => {
@@ -171,16 +181,22 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
       const description = said.unsourced
         ? [idBit, said.description].filter(Boolean).join(MODELS.gemini.separator)
         : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: m.displayName, ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), billing, description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
     const said = cliDescription(provider, m.description);
     if (provider === 'opencode') {
       const idBit = `\`${m.value}\``;
       const description = said.unsourced ? idBit : [said.description, idBit].filter(Boolean).join(MODELS.gemini.separator);
-      return { value: m.value, label: m.displayName, ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
+      return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description, ...(said.unsourced ? { unsourced: true } : {}) };
     }
-    return { value: m.value, label: m.displayName, ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
+    return { value: m.value, label: effortParenToDot(m.displayName), ...fam(m), description: said.description, ...(said.unsourced ? { unsourced: true } : {}) };
   });
+  // ticket 1370: facts the model's own server reported (a local list) ride on the row's quiet second line.
+  const byValue = new Map(models.map((m) => [m.value, m] as const));
+  for (const r of rows) {
+    const line = modelFactsLine(byValue.get(r.value)?.facts);
+    if (line) r.facts = line;
+  }
   // ticket 97: ids the user typed for this account that the CLI does not list (yet), after the listed ones.
   const listed = new Set(models.map((m) => m.value));
   const sep = MODELS.gemini.separator;
@@ -194,9 +210,32 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
   for (const id of custom) {
     if (listed.has(id) || id === auto.value) continue;
     listed.add(id);
-    rows.push({ value: id, label: geminiModelName(id)?.label ?? id, description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
+    rows.push({ value: id, label: effortParenToDot(geminiModelName(id)?.label ?? id), description: `${MODELS.custom.rowHint}${sep}\`${id}\``, custom: true });
   }
   return { provider, providerLabel: MODELS.providerLabel[provider], auto, rows, ...(autoTarget ? { autoTarget } : {}) };
+}
+
+/**
+ * ticket 1370: the short form a chip shows: a path-like name (`hf.co/acme-labs/orchid-coder-32b-GGUF:Q5_K_M`) without its org path
+ * (`orchid-coder-32b-GGUF:Q5_K_M`); any other name as it is. The chip's hover always has the whole name.
+ */
+export function shortModelName(name: string): string {
+  const slash = name.lastIndexOf('/');
+  return slash > 0 && slash < name.length - 1 && !/\s/.test(name) ? name.slice(slash + 1) : name;
+}
+
+/** ticket 1370: "Local · 32B · Q5_K_M · 18 GB · 128k context" from what the server reported; null when it reported nothing. */
+export function modelFactsLine(f: ModelInfo['facts']): string | null {
+  if (!f) return null;
+  const F = MODELS.facts;
+  const bits = [
+    f.local ? F.local : null,
+    f.parameterSize ?? null,
+    f.quantization ?? null,
+    f.sizeBytes !== undefined && f.sizeBytes > 0 ? formatBytes(f.sizeBytes) : null,
+    f.contextTokens !== undefined ? F.context(formatTokens(f.contextTokens)) : null,
+  ].filter((b): b is string => b !== null && b !== '');
+  return bits.length > 0 ? bits.join(F.separator) : null;
 }
 
 /**
@@ -282,7 +321,7 @@ export function modelChipLabel(current: string | null | undefined, menu: ModelMe
   // The mode menu also has a row named Auto. The chip names the model this choice resolves to, or "Default model".
   if (menu.autoTarget) {
     const named = models.find((m) => m.value === menu.autoTarget)?.displayName;
-    if (named) return named;
+    if (named) return effortParenToDot(named);
   }
   const resolved = defaultName(models);
   return resolved && resolved !== 'Auto' && resolved !== MODELS.autoLabel && !isBareDefault(resolved) ? resolved : menu.auto.label;
@@ -292,9 +331,9 @@ export function modelChipLabel(current: string | null | undefined, menu: ModelMe
 function defaultName(models: readonly ModelInfo[]): string | null {
   const def = models.find(isDefaultModel);
   if (!def) return null;
-  if (def.value === MODELS.autoAlias) return def.displayName;
+  if (def.value === MODELS.autoAlias) return effortParenToDot(def.displayName);
   const twin = def.resolvedModel ? models.find((m) => m !== def && m.resolvedModel === def.resolvedModel) : undefined;
-  return twin?.displayName ?? (def.description || def.displayName);
+  return effortParenToDot(twin?.displayName ?? (def.description || def.displayName));
 }
 
 /**
@@ -346,10 +385,10 @@ export function modelLabel(model: string | null | undefined, models: readonly Mo
   if (!model || model === MODELS.defaultAlias) { const n = defaultName(models); return n === null ? MODELS.unknownLabel : isBareDefault(n) ? MODELS.autoLabel : n; }
   const hit = models.find((m) => m.value === model) ?? models.find((m) => !isDefaultModel(m) && m.resolvedModel === model);
   // ticket 92: a raw Gemini id reads as its friendly name; a custom id (ticket 97) too when it has that shape.
-  if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : hit.displayName) : displayNameOf(hit);
+  if (hit) return isDefaultModel(hit) ? (isBareDefault(hit.displayName) ? MODELS.autoLabel : effortParenToDot(hit.displayName)) : displayNameOf(hit);
   // Gemini's Auto reads "Auto" even before its list has loaded; a bare alias never shows in lower case (ticket 176).
   if (model === MODELS.autoAlias) return MODELS.autoLabel;
-  return geminiModelName(model)?.label ?? humanModelId(model);
+  return effortParenToDot(geminiModelName(model)?.label ?? humanModelId(model));
 }
 
 /**
@@ -379,6 +418,19 @@ export function turnModelText(usage: { model?: string | undefined; requestedMode
   return was === ran ? ran : `${was} → ${ran}`;
 }
 
+/**
+ * The model a Gemini-kind chat (Gemini, Antigravity) asked for and the one the agent really used, when they differ by name: the agent may not offer
+ * what was picked. Claude's alias and its dated id are the same model and never count. null = nothing to say.
+ */
+export function substitution(usage: { model?: string | undefined; requestedModel?: string | undefined } | null | undefined, models: readonly ModelInfo[]): { asked: string; ran: string } | null {
+  const real = usage?.model;
+  const asked = usage?.requestedModel;
+  if (!real || !asked || asked === real || isAutoModel(asked)) return null;
+  const ran = modelLabel(real, models);
+  const was = modelLabel(asked, models);
+  return was === ran ? null : { asked: was, ran };
+}
+
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {
   const models = useIdxOr((s) => s.models, NO_MODELS);
   const provider = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider, undefined);
@@ -397,7 +449,7 @@ export const savedCustomModels = (account: Pick<Profile, 'provider' | 'config'> 
   account?.provider === 'gemini' ? parseModelIds(account.config?.models, ACCOUNTS.custom.modelsMax) : [];
 
 /** ticket 98: the chat's account (live session's, else the draft's) and whether its agent is Gemini. */
-export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; codex: boolean; kimi: boolean; opencode: boolean; dsh: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' } {
+export function useChatAgent(): { accountId: string | null; gemini: boolean; grok: boolean; cursor: boolean; codex: boolean; kimi: boolean; opencode: boolean; dsh: boolean; acp: boolean; antigravity: boolean; agent: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' } {
   const id = useChatSessionId();
   const accountId = useIdx((s) => (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId ?? null);
   // Gemini parity: the list belongs to the chat's CLI. A Gemini chat/draft must not keep showing Claude's models.
@@ -414,9 +466,10 @@ export function useChatAgent(): { accountId: string | null; gemini: boolean; gro
   const opencode = useIdx((s) => (id ? s.sessions[id]?.kind === 'opencode' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'opencode'));
   // DeepSeek Harness (preview) is its own agent: its own model list, and only the modes the app can do for it.
   const dsh = useIdx((s) => (id ? s.sessions[id]?.kind === 'dsh' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'dsh'));
+  const acp = useIdx((s) => (id ? s.sessions[id]?.kind === 'acp' : s.profiles.find((p) => p.id === s.draft.profileId)?.provider === 'acp'));
   // ticket 734: Antigravity is a Gemini-kind chat on an Antigravity account; `agent` stays 'gemini' for the model lists and memory, `antigravity` picks its mode list.
   const antigravity = useIdx((s) => { const pid = (id ? s.sessions[id]?.profileId : null) ?? s.draft.profileId; return gemini && isAntigravityAgent(s.profiles.find((p) => p.id === pid)); });
-  return { accountId, gemini, grok, cursor, codex, kimi, opencode, dsh, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
+  return { accountId, gemini, grok, cursor, codex, kimi, opencode, dsh, acp, antigravity, agent: kimi ? 'kimi' : opencode ? 'opencode' : dsh ? 'dsh' : cursor ? 'cursor' : grok ? 'grok' : gemini ? 'gemini' : 'claude' };
 }
 
 /** ticket 532: what the host said about a remembered Grok / Cursor list: when it was taken, whether it is old, a refresh running, why a probe failed. */
@@ -433,10 +486,14 @@ export function useChatModels(): {
   const sessionId = useChatSessionId();
   const models = useIdx((s) => s.models);
   const draftProfileId = useIdx((s) => s.draft.profileId);
-  const { accountId, gemini: isGemini, grok, cursor, agent } = useChatAgent();
+  const { accountId, gemini: isGemini, grok, cursor, acp, agent } = useChatAgent();
   const gemini = isGemini || grok || cursor; // not Claude: the list comes from that CLI only, never Claude's cache
   const [freshness, setFreshness] = useState<ModelsFreshness>(NO_FRESHNESS);
+  // Same account, another chat: a slow `session.models` for the chat you left must not overwrite the one you are on.
+  const requestGen = useRef(0);
   const load = useAsync(async () => {
+    const mine = ++requestGen.current;
+    const stale = (): boolean => requestGen.current !== mine;
     // ticket 98: switching agent or account never shows the previous one's list, even for a moment.
     const prev = store.getState().modelsAccount;
     if (prev !== accountId) store.setState(prev === null ? { modelsAccount: accountId } : { models: [], agentModes: null, modelsAccount: accountId });
@@ -446,19 +503,21 @@ export function useChatModels(): {
       // The host answers from its per-account cache at once (refreshing a stale one in the background) and waits for
       // its no-turn probe only when nothing is known yet.
       const res = await client.call('account.models', { id: accountId }).catch(() => null);
+      if (stale()) return list;
       list = res?.models ?? [];
       modes = res?.modes ?? null;
       if (store.getState().modelsAccount === accountId) setFreshness(res ? { at: res.at, stale: res.stale === true, refreshing: res.refreshing === true, detail: res.detail } : NO_FRESHNESS);
     } else setFreshness(NO_FRESHNESS);
-    if (list.length === 0) {
+    // A new chat on an added agent has no session yet. The account's own list is the only one; a session-less read would be another agent's.
+    if (list.length === 0 && !(acp && !sessionId)) {
       list = await client.call('session.models', sessionId ? { sessionId } : gemini && draftProfileId ? { profileId: draftProfileId } : {});
     }
-    // A late answer for an account the composer has since left is dropped.
-    if (store.getState().modelsAccount !== accountId) return list;
+    // A late answer for an account, or a chat, the composer has since left is dropped.
+    if (stale() || store.getState().modelsAccount !== accountId) return list;
     if (list.length > 0 || gemini) store.setState({ models: list, agentModes: modes });
     if (grok) rememberGrokModels(list); // ticket 499: Settings and the project menu offer the models Grok last listed
     return list;
-  }, [sessionId, draftProfileId, accountId, gemini]);
+  }, [sessionId, draftProfileId, accountId, gemini, acp]);
   // ticket 532: while the host refreshes a remembered list in the background, ask again until it has (bounded), so the menu swaps in the new list on its own.
   const polls = useRef(0);
   const { retry } = load;
@@ -470,5 +529,11 @@ export function useChatModels(): {
   }, [freshness, retry]);
   const account = useIdx((s) => (accountId ? s.profiles.find((p) => p.id === accountId) : undefined));
   const custom = useMemo(() => savedCustomModels(account), [account]);
-  return { models, provider: agent, status: load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading', freshness, account, custom };
+  const status = load.status === 'error' ? 'error' : load.status === 'ready' ? 'ready' : 'loading';
+  // ticket 1266: the model tray reads this account's list state from here instead of loading it a second time.
+  useEffect(() => { if (accountId) useModelsSeen.setState({ [accountId]: { status, freshness } }); }, [accountId, status, freshness]);
+  return { models, provider: agent, status, freshness, account, custom };
 }
+
+/** ticket 1266: the last list state the composer saw per account (loading, ready, error; refreshing or old), shared with the model tray. */
+export const useModelsSeen = create<Record<string, { status: 'loading' | 'ready' | 'error'; freshness: ModelsFreshness }>>(() => ({}));

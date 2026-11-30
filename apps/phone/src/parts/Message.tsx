@@ -1,12 +1,14 @@
 import { memo, useState, type ReactNode } from 'react';
-import { agentNoteOf, commentRef, reviewCommentsOf } from '@idx/phone-core';
-import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS, plainToolFailure } from '@idx/protocol/config';
+import { agentNoteOf, commentRef, reviewCommentsOf, taskLabel } from '@idx/phone-core';
+import { PHONE_CHAT_V2, PHONE_REMOTE, STOP_ERROR, UNITS } from '@idx/protocol/config';
+import { plainToolFailure } from '@idx/protocol/tool-failure';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Message as Msg, Part } from '@idx/protocol/schemas';
 import { stepTitle } from '../steps';
 import { RichText } from './rich';
 import { Disclosure, IconButton, LinkButton, Notice } from '../kit';
 import { Icon } from './icons';
+import { elapsed } from './ui';
 
 const A = PHONE_REMOTE.app;
 const C = PHONE_CHAT_V2.copy;
@@ -72,7 +74,7 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
     case 'worked':
       return <Notice key={key}>{A.worked(Math.round(p.durationMs / UNITS.secondMs), p.toolCount)}</Notice>;
     case 'task':
-      return <p key={key} className="step"><span className="step-dot" aria-hidden />{p.description ?? p.subagentType ?? p.taskType}</p>;
+      return <p key={key} className="step"><span className="step-dot" aria-hidden />{taskLabel(p)}</p>;
     default:
       return null;
   }
@@ -85,6 +87,10 @@ function partView(p: Part, results: Map<string, StepResult>, key: number, hideTo
 function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hideTools?: ReadonlySet<string>): ReactNode[] {
   const out: ReactNode[] = [];
   let tools: Array<{ part: Part; key: number }> = [];
+  // IDX-1256: the turn's "worked" part names the last fold ("Worked for 1m 04s · 5 steps", the desktop's row) instead of a second line.
+  const worked = parts.find((p): p is Extract<Part, { type: 'worked' }> => p.type === 'worked');
+  const lastToolIndex = parts.reduce((last, p, i) => (p.type === 'tool_use' || p.type === 'task' ? i : last), -1);
+  let workedUsed = false;
   const flush = () => {
     if (tools.length === 0) return;
     const failed = tools.some((t) => t.part.type === 'tool_use' && results.get(t.part.id)?.isError);
@@ -96,7 +102,9 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hid
       tools = [];
       return;
     }
-    const label = PHONE_WEB.copy.work(n);
+    const isLast = tools[tools.length - 1]!.key === lastToolIndex;
+    const label = worked && isLast ? PHONE_WEB.copy.workedFor(elapsed(worked.durationMs), n) : PHONE_WEB.copy.work(n);
+    if (worked && isLast) workedUsed = true;
     out.push(
       <Disclosure key={`work-${tools[0]!.key}`} className="work" defaultOpen={failed} data-testid="work-fold" summary={label}>
         {tools.map((t) => partView(t.part, results, t.key, hideTools))}
@@ -108,6 +116,7 @@ function agentBody(parts: readonly Part[], results: Map<string, StepResult>, hid
     if (p.type === 'tool_use' && hideTools?.has(p.id)) return;
     if (p.type === 'tool_use' || p.type === 'task') { tools.push({ part: p, key: i }); return; }
     flush();
+    if (p.type === 'worked' && (workedUsed || i > lastToolIndex && lastToolIndex >= 0)) return;
     const node = partView(p, results, i, hideTools);
     if (node) out.push(node);
   });
@@ -127,8 +136,8 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
     return (
       <>
         {note ? (
-          <Disclosure className="agent-note" data-testid="agent-note" summary={note.label}>
-            <Notice>{note.note}</Notice>
+          <Disclosure className="system-event" summaryTestId="agent-note" summary={<><Icon name="retry" /><span>{note.label}</span></>}>
+            <span data-testid="agent-note-detail">{note.note}</span>
           </Disclosure>
         ) : null}
         {text ? (
@@ -136,7 +145,7 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
             {comments ? (
               <div className="review-bubble" data-testid="review-comments-bubble">
                 <span className="review-label">{comments.label}</span>
-                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span>{c.text}</span></li>)}</ul>
+                <ul>{comments.items.map((c) => <li key={c.id}><code>{commentRef(c)}</code><span className="review-text">{c.text}</span></li>)}</ul>
                 <Disclosure className="fold" summary={PHONE_WEB.copy.changes.showFullMessage}><RichText text={text} /></Disclosure>
               </div>
             ) : <RichText text={text} />}

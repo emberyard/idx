@@ -25,9 +25,9 @@ const many = () => Object.fromEntries([
 ].map((c) => [c.id, c]));
 const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' });
 const state = (sessions = many(), extra: object = {}) => ({ ...ready, projects: { p1: project }, sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra });
-const rows = (): string[] => [...document.querySelectorAll('[data-this-project] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
+const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
-beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null }); });
+beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null, putAwayArchived: Date.now() }); });
 
 describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
   it('every chat is in exactly one of pinned / listed / more / parked; the cap holds and age plays no part', () => {
@@ -83,29 +83,23 @@ describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
 });
 
 describe('IDX-563 sidebar chat list', () => {
-  it('shows 10, then N parked chats (folded, never archived), then one Show all link (IDX-1183: no separate See more)', async () => {
+  it('design v5: shows 10, then the chats an older build parked (listed, no put-away fold); no Show more row, the rest is on the All chats page', async () => {
     usePrefs.getState().update({ parked: { c14: 1, c15: 1, c16: 1, c17: 1, c18: 1, c19: 1 } });
-    const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
-    expect(rows()).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
+    renderWithIdx(<Sidebar />, { state: state() });
+    expect(rows().slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /^See .* more$/ })).toBeNull();
-    const parked = screen.getByRole('button', { name: PUT_AWAY.copy.row(6) });
-    expect(parked).toHaveAttribute('aria-expanded', 'false');
-    expect(rows()).not.toContain('c14');
-    await user.click(parked);
+    expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(6) })).toBeNull();
     expect(rows().slice(10)).toEqual(['c14', 'c15', 'c16', 'c17', 'c18', 'c19']);
-    await user.click(screen.getByRole('button', { name: 'Show all 20' }));
-    expect(store.getState().view).toBe('chat');
-    expect(rows().length).toBeGreaterThan(10);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
 
-  it('IDX-1183: a parked chat that waits on you is in the Needs you group, not in its list', () => {
+  it('design v5: a parked chat that waits on you is back in its list with the amber dot, and no put-away fold shows it', () => {
     usePrefs.getState().update({ parked: { c18: 1, c19: 1 } });
     const s = many();
     s.c19 = { ...s.c19!, status: 'needs_you' };
     renderWithIdx(<Sidebar />, { state: state(s, { attention: [makeAttention({ sessionId: 'c19', projectId: 'p1', kind: 'question', since: now })] }) });
-    expect(rows()).not.toContain('c19');
-    expect(within(screen.getByRole('region', { name: 'Needs you' })).getByText('Chat 19')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeInTheDocument();
+    expect(rows()).toContain('c19');
+    expect(document.querySelector('[data-chat-row="c19"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('Newest created never moves a row on a reply; Latest activity puts the chat with the newest reply first; Manual keeps your order', () => {
@@ -148,13 +142,13 @@ describe('IDX-563 sidebar chat list', () => {
     expect(usePrefs.getState().chatOrder).toBeNull();
   });
 
-  it('the Open projects menu offers Newest first, Recent and Manual for chats, and Park chats not used for; a choice is remembered in nav', async () => {
+  it('the Open projects menu offers Newest first, Recent and Manual for chats, and Archive chats not used for; a choice is remembered in nav', async () => {
     const other = makeProject({ id: 'p2', name: 'web', kind: 'repo', path: '/code/web' });
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state(), projects: { p1: project, p2: other }, windowProjectIds: ['p1', 'p2'] } });
     await user.click(screen.getByRole('button', { name: 'Project list options' }));
     const menu = screen.getByRole('menu');
     expect(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortRecent })).toBeChecked(); // ticket 653: Latest activity is the default
-    expect(within(menu).getByRole('menuitem', { name: PUT_AWAY.copy.bulk })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: CHAT_LIST.copy.parkBulk })).toBeInTheDocument();
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: CHAT_LIST.copy.sortManual }));
     expect(store.getState().nav.chatSort).toBe('manual');
   });
@@ -201,7 +195,7 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     chat(3, 0, { lastActivityAt: now - 10 * 3_600_000, lastEventAt: now - 3 * DAY_MS }),
     chat(4, 0, { lastActivityAt: now - 3_600_000 }),
   ].map((c) => [c.id, c]));
-  const ageOf = (id: string) => new Date(document.querySelector(`[data-this-project] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
+  const ageOf = (id: string) => new Date(document.querySelector(`[data-sidebar-section="other-projects"] [data-chat-row="${id}"] [data-age]`)!.getAttribute('datetime')!).getTime();
 
   it('each row shows its activity time and the rows read newest to oldest top-down', () => {
     const s = mixed();
@@ -216,8 +210,18 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
     const s = mixed();
     const { user } = renderWithIdx(<Sidebar />, { state: state(s) });
     const before = rows(); const labels = before.map(ageOf);
-    await user.click(within(document.querySelector('[data-this-project] [data-chat-row="c2"]') as HTMLElement).getAllByRole('button')[0]!);
+    await user.click(within(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="c2"]') as HTMLElement).getAllByRole('button')[0]!);
     expect(rows()).toEqual(before);
     expect(rows().map(ageOf)).toEqual(labels);
+  });
+});
+
+describe('Recents rows carry the agent mark (IDX-1259)', () => {
+  it('a chat with no project shows the mark of its agent before the title', () => {
+    const q = makeProject({ id: 'q1', name: 'Plan the trip', kind: 'sandbox', path: '/tmp/q1' });
+    const s = makeSession({ id: 'qs', projectId: 'q1', kind: 'grok', title: 'Plan the trip', lastEventAt: now });
+    renderWithIdx(<Sidebar />, { state: { ...ready, projects: { p1: project, q1: q }, sessions: { qs: s }, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
+    const row = document.querySelector('[data-quick-chat="q1"]')!;
+    expect(row.querySelector('[data-row-leading] [data-cli-mark="grok"]')).not.toBeNull();
   });
 });

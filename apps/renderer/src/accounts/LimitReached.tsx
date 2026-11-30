@@ -1,18 +1,22 @@
-import { CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
-import { ArrowRightLeft, BellRing, ExternalLink } from 'lucide-react';
+import { CLI_MARK, LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
+import { ArrowRightLeft, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { preload } from '../host/preload';
 import { useClient, useIdxStore } from '../store/context';
 import { cn } from '../lib/cn';
 import { useReadingWidth } from '../lib/readingWidth';
 import { openLink } from '../links/openLink';
-import { forkTargets, useForkTo } from '../chat/ForkToCli';
+import { forkTargets } from '../chat/ForkToCli';
+import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
+import { accountReaches, chatsForReach, roomyAccount, suggestedLabel, switchAccount } from '../composer/switcher/switcherModel';
+import { useAccountMeta } from './meta';
+import { kindInfo } from '../store/profiles';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
-import { Button, Check, Notice, toast, Tooltip } from '../ui';
+import { Button, Notice, Segmented, toast, Tooltip } from '../ui';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
-import { reminderKey, useChatLimit, useLimitReminders, whenText } from './limit';
+import { reminderKey, switchTargets, useChatLimit, useLimitReminders, whenText } from './limit';
 
 const L = LIMIT_CARD.copy;
 const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccount };
@@ -24,20 +28,34 @@ const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccoun
  * Claude's usage page. It clears itself when the window resets. Never switches or rotates accounts by itself.
  */
 export function LimitReached({ sessionId }: { sessionId: string }) {
+  // ticket 1349: the card reads every chat's messages (which account has room). Read only while a limit is reached: subscribed always, this
+  // rendered on every streamed frame of every chat (60 a second per streaming chat, measured) to return nothing.
+  const { reach } = useChatLimit(sessionId);
+  const known = useIdx((s) => s.sessions[sessionId] !== undefined);
+  // Dismissed stays here, so it holds while the card comes and goes as before.
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  return reach && known ? <LimitReachedCard sessionId={sessionId} dismissed={dismissed} setDismissed={setDismissed} /> : null;
+}
+
+function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: string; dismissed: string | null; setDismissed: (key: string | null) => void }) {
   const { reach, account, now } = useChatLimit(sessionId);
   const session = useIdx((s) => s.sessions[sessionId]);
   const { caps } = useAccountCapabilities(account?.id);
   const card = useLab(LIMIT_CARD.labId).allows();
   const profiles = useIdx((s) => s.profiles);
-  const openFork = useForkTo((s) => s.open);
+  // ticket 1266: Switch agent opens the one model picker on its agents; another agent continues this chat in place, the conversation carried.
+  // ticket 1340: when another account of the same agent has room, the picker opens on it, first and selected.
+  const openFork = (id: string, suggest: string | null) => useSwitcher.getState().open(switcherScope(id, null), 'rail', suggest);
+  const usageAll = useAccountMeta((s) => s.usage);
+  const sessionsAll = useIdx((s) => s.sessions);
+  const messagesAll = useIdx((s) => s.messages);
   const width = useReadingWidth();
-  const [dismissed, setDismissed] = useState<string | null>(null);
   const rkey = reminderKey(session?.profileId ?? sessionId);
   const reminded = useLimitReminders((s) => s.at[rkey]);
   const marks = useLimitReminders.getState();
   const client = useClient();
   const store = useIdxStore();
-  const armedAt = useIdx((s) => s.resumeAt[sessionId]);
+  const resume = useIdx((s) => s.resumeAt[sessionId]);
   if (!reach || !session) return null;
   const accountName = account?.label ?? C.fallbackAccount;
   const key = `${reach.name}:${reach.resetsAt ?? ''}`;
@@ -46,6 +64,11 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
   // ticket 728: the card says the CLI by name, and offers the hand-off only when another CLI has an account to receive it.
   const cli = CLI_MARK.names[session.kind as keyof typeof CLI_MARK.names] ?? C.fallbackAccount;
   const canHandOff = card && forkTargets(profiles).some((p) => p.provider !== session.kind);
+  const canSwitch = switchTargets(profiles, account ?? undefined, true).length > 0;
+  const sameAgent = account ? profiles.filter((p) => kindInfo(p).agent === kindInfo(account).agent) : [];
+  const reaches = accountReaches(sameAgent, usageAll, chatsForReach(sessionsAll, messagesAll), now, sessionId);
+  const sameAccounts = sameAgent.map((p) => switchAccount(p, usageAll[p.id], now, (at) => whenText(at, now), reaches[p.id]));
+  const roomy = roomyAccount(sameAccounts, account ? sameAccounts.find((a) => a.id === account.id) : null);
   const waiting = reach.resetsAt !== undefined && reminded === reach.resetsAt;
   const wait = (): void => {
     const at = reach.resetsAt;
@@ -54,12 +77,14 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
       .then((ok) => { if (ok) marks.mark(rkey, at); else toast({ title: "Couldn't set the reminder", tone: 'error' }); });
   };
   const cancel = (): void => { marks.clear(rkey); void preload().cancelReminder(rkey); };
-  const armed = reach.resetsAt !== undefined && armedAt === reach.resetsAt;
+  // ticket 897: the host keeps the wait (armed by itself at the limit, or by this tick) and continues the chat once at the reset.
+  const armed = resume?.state === 'waiting' ? resume : undefined;
+  const stoppedReason = resume?.state === 'stopped' ? resume.reason : undefined;
   const armResume = (): void => {
     const at = reach.resetsAt;
     if (at === undefined) return;
     void client.call('limitResume.arm', { sessionId, at }).then(
-      (row) => store.setState((s) => ({ resumeAt: { ...s.resumeAt, [row.sessionId]: row.at } })),
+      (row) => store.setState((s) => ({ resumeAt: { ...s.resumeAt, [row.sessionId]: row } })),
       () => toast({ title: "Couldn't set this chat to continue", tone: 'error' }),
     );
   };
@@ -67,42 +92,44 @@ export function LimitReached({ sessionId }: { sessionId: string }) {
     store.setState((s) => { const { [sessionId]: _gone, ...resumeAt } = s.resumeAt; return { resumeAt }; });
     void client.call('limitResume.clear', { sessionId }).catch(() => undefined);
   };
-  // R2-15 / RM-65: a plain banner. Ink title (limit, reset time), the amber glyph is the only colour; one filled-looking action (Wait and notify), the rest quiet.
+  // ticket 1328: what happens at the reset is one choice. Continue = the host sends Continue once (armed by the person or by the host itself);
+  // tell = a local reminder only. They exclude each other; pressing the picked one again clears it.
+  const noTime = reach.resetsAt === undefined;
+  const choice: 'continue' | 'tell' | null = armed ? 'continue' : waiting ? 'tell' : null;
+  const pick = (v: 'continue' | 'tell'): void => {
+    if (v === choice) { if (v === 'continue') undoResume(); else cancel(); return; }
+    if (v === 'continue') { if (waiting) cancel(); armResume(); } else { if (armed) undoResume(); wait(); }
+  };
+  // ticket 1328: the single place to act on a limit, two rows at most. Row 1: who hit the limit and when it resets, with the one filled action
+  // (Switch agent; Switch account when no other agent can take the chat). Row 2: the quiet ways to wait. The amber glyph is the only colour.
+  const primary = canHandOff || roomy ? (
+    <Tooltip label={roomy ? `${L.continueTip} ${L.suggestFirst(suggestedLabel(roomy))}` : L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" data-suggest={roomy?.id} onClick={() => openFork(sessionId, roomy?.id ?? null)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
+  ) : canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" /> : null;
   return (
     <div data-testid="limit-banner" data-limit="rejected" data-level="important" className={cn('mx-auto w-full px-gutter pb-2', width)}>
-      <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss}>
-        <span className="flex min-w-0 flex-col gap-2">
-          <span data-testid="limit-title" className="font-medium text-foreground-strong">{C.title(reach.name, resets)}</span>
-          {card && session.kind !== 'claude' ? <span data-testid="limit-next" className="type-meta">{L.next(cli, resets)}</span> : <span data-testid="limit-next" className="sr-only">{C.next(resets)}</span>}
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {reach.resetsAt !== undefined ? (
-              waiting ? (
-                <span data-testid="limit-waiting" className="flex items-center gap-1 text-muted-foreground" title={C.waitingNote}>
-                  <BellRing aria-hidden className="size-icon-sm" />{C.waiting(whenText(reach.resetsAt, now))}
-                  <Button size="sm" variant="quiet" onClick={cancel}>{C.cancelWait}</Button>
-                </span>
-              ) : (
-                <Tooltip label={C.waitingNote}><Button size="sm" variant="secondary" data-testid="limit-wait" onClick={wait}>{C.wait}</Button></Tooltip>
-              )
-            ) : null}
-            <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly />
-            {canHandOff ? (
-              <Tooltip label={L.continueTip}><Button size="sm" variant="ghost" data-testid="limit-handoff" onClick={() => openFork(sessionId)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
-            ) : null}
+      <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss} {...(primary ? { className: '[&>svg]:mt-1.5' } : {})}>
+        <span className="flex min-w-0 flex-col gap-1">
+          <span data-testid="limit-row-main" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined, noTime)}</span>
+            {primary ? <span data-testid="limit-continue-now" className="flex shrink-0 items-center gap-2">{primary}</span> : null}
+          </span>
+          {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
+          <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
+          {/* Row 2, all quiet. ticket 1328: ONE choice for the reset, nothing picked until the person picks: the host continues the chat once by itself, or
+              only a reminder is shown. Pressing the picked option again clears it. Then another sign-in and the agent's usage page. */}
+          <span data-testid="limit-fallback" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
+            <span className="type-meta">{L.whenLabel}</span>
+            <span data-testid="limit-when" data-value={choice ?? ''} className="inline-flex">
+              <Segmented size="xs" label={L.whenLabel} value={choice} onValueChange={pick} options={[
+                { value: 'continue', label: L.whenContinue, disabled: noTime && !armed, hint: noTime && !armed ? L.resumeNoTime : armed ? `${L.waiting(cli, whenText(armed.at, now))}. ${L.waitingHint}` : `${L.waitingHint} ${L.resumeClosed}` },
+                { value: 'tell', label: L.whenTell, disabled: noTime, hint: noTime ? L.resumeNoTime : waiting && reach.resetsAt !== undefined ? `${C.waiting(whenText(reach.resetsAt, now))}. ${C.waitingNote}` : C.waitingNote },
+              ]} />
+            </span>
+            {(canHandOff || roomy) && canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="ghost" /> : null}
             {caps.usageStyle === 'plan-windows' ? (
-              <Button size="sm" variant="ghost" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
+              <Button size="sm" variant="quiet" data-testid="limit-usage" onClick={() => openLink(LIMIT_REACHED.usageUrl)}><ExternalLink />{C.openUsage}</Button>
             ) : null}
-            {armed && reach.resetsAt !== undefined ? (
-              <span data-testid="limit-resume-armed" className="flex items-center gap-1">
-                {L.resumeArmed(whenText(reach.resetsAt, now))}
-                <Button size="sm" variant="quiet" data-testid="limit-resume-undo" onClick={undoResume}>{L.resumeUndo}</Button>
-              </span>
-            ) : (
-              <label className="-ml-1 flex items-center gap-1" title={reach.resetsAt === undefined ? L.resumeNoTime : L.resumeClosed}>
-                <Check data-testid="limit-resume-tick" aria-label={L.resumeTick} checked={false} disabled={reach.resetsAt === undefined} onChange={armResume} />
-                {L.resumeTick}
-              </label>
-            )}
+            {stoppedReason ? <span data-testid="limit-resume-stopped" className="type-meta">{L.stoppedLine(stoppedReason)}</span> : null}
             <span data-testid="limit-resume-closed" className="sr-only">{L.resumeClosed}</span>
           </span>
         </span>

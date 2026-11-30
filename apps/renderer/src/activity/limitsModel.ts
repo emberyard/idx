@@ -1,9 +1,10 @@
-import { ACCOUNTS, AGE_LABELS, COMPACT_TIME, DAY_MS, UNITS, USAGE_ACTIVITY } from '#config';
+import { ACCOUNTS, AGE_LABELS, COMPACT_TIME, DAY_MS, UNITS, USAGE_ACTIVITY, USAGE_SAMPLES } from '#config';
 import { capabilitiesOf } from '../accounts/capabilities';
 import { chatReach } from '../accounts/limit';
 import type { AccountUsage, Message, Profile, Session } from '../host/rpc';
 import { CREDIT_ROLES, cliNameOf, type StripAccount, type StripWindow } from '../usage/stripModel';
 import { headlineWindow, tightestWindow } from '../usage/barModel';
+import { limitBar, type LimitBar } from '@idx/protocol/limit-view';
 
 /*
  * ticket 1165 (wave 4, lane L3): what the Limits region of the Activity page shows, worked out from the same `stripAccounts()` the sidebar meter reads.
@@ -13,10 +14,15 @@ import { headlineWindow, tightestWindow } from '../usage/barModel';
 export type LimitState = 'ok' | 'near' | 'reached';
 const P = USAGE_ACTIVITY.page;
 
-/** One window: reached (the CLI's own verdict, or a full meter), near (at the warn line or over), else ok. Colour follows: ink, attn, danger. */
+/** One window's bar: the one rule (`limitBar`: fill = what is left; ink, amber when low, red when reached). Activity, Details and the phone agree. */
+export function windowBar(w: StripWindow): LimitBar {
+  return limitBar({ percent: w.percent, reached: w.reached, evenPace: w.evenPace });
+}
+
+/** One window's state, from the one rule. A window with no figure counts as ok here (its row says "Not reported"). */
 export function windowState(w: StripWindow): LimitState {
-  if (w.reached || (w.percent !== undefined && w.percent >= ACCOUNTS.usage.percent)) return 'reached';
-  return w.percent !== undefined && w.percent >= ACCOUNTS.usage.warnAtPercent ? 'near' : 'ok';
+  const s = windowBar(w).state;
+  return s === 'unknown' ? 'ok' : s;
 }
 
 const RANK: Record<LimitState, number> = { ok: 0, near: 1, reached: 2 };
@@ -33,7 +39,7 @@ export function accountState(a: StripAccount): LimitState {
 }
 
 export type CardKind = 'plan' | 'metered' | 'failed' | 'unread';
-export interface LimitCard { account: StripAccount; profile: Profile | undefined; kind: CardKind; state: LimitState; headline: number | undefined; failure: string | undefined }
+export interface LimitCard { account: StripAccount; profile: Profile | undefined; kind: CardKind; state: LimitState; headline: number | undefined; /** The plain cause of a failed check, from `USAGE_SAMPLES.copy.failure`; the raw message never reaches the card. */ failure: string | undefined }
 
 /** Plan accounts with figures, accounts whose check failed, and pay-per-token accounts get a card. Everything else is a muted line or nothing. */
 export function limitCards(accounts: readonly StripAccount[], profiles: readonly Profile[]): { cards: LimitCard[]; noLimit: StripAccount[]; unread: StripAccount[] } {
@@ -45,7 +51,7 @@ export function limitCards(accounts: readonly StripAccount[], profiles: readonly
     const base = { account: a, profile, state: accountState(a), headline: (tightestWindow(a) ?? headlineWindow(a))?.percent };
     if (a.planWindows || caps?.usageStyle === 'plan-windows') {
       if (a.reported) cards.push({ ...base, kind: 'plan', failure: undefined });
-      else if (a.check?.ok === false) cards.push({ ...base, kind: 'failed', failure: a.check.failure?.message ?? 'the check failed' });
+      else if (a.check?.ok === false) cards.push({ ...base, kind: 'failed', failure: USAGE_SAMPLES.copy.failure[a.check.failure?.kind ?? ''] ?? USAGE_SAMPLES.copy.failure.failed });
       else unread.push(a);
     } else if (caps?.usageStyle === 'tokens-cost' && caps.billing === 'per-token') cards.push({ ...base, kind: 'metered', failure: undefined });
     else noLimit.push(a);

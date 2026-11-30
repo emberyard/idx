@@ -73,7 +73,6 @@ export function placeMenu(p: Project, actions: Actions, o: PlaceMenuOptions): Me
   const archived = actions.archivedCount(p.id);
   const windows = o.places?.windows ?? [];
   return menuModel([
-    { kind: 'item', id: 'new-chat', label: SIDEBAR_NAV.copy.newChatIn(noun), icon: Plus, onSelect: () => void actions.newChatInProject(p.id) },
     { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, icon: AppWindow, keys: keysFor('palette.openNewWindow'), onSelect: () => void actions.openProjectWindow(p.id) },
     ...(o.places?.detached ? [{ kind: 'item' as const, id: 'reattach', label: WINDOW_PLACE.reattach, icon: ArrowRightToLine, description: WINDOW_PLACE.reattachDetail, onSelect: () => void actions.reattachProject(p.id) }] : []),
     ...(o.places?.elsewhere ? [{ kind: 'item' as const, id: 'bring-here', label: 'Bring here', description: 'Moves it into this window', icon: ArrowRightToLine, keys: keysFor('palette.bringHere'), onSelect: () => void actions.bringProjectHere(p.id) }] : []),
@@ -167,7 +166,7 @@ function startCliEntry(p: Project): MenuEntry {
     submenu: [
       { kind: 'label', id: 'start-cli-hint', label: NEW_CHAT_CLI.projectHint },
       { kind: 'item', id: 'start-cli-follow', label: NEW_CHAT_CLI.followSettings, description: settings, checked: own === undefined, onSelect: () => setProjectStartCli(p.id, null) },
-      ...(Object.keys(AGENT_CHOICE_LABEL) as Array<keyof typeof AGENT_CHOICE_LABEL>).map((cli): MenuEntry => ({ kind: 'item', id: `start-cli-${cli}`, label: AGENT_CHOICE_LABEL[cli], checked: own === cli, onSelect: () => setProjectStartCli(p.id, cli) })),
+      ...(Object.keys(AGENT_CHOICE_LABEL) as Array<keyof typeof AGENT_CHOICE_LABEL>).filter((cli) => cli !== 'acp').map((cli): MenuEntry => ({ kind: 'item', id: `start-cli-${cli}`, label: AGENT_CHOICE_LABEL[cli], checked: own === cli, onSelect: () => setProjectStartCli(p.id, cli) })),
     ],
   };
 }

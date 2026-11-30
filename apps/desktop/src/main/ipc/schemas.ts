@@ -81,6 +81,7 @@ export const IPC_ARGS = {
   [IPC.displaySetZoom]: z.tuple([z.number().finite()]),
   [IPC.displaySetTheme]: z.tuple([z.enum(['system', 'light', 'dark'])]),
   [IPC.displayCurrent]: z.tuple([]),
+  [IPC.windowButtons]: z.tuple([]),
   [IPC.reminderSet]: z.tuple([z.strictObject({
     key: z.string().min(1).max(IPC_LIMITS.idChars), at: z.number().finite(),
     title: z.string().min(1).max(REMINDERS.titleChars), body: z.string().max(REMINDERS.bodyChars),
@@ -130,6 +131,7 @@ export const IPC_ARGS = {
   [IPC.revealInFinder]: z.tuple([AbsPath]),
   [IPC.openInEditor]: z.tuple([AbsPath, EditorSchema]),
   [IPC.readMarkdown]: z.tuple([AbsPath]),
+  [IPC.fileThumbnail]: z.tuple([AbsPath]),
   [IPC.pathInfo]: z.tuple([z.array(LocalPath).min(1).max(CHAT_LINKS.statBatch)]),
   [IPC.listEditors]: z.tuple([]),
   [IPC.openRuntimeLicences]: z.tuple([]),
@@ -145,6 +147,8 @@ export const IPC_ARGS = {
   [IPC.updateInstall]: z.tuple([]),
   [IPC.updateSkip]: z.tuple([]),
   [IPC.updateGetStatus]: z.tuple([]),
+  [IPC.nightlyInfo]: z.tuple([]),
+  [IPC.nightlyRun]: z.tuple([z.enum(['update', 'apply', 'rollback', 'reseed'])]),
   [IPC.rollbackInfo]: z.tuple([]),
   [IPC.rollbackInstall]: z.tuple([z.string().regex(/^\d+\.\d+\.\d+$/)]),
   [IPC.rollbackOpenDmg]: z.tuple([z.string().regex(/^\d+\.\d+\.\d+$/)]),
@@ -159,7 +163,27 @@ export const IPC_ARGS = {
   [IPC.obsBundlePreview]: z.tuple([BundleNote]),
   [IPC.obsBundleSave]: z.tuple([BundleNote]),
   [IPC.obsRevealLogs]: z.tuple([]),
+  [IPC.obsReadLog]: z.tuple([z.string().min(1).max(100)]),
   [IPC.obsReport]: z.tuple([ObsReportSchema]),
+  [IPC.hostsList]: z.tuple([]),
+  [IPC.hostsCurrent]: z.tuple([]),
+  [IPC.hostsAddAddress]: z.tuple([z.strictObject({
+    name: z.string().min(1).max(80),
+    address: z.string().min(1).max(200),
+    port: z.number().int().min(1).max(65535),
+    token: z.string().min(16).max(128),
+  })]),
+  [IPC.hostsAddSsh]: z.tuple([z.strictObject({
+    name: z.string().min(1).max(80),
+    target: z.string().min(1).max(200),
+    sshPort: z.number().int().min(1).max(65535).optional(),
+    identity: z.string().min(1).max(500).optional(),
+    dataDir: z.string().min(1).max(500),
+    remotePort: z.number().int().min(1).max(65535),
+  })]),
+  [IPC.hostsRemove]: z.tuple([z.string().min(1).max(80)]),
+  [IPC.hostsUse]: z.tuple([z.string().min(1).max(80).nullable()]),
+  [IPC.hostsPreview]: z.tuple([z.number().int().min(1).max(65535)]),
 } as const;
 
 export type IpcChannel = keyof typeof IPC_ARGS;

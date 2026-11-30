@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { cn } from '../lib/cn';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
-import { Button, Check, Input, Select, Skeleton } from '../ui';
+import { Button, Check, Input, Select, Skeleton, Tooltip } from '../ui';
 import { SheetShell } from './CommitSheet';
 import { isProtectedBranch, shipCommands, titleHasKey } from './model';
 import { ShipConfirm } from './ShipConfirm';
@@ -99,7 +99,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
       </div>
       <dl className="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-x-3 gap-y-4 text-sm">
         <dt className="text-muted-foreground">{SHIP_UI.remote}</dt>
-        <dd data-testid="ship-remote" className="min-w-0 truncate border border-transparent px-3 type-code" title={remoteName ? plan.url : undefined}>{remoteName ? `origin (${remoteName})` : 'origin'}</dd>
+        <Tooltip bare label={remoteName ? plan.url : ''}><dd data-testid="ship-remote" className="min-w-0 truncate border border-transparent px-3 type-code" aria-description={remoteName ? plan.url : undefined}>{remoteName ? `origin (${remoteName})` : 'origin'}</dd></Tooltip>
         <dt className="text-muted-foreground">{SHIP_UI.head}</dt>
         <dd className="flex min-w-0 items-center gap-2">
           {plan.pushed ? <span data-testid="ship-head" className="min-w-0 truncate border border-transparent px-3 type-code">{head}</span> : (
@@ -121,7 +121,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
         <span className="type-meta text-muted-foreground">{SHIP_UI.commits}</span>
         {plan.commits.length === 0 ? <p data-testid="ship-no-commits" className="text-sm text-muted-foreground">{SHIP_UI.commitsNone}</p> : (
           <ul data-testid="ship-commits" className="flex max-h-40 flex-col overflow-y-auto type-code">
-            {plan.commits.map((c) => <li key={c.sha} data-testid="ship-commit" className="flex h-row-slim min-w-0 gap-2"><span className="shrink-0 text-muted-foreground">{c.sha.slice(0, 7)}</span><span className="min-w-0 truncate">{c.subject}</span></li>)}
+            {plan.commits.map((c) => <li key={c.sha} data-testid="ship-commit" className="flex min-h-row-slim min-w-0 gap-2"><span className="shrink-0 text-muted-foreground">{c.sha.slice(0, 7)}</span><span className="min-w-0 truncate">{c.subject}</span></li>)}
           </ul>
         )}
       </div>
@@ -166,7 +166,7 @@ function Body({ sessionId, plan }: { sessionId: string; plan: PrPlan }) {
           </div>
         ) : null}
         onConfirm={create} onNotNow={() => closeSheet(sessionId)} onDone={() => { closeSheet(sessionId); refreshShip(sessionId); }}>
-        <p className="mt-1 text-sm text-muted-foreground">{head} → {base} · {plan.repo}</p>
+        <p className="mt-1 min-w-0 break-words text-sm text-muted-foreground">{head} → {base} · {plan.repo}</p>
       </ShipConfirm>
     </SheetShell>
   );

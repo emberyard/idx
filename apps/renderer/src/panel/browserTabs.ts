@@ -45,16 +45,8 @@ export function tabDetail(t: TabLike, projectPath: string | null, home: string |
   return a.replace(/^https?:\/\//, '');
 }
 
-export type CloseMany = 'others' | 'right' | 'all';
-
-/** ticket 657: which tabs a "close many" closes, in strip order. `pivot` = the tab the menu was opened on. */
-export function tabsToClose<T extends { id: string }>(tabs: readonly T[], pivot: string, which: CloseMany): T[] {
-  const at = tabs.findIndex((t) => t.id === pivot);
-  if (which === 'all') return [...tabs];
-  if (at < 0) return [];
-  if (which === 'others') return tabs.filter((t) => t.id !== pivot);
-  return tabs.slice(at + 1);
-}
+/** ticket 657 / ticket 1374: which tabs a "close many" closes is the shared rule (`ui/tabClose.ts`); kept here under its old names. */
+export { type CloseWhich as CloseMany, tabsToClose } from '../ui/tabClose';
 
 /**
  * Case-insensitive match of every word of `query` against a tab's name and its short address (a file's path inside the

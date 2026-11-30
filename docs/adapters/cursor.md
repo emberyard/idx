@@ -38,7 +38,12 @@ Generic ACP code is its own package, `@idx/acp` (connection with an agent label,
 
 ## Plan usage (IDX-747, 31 Oct 2026, cursor-agent 2026.10.22-27dcf5f)
 
-`cursor-agent` has no usage command. Ticket 795 reads `accessToken` from `~/.cursor/auth.json` and asks `https://cursor.com/api/usage-summary`. A unified plan, or a summary whose percents are all zero, then POSTs `https://cursor.com/api/dashboard/get-current-period-usage`. Pools are Plan, Cursor Models and Other Models. The macOS Keychain service `cursor-access-token` is read only when the person presses Re-check. Fixtures are the public unified-ultra shapes; this repo's tests do not call cursor.com.
+`cursor-agent` has no usage command. Ticket 795 reads `accessToken` from `~/.cursor/auth.json` (older cursor-agent) or, when that file is missing, the macOS Keychain item `cursor-access-token` / account `cursor-user` (cursor-agent 2026.10.22 keeps its sign-in only there). The Keychain is read whenever Settings > Agents and accounts > Cursor > "Read plan usage" is on (the default), with a 5 s timeout. It then asks `https://cursor.com/api/usage-summary` and, for a unified plan or a summary whose percents are all zero, POSTs `https://cursor.com/api/dashboard/get-current-period-usage` (a read). Pools are Plan, Cursor Models, Other Models (only when reported) and On-demand (only when enabled). Fixtures: the public unified-ultra shapes plus the 21 Nov 2026 live shapes (values replaced); this repo's tests do not call cursor.com.
+
+IDX-1263 (21 Nov 2026, live on the owner's Mac, same calls as Orca 1.4.263 `out/main/index.js`):
+- The cookie must be `WorkosCursorSessionToken=<url-encoded JWT sub>%3A%3A<JWT>`. The bare token gets 401 `not_authenticated`.
+- The POST needs `Origin: https://cursor.com` and `Referer: https://cursor.com/dashboard`; without them it is 403 `Invalid origin for state-changing request`.
+- The current-period reply gives `billingCycleStart/End` as epoch-millisecond strings and may leave out `apiPercentUsed`; its cycle is 7 days.
 
 ## How it maps onto IDX
 

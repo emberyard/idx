@@ -8,7 +8,7 @@
 // (newest first, nothing under "More models"). Typing filters, Enter picks, Escape closes and focus returns to the chip.
 // A row the CLI gave no description for says "no description from Claude". A chat already on an older model names it on the
 // chip and shows it checked, tagged Older. Settings > General > Latest models first: Off gives the CLI's own order.
-// The Mode menu lists Ask first, Accept edits, Plan only and Bypass, each with an icon and a sentence. Bypass is amber.
+// The Mode menu lists Ask first, Edits only, Plan only and Run without asking, each with one short line (IDX-1406); Auto and Don't ask only with Settings ▸ Advanced on.
 // Auto (tagged Caution) and Don't ask are under More modes. Approve for me is a row, not a mode. Pictures go to outDir. Exit 0 only when all pass.
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -34,18 +34,21 @@ const key = async (k, code, vk) => {
   await sleep(200);
 };
 const menu = () => M.eval(`(() => {
-  const m = document.querySelector('[role=menu][aria-label="Model"], [role=menu][aria-label^="Permissions"]');
+  // IDX-1266: the model list is the picker tray above the box (rows are options of its list); the mode menu is still a menu.
+  const m = document.querySelector('[data-model-tray], [role=menu][aria-label^="Permissions"]');
   if (!m) return null;
   const r = m.getBoundingClientRect();
-  const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
+  const rows = [...m.querySelectorAll('[role=menuitem], [role=menuitemcheckbox], [role=option]')].map((e) => ({ id: e.id, text: e.innerText.replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked') ?? (e.querySelector('[aria-label="In use"]') ? 'true' : null), disabled: e.getAttribute('aria-disabled') === 'true', tag: e.querySelector('[data-badge], .badge')?.textContent ?? null }));
   const labels = [...m.querySelectorAll('div')].map((e) => e.childNodes.length === 1 ? e.textContent.trim() : '').filter((t) => t && t.length < 40);
   const search = m.querySelector('[data-model-search]');
-  const firstRow = m.querySelector('[role=menuitem], [role=menuitemcheckbox]');
+  const firstRow = m.querySelector('[role=menuitem], [role=menuitemcheckbox], [role=option]');
   const searchFirst = !!(search && firstRow && (search.compareDocumentPosition(firstRow) & Node.DOCUMENT_POSITION_FOLLOWING));
   return { box: { l: r.left, t: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight, rows, labels, search: search ? { ph: search.placeholder, first: searchFirst } : null, active: m.getAttribute('aria-activedescendant') || document.activeElement?.getAttribute('aria-activedescendant'), focusInMenu: m.contains(document.activeElement) };
 })()`);
 const chip = (which) => M.eval(`(() => { const b = document.querySelector('[data-picker=${which}]'); if (!b) return null; const r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), l: r.left, r: r.right, focused: document.activeElement === b }; })()`);
 const openMenu = async (which) => { await M.eval(`document.querySelector('[data-picker=${which}]')?.click()`); return until(`${which} menu`, menu, 5000); };
+// IDX-1433 (ticket 1379, #1335): the tray opens on a few models (COMPACT_MAX) with an "All <agent> models" button; the older rows are in the expanded list.
+const expandAll = async () => { await M.eval(`document.querySelector('[data-model-tray] [data-switch-all]')?.click()`); await sleep(250); return menu(); };
 const close = async () => { await key('Escape', 'Escape', 27); await until('menu closed', async () => (await menu()) === null, 4000).catch(() => null); };
 const snap = async (name) => {
   // A picture of the open menu and its chip, clipped (a full 3840x2160 capture of a hidden window timed out under load); never fails the run.
@@ -103,9 +106,14 @@ try {
     const m = await openMenu('model');
     const live = m.rows.filter((r) => !r.disabled);
     check(`${size.name}: search field is the first item in the model menu`, /^Search models/.test(m.search?.ph ?? '') && m.search?.first === true, m.search);
-    check(`${size.name}: one list, newest first, no More models row, older rows still there`, m.labels.includes('Latest') && !live.some((r) => /^More models/.test(r.text)) && live.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), live.map((r) => r.text.slice(0, 40)));
+    // The compact opening view lists the newest models first (fake-pro-5 before any older one) and offers "All models"; there is no More models row.
+    const firstFive = live.findIndex((r) => /^fake-pro-5(?![\d.-])/.test(r.text));
+    check(`${size.name}: opening view: newest first, an All models button, no More models row`, firstFive >= 0 && !live.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text) && live.indexOf(r) < firstFive) && !live.some((r) => /^More models/.test(r.text)) && await M.eval(`!!document.querySelector('[data-model-tray] [data-switch-all]')`), live.map((r) => r.text.slice(0, 40)));
+    const full = await expandAll();
+    const fullLive = full.rows.filter((r) => !r.disabled);
+    check(`${size.name}: All models: one list, older rows still there, no More models row`, fullLive.some((r) => /^fake-pro-5(?![\d.-])/.test(r.text)) && fullLive.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)) && !fullLive.some((r) => /^More models/.test(r.text)), fullLive.map((r) => r.text.slice(0, 40)));
     // The row stays the model's own id. A missing CLI description is left blank (nothing invented, including the old "no description from Claude" line).
-    check(`${size.name}: a model with no CLI description stays the id, with nothing invented`, live.some((r) => /^fake-pro-5$/.test(r.text.trim())) && !live.some((r) => /no description from/.test(r.text)), live.find((r) => /^fake-pro-5/.test(r.text)));
+    check(`${size.name}: a model with no CLI description stays the id, with nothing invented`, fullLive.some((r) => /^fake-pro-5$/.test(r.text.trim())) && !fullLive.some((r) => /no description from/.test(r.text)), fullLive.find((r) => /^fake-pro-5/.test(r.text)));
     check(`${size.name}: the menu is inside the window and over its chip`, inside(m, c), { box: m.box, chip: c, vw: m.vw, vh: m.vh });
     await snap(`model-menu-latest-${size.name}.png`);
     await M.eval(`document.querySelector('[data-model-search]').focus()`);
@@ -130,19 +138,25 @@ try {
     // modes: four on the first page with an icon and a sentence; Auto under More modes; judge row is not a mode
     const mm = await openMenu('mode');
     const modeLive = mm.rows.filter((r) => r.checked !== null && !r.disabled).map((r) => r.text);
-    check(`${size.name}: Mode menu: Ask first, Accept edits, Plan only and Bypass, then More modes`, ['Ask first', 'Accept edits', 'Plan only', GLOSSARY.bypass].every((l) => modeLive.some((t) => t.startsWith(l))) && mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
+    // IDX-1406: four modes, one short line each, no More modes by default.
+    check(`${size.name}: Mode menu: Ask first, Edits only, Plan only and Run without asking, and no More modes`, ['Ask first', 'Edits only', 'Plan only', GLOSSARY.bypass].every((l) => modeLive.some((t) => t.startsWith(l))) && !mm.rows.some((r) => r.text.startsWith('More modes')) && !modeLive.some((t) => t.startsWith('Auto') || t.startsWith("Don't ask")), modeLive.map((t) => t.slice(0, 40)));
     const modeRows = await M.eval(`(() => [...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((e) => ({ text: (e.textContent || '').replace(/\\s+/g, ' ').trim(), checked: e.getAttribute('aria-checked'), cls: e.className, icon: !!e.querySelector('svg') })))()`);
     const modes = modeRows.filter((r) => r.checked !== null);
     const bypass = modeRows.find((r) => r.text.startsWith(GLOSSARY.bypass));
     const marked = modes.filter((r) => r.checked === 'true');
     const bypassIcon = await M.eval(`(() => { const e = [...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((x) => x.innerText.startsWith(${JSON.stringify(GLOSSARY.bypass)})); const svg = e?.querySelector('svg'); return svg ? svg.getAttribute('class') : ''; })()`);
-    check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass keeps its shield and is not an error colour`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /shield/.test(bypassIcon) && !/text-error-foreground|text-danger/.test(bypass?.cls ?? '') && /without asking/.test(bypass?.text ?? '') && (bypass?.text.match(/publishing/g) ?? []).length === 1, { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls, icon: bypassIcon });
+    check(`${size.name}: each mode has an icon and a sentence; the current one is marked; Bypass keeps its shield and is not an error colour`, modes.every((r) => r.icon && r.text.length > 20) && marked.length === 1 && /shield/.test(bypassIcon) && !/text-error-foreground|text-danger/.test(bypass?.cls ?? '') && /never asks/.test(bypass?.text ?? '') && !/publishing/.test(bypass?.text ?? ''), { marked: marked.map((r) => r.text.slice(0, 24)), bypass: bypass?.cls, icon: bypassIcon });
     check(`${size.name}: Approve for me is not a permission mode`, modeRows.every((r) => !r.text.startsWith('Approve for me') || r.checked === null) && !modeRows.some((r) => r.text.startsWith('Approve for me') && r.checked !== null), modeRows.map((r) => r.text.slice(0, 24)));
+    // IDX-1406: Auto and Don't ask come back under More modes only with Settings ▸ Advanced ▸ moreModesInMenu on.
+    await close();
+    await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: true }); 0`);
+    await openMenu('mode');
     await M.eval(`(() => { const more = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.startsWith('More modes')); more?.click(); })()`);
     await sleep(300);
     const modeSub = await menu();
     check(`${size.name}: More modes holds Auto, tagged as approving on its own, and Don't ask`, !!modeSub && modeSub.rows.some((r) => /^Auto/.test(r.text) && /Approves on its own/.test(r.text)) && modeSub.rows.some((r) => r.text.startsWith("Don't ask")), modeSub?.rows?.map((r) => r.text.slice(0, 40)));
     check(`${size.name}: Mode menu is inside the window`, inside(mm, await chip('mode')), mm.box);
+    await M.eval(`__idxTest.prefs.getState().update({ moreModesInMenu: false }); 0`);
     await snap(`mode-menu-${size.name}.png`);
     await close();
   }
@@ -154,7 +168,7 @@ try {
   await openMenu('model');
   await M.eval(`(() => { const s = document.querySelector('[data-model-search]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(s, 'fake-pro-4'); s.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => /^fake-pro-4(?![\\d.-])/.test(e.innerText))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[data-model-tray] [role=option]')].find((e) => /^fake-pro-4(?![\\d.-])/.test(e.innerText))?.click()`);
   const picked = await until('model stored', async () => { const s = await host.call('session.get', { id: 'chat-auto' }).catch(() => null); return s?.model === 'fake-pro-4' ? s : (await M.eval(`window.__idxTest.getState().sessions['chat-auto']?.model`)) === 'fake-pro-4'; }, 10000).catch(() => false);
   check('picking a filtered older model sets the chat\'s model', !!picked && (await chip('model'))?.label === 'Model: fake-pro-4', await chip('model'));
 
@@ -164,7 +178,8 @@ try {
   await until('window ready again', () => M.eval(`!!window.__idxTest && !!document.querySelector('[data-home-page], [data-projects-page], [data-placement]')`), LAUNCH_MS);
   await openProject(M, proj.id);
   await openChat('chat-auto');
-  const flat = await openMenu('model');
+  await openMenu('model');
+  const flat = await expandAll();
   check('Latest models first Off: one flat list, search still there, no More row, older rows in place', !flat.labels.includes('Latest') && /^Search models/.test(flat.search?.ph ?? '') && !flat.rows.some((r) => /^More models/.test(r.text)) && flat.rows.some((r) => /^fake-pro-3(?![\d.-])/.test(r.text)), { labels: flat.labels, n: flat.rows.length });
   await close();
 } catch (err) {

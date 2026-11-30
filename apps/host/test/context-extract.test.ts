@@ -4,7 +4,7 @@ import * as geminiMap from '@idx/adapter-gemini';
 import * as grokMap from '@idx/adapter-grok';
 import { CHAT_MEMORY } from '@idx/protocol/config';
 import { ContextSource, type Message, type Part, type Permission } from '@idx/protocol/schemas';
-import { extractChatContext, isGoalText, ticketsIn, type ExtractInput } from '../src/context/context-extract.js';
+import { extractChatContext, isGoalText, type ExtractInput } from '../src/context/context-extract.js';
 
 /*
  * IDX-460 A1: the memory record's rules on one transcript per CLI shape. Claude's parts are what the Agent SDK driver stores;
@@ -107,8 +107,7 @@ const fixtures: Record<string, () => { kind: ExtractInput['session']['kind']; me
 };
 
 describe('IDX-460 memory record: rules (pure)', () => {
-  it('ticket keys skip look-alikes; goals skip acknowledgements and slash commands', () => {
-    expect(ticketsIn('IDX-460 and ROS-12, not UTF-8 or SHA-256, IDX-460 again')).toEqual(['IDX-460', 'ROS-12']);
+  it('goals skip acknowledgements and slash commands', () => {
     for (const t of ['ok', 'Thanks!', 'go ahead', '/compact', '  ', 'LGTM']) expect(isGoalText(t), t).toBe(false);
     expect(isGoalText('Build the record')).toBe(true);
   });
@@ -137,8 +136,9 @@ describe('IDX-460 memory record: rules (pure)', () => {
       const file = of('file').find((o) => o.text === 'apps/host/a.ts');
       expect(file?.detail?.path).toBe(`${ROOT}/apps/host/a.ts`);
       expect(file!.detail!.add).toBeGreaterThan(0);
-      // Links: the ticket where it was first said, the PR where it appeared.
-      expect(of('link').map((o) => o.text)).toEqual(expect.arrayContaining([CHAT_MEMORY.copy.ticket('IDX-460'), CHAT_MEMORY.copy.pr('https://github.com/emberyard/idx/pull/472')]));
+      // Links: the PR where it appeared. A ticket key the person only wrote in a message is no "Ticket" line (a chat's ticket is its label).
+      expect(of('link').map((o) => o.text)).toEqual(expect.arrayContaining([CHAT_MEMORY.copy.pr('https://github.com/emberyard/idx/pull/472')]));
+      expect(of('link').map((o) => o.text)).not.toContain(CHAT_MEMORY.copy.ticket('IDX-460'));
       // Open: the failed last step (and the unfinished to-do where the CLI keeps a checklist).
       expect(of('open').some((o) => o.text.startsWith(CHAT_MEMORY.copy.openError('').trim()) && o.text.includes('FAIL'))).toBe(true);
       if (f.kind !== 'cursor') expect(of('open').map((o) => o.text)).toContain('Write the view');
@@ -179,6 +179,11 @@ describe('IDX-460 memory record: rules (pure)', () => {
     expect(out.filter((o) => o.kind === 'link').map((o) => [o.text, o.source.kind, o.source.id, o.source.messageId])).toEqual([
       [CHAT_MEMORY.copy.ticket('IDX-9'), 'label', 'ticket', undefined], [CHAT_MEMORY.copy.branch('feat/IDX-9-x'), 'label', 'branch', undefined],
     ]);
+  });
+
+  it('IDX-1530: a ticket key in the text of a message (a pasted prompt) is not the chat\'s ticket; only its label is', () => {
+    const out = extractChatContext({ session: session('claude'), messages: [user('Please review IDX-4242 and ROS-9, pasted from the board')], permissions: [], root: [ROOT] });
+    expect(out.filter((o) => o.kind === 'link')).toEqual([]);
   });
 
   it('an empty chat records nothing', () => {

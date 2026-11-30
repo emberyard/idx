@@ -2,7 +2,7 @@ import { chmodSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, re
 import Database from 'better-sqlite3';
 import { join } from 'node:path';
 import { DATA_PERMISSIONS, ROLLBACK, idxPathsFromRoot } from '@idx/protocol/config';
-import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport } from '@idx/protocol/config-db-safety';
+import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport, type SyncedFolderInfo } from '@idx/protocol/config-db-safety';
 
 /**
  * IDX-549: everything about idx.db and its backups that needs only the file system (no SQLite), so the desktop's main
@@ -38,6 +38,37 @@ export function parseBackupName(name: string): { createdAt: number; reason: Back
   return { createdAt: parseStamp(m[1]!), reason, schema: Number(m[3]) };
 }
 
+/**
+ * A copy whose header and length describe a whole database file. A header-only or short file is not usable:
+ * restoring it would replace the live database. This does not open SQLite. A short file can stall that open,
+ * and listing backups must stay a file-system read.
+ */
+function sqliteCopyUsable(file: string): boolean {
+  if (!hasSqliteHeader(file)) return false;
+  // Page size is a power of two from 512 to 65536. A stored 1 means the largest page. The field starts after the magic.
+  const pageMin = 2 ** 9;
+  const pageMax = 2 ** (2 ** 4);
+  const at = DB_SAFETY.sqliteHeader.length;
+  let size = 0;
+  let page = 0;
+  let fd: number | undefined;
+  try {
+    size = statSync(file).size;
+    fd = openSync(file, 'r');
+    const buf = Buffer.alloc(2);
+    if (readSync(fd, buf, 0, buf.length, at) !== buf.length) return false;
+    const raw = buf.readUInt16BE(0);
+    page = raw === 1 ? pageMax : raw;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ }
+  }
+  // A torn copy is shorter than one page, or not a whole number of pages.
+  if (page < pageMin || page > pageMax || (page & (page - 1)) !== 0) return false;
+  return size >= page && size % page === 0;
+}
+
 /** True when the first bytes are the SQLite header (a cheap "is this even a database" test). */
 export function hasSqliteHeader(file: string): boolean {
   let fd: number | undefined;
@@ -64,29 +95,60 @@ export function listBackups(dataDir: string): BackupInfo[] {
     if (!p) continue;
     let bytes = 0;
     try { bytes = statSync(join(dir, name)).size; } catch { continue; }
-    out.push({ name, bytes, createdAt: p.createdAt, reason: p.reason, schema: p.schema, usable: bytes > 0 && hasSqliteHeader(join(dir, name)) });
+    out.push({ name, bytes, createdAt: p.createdAt, reason: p.reason, schema: p.schema, usable: bytes > 0 && sqliteCopyUsable(join(dir, name)) });
   }
   return out.sort((a, b) => b.createdAt - a.createdAt || (a.name < b.name ? 1 : -1));
 }
 
 /**
- * Keeps the newest `keep` backups, and also the newest backup of every schema version and every pre-migration
- * backup (those survive even when they fall outside `keep`). Returns the removed names.
+ * The names pruning keeps (IDX-1443): the newest `keep`; the newest readable copy of each of the newest
+ * `DB_SAFETY.prune.schemas` schema versions; the newest pre-migration copy of a version when it is younger than
+ * `prune.preMigrationMaxAgeMs` (at most `prune.preMigrationMax`, newest first); and always the newest readable copy. Pure: `all` is `listBackups` (newest first).
+ * `appSchema` is the running build's schema: the recent versions are counted at or below it (after Install previous version,
+ * the next step back needs the copy below), and the newest copy of every version above it stays (the data you came from).
+ * `pinned` names stay whatever the rules say (a restore asked for and not yet applied).
+ */
+export function backupsToKeep(all: readonly BackupInfo[], keep: number, now: number, appSchema = Number.POSITIVE_INFINITY, pinned: readonly string[] = []): Set<string> {
+  const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
+  const newestUsable = all.find((b) => b.usable);
+  if (newestUsable) stay.add(newestUsable.name);
+  const versions = [...new Set(all.filter((b) => b.usable && b.schema !== null).map((b) => b.schema as number))].sort((a, b) => b - a);
+  const recent = new Set([...versions.filter((v) => v <= appSchema).slice(0, DB_SAFETY.prune.schemas), ...versions.filter((v) => v > appSchema)]);
+  for (const n of pinned) stay.add(n);
+  const seenSchema = new Set<number>();
+  const seenPreMigration = new Set<number | null>();
+  let upgrades = 0;
+  for (const b of all) {
+    if (!b.usable) continue;
+    // `all` is newest first: one copy before each upgrade is the record; a start that failed and was retried made more of the same file.
+    if (b.reason === 'pre-migration' && !seenPreMigration.has(b.schema)) {
+      seenPreMigration.add(b.schema);
+      if (now - b.createdAt < DB_SAFETY.prune.preMigrationMaxAgeMs && upgrades < DB_SAFETY.prune.preMigrationMax) { upgrades += 1; stay.add(b.name); }
+    }
+    if (b.schema !== null && recent.has(b.schema) && !seenSchema.has(b.schema)) { seenSchema.add(b.schema); stay.add(b.name); }
+  }
+  return stay;
+}
+
+/** Every byte of safety copies: the backups folder (named copies, the spare maintenance copy, leftovers) and the files kept aside by recoveries. */
+export function backupsFolderBytes(dataDir: string): number {
+  const size = (f: string): number => { try { const s = statSync(f); return s.isFile() ? s.size : 0; } catch { return 0; } };
+  const dir = backupsDir(dataDir);
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch { /* none yet */ }
+  let total = names.reduce((t, n) => t + size(join(dir, n)), 0);
+  for (const a of listAsides(dataDir)) for (const s of SIDE_FILES) total += size(join(dataDir, `${a}${s}`));
+  return total;
+}
+
+/**
+ * Keeps what `backupsToKeep` says and removes the other named backups. Returns the removed names.
  * Also drops `.broken` / `.replaced` asides whose stamp is older than `aside.maxAgeMs`.
  */
-export function pruneBackups(dataDir: string, keep: number, now = Date.now()): string[] {
+export function pruneBackups(dataDir: string, keep: number, now = Date.now(), appSchema?: number): string[] {
   const all = listBackups(dataDir);
-  const protect = new Set<string>();
-  const seenSchema = new Set<number | null>();
-  for (const b of all) {
-    if (b.reason === 'pre-migration') protect.add(b.name);
-    if (!seenSchema.has(b.schema)) {
-      seenSchema.add(b.schema);
-      protect.add(b.name);
-    }
-  }
-  const stay = new Set(all.slice(0, Math.max(1, keep)).map((b) => b.name));
-  for (const name of protect) stay.add(name);
+  const asked = readRestoreRequest(dataDir)?.name;
+  const stay = backupsToKeep(all, keep, now, appSchema, asked ? [asked] : []);
   const gone: string[] = [];
   for (const b of all) {
     if (stay.has(b.name)) continue;
@@ -212,7 +274,7 @@ export function restoreBackup(dataDir: string, name: string, now: number, maxSch
   if (maxSchema !== undefined && parsed.schema > maxSchema) throw new Error('That backup is from a newer version of this app.');
   const src = join(backupsDir(dataDir), name);
   if (!existsSync(src)) throw new Error('That backup is no longer in the backups folder.');
-  if (!hasSqliteHeader(src)) throw new Error('That backup is not a readable database.');
+  if (!sqliteCopyUsable(src)) throw new Error('That backup is not a readable database.');
   backupBeforeRestore(dataDir, now);
   const db = dbFile(dataDir);
   const staged = `${db}.restoring`;
@@ -250,10 +312,23 @@ export const writeProblem = (dataDir: string, r: RecoveryReport): void => { writ
 export const clearProblem = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.problem), { force: true }); };
 
 /** "Open it anyway": the person's answer to a warning, good for one start soon after. */
-export const writeAck = (dataDir: string, kind: DbProblemKind, now: number): void => { writeJson(control(dataDir, DB_SAFETY.files.ack), { kind, at: now }); };
+type AckFile = { kind?: string; at?: number; kinds?: Record<string, number> };
+/** Every kind answered with Open it anyway, and when. One start can pass several warnings (IDX-1444: a synced folder that also shrank). */
+const ackKinds = (dataDir: string): Record<string, number> => {
+  const a = readJson<AckFile>(control(dataDir, DB_SAFETY.files.ack));
+  if (!a) return {};
+  const out: Record<string, number> = {};
+  if (a.kinds && typeof a.kinds === 'object') for (const [k, v] of Object.entries(a.kinds)) if (typeof v === 'number') out[k] = v;
+  if (typeof a.kind === 'string' && typeof a.at === 'number') out[a.kind] = a.at; // the older one-kind file
+  return out;
+};
+export const writeAck = (dataDir: string, kind: DbProblemKind, now: number): void => {
+  const kinds = Object.fromEntries(Object.entries(ackKinds(dataDir)).filter(([, at]) => now - at >= 0 && now - at <= DB_SAFETY.ackTtlMs));
+  writeJson(control(dataDir, DB_SAFETY.files.ack), { kinds: { ...kinds, [kind]: now } });
+};
 export const hasAck = (dataDir: string, kind: DbProblemKind, now: number): boolean => {
-  const a = readJson<{ kind: string; at: number }>(control(dataDir, DB_SAFETY.files.ack));
-  return a !== null && a.kind === kind && now - a.at >= 0 && now - a.at <= DB_SAFETY.ackTtlMs;
+  const at = ackKinds(dataDir)[kind];
+  return at !== undefined && now - at >= 0 && now - at <= DB_SAFETY.ackTtlMs;
 };
 export const clearAck = (dataDir: string): void => { rmSync(control(dataDir, DB_SAFETY.files.ack), { force: true }); };
 
@@ -272,11 +347,15 @@ function clampDays(v: number): number {
   return Math.min(a.max, Math.max(a.min, Math.round(v)));
 }
 
-/** Choices that must be readable before idx.db opens. Missing keys use the defaults. */
+/** Choices that must be readable before idx.db opens. Missing keys use the defaults. A torn file does not. */
 export function readBackupPrefs(dataDir: string): { keep: number; shortenDays: number } {
-  const j = readJson<BackupPrefs>(control(dataDir, DB_SAFETY.files.backupSettings)) ?? {};
-  const keep = typeof j.keep === 'number' && Number.isInteger(j.keep) ? clampKeep(j.keep) : DB_SAFETY.keep.default;
-  const shortenDays = typeof j.shortenDays === 'number' && Number.isInteger(j.shortenDays) ? clampDays(j.shortenDays) : DB_SAFETY.retention.ageDays.default;
+  const file = control(dataDir, DB_SAFETY.files.backupSettings);
+  const j = readJson<BackupPrefs>(file);
+  // Crash mid-write leaves a torn file. Treating it as "missing" would prune down to the default and delete backups.
+  if (j === null && existsSync(file)) return { keep: DB_SAFETY.keep.max, shortenDays: DB_SAFETY.retention.ageDays.max };
+  const prefs = j ?? {};
+  const keep = typeof prefs.keep === 'number' && Number.isInteger(prefs.keep) ? clampKeep(prefs.keep) : DB_SAFETY.keep.default;
+  const shortenDays = typeof prefs.shortenDays === 'number' && Number.isInteger(prefs.shortenDays) ? clampDays(prefs.shortenDays) : DB_SAFETY.retention.ageDays.default;
   return { keep, shortenDays };
 }
 
@@ -311,8 +390,8 @@ export function writeShortenDays(dataDir: string, days: number | null): number {
 }
 
 /** The report a refused start carries: what is wrong, plus the backups the person can restore. */
-export function buildReport(dataDir: string, f: { kind: DbProblemKind; detail: string; bytes: number; schema: number | null; appSchema: number; now: number; appVersion: string | null }): RecoveryReport {
-  return { kind: f.kind, detail: f.detail, dataDir, file: dbFile(dataDir), bytes: f.bytes, schema: f.schema, appSchema: f.appSchema, at: f.now, appVersion: f.appVersion, backups: listBackups(dataDir) };
+export function buildReport(dataDir: string, f: { kind: DbProblemKind; detail: string; bytes: number; schema: number | null; appSchema: number; now: number; appVersion: string | null; synced?: SyncedFolderInfo }): RecoveryReport {
+  return { kind: f.kind, detail: f.detail, dataDir, file: dbFile(dataDir), bytes: f.bytes, schema: f.schema, appSchema: f.appSchema, at: f.now, appVersion: f.appVersion, backups: listBackups(dataDir), ...(f.synced ? { synced: f.synced } : {}) };
 }
 
 /**

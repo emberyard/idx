@@ -18,10 +18,43 @@ export const PALETTE_MATCH = {
   /** Letters-in-order matching starts at this many typed characters and needs this much score per character (scattered letters fail). */
   fuzzyMinChars: 3,
   fuzzyMinPerChar: 4,
+} as const;
+
+/**
+ * IDX-1538: how ⌘K is laid out. An empty box shows a short start (what needs you, recent chats, projects, the top commands), not every row;
+ * typing searches everything. Rows are grouped by kind (one Chats group: each row names its project in a column), and a row of kind filters sits
+ * under the box (Tab / Shift+Tab move through them). A capped group ends in a "Show N more" row, which switches to that kind's filter.
+ */
+export type PaletteKind = 'all' | 'chats' | 'projects' | 'commands' | 'elsewhere';
+export const PALETTE_VIEW = {
+  kinds: ['all', 'chats', 'projects', 'commands', 'elsewhere'] as readonly PaletteKind[],
+  /** Rows per group with an empty box (All). Needs you is never capped. */
+  emptyCaps: { Chats: 6, Projects: 4, Commands: 6 },
+  /** Rows per group while typing (All). A kind filter lifts the cap. */
+  typedCaps: { Chats: 8, Projects: 5, Commands: 6, Settings: 4, Messages: 5, 'Past chats': 4, Archive: 4, 'From terminal': 4 },
   copy: {
-    /** ⌘K draws chats under their project (the project's name is no longer repeated on every row). */
-    chatsIn: (project: string) => `Chats in ${project}`,
-    chatsNoProject: 'Chats with no project',
+    filters: 'Show',
+    kinds: { all: 'All', chats: 'Chats', projects: 'Projects', commands: 'Commands', elsewhere: 'Started elsewhere' } as Readonly<Record<PaletteKind, string>>,
+    /** The tooltip of a filter: how to reach it from the box. */
+    kindKeys: 'Tab moves to the next filter',
+    /** The heading of the chats an empty box shows. */
+    recentChats: 'Recent chats',
+    more: (n: number) => `Show ${n.toLocaleString('en-US')} more`,
+    /** What a search with no hit names (ACTION_COPY.noMatch takes the plural noun). */
+    noMatchNoun: { all: 'results', chats: 'chats', projects: 'projects', commands: 'commands or settings', elsewhere: 'chats started elsewhere' } as Readonly<Record<PaletteKind, string>>,
+    /** A filter with nothing in it and nothing typed. */
+    noneYet: (noun: string) => `No ${noun} yet.`,
+    /** Under that line while a filter is on: the other kinds were not searched. */
+    onlyKind: (kind: string) => `Searched only \u201c${kind}\u201d. Tab moves to the next filter.`,
+    /** The quiet line beside the filters: the two prefixes the search understands. */
+    prefixes: 'in:project  cli:grok',
+    prefixesTip: 'Type in:<project> or cli:<agent> to narrow the search',
+    /** The footer count, in the words of what is listed ("8 chats · 5 projects"). */
+    count: (c: Readonly<Partial<Record<'chats' | 'messages' | 'projects' | 'commands' | 'settings' | 'elsewhere', number>>>): string => {
+      const w = (n: number | undefined, one: string, many: string) => (n ? `${n.toLocaleString('en-US')} ${n === 1 ? one : many}` : '');
+      const parts = [w(c.chats, 'chat', 'chats'), w(c.messages, 'message', 'messages'), w(c.projects, 'project', 'projects'), w(c.commands, 'command', 'commands'), w(c.settings, 'setting', 'settings'), w(c.elsewhere, 'chat started elsewhere', 'chats started elsewhere')].filter(Boolean);
+      return parts.length > 0 ? parts.join(' · ') : 'Nothing listed';
+    },
   },
 } as const;
 
@@ -39,13 +72,12 @@ export const SETTINGS_SEARCH = {
     paletteGroup: 'Settings',
     boxPlaceholder: 'Search settings',
     boxLabel: 'Search settings',
-    boxEmpty: (q: string) => `No setting matches “${q}”.`,
+    boxEmpty: (q: string) => `No setting matches “${q}”`,
     boxEmptyHint: 'Try a shorter word.',
     /** The trail of a result: the page it is on, and the fold when it is folded away. */
     where: (page: string, fold: string | null) => (fold ? `${page} › ${fold}` : page),
     clear: 'Clear search',
-    /** The palette when nothing matches: what was searched, and where. */
-    paletteEmpty: (q: string) => `Nothing matches “${q}”.`,
+    /** The palette when nothing matches (the line itself is ACTION_COPY.noMatch): where it searched. */
     paletteEmptyHint: 'Searched projects, chats, commands, settings and messages.',
     /** Values said in words (a switch reads On / Off, as in the switch's own place). */
     on: 'On',

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { SNAPSHOTS, UNITS } from '@idx/protocol/config';
+import { gitReadEnv } from '../git/safe-git.js';
 
 /** What the project's own git says about one line. */
 export interface CommittedLine { id: string; author: string; date: number; summary: string }
@@ -9,14 +10,17 @@ export interface CommittedLine { id: string; author: string; date: number; summa
  * snapshot (`--contents -`), nothing is written to the folder, the index or any ref (`GIT_OPTIONAL_LOCKS=0`). Null when the folder
  * is not a git work tree, git fails or is slow, or the line is not committed ("not committed yet" is `'uncommitted'`).
  */
-export function committedBlame(workTree: string, rel: string, content: Buffer, line: number): Promise<CommittedLine | 'uncommitted' | null> {
+export async function committedBlame(workTree: string, rel: string, content: Buffer, line: number): Promise<CommittedLine | 'uncommitted' | null> {
+  const base: Record<string, string> = {};
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('GIT_')) base[k] = v;
+  Object.assign(base, { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C' });
+  // IDX-1411: the folder's clean / textconv / fsmonitor programs never run for a host blame (the snapshot bytes arrive on stdin).
+  const env = await gitReadEnv(workTree, base);
+  if (env === null) return null;
   return new Promise((done) => {
-    const env: Record<string, string> = {};
-    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith('GIT_')) env[k] = v;
-    Object.assign(env, { GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_LITERAL_PATHSPECS: '1', LC_ALL: 'C' });
     let child;
     try {
-      child = spawn('git', ['blame', '--porcelain', '--contents', '-', '-L', `${line},${line}`, '--', rel], { cwd: workTree, env, stdio: ['pipe', 'pipe', 'ignore'] });
+      child = spawn('git', ['blame', '--porcelain', '--no-textconv', '--contents', '-', '-L', `${line},${line}`, '--', rel], { cwd: workTree, env, stdio: ['pipe', 'pipe', 'ignore'] });
     } catch { done(null); return; }
     const out: Buffer[] = [];
     const timer = setTimeout(() => child.kill('SIGKILL'), SNAPSHOTS.gitTimeoutMs);

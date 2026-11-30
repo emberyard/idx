@@ -72,3 +72,30 @@ export function groupReports(reports: readonly BrowserReport[], query: string, p
 }
 
 export type BrowserMode = 'reports' | 'sites';
+
+/*
+ * ticket 1331: the Browser and Reports tabs share the project's one page in front. A tab that has just been opened brings a page of its own
+ * kind forward (BrowserView), which is right when the person opened the tab and wrong in two other moments, both of which left the pane on
+ * an empty New tab or flipped the page back:
+ *   - a page was just asked for (a link in the chat): it is still on its way when the tab mounts, so there is nothing of that kind yet;
+ *   - the panes were only re-tiled (another pane came or went), so the tab was taken down and put back in the same breath.
+ */
+const ASK_MS = 2500;
+const REMOUNT_MS = 800;
+const asked = new Map<string, number>();
+/** A page was asked for in this project just now (it arrives a moment later). */
+export function notePageAsked(projectId: string, now = Date.now()): void { asked.set(projectId, now); }
+export const pageJustAsked = (projectId: string, now = Date.now()): boolean => now - (asked.get(projectId) ?? -Infinity) <= ASK_MS;
+
+export interface SeenFront { kind: BrowserMode; key: string; ids: ReadonlySet<string> }
+const left = new Map<string, { seen: SeenFront; at: number }>();
+/** What a tab had last seen, kept for a moment when it is taken down, so being put straight back is not "opened". */
+export function keepSeenFront(projectId: string, seen: SeenFront | null, now = Date.now()): void { if (seen) left.set(`${projectId}\0${seen.kind}`, { seen, at: now }); }
+export function takeSeenFront(projectId: string, kind: BrowserMode, now = Date.now()): SeenFront | null {
+  const k = `${projectId}\0${kind}`;
+  const hit = left.get(k);
+  left.delete(k);
+  return hit && now - hit.at <= REMOUNT_MS ? hit.seen : null;
+}
+/** Tests. */
+export function resetFrontMemoryForTests(): void { asked.clear(); left.clear(); }

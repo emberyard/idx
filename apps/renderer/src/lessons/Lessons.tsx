@@ -6,7 +6,7 @@ import { relativeAge } from '../lib/format';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useLab } from '../store/labs';
 import { projectLabel, selectActiveSessionId } from '../store/selectors';
-import { Button, Card, Dialog, DialogFooter, IconButton, Input, Row, Textarea, toast, Tooltip } from '../ui';
+import { Button, Card, Dialog, DialogFooter, IconButton, Input, Row, Textarea, toast, Tooltip, Truncate } from '../ui';
 import { type ConflictChoice, ConflictCompare } from './ConflictCompare';
 import { EvidencePicker } from './EvidencePicker';
 import { type LessonDraft, useLessonsUi } from './lessonsUi';
@@ -192,7 +192,7 @@ function LessonRows({ onClose }: { onClose: () => void }) {
           {rows.map((r) => (
             <li key={r.id} data-lesson={r.id} data-status={r.status}><Card size="sm" className="flex flex-col gap-1 type-ui">
               <div className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium" title={r.title}>{r.title}</span>
+                <Truncate text={r.title} className="min-w-0 flex-1 font-medium" />
                 <span className="shrink-0 text-xs text-muted-foreground">{C.statusLabel[r.status]}</span>
               </div>
               <p className="whitespace-pre-wrap break-words text-muted-foreground">{r.symptom}</p>

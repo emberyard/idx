@@ -27,7 +27,8 @@ export type Part =
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown; /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), saved as files in IDX's image folder. */ images?: ToolImage[] }
   | { type: 'thinking'; text: string }
-  | { type: 'worked'; durationMs: number; toolCount: number }
+  /** ticket 1380: `model` = the model that ran the turn (stamped by the host; see schemas WorkedPart). */
+  | { type: 'worked'; durationMs: number; toolCount: number; model?: string }
   /** IDX-30: tokens, time and cost of the turn (see schemas UsagePart). */
   | { type: 'usage'; inputTokens: number; outputTokens: number; durationMs: number; costUsd: number | null; totalCostUsd: number | null; totalTokens: number;
       /** IDX-505: model calls in the turn, and the prompt size of the last one (see schemas UsagePart). */ calls?: number; lastInputTokens?: number; /** IDX-662 */ cliDurationMs?: number;
@@ -49,6 +50,8 @@ export interface TaskPartShape {
   taskType: string;
   subagentType?: string | undefined;
   description: string;
+  /** IDX-1404: see TaskPart.purpose. */
+  purpose?: string | undefined;
   status: TaskStatusShape;
   background: boolean;
   startedAt: number;
@@ -85,6 +88,10 @@ export interface NoticePartShape {
   postTokens?: number | undefined;
   limitStatus?: string | undefined;
   resetsAt?: number | undefined;
+  /** ticket 1380: on a "Model changed to …" notice, the model id the chat changed to (see schemas NoticePart). */
+  switchedModel?: string | undefined;
+  /** ticket 1380: the model the chat's last reply ran on before that change. */
+  switchedFrom?: string | undefined;
 }
 /** IDX-62: transient activity (schemas Activity). */
 export type ActivityShape =
@@ -295,6 +302,22 @@ export interface StartOptions {
    * tool's arguments and returns its answer text; the host checks the switches, the caps and removes secrets. Absent = the chat has no such tools.
    */
   pastChats?: PastChatTools | undefined;
+  /**
+   * IDX-1271: the app's own server (`idx`) for this chat, as a stdio program with the chat's id and token in its env, so a lead agent can
+   * observe and direct workers. Claude takes it through the SDK; other agents later, one by one after a live check. Absent = not offered.
+   */
+  idxServer?: IdxServerSpec | undefined;
+}
+/** IDX-1271: how to start the app's MCP server for one chat. */
+export interface IdxServerSpec {
+  name: string; command: string; args: string[]; env: Record<string, string>;
+  /** Tools that change nothing (reads), allowed without a card; every other tool of the server asks as usual. */
+  readTools: string[];
+}
+/** IDX-1271 phase 2: the same server in ACP's `session/new` / `session/load` shape (stdio; env as name/value pairs). None = an empty list. */
+export function acpMcpServers(spec: IdxServerSpec | undefined): Array<{ name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> }> {
+  if (!spec) return [];
+  return [{ name: spec.name, command: spec.command, args: [...spec.args], env: Object.entries(spec.env).map(([name, value]) => ({ name, value })) }];
 }
 export interface PastChatTools {
   search(args: Record<string, unknown>): Promise<{ text: string; isError?: boolean | undefined }>;
@@ -321,8 +344,11 @@ export interface SendInput {
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }
 
+/** IDX-1411: the host's ship-hold lookup for one chat: the reason a request is held, or null. */
+export type ShipHoldCheck = (tool: string, input: unknown) => string | null;
+
 export interface SessionDriver {
-  readonly kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'shell';
+  readonly kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp' | 'shell';
   readonly sessionId: string;
   readonly events: EventEmitter<DriverEvents>;
   readonly status: SessionStatus;
@@ -344,6 +370,12 @@ export interface SessionDriver {
   takeQueued?(): string[];
   /** IDX-357: takes `SendInput.context` (Claude, Gemini over ACP). */
   readonly acceptsContext?: boolean | undefined;
+  /**
+   * IDX-1411: the host's ship-hold check (the chat's hold on its own `git push` / `gh pr` writes, IDX-1166). A driver that keeps its own
+   * "Always allow" memory or auto-approves a request itself calls it first: a held request always reaches the host as a 'permission' event.
+   * Returns the reason, or null when not held.
+   */
+  setShipHold?(check: ShipHoldCheck): void;
   start(opts: StartOptions): Promise<void>;
   resume(opts: ResumeOptions): Promise<void>;
   send(input: SendInput): Promise<{ messageId: string }>;

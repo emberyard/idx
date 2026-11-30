@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { CHAT_ACTIONS, TOP_BAR } from '#config';
+import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { SessionHeader } from '../chat/SessionHeader';
@@ -15,7 +16,7 @@ const base = {
   messages: { s1: [makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('hi')] })] },
 };
 const ui = (
-  <AppShell topBar={<TopBar strip={null} />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />
+  <AppShell topBar={<TopBar />} sidebar={<nav>side</nav>} panel={null} main={<SessionHeader />} />
 );
 
 it('IDX-1191: one project keeps its name in the bar, beside the chat title, with no tab strip', () => {
@@ -47,20 +48,48 @@ it('IDX-1183 (R2A2, overrules IDX-1160): the chat\'s one ⋯ menu holds CHAT act
   for (const global of [/^Search/, /Open a project as a tab/, /New window/, /tiles|Tiles|board/i, /Keeping this Mac awake/]) expect(screen.queryByRole('menuitem', { name: global })).toBeNull();
 });
 
-it('IDX-1160: Settings and Home have no chat: the bar names the page and keeps its own more menu', async () => {
+it('IDX-1160: Settings and Home have no chat: the bar names no page of its own and keeps its own more menu', async () => {
   mockMatchMedia(() => true);
-  const { user, unmount } = renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'settings' } });
-  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Settings');
+  const { user, unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'settings' } });
+  expect(screen.queryByTestId('topbar-title')).toBeNull(); // the title belongs in the dialog, not over the page behind it
   expect(screen.queryByTestId('topbar-project')).toBeNull();
   await user.click(screen.getByTestId('topbar-more'));
   expect(await screen.findByRole('menuitem', { name: /^Search/ })).toBeInTheDocument();
   unmount();
-  renderWithIdx(<TopBar strip={null} />, { state: { ...base, view: 'home' } });
-  expect(screen.getByTestId('topbar-title')).toHaveTextContent('Inbox');
+  renderWithIdx(<TopBar />, { state: { ...base, view: 'home' } });
+  expect(screen.queryByTestId('topbar-title')).toBeNull();
 });
 
 it('IDX-1183 R3-27: the header has no search icon (⌘K and the page menu still open the palette)', () => {
   mockMatchMedia(() => true);
   renderWithIdx(ui, { state: base });
   expect(screen.queryByTestId('topbar-search')).toBeNull();
+});
+
+it('IDX-1207: with a project in front and no chat yet, ⋯ offers New chat in terminal (⌥⌘T) and it opens the terminal Start card', async () => {
+  mockMatchMedia(() => true);
+  const { user, store } = renderWithIdx(<TopBar />, { state: { ...base, activeSessionByProject: { p1: null }, sessions: {}, messages: {}, profiles: [claude], draft: { model: null, mode: 'ask' as const, profileId: claude.id } } });
+  await user.click(screen.getByTestId('topbar-more'));
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${TOP_BAR.copy.newTerminalChat}`) }));
+  expect(store.getState().draft.surface).toBe('terminal');
+});
+
+it('IDX-1207, IDX-1476: a started Claude chat\'s ⋯ menu offers Show terminal at its top level with its own key (⌥⌘.)', async () => {
+  mockMatchMedia(() => true);
+  const { user } = renderWithIdx(ui, { state: base });
+  await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+  const item = await screen.findByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.showTerminal.label}`) });
+  expect(item.querySelector('kbd')?.textContent).toBe('⌘⌥.');
+});
+
+const claude = makeProfile();
+
+// ticket 1274 (real-app sweep D37): the pane buttons open beside a chat; the empty New chat page has none behind it, so it shows none.
+it('the empty New chat page has no pane buttons; a chat in front has them', () => {
+  mockMatchMedia(() => true);
+  const { unmount } = renderWithIdx(<TopBar />, { state: { ...base, view: 'chat' as const, activeSessionByProject: { p1: null }, sessions: {}, messages: {} } });
+  expect(screen.queryByTestId('panel-toggles')).toBeNull();
+  unmount();
+  renderWithIdx(<TopBar />, { state: { ...base, view: 'chat' as const } });
+  expect(screen.getByTestId('panel-toggles')).toBeInTheDocument();
 });

@@ -1,5 +1,6 @@
 import { pickPermissionOption, resolvedChangePath } from '@idx/protocol'
-import type { FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
+import { editsAutoAllowed } from '@idx/protocol/safe-path'
+import type { EffortId, FileChange, IdxPermissionMode, ModelOption, PermissionAnswer } from '@idx/protocol/driver'
 import type { AcpPermissionOption, AcpPermissionOutcome, AcpToolCall, AcpToolCallContent } from '../types.js'
 import type { AcpHarnessConfig, HarnessModelMethod } from './config.js'
 
@@ -15,6 +16,11 @@ export interface HarnessSetup {
   currentMode: string | undefined
   /** The `configOptions` id of the mode select. */
   modeConfigId: string | undefined
+  /**
+   * IDX-1270: the thinking levels the CLI's own effort select offers (`cfg.effort.configId`), in IDX's words. Absent = the CLI sent no
+   * such select, and `cfg.effort.levels` stands. agy 1.5.12 offers XHigh on some sign-ins and not others, so a fixed list goes stale.
+   */
+  effortLevels?: EffortId[] | undefined
 }
 
 interface RawChoice { value?: string; name?: string; description?: string; options?: RawChoice[] }
@@ -50,6 +56,11 @@ export function classifySetup(cfg: AcpHarnessConfig, raw: RawSetup): HarnessSetu
     out.modelConfigId = modelOpt.id
   }
   out.modelMethods = out.models.length === 0 ? [] : cfg.models.switchWith.filter((m) => m !== 'session/set_config_option' || out.modelConfigId !== undefined)
+  const effortOpt = cfg.effort ? opts.find((o) => o.id === cfg.effort!.configId) : undefined
+  if (effortOpt) {
+    const known = new Set<string>(EFFORT_IDS)
+    out.effortLevels = flatChoices(effortOpt.options).map((o) => o.value).filter((v): v is EffortId => known.has(v))
+  }
   if (modeOpt && flatChoices(modeOpt.options).length > 0) {
     out.modes = flatChoices(modeOpt.options).map((o) => o.value)
     out.currentMode = modeOpt.currentValue
@@ -61,13 +72,21 @@ export function classifySetup(cfg: AcpHarnessConfig, raw: RawSetup): HarnessSetu
   return out
 }
 
-export function toModelOptions(cfg: AcpHarnessConfig, models: HarnessSetup['models']): ModelOption[] {
+/** IDX's effort words, the only values an effort select may carry into the composer (any other CLI word is left out). */
+const EFFORT_IDS: readonly EffortId[] = ['low', 'medium', 'high', 'xhigh', 'max']
+
+/** IDX-1270: the levels to offer: what the CLI reported when it sent its select, else the config's list. */
+export const effortLevelsOf = (cfg: AcpHarnessConfig, reported?: readonly EffortId[]): EffortId[] =>
+  cfg.effort ? [...(reported ?? cfg.effort.levels)] : []
+
+export function toModelOptions(cfg: AcpHarnessConfig, models: HarnessSetup['models'], reportedEffort?: readonly EffortId[]): ModelOption[] {
+  const levels = effortLevelsOf(cfg, reportedEffort)
   return models.filter((m) => cfg.models.hidden?.(m.id) !== true).map((m) => ({
     value: m.id,
     displayName: m.name,
     description: cfg.models.describe ? cfg.models.describe(m) : m.description,
     supportsAutoMode: false,
-    ...(cfg.effort ? { supportsEffort: true as const, effortLevels: [...cfg.effort.levels] } : {}),
+    ...(cfg.effort && levels.length > 0 ? { supportsEffort: true as const, effortLevels: levels } : {}),
   }))
 }
 
@@ -184,10 +203,13 @@ export function aggregateChanges(list: FileChange[]): FileChange[] {
 
 export const isEditKind = (k: string | undefined): boolean => k === 'edit' || k === 'delete' || k === 'move'
 
-/** Whether IDX answers a permission request itself under `mode`. */
-export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kind: string | undefined): boolean {
+/**
+ * Whether IDX answers a permission request itself under `mode`. IDX-1417: an Edits-only answer covers an edit only when every
+ * path it names is inside the chat folder `cwd` and not sensitive (`editsAutoAllowed`); anything else becomes a card.
+ */
+export function autoApproves(cfg: AcpHarnessConfig, mode: IdxPermissionMode, kind: string | undefined, cwd: string, paths: readonly string[]): boolean {
   const a = cfg.modes.idxAnswers[mode]
-  return a === 'all' || (a === 'edits' && isEditKind(kind))
+  return a === 'all' || (a === 'edits' && isEditKind(kind) && editsAutoAllowed(cwd, paths))
 }
 
 /** IDX decision -> the ACP outcome. "Always" is kept by IDX for the chat and answered "once" (the CLI's own allow-always would write its allow list). */

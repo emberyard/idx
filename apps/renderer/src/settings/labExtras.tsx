@@ -6,7 +6,7 @@ import { autoParkCandidates, useAutoParkInput, useMergedChats } from '../sidebar
 import { useClient, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
-import { Button, Dialog, FoldToggle, Input, Textarea, toast } from '../ui';
+import { Button, Dialog, FoldToggle, Input, Textarea, toast, Tooltip } from '../ui';
 
 /*
  * ticket 705: what a Labs row adds beyond its switch, by feature id. `Detail` sits under the row; `confirmFirst` says whether moving the
@@ -19,7 +19,7 @@ export interface LabExtra {
 }
 
 /** The chats auto-park would take now if the switch were `state` (Off previews as On). */
-function useAutoParkPreview(row: LabRow, state: LabState) {
+export function useAutoParkPreview(row: LabRow, state: LabState) {
   const merged = useMergedChats(true);
   const scope = state === 'off' ? 'on' : state;
   const allows = (projectId: string) => scope === 'on' || row.projects.includes(projectId);
@@ -27,12 +27,6 @@ function useAutoParkPreview(row: LabRow, state: LabState) {
   const sessions = useIdx((s) => s.sessions);
   const parked = usePrefs((p) => p.parked);
   return useMemo(() => (merged === null ? null : autoParkCandidates(read())), [merged, sessions, parked, scope, row.projects]); // eslint-disable-line react-hooks/exhaustive-deps
-}
-
-function AutoParkDetail({ row }: { row: LabRow }) {
-  const picks = useAutoParkPreview(row, row.state);
-  if (picks === null) return null;
-  return <p data-auto-park-preview={picks.length} className="text-xs text-muted-foreground">{AUTO_PARK.copy.previewLine(picks.length)}</p>;
 }
 
 function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; onDone: (ok: boolean) => void }) {
@@ -52,7 +46,7 @@ function AutoParkConfirm({ row, next, onDone }: { row: LabRow; next: LabState; o
             {shown.map((p) => {
               const x = sessions[p.id];
               const label = x ? sessionLabel(x) : p.id;
-              return <li key={p.id} className="truncate" title={label}>{label} <span className="opacity-70">· {placeOf(projects[x?.projectId ?? ''])} · {p.reason === 'merged' ? C.reasonMerged : C.reasonIdle}</span></li>;
+              return <Tooltip key={p.id} bare label={label}><li className="truncate">{label} <span className="opacity-70">· {placeOf(projects[x?.projectId ?? ''])} · {p.reason === 'merged' ? C.reasonMerged : C.reasonIdle}</span></li></Tooltip>;
             })}
             {picks.length > shown.length ? <li className="opacity-70">{C.more(picks.length - shown.length)}</li> : null}
           </ul>
@@ -115,7 +109,6 @@ export function FoundFoldersDetail() {
 
 export const LAB_EXTRAS: Readonly<Record<string, LabExtra>> = {
   [AUTO_PARK.labId]: {
-    Detail: AutoParkDetail,
     confirmFirst: (row, next) => row.state === 'off' && next !== 'off' && !usePrefs.getState().autoParkConfirmed,
     Confirm: AutoParkConfirm,
   },

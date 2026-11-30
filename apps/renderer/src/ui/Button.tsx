@@ -3,7 +3,7 @@ import { cn } from '../lib/cn';
 import { Loader } from './Loader';
 import { Tooltip } from './Tooltip';
 
-/** ticket 1164 (wave 3): the five variants of the contract (`KIT.Button`). */
+/** ticket 1164 (wave 3): the variants of the contract (`KIT.Button`). */
 export type ButtonVariantName = 'primary' | 'secondary' | 'ghost' | 'quiet' | 'danger';
 /** @deprecated Old names kept for one release, same look as their target: `outline` = `secondary`, `ghost-muted` = `quiet`, `destructive` = `danger`. */
 export type ButtonVariantAlias = 'outline' | 'ghost-muted' | 'destructive';
@@ -31,25 +31,28 @@ const base =
   'aria-pressed:bg-overlay-selected aria-pressed:text-foreground-strong ' +
   '[&_svg]:size-icon [&_svg]:shrink-0 [&_kbd]:h-kbd-sm [&_kbd]:min-w-kbd-sm [&_kbd]:text-caption [&_kbd]:tabular-nums';
 const variants: Record<ButtonVariantName, string> = {
-  // A disabled primary (an empty message box's Send) is a quiet muted fill, never the ink button at 64% (that read as nearly enabled).
-  primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary-hover active:bg-primary-pressed aria-pressed:bg-primary-pressed aria-pressed:text-primary-foreground disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
-  // ticket 1164: `secondary` is the hairline button on the popover fill (the old `outline`, 209 uses); the old filled `bg-secondary` look is gone.
-  secondary: 'state-layer border border-input bg-popover text-foreground [&_svg]:text-muted-foreground',
+  // Secondary: the faint fill (white 7% in the dark look) with the primary ink, no border.
+  secondary: 'bg-overlay-hover text-foreground hover:bg-overlay-pressed active:bg-overlay-selected [&_svg]:text-muted-foreground disabled:text-muted-foreground',
   ghost: 'text-foreground hover:bg-overlay-hover active:bg-overlay-pressed [&_svg]:text-muted-foreground',
   // The quiet toolbar look the owner approved in polish P1 (the old `ghost-muted`, 274 uses): muted ink, foreground on hover.
   quiet: 'text-muted-foreground hover:bg-overlay-hover hover:text-foreground active:bg-overlay-pressed',
-  // The one solid red (`danger-solid` + `on-danger`, the values the old `error` / `error-contrast` aliases carry).
-  danger: 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-hover disabled:text-subtle-foreground disabled:opacity-100',
+  // Destructive: red text on the faint fill. A filled red button exists only as the last action of a confirm dialog (`solid`).
+  danger: 'bg-overlay-hover text-danger-text hover:bg-overlay-pressed active:bg-overlay-selected disabled:text-muted-foreground',
+  // ONE button system. Primary = the warm ink fill with the dark label (weight 500, no border); hover 92% opacity, pressed 84%.
+  // A disabled primary is the faint 13% fill with the secondary ink, never the ink at low opacity. Blue is not a button fill anywhere.
+  primary: 'bg-primary text-primary-foreground shadow-none hover:bg-primary/92 active:bg-primary/84 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:bg-overlay-selected disabled:text-muted-foreground disabled:opacity-100 [&_kbd]:bg-transparent [&_kbd]:text-primary-foreground/65',
 };
+const DANGER_SOLID = 'bg-danger-solid text-on-danger hover:bg-danger-solid/85 active:bg-danger-solid/70 disabled:bg-overlay-selected disabled:text-muted-foreground';
 const sizes: Record<ButtonSize, string> = {
-  md: 'h-control rounded-md px-3 text-sm',
-  sm: 'h-control-sm rounded-md px-2 text-sm',
-  xs: 'h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
+  // min-height, not a fixed height: at 100% the label fits the token; with larger text the control grows instead of clipping.
+  md: 'min-h-control rounded-md px-3 text-sm',
+  sm: 'min-h-control-sm rounded-md px-2 text-sm',
+  xs: 'min-h-control-xs rounded-md px-2 text-xs [&_svg]:size-icon-sm',
 };
 const iconSizes: Record<ButtonSize, string> = { md: 'size-control', sm: 'size-control-sm', xs: 'size-control-xs' };
 /** The token behind each size's height (`size.control` 32, `-sm` 28, `-xs` 24); the contract manifest reads the px from here. */
 export const BUTTON_SIZE_TOKENS = { md: 'control', sm: 'control-sm', xs: 'control-xs' } as const satisfies Record<ButtonSize, string>;
-export const BUTTON_VARIANTS = Object.keys(variants) as readonly ButtonVariantName[];
+export const BUTTON_VARIANTS: readonly ButtonVariantName[] = ['primary', 'secondary', 'ghost', 'quiet', 'danger'];
 export const BUTTON_SIZES = Object.keys(sizes) as readonly ButtonSize[];
 
 export interface ButtonProps extends ComponentProps<'button'> {
@@ -57,11 +60,21 @@ export interface ButtonProps extends ComponentProps<'button'> {
   size?: ButtonSize;
   /** Shows a Loader in place of the leading icon and ignores clicks. The width does not change. */
   loading?: boolean;
+  /** ticket 1259 (design v3 rule 4): `accent` = a selected toggle that names where you are (the panel in front) shows on the accent surface. */
+  selectedTone?: 'neutral' | 'accent';
+  /** `danger` only: the filled red of a confirm dialog's final action (the one place red is a fill). */
+  solid?: boolean;
+  /**
+   * ticket 1355: `text` = a button that reads as a line of text, at regular weight (the composer's chips, the transcript's disclosure lines and
+   * folds). The one named exception to the button weight (500); its size still comes from `size` (and the transcript's meta scope).
+   */
+  look?: 'text';
 }
-export function Button({ variant = 'primary', size = 'md', loading = false, className, type = 'button', children, ...rest }: ButtonProps) {
+export function Button({ variant = 'primary', size = 'md', loading = false, selectedTone = 'neutral', solid = false, look, className, type = 'button', children, onClick, ...rest }: ButtonProps) {
   const v = canonical(variant);
   return (
-    <button type={type} className={cn(base, variants[v], sizes[size], className)} data-kit="button" data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}>
+    <button type={type} className={cn(base, variants[v], sizes[size], selectedTone === 'accent' && 'aria-pressed:bg-accent-surface aria-pressed:hover:bg-accent-surface', v === 'danger' && solid && DANGER_SOLID, look === 'text' && 'font-normal', className)} data-kit="button" data-look={look} data-variant={v} data-size={size} data-loading={loading || undefined} aria-busy={loading || undefined} {...rest}
+      onClick={(e) => { if (loading) { e.preventDefault(); return; } onClick?.(e); }}>
       {loading ? <span data-button-loader aria-hidden className="inline-grid size-icon shrink-0 place-items-center"><Loader className="size-icon-status! text-current!" /></span> : null}
       {loading ? <span data-button-label>{children}</span> : children}
     </button>
@@ -91,6 +104,7 @@ export function IconButton({ label, variant = 'ghost', size = 'md', shape = 'squ
       className={cn('px-0', iconSizes[size], shape === 'round' ? 'rounded-full' : 'rounded-md', isSubtle && subtle, className)}
       {...rest}
       data-kit="icon-button"
+      data-shape={shape}
       data-variant={isSubtle ? 'subtle' : canonical(variant)}
     />
   );

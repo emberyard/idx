@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { stepTitle, tail, type DiffLine, type ToolCardData } from '@idx/phone-core';
 import { PHONE_CHAT_V2 } from '@idx/protocol/config';
-import { HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { plainToolFailure } from '@idx/protocol/tool-failure';
+import { HAIRLINE, HIT, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { copyText } from '../screens/ChatParts';
 import { s } from '../ui';
-import { Chevron, Press, T, TextButton } from '../kit';
+import { Chevron, Icon, Press, T, TextButton } from '../kit';
 
 const C = PHONE_CHAT_V2.copy;
 
@@ -16,22 +17,43 @@ const C = PHONE_CHAT_V2.copy;
  */
 export function ToolCard({ card }: { card: ToolCardData }) {
   const { c } = useTheme();
-  // A failure opens by itself: its last lines are what you came to read.
-  const [open, setOpen] = useState(card.state === 'failed');
-  const bad = card.state === 'failed';
-  const word = bad ? C.failed : card.state === 'running' ? C.running : C.done;
+  const [open, setOpen] = useState(false);
+  if (card.state === 'failed') return <FailedStep card={card} open={open} onToggle={() => setOpen((o) => !o)} />;
+  const word = card.state === 'running' ? C.running : C.done;
   return (
     <View style={st.card} testID="step">
       <Press state={{ expanded: open }} label={`${stepTitle(card.name, card.input)}, ${word}`}
         onPress={() => setOpen((o) => !o)} testID={`tool-${card.id}`} hitSlop={0} style={st.head}>
-        <T style={[TYPE.subhead, s.shrink, { color: bad ? c['danger-text'] : c['muted-foreground'] }]} numberOfLines={open ? undefined : 1}>{stepTitle(card.name, card.input)}{bad ? ` · ${C.failed}` : ''}</T>
+        <T style={[TYPE.secondary, s.shrink, { color: c['ink-2'] }]} numberOfLines={open ? undefined : 1}>{stepTitle(card.name, card.input)}</T>
         {card.diff ? (
-          <T style={[TYPE.footnote, SEMIBOLD, st.counts]} maxFontSizeMultiplier={1.3}>
+          <T style={[TYPE.metaStrong, TYPE.num, st.counts]} maxFontSizeMultiplier={1.3}>
             <T style={{ color: c['ok-text'] }}>+{card.diff.added}</T>{' '}<T style={{ color: c['danger-text'] }}>−{card.diff.removed}</T>
           </T>
         ) : null}
-        <Chevron color={c['muted-foreground']} dir={open ? 'up' : 'down'} size={SPACE.md} />
+        <Chevron color={c['ink-3']} dir={open ? 'up' : 'down'} size={SPACE.md} />
       </Press>
+      {open ? <ToolBody card={card} /> : null}
+    </View>
+  );
+}
+
+/**
+ * A failed step leads with one plain sentence ("3 tests failed in gateway.test.ts.") in normal ink with a red cross, never the raw command as a
+ * red headline. The command and its log sit behind "Show details".
+ */
+function FailedStep({ card, open, onToggle }: { card: ToolCardData; open: boolean; onToggle: () => void }) {
+  const { c } = useTheme();
+  const command = typeof (card.input as { command?: unknown } | null)?.command === 'string' ? (card.input as { command: string }).command : undefined;
+  const sentence = plainToolFailure(card.output, command).sentence;
+  return (
+    <View style={st.card} testID="step">
+      <View style={st.failHead} testID="step-failed">
+        <View style={st.failIcon}><Icon name="close" color={c['danger-text']} size={SPACE.lg} /></View>
+        <T style={[TYPE.secondary, s.shrink, { color: c['danger-text'] }]} testID="step-failed-sentence">{sentence}</T>
+      </View>
+      <View style={st.failLink}>
+        <TextButton inline expanded={open} label={open ? C.hideDetails : C.showDetails} onPress={onToggle} testID={`tool-${card.id}`} />
+      </View>
       {open ? <ToolBody card={card} /> : null}
     </View>
   );
@@ -99,10 +121,13 @@ function DiffRow({ l, n }: { l: DiffLine; n: number }) {
 
 const st = StyleSheet.create({
   card: { overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
+  head: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: HIT - SPACE.xs, paddingVertical: SPACE.xs },
   dot: { width: SPACE.xs * 1.5, height: SPACE.xs * 1.5, borderRadius: SPACE.xs },
   counts: { marginLeft: SPACE.xs },
-  body: { gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingBottom: SPACE.md },
+  failHead: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm, paddingTop: SPACE.xs },
+  failIcon: { paddingTop: SPACE.xs / 2 },
+  failLink: { paddingLeft: SPACE.lg + SPACE.sm },
+  body: { gap: SPACE.sm, paddingBottom: SPACE.md },
   well: { borderRadius: RADIUS.control, borderWidth: HAIRLINE, padding: SPACE.sm + SPACE.xs / 2, gap: SPACE.xs },
   outHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: SPACE.xl },
   diffWell: { flexGrow: 1 },

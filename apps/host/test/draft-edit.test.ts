@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -40,5 +40,18 @@ describe('IDX-358 draft files for Ctrl+G', () => {
     const fresh = edit.create('fresh');
     expect(existsSync(old.path)).toBe(false);
     expect(existsSync(fresh.path)).toBe(true);
+  });
+  it('one name that cannot be stated does not keep an older file', () => {
+    const root = mkdtempSync(join(tmpdir(), 'idx-draft-edit-'));
+    roots.push(root);
+    const dir = join(root, DRAFT_EDIT.dir);
+    mkdirSync(dir);
+    const old = join(dir, 'old.md');
+    writeFileSync(old, 'x');
+    const past = (Date.now() - (DRAFT_EDIT.maxAgeDays + 1) * DAY_MS) / 1000;
+    utimesSync(old, past, past);
+    const edit = new DraftEdit(root, () => undefined, () => Date.now(), () => ['broken', 'old.md']);
+    edit.create('fresh');
+    expect(existsSync(old)).toBe(false);
   });
 });

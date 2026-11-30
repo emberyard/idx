@@ -7,7 +7,7 @@ import { Button, Tooltip } from '../ui';
 import { useShortcuts } from '../keys/shortcuts';
 import { useActions, useIdx } from '../store/context';
 import type { TerminalTab } from '../store/store';
-import { TerminalView } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import { StartFailure } from '../startfailure/StartFailure';
 import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
@@ -34,7 +34,7 @@ function RestartedBanner({ sessionId, agy, hookless }: { sessionId: string; agy:
     <div data-notice="restarted" data-testid="restarted-banner" className="mb-2 flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <RotateCcw aria-hidden className="size-icon-sm shrink-0" />
       <span>{hookless ? RESTART_RESUME.copy.hooklessRow : RESTART_RESUME.copy.terminalBanner}</span>
-      <span className="hidden sm:inline">· {agy ? RESTART_RESUME.copy.terminalAgy : hookless ? RESTART_RESUME.copy.hooklessDetail : RESTART_RESUME.copy.rowDetail}</span>
+      <span className="hidden sm:inline">· {agy ? RESTART_RESUME.copy.terminalAgy : hookless ? RESTART_RESUME.copy.hooklessDetail : mark.held ? RESTART_RESUME.copy.held[mark.held] : RESTART_RESUME.copy.rowDetail}</span>
       <span className="flex items-center gap-1">
         <Button size="sm" variant="quiet" disabled={busy} data-action="continue-restart" onClick={() => run(() => sa.continueAfterRestart(sessionId))}>{agy ? RESTART_RESUME.copy.terminalAgyLabel : hookless ? RESTART_RESUME.copy.continue : RESTART_RESUME.copy.terminalContinue}</Button>
         <Button size="sm" variant="quiet" disabled={busy} data-action="dismiss-restart" onClick={() => run(() => sa.dismissRestart(sessionId))}>{RESTART_RESUME.copy.dismiss}</Button>
@@ -70,6 +70,7 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       ) : null}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
+      {/* Mount with the front chat. A lazy view can unmount before terminal.open, so the handoff never gets a terminal id. xterm stays behind createLazyRegistry, same as dev. */}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
         restart={sessionId ? async () => { await actions.returnToChat(sessionId); actions.closeTerminal(projectId, tab.id); await actions.openChatTerminal(sessionId); } : undefined}

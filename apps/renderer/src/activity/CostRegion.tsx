@@ -1,24 +1,22 @@
-import { USAGE_ACTIVITY } from '#config';
+import { CHART_AXIS, USAGE_ACTIVITY } from '#config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
-import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
+import { formatDuration, formatUsd, relativeAge } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
 import { CircleAlert } from 'lucide-react';
-import { Button, Chip, Segmented, TextLink, toast, Tooltip } from '../ui';
+import { Button, Chip, Segmented, TextLink, toast, Tooltip, Truncate } from '../ui';
 import { changePercent, cliLabel, hasFilters, rowName, type ActivityFilters } from '../usage/activityModel';
-import { cliMarkId, cliOrder, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
+import { activityDay, axisLabels } from './dates';
+import { cliMarkId, cliOrder, cliSeriesClass, dayBars, filterChips, footerOf, isComplete, sharePercent, type DayBar } from './costModel';
 import { FilterButton } from './FilterPopover';
 import { Card, DataTable, NotReported, Region, sortBy, type Column, type TableSort } from './parts';
 
 const A = USAGE_ACTIVITY;
 const P = A.page;
 const C = P.copy.cost;
-
-/** Ink tiers for the daily bars and their legend: the biggest CLI is the darkest. No hue carries meaning here; the legend names every CLI. */
-const TIERS = ['bg-foreground/90', 'bg-foreground/65', 'bg-foreground/45', 'bg-foreground/30', 'bg-foreground/20'] as const;
 
 export const costText = (v: number | null): string | null => (v === null ? null : formatUsd(v));
 
@@ -31,46 +29,72 @@ function CliMark({ cli }: { cli: string }) {
   return id ? <BrandIcon id={id} size="icon-sm" /> : <span aria-hidden className="size-icon-sm shrink-0" />;
 }
 
+/** The round figure at or above `v` that a scale ends on (1, 2, 2.5 or 5 × a power of ten). */
+export function niceCeil(v: number): number {
+  if (!(v > 0)) return 0;
+  const m = CHART_AXIS.base ** Math.floor(Math.log10(v));
+  const step = CHART_AXIS.niceSteps.find((s) => s * m >= v) ?? CHART_AXIS.niceSteps[CHART_AXIS.niceSteps.length - 1]!;
+  return step * m;
+}
+
 /** One bar per day, stacked by CLI in ink tiers. Hover or focus shows that day's cost and turns per CLI. A day with turns but no reported cost is a dash. */
 function Daily({ bars }: { bars: DayBar[] }) {
   const clis = cliOrder(bars);
-  const max = Math.max(0, ...bars.map((b) => b.cost ?? 0));
+  const max = niceCeil(Math.max(0, ...bars.map((b) => b.cost ?? 0)));
   // ticket 1183: when no turn in the range reported a cost, the bars show turns (the host's own count) and the title says so; a chart of dashes told nothing.
   const byTurns = max === 0 && bars.some((b) => b.turns > 0);
   const maxTurns = Math.max(1, ...bars.map((b) => b.turns));
-  const weekdays = bars.length <= P.dailyLabelsMax;
-  const label = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, weekdays ? { weekday: 'short', day: 'numeric' } : { day: 'numeric' });
+  const stamp = (day: string): number => new Date(`${day}T12:00:00`).getTime();
+  const label = (day: string): string => activityDay(stamp(day));
+  const axis = axisLabels(bars.map((b) => stamp(b.day)), P.dailyLabelsMax);
+  const tone = (c: string): string => cliSeriesClass(c, clis);
   return (
     <div data-testid="activity-daily" className="flex min-w-0 flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="card-title">{byTurns ? C.dailyTurns : C.daily}</h3>
         <ul className="flex flex-wrap gap-x-3 type-meta text-muted-foreground">
-          {clis.map((c, i) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', TIERS[i % TIERS.length])} />{cliLabel(c)}</li>)}
+          {clis.map((c) => <li key={c} className="flex items-center gap-1.5"><i aria-hidden className={cn('size-2.5 rounded-sm', tone(c))} />{cliLabel(c)}</li>)}
         </ul>
       </div>
-      <ul className="flex items-end gap-1" style={{ height: `${P.dailyHeightRem}rem` }}>
+      {/* ticket 1259 (pages): an honest scale. The top line is the highest day's figure, the middle is half of it, the bottom is zero; bars grow from zero. */}
+      <div className="relative flex min-w-0 gap-2">
+      <div aria-hidden data-testid="activity-daily-scale" className="flex w-14 shrink-0 flex-col justify-between pb-8 text-right type-caption tabular-nums text-subtle-foreground" style={{ height: `${P.dailyHeightRem}rem` }}>
+        <span className="-translate-y-1/2">{byTurns ? maxTurns.toLocaleString('en-US') : formatUsd(max)}</span>
+        <span>{byTurns ? Math.round(maxTurns / 2).toLocaleString('en-US') : formatUsd(max / 2)}</span>
+        <span className="translate-y-1/2">{byTurns ? '0' : formatUsd(0)}</span>
+      </div>
+      <div className="relative min-w-0 flex-1">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 flex flex-col justify-between pb-8" style={{ height: `${P.dailyHeightRem}rem` }}>
+        <span className="border-t border-dashed border-border" /><span className="border-t border-dashed border-border" /><span className="border-t border-border" />
+      </div>
+      <ul className="relative flex items-end gap-1 pb-4" style={{ height: `${P.dailyHeightRem}rem` }}>
         {bars.map((b, bi) => {
-          const tip = b.turns === 0 ? 'no replies' : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${p.turns} ${p.turns === 1 ? 'reply' : 'replies'}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${p.turns} ${p.turns === 1 ? 'reply' : 'replies'}`).join(', ');
+          const tip = b.turns === 0 ? C.noReplies : byTurns ? b.parts.map((p) => `${cliLabel(p.cli)} ${C.reply(p.turns)}`).join(', ') : b.cost === null ? C.dayNone : b.parts.filter((p) => p.cost !== null).map((p) => `${cliLabel(p.cli)} ${formatUsd(p.cost!)} · ${C.reply(p.turns)}`).join(', ');
           const summary = C.dayTip(label(b.day), tip);
           return (
-            <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="group/day relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
+            <li key={b.day} tabIndex={0} aria-label={summary} data-day={b.day} data-cost={b.cost ?? ''} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-sm focus-ring">
+              {/* ticket 1339: the day's tip is the kit Tooltip (portalled, kept in the window, never clipped by the chart). */}
+              <Tooltip label={summary} className="flex min-h-0 w-full flex-1 flex-col items-center justify-end gap-1">
               <div className="flex w-full flex-1 flex-col-reverse justify-start overflow-hidden rounded-t-sm" style={{ maxWidth: `${P.dailyBarMaxRem}rem` }}>
-                {byTurns ? clis.map((c, i) => {
+                {byTurns ? clis.map((c) => {
                   const part = b.parts.find((p) => p.cli === c);
-                  return part?.turns ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.turns / maxTurns) * 100}%`, marginTop: 1 }} /> : null;
+                  return part?.turns ? <div key={c} className={cn('w-full', tone(c))} style={{ height: `${(part.turns / maxTurns) * 100}%`, marginTop: 1 }} /> : null;
                 })
                   : b.cost === null ? (b.turns > 0 ? <span className="pb-1 text-center type-caption text-muted-foreground">—</span> : null)
-                  : clis.map((c, i) => {
+                  : clis.map((c) => {
                     const part = b.parts.find((p) => p.cli === c);
-                    return part?.cost ? <div key={c} className={cn('w-full', TIERS[i % TIERS.length])} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
+                    return part?.cost ? <div key={c} className={cn('w-full', tone(c))} style={{ height: `${(part.cost / max) * 100}%`, marginTop: 1 }} /> : null;
                   })}
               </div>
-              <span className="w-full truncate text-center type-caption text-muted-foreground">{label(b.day)}</span>
-              <span role="tooltip" className={cn('pointer-events-none absolute bottom-full z-10 hidden w-max max-w-64 rounded-md border border-border bg-popover px-2 py-1 type-meta text-foreground shadow-menu group-hover/day:block group-focus-visible/day:block', bi > bars.length / 2 ? 'right-0' : 'left-0')}>{summary}</span>
+              </Tooltip>
+              <span data-axis-day className="h-4 w-full text-center type-caption text-muted-foreground tabular-nums">{axis[bi]!.day}</span>
+              {axis[bi]!.month ? <span data-axis-month className={cn('absolute -bottom-4 whitespace-nowrap type-caption text-muted-foreground', bi > bars.length - 3 ? 'right-0' : 'left-0')}>{axis[bi]!.month}</span> : null}
             </li>
           );
         })}
       </ul>
+      </div>
+      </div>
     </div>
   );
 }
@@ -79,7 +103,7 @@ function ByCli({ res }: { res: ActivityResult }) {
   const [sort, setSort] = useState<TableSort | null>({ id: 'cost', dir: 'desc' });
   const total = res.totals.costCliUsd;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName.cli, width: 'minmax(7.5rem,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
+    { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
     { id: 'chats', label: C.chats, width: '4rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
     { id: 'share', label: C.share, width: '4.5rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
     { id: 'cost', label: C.cost, width: '5.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
@@ -107,7 +131,7 @@ function nameCell(group: ActivityGroupBy, r: ActivityRow, onOpen: (r: ActivityRo
     return (
       <span className="flex min-w-0 flex-col">
         <Tooltip label={name}><TextLink tone="inherit" disabled={!r.projectId || (r.label === null && r.status === null)} aria-label={C.openChat(name)} onClick={() => onOpen(r)} className="truncate no-underline hover:underline disabled:no-underline">{name}</TextLink></Tooltip>
-        <span className="truncate type-meta text-muted-foreground" title={where}>{where}</span>
+        <Truncate text={where} className="type-meta text-muted-foreground" />
       </span>
     );
   }
@@ -125,11 +149,10 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
   const [all, setAll] = useState(false);
   void filters;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName[group], width: 'minmax(7.5rem,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
+    { id: 'name', label: A.copy.colName[group], width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
-    { id: 'out', label: C.out, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={r.out === null ? null : formatTokens(r.out)} /> },
-    { id: 'time', label: C.time, width: '7rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
-    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <span className="tabular-nums" title={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span>) },
+    { id: 'time', label: C.time, hint: C.timeNote, width: '8.5rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
+    { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <Tooltip bare label={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : ''}><span className="tabular-nums" aria-description={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span></Tooltip>) },
     { id: 'last', label: C.last, width: '6rem', right: true, sort: (r) => r.lastTs, cell: (r) => <span className="text-muted-foreground tabular-nums">{relativeAge(now - r.lastTs)}</span> },
   ];
   const col = cols.find((c) => c.id === sort?.id);
@@ -145,7 +168,6 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
           footer={<>
             <span>{complete ? C.total : `${C.total} (${res.rowCount.toLocaleString('en-US')})`}</span>
             <span className="text-right tabular-nums" data-testid="activity-total-turns">{t.turns.toLocaleString('en-US')}</span>
-            <span className="text-right"><Cell text={t.out === null ? null : formatTokens(t.out)} /></span>
             <span className="text-right"><Cell text={t.durationMs === null ? null : formatDuration(t.durationMs)} /></span>
             <span className="text-right" data-testid="activity-total-cost"><Cell text={costText(t.costCliUsd)} /></span>
             <span />
@@ -165,6 +187,14 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
  * "Not reported" is shown where no turn reported it. It calls `usage.activity` twice in parallel (by CLI, and by the chosen group); the first call
  * also feeds the headline, the bars and the filter lists. A failing call shows its Retry inside this region only.
  */
+/**
+ * ticket 1352: whether the last answer had a Cost card to show. While the next answer loads, a page whose last answer was "nothing" draws no
+ * "Loading…" card: that card vanished when the answer came, and Time below moved up 100 px at 1440 (live:states "jump").
+ */
+let lastShown: boolean | null = null;
+/** For tests: forget the last answer. */
+export function resetCostShape(): void { lastShown = null; }
+
 export function CostRegion({ filters, set, query, nonce, now, enabled }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null }) {
   const client = useClient();
   const actions = useActions();
@@ -196,7 +226,10 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
   };
   const change = t && cliRes?.previous != null ? changePercent(t.costCliUsd, cliRes.previous.costCliUsd) : null;
   // ticket 1183 r2: no data means no card (an empty "Cost" card with a Filter button over nothing says nothing).
-  if (enabled !== false && byCli.status !== 'error' && cliRes && (nothingEver || (t!.turns === 0 && !hasFilters(filters)))) return null;
+  const noCard = enabled !== false && byCli.status !== 'error' && !!cliRes && (nothingEver || (t!.turns === 0 && !hasFilters(filters)));
+  if (cliRes && byCli.status !== 'error') lastShown = !noCard;
+  if (noCard) return null;
+  if (enabled !== false && byCli.status !== 'error' && !cliRes && lastShown === false && !hasFilters(filters)) return null;
   return (
     <Region id="activity-cost" title={C.title}
       actions={<FilterButton filters={filters} set={set} options={cliRes?.options} profiles={profiles} onClear={clear} />}>
@@ -229,7 +262,8 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
             <>
               <div className="grid min-w-0 gap-6">
                 <ByCli res={cliRes} />
-                {bars.length >= 2 ? <Daily bars={bars} /> : null}
+                {bars.length < 2 ? null : bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} />
+                  : <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p>}
               </div>
               <div data-testid="activity-breakdown" className="flex min-w-0 flex-col gap-2">
                 <div className="flex flex-wrap items-center gap-3">

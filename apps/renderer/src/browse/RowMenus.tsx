@@ -1,4 +1,6 @@
-import { ACTION_COPY, DANGER_DIALOGS, PROJECTS_PAGE } from '#config';
+import { ACTION_COPY, DANGER_DIALOGS, LIMIT_CONTINUE, OUTPUTS, PROJECTS_PAGE } from '#config';
+import { LimitOrderDialog } from './LimitOrder';
+import { folderShown } from '@idx/protocol/config';
 import { Ellipsis, FolderOpen, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { Project, Session } from '../host/rpc';
@@ -10,7 +12,7 @@ import { sessionRowEntries } from '../sidebar/SessionRow';
 import { preload } from '../host/preload';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel, sessionLabel } from '../store/selectors';
-import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, type MenuEntry, toast } from '../ui';
+import { Button, Dialog, DialogFooter, DropdownMenu, IconButton, Input, type MenuEntry, toast, TruncatePath } from '../ui';
 
 /**
  * ticket 565: the ⋯ menu of a row in a list (the Projects page, the project browser): "Open in new window", Pin and the rest of the place menu
@@ -59,6 +61,7 @@ function findEntry(entries: readonly MenuEntry[], id: string): MenuEntry | undef
 }
 
 type RestartChoice = 'follow' | 'on' | 'off';
+type HitChoice = 'follow' | 'ask' | 'auto';
 
 /**
  * ticket 1165 (wave 4): the ⋯ menu of a row in the Projects table. Open in new window, All chats…, Rename, Colour, Pin, Trust…, After a restart
@@ -72,6 +75,8 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
   const openIn = useOpenInEntries();
   const [open, setOpen] = useState(false);
   const [restart, setRestart] = useState<RestartChoice>('follow');
+  const [hit, setHit] = useState<HitChoice>('follow');
+  const [orderOpen, setOrderOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const name = projectLabel(project);
@@ -82,7 +87,11 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
     let live = true;
     void client.call('settings.get', {}).then((r) => {
       const v = r.autoContinueByProject?.[project.id];
-      if (live) setRestart(v === undefined ? 'follow' : v ? 'on' : 'off');
+      const mode = r.limitOnHitByProject?.[project.id];
+      if (live) {
+        setRestart(v === undefined ? 'follow' : v ? 'on' : 'off');
+        setHit(mode === 'ask' || mode === 'auto' ? mode : 'follow');
+      }
     }, () => undefined);
     return () => { live = false; };
   }, [open, client, project.id]);
@@ -94,11 +103,20 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
       return client.call('settings.set', { autoContinueByProject: next });
     }).catch((err: unknown) => toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }));
   };
+  const chooseHit = (v: HitChoice) => {
+    setHit(v);
+    void client.call('settings.get', {}).then((r) => {
+      const next = { ...(r.limitOnHitByProject ?? {}) };
+      if (v === 'follow') delete next[project.id]; else next[project.id] = v;
+      return client.call('settings.set', { limitOnHitByProject: next });
+    }).catch((err: unknown) => toast({ title: "Setting wasn't saved", description: err instanceof Error ? err.message : String(err), tone: 'error' }));
+  };
   const place = open ? placeMenu(project, actions, { openIn: () => [], places: placeTargets(store.getState(), project.id) }) : [];
   const pick = (id: string): MenuEntry[] => { const e = findEntry(place, id); return e ? [e] : []; };
   const entries: MenuEntry[] = open ? [
     { kind: 'item', id: 'new-window', label: ACTION_COPY.openNewWindow, onSelect: () => void actions.openProjectWindow(project.id) },
     { kind: 'item', id: 'all-chats', label: PROJECTS_PAGE.allChats, icon: MessageSquare, onSelect: onAllChats },
+    { kind: 'item', id: 'outputs', label: OUTPUTS.copy.command, onSelect: () => actions.openOutputs(project.id) },
     { kind: 'separator', id: 'sep-organise' },
     { kind: 'item', id: 'rename', label: PROJECTS_PAGE.renameTitle + '\u2026', icon: Pencil, onSelect: () => setRenaming(true) },
     ...pick('colour'),
@@ -106,6 +124,13 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
     ...pick('trust'),
     { kind: 'item', id: 'after-restart', label: PROJECTS_PAGE.afterRestart, onSelect: () => undefined,
       submenu: PROJECTS_PAGE.afterRestartChoices.map((c): MenuEntry => ({ kind: 'item', id: `restart-${c.id}`, label: c.label, checked: restart === c.id, onSelect: () => chooseRestart(c.id) })) },
+    { kind: 'item', id: 'on-hit', label: LIMIT_CONTINUE.projectMode, onSelect: () => undefined,
+      submenu: [
+        { kind: 'item', id: 'hit-follow', label: LIMIT_CONTINUE.follow, checked: hit === 'follow', onSelect: () => chooseHit('follow') },
+        { kind: 'item', id: 'hit-ask', label: LIMIT_CONTINUE.ask, checked: hit === 'ask', onSelect: () => chooseHit('ask') },
+        { kind: 'item', id: 'hit-auto', label: LIMIT_CONTINUE.auto, checked: hit === 'auto', onSelect: () => chooseHit('auto') },
+      ] },
+    { kind: 'item', id: 'fallback-order', label: LIMIT_CONTINUE.projectOrder, onSelect: () => setOrderOpen(true) },
     { kind: 'item', id: 'reveal', label: PROJECTS_PAGE.reveal, icon: FolderOpen, onSelect: () => void preload().revealInFinder(project.path) },
     { kind: 'separator', id: 'sep-end' },
     ...pick('archive'), ...pick('discard'),
@@ -119,6 +144,7 @@ export function ProjectManageMenu({ project, onAllChats }: { project: Project; o
         trigger={(p) => <IconButton {...p} label={`Project actions: ${name}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
       {renaming ? <RenameDialog project={project} onClose={() => setRenaming(false)} /> : null}
       {removing ? <RemoveDialog project={project} onClose={() => setRemoving(false)} /> : null}
+      {orderOpen ? <LimitOrderDialog projectId={project.id} onClose={() => setOrderOpen(false)} /> : null}
     </>
   );
 }
@@ -162,10 +188,11 @@ function RemoveDialog({ project, onClose }: { project: Project; onClose: () => v
   };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
-      description={sandbox ? D.deleteLost(project.path) : D.removeLost(project.path)} initialFocusRef={cancel}>
+      description={sandbox ? D.deleteLost() : D.removeLost(project.path)} initialFocusRef={cancel}>
+      {project ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onClose}>{DANGER_DIALOGS.cancel}</Button>
-        <Button variant="danger" onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
+        <Button variant="danger" solid onClick={() => void run()}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
       </DialogFooter>
     </Dialog>
   );

@@ -31,8 +31,8 @@ const row = (id: string) => document.querySelector(`[data-sidebar-section="other
 describe('rollupOf / attentionByProject', () => {
   const st = (state: 'needs_you' | 'running' | 'parked' | 'new_reply' | 'quiet') => ({ state });
   it('needs you wins, then new reply, then nothing; running, parked and quiet add nothing', () => {
-    expect(rollupOf([st('new_reply'), st('needs_you'), st('new_reply')])).toEqual({ state: 'needs_you', count: 1 });
-    expect(rollupOf([st('new_reply'), st('running'), st('new_reply')])).toEqual({ state: 'new_reply', count: 2 });
+    expect(rollupOf([st('new_reply'), st('needs_you'), st('new_reply')])).toMatchObject({ state: 'needs_you', count: 1 });
+    expect(rollupOf([st('new_reply'), st('running'), st('new_reply')])).toMatchObject({ state: 'new_reply', count: 2 });
     expect(rollupOf([st('running'), st('parked'), st('quiet')])).toBeNull();
     expect(rollupOf([])).toBeNull();
   });
@@ -59,24 +59,30 @@ describe('ticket 652 the roll-up on tabs and folded sidebar headers', () => {
     expect(tab('notes').querySelector('[data-needs-you-count]')).toBeNull();
     expect(tab('notes').querySelector('[data-rollup]')).toBeNull();
   });
-  it('a folded project row shows the dot; expanded, the chat rows show it and the project row does not', () => {
+  it('ticket 1496 (H2): a folded project row shows when its newest chat was last active, its chat count in the hover text (a new reply is no mark); expanded, it shows neither; its chats show their own marks', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: { ...state, attention: [done('c', 'p3')] } });
-    const dot = row('p3').querySelector('[data-rollup="new_reply"]')!;
-    expect(dot).not.toBeNull();
-    expect(dot.closest('.hidden')).toBeNull();
+    expect(row('p3').querySelector('[data-project-age] [data-row-age-rest]')).not.toBeNull();
+    expect(row('p3').querySelector('[data-project-count]')).toBeNull();
+    expect(row('p3').querySelector('[data-row-title]')).toHaveAttribute('aria-description', expect.stringMatching(/^notes · 2 chats · Last activity /));
+    expect(row('p3').querySelector('[data-row-mark-kind]')).toBeNull();
     act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p3'] } }));
-    expect(row('p3').querySelector(':scope > div [data-rollup]')).toBeNull();
-    expect(document.querySelector('[data-chat-row="c"] [data-glyph="done"]')).not.toBeNull();
+    expect(row('p3').querySelector('[data-project-age]')).toBeNull();
+    expect(row('p3').querySelector('[data-project-count]')).toBeNull();
+    expect(document.querySelector('[data-chat-row="c"]')).not.toBeNull();
+    expect(document.querySelector('[data-chat-row="c"] [data-row-mark-kind]')).toBeNull();
   });
-  it('a folded Open projects header rolls up its projects: needs you wins over a new reply', () => {
-    const { store } = renderWithIdx(<Sidebar />, { state: { ...state, nav: { ...DEFAULT_NAV, otherOpen: false }, attention: [done('c', 'p3')] } });
-    const head = () => document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!;
-    expect(head().querySelector('[data-rollup="new_reply"]')).not.toBeNull();
-    act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'needs_you' } }, attention: [done('c', 'p3'), ask('b', 'p2')] }));
-    expect(head().querySelector('[data-rollup="needs_you"]')).not.toBeNull();
-    expect(head().querySelector('[data-rollup="needs_you"]')!.textContent).toContain('1');
-    expect(head().querySelector(`[aria-label="${NEEDS_YOU.count(1)}"]`)).not.toBeNull();
-    act(() => store.setState({ nav: { ...DEFAULT_NAV, otherOpen: true } }));
-    expect(head().querySelector('[data-rollup]')).toBeNull();
+  it('design v5: a folded project row rolls up the marks of its chats: needs you (amber) beats failed (red) beats working (ring); expanded, none', () => {
+    const { store } = renderWithIdx(<Sidebar />, { state: { ...state, attention: [done('c', 'p3')] } });
+    const mark = (id: string) => row(id).querySelector('[data-row-mark-kind]')?.getAttribute('data-row-mark-kind') ?? null;
+    expect(mark('p2')).toBeNull();
+    act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'working' } } }));
+    expect(mark('p2')).toBe('running');
+    act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'working' }, e: makeSession({ id: 'e', projectId: 'p2', title: 'Broke', status: 'error', lastEventAt: now - 6000 }) }, attention: [makeAttention({ sessionId: 'e', projectId: 'p2', kind: 'error', since: now })] }));
+    expect(mark('p2')).toBe('failed');
+    act(() => store.setState({ sessions: { ...sessions, b: { ...sessions.b, status: 'needs_you' }, e: makeSession({ id: 'e', projectId: 'p2', title: 'Broke', status: 'error', lastEventAt: now - 6000 }) }, attention: [ask('b', 'p2'), makeAttention({ sessionId: 'e', projectId: 'p2', kind: 'error', since: now })] }));
+    expect(mark('p2')).toBe('needs');
+    expect(row('p2').querySelector('[data-row-mark-kind="needs"]')).toHaveAccessibleName('1 waits on you');
+    act(() => store.setState({ nav: { ...DEFAULT_NAV, expanded: ['p2'] } }));
+    expect(row('p2').querySelector('[data-project-open]')!.closest('[data-kit="row"]')!.querySelector('[data-row-mark-kind]')).toBeNull();
   });
 });

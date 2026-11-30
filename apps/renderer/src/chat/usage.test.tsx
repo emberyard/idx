@@ -9,6 +9,9 @@ import { costText, latestUsage, usageLine } from './usage';
 import { buildTimeline } from './timeline';
 import { WorkRow } from './WorkRow';
 import { SessionHeader } from './SessionHeader';
+
+/** The turn's one work line (its header button): it reads as verbs ("Ran 2 commands · 1m 34s"), so it is found by place, not by a word. */
+const workLine = (): HTMLElement => { const b = document.querySelector<HTMLElement>('[data-work-head] button'); if (!b) throw new Error('no work line'); return b; };
 beforeEach(() => usePrefs.getState().update({ showTurnUsage: true }));
 afterEach(() => usePrefs.getState().update({ showTurnUsage: false }));
 
@@ -37,10 +40,12 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>, { metered: true })).toBe('7k in · 300 out · 43s · ≈ $0.05');
     expect(usageLine(usage() as Extract<Part, { type: 'usage' }>)).toBe('7k in · 300 out · 43s');
     const { unmount } = renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} metered />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s · ≈ $0.05');
+    expect(workLine()).toHaveAttribute('aria-description', '7k in · 300 out · 43s · ≈ $0.05');
+    expect(workLine()).not.toHaveAttribute('title');
     unmount();
     renderWithIdx(<WorkRow item={work as Extract<typeof items[number], { kind: 'work' }>} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked/ })).toHaveAttribute('title', '7k in · 300 out · 43s');
+    expect(workLine()).toHaveAttribute('aria-description', '7k in · 300 out · 43s');
+    expect(workLine()).not.toHaveAttribute('title');
   });
   it('metered account: the header shows the running cost; the summed tokens are labelled "processed", not context', () => {
     const messages = [...turn(1, usage()), ...turn(2, usage({ costUsd: 0.03, totalCostUsd: 0.08, totalTokens: 15_700 }))];
@@ -52,8 +57,9 @@ describe('usage on the Worked row and the session total (audit Next)', () => {
     } });
     const total = screen.getByTestId('session-usage');
     expect(total).toHaveTextContent('$0.08');
-    expect(total.getAttribute('title')).toMatch(/estimate/i);
-    expect(total.getAttribute('title')).toMatch(/15\.7k tokens processed across all replies/);
+    expect(total).not.toHaveAttribute('title');
+    expect(total.getAttribute('aria-description')).toMatch(/estimate/i);
+    expect(total.getAttribute('aria-description')).toMatch(/15\.7k tokens processed across all replies/);
   });
   it('ticket 147: a subscription (Max/Pro/Team) chat shows no dollar figure and no cumulative total', () => {
     const messages = [...turn(1, usage({ costUsd: 0.18, totalCostUsd: 0.85, totalTokens: 587_374 }))];

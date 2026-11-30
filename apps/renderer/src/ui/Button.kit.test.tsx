@@ -15,19 +15,42 @@ it('has the five contract variants and the three old names are aliases with the 
     b.unmount();
   }
 });
-it('secondary is the hairline on the popover fill, not the old filled grey', () => {
+it('primary is the ink fill with the dark label, never blue; hover is 92%, disabled is the faint fill', () => {
+  render(<Button>Start a chat</Button>);
+  const cls = screen.getByRole('button').className;
+  expect(cls).toMatch(/\bbg-primary\b/);
+  expect(cls).toMatch(/\btext-primary-foreground\b/);
+  expect(cls).toMatch(/hover:bg-primary\/92/);
+  expect(cls).toMatch(/disabled:bg-overlay-selected/);
+  expect(cls).not.toMatch(/accent/);
+  expect(cls).not.toMatch(/\bborder\b/);
+});
+it('secondary is the faint fill with the primary ink and no border', () => {
   render(<Button variant="secondary">Cancel</Button>);
   const cls = screen.getByRole('button').className;
-  expect(cls).toMatch(/\bborder\b/);
-  expect(cls).toMatch(/\bbg-popover\b/);
-  expect(cls).not.toMatch(/\bbg-secondary\b/);
+  expect(cls).toMatch(/\bbg-overlay-hover\b/);
+  expect(cls).toMatch(/\btext-foreground\b/);
+  expect(cls).not.toMatch(/\bborder\b/);
+  expect(cls).not.toMatch(/\bbg-popover\b/);
 });
-it('danger is the one solid red, from the danger tokens (no alias names)', () => {
-  render(<Button variant="danger">Delete</Button>);
+it('danger is red text on the faint fill; the filled red exists only with `solid`, for a confirm dialog', () => {
+  const a = render(<Button variant="danger">Delete</Button>);
+  const plain = screen.getByRole('button').className;
+  expect(plain).toMatch(/\btext-danger-text\b/);
+  expect(plain).toMatch(/\bbg-overlay-hover\b/);
+  expect(plain).not.toMatch(/\bbg-danger-solid\b/);
+  a.unmount();
+  render(<Button variant="danger" solid>Delete</Button>);
   const cls = screen.getByRole('button').className;
   expect(cls).toMatch(/\bbg-danger-solid\b/);
   expect(cls).toMatch(/\btext-on-danger\b/);
-  expect(cls).not.toMatch(/\bbg-error\b/);
+});
+it('no variant paints the accent (blue) as a fill', () => {
+  for (const v of BUTTON_VARIANTS) {
+    const { unmount } = render(<Button variant={v}>x</Button>);
+    expect(screen.getByRole('button').className, v).not.toMatch(/\bbg-accent/);
+    unmount();
+  }
 });
 it('every variant has the shared ring, a pressed fill that is not an opacity, and a disabled state', () => {
   for (const v of BUTTON_VARIANTS) {
@@ -48,7 +71,11 @@ it('runs on Enter and Space, not when disabled, and a busy button keeps its labe
   await user.keyboard(' ');
   expect(onClick).toHaveBeenCalledTimes(2);
   rerender(<Button onClick={onClick} loading>Save</Button>);
-  expect(screen.getByRole('button', { name: 'Save' })).toHaveAttribute('aria-busy', 'true');
+  const busy = screen.getByRole('button', { name: 'Save' });
+  expect(busy).toHaveAttribute('aria-busy', 'true');
+  expect(busy).not.toBeDisabled();
+  await user.click(busy);
+  expect(onClick).toHaveBeenCalledTimes(2);
   rerender(<Button onClick={onClick} disabled>Save</Button>);
   expect(screen.getByRole('button')).toBeDisabled();
 });
@@ -62,4 +89,16 @@ it('IconButton has the four contract variants, needs a label, and offers a Toolt
   rerender(<IconButton label="Close" tooltip keys="Escape"><span /></IconButton>);
   await user.tab();
   expect(await screen.findByRole('tooltip')).toHaveTextContent('Close');
+});
+
+it('ticket 1355: look="text" is the one named regular-weight look, marked for the consistency check; round and transcript shapes are marked too', () => {
+  render(<><Button look="text" variant="quiet" size="sm">Read 1 file</Button><Button variant="quiet" size="sm">Show all</Button><IconButton label="Send" shape="round">+</IconButton></>);
+  const text = screen.getByRole('button', { name: 'Read 1 file' });
+  expect(text).toHaveAttribute('data-look', 'text');
+  expect(text.className).toContain('font-normal');
+  expect(text.className).not.toContain('font-medium');
+  const plain = screen.getByRole('button', { name: 'Show all' });
+  expect(plain).not.toHaveAttribute('data-look');
+  expect(plain.className).toContain('font-medium');
+  expect(screen.getByRole('button', { name: 'Send' })).toHaveAttribute('data-shape', 'round');
 });

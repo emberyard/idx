@@ -54,6 +54,7 @@ function Choices({ mode }: { mode: Mode }) {
     <Hold mode={mode}>
       <Check aria-label="Pin" defaultChecked disabled={off} autoFocus={mode === 'focus'} />
       <Switch aria-label="Hints" defaultChecked disabled={off} />
+      <Switch aria-label="Hints off" disabled={off} />
       <RadioGroup label="Size">
         <Radio name="size" value="md" defaultChecked disabled={off}>Medium</Radio>
         <Radio name="size" value="sm" disabled={off}>Small</Radio>
@@ -81,7 +82,7 @@ function Surfaces({ mode }: { mode: Mode }) {
       <Row title="A row" description="Second line" selected={mode === 'focus'} disabled={mode === 'disabled'} />
       <Notice variant={mode === 'error' ? 'error' : 'info'} title={mode === 'error' ? 'Could not save' : 'Note'}>One line of detail.</Notice>
       <EmptyState icon={Bell} title="Nothing here yet" />
-      <Meter label="Week" value={mode === 'error' ? 100 : near / 2} />
+      <Meter label="Week" value={mode === 'error' ? 100 : near / 2} tone={mode === 'error' ? 'reached' : 'auto'} />
       <Loader className="size-icon" />
       <Skeleton className="h-8 w-48" />
     </Hold>

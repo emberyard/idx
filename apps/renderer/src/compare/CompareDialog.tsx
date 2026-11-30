@@ -1,182 +1,257 @@
+import { AGENT_CHOICE_LABEL, agentAccountName, type AgentChoice } from '#config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import type { CompareLane, CompareRun, HostClient } from '../host/rpc';
-import { formatDuration } from '../lib/format';
-import { useActions, useClient, useIdx } from '../store/context';
+import { ChevronDown, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { CompareRun, HostClient, ModelInfo, Profile } from '../host/rpc';
+import { cn } from '../lib/cn';
+import { agentGroups, chipNameOf, menuFor, providerOf, rowsOf } from '../composer/switcher/switcherModel';
+import { useClient, useIdx, useIdxStore } from '../store/context';
+import { loadMessages, loadSessions } from '../store/hydrate';
 import { useLab } from '../store/labs';
-import { isAntigravity } from '../store/profiles';
-import { Badge, Button, Card, Dialog, Input, Row, Segmented, Select, Textarea, toast } from '../ui';
+import { isAntigravity, kindInfo } from '../store/profiles';
+import { Button, Dialog, DialogFooter, DropdownMenu, Fold, IconButton, Input, Textarea, type MenuEntry } from '../ui';
+import { BrandIcon } from '../ui/BrandIcon';
+import { noteStarted } from './tryHide';
 
 const C = TRY_N_WAYS.copy;
 
-/** One open state per window, shared by ⌘K and any later entry point. */
+/** One open state per window, shared by the message box and ⌘K. `openRev` changes on every open and close, so a second open for the same project still refreshes the draft. */
 let openFor: string | null = null;
+let seedTask = '';
+let openRev = 0;
 const subs = new Set<() => void>();
-export const openCompare = (projectId: string): void => { openFor = projectId; for (const s of subs) s(); };
-const closeCompare = (): void => { openFor = null; for (const s of subs) s(); };
-const useOpenFor = (): string | null => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => openFor);
+const notifyOpen = (): void => { for (const s of subs) s(); };
+export const openCompare = (projectId: string, task = ''): void => { seedTask = task.trim().slice(0, TRY_N_WAYS.maxTaskChars); openFor = projectId; openRev += 1; notifyOpen(); };
+const closeCompare = (): void => { openFor = null; openRev += 1; notifyOpen(); };
+const useCompareOpen = (): { projectId: string | null; rev: number; seed: string } => {
+  const rev = useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb); }; }, () => openRev);
+  return { projectId: openFor, rev, seed: seedTask };
+};
 
-const STATUS_WORD: Record<string, string> = { working: C.working, needs_you: C.waiting, error: C.error, done: C.done, idle: C.done };
-const statusWord = (l: CompareLane): string => (l.status === null ? C.stopped : STATUS_WORD[l.status] ?? C.stopped);
-
-/** A lane's column: what it did, side by side with the others. Missing figures read "Not reported", never 0. */
-export function LaneColumn({ run, lane, onKeep, onDiscard, onTests, onOpen, busy }: { run: CompareRun; lane: CompareLane; onKeep(): void; onDiscard(): void; onTests(): void; onOpen(): void; busy: boolean }) {
-  const kept = run.keptLane === lane.n;
-  const t = lane.tests;
-  return (
-    <Card size="sm" role="region" data-compare-lane={lane.n} data-lane-state={lane.state} aria-label={C.runLabel(lane.n)} className="flex min-w-64 flex-1 flex-col gap-2 type-ui">
-      <header className="flex items-center gap-2">
-        <span className="font-medium text-foreground">{C.runLabel(lane.n)}</span>
-        <span className="truncate text-xs text-muted-foreground">{lane.kind}{lane.model ? ` · ${lane.model}` : ''}</span>
-        <span className="ml-auto flex items-center gap-1">
-          {kept ? <Badge>{C.kept}</Badge> : lane.state === 'discarded' ? <Badge>{C.discarded}</Badge> : null}
-          <span data-lane-status className="text-xs text-muted-foreground">{statusWord(lane)}</span>
-        </span>
-      </header>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Time</dt><dd data-lane-time>{lane.ms === null ? C.notReported : formatDuration(lane.ms)}</dd>
-        <dt className="text-muted-foreground">Cost</dt><dd data-lane-cost>{lane.costUsd === null ? C.notReported : `$${lane.costUsd.toFixed(2)}`}</dd>
-        {run.mode === 'code' ? (
-          <>
-            <dt className="text-muted-foreground">Changes</dt>
-            <dd data-lane-diff>{lane.diff === null ? C.notReported : lane.diff.files === 0 ? C.noChanges : C.filesChanged(lane.diff.files, lane.diff.added, lane.diff.removed)}</dd>
-            <dt className="text-muted-foreground">Tests</dt>
-            <dd data-lane-tests={t.state}>{t.state === 'passed' ? C.testsPassed : t.state === 'failed' ? C.testsFailed : t.state === 'running' ? C.testsRunning : C.testsNone}</dd>
-            <dt className="text-muted-foreground">Risks</dt>
-            <dd data-lane-risks>{lane.risks.length === 0 ? (lane.diff === null ? C.notReported : TRY_N_WAYS.risk_copy.none) : lane.risks.join('; ')}</dd>
-            {lane.branch ? (<><dt className="text-muted-foreground">Branch</dt><dd className="truncate font-mono" title={lane.worktree ?? lane.branch}>{lane.branch}{lane.port ? ` · ${C.portLine(lane.port)}` : ''}</dd></>) : null}
-          </>
-        ) : null}
-      </dl>
-      {lane.installError ? <p className="text-xs text-error">{C.installFailed}</p> : null}
-      <div data-lane-answer className="max-h-72 min-h-16 overflow-y-auto whitespace-pre-wrap break-words rounded-md bg-hover/50 p-2 text-sm text-foreground">
-        {lane.answer ?? <span className="text-muted-foreground">{C.noAnswer}</span>}
-      </div>
-      <footer className="mt-auto flex flex-wrap items-center gap-1">
-        <Button size="sm" variant="quiet" onClick={onOpen}>{C.open_chat}</Button>
-        {run.mode === 'code' && run.testCommand && lane.worktree ? <Button size="sm" variant="quiet" disabled={busy || t.state === 'running'} onClick={onTests}>{C.runTests}</Button> : null}
-        {run.keptLane === null && lane.state === 'active' ? <Button size="sm" variant="secondary" disabled={busy} onClick={onKeep}>{C.keep}</Button> : null}
-        {run.mode === 'code' && lane.worktree && !kept ? <Button size="sm" variant="quiet" disabled={busy} onClick={onDiscard}>{C.discard}</Button> : null}
-      </footer>
-    </Card>
-  );
+const TOOL_WORD = /\bgit\b|\bcommits?\b/i;
+function plain(message: string): string {
+  const t = message.trim();
+  if (t === '' || TOOL_WORD.test(t)) return C.startFailed;
+  return t;
 }
 
-function CompareView({ client, id, onBack }: { client: HostClient; id: string; onBack(): void }) {
-  const actions = useActions();
-  const [run, setRun] = useState<CompareRun | null>(null);
-  const [busy, setBusy] = useState(false);
-  const refresh = useCallback(async () => { try { setRun(await client.call('compare.get', { id })); } catch (e) { toast({ title: (e as Error).message, tone: 'error' }); } }, [client, id]);
-  useEffect(() => {
-    void refresh();
-    const t = setInterval(() => { void refresh(); }, TRY_N_WAYS.refreshMs);
-    return () => { clearInterval(t); };
-  }, [refresh]);
-  const act = async (method: 'compare.keep' | 'compare.discard' | 'compare.runTests', n: number, note?: string) => {
-    setBusy(true);
-    try { setRun(await client.call(method, { id, n })); if (note) toast({ title: note, tone: 'neutral' }); } catch (e) { toast({ title: (e as Error).message, tone: 'error' }); } finally { setBusy(false); }
-  };
-  if (!run) return null;
+interface LanePick { profileId: string; model: string }
+
+function defaultLanes(profiles: readonly Profile[]): LanePick[] {
+  const list = profiles.filter((p) => !isAntigravity(p));
+  const picked: Profile[] = [];
+  const seen = new Set<string>();
+  for (const p of list) {
+    const agent = kindInfo(p).agent;
+    if (seen.has(agent)) continue;
+    seen.add(agent);
+    picked.push(p);
+    if (picked.length >= TRY_N_WAYS.runs.default) break;
+  }
+  let i = 0;
+  while (picked.length < TRY_N_WAYS.runs.default && list.length > 0) {
+    const unused = list.find((p) => !picked.includes(p));
+    picked.push(unused ?? list[i % list.length]!);
+    i += 1;
+    if (i > list.length + TRY_N_WAYS.runs.default) break;
+  }
+  const out: LanePick[] = [];
+  for (let k = 0; k < TRY_N_WAYS.runs.default; k++) out.push({ profileId: picked[k]?.id ?? '', model: '' });
+  return out;
+}
+
+function nextLane(rows: readonly LanePick[], profiles: readonly Profile[]): LanePick {
+  const list = profiles.filter((p) => !isAntigravity(p));
+  const used = new Set(rows.map((r) => r.profileId));
+  const usedAgents = new Set(list.filter((p) => used.has(p.id)).map((p) => kindInfo(p).agent));
+  const fresh = list.find((p) => !usedAgents.has(kindInfo(p).agent)) ?? list.find((p) => !used.has(p.id)) ?? list[rows.length % Math.max(1, list.length)];
+  return { profileId: fresh?.id ?? '', model: '' };
+}
+
+function AgentMark({ agent, className }: { agent: AgentChoice; className?: string | undefined }) {
+  if (agent === 'acp') {
+    return <span aria-hidden className={cn('inline-flex size-4 shrink-0 items-center justify-center type-caption text-muted-foreground', className)}>Aa</span>;
+  }
+  return <BrandIcon id={agent} size="icon" {...(className ? { className } : {})} />;
+}
+
+function laneLabel(profiles: readonly Profile[], models: Record<string, ModelInfo[]>, pick: LanePick): string {
+  const profile = profiles.find((p) => p.id === pick.profileId);
+  const agent = profile ? kindInfo(profile).agent : 'claude';
+  const agentName = profile ? AGENT_CHOICE_LABEL[agent] : 'Agent';
+  const list = profile ? models[profile.id] ?? [] : [];
+  const menu = menuFor({ provider: profile ? providerOf(profile) : 'claude', agent }, list);
+  return profile ? chipNameOf({ current: pick.model === '' ? null : pick.model, menu, models: list, agentName }) : agentName;
+}
+
+function AgentRow({ profiles, models, pick, onPick, onRemove, canRemove }: {
+  profiles: readonly Profile[]; models: Record<string, ModelInfo[]>; pick: LanePick;
+  onPick(next: LanePick): void; onRemove(): void; canRemove: boolean;
+}) {
+  const profile = profiles.find((p) => p.id === pick.profileId);
+  const agent = profile ? kindInfo(profile).agent : 'claude';
+  const label = laneLabel(profiles, models, pick);
+  const groups = agentGroups(profiles, {}, [], 0, () => '');
+  const entries: MenuEntry[] = [];
+  for (const g of groups) {
+    const multi = g.accounts.length > 1;
+    for (const a of g.accounts) {
+      const accountModels = models[a.id] ?? [];
+      const accountMenu = menuFor(a, accountModels);
+      entries.push({ kind: 'label', id: `h-${a.id}`, label: multi ? agentAccountName(g.name, a.label, ' \u00b7 ') : g.name });
+      for (const r of rowsOf(a, accountMenu)) {
+        entries.push({
+          kind: 'item', id: `${pick.profileId}:${r.key}`, label: r.label,
+          checked: a.id === pick.profileId && (r.auto ? pick.model === '' : r.value === pick.model),
+          glyph: <AgentMark agent={a.agent} />,
+          onSelect: () => onPick({ profileId: a.id, model: r.auto ? '' : r.value }),
+        });
+      }
+    }
+  }
   return (
-    <div data-compare-view className="flex flex-col gap-3">
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <Button size="sm" variant="ghost" onClick={onBack}>{C.back}</Button>
-        <span className="truncate" title={run.task}>{run.task}</span>
-        {run.baseSha ? <span className="ml-auto font-mono">{C.base(run.baseSha.slice(0, 7))}</span> : null}
-        <Button size="sm" variant="ghost" onClick={() => { void refresh(); }}>{C.refresh}</Button>
-      </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {run.lanes.map((l) => (
-          <LaneColumn key={l.n} run={run} lane={l} busy={busy}
-            onKeep={() => { void act('compare.keep', l.n, C.keepNote); }} onDiscard={() => { void act('compare.discard', l.n, C.discardNote); }}
-            onTests={() => { void act('compare.runTests', l.n); }} onOpen={() => { closeCompare(); void actions.openChat(run.projectId, l.sessionId); }} />
-        ))}
-      </div>
-      <div data-compare-agreement className="grid gap-2 text-sm md:grid-cols-2">
-        <div><h3 className="mb-1 group-label text-muted-foreground">{C.agree}</h3>{run.agree.length === 0 ? <p className="text-xs text-muted-foreground">{C.agreeNone}</p> : <ul className="list-disc pl-4">{run.agree.map((s) => <li key={s}>{s}</li>)}</ul>}</div>
-        <div><h3 className="mb-1 group-label text-muted-foreground">{C.disagree}</h3><ul className="list-disc pl-4">{run.differ.map((d) => <li key={`${d.n}-${d.text}`}><span className="text-muted-foreground">{C.runLabel(d.n)}: </span>{d.text}</li>)}</ul></div>
-      </div>
+    <div className="flex items-center gap-1 px-2">
+      <DropdownMenu label="Model" side="bottom" shape="model" entries={entries} trigger={(p) => (
+        <Button look="text" {...p} variant="ghost" size="sm" aria-label={`Model: ${label}`} data-compare-agent className="min-w-0 max-w-full shrink gap-2 border-0 text-muted-foreground shadow-none">
+          <AgentMark agent={agent} className="shrink-0" />
+          <span data-picker-label className="min-w-14 max-w-56 shrink truncate font-medium text-foreground">{label}</span>
+          <ChevronDown className="shrink-0" />
+        </Button>
+      )} />
+      {canRemove ? <IconButton label={C.removeRun} size="xs" variant="quiet" onClick={onRemove} className="shrink-0"><X aria-hidden /></IconButton> : null}
     </div>
   );
 }
 
-function StartForm({ client, projectId, onStarted }: { client: HostClient; projectId: string; onStarted(id: string): void }) {
-  const profiles = useIdx((s) => s.profiles).filter((p) => !isAntigravity(p));
-  const [task, setTask] = useState('');
-  const [mode, setMode] = useState<'code' | 'research'>('code');
-  const [count, setCount] = useState<number>(TRY_N_WAYS.runs.default);
-  const [accounts, setAccounts] = useState<string[]>([]);
-  const [install, setInstall] = useState('');
-  const [test, setTest] = useState('');
+function StartForm({ client, projectId, seed, onCancel, onStarted }: { client: HostClient; projectId: string; seed: string; onCancel(): void; onStarted(run: CompareRun): void }) {
+  const all = useIdx((s) => s.profiles);
+  const sourceId = useIdx((s) => (s.activeProjectId === projectId ? s.activeSessionByProject[projectId] : undefined));
+  const profiles = useMemo(() => all.filter((p) => !isAntigravity(p)), [all]);
+  const [task, setTask] = useState(seed);
+  const [rows, setRows] = useState<LanePick[]>(() => defaultLanes(profiles));
+  const filled = useRef(profiles.length > 0);
+  const [models, setModels] = useState<Record<string, ModelInfo[]>>({});
+  const [copies, setCopies] = useState<boolean | null>(null);
+  const [setup, setSetup] = useState('');
+  const [check, setCheck] = useState('');
   const [busy, setBusy] = useState(false);
-  const pick = (i: number): string => accounts[i] ?? profiles[i % Math.max(1, profiles.length)]?.id ?? '';
+  const [error, setError] = useState<string | null>(null);
+  const quoted = seed.trim() !== '';
+  useEffect(() => {
+    if (filled.current || profiles.length === 0) return;
+    filled.current = true;
+    setRows(defaultLanes(profiles));
+  }, [profiles]);
+  useEffect(() => {
+    let live = true;
+    void client.call('compare.canCopy', { projectId }).then((r) => { if (live) setCopies(r.copies); }, () => { if (live) setCopies(false); });
+    return () => { live = false; };
+  }, [client, projectId]);
+  useEffect(() => {
+    let live = true;
+    for (const p of profiles) {
+      void client.call('account.models', { id: p.id }).then((r) => { if (live) setModels((m) => ({ ...m, [p.id]: r.models ?? [] })); }, () => { if (live) setModels((m) => ({ ...m, [p.id]: [] })); });
+    }
+    return () => { live = false; };
+  }, [client, profiles]);
   const start = async () => {
+    setError(null);
     setBusy(true);
     try {
       const run = await client.call('compare.start', {
-        projectId, task, mode,
-        lanes: Array.from({ length: count }, (_, i) => ({ profileId: pick(i) || undefined })),
-        ...(install.trim() ? { installCommand: install } : {}), ...(test.trim() ? { testCommand: test } : {}),
+        projectId, task, mode: 'code',
+        ...(sourceId ? { sourceSessionId: sourceId } : {}),
+        lanes: rows.map((r) => {
+          const label = laneLabel(profiles, models, r).slice(0, 200);
+          return { ...(r.profileId ? { profileId: r.profileId } : {}), ...(r.model ? { model: r.model } : {}), ...(label ? { label } : {}) };
+        }),
+        ...(setup.trim() ? { installCommand: setup.trim() } : {}),
+        ...(check.trim() ? { testCommand: check.trim() } : {}),
       });
-      onStarted(run.id);
-    } catch (e) { toast({ title: (e as Error).message, tone: 'error' }); } finally { setBusy(false); }
+      noteStarted({
+        id: run.id,
+        projectId: run.projectId,
+        task: run.task,
+        lanes: run.lanes,
+        keptLane: run.keptLane,
+        ...(run.archived === undefined ? {} : { archived: run.archived }),
+      }, { projectId, task, lanes: rows.length });
+      onStarted(run);
+    } catch (e) {
+      setError(plain((e as Error).message));
+    } finally {
+      setBusy(false);
+    }
   };
+  const ready = task.trim() !== '' && profiles.length > 0 && rows.every((r) => r.profileId !== '');
   return (
-    <div data-compare-start className="flex flex-col gap-3 text-sm">
-      <p className="text-muted-foreground">{C.intro}</p>
-      <label className="flex flex-col gap-1"><span className="text-xs text-muted-foreground">{C.taskLabel}</span>
-        <Textarea data-compare-task value={task} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} placeholder={C.taskPlaceholder} rows={4} /></label>
-      <Segmented label="Mode" value={mode} onValueChange={setMode} options={[{ value: 'code', label: C.modeCode }, { value: 'research', label: C.modeResearch }]} />
-      <p className="text-xs text-muted-foreground">{mode === 'code' ? C.modeCodeHint : C.modeResearchHint}</p>
-      <Segmented label={C.runsLabel} value={String(count)} onValueChange={(v) => { setCount(Number(v)); }}
-        options={Array.from({ length: TRY_N_WAYS.runs.max - TRY_N_WAYS.runs.min + 1 }, (_, i) => ({ value: String(TRY_N_WAYS.runs.min + i), label: String(TRY_N_WAYS.runs.min + i) }))} />
-      <div className="flex flex-col gap-1.5">
-        {Array.from({ length: count }, (_, i) => (
-          <div key={i} className="flex items-center gap-2"><span className="w-16 text-xs text-muted-foreground">{C.runLabel(i + 1)}</span>
-            <Select testId={`compare-account-${i + 1}`} label={`${C.runLabel(i + 1)} account`} className="min-w-0 flex-1" value={pick(i) || null} emptyText="No accounts"
-              onValueChange={(id) => { const next = [...accounts]; next[i] = id; setAccounts(next); }}
-              options={profiles.map((p) => ({ id: p.id, label: `${p.label} (${p.provider})` }))} /></div>
-        ))}
+    <form className="flex flex-col gap-3 pt-3" onSubmit={(e) => { e.preventDefault(); if (ready && !busy) void start(); }}>
+      <div className={quoted ? 'prose-idx px-4' : 'px-4'}>
+        {quoted ? (
+          <blockquote>
+            <Textarea aria-label={C.taskLabel} data-compare-task value={task} rows={3} maxLength={TRY_N_WAYS.maxTaskChars} onChange={(e) => { setTask(e.target.value); }} className="border-0 p-0 text-foreground shadow-none" />
+          </blockquote>
+        ) : (
+          <Textarea aria-label={C.taskLabel} data-compare-task value={task} rows={3} maxLength={TRY_N_WAYS.maxTaskChars} placeholder={C.taskPlaceholder} onChange={(e) => { setTask(e.target.value); }} className="min-h-[calc(3lh+1rem)] [field-sizing:fixed]" />
+        )}
       </div>
-      {mode === 'code' ? (
-        <>
-          <label className="flex flex-col gap-1"><span className="text-xs text-muted-foreground">{C.installLabel}</span><Input value={install} maxLength={TRY_N_WAYS.command.maxChars} onChange={(e) => { setInstall(e.target.value); }} /></label>
-          <label className="flex flex-col gap-1"><span className="text-xs text-muted-foreground">{C.testLabel}</span><Input value={test} maxLength={TRY_N_WAYS.command.maxChars} onChange={(e) => { setTest(e.target.value); }} /></label>
-        </>
-      ) : null}
-      <p data-compare-estimate className="text-xs text-muted-foreground">{C.estimate(count)}</p>
-      <div className="flex justify-end"><Button disabled={busy || task.trim() === '' || profiles.length === 0} onClick={() => { void start(); }}>{C.start}</Button></div>
-    </div>
+      <div className="flex flex-col gap-1">
+        <h3 className="header-title px-4">{C.agents}</h3>
+        {rows.map((row, i) => (
+          <AgentRow key={i} profiles={profiles} models={models} pick={row} canRemove={rows.length > TRY_N_WAYS.runs.min}
+            onPick={(next) => { setRows((cur) => cur.map((r, j) => j === i ? next : r)); }}
+            onRemove={() => { setRows((cur) => cur.filter((_, j) => j !== i)); }} />
+        ))}
+        {rows.length < TRY_N_WAYS.runs.max && profiles.length > 0 ? (
+          <Button type="button" variant="ghost" size="sm" className="ml-2 w-fit text-muted-foreground" onClick={() => { setRows((cur) => [...cur, nextLane(cur, profiles)]); }}>{C.addAnother}</Button>
+        ) : null}
+      </div>
+      {copies === null ? null : <p data-compare-line className="px-4 text-sm text-muted-foreground">{copies ? C.copiesLine : C.answersLine}</p>}
+      <div className="px-4">
+        <Fold label={C.options}>
+          <div className="flex flex-col gap-3 pt-2">
+            <label className="flex flex-col gap-1">
+              <span className="text-sm text-foreground">{C.setupLabel}</span>
+              <Input aria-label={C.setupLabel} value={setup} maxLength={TRY_N_WAYS.command.maxChars} onChange={(e) => { setSetup(e.target.value); }} />
+              <span className="text-sm text-muted-foreground">{C.setupHint}</span>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-sm text-foreground">{C.checkLabel}</span>
+              <Input aria-label={C.checkLabel} value={check} maxLength={TRY_N_WAYS.command.maxChars} onChange={(e) => { setCheck(e.target.value); }} />
+              <span className="text-sm text-muted-foreground">{C.checkHint}</span>
+            </label>
+          </div>
+        </Fold>
+      </div>
+      {error ? <p data-compare-error role="alert" className="px-4 text-sm text-danger-text">{error}</p> : null}
+      <DialogFooter className="justify-between">
+        <p className="text-sm text-muted-foreground">{C.usage(rows.length)}</p>
+        <div className="flex items-center gap-2">
+          <Button type="button" variant="secondary" onClick={onCancel}>{C.cancel}</Button>
+          <Button type="submit" disabled={busy || !ready}>{C.start(rows.length)}</Button>
+        </div>
+      </DialogFooter>
+    </form>
   );
 }
 
-function RunList({ client, projectId, onOpen }: { client: HostClient; projectId: string; onOpen(id: string): void }) {
-  const [runs, setRuns] = useState<Array<{ id: string; task: string; mode: string; lanes: number; keptLane: number | null }>>([]);
-  useEffect(() => { void client.call('compare.list', { projectId }).then((r) => { setRuns(r.runs); }, () => undefined); }, [client, projectId]);
-  if (runs.length === 0) return null;
-  return (
-    <div data-compare-list className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
-      <h3 className="group-label text-muted-foreground">{C.list}</h3>
-      {runs.map((r) => (
-        <Row key={r.id} title={r.task} meta={`${r.lanes} · ${r.mode}`} onClick={() => { onOpen(r.id); }} controlProps={{ 'data-compare-run': r.id }} />
-      ))}
-    </div>
-  );
-}
-
-/** Mounted once per window (App). Shows nothing unless opened, and nothing at all while the Labs switch is Off. */
+/** Mounted once per window. Shows nothing unless opened, and nothing while the switch is off. */
 export function CompareDialogHost() {
-  const projectId = useOpenFor();
+  const { projectId, rev, seed } = useCompareOpen();
   const client = useClient();
+  const store = useIdxStore();
   const lab = useLab(TRY_N_WAYS.labId);
-  const [runId, setRunId] = useState<string | null>(null);
-  useEffect(() => { if (projectId === null) setRunId(null); }, [projectId]);
   if (!lab.allows({ projectId })) return null;
   return (
-    <Dialog open={projectId !== null} onOpenChange={(o) => { if (!o) closeCompare(); }} title={C.title} className="w-full max-w-5xl">
+    <Dialog open={projectId !== null} onOpenChange={(o) => { if (!o) closeCompare(); }} title={C.title} description={C.intro}>
       {projectId !== null ? (
-        runId ? <CompareView client={client} id={runId} onBack={() => { setRunId(null); }} />
-          : (<><StartForm client={client} projectId={projectId} onStarted={setRunId} /><RunList client={client} projectId={projectId} onOpen={setRunId} /></>)
+        <StartForm key={rev} client={client} projectId={projectId} seed={seed} onCancel={closeCompare} onStarted={(run) => {
+          closeCompare();
+          const id = run.projectId || projectId;
+          store.setState({ view: 'chat', activeProjectId: id });
+          if (!store.getState().sessionsLoad[id]) void loadSessions(client, store, id);
+          for (const lane of run.lanes ?? []) if (lane.sessionId) void loadMessages(client, store, lane.sessionId);
+        }} />
       ) : null}
     </Dialog>
   );

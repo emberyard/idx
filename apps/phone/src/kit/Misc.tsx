@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react';
 import { cx } from './cx';
 import { Button } from './Button';
 
@@ -8,7 +8,7 @@ import { Button } from './Button';
 
 /**
  * Sheet: the bottom sheet of the phone. `action` picks from a list, `confirm` asks before something is allowed, `review` is the red read-this-first sheet with the hold
- * button, `tall` is a form. The backdrop closes it on tap, Escape is the caller's. The panel is a `role="alertdialog"` (it asks a question) or a plain `dialog`.
+ * button, `tall` is a form. The backdrop and the Escape key close it (a way out that sends nothing). The panel is a `role="alertdialog"` (it asks a question) or a plain `dialog`.
  */
 export const SHEET_VARIANTS = ['action', 'confirm', 'review', 'tall'] as const;
 export type SheetVariant = (typeof SHEET_VARIANTS)[number];
@@ -25,6 +25,13 @@ export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge
     target.focus({ preventScroll: true });
     root.scrollTop = 0;
   }, []);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
+    document.addEventListener('keydown', key);
+    return () => document.removeEventListener('keydown', key);
+  }, []);
   return (
     <div className="sheet-back" role="presentation" onClick={onClose} data-kit="sheet-backdrop">
       <section {...rest} ref={panel} role={group ? 'group' : asks ? 'alertdialog' : 'dialog'} aria-modal={group ? undefined : true} className={cx(SHEET_CLASS[variant], serious && 'card-serious', edge === 'medium' && 'sheet-medium', className)} data-kit="sheet" data-variant={variant} data-size="max" onClick={(e) => e.stopPropagation()}>{children}</section>
@@ -32,6 +39,7 @@ export function Sheet({ variant = 'confirm', onClose, asks = true, serious, edge
   );
 }
 export function SheetSub({ className, ...rest }: HTMLAttributes<HTMLParagraphElement>) { return <p {...rest} className={cx('sheet-sub', className)} />; }
+
 /** The buttons at the foot of a sheet: side by side, stacked (full width), or the ship sheet's pair. */
 export function SheetActions({ layout = 'row', className, ...rest }: { layout?: 'row' | 'stack' | 'ship' } & HTMLAttributes<HTMLDivElement>) {
   return <div {...rest} className={cx('sheet-actions', layout === 'stack' && 'sheet-actions-stack', layout === 'ship' && 'sheet-actions-ship', className)} />;
@@ -63,24 +71,8 @@ export function Tab({ href, current, label, name, icon, count, ...rest }: { href
   );
 }
 
-/** Meter: a usage bar. `ok`, `near` (80 and over) and `reached` (100) are chosen by the caller from the Mac's numbers; unknown is a word, never a bar at zero. */
-export const METER_VARIANTS = ['bar', 'ring', 'segmented'] as const;
-export const METER_SIZES = { bar: 6 } as const;
-export type MeterState = 'ok' | 'near' | 'reached';
-export function Meter({ percent, state, label, valueText, variant = 'bar', head, children, ...rest }: { percent: number; state: MeterState; label: string; valueText?: string; /** `bar` is the usage bar; `ring` a 16 pt ring for a tight place; `segmented` ten steps. */ variant?: (typeof METER_VARIANTS)[number]; /** The label and value line above the bar (`MeterLine`). */ head?: ReactNode; /** What goes under the bar (when it resets). */ children?: ReactNode } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
-  const aria = { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': percent, 'aria-label': label, ...(valueText ? { 'aria-valuetext': valueText } : {}) } as const;
-  return (
-    <div {...rest} className="meter-row" data-kit="meter" data-variant={variant} data-size="bar" data-state={state}>
-      {head}
-      {variant === 'bar' ? <div className="meter" {...aria}><i style={{ width: `${percent}%` }} /></div>
-        : <div className={variant === 'ring' ? 'meter-ring' : 'meter-steps'} style={{ ['--meter-pct' as string]: `${percent}%` }} {...aria} />}
-      {children}
-    </div>
-  );
-}
-export function MeterLine({ label, value, state }: { label: string; value: string; state: MeterState }) {
-  return <div className="meter-line"><span>{label}</span><b className={state === 'reached' ? 'meter-limit' : state === 'near' ? 'meter-warn' : ''}>{value}</b></div>;
-}
+/** Meter and the limit row: the one plan-limit bar (IDX-1534), in `./LimitBar`. */
+export { METER_SIZES, METER_VARIANTS, LimitRow, Meter, MeterLine, type MeterState } from './LimitBar';
 
 /** EmptyState: one sentence, quiet (`page` pads it like a screen's body, `compact` sits inside a card). `lead` is the sentence that answers a question (Nothing needs you). */
 export const EMPTY_STATE_VARIANTS = ['page', 'compact'] as const;

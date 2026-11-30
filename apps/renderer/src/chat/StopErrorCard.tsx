@@ -2,6 +2,7 @@ import { CircleAlert, Copy, FileText, RotateCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { CLAUDE_CLI, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, describeStopError, stopIsRetryable, GEMINI_CLI, GEMINI_ERRORS, GROK_CLI, GROK_ERRORS, STOP_ERROR } from '#config';
 import { ContinueWithAccount } from '../accounts/ContinueWithAccount';
+import { isLimitText } from '../accounts/limitText';
 import { copyText } from '../lib/clipboard';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { startFreshWithNotes } from './RecapCard';
@@ -30,6 +31,8 @@ export function TranscriptStopError({ sessionId }: { sessionId: string }) {
   const reason = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : null));
   const hasMessages = useIdx((s) => (s.messages[sessionId]?.length ?? 0) > 0);
   if (reason === null || !hasMessages || (reason !== '' && hasSetupNotice(reason))) return null;
+  // ticket 1328: a usage limit is said once in the transcript (the Stopped line) and acted on in the banner above the message box. No red card, no Retry.
+  if (isLimitText(reason)) return null;
   // ticket 68: a usage limit offers another account, by hand only.
   return <StopErrorCard sessionId={sessionId} message={reason} extra={reason === GEMINI_ERRORS.quota ? <ContinueWithAccount sessionId={sessionId} /> : undefined} />;
 }
@@ -46,6 +49,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   // ticket 1183 (UX-55): when the CLI no longer has the conversation Retry fails the same way, so the card's one primary action is a fresh start with notes.
   const gone = STOP_ERROR.conversationGonePattern.test(message);
   const retry = () => { if (lastPromptId) void sa.retryPrompt(sessionId, lastPromptId); else void actions.retrySession(); };
+  const retryHint = lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint;
   return (
     <div role="alert" data-testid="session-stopped" data-stop-card={sessionId} data-stop-kind={retryable ? 'stopped' : 'failed'} className="transcript-card border-border bg-card p-4 text-sm text-foreground">
       <div className="flex items-start gap-2">
@@ -62,9 +66,9 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
             ) : command ? (
               <Button size="sm" variant="primary" onClick={() => void copyText(command, STOP_ERROR.copyCommand)}><Copy aria-hidden />{STOP_ERROR.copyCommand}</Button>
             ) : (
-              <Button size="sm" variant="primary" title={lastPromptId ? STOP_ERROR.retryHint : STOP_ERROR.restartHint} onClick={retry}>
+              <Tooltip label={retryHint}><Button size="sm" variant="primary" aria-description={retryHint} onClick={retry}>
                 <RotateCw aria-hidden />{lastPromptId ? STOP_ERROR.retry : STOP_ERROR.restart}
-              </Button>
+              </Button></Tooltip>
             )}
             <Button size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{open ? STOP_ERROR.hideDetail : STOP_ERROR.details}</Button>
             {extra}

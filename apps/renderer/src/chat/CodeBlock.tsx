@@ -1,16 +1,15 @@
-import { ANSWER_MARKUP, CODE_FOLD } from '#config';
+import { ANSWER_MARKUP, CODE_FOLD, PERF } from '#config';
 import { Check, Copy, WrapText } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { IconButton } from '../ui';
+import { IconButton, Reveal } from '../ui';
 import { FoldChevron, useFold } from '../ui/Fold';
 import { CodeFoldMinContext, codeFoldId, codeFolds, codeLineCount, codePreview } from './codeFold';
 import { useFoldDefault } from './detailLevel';
 import { RunButtons, RunConfirm, useRunShell } from './RunShell';
 import { useCodeLinks } from './codeLinks';
+import { loadHighlighter } from './highlight';
 
-/** Shiki is loaded on first use (its own chunk), so the app shell stays small. */
-let highlighter: Promise<(code: string, lang: string) => Promise<string>> | null = null;
 /** ticket 59: a diff fence paints its added / removed lines like the Diff panel (row tint + coloured text). */
 const DIFF_LANGS = new Set(['diff', 'patch']);
 /**
@@ -46,41 +45,65 @@ export function diffLineClass(line: string): 'diff-add' | 'diff-del' | 'diff-hun
   if (line.startsWith('@@')) return 'diff-hunk';
   return null;
 }
-function loadHighlighter() {
-  highlighter ??= import('shiki').then(({ codeToHtml, createCssVariablesTheme }) => {
-    const theme = createCssVariablesTheme({ name: 'idx', variablePrefix: '--shiki-', fontStyle: true });
-    return (code: string, lang: string) => {
-      if (!DIFF_LANGS.has(lang)) return codeToHtml(code, { lang, theme });
-      const lines = code.split('\n');
-      return codeToHtml(code, { lang, theme, transformers: [{
-        line(node, n) { const c = diffLineClass(lines[n - 1] ?? ''); if (c) this.addClassToHast(node, c); },
-      }] });
-    };
-  });
-  return highlighter;
+function diffTransformers(code: string) {
+  const lines = code.split('\n');
+  return [{
+    line(this: { addClassToHast(node: object, cls: string): void }, node: object, n: number) {
+      const c = diffLineClass(lines[n - 1] ?? '');
+      if (c) this.addClassToHast(node, c);
+    },
+  }];
 }
 
-export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false, runnable = false }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean; /** ticket 541: a block in an answer may get Run / Paste (shell blocks only; a file preview never does). */ runnable?: boolean }) {
+/**
+ * ticket 1349: the highlighted HTML of blocks already painted, newest last. A chat opened again (or a block remounted by a fold or a list
+ * window) shows its colours in the first frame instead of highlighting again: on a 400-turn chat that was 80 ms of every switch.
+ * The HTML depends only on the language and the text (the theme is CSS variables), so a hit is exactly what highlighting would give.
+ */
+const painted = new Map<string, string>();
+const paintedKey = (lang: string | undefined, text: string): string => `${lang ?? ''}\u0000${text}`;
+function remember(key: string, html: string): void {
+  painted.delete(key);
+  painted.set(key, html);
+  while (painted.size > PERF.codePaintCache) painted.delete(painted.keys().next().value!);
+}
+
+export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetNonce, foldLong = false, runnable = false, wrap: wrapProp }: { code: string; lang?: string | undefined; lineNumbers?: boolean; /** ticket 1247 r2: a file preview owns the wrap switch (a visible button in its own toolbar); the block then has no hover Wrap and fades its right edge while lines run past it. */ wrap?: boolean | undefined; /** ticket 317: 1-based line to scroll to and mark. */ targetLine?: number | undefined; targetNonce?: number | undefined; /** ticket 253: a block in an answer folds to a preview when long (a file preview never does). */ foldLong?: boolean; /** ticket 541: a block in an answer may get Run / Paste (shell blocks only; a file preview never does). */ runnable?: boolean }) {
   const foldMin = useContext(CodeFoldMinContext);
   const foldable = foldLong && codeFolds(code, foldMin, lang);
   const fold = useFold(foldable ? codeFoldId(code) : null, useFoldDefault('code'));
   const folded = foldable && !fold.open;
   const shown = folded ? codePreview(code) : code;
   const total = codeLineCount(code);
+  const key = paintedKey(lang, shown);
   const [highlighted, setHighlighted] = useState<{ of: string; html: string } | null>(null);
-  const html = highlighted?.of === shown ? highlighted.html : null;
+  const html = highlighted?.of === shown ? highlighted.html : painted.get(key) ?? null;
   const run = useRunShell(code, lang, runnable);
   const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current); }, []);
+  const copyCode = (): void => {
+    const write = navigator.clipboard?.writeText(code);
+    if (!write) return;
+    void write.then(() => {
+      setCopied(true);
+      if (copiedTimer.current !== null) window.clearTimeout(copiedTimer.current);
+      copiedTimer.current = window.setTimeout(() => { copiedTimer.current = null; setCopied(false); }, ANSWER_MARKUP.copy.copiedMs);
+    }, () => setCopied(false));
+  };
   /** ticket 801: one line stays one line. Wrap lines in the header turns wrapping on. */
-  const [wrap, setWrap] = useState(false);
+  const [ownWrap, setWrap] = useState(false);
+  const wrap = wrapProp ?? ownWrap;
   useEffect(() => {
+    if (painted.has(key)) return undefined; // painted before: `html` already reads it
     let live = true;
-    loadHighlighter().then((highlight) => highlight(shown, lang ?? 'text')).then(
-      (h) => live && setHighlighted({ of: shown, html: DIFF_LANGS.has(lang ?? '') ? withDiffGutter(h) : h }),
+    const langId = lang ?? 'text';
+    loadHighlighter().then((highlight) => highlight(shown, langId, DIFF_LANGS.has(langId) ? diffTransformers(shown) : undefined)).then(
+      (h) => { const out = DIFF_LANGS.has(lang ?? '') ? withDiffGutter(h) : h; remember(key, out); if (live) setHighlighted({ of: shown, html: out }); },
       () => live && setHighlighted(null),
     );
     return () => { live = false; };
-  }, [shown, lang]);
+  }, [key, shown, lang]);
   const body = useRef<HTMLDivElement>(null);
   // ticket 634: paths and URLs in a block of an answer are links (a file preview's own code never is).
   const codeLinks = useCodeLinks(body, html, foldLong);
@@ -95,32 +118,37 @@ export function CodeBlock({ code, lang, lineNumbers = false, targetLine, targetN
     el.scrollIntoView({ block: 'center' });
   }, [html, targetLine, targetNonce]);
   return (
-    <div data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg border border-well-border bg-well text-well-foreground">
-      <div data-code-header className="absolute right-1.5 top-1.5 z-10 flex items-center gap-0.5 rounded-md bg-well-raised px-1 type-code opacity-0 transition-quick group-hover/code:opacity-100 group-focus-within/code:opacity-100">
-        <span className="text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+    <div data-reveal-group="" data-testid="code-block" data-block data-wide-block data-folded={folded || undefined} className="group/code relative overflow-hidden rounded-lg bg-well text-well-foreground">
+      {/* ticket 1339: a slim header strip in the flow (language left, actions right), so the actions never sit on the end of a long first line. */}
+      <div data-code-header className="flex h-control-sm items-center gap-0.5 border-b border-well-border pl-3 pr-1 type-code">
+        <span className="mr-auto min-w-0 truncate text-well-muted">{lang ? lang : 'Code'}{foldable ? ` · ${CODE_FOLD.copy.lines(total)}` : ''}</span>
+        <Reveal className="flex items-center gap-0.5">
         {run ? <RunButtons run={run} /> : null}
-        <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="quiet"
-          className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
-          onClick={() => setWrap(!wrap)}>
-          <WrapText />
-        </IconButton>
+        {wrapProp === undefined ? (
+          <IconButton label={wrap ? ANSWER_MARKUP.copy.wrapOff : ANSWER_MARKUP.copy.wrapOn} aria-pressed={wrap} size="xs" variant="quiet"
+            className="text-well-muted hover:bg-well-border hover:text-well-foreground aria-pressed:text-well-foreground"
+            onClick={() => setWrap(!wrap)}>
+            <WrapText />
+          </IconButton>
+        ) : null}
         <IconButton label={copied ? ANSWER_MARKUP.copy.copied : ANSWER_MARKUP.copy.copyCode} size="xs" variant="quiet" className="text-well-muted hover:bg-well-border hover:text-well-foreground"
-          onClick={() => { void navigator.clipboard?.writeText(code); setCopied(true); }}>
+          onClick={copyCode}>
           {copied ? <Check /> : <Copy />}
         </IconButton>
+        </Reveal>
       </div>
       {run?.confirming ? <RunConfirm run={run} /> : null}
       {html ? (
-        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll p-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined}
+        <div ref={body} {...(foldable ? fold.panelProps : {})} {...codeLinks.bodyProps} className="code-html code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined} data-line-numbers={lineNumbers || undefined} data-hscroll-fade={(wrapProp === false) || undefined}
           dangerouslySetInnerHTML={{ __html: html }} />
       ) : (
-        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll p-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
+        <pre {...(foldable ? fold.panelProps : {})} className="code-scroll px-3 pt-2 pb-3 type-code" data-wrap={wrap || undefined}><code>{shown}</code></pre>
       )}
       {codeLinks.menuEl}
       {foldable ? (
         <button {...fold.buttonProps} data-code-fold
           className={cn('flex min-h-control-sm w-full items-center gap-1.5 border-t border-well-border bg-well-raised px-3 text-left type-code text-well-muted transition-quick',
-            'hover:bg-well-border hover:text-well-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring')}>
+            'hover:bg-well-border hover:text-well-foreground focus-ring-inset')}>
           <FoldChevron open={fold.open} className="text-well-muted" />
           {fold.open ? CODE_FOLD.copy.showFewer : CODE_FOLD.copy.showAll(total)}
         </button>

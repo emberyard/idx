@@ -31,7 +31,7 @@ function AddSlot({ path, side, line, hunkHash, pins }: { path: string; side: Sid
           onPointerEnter={() => b.act.extendDrag({ path, side, line })}
           onClick={(e) => { e.stopPropagation(); if (e.detail === 0) b.act.comment({ path, side, line, hunkHash }); }}
           className="group/add grid size-icon place-items-center rounded-sm text-muted-foreground hover:bg-overlay-hover hover:text-foreground focus-ring">
-          <Plus aria-hidden className="size-icon-sm opacity-0 transition-quick group-hover/line:opacity-100 group-data-[cursor]/line:opacity-100 group-focus-visible/add:opacity-100" />
+          <Plus data-reveal="" aria-hidden className="size-icon-sm transition-quick" />
         </button>
       )}
     </span>
@@ -53,15 +53,15 @@ function LineRow({ row, cursor }: { row: Extract<Row, { t: 'line' }>; cursor: bo
   return (
     <div data-testid="diff-row" data-kind={l.kind} data-cursor={cursor || undefined} aria-selected={picked || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => { b.act.setCursor(row.key); if (a) b.act.pickLine({ path: row.fm.file.path, side: a.side, line: a.line }); }}
-      className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
-      <div className="sticky left-0 z-1 flex shrink-0 bg-card">
+      data-reveal-group="" data-reveal-on={cursor ? '' : undefined} className={cn('group/line relative flex cursor-pointer type-code text-well-foreground', diffTone[l.kind], dragging && 'bg-overlay-selected', (cursor || picked) && cursorRing)}>
+      <div className="sticky left-0 layer-raised flex shrink-0 bg-card">
         <div className={cn('flex shrink-0 items-start', l.kind === 'add' ? 'bg-diff-add-surface' : l.kind === 'del' ? 'bg-diff-del-surface' : '')}>
           <AddSlot path={row.fm.path} side={a?.side ?? 'new'} line={a?.line ?? null} hunkHash={row.hunk.hash} pins={row.pins} />
           <span className={diffNum}>{l.oldNo ?? ''}</span>
           <span className={diffNum}>{l.newNo ?? ''}</span>
         </div>
       </div>
-      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
+      <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}{l.text}</span>
     </div>
   );
 }
@@ -77,7 +77,7 @@ function Half({ row, line, side }: { row: Extract<Row, { t: 'split' }>; line: im
     <div data-testid="split-cell" data-kind={line.kind} className={cn('flex min-w-0 flex-1 overflow-hidden', diffTone[line.kind], commentable && inRange(b, row.fm.path, side, no) && 'bg-overlay-selected')}>
       <AddSlot path={row.fm.path} side={side} line={commentable ? no : null} hunkHash={row.hunk.hash} pins={commentable ? pins : []} />
       <span className={diffNum}>{no ?? ''}</span>
-      <span className={cn('min-w-0 flex-1', b.wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre')}>{line.text}</span>
+      <span className={cn('min-w-0 flex-1 pr-2', b.wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre')}>{line.text}</span>
     </div>
   );
 }
@@ -87,7 +87,7 @@ function SplitRow({ row, cursor }: { row: Extract<Row, { t: 'split' }>; cursor: 
   return (
     <div data-testid="split-row" data-cursor={cursor || undefined} style={{ height: row.h, width: b.contentW }}
       onClick={() => b.act.setCursor(row.key)}
-      className={cn('group/line relative flex type-code text-well-foreground', cursor && cursorRing)}>
+      data-reveal-group="" className={cn('group/line relative flex type-code text-well-foreground', cursor && cursorRing)}>
       <Half row={row} line={row.left} side="old" />
       <Half row={row} line={row.right} side="new" />
     </div>
@@ -146,6 +146,8 @@ export interface DiffBodyProps {
   flat: Flat;
   ctx: BodyCtx;
   setViewport: (w: number) => void;
+  /** The measured width of one code character, px. */
+  setCharWidth?: (px: number) => void;
   onSend: () => void;
   canSend: boolean;
   handle?: Ref<DiffBodyHandle>;
@@ -158,24 +160,33 @@ export interface DiffBodyProps {
  * (20 per line; a wrapped line is estimated from the view's one measured character width), so nothing is measured per line and nothing jumps. A
  * pinned header names the file under the top edge. Keys work only while focus is inside the body and never while typing (spec 3 "Accept and revert").
  */
-export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim = false, label }: DiffBodyProps) {
+const PROBE = 'M'.repeat(VIEW.probeChars);
+
+export function DiffBody({ flat, ctx, setViewport, setCharWidth, onSend, canSend, handle, dim = false, label }: DiffBodyProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  const probe = useRef<HTMLSpanElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
+  const [scrollLeft, setScrollLeft] = useState(0);
   const [view, setView] = useState<{ h: number }>({ h: LISTS.fallbackViewportPx });
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const measure = (): void => { if (el.clientHeight > 0) setView({ h: el.clientHeight }); if (el.clientWidth > 0) setViewport(el.clientWidth); };
+    const measure = (): void => {
+      if (el.clientHeight > 0) setView({ h: el.clientHeight });
+      if (el.clientWidth > 0) setViewport(el.clientWidth);
+      const w = probe.current?.getBoundingClientRect().width ?? 0;
+      if (w > 0 && setCharWidth) setCharWidth(w / VIEW.probeChars);
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [setViewport]);
+  }, [setViewport, setCharWidth]);
   const frame = useRef(0);
   const onScroll = useCallback(() => {
     if (frame.current) return;
-    frame.current = requestAnimationFrame(() => { frame.current = 0; setScrollTop(scroller.current?.scrollTop ?? 0); });
+    frame.current = requestAnimationFrame(() => { frame.current = 0; setScrollTop(scroller.current?.scrollTop ?? 0); setScrollLeft(scroller.current?.scrollLeft ?? 0); });
   }, []);
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
 
@@ -243,13 +254,20 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
     }
   };
 
+  // ticket 1247: lines wider than the panel scroll sideways; a soft edge on the side that has more says so (overlay scrollbars hide until used).
+  const moreRight = ctx.contentW - (scrollLeft + ctx.viewportW) > 1;
+  const moreLeft = scrollLeft > 1;
   return (
     <BodyContext.Provider value={ctx}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {moreLeft ? <div aria-hidden data-testid="diff-more-left" className="pointer-events-none absolute inset-y-0 left-0 layer-sticky w-6 bg-linear-to-r from-card to-transparent" /> : null}
+      {moreRight ? <div aria-hidden data-testid="diff-more-right" className="pointer-events-none absolute inset-y-0 right-0 layer-sticky w-6 bg-linear-to-l from-card to-transparent" /> : null}
       <div ref={scroller} onScroll={onScroll} onKeyDown={onKeyDown} tabIndex={0} role="region" aria-label={label} data-testid="diff-body" data-rendered={end - start} data-total={rows.length}
         style={dim ? { opacity: VIEW.dimmedOpacity } : undefined}
         className="relative min-h-0 flex-1 overflow-auto overscroll-contain bg-card focus-ring-inset">
+        <span ref={probe} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 whitespace-pre type-code">{PROBE}</span>
         {pinned ? (
-          <div data-testid="pinned-file" className="sticky top-0 left-0 z-2 -mb-8 h-8" style={{ width: ctx.viewportW }}>
+          <div data-testid="pinned-file" className="sticky top-0 left-0 layer-raised-top -mb-8 h-8" style={{ width: ctx.viewportW }}>
             <FileHeader fm={pinned} collapsed={false} cursor={false} pinned />
           </div>
         ) : null}
@@ -263,6 +281,7 @@ export function DiffBody({ flat, ctx, setViewport, onSend, canSend, handle, dim 
             );
           })}
         </div>
+      </div>
       </div>
     </BodyContext.Provider>
   );

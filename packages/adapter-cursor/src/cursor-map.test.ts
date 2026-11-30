@@ -95,14 +95,24 @@ describe('permissions', () => {
   it('cancels when no fitting option exists', () => {
     expect(permissionOutcome([], { decision: 'allow' })).toEqual({ outcome: 'cancelled' })
   })
-  it('modes: Ask asks, Accept edits answers edit kinds, Bypass hands every request to the host (IDX-739 held list)', () => {
-    expect(autoApproves('ask', 'edit')).toBe(false)
-    expect(autoApproves('accept-edits', 'edit')).toBe(true)
-    expect(autoApproves('accept-edits', 'execute')).toBe(false)
-    expect(autoApproves('bypass', 'execute')).toBe(false)
-    expect(autoApproves('bypass', 'edit')).toBe(false)
-    expect(autoApproves('auto', 'edit')).toBe(false) // no classifier: falls back to asking
-    expect(autoApproves('dont-ask', 'execute')).toBe(false)
+  it('modes: Ask asks, Accept edits answers edit kinds inside the chat folder, Bypass hands every request to the host (IDX-739 held list)', () => {
+    const cwd = process.cwd()
+    const inside = [`${cwd}/src/a.ts`]
+    expect(autoApproves('ask', 'edit', cwd, inside)).toBe(false)
+    expect(autoApproves('accept-edits', 'edit', cwd, inside)).toBe(true)
+    expect(autoApproves('accept-edits', 'execute', cwd, inside)).toBe(false)
+    expect(autoApproves('bypass', 'execute', cwd, inside)).toBe(false)
+    expect(autoApproves('bypass', 'edit', cwd, inside)).toBe(false)
+    expect(autoApproves('auto', 'edit', cwd, inside)).toBe(false) // no classifier: falls back to asking
+    expect(autoApproves('dont-ask', 'execute', cwd, inside)).toBe(false)
+  })
+  it('IDX-1417: Accept edits asks for Git hooks, Claude settings, shell start-up files, outside paths and an edit with no path', () => {
+    const cwd = process.cwd()
+    for (const p of [`${cwd}/.git/hooks/pre-commit`, `${cwd}/.claude/settings.json`, `${cwd}/../outside.ts`, '/etc/hosts', `${process.env.HOME}/.zshrc`]) {
+      expect(autoApproves('accept-edits', 'edit', cwd, [p]), p).toBe(false)
+    }
+    expect(autoApproves('accept-edits', 'edit', cwd, [])).toBe(false)
+    expect(autoApproves('accept-edits', 'move', cwd, [`${cwd}/a.ts`, `${process.env.HOME}/.zshrc`])).toBe(false)
   })
 })
 
@@ -112,7 +122,7 @@ describe('launch', () => {
     expect(launchArgs('plan', undefined)).toEqual(['--mode', 'plan', 'acp'])
     // IDX-711: Smart Auto is a root flag before `acp` (cursor-agent 2026.10.22 --help; `--auto-review acp` parses)
     expect(launchArgs('auto', undefined)).toEqual(['--auto-review', 'acp'])
-    expect(autoApproves('auto', 'execute')).toBe(false) // Cursor's classifier decides; IDX answers nothing on its own
+    expect(autoApproves('auto', 'execute', process.cwd(), [])).toBe(false) // Cursor's classifier decides; IDX answers nothing on its own
     expect(launchArgs('bypass', '11111111-2222-3333-4444-555555555555')).toEqual(['--resume', '11111111-2222-3333-4444-555555555555', 'acp'])
     for (const m of ['ask', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass'] as const) expect(launchArgs(m, undefined)).not.toContain('--force')
   })

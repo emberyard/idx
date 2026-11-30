@@ -1,8 +1,9 @@
-import { ChevronDown, Ellipsis, Info, RotateCcw, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, Info, X } from 'lucide-react';
 import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
-import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, type SettingsEntryId } from '#config';
+import { SETTING_HOMES, SETTINGS_NAV, SIMPLER, settingsOf, type SettingsEntryId } from '#config';
+import { SETTINGS_LOOK } from '@idx/protocol/config-settings-look';
 import { cn } from '../../lib/cn';
-import { Button, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, TextLink, Tooltip, type MenuEntry } from '../../ui';
+import { Button, Card as KitCard, Dialog, DialogFooter, DropdownMenu, FoldToggle, IconButton, InlineCode, Input, Kbd, Segmented, Switch, type MenuEntry, Tooltip } from '../../ui';
 import { StackContext } from './context';
 import { useFoldWanted } from '../reveal';
 import { type Encoding, type HomeValue, useHomeValue } from './homeValue';
@@ -19,25 +20,28 @@ function wordsOf(k: string | undefined, label?: string, help?: string, more?: st
 /** The page a row is on, so a search result can open its Advanced fold. */
 export const PageContext = createContext<SettingsEntryId | null>(null);
 
-/** The slot between the label and the control: empty at rest, a Reset icon while the row is hovered or has focus and its value differs from the default. */
+/** The title above the groups. A group with the same words does not say them again. */
+export const PageTitleContext = createContext<string | null>(null);
+
+/** Which titled blocks a list row keeps. Null shows the stored page whole. */
+export interface SettingsFilter { only?: readonly string[]; except?: readonly string[] }
+export const SettingsFilterContext = createContext<SettingsFilter | null>(null);
+
+/** The slot between the label and the control. When the value differs, the words sit in the row. */
 export function ResetSlot({ changed, label, onReset }: { changed: boolean; label: string; onReset(): void }) {
+  if (!changed) return <span data-reset-slot />;
   return (
-    <span data-reset-slot className="flex size-control-xs shrink-0 items-center justify-center">
-      {changed ? (
-        <Tooltip label={C.reset} side="top">
-          <IconButton label={`${C.reset}: ${label}`} size="xs" variant="quiet" data-testid="setting-reset" onClick={onReset}
-            className="opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 [&_svg]:size-icon-sm">
-            <RotateCcw aria-hidden />
-          </IconButton>
-        </Tooltip>
-      ) : null}
+    <span data-reset-slot className="shrink-0">
+      <Button size="sm" variant="quiet" data-testid="setting-reset" aria-label={`${C.reset}: ${label}`} onClick={(e) => { e.stopPropagation(); onReset(); }}>
+        {C.reset}
+      </Button>
     </span>
   );
 }
 
 /** A 6 px ink dot after the label: this value is not the default. Ink, never a hue. */
 function ChangedDot({ def }: { def: string }) {
-  return <span data-changed-dot role="img" aria-label={C.changed(def)} title={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle opacity-0 transition-quick group-hover/row:opacity-100 group-focus-within/row:opacity-100" />;
+  return <Tooltip bare label={C.changed(def)}><span data-reveal="" data-changed-dot role="img" aria-label={C.changed(def)} className="ml-1.5 inline-block size-1.5 shrink-0 translate-y-[-1px] rounded-full bg-foreground/70 align-middle transition-quick" /></Tooltip>;
 }
 
 export interface SettingRowProps {
@@ -66,6 +70,8 @@ export interface SettingRowProps {
   stack?: boolean | undefined;
   /** Extra `data-*` attributes (a row of a collection names its item: `data-setting-item`, and the testids the row had before it was converted). */
   attrs?: Readonly<Record<`data-${string}`, string | undefined>> | undefined;
+  /** Marks a control that can spend money, delete data, or forget a secret. */
+  danger?: boolean;
   children?: ReactNode;
 }
 
@@ -74,26 +80,30 @@ export interface SettingRowProps {
  * Help is one muted line in the row at rest. It is never inserted on hover, so the row does not change height under the pointer.
  * An error replaces that line. Every row keeps the same bottom hairline, including a section that has only one row.
  */
-export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, children }: SettingRowProps) {
+const marked = (k: string | undefined, danger: boolean | undefined): boolean => danger === true || (k !== undefined && (SETTINGS_LOOK.dangerKeys as readonly string[]).includes(k));
+
+export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, danger, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
   const stack = useContext(StackContext) || Boolean(stackProp);
   const [open, setOpen] = useState(false);
   const moreId = useId();
   const hasHelp = Boolean(w.help) || Boolean(error) || Boolean(legacyHelp);
+  const dangerOn = marked(k, danger);
   return (
-    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined}
+    <div data-settings-row {...(k ? { 'data-setting-key': k } : {})} {...attrs} data-setting-label={w.label} data-row-layout={stack ? 'stack' : 'split'} data-changed={changed || undefined} data-danger={dangerOn || undefined}
       onClick={onActivate && !disabled ? (e) => { if (!(e.target as HTMLElement).closest('button, a, input, label, [role=menuitem]')) onActivate(); } : undefined}
-      className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border/70 px-0', hasHelp ? 'min-h-12 py-1.5' : 'min-h-control',
-        stack ? 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)]' : 'grid-cols-[minmax(0,1fr)_calc(var(--spacing)*6)_auto]', onActivate && !disabled && 'cursor-pointer')}>
+      data-reveal-group="" className={cn('group/row group/sw relative grid items-center gap-x-3 border-b border-border px-4 last:border-b-0', hasHelp ? 'min-h-13 py-2' : 'min-h-11 py-1.5',
+        stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
+        {dangerOn ? <span data-danger-mark className="ml-2 type-meta text-danger-text">{SETTINGS_LOOK.copy.danger}</span> : null}
         {changed ? <ChangedDot def={defaultLabel} /> : null}
       </div>
       {onReset ? <ResetSlot changed={changed} label={w.label} onReset={onReset} /> : <span />}
       {children ? <div className={cn('flex min-w-0 items-center justify-end gap-2', stack && 'col-span-2 justify-start')}>{children}</div> : null}
       {legacyHelp && !error ? <div data-setting-help className="col-span-full min-w-0"><LegacyHelp text={legacyHelp} /></div> : null}
       {hasHelp && !legacyHelp ? (
-        <p data-setting-help className={cn('col-span-full min-w-0 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
+        <p data-setting-help className={cn('col-span-full min-w-0 pt-0.5 type-meta', error ? 'text-danger-text' : 'text-muted-foreground')}>
           <span>{error ?? (w.help ? <InlineCode text={w.help} /> : null)}</span>
           {!error && (more ?? w.more) ? <MoreIcon open={open} controls={moreId} onToggle={() => setOpen(!open)} /> : null}
         </p>
@@ -108,7 +118,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
 function MoreIcon({ open, controls, onToggle }: { open: boolean; controls?: string; onToggle(): void }) {
   return (
     <IconButton label={open ? C.less : C.more} size="xs" variant="quiet" aria-expanded={open} {...(controls ? { 'aria-controls': controls } : {})} onClick={onToggle}
-      className={cn('-my-1.5 ml-1 align-middle transition-quick [&_svg]:size-icon-sm', !open && 'opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100')}>
+      data-reveal="" data-shown={open ? '' : undefined} className="-my-1.5 ml-1 align-middle transition-quick [&_svg]:size-icon-sm">
       <Info aria-hidden />
     </IconButton>
   );
@@ -174,8 +184,8 @@ export function SegmentedRow<V extends string>({ k, label, help, more, enc, mode
   const w = wordsOf(k, label, help);
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} changed={m.changed} defaultLabel={defaultText(m.default, options)} onReset={() => m.reset()}>
-      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}) }))}
-        onValueChange={(v) => (onChange ? onChange(v) : m.set(v))} {...(disabled || !m.ready ? { className: 'pointer-events-none opacity-(--idx-effect-disabled-opacity)' } : {})} />
+      <Segmented label={w.label} value={m.value} options={options.map((o) => ({ value: o.value, label: o.label, ...(o.hint ? { hint: o.hint } : {}), ...(disabled || !m.ready ? { disabled: true } : {}) }))}
+        onValueChange={(v) => { if (disabled || !m.ready) return; (onChange ? onChange(v) : m.set(v)); }} />
     </SettingRow>
   );
 }
@@ -198,7 +208,7 @@ export function SelectRow<V extends string>({ k, label, help, more, enc, model, 
 }
 
 /** Commits on blur or Enter, Esc puts the saved value back. An invalid value says so in place of the help line and is not saved. */
-export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, placeholder, validate, testId, saveLabel }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; placeholder?: string; validate?(v: string): string | null; /** A button that writes the draft. Without it, leaving the field or Enter writes it. */ saveLabel?: string }) {
+export function TextRow({ k, label, help, more, enc, model, disabled, path = false, short = false, prefix, placeholder, validate, testId, saveLabel }: ModelProps<string> & { path?: boolean; /** A short figure (dollars): same field width as a NumberRow, right-aligned. */ short?: boolean; /** A unit shown in the field (a dollar sign). */ prefix?: string; placeholder?: string; validate?(v: string): string | null; /** A button that writes the draft. Without it, leaving the field or Enter writes it. */ saveLabel?: string }) {
   const m = useModel<string>({ k, enc, model });
   const w = wordsOf(k, label, help);
   const [draft, setDraft] = useState<string | null>(null);
@@ -214,9 +224,13 @@ export function TextRow({ k, label, help, more, enc, model, disabled, path = fal
   };
   return (
     <SettingRow k={k} label={w.label} help={w.help} more={more} error={error} changed={m.changed} defaultLabel={defaultText(m.default)} onReset={() => { setDraft(null); setError(null); m.reset(); }}>
-      <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
-        className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
-        onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      <span className="relative inline-flex shrink-0 items-center">
+        {prefix ? <span className="pointer-events-none absolute left-2.5 type-meta text-muted-foreground" aria-hidden>{prefix}</span> : null}
+        <Input size="sm" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? String(m.default ?? '')} disabled={disabled || !m.ready}
+          className={cn(short ? 'w-28 text-right tabular-nums' : path ? 'w-100' : 'w-70', prefix && 'pl-6')} onChange={(e) => setDraft(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
+      </span>
+      {short ? <span className="w-14 shrink-0" aria-hidden /> : null}
       {saveLabel ? <Button size="sm" variant="secondary" onClick={commit}>{saveLabel}</Button> : null}
     </SettingRow>
   );
@@ -244,7 +258,7 @@ export function NumberRow({ k, label, help, more, enc, model, disabled, unit, mi
       <Input size="sm" inputMode="numeric" aria-label={w.label} {...(testId ? { 'data-testid': testId } : {})} aria-invalid={error ? true : undefined} value={shown} placeholder={placeholder ?? (m.default === null || m.default === undefined ? '' : String(m.default))}
         disabled={disabled || !m.ready} className="w-28 text-right tabular-nums" onChange={(e) => setDraft(e.target.value)} onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape' && draft !== null) { e.stopPropagation(); setDraft(null); setError(null); } }} />
-      {unit ? <span className="shrink-0 type-meta text-muted-foreground">{unit}</span> : null}
+      <span className="w-14 shrink-0 whitespace-nowrap type-meta text-muted-foreground">{unit ?? ''}</span>
     </SettingRow>
   );
 }
@@ -281,9 +295,9 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
           {items.length === 0 ? <p className="type-meta text-muted-foreground">{C.emptyList}</p> : (
             <ul className="flex flex-col">
               {items.map((it) => (
-                <li key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
+                <li data-reveal-group="" key={it} className="group/item flex h-7 items-center justify-between gap-2 type-ui">
                   <span className="min-w-0 truncate">{it}</span>
-                  <IconButton label={`Remove ${it}`} size="xs" variant="quiet" onClick={() => onRemove(it)} className="opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100"><X aria-hidden /></IconButton>
+                  <IconButton data-reveal="" label={`Remove ${it}`} size="xs" variant="quiet" onClick={() => onRemove(it)} className=""><X aria-hidden /></IconButton>
                 </li>
               ))}
             </ul>
@@ -333,17 +347,23 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * for blocks that are already their own cards.
  */
 export function Section({ name, title, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
+  const filter = useContext(SettingsFilterContext);
+  const pageTitle = useContext(PageTitleContext);
+  if (filter?.only && !filter.only.includes(name)) return null;
+  if (filter?.except?.includes(name)) return null;
+  const label = title ?? name;
+  const showHeading = heading && label !== pageTitle;
   return (
-    <section data-settings-section={name} aria-label={title ?? name} className="flex flex-col gap-2">
-      <div className={cn('flex h-6 items-center justify-between gap-2', !heading && !menu?.length && 'hidden')}>
-        {heading ? <h2 className="group-label px-0 text-muted-foreground">{title ?? name}</h2> : <span />}
+    <section data-settings-section={name} aria-label={label} className="flex flex-col gap-2">
+      <div className={cn('flex h-7 items-center justify-between gap-2', !showHeading && !menu?.length && 'hidden')}>
+        {showHeading ? <h2 data-settings-section-title className="group-label text-muted-foreground">{label}</h2> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
-            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="xs" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
+            trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />
         ) : null}
       </div>
       {more ? <p className="type-meta text-muted-foreground">{typeof more === 'string' ? <InlineCode text={more} /> : more}</p> : null}
-      {bare ? <div className="flex flex-col gap-3">{children}</div> : <div data-settings-group className="flex flex-col">{children}</div>}
+      {bare ? <div className="flex flex-col gap-3">{children}</div> : <KitCard padded={false} data-settings-group className="flex flex-col overflow-hidden">{children}</KitCard>}
     </section>
   );
 }
@@ -355,9 +375,15 @@ export function Section({ name, title, menu, menuKey, more, bare = false, headin
 export function AdvancedFold({ count, children }: { count: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const page = useContext(PageContext);
+  const filter = useContext(SettingsFilterContext);
   const wanted = useFoldWanted(page ?? '');
   useEffect(() => { if (wanted) setOpen(true); }, [wanted]);
   const id = useId();
+  if (filter && page) {
+    const names = [...new Set(settingsOf(page).filter((row) => row.home.advanced).map((row) => row.home.section))];
+    if (filter.only && !names.some((name) => filter.only!.includes(name))) return null;
+    if (filter.except && names.length > 0 && names.every((name) => filter.except!.includes(name))) return null;
+  }
   return (
     <div data-advanced={page ?? 'page'} className="flex flex-col gap-8">
       <FoldToggle open={open} controls={id} data-advanced-toggle={page ?? 'page'} onToggle={() => setOpen(!open)} className="w-full text-left">
@@ -368,7 +394,7 @@ export function AdvancedFold({ count, children }: { count: number; children: Rea
   );
 }
 
-/** Gaps between sections: 16. With the 24 px heading and 8 px under it, one card to the next is 48. */
+/** ticket 1259: 28 px between groups, so each titled card reads as its own block. */
 export function Sections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-4">{children}</div>;
+  return <div className="flex flex-col gap-7">{children}</div>;
 }

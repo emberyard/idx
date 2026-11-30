@@ -84,7 +84,8 @@ describe('IDX-155 model and account per turn', () => {
     expect(notices(env, s.id)).toEqual([]); // nothing yet
     const label = env.profiles.get(s.profileId).label;
     await env.sessions.send(s.id, { text: 'third' });
-    expect(notices(env, s.id)).toEqual([{ type: 'notice', kind: 'info', title: `Switched to Beta · ${label}` }]);
+    // ticket 1380: the line also keeps the model ids (to, and what the last reply ran on), so replies can be named from it later.
+    expect(notices(env, s.id)).toEqual([{ type: 'notice', kind: 'info', title: `Model changed to Beta · ${label}`, switchedModel: 'alias-b', switchedFrom: 'model-a-1' }]);
     await env.sessions.send(s.id, { text: 'queued while it works' }); // still one line
     expect(notices(env, s.id)).toHaveLength(1);
   });
@@ -102,6 +103,36 @@ describe('IDX-155 model and account per turn', () => {
     // The turn after the move records the new account.
     env.lastDriver().events.emit('message', turn('turn:after', s.id));
     expect(usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:after'))).toMatchObject({ profileId: work.id });
+  });
+
+  it('ticket 1380: a turn is stamped with the model it was SENT with, not one picked while it ran or after', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'model-a' });
+    await env.sessions.setChatOptions(s.id, { effort: 'low' });
+    const d = env.lastDriver();
+    d.events.emit('status', { status: 'working' });
+    await env.sessions.setModel(s.id, 'model-b'); // picked while the turn runs
+    await env.sessions.setChatOptions(s.id, { effort: 'high' });
+    d.events.emit('message', { id: 'turn:1', sessionId: s.id, role: 'system' as const, ts: 2, parts: [{ type: 'worked' as const, durationMs: 5, toolCount: 1 }, usage()] });
+    const stored = env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:1');
+    expect(usageOf(stored)).toMatchObject({ model: 'model-a', requestedModel: 'model-a', effort: 'low' });
+    expect(stored?.parts.find((p) => p.type === 'worked')).toMatchObject({ model: 'model-a' });
+    d.events.emit('status', { status: 'idle' });
+    // the next turn starts on the new pick
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('message', turn('turn:2', s.id));
+    expect(usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:2'))).toMatchObject({ model: 'model-b' });
+  });
+
+  it('ticket 1380: the Worked record of a turn with no usage (Cursor reports none) names the model; the agent\'s report wins when there is one', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'model-a' });
+    const d = env.lastDriver();
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('message', { id: 'turn:w', sessionId: s.id, role: 'system' as const, ts: 2, parts: [{ type: 'worked' as const, durationMs: 5, toolCount: 0 }] });
+    expect(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:w')?.parts[0]).toMatchObject({ type: 'worked', model: 'model-a' });
+    d.events.emit('message', { id: 'turn:r', sessionId: s.id, role: 'system' as const, ts: 3, parts: [{ type: 'worked' as const, durationMs: 5, toolCount: 0 }, usage({ model: 'answered-model' })] });
+    expect(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:r')?.parts[0]).toMatchObject({ type: 'worked', model: 'answered-model' });
   });
 
   it('splits tokens and cost by the model that answered the turn', async () => {

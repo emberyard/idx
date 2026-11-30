@@ -1,11 +1,12 @@
-import { SIDEBAR_LAYOUT } from '#config';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { DEFAULT_PREFS, parseSidebarOrder, usePrefs } from '../theme/prefs';
+import { DEFAULT_NAV } from '../store/nav';
+import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
 import { SettingsView } from '../settings/SettingsView';
-import { moveSection } from './layout';
 import { Sidebar } from './Sidebar';
 
 /** ticket 617 PR2: show / hide, folds, section order, row details off by default (in the hover text), Settings ▸ Sidebar with Reset. */
@@ -20,13 +21,25 @@ const sections = () => [...document.querySelectorAll('[data-sidebar-section]')].
 
 beforeEach(() => { localStorage.clear(); usePrefs.setState({ ...DEFAULT_PREFS }); });
 
-describe('sidebar layout (pure)', () => {
-  it('moving a section returns the stored form (null = default order); a saved order is cleaned and completed', () => {
-    expect(moveSection(SIDEBAR_LAYOUT.movable, 'openProjects', -1)).toEqual(['thisProject', 'openProjects', 'chats']);
-    expect(moveSection(['thisProject', 'openProjects', 'chats'], 'openProjects', 1)).toBeNull();
-    expect(moveSection(SIDEBAR_LAYOUT.movable, 'thisProject', -1)).toBeNull(); // already first
-    expect(parseSidebarOrder(['openProjects', 'junk', 'openProjects'])).toEqual(['openProjects', 'thisProject', 'chats']);
-    expect(parseSidebarOrder('x')).toBeNull();
+describe('sidebar highlights: one calm language', () => {
+  it('the chat in front is the kit selected fill, never an outline; an empty project line is a quiet secondary line', () => {
+    const empty = { p3: makeProject({ id: 'p3', name: 'empty', kind: 'repo', path: '/code/empty' }) };
+    const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
+    const st = { ...state, projects: { ...projects, ...empty, ...quick }, windowProjectIds: ['p1', 'p2', 'p3'], activeProjectId: 'q1',
+      sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } };
+    renderWithIdx(<Sidebar />, { state: { ...st, nav: { ...DEFAULT_NAV, expanded: ['p1', 'p3'] } } });
+    for (const el of document.querySelectorAll('nav [data-chat-row] > button')) {
+      expect(el.className).not.toMatch(/inset-ring|outline-|\bborder\b/);
+      expect(el.className).not.toContain('bg-card');
+    }
+    const front = document.querySelector('[data-quick-chat] > button, [data-chat-row="q"] > button') as HTMLElement | null;
+    if (front) expect(front).toHaveAttribute('data-selected', 'true');
+    const line = document.querySelector('[data-new-chat-in="p3"]') as HTMLElement;
+    expect(line.className).toContain('[&_[data-row-title]]:text-sidebar-subtle-foreground');
+  });
+
+  it('no sidebar source draws an outline or an inset ring around a row', () => {
+    for (const f of ['SessionRow.tsx', 'ChatsList.tsx', 'ProjectRow.tsx']) expect(readFileSync(join(__dirname, f), 'utf8')).not.toContain('inset-ring');
   });
 });
 
@@ -38,59 +51,42 @@ describe('sidebar layout (ticket 617)', () => {
     expect(row.querySelector('button')!.getAttribute('aria-description')).toMatch(/Fix login · .*Grok/);
   });
 
-  it('right-click a section header: Hide this hides it; Settings shows it again; Reset restores every default', async () => {
-    const { user } = renderWithIdx(<><Sidebar /><SettingsView /></>, { state: { ...state, view: 'settings', settingsSection: 'appearance' } });
+  it('design v5: Projects and Recents are fixed parts: Settings has no switch to hide them, and old saved switches change nothing', () => {
+    usePrefs.setState({ ...DEFAULT_PREFS, ...sanitizePrefs({ sidebarItems: { chats: false, openProjects: false } }) });
+    renderWithIdx(<><Sidebar /><SettingsView /></>, { state: { ...state, view: 'settings', settingsSection: 'appearance' } });
     expect(sections()).toContain('other-projects');
-    const head = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!;
-    fireEvent.contextMenu(head);
-    await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.hide('Open projects') }));
-    expect(sections()).not.toContain('other-projects');
-    expect(usePrefs.getState().sidebarItems).toEqual({ openProjects: false });
-    await user.click(document.querySelector('[data-advanced-toggle="appearance"]')!);
-    const box = screen.getByRole('switch', { name: 'Sidebar: Open projects' });
-    expect(box).not.toBeChecked();
-    await user.click(box);
-    expect(sections()).toContain('other-projects');
-    expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
-    await user.click(screen.getByRole('switch', { name: 'agent mark on chat rows' }));
-    // The mark stays on the row. Hiding it would leave a chat with no CLI.
-    expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
-    await user.click(screen.getByRole('button', { name: 'Sidebar sections: more' }));
-    await user.click(screen.getByRole('menuitem', { name: 'Reset sidebar' }));
-    expect(usePrefs.getState().sidebarItems).toEqual({});
-    expect(document.querySelectorAll('[data-chat-row="a"] [data-cli-mark]')).toHaveLength(1);
+    expect(screen.queryByRole('switch', { name: /Sidebar: / })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sidebar sections: more' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /project tabs/i })).toBeNull();
   });
 
-  it('Move section up / down from the header menu reorders the sections and is remembered', async () => {
-    // ticket 879: No project is only drawn when it holds a chat, so this window has one.
+  it('design v5: the sections are Pinned (when something is pinned), Projects, then Recents, in that order, whatever an old saved section order says', () => {
     const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
-    const { user } = renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
-    expect(sections().filter((x) => x !== 'needs-you')).toEqual(['this-project', 'quick-chats', 'other-projects']);
-    fireEvent.contextMenu(document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head]')!);
-    await user.click(screen.getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveUp }));
-    expect(sections()).toEqual(['this-project', 'other-projects', 'quick-chats']);
-    expect(usePrefs.getState().sidebarOrder).toEqual(['thisProject', 'openProjects', 'chats']);
-    fireEvent.contextMenu(document.querySelector('[data-sidebar-section="this-project"] [data-section-head]')!);
-    const menu = screen.getByRole('menu');
-    expect(within(menu).queryByRole('menuitem', { name: /^Hide/ })).toBeNull(); // This project cannot be hidden
-    expect(within(menu).getByRole('menuitem', { name: SIDEBAR_LAYOUT.copy.moveUp })).toHaveAttribute('aria-disabled', 'true');
+    usePrefs.setState({ ...DEFAULT_PREFS, ...sanitizePrefs({ sidebarOrder: ['chats', 'thisProject', 'openProjects'] }) });
+    renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
+    expect(sections()).toEqual(['other-projects', 'quick-chats']);
   });
 
-  it('This project folds its chats from its header, remembered; the project line stays', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state });
-    expect(document.querySelector('[data-this-project] [data-chat-row="a"]')).not.toBeNull();
-    await user.click(within(document.querySelector('[data-sidebar-section="this-project"] [data-section-head]') as HTMLElement).getByRole('button'));
-    expect(document.querySelector('[data-this-project] [data-chat-row="a"]')).toBeNull();
-    expect(document.querySelector('[data-this-project-row]')).not.toBeNull();
-    expect(usePrefs.getState().sidebarFolds).toEqual({ thisProject: false });
+  it('design v5: a project folds its chats from its row, remembered per project; the row stays', async () => {
+    const { user, store } = renderWithIdx(<Sidebar />, { state });
+    expect(document.querySelector('[data-project-row="p1"] [data-chat-row="a"]')).not.toBeNull();
+    await user.click(document.querySelector('[data-project-row="p1"] [data-project-open]') as HTMLElement);
+    expect(document.querySelector('[data-project-row="p1"] [data-chat-row="a"]')).toBeNull();
+    expect(document.querySelector('[data-project-row="p1"]')).not.toBeNull();
+    expect(store.getState().nav.expanded).not.toContain('p1');
   });
 
-  it('a mouse click on a section header never leaves a focus ring mark; a key press clears the pointer mark', () => {
+  it('the focus ring in the sidebar is for the keyboard only: it needs the keyboard mark on the page (Tab or a list key), a pointer press clears it', () => {
     renderWithIdx(<Sidebar />, { state });
-    const b = document.querySelector('[data-sidebar-section="other-projects"] [data-fold-head] button') as HTMLElement;
+    const root = document.documentElement;
+    const b = document.querySelector('[data-section-head="projects-head"] button') as HTMLElement;
     fireEvent.pointerDown(b);
-    expect(b).toHaveAttribute('data-pointer');
+    expect(root).not.toHaveAttribute('data-focus-kbd');
     fireEvent.keyDown(b, { key: 'ArrowDown' });
-    expect(b).not.toHaveAttribute('data-pointer');
+    expect(root).toHaveAttribute('data-focus-kbd');
+    fireEvent.pointerDown(b);
+    expect(root).not.toHaveAttribute('data-focus-kbd');
+    expect(readFileSync(join(__dirname, '..', 'styles.css'), 'utf8')).toContain("html:not([data-focus-kbd]) nav[aria-label='Sidebar'] :focus-visible { outline: none; }");
   });
+
 });

@@ -130,7 +130,9 @@ export const IPC_LIMITS = { urlChars: 8_192, pathChars: 4_096, idChars: 256, pro
 /** IDX-314: a reminder ("notify me when my limit resets"): at most this many pending, no further out than this, text capped. */
 export const REMINDERS = { maxPending: 20, maxAheadMs: 8 * 24 * 3_600_000, titleChars: 120, bodyChars: 240 } as const;
 /** HTTP statuses the `idx-file://` protocol answers with. */
-export const HTTP_STATUS = { ok: 200, partialContent: 206, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
+/** ticket 1247 r2: the first-page picture of a PDF on its no-preview card (Quick Look in the main process): which files, and how big (px). */
+export const FILE_THUMBNAIL = { extensions: ['.pdf'] as readonly string[], sizePx: 640 } as const;
+export const HTTP_STATUS = { ok: 200, partialContent: 206, temporaryRedirect: 307, forbidden: 403, notFound: 404, methodNotAllowed: 405, rangeNotSatisfiable: 416 } as const;
 /** IDX-65: a new tab opens on the start page (no page loaded); this is only what a blocked or empty address loads. */
 export const BROWSER_HOME_URL = 'about:blank';
 /** Browser tabs, URLs, device mode and zoom per project, under the data dir (restored after relaunch). */
@@ -264,7 +266,7 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > General > Auto-continue).',
+  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > Chats > After a restart).',
   confirmButton: 'Restart Anyway',
 } as const;
 
@@ -291,7 +293,7 @@ export const QUIT_GUARD = {
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
-  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > General > Auto-continue).',
+  detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',
@@ -299,12 +301,12 @@ export const QUIT_GUARD = {
 } as const;
 
 /**
- * IDX-51: Settings ▸ Data & privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
+ * IDX-51: Settings ▸ Data and privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
  * on disk, relative to the user's home (`{appId}`, `{productName}` filled in per flavour). The data folder itself
  * (userData) is added at run time, since IDX_DATA_DIR can move it. Sources: docs/uninstall.md.
  */
 export const DATA_REMOVAL = {
-  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data & privacy. */
+  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data and privacy. */
   menuCommand: 'show-data-settings',
   menuLabel: (name: string) => `Uninstall ${name}…`,
   /** Library paths outside the data folder (home-relative). Absent ones are skipped. */
@@ -366,3 +368,122 @@ export const ENV_TEST_OBS_HOOK = 'IDX_TEST_OBS_HOOK';
 export const OBS_DUMP_SCAN_DELAY_MS = 3_000;
 /** IDX-67: each host call the Report bundle makes gives up after this long (a stuck host never blocks the bundle). */
 export const OBS_HOST_CALL_TIMEOUT_MS = 3_000;
+
+/**
+ * IDX-1333 (security review 22 Nov, finding 4): what main never hands to `shell.openPath`, which on macOS RUNS a bundle or a script
+ * instead of showing it. A path that is, or is inside, one of these (after symlinks are resolved) is revealed in Finder instead.
+ */
+export const OPEN_PATH_SAFETY = {
+  /** Lower-case extensions macOS launches, installs or runs on open: bundles, installers, disk images, scripts, automations. */
+  runnableExtensions: [
+    '.app', '.command', '.terminal', '.tool', '.pkg', '.mpkg', '.dmg', '.workflow', '.action', '.scpt', '.scptd', '.applescript', '.jar',
+    '.sh', '.zsh', '.bash',
+    // Also launched on open: Finder link files that open their target, panes and profiles that install themselves.
+    '.fileloc', '.inetloc', '.webloc', '.prefpane', '.mobileconfig',
+  ],
+  /**
+   * IDX-1410: plain text with no app of its own on macOS (`''` = no extension): a job's `b85740z0m.output` made macOS ask "There is no
+   * application set to open the document". These open in the default text editor (`open -t`), never through the type lookup. `.log` is
+   * not here: macOS has an app for it (Console, or the one the person chose). IDX-1419: `.jsonl` / `.ndjson` (IDX's own logs) have none.
+   */
+  plainTextExtensions: ['', '.output', '.out', '.stdout', '.stderr', '.err', '.trace', '.jsonl', '.ndjson'],
+  /** A regular file with the execute bit runs in Terminal unless its extension names a document; these do not run. */
+  documentExtensions: [
+    '.txt', '.md', '.markdown', '.rtf', '.pdf', '.html', '.htm', '.css', '.json', '.jsonl', '.yaml', '.yml', '.toml', '.xml', '.csv', '.tsv', '.log',
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.heic', '.avif', '.bmp', '.ico', '.tif', '.tiff',
+    '.mp4', '.mov', '.m4v', '.webm', '.mp3', '.m4a', '.wav', '.aac', '.flac', '.ogg',
+    '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.c', '.h', '.cpp', '.hpp', '.go', '.rs', '.java', '.kt', '.swift', '.sql', '.ini', '.conf', '.env',
+    '.lock', '.diff', '.patch', '.docx', '.xlsx', '.pptx', '.key', '.numbers', '.pages', '.zip', '.tar', '.gz', '.tgz',
+  ],
+} as const;
+
+/**
+ * IDX-1336: a packaged app loads its own UI from `idx-app://app/index.html` (the built renderer in Resources/renderer), not file://,
+ * so Electron's GrantFileProtocolExtraPrivileges fuse can be off. Standard + secure: one origin, relative module scripts, fetch and
+ * workers work as on https. Served on the app windows' session only, GET/HEAD, files under the renderer folder only.
+ */
+export const APP_SCHEME = {
+  scheme: 'idx-app',
+  host: 'app',
+  entry: 'index.html',
+  /** An empty page with no script: the one-time copy of the window's localStorage from the old file:// origin runs on it. */
+  migratePage: 'origin-migrate.html',
+  /** Written in the data folder once the copy is done (or there was nothing to copy). */
+  migratedMarker: 'renderer-origin-migrated',
+  /** The old page's origin as Chromium keys its storage. */
+  legacyOrigin: 'file://',
+} as const;
+
+/**
+ * IDX-1333 (security review 22 Nov, finding 3): a local HTML page from chat loads in the Browser panel through this scheme, not file://,
+ * `idx-page://<token>/<absolute path>` (IDX-1357: the path mirrors file://): one random token per folder, so pages in different folders are different origins.
+ */
+export const LOCAL_PAGE = {
+  scheme: 'idx-page',
+  /** Files that load through the scheme. Other local files (images, PDF, text) stay plain file:// views and run no script. */
+  pageExtensions: ['.html', '.htm', '.xhtml', '.shtml', '.svg', '.xml'],
+  /** Served types; anything else goes out as application/octet-stream (with nosniff, so it never runs as script or a page). */
+  contentTypes: {
+    '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8', '.shtml': 'text/html; charset=utf-8', '.xhtml': 'application/xhtml+xml',
+    '.xml': 'application/xml', '.svg': 'image/svg+xml', '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.cjs': 'text/javascript; charset=utf-8',
+    '.json': 'application/json', '.map': 'application/json', '.txt': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8',
+    '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.bmp': 'image/bmp',
+    '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf',
+    '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4',
+    '.wasm': 'application/wasm', '.pdf': 'application/pdf',
+  } as Readonly<Record<string, string>>,
+  fallbackContentType: 'application/octet-stream',
+  /** IDX-1342: bytes read from the start of a file to spot a private key under any name (PEM and OpenSSH keys start with their header). */
+  sniffBytes: 512,
+  /**
+   * IDX-1357: the host that names a local file by its absolute path before its folder has a token. A served page's `file:///x` addresses are
+   * rewritten to `idx-page://file/x` (Chromium refuses file:// from any other origin), and a request there is redirected to the file's own
+   * folder origin, or refused. Nothing is ever served from this host.
+   */
+  routerHost: 'file',
+  /**
+   * IDX-1357, IDX-1359: served markup and css whose ADDRESSES get rewritten (larger files go out unchanged). Only addresses: the attributes
+   * below and css url()/@import. Visible text, script text and JSON stay as written; an address a script sets at run time is mapped by the
+   * pane's isolated-world preload (src/preload/page-addresses.ts) instead.
+   */
+  rewriteTypes: ['text/html', 'application/xhtml+xml', 'image/svg+xml', 'text/css'],
+  rewriteMaxBytes: 32 * 1024 * 1024,
+  /** IDX-1359: HTML/SVG attributes that carry addresses (style: only its url() values). */
+  addressAttributes: ['src', 'href', 'srcset', 'imagesrcset', 'poster', 'data', 'action', 'xlink:href', 'style'],
+  /**
+   * IDX-1359 (review of #1314, findings 3 and 7): system and app-data locations a page of another folder never embeds, by path prefix.
+   * The temp folders (where tests and scratch runs live) are the only exceptions under /private and /var. Under home: ~/Library except
+   * ~/Library/Caches. Other users' homes (siblings of the home folder) are refused too.
+   */
+  systemPrefixes: ['/Library', '/System', '/Applications', '/private', '/var', '/etc', '/usr', '/bin', '/sbin', '/dev', '/cores'],
+  systemExceptions: ['/private/tmp', '/private/var/folders', '/tmp', '/var/folders'],
+  homeSystemFolder: 'Library',
+  homeSystemException: 'Library/Caches',
+  /**
+   * IDX-1357: what a local page may embed from ANOTHER folder (redirected to that folder's own origin), by request kind. Only kinds a page
+   * cannot read back: a frame is another origin, an image or video taints, a cross-origin stylesheet's rules throw. Scripts (they would run
+   * as the page, so a .js anywhere could be read through its globals), fonts (need a CORS grant), fetch/XHR and everything else stay refused.
+   */
+  crossFolder: {
+    mainFrame: 'page', subFrame: 'page', image: 'image', media: 'media', stylesheet: 'css',
+  } as Readonly<Record<string, 'page' | 'image' | 'media' | 'css'>>,
+  /** IDX-1359: request kinds that EMBED (subject to the allow rule); a main-frame navigation to another folder is refused only at system paths. */
+  embedKinds: ['subFrame', 'image', 'media', 'stylesheet'],
+  /** IDX-1359: a gate approval the protocol handler has not used within this time is dropped (the request never came). */
+  approvalTtlMs: 60_000,
+  /**
+   * IDX-1360 (L2-1): a local page's navigation to another folder's page goes only after a real click on a link to that address, which the
+   * pane preload reports (Electron's will-navigate carries no gesture). A click counts this long; the view waits up to clickWaitMs for its
+   * message (it travels apart from the navigation), polling every clickPollMs. At most clickKeep clicks are kept.
+   */
+  clickValidMs: 2000,
+  clickWaitMs: 300,
+  clickPollMs: 20,
+  clickKeep: 8,
+  clickUrlMaxChars: 8192,
+  /** IDX-1360: a cross-folder page load the gate noted waits this long for its document's preload to ask (it asks at document start). */
+  markTtlMs: 30_000,
+  /** Script stays on (reports need it); the page can still load web css, fonts and images, but cannot fetch, post or open sockets to another origin. */
+  csp: "connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
+} as const;

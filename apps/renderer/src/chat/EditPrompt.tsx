@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useActions } from '../store/context';
 import { Button, IconButton, Kbd, Textarea, Tooltip } from '../ui';
+import { DictationButton } from '../composer/dictation/DictationButton';
 
 /**
  * ticket 1183 (UX-31): edit a sent prompt inside its own bubble and resend it. The pencil sits beside the bubble like Restore (hover or focus).
@@ -13,7 +14,7 @@ export function EditPromptButton({ onEdit }: { onEdit: () => void }) {
   return (
     <Tooltip label={EDIT_PROMPT.edit} className="absolute right-full top-1/2 mr-9 -translate-y-1/2">
       <IconButton label={EDIT_PROMPT.edit} size="sm" variant="quiet" data-testid="edit-prompt"
-        className="opacity-0 transition-quick group-hover/user:opacity-100 focus-visible:opacity-100" onClick={onEdit}>
+        data-reveal="" className="transition-quick" onClick={onEdit}>
         <Pencil aria-hidden className="size-icon-sm" />
       </IconButton>
     </Tooltip>
@@ -44,6 +45,7 @@ export function EditPrompt({ sessionId, promptId, text, onDone }: { sessionId: s
         }} />
       <p className="text-xs text-muted-foreground">{EDIT_PROMPT.note}</p>
       <div className="flex justify-end gap-2">
+        <DictationButton box={box} disabled={busy} onText={(t, caret) => { setValue(t); requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />
         <Button size="sm" variant="secondary" disabled={busy} onClick={onDone}>{EDIT_PROMPT.cancel}<Kbd keys="esc" /></Button>
         <Button size="sm" variant="primary" disabled={busy || value.trim() === ''} onClick={() => void resend()}>{EDIT_PROMPT.resend}<Kbd keys="enter" tone="on-primary" /></Button>
       </div>

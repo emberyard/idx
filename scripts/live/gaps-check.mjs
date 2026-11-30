@@ -21,8 +21,8 @@
 //        task then reads "Shell · background" and the turn goes on; the Needs-you rail counts the tasks of a working chat.
 //   243: the agent keeps a checklist with TaskCreate / TaskUpdate; the header shows "To-do 1/2" naming the item in hand, its list says each
 //        status in words, and the thread reads "Add to checklist" instead of a tool id.
-//   626: the usage strip (sidebar footer by default; top bar / off by the setting) shows each account's fullest window, percent, reset time
-//        and an even-pace tick, with a popover of every window; a Claude chat shows "cache warm ~Nm" after a turn only when the CLI
+//   626: the usage strip (window status strip by default; top bar / off by the setting) shows each account's fullest window, percent, reset time
+//        and an even-pace tick, with a popover of every window; a Claude chat shows "fast resend ~Nm" after a turn only when the CLI
 //        reported the cache lifetime (cache_creation split), nothing otherwise.
 //   401: Labs ▸ Next-step chips. With the switch On at chat start the CLI is asked for prompt suggestions (initialize.promptSuggestions)
 //        and the finished turn's one suggestion shows as a chip above the empty box; Tab puts it in the box and sends nothing (the
@@ -32,7 +32,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, sleep, until, untilGone, openProject, revealChatRow, livePorts } from './lib.mjs';
-import { TASKS_CHIP } from '../../packages/protocol/src/config.ts';
+import { ELICITATION, MCP, TASKS_CHIP } from '../../packages/protocol/src/config.ts';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-gaps-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -68,17 +68,32 @@ try {
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
   const openChat = async (id) => { await revealChatRow(M, id); await sleep(900); };
   const pressKey = (key, code, vk) => M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk }).then(() => M.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk }));
+  // IDX-1259: the window status strip (shell/StatusStrip.tsx) shows one meter per account with plan limits ("N% left" of the headline window:
+  // the weekly one, else the 5-hour one) and opens the shared usage panel. The sidebar footer preview is gone. The old thin usage bar is not mounted.
+  // IDX-1518: Activity is a worded row at the top of the sidebar (an amber dot at its end only while an account has under 30% left); the footer has no
+  // Activity icon. The readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
+  const USAGE_ICON = '[aria-label=Sidebar] [data-testid=nav-activity]';
+  const LIMIT_CARD = '[data-testid=activity-limit-card]';
+  const openActivityPage = async () => { await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
+  // The card leads with the tightest window; the others sit behind "N more window(s)".
+  const openAllWindows = async () => { await M.eval(`(() => { const t = [...document.querySelectorAll('${LIMIT_CARD} button')].find((b) => /more windows?$/.test((b.innerText || '').trim())); if (t) t.click(); })()`); await until('all windows', () => M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`), 3000).catch(() => null); return q(LIMIT_CARD); };
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  // Settings covers the window (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
   const leaveSettings = async () => {
-    if (await M.eval(`!!document.querySelector('[data-chat-row]')`)) return;
-    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Back to /.test((b.innerText || '').trim()))?.click()`);
-    await sleep(600);
+    if (await M.eval(`!!document.querySelector('[data-settings-page]')`)) {
+      await M.eval(`document.querySelector('[data-testid=settings-back]')?.click()`);
+      await until('settings closed', () => M.eval(`!document.querySelector('[data-settings-page]')`), 4000).catch(() => undefined);
+    }
+    if (await M.eval(`!!document.querySelector('[data-activity-page], [data-testid=activity-page]')`)) {
+      await M.eval(`document.querySelector('[data-chat-row] button')?.click()`);
+      await until('activity closed', () => M.eval(`!document.querySelector('[data-testid=activity-page]')`), 4000).catch(() => undefined);
+    }
   };
   const section = async (name, fn) => {
-    try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
+    try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, { error: String(e.stack ?? e).slice(0, 200), screen: await M.eval(`({ sidebar: Math.round(document.querySelector('nav[aria-label=Sidebar]')?.getBoundingClientRect().width ?? -1), rows: document.querySelectorAll('[data-chat-row]').length, dialog: !!document.querySelector('[role=dialog]'), view: document.body.innerText.slice(0, 120).replace(/\\s+/g, ' ') })`).catch(() => null) }); }
   };
   // usage.bar is finished and on. The strip never renders; the bar is the readout.
   await section('198', async () => {
@@ -88,8 +103,10 @@ try {
   await send(a, '!usage warn');
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
-  const strip754 = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('198: the usage bar leads with the weekly limit the CLI reported ("40%")', /week/i.test(strip754 ?? '') && /40%/.test(strip754 ?? '') && (await q('[data-testid=usage-strip]')) === null, strip754);
+  // IDX-1259: the readout is the Limits region of the Activity page (the sidebar footer keeps only the usage icon). It shows the 5-hour window at 14% left (86% used), the fullest; no strip, no composer chip.
+  const card754 = await openActivityPage();
+  check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /14% left/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
+  await openChat(a.id);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
   await calm(a);
@@ -97,22 +114,27 @@ try {
   // IDX-1183 (R2-15): the visible title is still "Weekly limit reached · resets <time>". For a Claude chat the
   // "This chat waits until …" sentence moved into a screen-reader-only line (innerText skips it; textContent keeps it).
   const strip = await until('limit strip', () => M.eval(`(() => { const t = document.querySelector('[data-testid=limit-title]'); const n = document.querySelector('[data-testid=limit-next]'); if (!t) return null; return (t.innerText + ' ' + (n?.textContent ?? '')).replace(/\\s+/g, ' '); })()`), 6000).catch(() => null);
-  check('314: the strip says which limit and when it resets, and that this chat waits', /limit reached · resets /.test(strip ?? '') && /This chat waits until /.test(strip ?? ''), strip);
+  check('314: the strip says which limit and when it resets, and that this chat waits', /hit its limit · resets /.test(strip ?? '') && /This chat waits until /.test(strip ?? ''), strip);
   check('314: calm: no error colour on the strip', await M.eval(`!/error/.test(document.querySelector('[data-testid=limit-banner]')?.className ?? 'error')`));
   check('314: the message box still takes text and shows the quiet hint', await M.eval(`(() => { const b = document.querySelector('form[aria-label=Composer] textarea'); return !!b && !b.disabled && /^Waits until /.test(b.placeholder) && !/You can still send/.test(b.placeholder); })()`));
-  check('314: Wait and Open usage settings are offered; no Switch (only one sign-in exists)', await M.eval(`!!document.querySelector('[data-testid=limit-wait]') && !!document.querySelector('[data-testid=limit-usage]') && ![...document.querySelectorAll('[data-testid=limit-banner] button')].some((b) => /Switch account/.test(b.innerText))`));
-  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`/limit reached/.test(document.querySelector('[data-testid=chat-status-pill][data-state=limit]')?.title ?? '')`));
-  await M.eval(`document.querySelector('[data-testid=limit-wait]')?.click()`);
-  check('314: Wait: notify me turns into "We will notify you at <time>" with a Cancel (a reminder only, nothing sent)', await until('waiting', () => q('[data-testid=limit-waiting]'), 4000).then((t) => /We will notify you at/.test(t ?? '') && /Cancel reminder/.test(t ?? '')).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[data-testid=limit-waiting] button')].find((b) => /Cancel/.test(b.innerText))?.click()`);
-  check('314: Cancel reminder puts the button back', await until('wait back', () => q('[data-testid=limit-wait]'), 3000).then((t) => /Wait and notify/.test(t ?? '')).catch(() => false));
+  // IDX-1328: what happens at the reset is one choice, "When it resets:" (Continue by itself / Just tell me), nothing picked by default.
+  // IDX-897 / IDX-1328 / ticket 1383 (config-limit-continue.ts `defaultMode: 'auto'`): the host arms "Continue by itself" at the limit on its own, so that option reads picked and "Just tell me" is not. (LimitReached.tsx's "nothing picked" comment predates 1383.)
+  const whenProbe = await M.eval(`(() => { const o = [...document.querySelectorAll('[data-testid=limit-when] [role=radio]')]; return { labels: o.map((x) => x.innerText.trim()).join('|'), checked: o.map((x) => x.getAttribute('aria-checked')), fallback: document.querySelector('[data-testid=limit-fallback]')?.innerText ?? null, usage: !!document.querySelector('[data-testid=limit-usage]'), buttons: [...document.querySelectorAll('[data-testid=limit-banner] button')].map((b) => b.innerText.trim()) }; })()`);
+  check('314: the When it resets choice and Usage settings are offered, Continue by itself armed by the host, Just tell me not; no Switch (only one sign-in exists)', whenProbe.labels === 'Continue by itself|Just tell me' && whenProbe.checked.join() === 'true,false' && /When it resets:/.test(whenProbe.fallback ?? '') && whenProbe.usage && !whenProbe.buttons.some((b) => /Switch account/.test(b)), JSON.stringify(whenProbe));
+  check('314: the chat\'s Limit pill says "limit reached" on hover', await M.eval(`(() => { const p = document.querySelector('[data-testid=chat-status-pill][data-state=limit]'); return /limit reached/.test(p?.getAttribute('aria-description') || p?.getAttribute('title') || ''); })()`));
+  await M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].find((o) => /^Just tell me$/.test(o.innerText.trim()))?.click()`);
+  check('314: Just tell me is picked and says "We will notify you at <time>" on hover (a reminder only, nothing sent)', await until('tell picked', () => M.eval(`(() => { const o = [...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].find((o) => /^Just tell me$/.test(o.innerText.trim())); return o?.getAttribute('aria-checked') === 'true' ? (o.getAttribute('aria-description') || o.title) : null; })()`), 4000).then((t) => /We will notify you at/.test(t ?? '')).catch(() => false));
+  check('314: picking Just tell me does not arm a continue', await M.eval(`document.querySelector('[data-testid=limit-when]')?.dataset.value === 'tell'`));
+  await M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].find((o) => /^Just tell me$/.test(o.innerText.trim()))?.click()`);
+  check('314: pressing the picked option again clears the reminder', await until('tell cleared', () => M.eval(`[...document.querySelectorAll('[data-testid=limit-when] [role=radio]')].find((o) => /^Just tell me$/.test(o.innerText.trim()))?.getAttribute('aria-checked') === 'false' && document.querySelector('[data-testid=limit-when]')?.dataset.value === ''`), 3000).catch(() => false));
   const usage = await host.call('account.usage', {});
   check('198: the host persisted it per account with a time', usage.length === 1 && usage[0].accountId === 'personal' && usage[0].updatedAt > 0 && usage[0].windows.some((w) => w.id === 'seven_day' && w.percent === 40), usage);
   // Settings ▸ Accounts
   await host.call('account.create', { kind: 'claude-api-key', label: 'Work key', config: { apiKey: 'sk-fake-never-used' } });
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
-  await sleep(500);
-  await until('Accounts page', async () => { await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Accounts/.test((b.getAttribute('aria-label') || b.innerText || '').trim()))?.click()`); return M.eval(`!!document.querySelector('[data-account]')`); }, 10000);
+  await until('Settings page', () => M.eval(`!!document.querySelector('[data-settings-page]')`), 6000);
+  // IDX-1259: the Settings list names the page "Agents and accounts" (settings-nav-agents).
+  await until('Accounts page', async () => { await M.eval(`document.querySelector('[data-testid=settings-nav-agents]')?.click()`); return M.eval(`!!document.querySelector('[data-account]')`); }, 10000);
   const row = await until('usage in the row', () => M.eval(`document.querySelector('[data-account] [data-testid=usage-asof]')?.innerText ?? null`), 8000).catch(() => null);
   check('198: Settings ▸ Accounts shows "As last reported at <time>" under the bars', !!row && /^As last reported at \d/.test(row), row);
   await until('key row', () => M.eval(`!![...document.querySelectorAll('[data-account]')].find((r) => r.innerText.includes('Work key'))`), 8000);
@@ -135,56 +157,33 @@ try {
   await openChat(a.id);
   await send(a, '!usage warn');
   await calm(a);
-  const strip = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('626: the usage bar names the account, its weekly limit and the percent', /Personal/.test(strip ?? '') && /week/i.test(strip ?? '') && (/40%/.test(strip ?? '') || /limit/.test(strip ?? '')), strip);
-  check('626: the bar is inside the window (the sidebar footer)', await M.eval(`(() => { const s = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!s && s.height > 0 && s.width > 20 && s.left >= -1 && s.right <= innerWidth + 1 && s.bottom <= innerHeight + 1 && !!side && s.left >= side.left - 2 && s.right <= side.right + 2; })()`));
-  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
-  const panel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('626: it shows when the window resets', /resets/i.test(panel ?? '') || await M.eval(`!!document.querySelector('[data-testid=usage-bar-reset]')`), panel);
-  const pace = await M.eval(`Number(document.querySelector('[data-usage-window=five_hour] [data-testid=usage-bar-even-pace]')?.dataset.pace ?? NaN)`);
-  check('626: the even-pace tick is where an even spread would stand (3 h left of 5 h = about 40%)', pace >= 38 && pace <= 42, pace);
-  // IDX-1183: the header meter (IDX-798) is gone. The same windows live in this popover. The meter's accessible name
-  // is the long window name ("Current session usage"); the stable id is data-usage-window.
-  const lead626 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.closest('[data-usage-window]')?.getAttribute('data-usage-window') ?? ''; })()`);
-  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
-  await sleep(200);
-  const both = ((await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`)) ?? '').replace(/\s+/g, ' ');
-  check('626: the popover lists both windows with reset times and when it was checked', lead626 === 'five_hour' && /This week|Weekly/.test(both) && /86%/.test(both) && /40%/.test(both) && (both.match(/resets/gi) ?? []).length >= 2 && /Checked just now|As last reported/i.test(both), { lead626, both });
-  await pressKey('Escape', 'Escape', 27);
-  check('626: Escape closes the popover', await until('closed', async () => (await q('[data-testid=usage-bar-panel]')) === null, 3000).catch(() => false));
-  // Where it lives is the person's choice: top bar, then off, then back (stored like Settings does; the page reloads once to read it).
+  // IDX-1259: the footer is one row of icons; the account's windows are read on the Activity page (Limits).
+  check('626: the usage readout is the Activity icon in the sidebar foot, not a top row (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !!foot.querySelector('[data-testid=nav-activity]') && !document.querySelector('[aria-label=Sidebar] [data-kit=row] [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
+  await openActivityPage();
+  const panel = await openAllWindows();
+  check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
+  const both = (panel ?? '').replace(/\s+/g, ' ');
+  check('626: the readout lists the 5-hour 14% left and the weekly 60% left, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /14% left/.test(both) && /60% left/.test(both) && /Resets/.test(both), { both });
+  check('626: the readout is inside the window', await M.eval(`(() => { const p = document.querySelector('${LIMIT_CARD}'); const r = p?.getBoundingClientRect(); return !!p && !!r && r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1; })()`));
+  // The readout is what the agent last reported: leaving the page and coming back must keep the figures, never show 0.
+  await openChat(a.id);
+  await openActivityPage();
+  const after = (await openAllWindows()) ?? '';
+  check('747: reopening the readout with no reader keeps the last figures (14% and 60% left, never 100% left)', /14% left/.test(after) && /60% left/.test(after) && !/\b100% left/.test(after), after);
+  await openChat(a.id);
+  // Where the old strip lived is still a stored choice: no value draws a strip or a text readout in the sidebar, and the footer icon stays.
   const setWhere = async (where) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.usageStrip = ${JSON.stringify(where)}; localStorage.setItem('idx.prefs', JSON.stringify(p)); })()`);
     await M.send('Page.reload');
     await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`), 20000);
-    await sleep(800);
   };
-  await setWhere('topbar');
-  check('626: the usage-strip place no longer draws a strip (the bar stays)', (await q('[data-testid=usage-strip]')) === null && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? ''));
-  await setWhere('off');
-  check('626: "Off" still does not bring the strip back; the bar stays', (await q('[data-testid=usage-strip]')) === null && (await q('[data-testid=thin-usage-bar]')) !== null);
-  await setWhere('sidebar');
-  check('626: the bar is still the readout after the place is set back', (await until('bar back', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null)) !== null && (await q('[data-testid=usage-strip]')) === null);
-  const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-  check('747: the thin usage bar shows the account, its weekly limit and percent', /week/i.test(bar ?? '') && /40%/.test(bar ?? ''), bar);
-  check('747: the old strip is gone while the bar is on', (await q('[data-testid=usage-strip]')) === null);
-  check('747: the bar sits in the sidebar footer, inside the window', await M.eval(`(() => { const b = document.querySelector('[data-testid=thin-usage-bar]')?.getBoundingClientRect(); const side = document.querySelector('[aria-label=Sidebar]')?.getBoundingClientRect(); return !!b && b.height > 0 && b.height <= 48 && b.left >= 0 && b.right <= innerWidth + 1 && b.bottom <= innerHeight + 1 && !!side && b.left >= side.left - 2 && b.right <= side.right + 2; })()`));
-  await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button[aria-haspopup=dialog]').click()`);
-  const bpanel = await until('usage bar panel', () => q('[data-testid=usage-bar-panel]'), 4000).catch(() => null);
-  check('747: it says when it was checked (or that it was not), in words', /Checked|Not checked yet|As last reported|just now/i.test(`${bpanel ?? ''} ${await M.eval(`document.querySelector('[data-testid=usage-bar-checked]')?.innerText ?? ''`)}`));
-  const refresh = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); return [...(p?.querySelectorAll('button') ?? [])].some((b) => b.getAttribute('aria-label') === 'Refresh'); })()`);
-  const lead747 = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.closest('[data-usage-window]')?.getAttribute('data-usage-window') ?? ''; })()`);
-  await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
-  await sleep(200);
-  const expanded747 = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
-  check('747: the panel leads with the tightest limit and a Refresh control; the other window is one expand away', /%/.test(bpanel ?? '') && !/This week|Weekly|5-hour/.test(bpanel ?? '') && refresh === true && lead747 === 'five_hour' && /86%/.test(bpanel ?? '') && /Weekly|This week/.test(expanded747) && /40%/.test(expanded747) && !/Window length not known/.test(expanded747) && !/\d{3,} min/.test(expanded747), { bpanel, lead747, expanded747 });
-  check('747: the panel is inside the window', await M.eval(`(() => { const r = document.querySelector('[data-testid=usage-bar-panel]').closest('[role=dialog]').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; })()`));
-  await M.eval(`document.querySelector('[data-testid=usage-bar-panel] button[aria-label="Refresh"]')?.click()`);
-  const failure = await until('re-check answer', () => q('[data-testid=usage-bar-panel] [data-testid=usage-bar-failure]'), 8000).catch(() => null);
-  check('747: Re-check with no reader says why in plain words and keeps the seeded weekly 40% (never 0)', /Open Accounts/.test(failure ?? '') && /last figures stay|Usage unavailable/i.test(failure ?? '') && /40%/.test((await q('[data-testid=thin-usage-bar]')) ?? '') && /86%/.test((await q('[data-testid=usage-bar-panel]')) ?? '') && !/\b0%/.test((await q('[data-testid=usage-bar-panel]')) ?? ''), failure);
-  await pressKey('Escape', 'Escape', 27);
+  for (const where of ['topbar', 'off', 'sidebar']) {
+    await setWhere(where);
+    const back = (await until('Activity icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false)) === true;
+    check(`626: a stored usage place "${where}" still leaves the usage icon in the sidebar footer and draws no strip`, back && await M.eval(`!document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]')`));
+  }
   await host.call('labs.set', { id: 'usage.bar', state: 'off' });
-  check('747: the finished Usage bar stays and the strip stays gone', (await q('[data-testid=thin-usage-bar]')) !== null && (await q('[data-testid=usage-strip]')) === null);
+  check('747: with the old Labs usage bar off the sidebar keeps its Activity icon and no usage strip appears there', await until('Activity icon', () => M.eval(`!!document.querySelector(${JSON.stringify(USAGE_ICON)})`), 8000).catch(() => false) && await M.eval(`!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]')`));
   // IDX-521: Log health and the chat timeline (Labs ▸ Health panel and chat timeline). Host RPC only: both are read-only over the log files and stored rows.
   await host.call('labs.set', { id: 'diagnostics.health', state: 'on' });
   const hs = await host.call('health.summary', { window: 'hour' });
@@ -196,27 +195,29 @@ try {
   check('521: the timeline starts with Started, then a turn, and carries names and times only (no message text)', tl.events[0]?.kind === 'start' && tl.events.some((e) => e.kind === 'turn') && !/probe/.test(JSON.stringify(tl)), JSON.stringify(tl).slice(0, 200));
   await host.call('labs.set', { id: 'diagnostics.health', state: 'off' });
   // Prompt-cache countdown.
+  // Owner 21 Nov: the countdown lives in the context ring's popover (it no longer sits beside the attach button): open the ring to read it.
+  const cacheQ = async () => { await M.eval(`(() => { if (!document.querySelector('[data-testid=context-ring-panel]')) document.querySelector('[data-testid=context-ring]')?.click(); return true; })()`); return q('[data-testid=cache-warm]'); };
   const c5 = await chat();
   await openChat(c5.id);
-  check('626: no cache chip before any turn', (await q('[data-testid=cache-warm]')) === null);
+  check('626: no cache chip before any turn', (await cacheQ()) === null);
   await send(c5, '!cache:5m');
   await calm(c5);
-  const warm5 = await until('cache chip', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
+  const warm5 = await until('cache chip', () => cacheQ(), 8000).catch(() => null);
   const usagePart = (await host.call('session.messages', { id: c5.id })).messages.flatMap((m) => m.parts.filter((x) => x.type === 'usage').map((x) => ({ ts: m.ts, ...x }))).pop();
-  check('626: after a turn the chat says "cache warm ~Nm" (5-minute lifetime reported by the CLI)', /^cache warm ~[345]m$/.test(warm5 ?? ''), { warm5, ttl: usagePart?.cacheTtl ?? null, w: usagePart?.cacheWriteTokens ?? null, ts: usagePart?.ts, now: Date.now() });
+  check('626: after a turn the chat says "fast resend ~Nm" (5-minute lifetime reported by the CLI)', /^fast resend ~[345]m left$/.test(warm5 ?? ''), { warm5, ttl: usagePart?.cacheTtl ?? null, w: usagePart?.cacheWriteTokens ?? null, ts: usagePart?.ts, now: Date.now() });
   check('626: the chip carries the lifetime it used', (await M.eval(`document.querySelector('[data-testid=cache-warm]')?.dataset.ttl`)) === '5m');
   const c1 = await chat();
   await openChat(c1.id);
   await send(c1, '!cache:1h');
   await calm(c1);
-  const warm1 = await until('cache chip 1h', () => q('[data-testid=cache-warm]'), 8000).catch(() => null);
-  check('626: a 1-hour lifetime counts from an hour (about an hour)', /^cache warm ~(5[89]|60)m$/.test(warm1 ?? ''), warm1);
+  const warm1 = await until('cache chip 1h', () => cacheQ(), 8000).catch(() => null);
+  check('626: a 1-hour lifetime counts from an hour (about an hour)', /^fast resend ~(5[89]|60)m left$/.test(warm1 ?? ''), warm1);
   const cn = await chat();
   await openChat(cn.id);
   await send(cn, '!cache:nosplit');
   await calm(cn);
-  await untilGone('cache countdown', () => q('[data-testid=cache-warm]'), 4000);
-  check('626: cache tokens but no lifetime reported: the countdown is left out', (await q('[data-testid=cache-warm]')) === null);
+  await untilGone('cache countdown', () => cacheQ(), 4000);
+  check('626: cache tokens but no lifetime reported: the countdown is left out', (await cacheQ()) === null);
   });
 
   await section('234', async () => {
@@ -224,7 +225,8 @@ try {
   await openChat(b.id);
   await send(b, '!elicit');
   const card = await until('elicitation card', () => q('[role=group][aria-label="Request for input"]'), 15000).catch(() => null);
-  check('234: a card with the server name and its message appears in the thread', !!card && /github needs some information/.test(card) && /Which repository should the issue go in\?/.test(card), card);
+  // IDX-1256 (#1150): the request card leads with "<server> · <kind>" and a plain title (ELICITATION.copy.cardTitle).
+  check('234: a card with the server name and its message appears in the thread', !!card && /^github\b/.test(card) && card.includes(ELICITATION.copy.cardTitle) && /Which repository should the issue go in\?/.test(card), card);
   check('234: the chat needs you and nothing answered it by itself', (await status(b)) === 'needs_you' && !clog().some((e) => e.event === 'elicitation-answer'));
   check('234: the SDK handler took it (it did not decline on its own)', clog().some((e) => e.event === 'elicitation-sent'));
   check('234: still waiting after 1.5 s (no timer, no judge)', await hold('elicitation stays', async () => (await status(b)) === 'needs_you' && (await q('[role=group][aria-label="Request for input"]')) !== null, 1500));
@@ -235,7 +237,8 @@ try {
   await M.eval(`document.querySelector('[data-elicitation-field=draft] input').click()`);
   await M.eval(`[...document.querySelectorAll('[data-elicitation-field=labels] input')][0].click()`);
   await sleep(200);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Submit').click()`);
+  // The form's one primary button (Send) is its submit button.
+  await M.eval(`document.querySelector('[role=group][aria-label="Request for input"] button[type=submit]').click()`);
   await calm(b);
   const ans = clog().find((e) => e.event === 'elicitation-answer');
   check('234: Submit sent accept with the typed fields to the CLI', ans?.response?.action === 'accept' && ans.response.content?.repo === 'emberyard/idx' && ans.response.content?.draft === true && JSON.stringify(ans.response.content?.labels) === '["bug"]', ans);
@@ -243,14 +246,14 @@ try {
 
   await send(b, '!elicit');
   await until('2nd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Decline').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.decline)}).click()`);
   await calm(b);
   check('234: Decline tells the server so', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'decline');
   await send(b, '!elicit');
   await until('3rd card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.later)}).click()`);
   await calm(b);
-  check('234: Cancel closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
+  check('234: Not now closes it without answering (action cancel)', clog().filter((e) => e.event === 'elicitation-answer').at(-1)?.response?.action === 'cancel');
 
   await send(b, '!elicit:url');
   const urlCard = await until('url card', () => q('[role=group][aria-label="Request to open a page"]'), 15000).catch(() => null);
@@ -262,7 +265,7 @@ try {
   // in a column + the rail
   await send(b, '!elicit');
   await until('4th card', () => q('[role=group][aria-label="Request for input"]'), 15000);
-  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.innerText.trim() === 'Cancel').click()`);
+  await M.eval(`[...document.querySelectorAll('[role=group][aria-label="Request for input"] button')].find((x) => x.textContent.trim() === ${JSON.stringify(ELICITATION.copy.later)}).click()`);
   await calm(b);
   });
 
@@ -277,8 +280,8 @@ try {
   const mcpClick = (name, re) => M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => new RegExp(${JSON.stringify(re)}).test(x.getAttribute('aria-label') || x.innerText)); if (b) b.click(); return !!b; })()`);
   const mcpState = (name) => M.eval(`${mcpRow(name)}?.dataset.status ?? null`);
   await until('Connections page', async () => {
-    await M.eval(`[...document.querySelectorAll('button')].find((b) => /^Accounts & CLIs/.test((b.innerText || '').trim()))?.click()`);
-    await M.eval(`[...document.querySelectorAll('[role=tab],button')].find((b) => /^Connections/.test((b.innerText || '').trim()))?.click()`);
+    // IDX-1259: the servers are the "Toolbox" page of the Settings dialog (settings-nav-toolbox); there is no Connections tab.
+    await M.eval(`document.querySelector('[data-testid=settings-nav-toolbox]')?.click()`);
     return M.eval(`!!document.querySelector('[data-mcp-server]')`);
   }, 10000).catch(() => null);
   check('201: Connections lists the servers with their state', (await mcpState('github')) === 'connected' && (await mcpState('figma')) === 'failed' && (await mcpState('linear')) === 'needs-auth');
@@ -304,8 +307,10 @@ try {
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  check('201: the chat menu ▸ More has "Tool servers…"', await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /Tool servers…/.test(e.innerText))`), 6000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Tool servers…/.test(e.innerText))?.click()`);
+  // IDX-1225 (#1081) renamed the row; read it from the word list (MCP.copy.menuEntry).
+  const mcpEntry = JSON.stringify(MCP.copy.menuEntry);
+  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 
@@ -313,23 +318,26 @@ try {
   await sleep(800);
   const c = await chat();
   await openChat(c.id);
-  const effortChip = await until('effort chip', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') ?? null`), 15000).catch(() => null);
-  check('202: the effort chip shows for the model the CLI says supports it', effortChip === 'Thinking effort: Default', effortChip ?? await M.eval(`({ pickers: [...document.querySelectorAll('[data-picker]')].map((e) => e.dataset.picker + ':' + (e.getAttribute('aria-label') ?? '')), dialog: !!document.querySelector('[role=dialog]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
-  await M.eval(`document.querySelector('[data-picker=effort]').click()`);
-  await until('effort menu', () => M.eval(`!!document.querySelector('[role=menuitemcheckbox]')`), 4000);
-  const levels = await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].map((e) => e.innerText.split('\\n')[0].trim())`);
-  check('202: it lists Default and only the levels the CLI listed (no Extra high)', JSON.stringify(levels) === JSON.stringify(['Default', 'Low', 'Medium', 'High', 'Max']), levels);
-  await M.eval(`[...document.querySelectorAll('[role=menuitemcheckbox]')].find((e) => /^High/.test(e.innerText.trim())).click()`);
+  // IDX-1266: effort lives in the one model picker (the options column follows the model); the chip names the level once one is set.
+  await M.eval(`document.querySelector('[data-picker=model]').click()`);
+  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]').length || null`), 15000).catch(() => null);
+  check('202: the picker shows effort for the model the CLI says supports it', !!effortChip, effortChip ?? await M.eval(`({ tray: !!document.querySelector('[data-model-tray]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
+  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  check('202: it lists only the levels the CLI listed (no Extra high; Default is its own button once an effort is set)', JSON.stringify(levels) === JSON.stringify(['Low', 'Medium', 'High', 'Max']), levels);
+  await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].find((e) => /^High/.test(e.innerText.trim()))?.click()`);
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
-  check('202: the chat keeps it and the chip says High', (await M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label')`)) === 'Thinking effort: High' && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high');
+  const chipNow = await until('chip says High', async () => { const t = await M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? ''`); return /High$/.test(t) ? t : null; }, 4000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? null`));
+  check('202: the chat keeps it and the chip says High', /High$/.test(chipNow ?? '') && (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions?.effort === 'high', { chipNow, stored: (await host.call('session.list', { projectId: project.id })).find((x) => x.id === c.id)?.chatOptions });
+  await M.eval(`document.querySelector('[data-model-tray] [data-model-search]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); // ticket 1388: a pick keeps the picker open
   await send(c, 'hello'); await calm(c); // IDX-310: an empty chat has no title or Chat menu yet; they appear with the first message
   // ticket 632 (menus audit): Fast mode and Output style left the chat menu; the composer's Chat settings carries them.
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu 2', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
   check('202: the chat menu has no Fast mode / Output style rows', !(await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => /Fast mode|Output style/.test(e.innerText))`)));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
-  await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
+  // v5: the sliders chip left the message box row; the chat's options open from the "+" menu.
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover 2', () => M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]')`), 4000);
   check('202: Chat settings has Fast mode and Output style', await M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]') && !!document.querySelector('[data-testid=chat-setting-style]')`));
   const fastRow = await M.eval(`document.querySelector('[data-testid=chat-setting-fast]')?.innerText ?? ''`);
@@ -348,7 +356,7 @@ try {
     const rows = msgs.messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
     return rows.length ? rows[rows.length - 1] : null;
   }, 20000).catch(() => null);
-  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => e.closest('button')?.getAttribute('title') ?? '').filter(Boolean)`);
+  const titled = await M.eval(`[...document.querySelectorAll('[data-work-label]')].map((e) => { const b = e.closest('button'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || ''; }).filter(Boolean)`);
   const line = titled.at(-1) ?? '';
   check('202: the turn kept High effort and Fast (on the Worked title when there is a row, otherwise on the stored usage)', (line ? /High effort/.test(line) && /Fast/.test(line) : usage?.effort === 'high' && usage?.fastMode === true) && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), { line, effort: usage?.effort ?? null, fast: usage?.fastMode ?? null });
   // a new chat starts the CLI with the project default
@@ -363,9 +371,9 @@ try {
   const c = await chat();
   await openChat(c.id);
   await send(c, 'settings check'); await calm(c);
-  const chipThere = await until('settings chip', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-chip]')`), 8000).catch(() => false);
-  check('504: the composer toolbar has the one Chat settings chip', chipThere);
-  await M.eval(`document.querySelector('[data-testid=chat-settings-chip]').click()`);
+  const chipThere = await until('plus menu button', () => M.eval(`!!document.querySelector('[data-plus]')`), 8000).catch(() => false);
+  check('504: the composer has the one "+" menu that opens Chat options', chipThere);
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-popover]')`), 4000);
   const ids = await M.eval(`[...document.querySelectorAll('[data-testid=chat-settings-popover] [data-testid^=chat-setting-]')].map((e) => e.dataset.testid.replace('chat-setting-', ''))`);
   // ticket 793: Remember for this project left the mode menu and sits with the other chat settings.
@@ -374,7 +382,8 @@ try {
   await M.eval(`document.querySelector('[data-testid=chat-setting-effort] button').click()`);
   await M.eval(`[...document.querySelectorAll('[data-testid=chat-setting-effort] [role=radio]')].find((e) => /^Medium/.test(e.innerText.trim()))?.click()`);
   check('504: Medium effort chosen in the popover reaches the CLI', !!(await until('apply medium', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'medium'), 8000).catch(() => null)));
-  check('504: the effort chip and the popover row agree', await until('row says Medium', () => M.eval(`document.querySelector('[data-picker=effort]')?.getAttribute('aria-label') === 'Thinking effort: Medium' && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false));
+  const agree = await until('row says Medium', () => M.eval(`/Medium$/.test(document.querySelector('[data-picker=model]')?.innerText ?? '') && /Medium/.test(document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '')`), 6000).catch(() => false);
+  check('504: the effort chip and the popover row agree', agree, agree ? undefined : await M.eval(`({ chip: document.querySelector('[data-picker=model]')?.innerText ?? null, label: document.querySelector('[data-picker=model]')?.innerText ?? null, row: (document.querySelector('[data-testid=chat-setting-effort]')?.innerText ?? '').replace(/\\s+/g, ' ') })`));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   });
 

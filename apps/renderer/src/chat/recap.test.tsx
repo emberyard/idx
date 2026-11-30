@@ -1,14 +1,14 @@
 import { screen, waitFor } from '@testing-library/react';
 import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { END_OF_TURN, PUT_AWAY, REOPEN_COST, RECAP } from '#config';
+import { CHAT_ACTIONS, END_OF_TURN, REOPEN_COST, RECAP } from '#config';
 import type { ChatRecap, LabsSnapshot } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
-import { changedDetail, costHint, handoffMessage, plainLine, recapLines, recapView, replyExcerpt, shouldShowRecap } from './recap';
+import { changedDetail, costHint, handoffMessage, plainLine, recapLead, recapLines, recapView, replyExcerpt, shouldShowRecap, tokenWords } from './recap';
 import { latestSummary, RecapCard, recapState } from './RecapCard';
 import type { TurnInfo } from '../store/turn';
 
@@ -28,6 +28,11 @@ const MIN = 60_000;
 afterEach(() => { usePrefs.setState({ ...DEFAULT_PREFS }); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('recap words (pure)', () => {
+  it('a token count that rounds to 1000 thousand is a million', () => {
+    expect(tokenWords(999_500)).toBe('1M');
+    expect(tokenWords(182_000)).toBe('182k');
+    expect(tokenWords(1_240_000)).toBe('1.2M');
+  });
   it('quotes the first and last real asks (replies like ok left out), the reply first lines without code, counts', () => {
     const v = recapView(facts());
     expect(v.started).toBe('Build the IDX-702 labels');
@@ -35,13 +40,11 @@ describe('recap words (pure)', () => {
     expect(v.lastReply).toBe('Opened the PR. CI is green.');
     expect(v.files).toBe(RECAP.copy.files(2, 6, 2));
     expect(v.pr).toEqual({ url: PR_URL, label: `#${PR}`, merged: true });
-    const lines = recapLines(v, { changed: changedDetail(facts()), state: null, idle: '2h' });
-    expect(lines.map((l) => l.id)).toEqual(['done', 'changed', 'decisions', 'open', 'idle']);
-    expect(recapLines(v, { changed: null, state: 'Your turn', idle: '2h' }).map((l) => l.id)).toContain('state');
-    expect(lines).toHaveLength(RECAP.maxLines);
-    expect(lines.find((l) => l.id === 'changed')?.text).toContain('a.ts');
-    expect(lines.find((l) => l.id === 'decisions')?.text).toContain(`#${PR}`);
-    expect(lines.find((l) => l.id === 'open')?.text).toBe('now open the PR');
+    const lines = recapLines(v, { changed: changedDetail(facts()) });
+    expect(lines.map((l) => l.id)).toEqual(['changed', 'decisions']);
+    expect(lines.find((l) => l.id === 'changed')?.text).toBe(RECAP.copy.files(2, 6, 2));
+    expect(lines.find((l) => l.id === 'changed')?.hover).toBe('b.ts, a.ts');
+    expect(lines.find((l) => l.id === 'decisions')?.text).toBe(`IDX-702 · #${PR} ${RECAP.copy.merged}`);
     expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels'] })).lastAsked).toBeNull();
     expect(Array.from(replyExcerpt('x'.repeat(RECAP.replyChars * 2))).length).toBeLessThanOrEqual(RECAP.replyChars);
   });
@@ -54,11 +57,23 @@ describe('recap words (pure)', () => {
     expect(plainLine('| a | b |')).toBe('');
     expect(plainLine('|:--|--:|')).toBe('');
   });
-  it('ticket 925: a last message with no words ("??") is not an open item; the card says Nothing open', () => {
-    const v = recapView(facts({ lastAsks: ['Build the IDX-702 labels', '??'] }));
-    expect(v.lastAsked).toBeNull();
-    expect(recapLines(v, { changed: null, state: null, idle: '1d' }).find((l) => l.id === 'open')?.text).toBe(RECAP.copy.nothingOpen);
-    expect(recapLines(v, { changed: null, state: null, idle: '1d' }).some((l) => l.markdown)).toBe(false);
+  it('ticket 925: a last message with no words ("??") is not an open item (the hand-off reads lastAsked)', () => {
+    expect(recapView(facts({ lastAsks: ['Build the IDX-702 labels', '??'] })).lastAsked).toBeNull();
+  });
+  it('ticket 1409: the card lines never quote the person or the reply: only counts and names; the lead is a status', () => {
+    const owner = facts({ lastAsks: ['research online if someone have tried this thing valuations'], lastReply: 'Yes, people have tried.', ticket: null, pr: null,
+      files: { count: 21, add: 1998, del: 275, paths: Array.from({ length: 21 }, (_, i) => `docs/f${i}.md`) } });
+    const lines = recapLines(recapView(owner), { changed: changedDetail(owner) });
+    const all = lines.map((l) => `${l.label} ${l.text}`).join(' ');
+    expect(all).not.toContain('research online');
+    expect(all).not.toContain('people have tried');
+    expect(lines.map((l) => l.id)).toEqual(['changed']);
+    expect(lines[0]!.label).toBe(RECAP.copy.changedInChat);
+    expect(lines[0]!.text).toBe('21 files · +1,998 −275');
+    expect(lines[0]!.hover).toBe(RECAP.copy.changedNames(Array.from({ length: 10 }, (_, i) => `f${20 - i}.md`), 11));
+    expect(recapLead(null)).toBeNull();
+    expect(recapLead(RECAP.copy.finished)).toBe(RECAP.copy.finished);
+    expect(recapLines(recapView(facts({ files: { count: 0, add: 0, del: 0, paths: [] }, ticket: null, pr: null })), { changed: null })).toEqual([]);
   });
   it('ticket 925: State uses the one status vocabulary: Finished for a finished reply, Needs you only for a blocker, Error for an error, nothing when idle', () => {
     const t = (turn: TurnInfo['turn'], cause: TurnInfo['cause'], text = 'x') => ({ turn, cause, agent: 'claude', basis: 'exact', text, flagged: false, remindAt: null, reminderDue: false }) as TurnInfo;
@@ -101,9 +116,9 @@ describe('recap words (pure)', () => {
 });
 
 describe('RecapCard', () => {
-  const setup = (o: { idleMs: number; labs?: LabsSnapshot; f?: ChatRecap }) => {
+  const setup = (o: { idleMs: number; labs?: LabsSnapshot; f?: ChatRecap; status?: 'done' | 'idle' }) => {
     const now = Date.now();
-    const s = makeSession({ id: 's1', projectId: 'p1', lastEventAt: now - o.idleMs, lastActivityAt: now - o.idleMs });
+    const s = makeSession({ id: 's1', projectId: 'p1', lastEventAt: now - o.idleMs, lastActivityAt: now - o.idleMs, ...(o.status ? { status: o.status } : {}) });
     if (o.labs) useLabsStore.setState({ snapshot: o.labs, load: 'ready' });
     const client = createFakeHost({ 'session.recap': () => o.f ?? facts() });
     return renderWithIdx(<RecapCard sessionId="s1" />, {
@@ -114,23 +129,30 @@ describe('RecapCard', () => {
   const lab = (state: 'on' | 'off'): LabsSnapshot => ({ features: [{ id: REOPEN_COST.labId, name: 'Reopen cost hint', what: 'w', writes: 'w', since: '0.1.57', ships: 'off', limited: { kind: 'projects' }, state, projects: [], cap: null }] });
   const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
-  it('ticket 925: quotes the last reply as plain words, no marks and no pipes', async () => {
-    setup({ idleMs: 2 * HOUR, f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`:\n| File | State |\n|---|---|' }) });
+  it('ticket 1409: the card leads with a status, puts the idle time in the header and quotes nothing', async () => {
+    setup({ idleMs: 2 * HOUR, status: 'done', f: facts({ lastReply: 'Shipped **labels** in `RecapCard.tsx`:\n| File | State |\n|---|---|' }) });
     const card = await screen.findByRole('region', { name: RECAP.copy.title });
-    const done = card.querySelector('[data-recap-row="done"] dd')!;
-    expect(done.textContent).toBe('Shipped labels in RecapCard.tsx:');
-    expect(done.textContent).not.toMatch(/[*`|]/);
-    expect(done).not.toHaveAttribute('title', expect.stringContaining('**'));
+    await waitFor(() => expect(card.querySelector('[data-recap-lead]')).toHaveTextContent(RECAP.copy.finished));
+    expect(card.querySelector('[data-recap-idle]')).toHaveTextContent(RECAP.copy.idleFor('2h'));
+    expect(card).not.toHaveTextContent('Shipped');
+    expect(card).not.toHaveTextContent('now open the PR');
+    expect(card.querySelector('[data-recap-row="done"], [data-recap-row="open"], [data-recap-row="started"]')).toBeNull();
+    expect(card.querySelector('[data-recap-row="changed"] dt')).toHaveTextContent(RECAP.copy.changedInChat);
   });
 
-  it('shows the quotes after the idle threshold, with Fresh first and the cost line; Continue hides it', async () => {
+  it('ticket 1409: no known state = no lead line (missing data never claims nothing waits on you)', async () => {
+    setup({ idleMs: 2 * HOUR, status: 'idle' });
+    const card = await screen.findByRole('region', { name: RECAP.copy.title });
+    expect(card.querySelector('[data-recap-lead]')).toBeNull();
+  });
+
+  it('shows the facts after the idle threshold, with Fresh first and the cost line; Continue hides it', async () => {
     const { user, client } = setup({ idleMs: 2 * HOUR });
     expect(await screen.findByRole('region', { name: RECAP.copy.title })).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === 'session.recap')).toBe(true);
-    expect(screen.getByText('now open the PR')).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`#${PR} · ${RECAP.copy.merged}`))).toBeInTheDocument();
+    expect(screen.getByText(`IDX-702 · #${PR} ${RECAP.copy.merged}`)).toBeInTheDocument();
     const buttons = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(buttons).toEqual([RECAP.copy.fresh, RECAP.copy.continue, PUT_AWAY.copy.menu]);
+    expect(buttons).toEqual([RECAP.copy.fresh, RECAP.copy.continue, CHAT_ACTIONS.archive.label]);
     expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
     await user.click(screen.getByRole('button', { name: RECAP.copy.continue }));
     expect(screen.queryByRole('region', { name: RECAP.copy.title })).toBeNull();
@@ -165,10 +187,11 @@ describe('RecapCard', () => {
     expect(screen.queryByText(REOPEN_COST.copy.unknown('Gemini'))).toBeNull();
   });
 
-  it('Put away snoozes the chat until it replies', async () => {
-    const { user, client } = setup({ idleMs: 2 * HOUR });
-    await user.click(await screen.findByRole('button', { name: PUT_AWAY.copy.menu }));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 's1', wakeAt: null }));
+  it('Archive archives the chat and never snoozes it', async () => {
+    const { user, client, store } = setup({ idleMs: 2 * HOUR });
+    await user.click(await screen.findByRole('button', { name: CHAT_ACTIONS.archive.label }));
+    await waitFor(() => expect(store.getState().pendingArchive.s1).toBe(true));
+    expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
   });
 });
 
@@ -185,13 +208,13 @@ describe('RecapCard, Simpler layout', () => {
       state: { sessions: { s1: s }, messages: { s1: [makeMessage({ role: 'user', parts: [textPart('hi')] })] }, profiles: [makeProfile()] },
     });
   };
-  it('the cost line shows without a Labs switch, the latest turn summary sits inside, and Put away replaces Done with this', async () => {
-    const { user, client } = setup({ idleMs: 2 * HOUR, withSummary: true });
+  it('the cost line shows without a Labs switch, the latest turn summary sits inside, and Archive replaces Done with this', async () => {
+    const { user, client, store } = setup({ idleMs: 2 * HOUR, withSummary: true });
     await screen.findByRole('region', { name: RECAP.copy.title });
     expect(document.querySelector('[data-recap-cost="known"]')).toHaveTextContent('210k');
     expect(document.querySelector('[data-recap-card] [data-turn-summary][data-in-recap]')).toHaveTextContent('pnpm test');
-    await user.click(screen.getByRole('button', { name: PUT_AWAY.copy.menu }));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'snooze.set')?.params).toEqual({ sessionId: 's1', wakeAt: null }));
+    await user.click(screen.getByRole('button', { name: CHAT_ACTIONS.archive.label }));
+    await waitFor(() => expect(store.getState().pendingArchive.s1).toBe(true));
   });
   it('a chat used a moment ago shows only the end-of-turn summary, in the same card; Continue hides it', async () => {
     const { user } = setup({ idleMs: 60_000, withSummary: true });
@@ -215,31 +238,31 @@ describe('IDX-1183 UX-21: the card belongs to its own chat', () => {
     const now = Date.now();
     const mk = (id: string, ago: number) => makeSession({ id, projectId: 'p1', title: id, lastEventAt: now - ago, lastActivityAt: now - ago });
     const hi = [makeMessage({ role: 'user', parts: [textPart('hi')] })];
-    const client = createFakeHost({ 'session.recap': (p: { id: string }) => facts({ sessionId: p.id, lastReply: p.id === 's1' ? 'Reply from chat one.' : 'Reply from chat two.', firstAsks: [p.id === 's1' ? 'Chat one started here' : 'Chat two started here'] }) });
+    const client = createFakeHost({ 'session.recap': (p: { id: string }) => facts({ sessionId: p.id, pr: null, ticket: p.id === 's1' ? 'ONE-1' : 'TWO-2' }) });
     return renderWithIdx(<Switcher />, { client, state: { sessions: { s1: mk('s1', 2 * HOUR), s2: mk('s2', 3 * HOUR), s3: mk('s3', 1000) }, messages: { s1: hi, s2: hi, s3: hi }, profiles: [makeProfile()] } });
   };
   it('switching chats never leaves the first chat\'s card in front: the new chat shows its own', async () => {
     const { user } = setup();
-    expect(await screen.findByText('Reply from chat one.')).toBeInTheDocument();
+    expect(await screen.findByText('ONE-1')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'switch' }));
-    expect(screen.queryByText('Reply from chat one.')).toBeNull();
-    expect(await screen.findByText('Reply from chat two.')).toBeInTheDocument();
+    expect(screen.queryByText('ONE-1')).toBeNull();
+    expect(await screen.findByText('TWO-2')).toBeInTheDocument();
     expect(document.querySelector('[data-recap-card]')).toHaveAttribute('data-recap-card', 's2');
   });
   it('a chat opened fresh (not idle) shows no card, whatever the previous chat showed', async () => {
     const { user } = setup();
-    expect(await screen.findByText('Reply from chat one.')).toBeInTheDocument();
+    expect(await screen.findByText('ONE-1')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'switch fresh' }));
-    expect(screen.queryByText('Reply from chat one.')).toBeNull();
+    expect(screen.queryByText('ONE-1')).toBeNull();
     expect(document.querySelector('[data-recap-card]')).toBeNull();
   });
   it('Continue here on one chat does not hide the next chat\'s card', async () => {
     const { user } = setup();
-    await screen.findByText('Reply from chat one.');
+    await screen.findByText('ONE-1');
     await user.click(screen.getByRole('button', { name: RECAP.copy.continue }));
     expect(document.querySelector('[data-recap-card]')).toBeNull();
     await user.click(screen.getByRole('button', { name: 'switch' }));
-    expect(await screen.findByText('Reply from chat two.')).toBeInTheDocument();
+    expect(await screen.findByText('TWO-2')).toBeInTheDocument();
   });
 });
 

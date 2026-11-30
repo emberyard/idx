@@ -1,4 +1,5 @@
 import { CACHE_WARM, CHAT_HEADER_METER, CHAT_TOTALS, CLI_FEATURES, PRICE_TABLE, USAGE_STRIP } from '#config';
+import { limitPercentText } from '@idx/protocol/limit-view';
 import { cacheWarm } from './cacheWarm';
 import { useMemo } from 'react';
 import { useAccountMeta } from '../accounts/meta';
@@ -9,11 +10,11 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { useIdx } from '../store/context';
 import { latestContext } from './timeline';
 import { chatTotals } from './chatTotals';
-import { formatTokens, formatUsd } from '../lib/format';
+import { formatTokens, formatUsd, joinSentences } from '../lib/format';
 import { headerMeterWindows } from '../usage/barModel';
 import { setUsagePanelOpen } from '../usage/usagePanel';
 import { stripAccounts } from '../usage/stripModel';
-import { Button } from '../ui';
+import { Button, Tooltip } from '../ui';
 
 /**
  * Ticket 798: weekly, 5-hour (when reported) and this chat's context, one still line beside the title.
@@ -61,25 +62,29 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   // At rest the button shows the context and the cost; the plan windows (weekly, 5-hour) show only when nothing else does, and always in the hover text.
   const showWindows = context === undefined && cost === undefined;
   const bits = [
-    ...windows.map((w) => CHAT_HEADER_METER.segment(w.short, w.percent ?? 100)),
+    ...windows.map((w) => CHAT_HEADER_METER.segmentOf(w.short, limitPercentText(Math.min(100, Math.max(0, w.percent ?? 100))))),
     ...(context !== undefined ? [CHAT_HEADER_METER.segment(CHAT_HEADER_METER.context, context)] : []),
   ];
+  const tip = [...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n');
   return (
-    <Button variant="quiet" size="sm" data-testid="chat-header-meter" data-ttl={cache?.ttl} aria-haspopup="dialog" aria-label={`${CHAT_HEADER_METER.aria}. ${[...bits, ...detail, cacheCountdown, gap].filter((x): x is string => !!x).join('. ')}. ${CHAT_HEADER_METER.open}`}
-      title={[...bits, ...detail, cacheLine, gap, CHAT_HEADER_METER.open].filter((x): x is string => !!x).join('\n')} onClick={() => setUsagePanelOpen(true)} className={cn('inline-flex min-w-0 max-w-full items-center gap-x-2 tabular-nums text-muted-foreground', className)}>
-      {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} />) : null}
-      {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
-      {cost !== undefined ? <span data-testid="chat-header-cost">{cost}</span> : null}
-    </Button>
+    <Tooltip label={tip} className="min-w-0 max-w-full">
+      <Button variant="quiet" size="sm" data-testid="chat-header-meter" data-ttl={cache?.ttl} aria-haspopup="dialog" aria-label={joinSentences([CHAT_HEADER_METER.aria, ...bits, ...detail, cacheCountdown, gap, CHAT_HEADER_METER.open])}
+        aria-description={tip} onClick={() => setUsagePanelOpen(true)} className={cn('inline-flex min-w-0 max-w-full items-center gap-x-2 tabular-nums text-muted-foreground', className)}>
+        {showWindows ? windows.map((w) => <Seg key={w.id} name={w.short} percent={w.percent ?? 100} limit />) : null}
+        {context !== undefined ? <Seg name={CHAT_HEADER_METER.context} percent={context} /> : null}
+        {cost !== undefined ? <span data-testid="chat-header-cost">{cost}</span> : null}
+      </Button>
+    </Tooltip>
   );
 }
 
-function Seg({ name, percent }: { name: string; percent: number }) {
+/** `limit`: a plan window, whose figure is the one limit direction ("19% left"); without it the figure is a plain share (context). */
+function Seg({ name, percent, limit = false }: { name: string; percent: number; limit?: boolean }) {
   const p = Math.min(100, Math.max(0, percent));
   return (
     <span className="inline-flex items-center gap-1">
       <span>{name}</span>
-      <span role="meter" aria-label={CHAT_HEADER_METER.segment(name, p)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>{p}%</span>
+      <span role="meter" aria-label={limit ? CHAT_HEADER_METER.segmentOf(name, limitPercentText(p)) : CHAT_HEADER_METER.segment(name, p)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p}>{limit ? limitPercentText(p) : `${p}%`}</span>
     </span>
   );
 }

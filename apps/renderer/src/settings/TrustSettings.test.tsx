@@ -54,26 +54,22 @@ describe('Project Trust dialog', () => {
 });
 
 describe('Trust level tabs (ticket 586)', () => {
-  it('Bypass shows only a shield before it is picked; picked it is ink with a check (the bypass colour rule)', async () => {
+  it('Bypass is a neutral segment, the same selected fill as the other levels', async () => {
     usePrefs.getState().update({ alwaysBypass: true, alwaysBypassIntroduced: true });
     usePrefs.getState().update({ alwaysBypass: false, rememberModeChoice: false });
     const { user } = renderWithIdx(<TrustLevelRow />);
     const tab = screen.getByRole('tab', { name: 'Run without asking' });
     expect(tab).toHaveAttribute('aria-selected', 'false');
-    expect(tab.querySelector('svg')).not.toBeNull();
-    expect(tab.className).not.toMatch(/error/);
-    expect(tab.className).not.toMatch(/danger/); // the bypass colour rule: Bypass is the same tone as the other trust tabs
-    expect(tab.querySelector('[data-tab-check]')).toBeNull();
-    // The real choice (Balanced) is the one raised option.
-    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Accept edits' })).toHaveClass('bg-overlay-selected');
-    expect(screen.getByRole('tab', { name: 'Accept edits' }).querySelector('[data-tab-check]')).not.toBeNull();
+    expect(tab.querySelector('svg')).toBeNull();
+    expect(tab.className).not.toMatch(/danger|error|warning|attn/);
+    expect(screen.getByRole('tab', { name: 'Edits only' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Edits only' })).toHaveClass('bg-overlay-selected', 'border-muted-foreground');
+    expect(screen.getByRole('tab', { name: 'Edits only' }).querySelector('[data-tab-check]')).not.toBeNull();
     await user.click(tab);
     const picked = screen.getByRole('tab', { name: 'Run without asking' });
     expect(picked).toHaveAttribute('aria-selected', 'true');
-    expect(picked.className).not.toMatch(/danger/);
-    expect(picked).toHaveClass('bg-overlay-selected');
-    expect(picked.className).not.toMatch(/warning|attn/);
+    expect(picked).toHaveClass('bg-overlay-selected', 'border-muted-foreground');
+    expect(picked.className).not.toMatch(/danger|warning|attn/);
     expect(picked.querySelector('[data-tab-check]')).not.toBeNull();
   });
 

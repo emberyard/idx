@@ -1,6 +1,7 @@
+import { requestTier } from '@idx/protocol/approval-tier';
 import { PHONE_V2, type PhoneRiskWord } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Project, Session } from '@idx/protocol/schemas';
-import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouRow } from './state.ts';
+import { inboxOf, needsYou, type CoreState, type Inbox, type NeedsYouFacts, type NeedsYouRow } from './state.ts';
 
 /** IDX-746: pure logic of the phone v2 shell (no React, no platform). */
 
@@ -26,12 +27,40 @@ export function swipeApprovable(p: Permission | undefined): boolean {
 }
 
 /**
+ * IDX-1529: the requests "Allow all safe" may answer, for BOTH phone apps (the web app had its own rule: its shown rating, so a request
+ * the Mac judged medium could be allowed with the batch). Only a plain, not held request that the Mac judged low AND whose shared tier
+ * (`requestTier`, the desktop card's rating) is low. Each with its chat, in the order given.
+ */
+export function safeBatchOf(sessionIds: readonly string[], waiting: Readonly<Record<string, Permission | undefined>>): Array<{ requestId: string; sessionId: string; permission: Permission }> {
+  return sessionIds.flatMap((sid) => {
+    const p = waiting[sid];
+    if (!p || p.held || !swipeApprovable(p) || riskKind(p) !== 'low' || requestTier(p) !== 'low') return [];
+    return [{ requestId: p.id, sessionId: sid, permission: p }];
+  });
+}
+
+/**
  * What a horizontal release may do. Right, past the threshold, is Later. Left is nothing.
  * There is no allow outcome: an accidental swipe must never approve.
  */
 export function swipeDecision(dx: number, threshold: number): 'later' | null {
   if (dx >= threshold && threshold > 0) return 'later';
   return null;
+}
+
+/** What a swipe right on a needs-you card does. Only a request that BOTH the Mac and the phone's own rating call Low (and is not held, and whose command is not cut) is allowed, and then only through the Undo window; Medium opens the confirm sheet; everything else is reviewed or opened. Never a direct send. */
+export type NeedsSwipeRight = 'allow' | 'confirm' | 'review' | 'answer' | 'open' | null;
+export function needsSwipeRight(p: Permission | undefined, button: 'allow' | 'review' | 'answer' | 'open' | 'checking'): NeedsSwipeRight {
+  if (button === 'checking') return null;
+  if (button === 'answer' || button === 'open') return button;
+  if (button === 'allow' && p && swipeApprovable(p)) return riskKind(p) === 'low' && requestTier(p) === 'low' ? 'allow' : 'confirm';
+  return 'review';
+}
+
+/** What a swipe left does: Deny, for a plain tool request only (a question, a plan or a form is answered in the chat). The caller puts it behind Undo. */
+export function needsSwipeLeft(p: Permission | undefined): 'deny' | null {
+  if (!p || p.resolvedAs || p.isQuestion || p.elicitation || p.tool === 'ExitPlanMode') return null;
+  return 'deny';
 }
 
 /** The waiting request a chat shows first (oldest unresolved). */
@@ -49,8 +78,8 @@ export interface InboxV2 {
 }
 
 /** The three sections of the v2 Inbox. Same rows as `inboxOf`; they are only split by state. */
-export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax): InboxV2 {
-  const base = inboxOf(s, Number.MAX_SAFE_INTEGER);
+export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, now: number, max: number = PHONE_V2.doneMax, facts?: NeedsYouFacts): InboxV2 {
+  const base = inboxOf(s, Number.MAX_SAFE_INTEGER, facts);
   const running: InboxV2['running'] = [];
   const done: InboxV2['done'] = [];
   for (const r of base.recent) {
@@ -61,12 +90,12 @@ export function inboxV2Of(s: Pick<CoreState, 'attention' | 'sessions' | 'project
 }
 
 /**
- * IDX-916: after one chat's last request is answered, the next chat that waits on the person (oldest first), and how many others
+ * After one chat's last request is answered, the next chat that waits (newest by project, the inbox order), and how many others
  * wait behind it. A chat put away with Later is not offered. Null when nothing else waits.
  */
 export function nextWaiting(s: Pick<CoreState, 'attention' | 'sessions' | 'projects' | 'snoozes'>, exceptSessionId: string): { row: NeedsYouRow; others: number } | null {
   const later = new Set(s.snoozes.map((z) => z.sessionId));
-  const rows = needsYou(s).filter((r) => r.session.id !== exceptSessionId && !later.has(r.session.id));
+  const rows = needsYou(s).filter((r) => r.session.id !== exceptSessionId && !later.has(r.session.id) && (r.why === 'approval' || r.why === 'question' || r.why === 'error' || r.why === undefined));
   const row = rows[0];
   return row ? { row, others: rows.length - 1 } : null;
 }

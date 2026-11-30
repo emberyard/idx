@@ -50,6 +50,7 @@ const rpc = async (dir) => {
 const textOf = async (id) => (await host.call('session.messages', { id })).messages.filter((m) => m.role === 'assistant').flatMap((m) => m.parts).filter((p) => p.type === 'text').map((p) => p.text).join('');
 const getSession = async (id) => (await host.call('session.list', {})).find((x) => x.id === id);
 const statusIs = (id, s) => until(`${id} ${s}`, async () => (await getSession(id))?.status === s, 20_000);
+let runFailed = false;
 try {
   run = await launch(DIR, PORTS, ENV);
   host = await rpc(DIR);
@@ -69,7 +70,7 @@ try {
   check('opencode.check finds opencode via IDX_OPENCODE_PATH and reads the version from "opencode v2.2.5"', pre.found === true && pre.version === '2.2.5' && pre.binary === 'opencode', pre);
 
   // ---- the list before any chat
-  const listed = await host.call('account.models', { id: 'opencode' }, 20_000);
+  const listed = await host.call('account.models', { id: 'opencode', refresh: true }, 20_000); // IDX-1389 (2d734fd1e2): a bare call is cache-only
   check('account.models answers the CLI\'s full list (the late update included) with no chat ever started', listed.source === 'acp' && listed.models.some((m) => m.value === 'opencode/crouton-alpha-free') && (await host.call('session.list', {})).length === 0, listed.models?.length);
   check('the probe sent no prompt', events().length > 0 && !events().some((e) => e.event === 'prompt'), events().map((e) => e.event));
 
@@ -146,13 +147,15 @@ try {
   const label = await until('header names OpenCode', () => M.eval(`(() => { const m = document.querySelector('[data-cli-mark="opencode"]'); const t = m ? (m.getAttribute('aria-label') || '') + ' ' + (m.textContent || '') : ''; return /OpenCode/.test(t) ? t : null; })()`), 10_000).catch(() => null);
   check('the open OpenCode chat names OpenCode in the header', !!label && /OpenCode/.test(label), label);
 } catch (err) {
+  runFailed = true; // IDX-1433: 'run completed' and 'teardown' always run (pass or fail), so the coverage line has no never-ran
   check('run completed', false, String(err?.stack ?? err));
 } finally {
   try { host?.close(); } catch { /* gone */ }
   try { await run?.close(); } catch { /* gone */ }
   for (let i = 0; i < 20 && killLeftovers.length === 0; i++) await sleep(50);
   const left = killLeftovers(DIR);
-  if (left.length > 0) check('teardown: nothing of this run outlives it', false, left.map((r) => r.command.slice(0, 120)));
+  if (!runFailed) check('run completed', !runFailed, {});
+  check('teardown: nothing of this run outlives it', left.length === 0, left.map((r) => r.command.slice(0, 120)));
   rmSync(DIR, { recursive: true, force: true });
 }
 const failed = list.filter((c) => !c.ok);

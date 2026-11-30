@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, ATTENTION_STATE, END_OF_TURN, PUT_AWAY, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
+import { AGENT_CHOICE_LABEL, ATTENTION_STATE, CHAT_ACTIONS, END_OF_TURN, RECAP, REOPEN_COST, SIMPLER, TURN } from '#config';
 import type { ChatRecap } from '@idx/protocol/schemas';
 import { useEffect, useMemo, useState } from 'react';
 import type { Actions } from '../store/actions';
@@ -6,7 +6,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { HostClient } from '../host/rpc';
 import type { IdxStore } from '../store/store';
 import { useLab, useSimpler } from '../store/labs';
-import { usePutAwayOps } from '../store/putAway';
+import { useSessionActions } from '../store/sessionActions';
 import type { TimelineItem } from './timeline';
 import type { TurnSummary } from './turnSummary';
 import { TurnSummaryParts } from './TurnSummaryCard';
@@ -14,17 +14,18 @@ import { useTurn } from '../store/useTurn';
 import { isBlocker, type TurnInfo } from '../store/turn';
 import { formatAge } from '../lib/format';
 import { usePrefs } from '../theme/prefs';
-import { parkWithUndo } from '../sidebar/park';
 import { Button, Tooltip } from '../ui';
-import { InlineMarkdown } from './inlineMarkdown';
-import { changedDetail, costHint, handoffMessage, recapLines, recapView, shouldShowRecap } from './recap';
+import { changedDetail, costHint, handoffMessage, recapLead, recapLines, recapView, shouldShowRecap } from './recap';
 
 /**
  * ticket 705 O1: "where this chat stands", at the end of the transcript of a chat opened after being idle (Settings ▸ General ▸ Chat recap).
- * Quotes only: the person's own first and last asks, the reply's own first lines, counts the CLI reported, the ticket and PR the chat
- * names. No model is called. It goes away on Continue, on Done with this, or as soon as anything new happens in the chat.
+ * ticket 1409: plain facts in one hierarchy: the title with the idle time, one lead line (whose turn it is), then counts and names the chat
+ * produced (files changed in this chat, ticket, PR), the size line and the actions. It never quotes the person's typing or a reply
+ * fragment (the owner read both as noise); the hand-off still carries the quotes. No model is called. It goes away on Continue, on Done with this, or as soon as anything new happens in the chat.
  */
 
+/** The one filled action of a card: a quiet lifted fill, primary ink, weight 500 (never the accent). */
+const MAIN_ACTION = 'bg-overlay-hover text-foreground-strong font-medium hover:bg-overlay-pressed';
 const C = RECAP.copy;
 const textsParams = (projectId: string | undefined): { projectId?: string } => (projectId ? { projectId } : {});
 
@@ -35,7 +36,11 @@ export async function startHandoff(actions: Actions, store: IdxStore, sessionId:
   await actions.newSession();
   if (store.getState().draft.profileId !== session.profileId) actions.setDraftProfile(session.profileId, { remember: false });
   const text = handoffMessage(facts, { id: session.id, title: session.title }, texts);
-  store.setState((s) => ({ composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+  // ticket 1497: the first send links the new chat to this one (both show "Continued from / in"), the same way a fork is linked.
+  store.setState((s) => ({
+    forkPending: { projectId: session.projectId, parentId: session.id, via: 'handoff' },
+    composerPut: { key: session.projectId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1,
+  }));
 }
 
 /** ticket 1183 (UX-55): Start fresh with notes from anywhere: asks the host for the chat's facts, then opens the hand-off draft. */
@@ -96,7 +101,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const lab = useLab(REOPEN_COST.labId);
   // ticket 737 (Simpler layout): one card for where the chat stands: the recap (opened after idle) and the latest end-of-turn summary; the cost line needs no switch.
   const simpler = useSimpler();
-  const putAway = usePutAwayOps();
+  const sessionActions = useSessionActions();
   const [summaryGone, setSummaryGone] = useState<string | null>(null);
   // ticket 1183 (UX-56): a chat that stopped with an error has ONE failure card (the error card at the end of the transcript, with Start fresh / Retry): no second card.
   const show = !dismissed && session !== undefined && session.status !== 'error' && lastAt === opened.lastAt
@@ -111,7 +116,7 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const view = useMemo(() => (facts ? recapView(facts) : null), [facts]);
   if (turnSummary && !(show && facts && view && session)) {
     return (
-      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card bg-card">
+      <section aria-label={END_OF_TURN.copy.title} data-recap-card={sessionId} data-recap-summary-only className="transcript-card border-0 bg-card ring-1 ring-inset ring-separator">
         <div className="flex flex-col gap-2 px-3 py-2.5">
           <div className="flex items-center gap-2">
             <h3 className="flex-1 group-label text-foreground">{END_OF_TURN.copy.title}</h3>
@@ -126,41 +131,47 @@ export function RecapCard({ sessionId, summary = null }: { sessionId: string; /*
   const cli = AGENT_CHOICE_LABEL[session.kind === 'shell' ? 'claude' : session.kind];
   const hint = simpler || lab.allows({ projectId: session.projectId }) ? costHint(facts, idleMs, cli) : null;
   const freshFirst = hint?.freshPrimary === true;
-  const rows = recapLines(view, {
-    changed: changedDetail(facts),
-    state: recapState(turn, simpler),
-    idle: formatAge(idleMs),
-  });
-  if (rows.length === 0) rows.push({ id: 'last-reply', label: C.lastReply, text: C.noReply });
+  const rows = recapLines(view, { changed: changedDetail(facts) });
+  const lead = recapLead(recapState(turn, simpler));
   const fresh = (
-    <Tooltip label={C.freshHelp}><Button key="fresh" size="sm" variant={freshFirst ? 'primary' : 'secondary'} data-recap-action="fresh" 
+    <Tooltip label={C.freshHelp}><Button key="fresh" size="sm" variant="quiet" className={freshFirst ? MAIN_ACTION : undefined} data-recap-action="fresh" 
  onClick={() => { setDismissed(true); void client.call('defaults.texts', textsParams(store.getState().sessions[sessionId]?.projectId)).catch(() => ({})).then((texts) => startHandoff(actions, store, sessionId, facts, texts)); }}>{C.fresh}</Button></Tooltip>
   );
   const cont = (
-    <Tooltip label={C.continueHelp}><Button key="continue" size="sm" variant={freshFirst ? 'secondary' : 'primary'} data-recap-action="continue" 
+    <Tooltip label={C.continueHelp}><Button key="continue" size="sm" variant="quiet" className={freshFirst ? undefined : MAIN_ACTION} data-recap-action="continue" 
  onClick={() => { setDismissed(true); actions.focusComposer(); }}>{C.continue}</Button></Tooltip>
   );
   return (
-    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card bg-card">
+    <section aria-label={C.title} data-recap-card={sessionId} data-recap-fresh-primary={freshFirst || undefined} className="transcript-card border-0 bg-card ring-1 ring-inset ring-separator">
       <div className="flex flex-col gap-2 px-3 py-2.5">
-        <h3 className="group-label text-foreground">{C.title}</h3>
-        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-          {rows.map((row) => (
-            <div key={row.id} data-recap-row={row.id} className="contents">
-              <dt className="text-muted-foreground">{row.label}</dt>
-              <dd className="min-w-0 break-words text-foreground" title={row.id === 'decisions' && view.pr ? view.pr.url : undefined}>
-                {row.markdown ? <InlineMarkdown text={row.text} /> : row.text}
-              </dd>
-            </div>
-          ))}
-        </dl>
+        <div className="flex items-baseline gap-2">
+          <h3 className="flex-1 group-label text-foreground">{C.title}</h3>
+          <span data-recap-idle className="shrink-0 text-xs text-muted-foreground">{C.idleFor(formatAge(idleMs))}</span>
+        </div>
+        {lead ? <p data-recap-lead className="text-sm font-medium text-foreground-strong">{lead}</p> : null}
+        {rows.length > 0 ? (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            {rows.map((row) => {
+              const prUrl = row.id === 'decisions' && view.pr?.url ? view.pr.url : '';
+              const tip = prUrl || row.hover || '';
+              const dd = (
+                <dd className="min-w-0 break-words text-foreground" {...(tip ? { 'aria-description': tip } : {})}>{row.text}</dd>
+              );
+              return (
+                <div key={row.id} data-recap-row={row.id} className="contents">
+                  <dt className="text-muted-foreground">{row.label}</dt>
+                  {tip ? <Tooltip label={tip} describe={false} className="block w-full min-w-0">{dd}</Tooltip> : dd}
+                </div>
+              );
+            })}
+          </dl>
+        ) : null}
         {turnSummary ? <TurnSummaryParts summary={turnSummary.summary} /> : null}
         {/* A size the CLI did not report is left out: "not reported" under a resume card is noise, not a fact to act on. */}
         {hint?.known ? <p data-recap-cost="known" className="text-xs text-muted-foreground">{hint.line}{freshFirst ? ` ${REOPEN_COST.copy.bigNote}` : ''}</p> : null}
         <div className="flex flex-wrap items-center gap-2">
           {freshFirst ? [fresh, cont] : [cont, fresh]}
-          <Button size="sm" variant="quiet" data-recap-action="done" title={simpler ? PUT_AWAY.copy.rowHint : C.doneHelp}
-            onClick={() => { setDismissed(true); if (simpler) putAway.at(session.id, null); else parkWithUndo(session); }}>{simpler ? PUT_AWAY.copy.menu : C.done}</Button>
+          <Tooltip label={C.archiveHint}><Button size="sm" variant="quiet" data-recap-action="done" aria-description={C.archiveHint} onClick={() => { setDismissed(true); void sessionActions.archiveSession(session.id); }}>{CHAT_ACTIONS.archive.label}</Button></Tooltip>
         </div>
       </div>
     </section>

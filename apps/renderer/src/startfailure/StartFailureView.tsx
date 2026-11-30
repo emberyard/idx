@@ -1,4 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
+import { redactCliOutput } from '@idx/protocol/observability';
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { cn } from '../lib/cn';
@@ -13,7 +14,7 @@ export interface FailureExit { label: string; onClick: () => void; busy?: boolea
  * Exits come in a fixed order: Retry, Fix it here, Switch, Choose another CLI, Back, Copy details. An exit that does not apply is
  * simply not passed. Enter retries and Esc goes Back, unless a button or menu has the key.
  */
-export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix = 'start-failure', hideKeys, message, cliName, retry, fix, fixBody, switchTo, chooseCli, back, details, extra, className }: {
+export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix = 'start-failure', hideKeys, message: rawMessage, cliName, retry, fix, fixBody, switchTo, chooseCli, back, details: rawDetails, extra, className }: {
   kind?: StartFailureKind;
   /** ticket 549: another screen (the database Recovery screen) with its own words reuses this layout; title and reason replace the kind's. */
   copy?: { title: string; reason: string } | undefined;
@@ -37,9 +38,14 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
   extra?: ReactNode;
   className?: string | undefined;
 }) {
+  // ticket 1434: a CLI's output can carry its launch line (chat token, env, --mcp-config); never on screen or the clipboard.
+  const message = redactCliOutput(rawMessage);
+  const details = rawDetails === undefined ? undefined : redactCliOutput(rawDetails);
   // Ticket 551: a CLI that never spoke: the host's own sentence is the reason, and the CLI's last lines are open, not folded away.
   const spoken = kind === 'hung' || kind === 'garbage' || kind === 'silent-exit';
-  const info = copy ?? (spoken ? { ...START_FAILURE.kinds[kind], reason: message.split('\n')[0]?.replace(/^(Start|Resume|Send) failed:\s*/, '') || START_FAILURE.kinds[kind].reason } : START_FAILURE.kinds[kind]);
+  // A copy that could not be made: the host's sentence says why (in words); the kind's own reason sits with the fix.
+  const ownWords = spoken || kind === 'no-copy';
+  const info = copy ?? (ownWords ? { ...START_FAILURE.kinds[kind], reason: message.split('\n')[0]?.replace(/^(Start|Resume|Send) failed:\s*/, '') || START_FAILURE.kinds[kind].reason } : START_FAILURE.kinds[kind]);
   const C = START_FAILURE.copy;
   const retryRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {

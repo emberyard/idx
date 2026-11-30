@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
-import { cleanup, render, screen } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
@@ -50,9 +50,8 @@ describe('native words parity', () => {
     await render(wrap(<InboxV2 />));
     const texts = visibleText();
     expect(dropped(texts)).toEqual([]);
-    expect(texts).toContain(PHONE_WORDS.buttons.allow);
-    expect(texts).toContain(PHONE_WORDS.buttons.deny);
-    expect(texts).toContain(PHONE_WORDS.buttons.later);
+    // IDX-1113 look pass: the list rows carry no buttons (Allow and Deny live on the card in the chat).
+    expect(texts).not.toContain(PHONE_WORDS.buttons.allow);
     expect(texts).toContain(PHONE_WORDS.groups.working);
   });
 

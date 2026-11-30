@@ -42,9 +42,14 @@ describe('IDX-1127 project memory', () => {
       if (!hit.ok) return;
       const data = hit.data as { chats: Array<{ chatId: string }>; files: Array<{ path: string }> };
       expect(data.chats.map((c) => c.chatId)).toEqual(['s1']);
+      // IDX-1497: each hit names its chat and carries a link that opens it.
+      expect((data.chats as Array<{ title?: string; link?: string }>)[0]).toMatchObject({ title: 'Signing decision', link: '[Signing decision](idx://chat/s1)' });
       expect(data.files.map((f) => f.path)).toEqual(['DECISION.md']);
       const read = await bridge.call('idx_read_chat', { chatId: 's1' }, 's1');
       expect(read.ok && (read.data as { turns: Array<{ text: string }> }).turns[0]?.text).toContain('rotate the signing certificate');
+      expect(read.ok && (read.data as { link?: string }).link).toBe('[Signing decision](idx://chat/s1)');
+      const list = await bridge.call('idx_list_chats', {}, 's1');
+      expect(list.ok && (list.data as { chats: Array<{ link?: string }> }).chats.map((c) => c.link)).toEqual(['[Signing decision](idx://chat/s1)']);
       const denied = await bridge.call('idx_read_chat', { chatId: 's2' }, 's1');
       expect(denied.ok).toBe(false);
       const off = new ProjectMemory({ db: database, search, embeddingsOn: () => false });

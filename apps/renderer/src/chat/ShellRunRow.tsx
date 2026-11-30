@@ -1,12 +1,12 @@
 import { DETAILS, RENDERER, SHELL_MODE } from '#config';
 import { Copy, PanelRight, Square, SquareTerminal } from 'lucide-react';
-import { useContext, useEffect, useRef } from 'react';
+import { useContext, useLayoutEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { copyText } from '../lib/clipboard';
 import { useNow } from '../lib/useNow';
 import { Linkified } from '../links/Linkified';
 import { useActions } from '../store/context';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Tooltip, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, StatusGlyph, Truncate, useFold } from '../ui';
 import { agentTickMs } from '../details/agentFacts';
 import { OpenChip } from '../details/OpenChip';
 import { refOfCall } from '../details/itemKinds';
@@ -31,14 +31,20 @@ function endState(p: ShellItem['part'], elapsed: number | null): { word: string;
 /** The tail of what a running command has printed, kept in view as it grows. */
 function LiveOutput({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
+  const stick = useRef(true);
   const tail = text.split('\n').slice(-RENDERER.toolOutputPreviewLines * 2).join('\n');
-  useEffect(() => {
+  const onScroll = () => {
     const el = ref.current;
     if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight > 1) el.scrollTop = el.scrollHeight;
-  }, [text]);
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 1;
+  };
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || !stick.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [tail]);
   return (
-    <pre ref={ref} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">
+    <pre ref={ref} onScroll={onScroll} data-output data-live className="max-h-composer-max overflow-y-auto whitespace-pre-wrap wrap-anywhere rounded-md border border-well-border bg-well px-2.5 py-2 type-code text-well-foreground">
       <Linkified text={tail} />
     </pre>
   );
@@ -62,29 +68,26 @@ export function ShellRunRow({ item, sessionId, enter }: { item: ShellItem; sessi
   const details = running ? null : refOfCall(call);
   const firstLine = part.command.split('\n').find((l) => l.trim() !== '') ?? part.command;
   const multi = part.command.trim().includes('\n');
+  const commandShown = `${firstLine}${multi ? ' …' : ''}`;
   const where = projectRelative(root, part.cwd) || part.cwd;
   const copyAll = () => void copyText(`$ ${part.command}${part.output ? `\n${part.output.replace(/\n$/, '')}` : ''}`, 'Command and output');
   return (
     <div data-shell-run data-status={part.status} data-testid="shell-run" className={cn('min-w-0', enter && 'animate-message-in')}>
       <div className="flex min-w-0 items-center gap-1">
-        <Button variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 font-normal group/step flex-1 gap-2 text-foreground min-w-0">
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} className="justify-start gap-1.5 group/step flex-1 gap-2 text-foreground min-w-0">
           <FoldChevron open={fold.open} />
           <SquareTerminal aria-hidden className={cn('size-icon shrink-0', failed ? 'text-error-foreground' : 'text-muted-foreground')} />
           <span className="shrink-0 font-normal">{C.rowTitle}</span>
-          <span data-shell-command title={part.command} className="min-w-0 truncate type-code-inline text-muted-foreground">{firstLine}{multi ? ' …' : ''}</span>
+          <Truncate text={commandShown} full={commandShown !== part.command ? part.command : undefined} data-shell-command className="type-code-inline text-muted-foreground" />
           <span className="flex-1" />
           {running ? <span data-running className="flex shrink-0 items-center"><StatusGlyph kind="working" label="Running" /></span> : null}
           <span data-shell-state className={cn('shrink-0 text-xs', failed ? 'text-error-foreground' : 'text-muted-foreground')}>{end.word}</span>
           {end.fact ? <span data-elapsed className="shrink-0 text-xs text-muted-foreground tabular-nums">{end.fact}</span> : null}
         </Button>
         {running ? (
-          <Tooltip label={C.stop}>
-            <IconButton label={C.stop} size="xs" variant="quiet" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>
-          </Tooltip>
+          <IconButton label={C.stop} size="xs" variant="quiet" data-testid="shell-stop" onClick={() => void actions.stopShell(sessionId, item.id)}><Square /></IconButton>
         ) : null}
-        <Tooltip label={C.copyBoth}>
-          <IconButton label={C.copyBoth} size="xs" variant="quiet" data-testid="shell-copy" onClick={copyAll}><Copy /></IconButton>
-        </Tooltip>
+        <IconButton label={C.copyBoth} size="xs" variant="quiet" data-testid="shell-copy" onClick={copyAll}><Copy /></IconButton>
         {details ? <OpenChip item={details} label={DETAILS.copy.openOutput}><PanelRight aria-hidden />{DETAILS.copy.openOutput}</OpenChip> : null}
       </div>
       {part.context === 'unsupported' ? <p data-shell-context="unsupported" className="ml-6 text-xs text-muted-foreground">{C.contextUnsupported}</p> : null}

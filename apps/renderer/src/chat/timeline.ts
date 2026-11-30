@@ -1,7 +1,8 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, COMPACT_ROW, INTERRUPT, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
+import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
 import { overExpectation, parseExpectation } from '@idx/protocol/measured';
 import type { Usage } from './usage';
@@ -46,7 +47,7 @@ export type TimelineItem =
   /** ticket 402: the end-of-turn card, last of a finished turn that left something to say and passed the thresholds (only when `buildTimeline` is given them). */
   | { kind: 'summary'; id: string; summary: TurnSummary }
   /** ticket 62: a subagent (Agent tool call) with its live task state and its own nested steps. */
-  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean }
+  | { kind: 'agent'; id: string; call: ToolCall; task: TaskPart | null; steps: WorkEntry[]; live: boolean; /** The background helper's finished reply, folded into its own row (never a second row in the thread). */ reply?: NoticePart | undefined }
   /** ticket 62: a quiet system row (background task finished, compaction, hook, limit, info). */
   /** ticket 357: a command the user ran with `!`. `call` is the same run shaped as a Bash step, so Details and its output viewer read it unchanged. */
   | { kind: 'shell'; id: string; part: ShellPart; call: ToolCall }
@@ -56,7 +57,19 @@ export type TimelineItem =
 export interface TurnExpected { label: string; actualMs: number; over: boolean; /** ticket 739: the turn still runs; there is no measured time to set against it yet. */ live?: true }
 
 /** ticket 823: the first agent row of a turn names who wrote it: the usage of the turn (its model), and `self` when no prompt began the turn. */
-export interface Lead { usage?: Usage; self?: true }
+export interface Lead {
+  usage?: Usage; self?: true;
+  /**
+   * ticket 1380: the model that wrote this turn, from its own record (usage, else its Worked row), or derived from the chat's
+   * "Model changed to …" lines for an older turn with no record (`derived`). `id` is a model id; `name` is a display name read from
+   * an older notice. Absent = not known: the label then names no model (never the chat's current one).
+   */
+  model?: ReplyModel;
+  /** ticket 1380: the turn is still running (no record yet): only this turn may show the chat's current model. */
+  live?: true;
+}
+export interface ReplyModel { id?: string; name?: string; derived?: true }
+interface Switch { to: ReplyModel; from?: ReplyModel }
 
 /** Set on the last prose of a finished turn: the whole answer as markdown and the prompt it answers. */
 /** ticket 187: `usage` on every finished answer (with or without a work row): its footer is always visible. `sameModel`: the previous footer named the same model, so this one leaves the name out. */
@@ -71,6 +84,9 @@ const isPrompt = (m: Message) => m.role === 'user' && !m.parts.some((p) => p.typ
 /** Task and context rows carry state, not transcript content. */
 const isMeta = (m: Message) => m.parts.length > 0 && m.parts.every((p) => p.type === 'task' || p.type === 'context');
 /** A turn summary (worked / usage / files changed) closes its turn: what follows without a prompt is a new turn. */
+/** ticket 1495: a typed prompt (not a slash command) whose turn holds no reply or step yet. */
+const unanswered = (g: Group): boolean => g.prompt !== null && !promptText(g.prompt).startsWith('/') && !g.msgs.some((m) => m.role === 'assistant' || m.role === 'tool');
+const promptText = (m: Message): string => m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
 const closesTurn = (m: Message) => m.role === 'system' && m.parts.some((p) => p.type === 'worked' || p.type === 'usage' || p.type === 'files_changed');
 const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
   && ((AGENT_ACTIVITY.subagentTools as readonly string[]).includes(p.name) || side.tasks.get(p.id)?.taskType === 'local_agent');
@@ -81,7 +97,9 @@ const isAgentCall = (p: Part, side: Side) => p.type === 'tool_use'
  */
 const shownNotice = (p: NoticePart) => !(p.kind === 'limit' && (p.limitStatus === 'allowed' || p.limitStatus === 'allowed_warning'))
   // Bypass never asks: an older "Allowed by Bypass" line for a routine command (no risky kind in it) is not shown.
-  && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed);
+  && !(p.approval !== undefined && p.bypassRan === undefined && p.title === APPROVALS.copy.bypassAllowed)
+  // ticket 1328: after a limit the host adds "Waiting for you." under the Stopped line. The header pill and the banner already say it, so it is not a row.
+  && !(p.kind === 'info' && p.title === LIMIT_CONTINUE_COPY.waitingForYou);
 
 /**
  * Tool / thinking / note entries from a run of parts (a turn's work, or a subagent's steps). ticket 64: each call's
@@ -541,6 +559,11 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
       rememberClosed(m);
       g = { prompt: m, startedAt: m.ts, msgs: [], closed: false };
       groups.push(g);
+    } else if (g && g.closed && !isMeta(m) && unanswered(g)) {
+      // ticket 1495: the person's prompt closed before any reply (an earlier turn's summary landed after it was sent), so this reply is
+      // its answer, not a turn the agent began on its own ("Continued on its own" under a message the owner had just sent).
+      g.msgs.push(m);
+      g.closed = closesTurn(m);
     } else if (!g || (g.closed && !isMeta(m))) {
       // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
       rememberClosed(m);
@@ -555,16 +578,23 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const side: Side = { children, tasks };
   let lastTurn = -1;
   groups.forEach((grp, i) => { if (!('synced' in grp)) lastTurn = i; });
+  const replyModels = turnModels(groups);
   const out: TimelineItem[] = [];
   groups.forEach((grp, i) => {
     if ('synced' in grp) out.push(grp.synced);
-    else out.push(...withLead(groupItems(grp, i === lastTurn && working, working, side, taskMsgs, names, summaryLimits), grp.prompt === null));
+    else {
+      const live = i === lastTurn && working;
+      out.push(...withLead(groupItems(grp, live, working, side, taskMsgs, names, summaryLimits), grp.prompt === null, replyModels[i], live));
+    }
   });
   foldCompactions(out);
+  foldAgentReplies(out);
   foldHookNotices(out);
+  foldTaskEnds(out);
   foldRepeatedBlocks(out);
   foldRepeatedBypass(out);
   dropRepeatedStops(out);
+  foldModelCommands(out);
   markRepeatedModels(out);
   if (divider && dividerAt === null) out.push(divider);
   // The replay stopped the CLI before it answered: prompts at the end of a repaired chat with no reply say so (they are not waiting).
@@ -587,22 +617,115 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
 }
 
 /**
+ * A background helper's "finished" notice belongs to its agent row: the reply moves onto that row (folded there) and the
+ * notice row leaves the main thread. A notice with no agent row of its own (a background shell) stays where it was.
+ * Copied once per (row, notice), so an unchanged chat keeps the same objects.
+ */
+const replyCache = new WeakMap<TimelineItem, Map<NoticePart, TimelineItem>>();
+function foldAgentReplies(out: TimelineItem[]): void {
+  const rows = new Map<string, number>();
+  for (let i = 0; i < out.length; i++) {
+    const it = out[i]!;
+    if (it.kind === 'agent' && it.task?.taskId) { rows.set(it.task.taskId, i); continue; }
+    if (it.kind !== 'notice' || it.part.kind !== 'task_done' || !it.part.taskId) continue;
+    const at = rows.get(it.part.taskId);
+    if (at === undefined) continue;
+    const row = out[at]!;
+    let per = replyCache.get(row);
+    if (!per) { per = new Map(); replyCache.set(row, per); }
+    let next = per.get(it.part);
+    if (!next) { next = { ...(row as Extract<TimelineItem, { kind: 'agent' }>), reply: it.part }; per.set(it.part, next); }
+    out[at] = next;
+    out.splice(i, 1);
+    i -= 1;
+  }
+}
+
+/**
  * ticket 823: marks the first work or prose row of a turn as its lead, with the turn's usage (the model that answered) when it is known.
  * Copied once per source row and lead (the turn memo hands back the same rows), so an unchanged turn stays the same objects.
  */
 const leadCache = new WeakMap<TimelineItem, Map<string, TimelineItem>>();
-function withLead(items: TimelineItem[], self: boolean): TimelineItem[] {
+function withLead(items: TimelineItem[], self: boolean, model?: ReplyModel, live = false): TimelineItem[] {
   const at = items.findIndex((i) => i.kind === 'work' || i.kind === 'text');
   if (at < 0) return items;
   const usage = items.map(footerUsage).find((u): u is Usage => u !== undefined);
   const src = items[at]!;
-  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}`;
+  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}|${model?.id ?? ''}|${model?.name ?? ''}|${model?.derived ? 1 : 0}|${live}`;
   let per = leadCache.get(src);
   if (!per) { per = new Map(); leadCache.set(src, per); }
   let lead = per.get(key);
-  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
+  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}), ...(model ? { model } : {}), ...(live ? { live: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
   const out = items.slice();
   out[at] = lead;
+  return out;
+}
+
+/** ticket 1380: the model a turn's own record names: its usage (the agent's report, else what the turn was sent with), else its Worked row. */
+function ownModel(msgs: readonly Message[]): string | undefined {
+  for (const m of msgs) for (const p of m.parts) if (p.type === 'usage' && p.model) return p.model;
+  for (const m of msgs) for (const p of m.parts) if (p.type === 'worked' && p.model) return p.model;
+  return undefined;
+}
+
+/** ticket 1380: the model a "Model changed to …" line moved the chat to: its stored id, else (an older line) the name in its title. */
+const [SWITCH_HEAD, SWITCH_TAIL] = MODELS.switched.title('\u0000', '\u0001').split('\u0000') as [string, string];
+const SWITCH_SEP = SWITCH_TAIL.slice(0, SWITCH_TAIL.indexOf('\u0001'));
+function switchOf(m: Message): Switch | undefined {
+  if (m.role !== 'system' || !m.id.startsWith(MODELS.switched.idPrefix)) return undefined;
+  const n = m.parts.find((p) => p.type === 'notice');
+  if (n?.type !== 'notice') return undefined;
+  const from = n.switchedFrom ? { from: { id: n.switchedFrom } } : {};
+  if (n.switchedModel) return { to: { id: n.switchedModel }, ...from };
+  if (!n.title.startsWith(SWITCH_HEAD)) return undefined;
+  const rest = n.title.slice(SWITCH_HEAD.length);
+  const cut = rest.lastIndexOf(SWITCH_SEP);
+  const name = (cut < 0 ? rest : rest.slice(0, cut)).trim();
+  return name === '' ? undefined : { to: { name }, ...from };
+}
+
+/**
+ * ticket 1380: the model that wrote each turn, read from the stored history only (never the chat's model now). A turn with its own
+ * record names that. An older turn with none is named from the chat's "Model changed to …" lines: the model in force at that point (the
+ * last line or record before it, else the next record before any change). A chat with no such lines leaves older turns unnamed, since
+ * nothing says which model they ran on. Nothing stored is rewritten: this is read each time the chat is shown.
+ */
+function turnModels(groups: readonly (Group | { synced: TimelineItem })[]): (ReplyModel | undefined)[] {
+  const info = groups.map((grp) => {
+    if ('synced' in grp) return { own: undefined, before: undefined as Switch | undefined, after: undefined as Switch | undefined, turn: false };
+    const msgs = grp.prompt ? [grp.prompt, ...grp.msgs] : grp.msgs;
+    const firstReply = msgs.findIndex((m) => m.role === 'assistant');
+    let before: Switch | undefined;
+    let after: Switch | undefined;
+    msgs.forEach((m, k) => { const sw = switchOf(m); if (!sw) return; if (firstReply < 0 || k < firstReply) before = sw; after = sw; });
+    const own = ownModel(grp.msgs);
+    return { own: own === undefined ? undefined : { id: own }, before, after, turn: true };
+  });
+  const switches = info.some((t) => t.after !== undefined);
+  const out: (ReplyModel | undefined)[] = [];
+  let cur: ReplyModel | undefined;
+  info.forEach((t, i) => {
+    if (t.before) cur = t.before.to;
+    if (t.own) { out[i] = t.own; cur = t.own; }
+    else if (t.turn && switches) {
+      let found = cur;
+      // Before any record or line: the next record names it, or the next change line's "from", while no change came in between.
+      if (!found) {
+        const own = t.after && t.after !== t.before ? t.after : undefined;
+        if (own) found = own.from;
+        else {
+          for (let j = i + 1; j < info.length; j++) {
+            const n = info[j]!;
+            if (n.before) { found = n.before.from; break; }
+            if (n.own) { found = n.own; break; }
+            if (n.after) { found = n.after.from; break; }
+          }
+        }
+      }
+      out[i] = found ? { ...found, derived: true } : undefined;
+    }
+    if (t.after) cur = t.after.to;
+  });
   return out;
 }
 
@@ -697,6 +820,29 @@ function foldHookNotices(items: TimelineItem[]): void {
   }
 }
 
+/**
+ * ticket 1495: background tasks that end together are one row. A restart stops every worker at once and each one wrote its own
+ * "Background task stopped" line (7 rows, some open, some folded, each with a done tick). A run of two or more task-end
+ * status lines becomes one notice with `group`; a written reply keeps its own row.
+ */
+const isTaskEnd = (i: TimelineItem): i is Extract<TimelineItem, { kind: 'notice' }> => i.kind === 'notice' && !i.group && isGroupableEnd(i.part);
+const taskEndCache = new WeakMap<NoticePart, { parts: NoticePart[]; item: TimelineItem }>();
+function foldTaskEnds(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const first = items[i]!;
+    if (!isTaskEnd(first)) continue;
+    let j = i + 1;
+    while (j < items.length && isTaskEnd(items[j]!)) j++;
+    if (j - i < 2) continue;
+    const parts = items.slice(i, j).map((x) => (x as Extract<TimelineItem, { kind: 'notice' }>).part);
+    const hit = taskEndCache.get(first.part);
+    const item = hit && hit.parts.length === parts.length && hit.parts.every((p, k) => p === parts[k])
+      ? hit.item : { kind: 'notice' as const, id: first.id, part: first.part, group: parts };
+    taskEndCache.set(first.part, { parts, item });
+    items.splice(i, j - i, item);
+  }
+}
+
 /** ticket 313: the same hook refusing the same call three times in a row is one row that says "3 times". */
 const blockCache = new WeakMap<NoticePart, { n: number; last: NoticePart; item: TimelineItem }>();
 function foldRepeatedBlocks(items: TimelineItem[]): void {
@@ -733,6 +879,29 @@ function foldRepeatedBypass(items: TimelineItem[]): void {
   }
 }
 
+/**
+ * ticket 1495: `/model fable` typed in the chat is ONE quiet line. The bubble, the CLI's own "Set model to `fable (…)`" and the app's
+ * "Model changed to Fable 5.2 · Account" said the same thing three times. The app's line stays (it names the account); without it, the
+ * CLI's line. A /model the CLI did not answer keeps its bubble.
+ */
+function foldModelCommands(items: TimelineItem[]): void {
+  for (let i = 0; i < items.length; i++) {
+    const u = items[i]!;
+    if (u.kind !== 'user' || u.queued || u.images.length > 0 || !CLI_MARKUP.modelCommand.test(u.text.trim())) continue;
+    let out = -1;
+    let sw = -1;
+    for (let j = i + 1; j < items.length && items[j]!.kind !== 'user'; j++) {
+      const it = items[j]!;
+      if (it.kind !== 'notice' || it.group) continue;
+      if (out < 0 && CLI_MARKUP.modelOutput.test(it.part.title)) out = j;
+      else if (sw < 0 && it.part.title.startsWith(SWITCH_HEAD)) sw = j;
+    }
+    if (out < 0) continue;
+    for (const k of (sw >= 0 ? [out, i] : [i]).sort((a, b) => b - a)) items.splice(k, 1);
+    i -= 1;
+  }
+}
+
 /** ticket 221: the app's own "Stopped by you" and the CLI's note for the same stop (after a read-back) are one row, not two. */
 function dropRepeatedStops(items: TimelineItem[]): void {
   for (let i = items.length - 1; i > 0; i--) {
@@ -749,12 +918,17 @@ export function chatTasks(messages: readonly Message[]): TaskPart[] {
 }
 
 type ContextPart = Extract<Part, { type: 'context' }>;
-const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; ctx: ContextPart | null }>();
+interface ContextRead { ctx: ContextPart | null; updating: boolean }
+const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
-const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some(usableContext);
+const isCompactNotice = (p: Part): boolean => p.type === 'notice' && p.kind === 'compact';
+const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
-/** ticket 62: the newest context-window reading, if any. */
-export function latestContext(messages: readonly Message[]): ContextPart | null {
+/**
+ * The one reading of how full the window is. A reading older than the newest compaction describes a window that no longer exists, so it is
+ * dropped: `ctx` is null and `updating` is true until the CLI reports a reading after the compaction. Never the old figure, never 0.
+ */
+function contextRead(messages: readonly Message[]): ContextRead {
   const head = messages[0];
   const last = messages[messages.length - 1];
   const len = messages.length;
@@ -762,17 +936,29 @@ export function latestContext(messages: readonly Message[]): ContextPart | null 
   const hit = head ? contextHit.get(head) : undefined;
   // A streamed token replaces the last message. A context reading arrives on its own row.
   if (head && hit && last && hit.len === len && prev === hit.prev && (hit.last === last || (!hasContext(hit.last) && !hasContext(last)))) {
-    if (hit.last !== last) contextHit.set(head, { len, prev, last, ctx: hit.ctx });
-    return hit.ctx;
+    if (hit.last !== last) contextHit.set(head, { len, prev, last, read: hit.read });
+    return hit.read;
   }
-  let ctx: ContextPart | null = null;
+  let read: ContextRead = { ctx: null, updating: false };
   for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = messages[i]?.parts ?? [];
     // ticket 80: a reading without usable numbers is skipped (the meter shows the previous one).
-    const c = messages[i]?.parts.find(usableContext);
-    if (c) { ctx = c; break; }
+    const c = parts.find(usableContext);
+    if (c) { read = { ctx: c, updating: false }; break; }
+    if (parts.some(isCompactNotice)) { read = { ctx: null, updating: true }; break; }
   }
-  if (head && last) contextHit.set(head, { len, prev, last, ctx });
-  return ctx;
+  if (head && last) contextHit.set(head, { len, prev, last, read });
+  return read;
+}
+
+/** ticket 62: the newest context-window reading, if any. Null right after a compaction, until the CLI reports again. */
+export function latestContext(messages: readonly Message[]): ContextPart | null {
+  return contextRead(messages).ctx;
+}
+
+/** True from a compaction until the first reading after it: every place says "updating" instead of a number. */
+export function contextUpdating(messages: readonly Message[]): boolean {
+  return contextRead(messages).updating;
 }
 
 const limitHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; notice: NoticePart | null }>();

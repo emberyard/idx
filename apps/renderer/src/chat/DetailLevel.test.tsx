@@ -29,6 +29,8 @@ const state = () => ({
   activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) },
   messages: { s1: messages }, messagesLoad: { s1: ready },
 });
+/** The turn's work line reads as verbs now; it is found by place. */
+const workLine = (): HTMLElement => document.querySelector<HTMLElement>('[data-work-head] button')!;
 const expanded = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
 const steps = () => [...document.querySelectorAll('[data-tool-step]')].map((d) => `${d.getAttribute('data-tool-step')} ${d.querySelector('[data-tool-summary]')?.textContent}:${d.querySelector('button')?.getAttribute('aria-expanded')}`);
 
@@ -57,32 +59,32 @@ describe('Detail level defaults (ticket 247)', () => {
 describe('Detail level in the transcript', () => {
   it('Normal: block closed; opened, the failed step is open and a one-line edit stays a sentence', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
-    expect(expanded(/^Worked/)).toBe('false');
-    await user.click(screen.getByRole('button', { name: /^Worked/ }));
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts /r:false']);
+    expect(workLine().getAttribute('aria-expanded')).toBe('false');
+    await user.click(workLine());
+    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Summary: thinking is out of the opened block; only the failed step is open', async () => {
     usePrefs.getState().update({ detailLevel: 'summary' });
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
-    await user.click(screen.getByRole('button', { name: /^Worked/ }));
-    expect(screen.queryByRole('button', { name: /^Thinking/ })).toBeNull();
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit a.ts /r:false']);
+    await user.click(workLine());
+    expect(screen.queryByRole('button', { name: /^Thought/ })).toBeNull();
+    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Everything: the block, thinking and every step are open', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });
     renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
-    expect(expanded(/^Worked/)).toBe('true');
-    expect(expanded(/^Thinking/)).toBe('true');
+    expect(workLine().getAttribute('aria-expanded')).toBe('true');
+    expect(expanded(/^Thought/)).toBe('true');
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
   });
   it('a chat\'s own level beats the Settings default, and changing it resets that chat\'s own clicks, with Undo', async () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
-    await user.click(screen.getByRole('button', { name: /^Worked/ }));
+    await user.click(workLine());
     expect(foldMemory.all('s1')).toEqual({ 'work-a1': true });
     act(() => setChatDetailLevel('s1', 'everything'));
     expect(foldMemory.all('s1')).toEqual({});
     expect(foldMemory.level('s1')).toBe('everything');
-    expect(expanded(/^Thinking/)).toBe('true');
+    expect(expanded(/^Thought/)).toBe('true');
     expect(usePrefs.getState().detailLevel).toBe('normal'); // the Settings default is untouched
     expect(toasts.calls.at(-1)?.action).toBeDefined(); // one toast with Undo
     act(() => toasts.calls.at(-1)!.action!.onClick());
@@ -107,14 +109,14 @@ describe('Detail level in the transcript', () => {
     const items = buildTimeline(messages, false);
     expect(foldIdsOf(items)).toEqual(['work-a1', 'work-a1:thinking:0', 't1', 't2', 't3']);
     act(() => setAllFolds('s1', items, true));
-    expect(expanded(/^Worked/)).toBe('true');
-    expect(expanded(/^Thinking/)).toBe('true');
+    expect(workLine().getAttribute('aria-expanded')).toBe('true');
+    expect(expanded(/^Thought/)).toBe('true');
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
     act(() => setAllFolds('s1', items, false));
-    expect(expanded(/^Worked/)).toBe('false');
+    expect(workLine().getAttribute('aria-expanded')).toBe('false');
     act(() => setAllFolds('s1', items, true));
     expect(steps().every((s) => s.endsWith(':true'))).toBe(true);
     act(() => setAllFolds('s1', items, false));
-    expect(screen.queryByRole('button', { name: /Bash/ })).toBeNull(); // closed, even the failed one, by the user's own Collapse all
+    expect(document.querySelector('[data-steps]')).toBeNull(); // closed, even the failed one, by the user's own Collapse all
   });
 });

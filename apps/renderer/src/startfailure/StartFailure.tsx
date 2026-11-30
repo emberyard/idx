@@ -8,6 +8,7 @@ import { chatTerminalToggle } from '../chat/chatTerminalToggle';
 import { ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal, isMetered } from '../store/profiles';
+import { useTryHideRev } from '../compare/tryHide';
 import { projectChats } from '../store/selectors';
 import { Button, DropdownMenu, type MenuEntry } from '../ui';
 import { noteStartFailure } from './failedStarts';
@@ -50,10 +51,11 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   useEffect(() => { if (failureKey && profile) noteStartFailure({ sessionId: failureKey, profileId: profile.id, projectId: projectId ?? activeProjectId, kind }); }, [failureKey, profile?.id, projectId, kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Back: the newest other chat of this project that did not fail, else the Projects page.
+  const hideRev = useTryHideRev();
   const previous = useMemo(() => {
     if (!projectId) return undefined;
     return projectChats({ sessions, pendingArchive: pending }, projectId).find((x) => x.id !== sessionId && x.status !== 'error');
-  }, [sessions, pending, projectId, sessionId]);
+  }, [sessions, pending, projectId, sessionId, hideRev]);
   const back = () => { if (projectId && previous) actions.selectSession(projectId, previous.id); else actions.openProjects(); };
 
   // Fix it here: a model problem re-runs the start by itself once a model is picked.
@@ -88,6 +90,10 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     fixBody = <><span>{steps}</span><span>{CLI_READINESS.neverAuto}</span></>;
   } else if (info.fix === 'trust') {
     fixBody = <><span>{info.fixHint}</span><span>{TERMINAL_START.copy.trustNote}</span></>;
+  } else if (info.fix === 'project-folder' && sessionId) {
+    // Never runs in the shared folder by itself: only this click starts the chat there (this chat only).
+    fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startInProjectFolder(sessionId).catch(() => undefined).finally(() => setBusy(false)); } };
+    fixBody = <><span>{info.reason}</span><span>{info.fixHint}</span></>;
   } else if (info.fix === 'start-over' && sessionId && cli === 'claude') {
     fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startChatOver(sessionId).then(onRetry, () => undefined).finally(() => setBusy(false)); } };
     fixBody = <span>{info.fixHint}</span>;

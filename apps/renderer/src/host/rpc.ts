@@ -1,10 +1,11 @@
+import type { VoiceEngine } from '@idx/protocol/config-voice';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
  * Entity types come straight from the protocol's zod schemas.
  */
-import type { ScheduleListResult } from '@idx/protocol/schemas';
-export type { ScheduleListResult };
+import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow, AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
+export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
 import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
@@ -15,13 +16,15 @@ import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 export type { UsageTimeline };
 import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
-import type { BgAgentsResult, BgPeekResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
+import type { BgAgentsResult, BgPeekResult, CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams, FoundConfigSchema, FoundListResult, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 export type { CompareLane, CompareRun } from '@idx/protocol/schemas';
-import type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
+import type { ChatTicket, JiraIssue, JiraStatus, VoiceConfig, VoiceStatus, VoiceTestResult, VoiceTranscribeParams, VoiceTranscribeResult, PrInfo } from '@idx/protocol/schemas';
 export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/schemas';
 // ticket 1166 (wave 5): review and ship from the chat. The shapes are the protocol's own (`schemas/review.ts`); the words are `REVIEW` in `@idx/protocol/config-review`.
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
 export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
+import type { ChatAgentProc } from '@idx/protocol/schemas';
+export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
@@ -29,17 +32,19 @@ import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, 
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
 import type { ChatTimeline, HealthNotice, HealthSummary } from '@idx/protocol/schemas';
 export type { ChatTimeline, HealthNotice, HealthSummary };
-import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze } from '@idx/protocol/schemas';
-export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze };
+import type { Annotation, Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonEvidence, LessonSearchParams, OrchBoard, OrchBringIn, OrchLinks, OrchDelegateParams, OrchDelegateResult, OrchRow, OrchWaiting, SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot, Snooze, LimitResume } from '@idx/protocol/schemas';
+export type { Annotation, Lesson, LessonConflict, LessonEvidence, OrchBoard, OrchDelegateResult, OrchRow, Snooze, LimitResume };
 import type { AnnotationKind, AnnotationTarget } from '@idx/protocol/config';
 import type { PanelLayout as WirePanelLayout, AppWindow as ProtocolWindow, ApprovalEntry, BypassNoticeLogEntry, RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy } from '@idx/protocol/schemas';
 export type { RewindMode, RewindPlan, RewindResult, SnapshotPlan, SnapshotRestoreResult, SnapshotFileDiff, LineWhy };
 export type { ChatMeasured };
 export type { ApprovalEntry };
-import type { OtherFileAsk, OtherFileChange } from '@idx/protocol/schemas';
+import type { OtherFileAsk, OtherFileChange, ToolboxPreview, ToolboxStatus } from '@idx/protocol/schemas';
 export type { OtherFileAsk, OtherFileChange };
 import type { OutsideChat, OutsideCli, OutsideList, OutsidePreview } from '@idx/protocol/schemas';
 export type { OutsideChat, OutsideCli, OutsideList, OutsidePreview };
+import type { AppMemoryFileRow, AppMemoryGiven, AppMemoryImportRow, AppMemoryItem, AppMemoryPage, AppMemorySuggestion } from '@idx/protocol/schemas';
+export type { AppMemoryFileRow, AppMemoryGiven, AppMemoryImportRow, AppMemoryItem, AppMemoryPage, AppMemorySuggestion };
 
 export type {
   Activity, Attention, Bounds, FileChange, FileDiff, LiveUsage, Message, ModelInfo, Part, Permission, PermissionDecision, PermissionMode,
@@ -50,8 +55,8 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
-export type { AccountInfo, FolderValidation, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject };
+import type { AccountInfo, FolderValidation, ClaudeSignInCandidate, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, OutputFile, OutputPreview, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, ClaudeSignInCandidate, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, OutputFile, OutputPreview, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallFolder, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -62,7 +67,7 @@ export type PanelLayout = WirePanelLayout & {
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
-export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details';
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
@@ -81,6 +86,8 @@ export interface AttachmentRef { path: string; kind: 'image' | 'file' }
 export interface RendererLayout {
   sidebarOpen: boolean;
   rightPanel: { open: boolean; tab: PanelTab };
+  /** The panel covers the chat (Expand). Absent = beside the chat. */
+  panelExpanded?: boolean;
   /** `panel: null` = never dragged (the panel takes its window-scaled default). */
   sizes?: { sidebar: number; panel: number | null; composer: number };
   /** Decision D1: sandboxes pinned to the strip. Absent = a window saved before D1 (migrated on hydrate). */
@@ -139,6 +146,8 @@ export interface RpcMap {
   /** ticket 174: the one-time "N idle sandboxes archived" notice (the first window to ask gets the count, then 0). */
   'archive.takeNotice': { params: Empty; result: { idleSandboxes: number; emptyChats: number } };
   'project.create': { params: { path: string }; result: Project };
+  'project.clone': { params: { url: string; parent?: string; name?: string }; result: Project };
+  'host.previewPorts': { params: Empty; result: { ports: Array<{ port: number; pid: number; address: string }> } };
   /** ticket 109: `asProject` = New sandbox (listed under Projects); omitted = a quick chat's sandbox. `gitInit` defaults on. */
   'project.createSandbox': { params: { asProject?: boolean; gitInit?: boolean }; result: Project };
   /** ticket 108: an archived project, deleted for good (a sandbox's folder too; a repo's folder never). */
@@ -197,7 +206,7 @@ export interface RpcMap {
   /** One history page, oldest first; the cursor is the oldest loaded message (`beforeTs` + `beforeId`). */
   'session.messages': { params: { sessionId: string; beforeTs?: number; beforeId?: string; limit?: number }; result: { messages: Message[]; pendingPermissions: Permission[] } };
   'session.create': {
-    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean };
+    params: { projectId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; permissionMode: PermissionMode; model?: string; chatOptions?: ChatOptions; meteredConsent?: boolean; deferStart?: boolean; asPicked?: boolean; ownCopy?: boolean; rememberCopy?: boolean; copyFromSessionId?: string; continueFrom?: string };
     result: Session;
   };
   'session.send': {
@@ -217,11 +226,15 @@ export interface RpcMap {
   /** ticket 422: Continue on a chat marked "Interrupted by restart": the restart note is sent once (typed into a terminal chat's CLI). */
   'session.continueAfterRestart': { params: { sessionId: string }; result: { sent: boolean; typed?: 'now' | 'later' | 'no' } };
   'session.dismissRestart': { params: { sessionId: string }; result: void };
+  /** Ticket 1382: the chats that carried on by themselves after this launch (null = none). */
+  'session.restartCarriedOn': { params: Record<string, never>; result: { sessionIds: string[]; at: number } | null };
   /** ticket 304: the chat's turns read straight from the CLI's own saved transcript now (read-only); for "Copy session as Markdown". */
   'session.transcript': { params: { sessionId: string }; result: { available: boolean; messages: Message[] } };
   /** ticket 77: a terminal branched the chat; continue the chat's own branch in a new chat. */
   'session.keepChatBranch': { params: { sessionId: string; messageId: string }; result: Session };
   'session.startOver': { params: { sessionId: string }; result: Session };
+  /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
+  'session.startInFolder': { params: { sessionId: string }; result: Session };
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
   'session.promoteQueued': { params: { sessionId: string; messageId: string }; result: { state: 'now' | 'read'; messageId: string } };
@@ -235,9 +248,14 @@ export interface RpcMap {
   'session.phoneState': { params: { sessionId: string }; result: PhoneState };
   /** ticket 624: the phone remote (Settings ▸ Phone). */
   'phone.status': { params: Empty; result: PhoneRemoteStatus };
-  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number }; result: PhoneRemoteStatus };
-  'phone.startPairing': { params: { via: 'tailscale' | 'lan' }; result: PhonePairing };
+  'phone.configure': { params: { enabled?: boolean; lan?: boolean; port?: number; away?: string | null; relay?: string | null; bypassFromPhone?: boolean; plainHome?: boolean; unencryptedHome?: boolean; find?: boolean | null; findPair?: boolean }; result: PhoneRemoteStatus };
+  'phone.startPairing': { params: { via: 'tailscale' | 'lan' | 'away' | 'relay' }; result: PhonePairing };
   'phone.revoke': { params: { deviceId: string }; result: PhoneRemoteStatus };
+  'phone.unpairAll': { params: Empty; result: PhoneRemoteStatus };
+  'phone.cancelPairing': { params: Empty; result: { ok: true } };
+  'phone.find.answer': { params: { id: string; pick: string | null }; result: PhoneRemoteStatus };
+  'phone.find.clear': { params: { id: string }; result: PhoneRemoteStatus };
+  'phone.find.later': { params: { id: string }; result: PhoneRemoteStatus };
   /** ticket 624 S2: one phone's alerts (on/off, each kind, Reset) and a test alert. */
   'phone.alerts.set': { params: { deviceId: string; enabled?: boolean; kinds?: Partial<PhoneAlertKinds>; reset?: true }; result: PhoneAlerts };
   'phone.alerts.test': { params: { deviceId: string }; result: { sent: boolean; status: number } };
@@ -255,7 +273,12 @@ export interface RpcMap {
   'context.remove': { params: { entryId: string }; result: { ok: true } };
   'context.refresh': { params: { chatId: string }; result: ContextRecord };
   /** ticket 460 A3: Fork to another CLI: the hand-off pack, the link once the fork exists, and a chat's fork links. */
-  'context.pack': { params: { chatId: string }; result: ForkPack };
+  'context.pack': { params: { chatId: string; before?: string; toProfileId?: string }; result: ForkPack };
+  /** Continue this chat in another agent. Resumes that agent's own session when it can, and returns the pack and pictures for the next message. */
+  'session.handover': {
+    params: { fromChatId: string; profileId: string; kind: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; asPicked?: boolean };
+    result: { session: Session; pack: ForkPack; images: string[]; resumed: boolean; fallback: string | null };
+  };
   'context.linkFork': { params: { parentId: string; childId: string }; result: { ok: true } };
   'context.forks': { params: { chatId: string }; result: ForkLinks };
   /** Ticket 757 slice 3: Details ▸ Layers for the open project. */
@@ -270,6 +293,7 @@ export interface RpcMap {
   'outside.hide': { params: { projectId: string; cli: OutsideCli; nativeId: string; hidden: boolean }; result: OutsideChat | null };
   /** ticket 920: Past chats: every CLI's saved chats on this Mac (read-only index). */
   'recall.search': { params: RecallSearchParams; result: RecallHit[] };
+  'recall.folders': { params: RecallFoldersParams; result: RecallFolder[] };
   /** ticket 1165: the Past chats list, newest first, no query; paged by `before` + `beforeId`. */
   'recall.recent': { params: RecallRecentParams; result: RecallHit[] };
   'recall.read': { params: RecallReadParams; result: RecallRead };
@@ -316,12 +340,20 @@ export interface RpcMap {
   'frecency.record': { params: { kind: 'project' | 'chat' | 'file' | 'url'; key: string; projectId?: string }; result: { ok: true } };
   'frecency.scores': { params: { kind: 'project' | 'chat' | 'file' | 'url'; limit?: number }; result: { scores: Array<{ key: string; score: number }>; total: number } };
   'frecency.forget': { params: Empty; result: { removed: number } };
-  'compare.list': { params: { projectId?: string }; result: CompareListResult };
+  'compare.canCopy': { params: { projectId: string }; result: { copies: boolean } };
+  'compare.list': { params: { projectId?: string; includeArchived?: boolean }; result: CompareListResult };
   'compare.start': { params: CompareStartParams; result: CompareRun };
   'compare.get': { params: { id: string }; result: CompareRun };
   'compare.runTests': { params: { id: string; n: number }; result: CompareRun };
   'compare.keep': { params: { id: string; n: number }; result: CompareRun };
   'compare.discard': { params: { id: string; n: number }; result: CompareRun };
+  'compare.steer': { params: { id: string; n: number; text: string }; result: CompareRun };
+  'compare.stop': { params: { id: string; n: number }; result: CompareRun };
+  'compare.note': { params: { id: string; text: string }; result: CompareRun };
+  'compare.pick': { params: { id: string; n: number }; result: CompareRun };
+  'compare.archive': { params: { id: string }; result: CompareRun };
+  'compare.keepRun': { params: { id: string }; result: CompareRun };
+  'compare.cleanup': { params: Empty; result: CompareCleanupResult };
   /** ticket 726 / 627: read-only Jira and the chat's PR (Labs `integrations.jira-pr`). The token is never returned. */
   'jira.status': { params: Empty; result: JiraStatus };
   'jira.save': { params: { site: string; email: string; token?: string }; result: JiraStatus };
@@ -329,6 +361,14 @@ export interface RpcMap {
   'jira.issue': { params: { key: string; projectId?: string | null }; result: JiraIssue };
   'jira.tag': { params: { sessionId: string; key: string }; result: ChatTicket };
   'jira.chat': { params: { sessionId: string }; result: ChatTicket | null };
+  /** ticket 1247: Settings ▸ Phone ▸ Voice notes (the key goes in, only its masked hint comes back). */
+  'voice.config': { params: Empty; result: VoiceConfig };
+  'voice.save': { params: { engine?: VoiceEngine; key?: string; modelPath?: string | null }; result: VoiceConfig };
+  'voice.clearKey': { params: Empty; result: VoiceConfig };
+  'voice.test': { params: Empty; result: VoiceTestResult };
+  /** ticket 1268: dictation in the message box uses the same Mac service as phone voice notes. */
+  'voice.status': { params: Empty; result: VoiceStatus };
+  'voice.transcribe': { params: VoiceTranscribeParams; result: VoiceTranscribeResult };
   'pr.status': { params: { sessionId: string }; result: PrInfo | null };
   'bgAgents.list': { params: Record<string, never>; result: BgAgentsResult };
   'bgAgents.stop': { params: { id: string }; result: BgAgentsResult };
@@ -345,6 +385,8 @@ export interface RpcMap {
   /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */
   'mcp.state': { params: Empty; result: CliBridgeState };
   'mcp.undo': { params: { id: string }; result: CliBridgeState };
+  /** ticket 1271: keep or dismiss a memory an agent suggested. */
+  'mcp.memory.decide': { params: { id: string; decision: 'keep' | 'dismiss' }; result: CliBridgeState };
   'rollback.losses': { params: { since: number }; result: RollbackLosses };
   /** ticket 496: usage ledger state, daily rollup, feature event, reset and JSON export. */
   'usage.status': { params: Empty; result: UsageStatus };
@@ -362,6 +404,11 @@ export interface RpcMap {
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
+  'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
+  'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
+  'schedules.remove': { params: { id: string }; result: { ok: true } };
+  'schedules.setPaused': { params: { id: string; paused: boolean }; result: ScheduleItem };
+  'schedules.runNow': { params: { id: string }; result: { run: ScheduleRun } };
   'usage.activityExport': { params: ActivityExportParams; result: { path: string; rows: number } };
   /** ticket 732: the time ledger (same switch as the usage ledger): state, a range's summary, one chat's totals, reset and export. */
   'time.status': { params: Empty; result: TimeStatus };
@@ -378,7 +425,7 @@ export interface RpcMap {
   'session.moveToBackground': { params: { sessionId: string; toolUseId?: string }; result: { moved: boolean } };
   'session.stopTask': { params: { sessionId: string; taskId: string }; result: void };
   /** ticket 399: the last lines of a running background job's output (the host finds and reads the file). */
-  'session.jobTail': { params: { sessionId: string; taskId: string }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; cpu?: { pct: number; quietMs: number } } };
+  'session.jobTail': { params: { sessionId: string; taskId: string; full?: boolean }; result: { lines: string[]; reason?: 'no_file' | 'refused' | 'unreadable'; truncated?: boolean; cpu?: { pct: number; quietMs: number } } };
   'session.answerPermission': {
     params: { sessionId: string; permissionId: string; decision: PermissionDecision } & PermissionAnswerExtra;
     result: void;
@@ -437,6 +484,8 @@ export interface RpcMap {
   'pr.shipHold': { params: { sessionId: string; on: boolean }; result: Record<string, never> };
   /** MCP servers of a running Claude session (this one if it runs); sessionId null = none runs. */
   'mcp.status': { params: { sessionId?: string }; result: { sessionId: string | null; servers: McpServer[] } };
+  /** ticket 1265: chats kept awake on purpose; with sessionId and on, turns one on or off first. */
+  'power.chatAwake': { params: { sessionId?: string; on?: boolean }; result: { ids: string[] } };
   /** ticket 201: SDK reconnectMcpServer / toggleMcpServer on a running chat; the fresh list comes back. */
   'mcp.reconnect': { params: { sessionId: string; name: string }; result: { sessionId: string; servers: McpServer[] } };
   'mcp.toggle': { params: { sessionId: string; name: string; enabled: boolean }; result: { sessionId: string; servers: McpServer[] } };
@@ -452,7 +501,12 @@ export interface RpcMap {
   'session.cliLoaded': { params: { sessionId: string }; result: CliLoaded };
   /** Full-text search over message text in listed sessions (⌘K). */
   'prompt.history': { params: { projectId: string; limit?: number }; result: string[] };
-  'session.search': { params: { query: string; limit?: number }; result: SessionSearchHit[] };
+  'session.search': { params: { query: string; limit?: number; projectId?: string; agent?: string; accountId?: string; since?: number; until?: number; hasFiles?: boolean; needsYou?: boolean }; result: SessionSearchHit[] };
+  'output.list': { params: { projectId?: string }; result: OutputFile[] };
+  'output.preview': { params: { id: string }; result: OutputPreview };
+  'output.reveal': { params: { id: string }; result: { ok: boolean; path?: string } };
+  'output.open': { params: { id: string }; result: { ok: boolean } };
+  'output.continue': { params: { id: string }; result: { projectId: string; text: string; name: string } };
   'search.status': { params: Record<string, never>; result: SearchIndexStatus };
   'search.setEnabled': { params: { enabled: boolean }; result: SearchIndexStatus };
   'search.rebuild': { params: Record<string, never>; result: SearchIndexStatus };
@@ -481,11 +535,30 @@ export interface RpcMap {
   'orchestration.delegate': { params: OrchDelegateParams; result: OrchDelegateResult };
   'orchestration.stop': { params: { childId: string }; result: { ok: true } };
   'orchestration.collect': { params: { childId: string }; result: OrchRow };
+  'orchestration.bringIn': { params: { childId: string; asUncommitted?: boolean }; result: OrchBringIn };
+  'orchestration.note': { params: { childId: string; text: string }; result: { ok: true } };
+  'orchestration.stopAll': { params: { mainId: string }; result: { ok: true } };
+  'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
+  'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
+  'orchestration.waiting': { params: Empty; result: OrchWaiting };
+  'orchestration.links': { params: Empty; result: OrchLinks };
   /** Ticket 800: one Continue at the reset. Not saved. */
-  'limitResume.list': { params: Empty; result: { sessionId: string; at: number }[] };
-  'limitResume.arm': { params: { sessionId: string; at: number }; result: { sessionId: string; at: number } };
+  'limitResume.list': { params: Empty; result: LimitResume[] };
+  'limitResume.arm': { params: { sessionId: string; at: number }; result: LimitResume };
   'limitResume.clear': { params: { sessionId: string }; result: { ok: true } };
+  /** Ticket 1113: the update centre's agent rows. */
+  'agentUpdates.get': { params: { fresh?: boolean }; result: AgentUpdatesState };
+  'agentUpdates.run': { params: { ids?: string[] }; result: AgentUpdatesState };
+  'agentUpdates.inventory': { params: Empty; result: AgentInventoryRow[] };
+  'acpAgents.list': { params: Empty; result: AcpAgentRow[] };
+  'acpAgents.catalog': { params: Empty; result: AcpCatalogRow[] };
+  'acpAgents.add': { params: { catalogId?: string; name?: string; command?: string; args?: string; env?: string; homeEnv?: string }; result: AcpAgentRow };
+  'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
+  /** ticket 1399: programs the chats started on their own. */
+  'chatAgents.list': { params: Empty; result: ChatAgentProc[] };
+  'chatAgents.stop': { params: { sessionId: string; pid: number }; result: { stopped: boolean } };
+  'chatAgents.readLog': { params: { sessionId: string; pid: number }; result: { found: boolean; text: string; bytes: number; cut: boolean } };
   'snooze.set': { params: { sessionId: string; wakeAt: number | null }; result: Snooze[] };
   'snooze.wake': { params: { sessionId: string; quiet?: boolean }; result: { ok: true } };
   /** ticket 516: comments on Browser pages (Labs Annotate), kept per page address by the host. */
@@ -518,6 +591,9 @@ export interface RpcMap {
   'account.info': { params: { id: string }; result: AccountInfo };
   'account.setNote': { params: { id: string; note: string }; result: { ok: true } };
   'account.validateFolder': { params: { provider: 'claude' | 'gemini'; path: string; selfId?: string }; result: FolderValidation };
+  /** ticket 1340: Claude sign-ins already on this Mac (names only) and the checks for a typed Keychain slot folder. */
+  'account.claudeSignIns': { params: Record<string, never>; result: ClaudeSignInCandidate[] };
+  'account.validateSlot': { params: { path: string; selfId?: string }; result: FolderValidation };
   'account.sharing': { params: { id: string }; result: AccountSharing };
   'account.setSharing': { params: { id: string; mode: 'share' | 'clean' | 'selected'; selected?: string[] }; result: AccountSharing };
   'account.relinkShare': { params: { id: string; item: string; replace?: boolean }; result: AccountSharing };
@@ -530,7 +606,9 @@ export interface RpcMap {
   'account.consent': { params: { id: string; projectId: string }; result: Profile };
   'account.usage': { params: Record<string, never>; result: AccountUsage[] };
   'account.details': { params: Record<string, never>; result: Array<{ accountId: string; details: AccountDetails }> };
-  'account.models': { params: { id: string }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[]; at?: number; stale?: boolean; refreshing?: boolean } };
+  'account.models': { params: { id: string; refresh?: boolean }; result: { models: ModelInfo[]; source: 'cli' | 'configured' | 'acp' | 'cache' | 'none'; detail?: string; modes?: string[]; at?: number; stale?: boolean; refreshing?: boolean } };
+  /** ticket 1371: a loopback Ollama's installed chat models, offered while no Ollama account exists (empty when off or nothing answers). */
+  'account.localOffer': { params: Record<string, never>; result: { models: ModelInfo[]; baseUrl?: string } };
   'account.checkEndpoint': {
     params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string };
     result: { ok: boolean; url: string; status?: number; models: string[]; detail: string };
@@ -568,8 +646,37 @@ export interface RpcMap {
   'worktree.remove': { params: { id: string }; result: { undoId: string; branch: string } };
   'worktree.undo': { params: { undoId: string }; result: { restored: boolean } };
   'worktree.conflicts': { params: { id: string }; result: { files: { path: string; markers: number }[]; prompt: string } };
-  'worktree.copies': { params: Empty; result: { copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[] }[] } };
+  'worktree.copies': { params: Empty; result: { keepDays?: number; copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[]; totalBytes?: number; usedAt?: number; sizePartial?: boolean }[] } };
   'worktree.reclaim': { params: { id: string; paths: string[] }; result: { freed: number } };
+  'worktree.includeGet': { params: { projectId: string }; result: { text: string; saved: boolean; patterns: string[] } };
+  'worktree.includeSet': { params: { projectId: string; text: string }; result: { text: string; patterns: string[] } };
+  'worktree.bringIn': { params: { id: string; asUncommitted?: boolean }; result: { ok: true; branch: string; files: string[]; alreadyIn: boolean; copyRemoved: boolean; message: string; uncommitted?: boolean } | { ok: false; reason: 'conflict' | 'dirty' | 'protected' | 'working' | 'nowork' | 'busy' | 'failed'; files: string[]; message: string; offerUncommitted?: boolean } };
+  'worktree.choiceGet': { params: { projectId: string }; result: { mode: 'copy' | 'folder' } };
+  'worktree.choiceSet': { params: { projectId: string; mode: 'copy' | 'folder' }; result: { mode: 'copy' | 'folder' } };
+  'worktree.keepSet': { params: { days: number }; result: { days: number } };
+  'toolbox.status': { params: { chatId?: string }; result: ToolboxStatus };
+  'toolbox.scan': { params: Record<string, never>; result: ToolboxStatus };
+  'toolbox.import': { params: { keys: string[] }; result: ToolboxStatus };
+  'toolbox.add': { params: { kind: 'server' | 'skill' | 'command'; name: string; about?: string; scope: 'user' | 'project'; projectId?: string; command?: string; args?: string[]; env?: Record<string, string>; url?: string; body?: string; text?: string; store?: boolean }; result: ToolboxStatus };
+  'toolbox.set': { params: { id: string; enabled?: boolean; agent?: string; on?: boolean; all?: boolean; chatId?: string; chatOff?: boolean }; result: ToolboxStatus };
+  'toolbox.remove': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.probe': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.trust': { params: { id: string }; result: ToolboxStatus };
+  'toolbox.trustImported': { params: Record<string, never>; result: ToolboxStatus };
+  'toolbox.secretDecide': { params: { id: string; decision: 'chat' | 'always' | 'never' }; result: ToolboxStatus };
+  'toolbox.preview': { params: { scope: 'user' | 'project'; projectId?: string; agent: string }; result: ToolboxPreview };
+  'toolbox.apply': { params: { scope: 'user' | 'project'; projectId?: string; agent: string }; result: ToolboxStatus };
+  'toolbox.bridge': { params: { caller?: string; callerToken?: string }; result: { control: boolean; tools: Array<{ name: string; title: string; description: string; readOnly: boolean; args: 'skill' | 'any' }> } };
+  /** Notes the app keeps and gives to every agent. */
+  'memory.page': { params: { scope: 'you' | 'project'; projectId?: string; query?: string }; result: AppMemoryPage };
+  'memory.save': { params: { text: string; scope: 'you' | 'project'; projectId?: string; sessionId?: string; messageId?: string; title?: string; agent?: string; kind?: 'note' | 'decision'; origin?: 'remember' | 'suggestion' | 'import' | 'manual' }; result: AppMemoryItem };
+  'memory.update': { params: { id: string; text?: string; agents?: AppMemoryItem['agents']; kind?: 'note' | 'decision' }; result: AppMemoryItem };
+  'memory.remove': { params: { id: string }; result: { ok: true } };
+  'memory.setEnabled': { params: { id: string; enabled: boolean }; result: AppMemoryItem };
+  'memory.given': { params: { sessionId: string }; result: AppMemoryGiven | null };
+  'memory.pending': { params: { sessionId: string }; result: { suggestions: AppMemorySuggestion[] } };
+  'memory.decide': { params: { sessionId: string; accept: string[]; reject: string[]; scope?: 'you' | 'project' }; result: { suggestions: AppMemorySuggestion[] } };
+  'memory.importCopy': { params: { id: string; scope: 'you' | 'project'; projectId?: string }; result: AppMemoryItem };
 }
 
 export type SessionEvent =
@@ -601,10 +708,17 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  'chatAgents.changed': { items: ChatAgentProc[] };
+  'limitResume.changed': { items: LimitResume[] };
+  /** Ticket 1382: after a launch, the chats that carried on by themselves. */
+  'restart.carriedOn': { sessionIds: string[]; at: number };
+  'agentUpdates.changed': { state: AgentUpdatesState };
   /** ticket 1166: a chat's pull request or its checks changed; read this, never poll. */
   pr: PrEvent;
   /** Ticket 521: a warning kept repeating. */
   'health.notice': HealthNotice;
+  /** ticket 1446: memory is critical and another agent is starting. */
+  'memory.low': { agents: number; maxLive: number };
   /** ticket 729 */
   'orchestration.changed': { mainId: string };
   'lessons.changed': { lesson: Lesson };
@@ -619,14 +733,18 @@ export interface EventMap {
   'account.usage': AccountUsage;
   'safety.changed': SafetyPrefsSnapshot;
   'labs.changed': LabsSnapshot;
+  'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
   'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;
 }
 
+export interface CallOptions { timeoutMs?: number }
+
 export interface HostClient {
-  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params']): Promise<RpcMap[M]['result']>;
+  /** `options.timeoutMs` overrides the default wait (a long dictation takes a while to turn into text). */
+  call<M extends keyof RpcMap>(method: M, params: RpcMap[M]['params'], options?: CallOptions): Promise<RpcMap[M]['result']>;
   on<E extends keyof EventMap>(event: E, handler: (payload: EventMap[E]) => void): () => void;
   onStatus(handler: (s: ConnectionStatus) => void): () => void;
   close(): void;

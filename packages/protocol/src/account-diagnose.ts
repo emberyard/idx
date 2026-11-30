@@ -32,6 +32,14 @@ export interface DiagnoseFacts {
   incomplete?: string | undefined;
   folderMatches?: boolean | undefined;
   outranking: string[];
+  /** IDX-1418: your plugins (ON) and MCP servers that a Share my setup account does not have (names; never a value). */
+  setupGap?: { plugins: string[]; mcp: string[]; withoutKeys?: string[] | undefined; settingsFile: string; mcpFile: string } | undefined;
+  /**
+   * IDX-1508: how many days Claude keeps chats under this account's folder (`days`, the CLI default when no file sets it) against your
+   * own setup (`yours`). `target` is what a Repair writes; `exists` = a settings file is there (a Repair backs it up first).
+   * Absent = not a Claude account folder, or a link to your own settings.
+   */
+  retention?: { days: number; yours: number; target: number; file: string; exists: boolean } | undefined;
 }
 
 export interface DiagnoseRepair { id: string; label: string; willDo: string }
@@ -39,7 +47,7 @@ export interface DiagnoseFinding { id: string; title: string; next: string; repa
 
 const F = ACCOUNT_DIAGNOSE.copy.findings;
 
-/** Repair ids: `make-folder`, `relink:<item id>`. The host re-runs the diagnosis and refuses an id that is not offered right now. */
+/** Repair ids: `make-folder`, `relink:<item id>`, `share-sync` (IDX-1418), `retention` (IDX-1508). The host re-runs the diagnosis and refuses an id that is not offered right now. */
 export function diagnoseFindings(f: DiagnoseFacts): DiagnoseFinding[] {
   const out: DiagnoseFinding[] = [];
   const fix = (willDo: string, id: string): DiagnoseRepair => ({ id, label: ACCOUNT_DIAGNOSE.copy.repair, willDo });
@@ -59,6 +67,20 @@ export function diagnoseFindings(f: DiagnoseFacts): DiagnoseFinding[] {
         out.push({ id: `link-missing:${l.id}`, title: F.linkMissing.title(l.label), next: F.linkMissing.next(l.label), repair: fix(F.linkMissing.willDo(l.target, l.source), `relink:${l.id}`) });
       }
     }
+  }
+  const r = f.retention;
+  if ((f.folderState === 'ok' || f.folderState === undefined) && r && r.days < r.yours) {
+    out.push({ id: 'retention-short', title: F.retentionShort.title(r.days), next: F.retentionShort.next(r.yours), repair: fix(F.retentionShort.willDo(r.file, r.target, r.exists), 'retention') });
+  }
+  const g = f.setupGap;
+  if ((f.folderState === 'ok' || f.folderState === undefined) && g && g.plugins.length + g.mcp.length > 0) {
+    const names = [...g.plugins.map((x) => x.split('@')[0] ?? x), ...g.mcp];
+    const shown = names.length > 6 ? F.setupGap.more(names.slice(0, 6).join(', '), names.length - 6) : names.join(', ');
+    out.push({ id: 'setup-gap', title: F.setupGap.title(g.plugins.length, g.mcp.length), next: F.setupGap.next(shown), repair: fix(F.setupGap.willDo(g.settingsFile, g.mcpFile), 'share-sync') });
+  }
+  // Shared, but without the keys they had: said once, plainly; nothing to repair (the keys are never copied).
+  if ((f.folderState === 'ok' || f.folderState === undefined) && g?.withoutKeys && g.withoutKeys.length > 0) {
+    out.push({ id: 'mcp-without-keys', title: F.setupGap.withoutKeysTitle(g.withoutKeys.length), next: F.setupGap.withoutKeysNext(g.withoutKeys.join(', ')) });
   }
   if (!f.cli.found) out.push({ id: 'cli-missing', title: F.cliMissing.title, next: F.cliMissing.next(f.cliName) });
   else if (f.cli.timedOut) out.push({ id: 'timed-out', title: F.timedOut.title, next: F.timedOut.next(ACCOUNT_DIAGNOSE.statusTimeoutMs / 1000) });

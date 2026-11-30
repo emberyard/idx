@@ -1,48 +1,8 @@
-import { PHONE_REMOTE } from '@idx/protocol/config';
+import { stepField, stepTitle, stepTitleNow } from '@idx/protocol/step-line';
 
-const field = (input: unknown, ...keys: string[]): string | undefined => {
-  if (typeof input !== 'object' || input === null) return undefined;
-  for (const k of keys) {
-    const v = (input as Record<string, unknown>)[k];
-    if (typeof v === 'string' && v.trim()) return v.trim();
-  }
-  return undefined;
-};
-const base = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
-const firstLine = (t: string, max = 80): string => {
-  const line = t.split('\n')[0] ?? '';
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-};
+const field = stepField;
 
-/** IDX-624: one plain line for a tool step ("Read app.ts", "Ran npm test"); the tool's own name when it is unknown. */
-export function stepTitle(name: string, input: unknown): string {
-  const verb = PHONE_REMOTE.app.steps[name];
-  const path = field(input, 'file_path', 'notebook_path', 'path');
-  const what =
-    name === 'Bash' ? field(input, 'command')
-      : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
-        : name === 'WebFetch' ? field(input, 'url')
-          : name === 'WebSearch' ? field(input, 'query')
-            : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
-              : path ? base(path) : undefined;
-  if (!verb) return what ? `${name} ${firstLine(what)}` : name;
-  return what ? `${verb} ${firstLine(what)}` : verb;
-}
-
-/** Present tense for the step that is still running. */
-export function stepTitleNow(name: string, input: unknown): string {
-  const verb = PHONE_REMOTE.app.stepsNow[name];
-  if (!verb) return stepTitle(name, input);
-  const path = field(input, 'file_path', 'notebook_path', 'path');
-  const what =
-    name === 'Bash' ? field(input, 'command')
-      : name === 'Grep' || name === 'Glob' ? field(input, 'pattern')
-        : name === 'WebFetch' ? field(input, 'url')
-          : name === 'WebSearch' ? field(input, 'query')
-            : name === 'Task' || name === 'Agent' ? field(input, 'description', 'prompt')
-              : path ? base(path) : undefined;
-  return what ? `${verb} ${firstLine(what)}` : verb;
-}
+export { stepTitle, stepTitleNow };
 
 /** The text a permission card shows under its title: the command, file or URL it asks about. */
 export function requestDetail(input: unknown): string | undefined {

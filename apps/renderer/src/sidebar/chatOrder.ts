@@ -1,12 +1,15 @@
 import { effectiveChatSort } from '../store/nav';
 import { chatListLimits } from './ChatListTail';
 import type { IdxState } from '../store/store';
-import { chatSections, projectChats, selectActiveSessionId } from '../store/selectors';
+import { chatSections, focusedProjectId, projectChats, selectActiveSessionId } from '../store/selectors';
+import { pinnedChatIds } from './pinned';
+import { settledNow } from './settled';
+import { sectionIndex } from './sections';
 import { applyManualOrder } from './manualOrder';
 import { usePrefs } from '../theme/prefs';
+import { waitingChats } from '../store/needsYou';
 import { sortByTurn, turnRanks } from './turnSort';
 import { keepListed } from './listKeep';
-import { waitingChats } from '../store/needsYou';
 import { orderedActive } from './useChatOrder';
 
 /**
@@ -17,9 +20,12 @@ import { orderedActive } from './useChatOrder';
  * ones past the list's cap are one "All N chats" away), and the chat in front is always shown.
  */
 export function visibleChatIds(st: IdxState, projectId: string, now: number): string[] {
-  // ticket 1183: a chat that waits on you is in the Needs you group, not in the project's rows: the keys walk the rows (⌘⇧U walks the waiting ones).
-  const waiting = new Set(waitingChats(st).map((w) => w.sessionId));
-  const chats = projectChats(st, projectId).filter((c) => !waiting.has(c.id));
+  // Design v5: a chat that waits on you stays in its project's rows (it wears the amber dot there), so the keys walk it too (⌘⇧U walks only the waiting ones).
+  // ticket 1264: pinned chats are in the Pinned group, walked before the project's rows.
+  // ticket 1264: in a project's own window settled chats are in their own folded group; the main window lists them in their project (design v5: no Earlier group).
+  const settled = focusedProjectId(st) ? settledNow(st) : new Set<string>();
+  const sectioned = sectionIndex(usePrefs.getState().chatSections);
+  const chats = projectChats(st, projectId).filter((c) => !c.pinned && !settled.has(c.id) && !sectioned.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
   void now;
@@ -49,9 +55,13 @@ export interface WalkStop { projectId: string; sessionId: string }
  * rows of the project in front. A waiting chat is listed once (in the group), so it appears once here; no chat the sidebar shows is skipped.
  */
 export function walkOrder(st: IdxState, projectId: string | null, now: number): WalkStop[] {
-  const group: WalkStop[] = waitingChats(st).map((w) => ({ projectId: w.projectId, sessionId: w.sessionId }));
-  const rows: WalkStop[] = projectId ? visibleChatIds(st, projectId, now).map((sessionId) => ({ projectId, sessionId })) : [];
-  return [...group, ...rows];
+  const waiting = waitingChats(st);
+  const group: WalkStop[] = waiting.map((w) => ({ projectId: w.projectId, sessionId: w.sessionId }));
+  // ticket 1264: then the Pinned group (every project, newest activity first), then the rows of the project in front.
+  const pinned: WalkStop[] = pinnedChatIds(st, new Set(waiting.map((w) => w.sessionId)), null, focusedProjectId(st)).map((sessionId) => ({ projectId: st.sessions[sessionId]!.projectId, sessionId }));
+  const inGroup = new Set(waiting.map((w) => w.sessionId));
+  const rows: WalkStop[] = projectId ? visibleChatIds(st, projectId, now).filter((sessionId) => !inGroup.has(sessionId)).map((sessionId) => ({ projectId, sessionId })) : [];
+  return [...group, ...pinned, ...rows];
 }
 
 /** The stop before / after the chat in front in a walk; wraps; none in front = the first / last. */

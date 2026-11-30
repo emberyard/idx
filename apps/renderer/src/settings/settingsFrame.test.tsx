@@ -14,30 +14,26 @@ import { ToastViewport, useToasts } from '../ui/Toast';
 import { ActivityPage } from '../activity/ActivityPage';
 import { HostSettingsProvider, ListRow, DangerRow, NumberRow, SwitchRow, TextRow } from './row';
 import { SettingsNav } from './SettingsNav';
-import { SettingsView } from './SettingsView';
+import { SettingsShell, SettingsView } from './SettingsView';
 
-const ui = <><SettingsNav /><SettingsView /></>;
+// ticket 1259: the whole Settings dialog (header with the way back, page list, page).
+const ui = <SettingsShell />;
 /** Settings until a link opens Activity (the App's own switch). */
 const Place = () => { const v = useIdx((s) => s.view); return v === 'activity' ? <ActivityPage /> : v === 'settings' ? <SettingsView /> : <p>elsewhere</p>; };
 
 describe('IDX-1165: the frame', () => {
-  it('settings-nav has the 10 entries in order, then one closed Advanced group; no group tabs anywhere', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    const entries = SETTINGS_NAV.entries.map((e) => screen.getByTestId(`settings-nav-${e.id}`));
-    expect(entries.map((e) => e.textContent)).toEqual(SETTINGS_NAV.entries.map((e) => e.label));
+  it('settings-nav lists the sections for someone directing many agents, with no folded Advanced group', () => {
+    renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order.slice(0, 11)).toEqual([...SETTINGS_NAV.entries.map((e) => `settings-nav-${e.id}`), 'settings-nav-advanced']);
-    expect(screen.getByTestId('settings-nav-advanced')).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTestId('settings-nav-labs')).toBeNull();
-    await user.click(screen.getByTestId('settings-nav-advanced'));
-    expect(SETTINGS_NAV.advanced.map((a) => screen.getByTestId(`settings-nav-${a.id}`).textContent)).toEqual(['Labs', 'Diagnostics', 'About']);
+    expect(order).toEqual(['settings-nav-capabilities', 'settings-nav-agents', 'settings-nav-trust', 'settings-nav-limits', 'settings-nav-chats', 'settings-nav-memory', 'settings-nav-toolbox', 'settings-nav-phone', 'settings-nav-voice', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-privacy', 'settings-nav-labs', 'settings-nav-updates']);
+    expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
-  it('Advanced opens itself when one of its pages is shown', () => {
+  it('About and updates is current when Diagnostics is the stored page', () => {
     renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(screen.getByTestId('settings-nav-advanced')).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByTestId('settings-nav-diagnostics')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('settings-nav-updates')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
   });
   it('Esc from Settings opened from the Inbox returns to the Inbox; Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });
@@ -50,7 +46,12 @@ describe('IDX-1165: the frame', () => {
   });
   it('the nav and every row are reachable by keyboard: a switch takes Space, and a changed row\'s reset is a real button in the tab order', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    for (const row of document.querySelectorAll('[data-setting-key]')) expect(row.querySelector('button, input, [role=switch], [role=radio]'), row.getAttribute('data-setting-key') ?? undefined).not.toBeNull();
+    for (const row of document.querySelectorAll('[data-settings-row][data-setting-key]')) {
+      const key = row.getAttribute('data-setting-key');
+      // Empty muted hints are a status line. A muted hint's way back is a button, covered when one is muted.
+      if (key === 'mutedShortcuts') continue;
+      expect(row.querySelector('button, input, [role=switch], [role=radio]'), key ?? undefined).not.toBeNull();
+    }
     const sw = screen.getByRole('switch', { name: 'Chat columns' });
     sw.focus();
     await user.keyboard(' ');
@@ -70,12 +71,11 @@ describe('IDX-1165: the frame', () => {
     expect(store.getState().view).toBe('activity');
     await screen.findByTestId('activity-page');
   });
-  it('the footer has the Activity button, left of the gear; it opens activity-page', async () => {
+  it('the sidebar has an Activity row above the projects; it opens activity-page', async () => {
     const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' });
     const { user, store } = renderWithIdx(<><Sidebar /><Place /></>, { state: { projects: { p1: project }, activeProjectId: 'p1', windowProjectIds: ['p1'], recentLoad: { status: 'ready', error: null } } });
-    const button = screen.getByTestId('activity-button');
-    const gear = screen.getByTestId('settings-button');
-    expect(button.compareDocumentPosition(gear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const button = screen.getByTestId('nav-activity');
+    expect(button).toHaveAccessibleName(/^Activity/);
     await user.click(button);
     expect(store.getState().view).toBe('activity');
     expect(await screen.findByTestId('activity-page')).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('IDX-1165: the row components', () => {
     usePrefs.getState().update({ chatWidth: 'wide' });
     const { user } = renderWithIdx(<><SettingsView /><ToastViewport /></>, { state: { view: 'settings', settingsSection: 'appearance' } });
     const row = document.querySelector('[data-setting-key="chatWidth"]') as HTMLElement;
-    expect(row.querySelector('[data-changed-dot]')).toHaveAttribute('title', 'Changed. Default: Auto');
+    expect(row.querySelector('[data-changed-dot]')).toHaveAttribute('aria-label', 'Changed. Default: Auto');
     await user.click(within(row).getByTestId('setting-reset'));
     expect(usePrefs.getState().chatWidth).toBe('auto');
     expect(row.querySelector('[data-changed-dot]')).toBeNull();
@@ -111,16 +111,16 @@ describe('IDX-1165: the row components', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
   });
   it('a host row waits for settings.get (disabled until loaded), marks a changed value, and resets through settings.reset {keys:[key]}', async () => {
-    const client = host({ notifyFinished: true });
-    const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifyFinished" /></HostSettingsProvider>, { client });
-    const sw = screen.getByRole('switch', { name: 'Notify when a chat finishes' });
+    const client = host({ notifySound: true });
+    const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifySound" /></HostSettingsProvider>, { client });
+    const sw = screen.getByRole('switch', { name: 'Play a sound with notifications' });
     expect(sw).toBeDisabled();
     await waitFor(() => expect(sw).toBeEnabled());
     expect(sw).toBeChecked();
-    const row = document.querySelector('[data-setting-key="notifyFinished"]') as HTMLElement;
+    const row = document.querySelector('[data-setting-key="notifySound"]') as HTMLElement;
     expect(row.querySelector('[data-changed-dot]')).not.toBeNull();
     await user.click(within(row).getByTestId('setting-reset'));
-    expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['notifyFinished'] });
+    expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['notifySound'] });
     await waitFor(() => expect(sw).not.toBeChecked());
   });
   it('a number row rejects a value out of range (the help line becomes the reason), keeps the saved one, and an empty field puts the default back', async () => {
@@ -135,7 +135,7 @@ describe('IDX-1165: the row components', () => {
     const row = document.querySelector('[data-setting-key="chatListPerProject"]') as HTMLElement;
     expect(row.querySelector('[data-setting-help]')).toHaveTextContent('Enter a whole number from 3 to 100.');
     expect(row.querySelector('[data-setting-help]')).not.toHaveAttribute('data-help-rest');
-    expect(row.className).toMatch(/\bmin-h-12\b/);
+    expect(row.className).toMatch(/\bmin-h-13\b/);
     await user.clear(box);
     await user.type(box, '15{Enter}');
     expect(usePrefs.getState().chatListPerProject).toBe(15);

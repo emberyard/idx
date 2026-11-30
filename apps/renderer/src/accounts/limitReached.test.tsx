@@ -1,8 +1,10 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LIMIT_REACHED } from '#config';
+import { LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { NoticeRow } from '../chat/AgentActivity';
-import { SubagentCard } from '../details/AgentChip';
+import { AgentsBlock } from '../agentruns/AgentsBlock';
+import { RunView } from '../agentruns/RunView';
+import { runOf } from '../agentruns/runs';
 import type { AccountUsage, Message } from '../host/rpc';
 import { Composer } from '../composer/Composer';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -13,6 +15,7 @@ import { usePrefs, DEFAULT_PREFS } from '../theme/prefs';
 import { LimitReached } from './LimitReached';
 import { chatReach, isLimitText, nameFromText, reachFromUsage, reminderKey, switchTargets, useLimitReminders, useLimitTip, whenText } from './limit';
 import { useAccountMeta } from './meta';
+import { tipOf } from '../test/tooltip';
 
 const C = LIMIT_REACHED.copy;
 const HOUR = 3_600_000;
@@ -46,13 +49,17 @@ describe('ticket 314: the limit state from what the agent reported', () => {
     expect(chatReach(undefined, [rejected('Usage limit reached · weekly limit', Date.now() + HOUR)])).toMatchObject({ name: 'Weekly' });
     expect(chatReach(undefined, [rejected('Usage limit reached · 5-hour limit', Date.now() - 5)])).toBeNull();
   });
-  it('names the window in plain words and reads a limit message; the reset time reads "Sun 3:30 PM" away from today', () => {
+  it('names the window in plain words and reads a limit message; the reset time is a clock with the day ("Today 15:30", "Sun 25 Oct 15:30")', () => {
     expect([nameFromText('Usage limit reached · 5-hour limit'), nameFromText('weekly Opus limit'), nameFromText('x')]).toEqual(['5-hour', 'Weekly Opus', 'Usage']);
     expect(isLimitText("You've hit your limit · resets 3pm")).toBe(true);
+    expect(isLimitText("You've hit your usage limit. Try again in 4 days 2 hours 46 minutes.")).toBe(true);
+    expect(isLimitText("You've used 85% of your session limit · resets 3:45pm")).toBe(false);
+    expect(isLimitText('429 Too Many Requests')).toBe(false);
     expect(isLimitText('Exit code 1')).toBe(false);
     const now = new Date(2026, 9, 18, 10, 0).getTime();
-    expect(whenText(new Date(2026, 9, 18, 15, 30).getTime(), now)).toMatch(/3:30/);
-    expect(whenText(new Date(2026, 9, 25, 15, 30).getTime(), now)).toMatch(/^[A-Z][a-z]{2},? .*3:30/);
+    expect(whenText(new Date(2026, 9, 18, 15, 30).getTime(), now)).toBe('Today 15:30');
+    expect(whenText(new Date(2026, 9, 21, 15, 30).getTime(), now)).toBe('Wed 15:30');
+    expect(whenText(new Date(2026, 9, 25, 15, 30).getTime(), now)).toBe('Sun 25 Oct 15:30');
     // ticket 389 (K8): past a week the date is named, so "Mon" on a Monday is not ambiguous
     expect(whenText(now + 8 * 86_400_000, now)).toMatch(/^[A-Z][a-z]{2},? \d{1,2} [A-Z][a-z]{2}|^[A-Z][a-z]{2},? [A-Z][a-z]{2} \d{1,2}/);
   });
@@ -71,7 +78,7 @@ describe('ticket 314: the strip above the composer', () => {
     expect(screen.queryByTestId('limit-banner')).toBeNull(); // nothing reached
     setUsage(weekly(at));
     const banner = screen.getByTestId('limit-banner');
-    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Weekly limit reached · resets ${whenText(at)}`);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(`Claude Personal hit its limit · resets ${whenText(at)}`);
     // R2-15 / RM-65: a plain banner (no tinted fill, no left bar); the title is the limit and its reset time, never red.
     expect(screen.getByTestId('limit-next')).toHaveTextContent(C.next(whenText(at)));
     expect(banner.innerHTML).not.toMatch(/border-l-2|bg-attn-surface|border-attn-border/);
@@ -99,12 +106,14 @@ describe('ticket 314: the strip above the composer', () => {
     setUsage(weekly(at));
     const { user } = renderWithIdx(<LimitReached sessionId="s1" />, { state: base() });
     expect(pm().setReminder).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: C.wait }));
+    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }));
     expect(pm().setReminder).toHaveBeenCalledWith({ key: reminderKey('personal'), at, title: C.notifyTitle('Personal'), body: C.notifyBody('Weekly'), projectId: 'p1', sessionId: 's1' });
-    expect(await screen.findByTestId('limit-waiting')).toHaveTextContent(C.waiting(whenText(at)));
-    await user.click(screen.getByRole('button', { name: C.cancelWait }));
+    await waitFor(() => expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'true'));
+    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }).getAttribute('aria-description')).toContain(C.waiting(whenText(at)));
+    expect(tipOf(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell }))).toContain(C.waiting(whenText(at)));
+    await user.click(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })); // pressing the picked option again cancels the reminder
     expect(pm().cancelReminder).toHaveBeenCalledWith(reminderKey('personal'));
-    expect(screen.getByRole('button', { name: C.wait })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: LIMIT_CARD.copy.whenTell })).toHaveAttribute('aria-checked', 'false');
   });
   it('Open usage settings opens Claude\'s usage page through the link rules (default browser when no panel)', async () => {
     setUsage(weekly(at));
@@ -129,8 +138,8 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     const soon = Date.now() + HOUR;
     const part = { type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', tone: 'error', resetsAt: soon } as never;
     renderWithIdx(<NoticeRow id="l1" part={part} sessionId="s1" />, { state: base([personal], [rejected('Usage limit reached · weekly limit', soon)]) });
-    expect(screen.getByText('Stopped at the weekly limit')).toBeInTheDocument();
-    expect(screen.queryByText(/resets/)).toBeNull();
+    // IDX-1328: the one line the limit leaves in the chat says the reset time too.
+    expect(screen.getByText(`Stopped at the weekly limit · resets ${whenText(soon)}`)).toBeInTheDocument();
     expect(screen.queryByTestId('limit-resume-after')).toBeNull();
     expect(screen.queryByRole('button', { name: C.resume })).toBeNull();
   });
@@ -145,10 +154,14 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
   });
   it('a sub-agent that died on the limit says Stopped, not Failed, and offers Resume', () => {
     const call = { id: 'toolu_A', name: 'Agent', input: { description: 'Sweep', subagent_type: 'Explore' }, output: "You've hit your weekly limit · resets Sun 3:30 PM", isError: true };
-    const { container } = renderWithIdx(<SubagentCard sessionId="s1" item={{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never} />, { state: base() });
-    expect(container.querySelector('[data-subagent]')).toHaveTextContent('Stopped');
+    const item = { kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never;
+    const { container } = renderWithIdx(<AgentsBlock sessionId="s1" items={[item]} />, { state: base() });
+    expect(container.querySelector('[data-run-row]')).toHaveAttribute('data-run-state', 'stopped');
+    expect(container.querySelector('[data-run-line]')).toHaveTextContent('Stopped at the weekly limit');
     expect(container.textContent).not.toContain('Failed');
-    expect(screen.getByTestId('subagent-limit')).toHaveTextContent('Stopped at the weekly limit');
-    expect(container.querySelector('[data-testid="subagent-error"]')).toBeNull();
+    // The opened run says it plainly, with Resume beside it.
+    const opened = renderWithIdx(<RunView run={runOf(item, 0)} index={0} total={1} sessionId="s1" />, { state: base() });
+    expect(opened.container.querySelector('[data-run-reason="limit"]')).toHaveTextContent('Stopped at the weekly limit');
+    expect(opened.container.querySelector('[data-action="resume"]')).not.toBeNull();
   });
 });

@@ -1,9 +1,10 @@
 import { act, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { CAPABILITY_COPY } from '#config';
+import { CAPABILITY_COPY, MODEL_SWITCHER } from '#config';
 import { Composer } from '../composer/Composer';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { profileForProject, setProjectDefaultAccount } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
@@ -33,31 +34,37 @@ describe('IDX-288 per-project default account', () => {
   it('the account menu pins and unpins the chosen account for the project', async () => {
     usePrefs.getState().update({ defaultAccountByProject: {} });
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost(), state: state(false) });
-    await user.click(await screen.findByRole('button', { name: 'Agent: Claude · Main' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Use Main for new chats in this project/ }));
+    const tray = await openModelTray(user, 'Agent: Claude · Main');
+    // Ticket 1379: the project default lives in the filter button's menu.
+    await user.click(within(tray).getByRole('button', { name: MODEL_SWITCHER.copy.filterLabel }));
+    await user.click(within(tray).getByRole('option', { name: /^Use Main for new chats in this project/ }));
     expect(usePrefs.getState().defaultAccountByProject).toEqual({ p1: 'main' });
-    await user.click(await screen.findByRole('button', { name: 'Agent: Claude · Main' }));
-    expect(screen.getByRole('menuitemcheckbox', { description: /Default here/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Main is this project's default/ }));
+    await user.click(within(tray).getByRole('option', { name: /^Main is this project's default/ }));
     expect(usePrefs.getState().defaultAccountByProject).toEqual({});
   });
   it('on a pay-per-token account the pin is explained, not offered', async () => {
     const s = state(false);
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost(), state: { ...s, draft: { ...s.draft, profileId: 'key', consentFor: 'key' } } });
-    await user.click(await screen.findByRole('button', { name: /^Agent: Claude · Key/ }));
-    expect(screen.getByText(CAPABILITY_COPY.projectDefault.meteredNo)).toBeInTheDocument();
+    const tray = await openModelTray(user, /^Agent: Claude · Key/);
+    await user.click(within(tray).getByRole('button', { name: MODEL_SWITCHER.copy.filterLabel }));
+    expect(within(tray).getByRole('option', { name: CAPABILITY_COPY.projectDefault.meteredNo })).toHaveAttribute('aria-disabled', 'true');
   });
 });
+
+/** Ticket 1379: the Claude chip lists each account as a heading; a model under Work moves the chat there. */
+async function pickOtherAccount(user: Parameters<typeof openModelTray>[0], name: string): Promise<void> {
+  const tray = await openModelTray(user, /^Agent: Claude · Main/);
+  // Ticket 1402: the account row under the agent marks; one click on another account of this agent asks the account-move warning.
+  const row = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.accountRow('Claude') });
+  await user.click(within(row).getByRole('button', { name: new RegExp(`^${name}`) }));
+}
 
 describe('IDX-288 switching a started chat', () => {
   it('lists only the same agent, shows the warning with limits and history, and moves the chat only after Continue', async () => {
     const client = createFakeHost({ 'session.setAccount': ((p: { sessionId: string; profileId: string }) => makeSession({ id: p.sessionId, projectId: 'p1', profileId: p.profileId, model: 'default' })) as never } as never);
     const { user } = renderWithIdx(<Composer />, { client, state: state(true) });
-    await user.click(await screen.findByRole('button', { name: /^Agent: Claude · Main/ }));
-    const menu = screen.getByRole('menu', { name: 'Agent' });
-    expect(within(menu).getByText('Switch this chat to')).toBeInTheDocument();
-    expect(within(menu).queryByText('Gem')).toBeNull(); // another CLI is a new chat, not a switch
-    await user.click(within(menu).getByRole('menuitem', { name: /^Work/ }));
+    // ticket 1266: the one picker; another account of the same agent moves this chat (after the warning); another agent is the hand-over.
+    await pickOtherAccount(user, 'Work');
     const warn = await screen.findByTestId('switch-warning');
     expect(warn).toHaveTextContent("Limits differ: from now on this chat counts against Work's limits, not Main's.");
     expect(warn).toHaveTextContent(CAPABILITY_COPY.switch.history);
@@ -69,12 +76,10 @@ describe('IDX-288 switching a started chat', () => {
   it('Stay changes nothing, and a metered target still asks for its project confirm after the warning', async () => {
     const client = createFakeHost();
     const { user } = renderWithIdx(<Composer />, { client, state: state(true) });
-    await user.click(await screen.findByRole('button', { name: /^Agent: Claude · Main/ }));
-    await user.click(within(screen.getByRole('menu', { name: 'Agent' })).getByRole('menuitem', { name: /^Work/ }));
+    await pickOtherAccount(user, 'Work');
     await user.click(await screen.findByRole('button', { name: CAPABILITY_COPY.switch.cancel }));
     expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false);
-    await user.click(await screen.findByRole('button', { name: /^Agent: Claude · Main/ }));
-    await user.click(within(screen.getByRole('menu', { name: 'Agent' })).getByRole('menuitem', { name: /^Key/ }));
+    await pickOtherAccount(user, 'Key');
     expect(await screen.findByTestId('switch-warning')).toHaveTextContent('Billing changes: Flat plan becomes Pay per token.');
     await user.click(screen.getByRole('button', { name: CAPABILITY_COPY.switch.confirm }));
     expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false); // the metered confirm comes first

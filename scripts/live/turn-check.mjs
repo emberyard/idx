@@ -69,7 +69,15 @@ const open = async () => {
   return { first, C };
 };
 const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()`);
-const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
+const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-tag]')?.dataset.turnTag ?? null]))`);
+// The Needs you list is the Inbox page, opened from the sidebar's Inbox icon (the bell is gone): open it and read its rows.
+const bell = async (C) => {
+  await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
+  await until('inbox rows', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session]')`), 5000).catch(() => null);
+  const r = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-testid=inbox-row][data-session]')]; return { ids: rows.map((b) => b.dataset.session), glyph: Object.fromEntries(rows.map((b) => [b.dataset.session, b.dataset.kind ?? ''])), text: Object.fromEntries(rows.map((b) => [b.dataset.session, b.innerText])) }; })()`);
+  await sleep(300);
+  return r;
+};
 const rowText = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"]')?.innerText ?? ''`);
 const clickRow = (C, sid) => C.eval(`document.querySelector('[data-chat-row="${sid}"] > button')?.click()`);
 const choice = (C, c) => C.eval(`document.querySelector('[data-testid="turn-choice-${c}"]')?.click()`);
@@ -95,7 +103,7 @@ const SIDEBAR_AUDIT = `(() => {
     const hasText = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (hasText && /(hidden|clip)/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1) {
       if (s.textOverflow !== 'ellipsis') out.push('clipped ' + name(e));
-      else if (!e.closest('[title]') && !e.querySelector('[title]') && !e.getAttribute('aria-label')) out.push('no hover text ' + name(e));
+      else if (!e.closest('[title], [data-kit=truncate], [data-middle-cut], [data-path]') && !e.querySelector('[title]') && !e.getAttribute('aria-description') /* ticket 1191: a kit Truncate / MiddleText / path shows the cut text in the kit tooltip */ && !e.getAttribute('aria-label')) out.push('no hover text ' + name(e));
     }
   }
   const sc = nav.querySelector('.overflow-y-auto'); if (sc && sc.scrollWidth > sc.clientWidth + 1) out.push('sideways scroll ' + sc.scrollWidth + '>' + sc.clientWidth);
@@ -124,7 +132,8 @@ try {
   let { first, C } = await open();
   await openProject(C, project);
   await T(C, `return s.actions.openProject(${JSON.stringify(project)})`);
-  await until('this project', () => C.eval(`!!document.querySelector('[data-this-project]')`), 15000);
+  // IDX-1433: the "This project" section is gone; the project in front lists its chats in the sidebar.
+  await until('this project chats', () => C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeDone}"]')`), 15000);
   await C.eval(APPLY);
   await sleep(600);
   // The Your turn filter is not in the Simpler sidebar, even if the old switch is stored on.
@@ -136,50 +145,45 @@ try {
   const t = await tags(C);
   // IDX-955: #736 one mark per blocked row: its dot. The row carries no Needs you tag, rail or cause word (the Needs you list says Approve).
   const want = { [CHATS.claudeDone]: null, [CHATS.claudeWorking]: null, [CHATS.claudeAsk]: null, [CHATS.geminiDone]: null, [CHATS.cursorWorking]: null };
-  const askGlyph = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"] [data-glyph]')?.getAttribute('data-glyph') ?? ''`);
-  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && askGlyph.startsWith('approval'), { t, askGlyph });
-  const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-sidebar-section=this-project] [data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
+  const bellNow = await bell(C);
+  const askGlyph = bellNow.glyph[CHATS.claudeAsk] ?? '';
+  check('no project row carries a Needs you tag: the blocked chat shows only its approval dot in Needs you', Object.entries(want).every(([k, v]) => (t[k] ?? null) === v) && /^(approval|permission|tool|terminal|loading)/.test(askGlyph), { t, askGlyph });
+  const rails = await C.eval(`Object.fromEntries([...document.querySelectorAll('[data-chat-row]')].map((r) => [r.dataset.chatRow, r.querySelector('[data-turn-rail]')?.dataset.turnRail ?? null]))`);
   check('no row has a rail (the blocked row has its dot only)', Object.values(rails).every((v) => v === null), rails);
   check('a Grok terminal that went quiet is "Not sure" (never a guess); the row stays calm about it', t[CHATS.grokQuiet] === null && !/Needs you|Working|Your turn|AI working/.test(await rowText(C, CHATS.grokQuiet)), t);
   check('Antigravity (terminal only) that stopped writing is not claimed as Needs you', t[CHATS.agy] === null, t);
   check('a chat nothing was said in has no tag', t[CHATS.fresh] === null, t);
-  const hover = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"] button')?.getAttribute('aria-label') ?? ''`);
+  const hover = bellNow.text[CHATS.claudeAsk] ?? '';
   check('the dot\'s hover text names the approval', /Needs you|approv|Run pnpm test/i.test(hover), hover);
   const causeWord = await C.eval(`document.querySelector('[data-chat-row="${CHATS.claudeAsk}"] [data-turn-cause-word]')?.textContent ?? ''`);
-  const listWord = await C.eval(`document.querySelector('[data-needs-row="${CHATS.claudeAsk}"]')?.innerText ?? ''`);
+  const listWord = bellNow.text[CHATS.claudeAsk] ?? '';
   check('the project row has no cause word; Needs you is the one list and it names the request', causeWord === '' && /command|Run pnpm test|approv/i.test(listWord) && /Run pnpm test/i.test(hover), { causeWord, listWord, hover });
   check('nothing amber on a finished row (no Waiting mark, no Needs you tag)', !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.geminiDone)) && !/Needs you|Your turn|Waiting/.test(await rowText(C, CHATS.claudeDone)));
 
   // 2. (the chat header tag is covered by sidebar/TurnFilter.test.tsx)
 
   // 3. Needs you lists the blocked chat. There is no Your turn / Working filter to count.
-  const railRows = await C.eval(`[...document.querySelectorAll('[data-needs-row]')].map((r) => r.dataset.needsRow)`);
+  const railRows = bellNow.ids;
   const alsoInProject = await C.eval(`!!document.querySelector('[data-chat-row="${CHATS.claudeAsk}"]')`);
-  check('Needs you lists the blocked chat once, with its approval dot, and the project list does not repeat it', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && !alsoInProject && askGlyph.startsWith('approval'), { railRows, alsoInProject, askGlyph });
+  // IDX-1433: a store-injected approval has no fetched request, so the bell block's kind reads 'loading' until one arrives; either way the block is the approval.
+  // IDX-1433: the sidebar project list keeps the blocked chat too (IDX-1221), so "does not repeat it" is retired; the bell lists it once.
+  check('Needs you (the bell) lists the blocked chat once, as an approval', railRows.length === 1 && railRows[0] === CHATS.claudeAsk && /^(approval|permission|tool|terminal|loading)/.test(askGlyph), { railRows, alsoInProject, askGlyph });
 
   // 4. Put away, not Come back / Mark as handled.
   await contextMenu(C, CHATS.fresh);
   await until('menu', async () => (await menuItems(C)).length > 3, 4000);
   const items = await menuItems(C);
   check('the row menu keeps the old lifecycle verbs off the top', !items.includes('Come back to this') && !items.includes('Mark as handled') && !items.includes('Snooze') && !items.includes('Done with this'), items);
+  // IDX-1221 (#1100): Archive is the one way out of view; Put away (snooze presets such as "Until it replies") left the chat menus on purpose.
+  // Archive (PUT_AWAY.copy.menu) is a top row of the row menu; More holds no snooze choice.
+  check('the row menu offers Archive at the top', items.includes(PUT_AWAY.copy.menu), items);
   await clickItem(C, '^More$');
-  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
-  await until('more menu', () => C.eval(`!!(${putAwayItem})`), 4000);
+  await sleep(300);
   const more = await menuItems(C);
-  check('the row menu offers Put away under More, and not Come back or Mark as handled', more.includes(PUT_AWAY.copy.menu) && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
-  await C.eval(`(${putAwayItem}).click()`);
-  await until('put away choices', async () => (await menuItems(C)).includes('Until it replies'), 4000);
-  await clickItem(C, '^Until it replies');
+  check('More offers no Put away, Come back, Mark as handled or snooze choice', !more.includes('Put away') && !more.includes('Until it replies') && !more.includes('Come back to this') && !more.includes('Mark as handled') && !more.includes('Snooze') && !more.includes('Done with this'), more);
   await C.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
   await closeMenu(C);
-  const away = await until('put away stored', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000).catch(() => false);
-  // wakeAt null is the real "until it replies" value; `??` would report that as missing.
-  const wakeAt = await C.eval(`(() => { const z = window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]; if (!z) return 'missing'; return z.wakeAt === null ? 'null' : String(z.wakeAt); })()`);
-  check('Put away until it replies keeps the chat with no wake time', away && wakeAt === 'null', { wakeAt });
-  await C.eval(`document.querySelector('[data-put-away-chats]')?.click()`);
-  await until('bring back', () => C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`), 4000);
-  check('the put-away fold offers Bring back', await C.eval(`!!document.querySelector('[data-put-away-back="${CHATS.fresh}"]')`));
 
   // 6. widths: no spill, clipped text or missing hover text with the tags and flag in the rows
   for (const theme of ['dark', 'light']) {
@@ -227,14 +231,24 @@ try {
     log(`shots in ${OUT}`);
   }
 
-  // 8. Put away survives a relaunch; the Your turn filter does not come back
+  // 8. A chat put away (snoozed) survives a relaunch; the Your turn filter does not come back
+  // IDX-1207: the menu can no longer put a chat away, but chats snoozed by an older build still live in the host (`chat_snoozes`). Seed one the way the old menu did.
+  const hostSeed = await hostRpc(DIR);
+  const wakeAt = Date.now() + 24 * 3_600_000;
+  await hostSeed.call('snooze.set', { sessionId: CHATS.fresh, wakeAt });
+  hostSeed.close();
+  await until('snooze seeded', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 8000);
   await C.eval(`window.dispatchEvent(new Event('pagehide'))`);
   await run.close(); run = undefined;
   await until('port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000);
   ({ first, C } = await open());
-  await until('this project back', () => C.eval(`!!document.querySelector('[data-this-project]')`), 20000);
+  await until('this project chats back', () => C.eval(`!!document.querySelector('[data-chat-row]')`), 20000);
   const stillAway = await until('put away back', () => C.eval(`!!window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]`), 10000).catch(() => false);
-  check('after a relaunch the chat is still put away', stillAway);
+  check('after a relaunch the chat is still put away, until the same time', stillAway && (await C.eval(`window.__idxTest.getState().snoozes[${JSON.stringify(CHATS.fresh)}]?.wakeAt ?? null`)) === wakeAt);
+  await until('snoozed fold', () => C.eval(`!!document.querySelector('[data-snoozed-chats]')`), 8000).catch(() => null);
+  await C.eval(`document.querySelector('[data-snoozed-chats]')?.click()`);
+  await until('wake now', () => C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`), 4000).catch(() => null);
+  check('the snoozed fold lists it with Wake now after the relaunch', await C.eval(`!!document.querySelector('[data-snooze-wake="${CHATS.fresh}"]')`));
   check('... and there is still no Your turn filter', !(await C.eval(`!!document.querySelector('[data-turn-filter], [data-turn-list]')`)));
 } catch (err) {
   check('script ran to the end', false, String(err.stack ?? err).slice(0, 600));

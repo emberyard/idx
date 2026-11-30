@@ -1,10 +1,12 @@
 import { MENUS } from '#config';
-import { type ReactNode, useEffect } from 'react';
+import { type KeyboardEvent, type ReactNode, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
 import { Badge } from './Badge';
 import { Kbd } from './Kbd';
+import { ModelName } from './ModelName';
+import { Tooltip } from './Tooltip';
 
-export interface ListboxOption { id: string; label: string; description?: string; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's CLI mark). */ trail?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode }
+export interface ListboxOption { id: string; label: string; description?: string; /** ticket 1327: a second line under the label (a search hit's matching text), with its own [start, length] highlights. The row is two lines tall; `marks` then belong to this line's owner. */ second?: { text: string; marks?: ReadonlyArray<readonly [number, number]>; /** ticket 1379: wrap the whole line (a long name opened for the keyboard) instead of cutting it. */ wrap?: boolean }; icon?: ReactNode; keys?: string; group?: string; /** ticket 174: a small tag after the label (e.g. Archived). */ tag?: string; /** ticket 529: dimmed, with its reason in `description`; choosing it does nothing. */ disabled?: boolean; /** ticket 700: [start, length] ranges of `label` drawn as highlighted matches. */ marks?: ReadonlyArray<readonly [number, number]>; /** ticket 712: a small mark right after the label (a chat's mark). */ trail?: ReactNode; /** Fixed cells between the label and `meta` (the palette's project column and agent mark), so every row of a kind lines up. */ aside?: ReactNode; /** ticket 935: right-aligned, after the description: a time or a value, the same on every row of a kind. */ meta?: ReactNode; /** ticket 1370: the label is a model name: cut in the middle with its tag kept (`ModelName`), the search's letters marked. */ fit?: 'model'; /** ticket 1370: the app tooltip on the label (hover, and while the keyboard is on the row when the list says `tipActive`). */ tip?: string }
 
 function enabledIds(options: readonly ListboxOption[]): string[] {
   return options.filter((o) => !o.disabled).map((o) => o.id);
@@ -37,7 +39,20 @@ export interface ListboxProps {
   onActiveChange: (id: string) => void;
   onSelect: (id: string) => void;
   emptyText: string;
+  /** ticket 1327: a row's label takes the whole row before it is cut; the description gets what is left (the search palette). Without it the label stops at three fifths. */
+  titleFirst?: boolean;
   className?: string;
+  /** Set when this list itself is focused (a time list). Omit it and focus stays on the owner, as `Select` does. */
+  tabIndex?: number;
+  /** ticket 1370: the typed search, for the marks on `fit: 'model'` labels. */
+  query?: string | undefined;
+  /** ticket 1370: each group heading carries its number of rows. */
+  groupCounts?: boolean;
+  /** ticket 1370: the active row's `tip` is shown (the keyboard moved onto it). */
+  tipActive?: boolean;
+  /** ticket 1370: a small action at the end of a group heading (the model picker's Hide this provider). */
+  groupAction?: ((group: string) => ReactNode) | undefined;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
 }
 
 /**
@@ -49,25 +64,39 @@ export interface ListboxProps {
 /** ticket 1164: one variant, the picker (a search box over it is the owner's own input; the list is the same). */
 export const LISTBOX_VARIANTS = ['picker'] as const;
 export const LISTBOX_SIZE_TOKENS = { md: 'menu-item' } as const;
-export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, className }: ListboxProps) {
+export function Listbox({ id, label, options, activeId, onActiveChange, onSelect, emptyText, titleFirst = false, className, tabIndex, onKeyDown, query, groupCounts = false, tipActive = false, groupAction }: ListboxProps) {
+  // The description starts from nothing and grows into what the label leaves; it gives way first.
+  const descClass = titleFirst ? 'min-w-0 grow shrink-[999] basis-0 truncate text-xs text-muted-foreground' : 'min-w-0 flex-1 truncate text-xs text-muted-foreground';
   // Keep the active option visible when the list scrolls inside its container (arrows, paging).
   useEffect(() => {
     if (activeId === null) return;
     document.getElementById(optionDomId(id, activeId))?.scrollIntoView?.({ block: 'nearest' });
   }, [id, activeId]);
+  // ticket 1388: a list that scrolls under a still pointer makes the browser send a mouse move with the SAME position: that is the rows moving, not
+  // the person, so the highlight stays. Only a move to another position counts.
+  const lastPointer = useRef<string | null>(null);
+  const pointerMoved = (e: { clientX: number; clientY: number }): boolean => {
+    const at = `${e.clientX},${e.clientY}`;
+    if (at === lastPointer.current) return false;
+    lastPointer.current = at;
+    return true;
+  };
+  const owned = tabIndex !== undefined;
+  const rootClass = cn('flex flex-col p-1', owned && 'focus-ring', className);
+  const activeDesc = owned && activeId !== null ? optionDomId(id, activeId) : undefined;
   if (options.length === 0) {
     return (
-      <div id={id} role="listbox" aria-label={label} data-kit="listbox" data-variant="picker" className={cn('flex flex-col p-1', className)}>
+      <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
         <p role="status" className="px-3 py-4 text-center text-sm text-muted-foreground">{emptyText}</p>
       </div>
     );
   }
   const groups = [...new Set(options.map((o) => o.group ?? ''))];
   return (
-    <div id={id} role="listbox" aria-label={label} data-kit="listbox" data-variant="picker" className={cn('flex flex-col p-1', className)}>
+    <div id={id} role="listbox" aria-label={label} tabIndex={tabIndex} onKeyDown={onKeyDown} aria-activedescendant={activeDesc} data-kit="listbox" data-variant="picker" className={rootClass}>
       {groups.map((g) => (
         <div key={g || 'default'} role="group" aria-label={g || label}>
-          {g ? <div className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{g}</div> : null}
+          {g ? <div className="flex items-baseline gap-2 px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground"><span className="min-w-0 truncate">{g}</span>{groupCounts ? <span data-group-count className="ml-auto shrink-0 font-normal tabular-nums text-subtle-foreground">{options.filter((o) => (o.group ?? '') === g).length}</span> : null}{groupAction ? <span className={cn('shrink-0', !groupCounts && 'ml-auto')}>{groupAction(g)}</span> : null}</div> : null}
           {options.filter((o) => (o.group ?? '') === g).map((o) => (
             <div
               key={o.id}
@@ -75,18 +104,33 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
               role="option"
               aria-selected={o.id === activeId}
               aria-disabled={o.disabled || undefined}
-              onMouseMove={() => o.id !== activeId && onActiveChange(o.id)}
+              onMouseMove={(e) => { if (!o.disabled && pointerMoved(e) && o.id !== activeId) onActiveChange(o.id); }}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => { if (!o.disabled) onSelect(o.id); }}
-              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
+              data-two-line={o.second ? true : undefined}
+              className="flex min-h-menu-item cursor-default items-center gap-2 rounded-md px-2 py-1 text-sm aria-selected:bg-overlay-selected aria-disabled:opacity-(--idx-effect-disabled-opacity) data-two-line:items-start data-two-line:py-1.5 [&_svg:not([class*='size-'])]:size-icon [&_svg:not([class*='text-'])]:text-muted-foreground"
             >
               {o.icon}
-              <span className={o.description ? 'min-w-0 max-w-3/5 shrink-0 truncate' : 'min-w-0 flex-1 truncate'}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>
-              {o.trail}
-              {o.tag ? <Badge>{o.tag}</Badge> : null}
-              {o.description ? <span className="min-w-0 flex-1 truncate text-right text-xs text-muted-foreground">{o.description}</span> : null}
-              {o.meta && o.description ? <span aria-hidden className="-mx-1 shrink-0 text-xs text-muted-foreground">·</span> : null}
-              {o.meta ? <span data-option-meta className="shrink-0 text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
+              {o.second ? (
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="flex min-w-0 items-center gap-2">
+                    {titleOf(o, query, o.description ? 'min-w-0 truncate' : 'min-w-0 flex-1 truncate', tipActive && o.id === activeId)}
+                    {o.trail}
+                    {o.tag ? <Badge>{o.tag}</Badge> : null}
+                    {o.description ? <span className={descClass}>{o.description}</span> : null}
+                  </span>
+                  <span data-option-second className={cn('min-w-0 text-xs text-muted-foreground', o.second.wrap ? 'break-all' : 'truncate')}>{o.second.marks && o.second.marks.length > 0 ? <Marked text={o.second.text} marks={o.second.marks} /> : o.second.text}</span>
+                </span>
+              ) : (
+                <>
+                  {titleOf(o, query, !o.description ? 'min-w-0 flex-1 truncate' : titleFirst ? 'min-w-0 truncate' : 'min-w-0 max-w-3/5 shrink-0 truncate', tipActive && o.id === activeId)}
+                  {o.trail}
+                  {o.tag ? <Badge className="shrink-0">{o.tag}</Badge> : null}
+                  {o.description ? <span className={descClass}>{o.description}</span> : null}
+                </>
+              )}
+              {o.aside}
+              {o.meta ? <span data-option-meta className="max-w-[40%] min-w-24 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">{o.meta}</span> : null}
               {o.keys ? <Kbd keys={o.keys} /> : null}
             </div>
           ))}
@@ -94,6 +138,16 @@ export function Listbox({ id, label, options, activeId, onActiveChange, onSelect
       ))}
     </div>
   );
+}
+
+/** A row's label: plain (with its marks), or a model name (ticket 1370), inside the app tooltip when the row has one. */
+function titleOf(o: ListboxOption, query: string | undefined, cls: string, keyTip: boolean): ReactNode {
+  const body = o.fit === 'model'
+    ? <ModelName text={o.label} query={query} className={cls.replace(' truncate', '')} />
+    : <span data-option-title className={cls}>{o.marks && o.marks.length > 0 ? <Marked text={o.label} marks={o.marks} /> : o.label}</span>;
+  const titled = o.fit === 'model' ? <span data-option-title className={cn('flex', cls.replace(' truncate', ''))}>{body}</span> : body;
+  if (!o.tip) return titled;
+  return <Tooltip label={o.tip} show={keyTip} className={cn('min-w-0', cls.includes('flex-1') && 'flex-1')}>{titled}</Tooltip>;
 }
 
 /** ticket 700: `text` with the given [start, length] ranges in <mark> (ranges outside the text are ignored). */

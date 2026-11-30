@@ -18,8 +18,8 @@ import type { Permission } from '../host/rpc';
 const mk = (id: string, level: 'safe' | 'caution' | 'serious' | null, command: string, extra: Partial<Permission> = {}): Permission =>
   makePermission({ id, sessionId: 's1', tool: 'Bash', input: { command }, ...(level ? { risk: { level, reason: `Because ${id}` } } : {}), ...extra });
 const LOW = mk('low', 'safe', 'pnpm test');
-const MEDIUM = mk('medium', 'caution', 'pnpm install');
-const HIGH = mk('high', 'serious', 'rm -rf ./build');
+const MEDIUM = mk('medium', 'caution', 'git push origin feat/resize');
+const HIGH = mk('high', 'serious', 'rm -rf ~/Documents/archive');
 const BYPASS_HELD = mk('held', 'caution', 'npm publish', { held: { key: 'publish', reason: 'publishes', label: 'Publish' } });
 const PLAN = makePermission({ id: 'plan1', sessionId: 's1', tool: 'ExitPlanMode', input: { plan: '# Plan\n\n1. one' }, allowAlways: true });
 const QUESTION = makePermission({
@@ -76,7 +76,7 @@ describe('approval lock: order, words and slots of every answer button', () => {
     const p = renderWithIdx(<PermissionCard permission={PLAN} active />);
     const planCard = screen.getByRole('group', { name: 'Plan approval' });
     const planWords = buttons(planCard).map((b) => b.split('|')[0] ?? '');
-    expect(planWords.findIndex((w) => /Approve and switch to Accept edits/.test(w))).toBeLessThan(planWords.findIndex((w) => /Approve and switch to Ask first/.test(w)));
+    expect(planWords.findIndex((w) => /Approve and switch to Edits only/.test(w))).toBeLessThan(planWords.findIndex((w) => /Approve and switch to Ask first/.test(w)));
     expect(planWords.findIndex((w) => /Ask first/.test(w))).toBeLessThan(planWords.findIndex((w) => /Keep planning/.test(w)));
     expect(planWords.some((w) => /Always/.test(w))).toBe(false);
     p.unmount();

@@ -69,6 +69,17 @@ describe('IDX-488: Grok chat_history.jsonl read-back', () => {
     expect(snap?.records).toHaveLength(4)
     expect((await readGrokSnapshot(join(sess, 'chat_history.jsonl'), snap!.mark))?.records).toEqual([])
   })
+
+  it('an empty preferred folder does not hide the history in another folder', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'idx-488-'))
+    const cwd = join(dir, 'proj')
+    mkdirSync(cwd)
+    mkdirSync(join(dir, 'sessions', encodeURIComponent(cwd), SID), { recursive: true })
+    const other = join(dir, 'sessions', encodeURIComponent('/other'), SID)
+    mkdirSync(other, { recursive: true })
+    writeFileSync(join(other, 'chat_history.jsonl'), REAL)
+    expect(await findGrokSessionFile({ home: dir, cwd, sessionId: SID })).toBe(join(other, 'chat_history.jsonl'))
+  })
 })
 
 /** IDX-650: Grok 1.0.70 `active_sessions.json` (real shape, 27 Oct 2026): interactive sessions only, never `agent stdio`. */

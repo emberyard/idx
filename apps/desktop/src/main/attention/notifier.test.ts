@@ -4,7 +4,7 @@ import { AttentionNotifier, type NotifierDeps } from './notifier';
 
 const a = (sessionId: string, kind: AttentionItem['kind'] = 'permission'): AttentionItem => ({ sessionId, projectId: 'p1', kind, since: 1 });
 
-function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId: string | null } | null = null, prefs: { enabled: boolean; sound: boolean; finished?: boolean } = { enabled: true, sound: false }, windowIds?: string[]) {
+function setup(lists: AttentionItem[][], viewing: { projectId: string; sessionId: string | null } | null = null, prefs: Awaited<ReturnType<NotifierDeps['prefs']>> = { enabled: true, sound: false }, windowIds?: string[]) {
   const clicks: Array<() => void> = [];
   const deps: NotifierDeps = {
     list: vi.fn(async () => lists.shift() ?? []),
@@ -110,9 +110,81 @@ describe('AttentionNotifier', () => {
     await n.refresh();
     expect(deps.notify).toHaveBeenCalledWith({ title: 'One', body: 'Fix the login bug: Finished' }, expect.any(Function), expect.anything(), expect.anything());
   });
+  it('quiet hours and a switched-off kind silence the banner and the bounce, not the badge', async () => {
+    const quiet = setup([[], [a('s1', 'permission')]], null, { enabled: true, sound: false, quietStart: 22, quietEnd: 7 });
+    const n = new AttentionNotifier({ ...quiet.deps, hour: () => 23 });
+    await n.refresh();
+    await n.refresh();
+    expect(quiet.deps.notify).not.toHaveBeenCalled();
+    expect(quiet.deps.bounce).not.toHaveBeenCalled();
+    expect(quiet.deps.setBadge).toHaveBeenLastCalledWith('1');
+    const questionsOff = setup([[], [a('s1', 'question'), a('s2', 'permission')]], null, { enabled: true, sound: false, question: false });
+    await questionsOff.n.refresh();
+    await questionsOff.n.refresh();
+    expect(questionsOff.deps.notify).toHaveBeenCalledTimes(1);
+    expect(questionsOff.deps.bounce).toHaveBeenCalledTimes(1);
+  });
+  it('a snoozed chat keeps its badge and skips the banner', async () => {
+    const { n, deps } = setup([[], [a('s1', 'permission')]]);
+    const snoozed = new AttentionNotifier({ ...deps, snoozedIds: async () => ['s1'] });
+    await snoozed.refresh();
+    await snoozed.refresh();
+    expect(deps.notify).not.toHaveBeenCalled();
+    expect(deps.setBadge).toHaveBeenLastCalledWith('1');
+  });
   it('coalesces overlapping refreshes', async () => {
     const { n, deps } = setup([[], [], []]);
     await Promise.all([n.refresh(), n.refresh(), n.refresh()]);
     expect(deps.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('a notify that throws is retried later and does not drop the other new chats', async () => {
+    const items = [a('s1'), a('s2'), a('s3')];
+    const { n, deps } = setup([[], items, items]);
+    let calls = 0;
+    (deps.notify as ReturnType<typeof vi.fn>).mockImplementation(() => { calls += 1; if (calls === 1) throw new Error('nope'); });
+    await n.refresh();
+    await expect(n.refresh()).resolves.toBeUndefined();
+    expect(deps.notify).toHaveBeenCalledTimes(3);
+    (deps.notify as ReturnType<typeof vi.fn>).mockReset();
+    await n.refresh();
+    expect(deps.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('the summary is about the held chats, even when an older chat is the one on screen', async () => {
+    const lists: AttentionItem[][] = [
+      [a('A')],
+      [a('A'), a('B'), a('C'), a('D'), a('E')],
+    ];
+    let timer: (() => void) | null = null;
+    const focusSession = vi.fn();
+    const notify = vi.fn();
+    const n = new AttentionNotifier({
+      list: async () => lists.shift() ?? [],
+      setBadge: () => {},
+      setDock: () => {},
+      notify,
+      viewing: () => ({ projectId: 'p1', sessionId: 'A' }),
+      prefs: async () => ({ enabled: true, sound: false }),
+      bounce: () => {},
+      projectName: () => 'One',
+      focusSession,
+      sessionTitles: async () => ({}),
+      pendingPermission: async () => null,
+      allowOnce: async () => true,
+      log: () => {},
+      now: () => 0,
+      setTimer: (fn) => { timer = fn; return 1; },
+    });
+    await n.refresh();
+    notify.mockClear();
+    await n.refresh();
+    expect(timer).toEqual(expect.any(Function));
+    notify.mockClear();
+    timer!();
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringMatching(/more chat/) }), expect.any(Function), [], { silent: true });
+    const open = notify.mock.calls[0]![1] as () => void;
+    open();
+    expect(focusSession).toHaveBeenCalledWith('p1', 'E');
   });
 });

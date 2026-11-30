@@ -13,11 +13,12 @@
 //      the overflow holds "Don't remind me about this" and it is still there after a relaunch; the guide's "Learn these next" lists the clicked action and a learned
 //      one shows its tick.
 //   5e. (IDX-498, IDX-638) switching tabs by mouse is counted but never tipped: holding ⌘ shows each tab's number instead. A learned key
-//      (⌘J) is hinted once; it is not hinted again in the same session (IDX-1190). "Don't remind me about this" mutes it,
+//      (the panel key) is hinted once; it is not hinted again in the same session (IDX-1190). "Don't remind me about this" mutes it,
 //      Settings lists it with "Remind me again". Screenshots at 1440.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { SHORTCUTS } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-shortcuts-'));
@@ -26,6 +27,16 @@ const DIR = mkdtempSync(join(tmpdir(), 'idx-shortcuts-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check } = results();
 const META = 4;
+const CTRL = 2;
+// IDX-1207 (#1152): the generic "Toggle right panel" icon is gone; the header's named panel buttons teach their own key. The hint checks are driven by the
+// header Files button (shortcut panel.files); its id, label and key come from the shortcut table, never typed here.
+const PANEL_ID = 'panel.files';
+const PANEL = SHORTCUTS.find((x) => x.id === PANEL_ID);
+const PANEL_LABEL = PANEL.label;
+const GLYPH = { mod: '⌘', ctrl: '⌃', shift: '⇧', alt: '⌥' };
+const PANEL_KEYS = PANEL.keys[0].split('+').map((k) => GLYPH[k] ?? k.toUpperCase()).join('');
+const PANEL_KEY = PANEL.keys[0].split('+').at(-1); // '1'
+const PANEL_BTN = 'button[data-panel-toggle=files]';
 
 const key = async (c, k, code, vk, modifiers = 0) => {
   await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: k, code, windowsVirtualKeyCode: vk, modifiers });
@@ -66,9 +77,10 @@ try {
   await until('palette', () => c.eval(`!!document.querySelector('[role="dialog"] input')`), 5000);
   await typeInto(c, '[role="dialog"] input', 'Keyboard shortcuts');
   await sleep(500);
-  const paletteRow = await c.eval(`[...document.querySelectorAll('[role="option"]')].map((o) => o.textContent).find((t) => t.startsWith('Keyboard shortcuts')) ?? null`);
+  // IDX-1433: the search also finds the Settings page ("Keyboard shortcuts" under Appearance) first; the command row is the one that carries ⌘/.
+  const paletteRow = await c.eval(`[...document.querySelectorAll('[role="option"]')].map((o) => o.textContent).find((t) => t === 'Keyboard shortcuts⌘/') ?? null`);
   check('⌘K row "Keyboard shortcuts" shows ⌘/', paletteRow === 'Keyboard shortcuts⌘/', paletteRow);
-  await key(c, 'Enter', 'Enter', 13);
+  await c.eval(`[...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Keyboard shortcuts⌘/')?.click()`);
   check('⌘K ▸ Keyboard shortcuts opens the guide', await until('palette→guide', () => guideOpen(c), 5000).catch(() => false));
   await closeGuide(c);
 
@@ -114,51 +126,71 @@ try {
   // 4. hints where he clicks: a project's actions menu (unit tests cover the chat ⋯ menu), and a sidebar button
   const opened = await click(c, `document.querySelector('button[aria-label="Project actions"]')`);
   const menuText = opened ? await until('project menu', async () => c.eval(`document.querySelector('[role="menu"]')?.textContent ?? null`), 5000).catch(() => null) : null;
-  check('the project actions menu says "New chat in this project" and shows no ⌘T (IDX-469: ⌘T follows focus, so the key is only on File ▸ New Chat or Tab and in the guide)', !!menuText && menuText.includes('New chat in this project') && !menuText.includes('⌘T') && /Open in new window⌘/.test(menuText), menuText);
+  // IDX-1207: #1100 (IDX-1221) took "New chat in this project" out of the project menu (one door: the sidebar's New chat, ⌘N, the palette).
+  check('the project actions menu shows its own keys (Open in new window ⌘…) and no ⌘T (IDX-469: ⌘T follows focus, so the key is only on File ▸ New Chat or Tab and in the guide)', !!menuText && !menuText.includes('⌘T') && /Open in new window⌘/.test(menuText), menuText);
   await c.shot(join(OUT, 'project-menu.png'));
   await key(c, 'Escape', 'Escape', 27);
   const navs = await c.eval(`[...document.querySelectorAll('button')].map((b) => b.textContent).filter((t) => /⌘/.test(t))`);
-  // The Projects row carries its count ("Projects 1") in the same button as the shortcut.
-  check('sidebar Projects and New chat show ⌘0 and ⌘N', navs.some((t) => /^Projects\s*\d*⌘0$/.test(t)) && navs.some((t) => /^(New chat|Start a chat)⌘N$/.test(t)), navs);
+  // IDX-1259: the sidebar's Projects row is gone (Projects is a section label with no key text), so only New chat shows its key (⌘N) on the page.
+  check('sidebar New chat shows ⌘N', navs.some((t) => /^(New chat|Start a chat)⌘N$/.test(t)), navs);
 
   // 5. adaptive hints (IDX-183). A page-side recorder keeps every tip that ever appeared (they auto-dismiss).
-  await c.eval(`localStorage.removeItem('idx.shortcuts.learning'); window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  await c.eval(`localStorage.removeItem('idx.shortcuts.learning'); window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
   const tips = () => c.eval('window.__tips.slice()');
   const state = async () => JSON.parse((await c.eval(`localStorage.getItem('idx.shortcuts.learning')`)) ?? '{}');
-  const press = async (btn, n) => { for (let i = 0; i < n; i++) { await click(c, `document.querySelector('button[aria-label="${btn}"]')`); await sleep(600); } };
-  const keys = async (k, code, vk, n) => { for (let i = 0; i < n; i++) { await key(c, k, code, vk, META); await sleep(600); } };
+  const press = async (btn, n) => { for (let i = 0; i < n; i++) { await click(c, btn.startsWith('button[') ? `document.querySelector(${JSON.stringify(btn)})` : `document.querySelector('button[aria-label="${btn}"]')`); await sleep(600); } };
+  const keys = async (k, code, vk, n, mods = META) => { for (let i = 0; i < n; i++) { await key(c, k, code, vk, mods); await sleep(600); } };
 
-  // 5a. learned: 2 clicks, 2 key presses (⌘J), then 2 more clicks: counted, no tip yet. IDX-602 Relentless (the default): a learned key comes back on the 3rd click after learning (tested for panel.toggle in 5e), never silently stops
-  await press('Toggle right panel', 2);
-  await keys('j', 'KeyJ', 74, 2);
-  await press('Toggle right panel', 2);
+  // IDX-1225 turned hints off by default (showShortcutHints: false); this suite is about the hints, so it turns them on and picks Relentless pacing (Settings ▸ Hint style), which the assertions below describe. Tips now sit in the sidebar's hint slot.
+  await c.eval(`window.__idxTest.prefs.getState().update({ showShortcutHints: true, shortcutHintMode: 'relentless' })`);
+  // The panel buttons live in a chat's header (#1152), so put a chat in front first (again after each relaunch, which lands on Home).
+  const inChat = async () => { await c.eval(`window.__idxTest.actions.openChat(${JSON.stringify(s1.projectId)}, ${JSON.stringify(s1.id)})`); await until('panel button', () => c.eval(`!!document.querySelector(${JSON.stringify(PANEL_BTN)})`), 8000); };
+  await inChat();
+  // 5a. learned: 2 clicks, 2 key presses (the panel key), then 2 more clicks: counted, no tip yet. IDX-602 Relentless (the default): a learned key comes back on the 3rd click after learning (tested for panel.files in 5e), never silently stops
+  await press(PANEL_BTN, 2);
+  await keys(PANEL_KEY, `Digit${PANEL_KEY}`, 48 + Number(PANEL_KEY), 2, META | CTRL);
+  await press(PANEL_BTN, 2);
   let st = await state();
-  check('⌘J: 4 clicks + 2 key presses counted, marked learned, 2 clicks since, no tip yet', st.clicks?.['panel.toggle'] === 4 && st.since?.['panel.toggle'] === 2 && st.keys?.['panel.toggle'] === 2 && st.learned?.['panel.toggle'] === true && (await tips()).length === 0, JSON.stringify(st));
+  check(`${PANEL_KEYS}: 4 clicks + 2 key presses counted, marked learned, 2 clicks since, no tip yet`, st.clicks?.[PANEL_ID] === 4 && st.since?.[PANEL_ID] === 2 && st.keys?.[PANEL_ID] === 2 && st.learned?.[PANEL_ID] === true && (await tips()).length === 0, JSON.stringify(st));
 
+  await c.eval(`window.__idxTest.setState({ view: 'home' })`); await sleep(300); // back off the chat for the sidebar checks
   // 5b. a click-first user: 2 clicks quiet, 3rd shows one tip with the key, 5 more clicks no more
   await press('Toggle sidebar', 2);
   check('2 clicks on Toggle sidebar: no tip yet', (await tips()).length === 0, await tips());
   await press('Toggle sidebar', 1);
   const t1 = await tips();
   check('the 3rd click shows one bottom tip with ⌘B', t1.length === 1 && t1[0].includes('⌘B') && t1[0].startsWith('Tip:'), t1);
-  check('the tip is one line: close and an overflow, no stacked buttons', await c.eval(`(() => { const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return false; const labels = [...t.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()); return labels.includes('Dismiss') && labels.includes('Hint options') && !labels.includes("Don't remind me about this"); })()`));
-  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
-  await until('hint overflow', () => c.eval(`[...document.querySelectorAll('[role="menuitem"]')].some((b) => (b.textContent || '').includes("Don't remind me about this"))`), 4000);
-  await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`);
+  // A tip is passive: it lives in the sidebar's hint slot and is not drawn while the sidebar is hidden (the 3rd click hid it). IDX-1207: when
+  // the sidebar comes back the tip is there at once (the sidebar registers its slot); it is never a floating card over the chat.
+  const floating = await c.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status]')`);
+  if (!(await c.eval(`window.__idxTest.getState().sidebarOpen`))) await c.eval(`window.__idxTest.setState({ sidebarOpen: true })`);
+  const tipShown = await until('tip in the sidebar', () => c.eval(`!!document.querySelector('[data-hint-slot] [role=status]') || null`), 3000).then(() => true).catch(() => false);
+  check('the tip shows in the sidebar as soon as the sidebar is back, and never floats over the chat', tipShown && !floating, { tipShown, floating });
+  await sleep(400);
+  if (tipShown) {
+    check('the tip is one line: close and an overflow, no stacked buttons', await c.eval(`(() => { const t = document.querySelector(':is([data-hint-slot], [data-toast-region="bottom"]) [role=status]'); if (!t) return false; const labels = [...t.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim()); return labels.includes('Dismiss') && labels.includes('Hint options') && !labels.includes("Don't remind me about this"); })()`));
+    await click(c, `[...document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
+    await until('hint overflow', () => c.eval(`[...document.querySelectorAll('[role="menuitem"]')].some((b) => (b.textContent || '').includes("Don't remind me about this"))`), 4000);
+    await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`);
+  } else {
+    // Fallback only while the tip is hidden (the bug the check above reports): mute through the same store the overflow item writes, so the later checks still run.
+    await c.eval(`(() => { const l = window.__idxTest.learn.getState(); l.set({ ...l.state, muted: { ...l.state.muted, 'sidebar.toggle': true } }); return true; })()`);
+  }
   await until('sidebar mute stored', async () => (await state()).muted?.['sidebar.toggle'] === true ? true : null, 4000);
   check("Don't remind me is stored for that shortcut", (await state()).muted?.['sidebar.toggle'] === true, JSON.stringify((await state()).muted));
   await c.shot(join(OUT, 'hint-tip.png'));
-  const noFocus = await c.eval(`!document.querySelector('[data-toast-region="bottom"]')?.contains(document.activeElement)`);
+  const noFocus = await c.eval(`!document.querySelector(':is([data-hint-slot], [data-toast-region="bottom"])')?.contains(document.activeElement)`);
   check('the tip does not take focus', noFocus);
   await press('Toggle sidebar', 5);
   check('IDX-602 Relentless: 5 more clicks inside the 60 s cooldown do not stack a second tip (8 clicks counted; the next hint is due on the next click after the cooldown)', (await tips()).length === 1 && (await state()).clicks?.['sidebar.toggle'] === 8, JSON.stringify([await tips(), (await state()).clicks]));
 
+  await c.eval(`window.__idxTest.setState({ view: 'chat' })`); await sleep(300); // leave Home again (5b went there so no chat is waiting on the user)
   // 5c. guide: Learn these next lists the clicked action; the learned one shows its tick
   await key(c, '/', 'Slash', 191, META);
   await until('guide', () => guideOpen(c), 5000);
   const nextRows = await c.eval(`[...document.querySelectorAll('[data-testid="learn-next"] li')].map((l) => l.getAttribute('data-learn'))`);
-  check('Learn these next lists Toggle sidebar and not the learned ⌘J', nextRows.includes('sidebar.toggle') && !nextRows.includes('panel.toggle'), nextRows);
-  check('the learned row shows its tick', await c.eval(`!!document.querySelector('li[data-shortcut="panel.toggle"] [data-testid="learned"]')`));
+  check(`Learn these next lists Toggle sidebar and not the learned ${PANEL_KEYS}`, nextRows.includes('sidebar.toggle') && !nextRows.includes(PANEL_ID), nextRows);
+  check('the learned row shows its tick', await c.eval(`!!document.querySelector('li[data-shortcut="${PANEL_ID}"] [data-testid="learned"]')`));
   await c.shot(join(OUT, 'guide-learn-next.png'));
   await closeGuide(c);
 
@@ -171,9 +203,10 @@ try {
   const win3 = await until('window after relaunch 2', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   c = await rendererFor(PORTS, win3.id);
   await until('page after relaunch 2', () => c.eval(`!!window.__idxTest`), 8000);
+  await c.eval(`window.__idxTest.prefs.getState().update({ showShortcutHints: true, shortcutHintMode: 'relentless' })`);
   st = await state();
-  check('counts and learned survive a relaunch', st.clicks?.['sidebar.toggle'] === 8 && st.learned?.['panel.toggle'] === true && st.shown?.['sidebar.toggle'] === 1, JSON.stringify(st));
-  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  check('counts and learned survive a relaunch', st.clicks?.['sidebar.toggle'] === 8 && st.learned?.[PANEL_ID] === true && st.shown?.['sidebar.toggle'] === 1, JSON.stringify(st));
+  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
   await press('Toggle sidebar', 1); // IDX-1190: already hinted once, so a relaunch does not show it again
   const t2 = await tips();
   check('after the relaunch the same shortcut is not hinted again', t2.length === 0, t2);
@@ -194,8 +227,11 @@ try {
 
   // 6. where the shortcut list lives (Keyboard is a Settings entry, not a footer button)
   await c.eval(`window.__idxTest.actions.openSettings('shortcuts')`);
-  await until('keyboard entry', () => c.eval(`document.querySelector('h1')?.textContent === 'Keyboard' && !!document.querySelector('[data-testid="shortcut-filter"]')`), 8000);
-  check('Settings has a Keyboard entry', await c.eval(`document.querySelector('h1')?.textContent === 'Keyboard'`));
+  // IDX-1433: the shortcut list is a fold on the Appearance page now (`shortcut-list-toggle`); open it to reach the filter and the rows.
+  await until('shortcut list toggle', () => c.eval(`!!document.querySelector('[data-testid="shortcut-list-toggle"]')`), 8000);
+  await c.eval(`(() => { if (!document.querySelector('[data-testid="shortcut-filter"]')) document.querySelector('[data-testid="shortcut-list-toggle"]')?.click(); })()`);
+  await until('keyboard entry', () => c.eval(`!!document.querySelector('[data-testid="shortcut-filter"]')`), 8000);
+  check('Settings has a Keyboard entry', await c.eval(`[...document.querySelectorAll('[data-settings-row]')].some((r) => /^Keyboard shortcuts/.test(r.innerText.trim()) && !!r.querySelector('[data-testid="shortcut-list-toggle"]'))`)); // IDX-1433 (ticket 1327): the entry is the "Keyboard shortcuts" row on Appearance that opens the list
   check('the Keyboard entry lists Toggle sidebar', await c.eval(`!![...document.querySelectorAll('[data-settings-row]')].find((r) => /Toggle sidebar/.test(r.innerText))`));
   await c.eval(`window.__idxTest.actions.closeSettings()`);
 
@@ -247,7 +283,7 @@ try {
     const stopped = await until('stopped row', async () => c.eval(`!!document.querySelector('[data-notice="stopped"]')`), 8000).catch(() => false);
     f = await focusInfo();
     check('(Esc) Enter stops: "Stopped by you" row, focus back in the box, draft kept', stopped && !f.confirm && f.box && f.value === 'drxaft', f);
-    check('(Esc) the turn work stays: the Bash step is still in the transcript', await c.eval(`/Worked(?: for [^·]+)? · 1 step/.test(document.body.innerText)`));
+    check('(Esc) the turn work stays: the Bash step is still in the transcript (its work row reads "Ran 1 command")', await c.eval(`[...document.querySelectorAll('[data-work-label]')].some((e) => /^(?:Ran 1 command|Worked(?: for [^·]+)? · 1 step)/.test(e.innerText.trim()))`));
     check('(Esc) no raw "[Request interrupted" text anywhere', !(await c.eval(`document.body.innerText.includes('Request interrupted')`)));
     await c.shot(join(OUT, 'stopped-row.png'));
     await click(c, `document.querySelector('[data-notice="stopped"] [data-action="continue"]')`);
@@ -267,7 +303,7 @@ try {
     const sentNow = await until('queued sent', async () => c.eval(`!document.querySelector('[data-queued]') && document.body.innerText.includes('then this one')`), 8000).catch(() => false);
     check('(Esc) with a message queued it is sent at once as one message: no confirm, the queue is empty, the text is in the chat and not back in the box', sentNow && !f.confirm && !String(f.value ?? '').includes('then this one'), f);
   }
-  // 5e. (IDX-498) mouse switching counts. A second project, then the strip tabs. Fresh relaunch with the cooldown cleared.
+  // 5e. (IDX-498, IDX-1259) A second project, then ⌘1 / ⌘2 (the strip tabs are gone). Fresh relaunch with the cooldown cleared.
   const hostB = await hostRpc(DIR);
   const beta = await hostB.call('project.create', { path: (() => { const b = join(DIR, 'projects', 'beta'); mkdirSync(b, { recursive: true }); return b; })() });
   await hostB.call('project.open', { id: beta.id });
@@ -279,78 +315,64 @@ try {
   c = await rendererFor(PORTS, win5.id);
   await until('page after relaunch 4', () => c.eval(`!!window.__idxTest`), 8000);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(win5.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(400);
-  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll('[data-toast-region="bottom"] [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
-  await c.eval(`(() => { window.__idxTest.prefs?.getState().update({ showProjectTabs: true, projectTabsChosen: true }); window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: true }); })()`);
+  await c.eval(`window.__tips = []; new MutationObserver(() => { for (const t of document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) [role="status"]')) { const x = t.textContent; if (!window.__tips.includes(x)) window.__tips.push(x); } }).observe(document.body, { childList: true, subtree: true, characterData: true }); true`);
+  await c.eval(`(() => { window.__idxTest.actions.closeSettings(); window.__idxTest.setState({ view: 'home', sidebarOpen: false }); })()`); // IDX-1207 (#1146): the project tabs show only while the sidebar is hidden
   await openProject(c, proj.id); await openProject(c, beta.id);
-  const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('[data-strip-tab]').length, list: !!document.querySelector('[role=tablist][aria-label=Projects]'), pref: window.__idxTest.prefs?.getState?.().showProjectTabs ?? null }; })()`);
-  await until('both project tabs', async () => (await tabState()).n >= 2, 15000).catch(async (e) => { throw new Error(`${e.message} ${JSON.stringify(await tabState())}`); });
-  const tabIds = await c.eval(`[...document.querySelectorAll('[data-strip-tab]')].map((e) => e.getAttribute('data-strip-tab'))`);
-  const tabClick = async (id) => { await click(c, `document.querySelector('[data-strip-tab="${id}"]')`); await sleep(700); };
-  const [first, second] = tabIds;
-  // real switches by mouse, always to the tab that is not in front, until two are counted; the next one is the 3rd
-  const swCount = async () => (await state()).clicks?.['project.switch'] ?? 0;
-  const activeTab = () => c.eval(`document.querySelector('[data-strip-tab][aria-selected="true"]')?.getAttribute('data-strip-tab')`);
-  const switchOther = async () => { const cur = await activeTab(); const want = cur === first ? second : first; await tabClick(want); return want; };
-  for (let guard = 0; (await swCount()) < 2 && guard < 6; guard++) await switchOther();
-  check('project tab switches by click are counted as project.switch', (await swCount()) === 2, JSON.stringify((await state()).clicks));
-  check('no tip before the 3rd switch', (await tips()).length === 0, await tips());
-  // IDX-638 (panels audit F8): the 3rd tab switch shows NO tip. Holding ⌘ shows each tab's ⌘1…⌘9 number on the strip instead; release hides it.
-  await switchOther();
-  check('IDX-638: the 3rd tab switch shows no tip (counted, 3 clicks)', (await tips()).length === 0 && (await swCount()) === 3, JSON.stringify([await tips(), await swCount()]));
-  const slotNums = () => c.eval(`[...document.querySelectorAll('[data-strip-tab]')].map((t) => t.querySelector('[data-strip-slot]')?.textContent ?? null)`);
-  await c.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: META });
-  const held = await until('slot numbers', async () => { const n = await slotNums(); return n.every((x) => x !== null) ? n : false; }, 3000).catch(() => null);
-  check('IDX-638: holding ⌘ shows each tab its number, 1 and 2 in strip order', JSON.stringify(held) === JSON.stringify(['1', '2']), held);
-  await c.shot(join(OUT, 'tabs-cmd-held-1440.png'));
-  await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Meta', code: 'MetaLeft', windowsVirtualKeyCode: 91, modifiers: 0 });
-  await until('slot numbers gone', async () => (await slotNums()).every((x) => x === null) ? true : null, 4000);
-  check('IDX-638: releasing ⌘ hides the numbers (icons back)', (await slotNums()).every((x) => x === null), await slotNums());
+  await c.eval(`window.__idxTest.setState({ view: 'chat' })`); // the header shows the project tabs in a chat view only (header redesign)
+  const tabState = () => c.eval(`(() => { const s = window.__idxTest.getState(); return { view: s.view, ids: s.windowProjectIds, n: document.querySelectorAll('header [data-strip-tab]').length, list: !!document.querySelector('header [role=tablist][aria-label=Projects]') }; })()`);
+  // IDX-1259: the header draws no project tab strip (sidebar hidden or shown). The checks that clicked a tab (project.switch click counting, the ⌘-held tab numbers) went with it:
+  // the click counter (countTabSwitch) and the slot numbers lived only on the strip. What stays is learning ⌘1 / ⌘2 by keyboard with two projects open and the sidebar hidden.
+  const tabsUp = await until('both projects open', async () => (await tabState()).ids.length >= 2, 8000).then(() => true).catch(() => false);
+  const ts = await tabState();
+  check('two projects are open and the header draws no project tab strip (IDX-1259)', tabsUp && ts.n === 0 && !ts.list, JSON.stringify(ts));
   // learned by keyboard (⌘1, ⌘2) is a mark only
   await keys('1', 'Digit1', 49, 1); await keys('2', 'Digit2', 50, 1);
   st = await state();
   check('⌘1 and ⌘2 mark project.switch learned', st.learned?.['project.switch'] === true, JSON.stringify(st.learned));
   check('learned does not mute it', st.muted?.['project.switch'] !== true);
-  // IDX-602 Relentless, now driven by Toggle right panel (learned by ⌘J in 5a, 2 clicks since; the cooldown was cleared before this launch):
+  // IDX-602 Relentless, now driven by the header Files button (panel.files, learned by its key in 5a, 2 clicks since; the cooldown was cleared before this launch):
   // the next click brings the reminder; inside the 60 s cooldown more clicks are counted but do not stack a second one.
+  await inChat();
+  await c.eval(`window.__idxTest.setState({ sidebarOpen: true })`); await sleep(400); // the strip checks above hid the sidebar; tips live in it
   await c.eval(`window.__tips = []; true`);
-  await press('Toggle right panel', 1);
+  await press(PANEL_BTN, 1);
   const t4 = await tips();
-  check('a learned shortcut clicked again is hinted again as a reminder (Toggle right panel, ⌘J)', t4.length === 1 && t4[0].startsWith('Still clicking?') && t4[0].includes('⌘J'), t4);
+  check(`a learned shortcut clicked again is hinted again as a reminder (${PANEL_LABEL}, ${PANEL_KEYS})`, t4.length === 1 && t4[0].startsWith('Still clicking?') && t4[0].includes(PANEL_KEYS), t4);
   await c.shot(join(OUT, 'hint-switch-again-1440.png'));
-  await click(c, `[...document.querySelectorAll('[data-toast-region="bottom"] button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
+  await click(c, `[...document.querySelectorAll(':is([data-hint-slot], [data-toast-region="bottom"]) button')].find((b) => b.getAttribute('aria-label') === 'Hint options')`);
   await until('reminder overflow', () => c.eval(`[...document.querySelectorAll('[role="menuitem"]')].some((b) => (b.textContent || '').includes("Don't remind me about this"))`), 4000);
   check("the reminder offers Don't remind me about this in the overflow", await click(c, `[...document.querySelectorAll('[role="menuitem"]')].find((b) => (b.textContent || '').includes("Don't remind me about this"))`));
-  await until('panel mute stored', async () => (await state()).muted?.['panel.toggle'] === true ? true : null, 4000);
-  await press('Toggle right panel', 6);
+  await until('panel mute stored', async () => (await state()).muted?.[PANEL_ID] === true ? true : null, 4000);
+  await press(PANEL_BTN, 6);
   st = await state();
-  check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.['panel.toggle'] ?? 0) >= 5 && (await tips()).length === 1, JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
+  check('still clicking after learned: counted, but no second tip inside the cooldown', (st.since?.[PANEL_ID] ?? 0) >= 5 && (await tips()).length === 1, JSON.stringify(st.since) + ' ' + JSON.stringify(await tips()));
   // IDX-602 Relentless: no once-per-session limit. After the 60 s cooldown, 3 more clicks bring the same hint again in the SAME session.
   // The cooldown arithmetic is unit-tested. Here the same store the app writes moves lastShownAt back, still in this session, then the real clicks must hint again.
   await c.eval(`(() => { const l = window.__idxTest.learn.getState(); l.set({ ...l.state, lastShownAt: Date.now() - 120000 }); return true; })()`);
   await c.eval(`window.__tips = []; true`);
-  await press('Toggle right panel', 3);
+  await press(PANEL_BTN, 3);
   const t5 = await tips();
   check('IDX-1190: after the cooldown the same shortcut is not hinted again in the same session', t5.length === 0, t5);
   st = await state();
-  check("Don't remind me about this mutes panel.toggle for good", st.muted?.['panel.toggle'] === true, JSON.stringify(st.muted));
+  check(`Don't remind me about this mutes ${PANEL_ID} for good`, st.muted?.[PANEL_ID] === true, JSON.stringify(st.muted));
   // Settings lists the muted ones and can undo
   await key(c, ',', 'Comma', 188, META);
   await until('settings open', async () => c.eval(`window.__idxTest.getState().view === 'settings'`), 8000);
   await c.eval(`window.__idxTest.setState({ settingsSection: 'shortcuts' })`);
   await until('muted list', async () => c.eval(`!!document.querySelector('[data-testid="muted-hints"]')`), 8000);
   const mutedList = await c.eval(`document.querySelector('[data-testid="muted-hints"]')?.textContent ?? ''`);
-  check('Settings lists the muted shortcuts (Toggle right panel and the earlier Toggle sidebar)', mutedList.includes('Toggle right panel') && mutedList.includes('Toggle sidebar'), mutedList);
+  check(`Settings lists the muted shortcuts (${PANEL_LABEL} and the earlier Toggle sidebar)`, mutedList.includes(PANEL_LABEL) && mutedList.includes('Toggle sidebar'), mutedList);
   await c.shot(join(OUT, 'settings-muted-1440.png'));
-  await click(c, `[...document.querySelectorAll('[data-testid="muted-hints"] li')].find((l) => l.textContent.includes('Toggle right panel'))?.querySelector('button')`);
+  await click(c, `[...document.querySelectorAll('[data-testid="muted-hints"] li')].find((l) => l.textContent.includes(${JSON.stringify(PANEL_LABEL)}))?.querySelector('button')`);
   await sleep(300);
   st = await state();
-  check('Remind me again in Settings undoes the mute', st.muted?.['panel.toggle'] !== true && st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
+  check('Remind me again in Settings undoes the mute', st.muted?.[PANEL_ID] !== true && st.muted?.['sidebar.toggle'] === true, JSON.stringify(st.muted));
   await c.eval(`window.__idxTest.setState({ view: 'chat' })`);
   await sleep(500);
 
   await c.eval(`(() => { const t = window.__idxTest; t.setState({ windowProjectIds: t.getState().windowProjectIds.filter((i) => i !== ${JSON.stringify(beta.id)}) }); })()`);
   await sleep(300);
-  await tabClick(proj.id); // the later steps drive the chat in alpha: put it back in front
+  await c.eval(`window.__idxTest.actions.openProject(${JSON.stringify(proj.id)})`); // IDX-1433: the project strip tabs are gone (IDX-1259); put the project back in front through the store
 } catch (err) {
   check('run completed', false, String(err?.stack ?? err));
 } finally {

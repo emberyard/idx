@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
@@ -20,7 +20,8 @@ export function budgetSentence(d: RunningProcesses): string {
     : b.pressure !== 'normal' ? `${idle} because memory is tight right now.`
     : b.automatic ? `${idle} while memory is plentiful.` : `${idle}.`;
   if (b.totalBytes <= 0) return `At most ${d.maxLive} chats run at once; starting another stops the one used longest ago. ${tail}`;
-  return `Up to ${d.maxLive} chats can stay live on this Mac (using about ${gbWords(b.maxBytes)} of ${gbWords(b.totalBytes)}). ${tail}`;
+  const terms = b.agentTerminals ? ` ${CHAT_PROCESSES.terminalsShare(b.agentTerminals)}` : ''; // ticket 1446
+  return `Up to ${d.maxLive} ${d.maxLive === 1 ? 'chat' : 'chats'} can stay live on this Mac (using about ${gbWords(b.maxBytes)} of ${gbWords(b.totalBytes)}).${terms} ${tail}`;
 }
 
 /**
@@ -32,7 +33,8 @@ export function RunningNow() {
   const client = useClient();
   const [data, setData] = useState<RunningProcesses | null>(null);
   const [failed, setFailed] = useState(false);
-  const [stopping, setStopping] = useState<string | null>(null);
+  const stoppingRef = useRef(new Set<string>());
+  const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
@@ -42,14 +44,17 @@ export function RunningNow() {
   }, [client, tick]);
 
   const stop = async (p: RunningProcess) => {
-    if (!p.sessionId) return;
-    setStopping(p.sessionId);
+    if (!p.sessionId || stoppingRef.current.has(p.sessionId)) return;
+    // Several Stops can be in flight. Remembering only the latest one re-enabled the others, so a second click stopped the same chat twice.
+    stoppingRef.current.add(p.sessionId);
+    setStopping(new Set(stoppingRef.current));
     try {
       await client.call('processes.stop', { sessionId: p.sessionId });
     } catch (e) {
       toast({ title: "Couldn't stop it", description: e instanceof Error ? e.message : String(e), tone: 'error' });
     } finally {
-      setStopping(null);
+      stoppingRef.current.delete(p.sessionId);
+      setStopping(new Set(stoppingRef.current));
       setTick((n) => n + 1);
     }
   };
@@ -58,7 +63,7 @@ export function RunningNow() {
     <div className="flex flex-col gap-2" data-testid="running-now">
       <Card>
         {data.processes.length === 0 ? (
-          <Row label="No chat is running" description="A chat starts its agent when you send to it." compact><span /></Row>
+          <Row label={CHAT_PROCESSES.noneRunning} description={CHAT_PROCESSES.noneHint} compact><span /></Row>
         ) : data.processes.map((p) => (
           <Row key={p.pid} compact
             label={p.title ?? AGENT[p.kind]}
@@ -66,7 +71,7 @@ export function RunningNow() {
             <span className="flex items-center gap-2">
               <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatBytes(p.rssBytes)}</span>
               {p.sessionId ? (
-                <Button size="xs" variant="ghost" disabled={stopping === p.sessionId} onClick={() => void stop(p)}
+                <Button size="xs" variant="ghost" disabled={stopping.has(p.sessionId)} onClick={() => void stop(p)}
                   aria-label={`Stop ${p.title ?? AGENT[p.kind]}`}>Stop</Button>
               ) : null}
             </span>
@@ -78,7 +83,7 @@ export function RunningNow() {
           </Row>
         ) : null}
         <Row label="Total" description={budgetSentence(data)} compact>
-          <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span>
+          {data.totalRssBytes > 0 ? <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground" data-testid="running-total">{formatBytes(data.totalRssBytes)}</span> : <span data-testid="running-total" />}
         </Row>
       </Card>
     </div>

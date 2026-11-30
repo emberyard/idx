@@ -21,9 +21,9 @@ export const GUIDE = {
       title: 'Windows and projects',
       lines: [
         'A window holds project tabs. A project is a folder on this Mac.',
-        'Add a folder, open another window, or open Projects. Switch project or chat without leaving the keyboard. The first nine open projects have number keys.',
+        'Add a folder, open another window, or open Projects. Switch project or chat without leaving the keyboard. The first nine open projects have number keys. The first nine chats in the sidebar have their own.',
       ],
-      shortcuts: ['window.new', 'project.open', 'projects.go', 'project.quickSwitch', 'project.switch'] as const satisfies readonly ShortcutId[],
+      shortcuts: ['window.new', 'project.open', 'projects.go', 'project.quickSwitch', 'project.switch', 'session.switch'] as const satisfies readonly ShortcutId[],
       settings: 'general',
     },
     {
@@ -51,9 +51,9 @@ export const GUIDE = {
       title: NEEDS_YOU.label,
       lines: [
         `${NEEDS_YOU.label} means a chat is waiting: ${NEEDS_YOU.cause.permission}, ${NEEDS_YOU.cause.question}, or ${NEEDS_YOU.cause.error}.`,
-        'Jump to the next one from anywhere. Nothing in that list is approved for you.',
+        'Jump to the next or previous one from anywhere. Nothing in that list is approved for you.',
       ],
-      shortcuts: ['attention.next'] as const satisfies readonly ShortcutId[],
+      shortcuts: ['attention.next', 'attention.prev'] as const satisfies readonly ShortcutId[],
       settings: 'general',
     },
     {
@@ -105,11 +105,11 @@ export type GuideTopicId = (typeof GUIDE.topics)[number]['id'];
 export interface GuideSettingsPage { id: string; label: string }
 
 /**
- * One-page handover. `oldNav` is the full Settings list; `simplerNav` is the shorter one.
+ * One-page handover. `screenList` is the Settings list on screen; `storedPages` names each stored page id.
  * Both are passed in by the test from the renderer nav, so a renamed page fails the test.
  */
-export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], simplerNav: readonly GuideSettingsPage[], alsoPages: readonly string[] = []): string {
-  const pageIds = new Set<string>([...oldNav.map((p) => p.id), ...simplerNav.map((p) => p.id), ...alsoPages]);
+export function renderKnowledgeTransfer(screenList: readonly GuideSettingsPage[], storedPages: readonly GuideSettingsPage[], alsoPages: readonly string[] = []): string {
+  const pageIds = new Set<string>([...screenList.map((p) => p.id), ...storedPages.map((p) => p.id), ...alsoPages]);
   for (const topic of GUIDE.topics) {
     if (!pageIds.has(topic.settings)) throw new Error(`guide topic ${topic.id} links to unknown settings page ${topic.settings}`);
     for (const id of topic.shortcuts) if (!SHORTCUTS.some((s) => s.id === id)) throw new Error(`guide topic ${topic.id} names unknown shortcut ${id}`);
@@ -137,13 +137,13 @@ export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], si
   lines.push('');
   for (const f of LABS.features) lines.push(`- ${f.name} (\`${f.id}\`) ships ${f.ships}${f.retired ? ', retired' : ''}`);
   lines.push('');
-  lines.push('### Settings, full list');
+  lines.push('### Settings, the list on screen (SETTINGS_LOOK)');
   lines.push('');
-  for (const p of oldNav) lines.push(`- ${p.label} (\`${p.id}\`)`);
+  for (const p of screenList) lines.push(`- ${p.label} (\`${p.id}\`)`);
   lines.push('');
-  lines.push('### Settings, shorter list');
+  lines.push('### Settings pages by stored id (SETTINGS_PAGES)');
   lines.push('');
-  for (const p of simplerNav) lines.push(`- ${p.label} (\`${p.id}\`)`);
+  for (const p of storedPages) lines.push(`- ${p.label} (\`${p.id}\`)`);
   lines.push('');
   lines.push('### Keys the guide names');
   lines.push('');
@@ -161,7 +161,7 @@ export function renderKnowledgeTransfer(oldNav: readonly GuideSettingsPage[], si
   lines.push('');
   lines.push('## Release');
   lines.push('');
-  lines.push('- A feature PR adds `packages/protocol/changelog.d/<ticket>.json`. It does not edit the unreleased changelog entry and it does not bump the version.');
+  lines.push('- A feature PR may add `packages/protocol/changelog.d/<ticket>.json` (not required). It does not edit the unreleased changelog entry and it does not bump the version.');
   lines.push('- The version bump is its own PR. `node scripts/release/release.mjs <version> --ticket <ticket>` folds the fragments, runs the checks, opens the PR, and tags after CI is green.');
   lines.push('- The steps in full are in `docs/DEVELOPING.md` under Release.');
   lines.push(`- ${TRUST.section} and ${LABS.section} are Settings pages, not release gates.`);

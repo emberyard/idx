@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { DATA_PERMISSIONS, OBSERVABILITY } from '@idx/protocol/config';
 import { ErrorStore, RotatingFile, createJsonLogger, folderBytes, readTail, type JsonLog } from '@idx/protocol/log-file';
+import { isLogName } from '@idx/protocol/log-view';
+import type { LogRead } from '../../shared/bridge';
 import { describeError, redact, scrubConfig, type ErrorRecord, type ErrorRecordInput } from '@idx/protocol/observability';
 
 /** What the renderer shows as a calm "Something went wrong in X" notice (ids only, no content). */
@@ -216,9 +218,21 @@ export class MainObservability {
     return readdirSync(dir).filter((n) => /\.(jsonl|log)(\.\d+)?$/.test(n)).sort().map((n) => join(dir, n));
   }
 
+  /**
+   * IDX-1419: a log for the in-app log view. Only a file that is in the logs folder listing (no path from the window is
+   * ever joined unchecked), redacted like the bundle, lines from earlier versions kept (the view is local, nothing leaves).
+   */
+  readLog(name: string): LogRead {
+    const files = this.logFiles().map((p) => basename(p));
+    if (!isLogName(name) || !files.includes(name)) return { name, text: '', bytes: 0, found: false, cut: false, files };
+    const bytes = safeSize(join(this.d.dataDir, 'logs', name));
+    const text = this.logTail(name, { tailBytes: OBSERVABILITY.viewer.tailBytes, keepOlder: true });
+    return { name, text, bytes, found: true, cut: bytes > OBSERVABILITY.viewer.tailBytes, files };
+  }
+
   /** The newest part of a live log, redacted again (the raw host.log is not written through the redactor). */
-  logTail(name: string): string {
-    const text = readTail(join(this.d.dataDir, 'logs', name), OBSERVABILITY.bundle.logTailBytes);
+  logTail(name: string, opts: { tailBytes?: number; keepOlder?: boolean } = {}): string {
+    const text = readTail(join(this.d.dataDir, 'logs', name), opts.tailBytes ?? OBSERVABILITY.bundle.logTailBytes);
     // JSON lines are redacted value by value (so every line stays valid JSON); other lines as text.
     // IDX-82: lines an earlier version wrote (timestamped before this version first ran) are left out.
     const out: string[] = [];
@@ -226,7 +240,7 @@ export class MainObservability {
       if (!line.startsWith('{')) { out.push(redact(line, { home: this.d.home })); continue; }
       try {
         const v = JSON.parse(line) as { ts?: unknown };
-        if (typeof v.ts === 'string' && Date.parse(v.ts) < this.versionSince) continue;
+        if (!opts.keepOlder && typeof v.ts === 'string' && Date.parse(v.ts) < this.versionSince) continue;
         out.push(JSON.stringify(scrubConfig(v, this.d.home)));
       } catch { out.push(redact(line, { home: this.d.home })); }
     }

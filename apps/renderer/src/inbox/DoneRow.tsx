@@ -2,10 +2,10 @@
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { memo, useEffect, useRef } from 'react';
 import { cn } from '../lib/cn';
-import { formatAge } from '../lib/format';
+import { formatAge, plainWhen } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { placeOf, sessionLabel } from '../store/selectors';
-import { Button, Row, StatusGlyph } from '../ui';
+import { Button, Row, StatusGlyph, Tooltip } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { chipWord } from '../ship/model';
 import { usePr } from '../ship/usePr';
@@ -36,24 +36,24 @@ export const DoneRow = memo(function DoneRow({ row, now, active }: { row: DoneMo
   };
   const canReview = f.count > 0 && !!result.summaryId;
   return (
-    <li ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className="group/row">
+    <li data-reveal-group="" ref={root} data-testid="inbox-done-row" data-session={session.id} data-outcome={result.outcome} data-unread={row.unread || undefined} data-active={active || undefined} className="group/row">
       <Row variant="list" size="sm" selected={active} onClick={open} title={sessionLabel(session)} leading={<StatusGlyph kind={failed ? 'error' : 'done'} label={failed ? C.failed : 'Done'} />}
         controlProps={{ 'data-testid': 'row-title', 'aria-description': placeOf(project) }}
         meta={
           <span className="flex items-center gap-2">
             <CliMark session={session} surface="panel" />
-            {row.unread ? <span data-testid="row-unread" role="img" aria-label={C.unread} title={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /> : null}
-            <time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} title={new Date(result.finishedAt).toLocaleString()}>{formatAge(Math.max(0, now - result.finishedAt))}</time>
+            {row.unread ? <Tooltip bare label={C.unread}><span data-testid="row-unread" role="img" aria-label={C.unread} className="size-1.5 shrink-0 rounded-full bg-ok" /></Tooltip> : null}
+            <Tooltip bare label={plainWhen(result.finishedAt, now)}><time className="type-caption tabular-nums text-muted-foreground" dateTime={new Date(result.finishedAt).toISOString()} aria-description={plainWhen(result.finishedAt, now)}>{formatAge(Math.max(0, now - result.finishedAt))}</time></Tooltip>
           </span>
         }>
       <div className="flex min-w-0 items-center gap-2 pr-2 pb-1 pl-8 type-meta text-muted-foreground">
         {failed ? <span data-testid="row-failed" className="shrink-0 font-medium text-danger-text">{C.failed}</span> : null}
         {!failed && prWord?.glyph === 'fail' ? <span data-testid="row-checks-failing" className="shrink-0 font-medium text-error-foreground">{prWord.short}</span> : null}
-        <span data-testid="row-outcome" className="min-w-0 truncate" title={result.spokenSummary ?? undefined}>{said}</span>
+        <Tooltip bare label={result.spokenSummary ?? ''}><span data-testid="row-outcome" className="min-w-0 truncate" aria-description={result.spokenSummary && result.spokenSummary !== said ? result.spokenSummary : undefined}>{said}</span></Tooltip>
         {f.count > 0 ? <span data-testid="row-files" className="shrink-0 tabular-nums">{C.files(f.count, f.add, f.del)}</span> : null}
         {/* The slot is always there (Review shows on hover, focus, or while the row is unread), so nothing reflows. */}
         <span className="ml-auto flex shrink-0 items-center">
-          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" className={cn('-mr-2 transition-quick', !row.unread && 'opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100')} onClick={review}>{C.review}</Button> : null}
+          {canReview ? <Button size="xs" variant="quiet" data-testid="row-review" data-reveal="" data-shown={row.unread ? '' : undefined} className="-mr-2 transition-quick" onClick={review}>{C.review}</Button> : null}
         </span>
       </div>
       </Row>

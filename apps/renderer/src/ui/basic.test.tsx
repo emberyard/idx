@@ -9,8 +9,8 @@ describe('primitives', () => {
     const onClick = vi.fn();
     render(<Button onClick={onClick}>Start</Button>);
     const b = screen.getByRole('button', { name: 'Start' });
-    expect(b.className).toContain('bg-primary');
-    expect(b.className).toContain('h-control');
+    expect(b.className).toContain('bg-primary'); // one primary: the ink fill, never blue
+    expect(b.className).toMatch(/\bmin-h-control\b/);
     await userEvent.click(b);
     expect(onClick).toHaveBeenCalledOnce();
   });
@@ -20,11 +20,15 @@ describe('primitives', () => {
   });
   it('Input is a textbox', () => {
     render(<Input aria-label="Address" />);
-    expect(screen.getByRole('textbox', { name: 'Address' }).className).toContain('h-input');
+    expect(screen.getByRole('textbox', { name: 'Address' }).className).toMatch(/\bmin-h-input\b/);
   });
   it('Kbd formats shortcuts', () => {
     render(<Kbd keys="mod+k" />);
     expect(screen.getByText('⌘K').tagName).toBe('KBD');
+  });
+  it('IDX-1192: Kbd default ink is foreground so a shortcut stays readable on the chip and on a selected row', () => {
+    render(<Kbd keys="mod+k" />);
+    expect(screen.getByText('⌘K').className.split(/\s+/)).toContain('text-foreground');
   });
   it('Kbd has an on-primary tone with the primary-foreground ink', () => {
     render(<Kbd keys="1" tone="on-primary" />);

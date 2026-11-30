@@ -35,20 +35,15 @@ describe('ticket 267: back and forward through what was shown', () => {
     expect(h.history.at(-1)).toEqual(ref(`x${DETAILS.historyMax + 4}`));
     expect(h.cursor).toBe(DETAILS.historyMax - 1);
   });
-  it('an item that was closed comes back as the preview tab', () => {
+  it('an item that was closed comes back as a tab', () => {
     detailsMemory.open('c1', A); detailsMemory.open('c1', B);
     detailsMemory.close('c1', B);
     detailsMemory.close('c1', A);
     expect(detailsMemory.tabs('c1')).toEqual([]);
     detailsMemory.go('c1', -1);
-    expect(detailsMemory.get('c1')).toMatchObject({ preview: A, active: A });
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [A], active: A });
     detailsMemory.go('c1', 1);
-    expect(detailsMemory.get('c1')).toMatchObject({ preview: B, active: B });
-  });
-  it('a pinned item is simply activated, not copied into the preview tab', () => {
-    detailsMemory.open('c1', A); detailsMemory.pin('c1', A); detailsMemory.open('c1', B);
-    detailsMemory.go('c1', -1);
-    expect(detailsMemory.get('c1')).toMatchObject({ pinned: [A], preview: B, active: A });
+    expect(detailsMemory.get('c1')).toMatchObject({ tabs: [A, B], active: B });
   });
   it('history and cursor survive a restart; an older stored entry without them still reads', () => {
     detailsMemory.open('c1', A); detailsMemory.open('c1', B); detailsMemory.go('c1', -1);
@@ -56,7 +51,7 @@ describe('ticket 267: back and forward through what was shown', () => {
     resetDetailsMemoryForTests();
     expect(detailsMemory.get('c1')).toMatchObject({ history: [A, B], cursor: 0 });
     localStorage.setItem(`${DETAILS.keyPrefix}old`, JSON.stringify({ v: { pinned: [A], preview: null, active: A }, at: Date.now() }));
-    expect(detailsMemory.get('old')).toMatchObject({ pinned: [A], history: [], cursor: -1, follow: false });
+    expect(detailsMemory.get('old')).toMatchObject({ tabs: [A], history: [], cursor: -1, follow: false });
   });
   it('the keys are ⌥← and ⌥→ (back, forward) and F (follow): no chord collides', () => {
     for (const id of ['details.back', 'details.forward', 'details.follow'] as const) expect(shortcutCollisions(id)).toEqual([]);
@@ -84,16 +79,13 @@ const setMessages = (store: { setState: (f: (s: never) => never) => void }, mess
   act(() => { (store as unknown as { setState: (p: unknown) => void }).setState({ messages: { s1: messages.map((m) => ({ ...m, sessionId: 's1' })) } }); });
 
 describe('ticket 267: back and forward in the panel', () => {
-  it('the buttons follow the history and ⌥← / ⌥→ work from inside the panel but not while typing', async () => {
+  // ticket 1338: the Back / Forward buttons went with the arrows (tabs replace them); the keys stay.
+  it('⌥← / ⌥→ work from inside the panel but not while typing', async () => {
     detailsMemory.open('s1', A); detailsMemory.open('s1', B);
     const { user } = renderWithIdx(<><input aria-label="x" /><DetailsView projectId="p1" /></>, { state: state(turn([task('toolu_B', 'completed')])) });
-    const back = screen.getByRole('button', { name: DETAILS.copy.back });
-    const fwd = screen.getByRole('button', { name: DETAILS.copy.forward });
-    expect(back).toBeEnabled(); expect(fwd).toBeDisabled();
-    await user.click(back);
-    expect(detailsMemory.get('s1').active).toEqual(A);
-    expect(fwd).toBeEnabled();
     (document.querySelector('[data-details-header]') as HTMLElement).focus();
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(detailsMemory.get('s1').active).toEqual(A);
     await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
     expect(detailsMemory.get('s1').active).toEqual(B);
     await user.click(screen.getByLabelText('x'));
@@ -173,29 +165,13 @@ describe('IDX-528: header clarity', () => {
     renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'running')])) });
     expect(screen.getByRole('button', { name: DETAILS.copy.follow })).toHaveTextContent(DETAILS.copy.followLabel);
   });
-  it('Previous / Next item opened show only once there is history to walk', () => {
-    detailsMemory.open('s1', A);
-    const first = renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
+  // ticket 1338: the pane has tabs now; the arrows that walked one item at a time are gone (⌥← / ⌥→ still walk the history).
+  it('no Previous / Next arrows: each open item is a tab', () => {
+    detailsMemory.open('s1', A); detailsMemory.open('s1', B);
+    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_A', 'completed'), task('toolu_B', 'completed')])) });
     expect(screen.queryByRole('button', { name: DETAILS.copy.back })).toBeNull();
-    first.unmount();
-    detailsMemory.open('s1', B);
-    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
-    expect(screen.getByRole('button', { name: DETAILS.copy.back })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: DETAILS.copy.forward })).toBeDisabled();
-  });
-  it('a preview tab carries a Preview marker and a hover text about double-click; a kept tab does not', () => {
-    detailsMemory.open('s1', A); detailsMemory.pin('s1', A); detailsMemory.open('s1', B);
-    renderWithIdx(<DetailsView projectId="p1" />, { state: state(turn([task('toolu_B', 'completed')])) });
-    expect(screen.getAllByTestId('preview-marker')).toHaveLength(1);
-    const preview = screen.getAllByRole('tab').find((t) => t.querySelector('[data-testid="preview-marker"]'));
-    expect(preview).toBeTruthy();
-    vi.useFakeTimers();
-    fireEvent.pointerEnter(preview!.parentElement!);
-    act(() => { vi.advanceTimersByTime(600); });
-    expect(screen.getByRole('tooltip')).toHaveTextContent(DETAILS.copy.previewHint);
-    vi.useRealTimers();
-    expect(screen.getByRole('button', { name: DETAILS.copy.pinTab })).toBeInTheDocument();
-    expect(DETAILS.copy.pinTab).toBe('Keep open');
+    expect(screen.queryByRole('button', { name: DETAILS.copy.forward })).toBeNull();
+    expect(screen.getAllByRole('tab')).toHaveLength(2);
   });
   it('the empty hint names files, outputs, changes and plans, not only sub-agents', () => {
     for (const w of ['file', 'output', 'change', 'plan', 'sub-agent']) expect(DETAILS.copy.emptyHint).toContain(w);

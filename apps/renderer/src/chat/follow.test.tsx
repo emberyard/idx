@@ -40,7 +40,10 @@ describe('Follow mode logic (IDX-400)', () => {
     expect(followToolDefault(f, 't1', true)).toBe(false);
     expect(followToolDefault(f, 't3', false)).toBe(true);
     expect(followToolDefault(f, 'other', true)).toBe(true);
-    expect(followWorkDefault(f, f.workId, false)).toBe(true);
+    // A running block stays folded (the one running line is its sign), whatever the detail level says; another block keeps its own default.
+    expect(followWorkDefault(f, f.workId, false)).toBe(false);
+    expect(followWorkDefault(f, f.workId, true)).toBe(false);
+    expect(followWorkDefault(f, 'work-x', true)).toBe(true);
     expect(followWorkDefault(f, 'work-x', false)).toBe(false);
     expect(followTarget(buildTimeline(running(), false))).toBeNull();
   });
@@ -53,10 +56,13 @@ describe('Follow mode logic (IDX-400)', () => {
 });
 
 describe('Follow mode in the transcript (IDX-400)', () => {
-  it('follows while a turn works even when a snapshot says Off', () => {
+  const openBlock = () => fireEvent.click(screen.getByRole('button', { name: /\d+ steps?/ }));
+  it('a running turn stays folded by default (its one sign is the running line); opening it follows the newest step, even when a snapshot says Off', () => {
     setLab('off');
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
-    expect(screen.getByRole('button', { name: /^Working/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /\d+ steps?/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(steps()).toEqual([]);
+    openBlock();
     expect(steps().at(-1)).toBe('Read:true');
   });
   it('On while working: the block opens, only the newest step is open, a failed one stays open', () => {
@@ -67,17 +73,20 @@ describe('Follow mode in the transcript (IDX-400)', () => {
       res('t1', 'a.ts'), res('t2', 'Exit code 1\nboom', true),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', msgs) });
+    openBlock();
     expect(steps()).toEqual(['Bash:false', 'Bash:true', 'Read:true']);
   });
   it('a hand-opened step stays as the person left it', () => {
     setLab('on');
     foldMemory.set('s1', 't1', true);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
+    openBlock();
     expect(steps()).toEqual(['Bash:true', 'Bash:false', 'Read:true']);
   });
   it('a click or a wheel pauses it: the followed step stays, later steps do not open', () => {
     setLab('on');
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
+    openBlock();
     fireEvent.wheel(screen.getByRole('log'));
     const more = [...running(), makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', ts: 4, parts: [use('t4', 'Bash', { command: 'date' })] })];
     act(() => { store.setState({ messages: { s1: more } }); });
@@ -86,15 +95,16 @@ describe('Follow mode in the transcript (IDX-400)', () => {
   it('follows the newest step as it arrives, then the turn ending releases it', () => {
     setLab('on');
     const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
+    openBlock();
     const more = [...running(), makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', ts: 4, parts: [use('t4', 'Bash', { command: 'date' })] })];
     act(() => { store.setState({ messages: { s1: more } }); });
     expect(steps()).toEqual(['Bash:false', 'Bash:false', 'Read:false', 'Bash:true']);
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, s1: { ...s.sessions.s1!, status: 'idle' } } })); });
     expect(steps().every((s) => s.endsWith(':false'))).toBe(true);
   });
-  it('Limited to other projects still follows here', () => {
+  it('Limited to other projects: the block is folded here as well', () => {
     setLab('limited', ['other']);
     renderWithIdx(<Transcript sessionId="s1" />, { state: state('working', running()) });
-    expect(screen.getByRole('button', { name: /^Working/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: /\d+ steps?/ }).getAttribute('aria-expanded')).toBe('false');
   });
 });

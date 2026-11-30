@@ -118,6 +118,12 @@ export function iconOnlyRoles(pickers: readonly Pick<PickerBox, 'role' | 'chip' 
 
 const px = (v: string): number => Number.parseFloat(v) || 0;
 const width = (el: Element | null): number => el?.getBoundingClientRect().width ?? 0;
+/**
+ * ticket 1340: what a toolbar item takes beside the chips. The v5 row puts the mode chip inside the lead and the model chip inside the trail,
+ * so an item's own width already holds those chips; counted again as "aside" they were paid for twice and the model chip went icon-only
+ * in a roomy message box (the name gone, only "· Work" left).
+ */
+const asideWidth = (el: Element): number => width(el) - Array.from(el.querySelectorAll('[data-picker]')).reduce((sum, c) => sum + width(c), 0);
 
 /** The `picker-label-min` size token, read from the theme (never a literal). */
 const labelMin = (): number => px(getComputedStyle(document.documentElement).getPropertyValue('--idx-size-picker-label-min'));
@@ -142,7 +148,7 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   });
   const contentW = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
   const groupEl = el.querySelector<HTMLElement>('[data-pickers]');
-  const asideW = Array.from(el.children).filter((c) => c !== groupEl && getComputedStyle(c).position !== 'absolute').map(width);
+  const asideW = Array.from(el.children).filter((c) => c !== groupEl && getComputedStyle(c).position !== 'absolute').map(asideWidth);
   const fresh = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
     const label = chip.querySelector<HTMLElement>('[data-picker-label]');
     return { chip, role: chip.dataset.picker as PickerRole, box: { role: chip.dataset.picker as PickerRole, chip: width(chip), label: width(label), natural: label?.scrollWidth ?? 0 } };
@@ -166,7 +172,7 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   });
   // The picker group never squeezes below its chips' minimums: past that the actions wrap to a second line.
   const group = el.querySelector<HTMLElement>('[data-pickers]');
-  const aside = Array.from(el.children).filter((c) => c !== group && getComputedStyle(c).position !== 'absolute').map(width);
+  const aside = Array.from(el.children).filter((c) => c !== group && getComputedStyle(c).position !== 'absolute').map(asideWidth);
   if (group) {
     const chips = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]'));
     const minSum = chips.reduce((sum, c) => sum + px(c.style.getPropertyValue('--picker-min')), 0) + gap * Math.max(0, chips.length - 1);

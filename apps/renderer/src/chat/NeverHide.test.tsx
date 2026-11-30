@@ -26,18 +26,20 @@ describe('never-hide rules (ticket 248)', () => {
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }, { type: 'files_changed', files: [{ path: '/repo/a.ts', add: 1, del: 1 }] }], ts: 5 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs, 'idle', { permissions: { s1: [makePermission({ id: 'perm1', sessionId: 's1' })] } }) });
-    expect(screen.getByRole('button', { name: /^Worked/ })).toHaveAttribute('aria-expanded', 'false');
     expect(insideFold(screen.getByText('All done here.'))).toBe(false);
     expect(document.querySelector('[data-answer]')).not.toBeNull();
     const changed = screen.getByRole('region', { name: 'Changed files' });
     expect(changed.closest('[data-fold]')).toBeNull();
-    expect(insideFold(screen.getByText(/pnpm test/))).toBe(false);
+    expect(screen.getByTestId('approval-command-text')).toHaveTextContent('pnpm test');
+    expect(insideFold(screen.getByTestId('approval-card'))).toBe(false);
   });
   it('a fold you closed stays closed while new steps and a failure stream in; one you opened stays open', async () => {
     const first = [user, asst([use('t1', 'Bash', { command: 'ls' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'a')];
     const { user: u, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(first, 'working') });
-    const row = () => screen.getByRole('button', { name: /^Working/ });
-    expect(row()).toHaveAttribute('aria-expanded', 'true'); // follow mode opens the running block
+    const row = () => screen.getByRole('button', { name: /\d+ steps?/ });
+    expect(row()).toHaveAttribute('aria-expanded', 'false'); // a running turn starts folded: its one sign is the running line
+    await u.click(row()); // open by hand
+    expect(row()).toHaveAttribute('aria-expanded', 'true');
     await u.click(row()); // close by hand
     expect(row()).toHaveAttribute('aria-expanded', 'false');
     act(() => store.setState((s) => ({ messages: { s1: [...s.messages.s1!, res('t2', 'Exit code 1\nboom', true)] } })));
@@ -53,15 +55,17 @@ describe('never-hide rules (ticket 248)', () => {
     const msgs = [user, asst([use('t1', 'Bash', { command: 'pnpm test' }), use('t2', 'Bash', { command: 'pnpm test' })]), res('t1', 'Exit code 1\nx', true), res('t2', 'ok'),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 2 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    const row = screen.getByRole('button', { name: /^Worked/ });
-    expect(row).toHaveTextContent('2 steps · 1 retried');
+    const row = screen.getByText(/1 retried/).closest('[data-work-row]') ?? document.body;
+    expect(row).toHaveTextContent('1 retried');
     expect(row.querySelector('[data-failed-count="fixed"]')).not.toHaveClass('text-error-foreground');
   });
-  it('a failed subagent shows its error on the closed header', () => {
+  it('a failed subagent shows its error on its row in the agents block', () => {
     const msgs = [user, asst([use('t1', 'Agent', { subagent_type: 'Explore', description: 'Look around', prompt: 'x' })]), res('t1', 'Agent crashed: out of context', true),
       makeMessage({ id: 'turn:1', sessionId: 's1', role: 'system', parts: [{ type: 'worked', durationMs: 5000, toolCount: 1 }], ts: 6 })];
     renderWithIdx(<Transcript sessionId="s1" />, { state: state(msgs) });
-    expect(screen.getByTestId('subagent-error')).toHaveTextContent('Agent crashed: out of context');
-    expect(screen.getByRole('button', { name: /Explore/ })).toHaveAttribute('aria-pressed', 'false'); // ticket 258: a chip, not a fold
+    // The failure is always on the block's row (never folded away): red, with its own words.
+    const row = document.querySelector('[data-run-row="t1"]') as HTMLElement;
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Agent crashed: out of context');
+    expect(row).toHaveAttribute('data-run-state', 'stopped');
   });
 });

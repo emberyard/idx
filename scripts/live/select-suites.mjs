@@ -4,7 +4,7 @@
 // source set contains it. A file in no set (docs, tests, tools) selects nothing. A source file the map has never seen,
 // or a stale map, falls back to suite-map.mjs. A source file in >= BASE_SHARE of suites is a base file: a change that
 // touches only base files (plus docs and tests) selects scripts/live/smoke-suites.json. --full is the whole release set.
-//   node scripts/live/select-suites.mjs [--base origin/main] [--files a b ...] [--no-worktree] [--explain] [--full] [--no-coverage]
+//   node scripts/live/select-suites.mjs [--base <ref>; default: origin/dev or origin/main, whichever this branch is closest to] [--files a b ...] [--no-worktree] [--explain] [--full] [--no-coverage]
 //   pnpm live:affected            = select-suites.mjs --run: runs the selected suites, each behind scripts/live/live-lock.sh
 //   pnpm live:affected --list     only print the selection
 //   pnpm live:affected --full     the full release set
@@ -14,12 +14,13 @@
 //   --except a,b                  drop these suites from the selection (the post-publish run = full set minus what the gate already ran)
 // Output: one suite name per line (package.json order). Empty output = no live suite needed.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, readlinkSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, releaseSmokeFirst, rowFor } from './suite-map.mjs';
 import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
-import { runSuitePool } from './suite-runner.mjs';
+import { runSuitePool, spawnLockedSuite } from './suite-runner.mjs';
+import { judgeLiveRetries, LIVE_RETRY, retryEnabled, retryRecord, retryRecordPath, retrySummaryLines } from './live-retry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -34,6 +35,12 @@ export function loadSuites(root = ROOT) {
     out.push({ name, entry: /scripts\/live\/([\w.-]+\.(?:mjs|cjs|js))/.exec(cmd)?.[1] ?? null });
   }
   return out;
+}
+
+/** True when `text` names `base` as its own path. `shell-check.mjs` does not name `check.mjs`. */
+export function mentionsFile(text, base) {
+  const esc = String(base).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[^\\w.-])${esc}(?:$|[^\\w.-])`).test(String(text ?? ''));
 }
 
 /** Suites that reach a scripts/live file by text reference (entry, fake CLI, fixture, helper), following helper imports. */
@@ -57,7 +64,7 @@ function suitesReferencing(file, root, suites) {
     if (entries.has(cur)) { for (const s of suites) if (s.entry === cur) hit.add(s.name); }
     for (const [other, text] of texts) {
       if (seen.has(other)) continue;
-      if (text.includes(basename(cur))) { seen.add(other); queue.push(other); }
+      if (mentionsFile(text, basename(cur))) { seen.add(other); queue.push(other); }
     }
   }
   return hit;
@@ -273,6 +280,23 @@ function git(args) {
   return execFileSync('git', ['-C', ROOT, ...args], { encoding: 'utf8' }).split('\n').filter(Boolean);
 }
 
+/** IDX-1433: the branch a PR targets is the candidate with the fewest commits of mine on top of it (dev for lanes, main for a hotfix). `ahead` maps a ref to that count or null when the ref is missing; ties keep the order given. */
+export function pickBase(candidates, ahead) {
+  let best = null;
+  for (const ref of candidates) {
+    const n = ahead(ref);
+    if (n == null) continue;
+    if (best == null || n < best.n) best = { ref, n };
+  }
+  return best ? best.ref : candidates[candidates.length - 1];
+}
+
+function defaultBase() {
+  return pickBase(['origin/dev', 'origin/main'], (ref) => {
+    try { return Number(git(['rev-list', '--count', `${git(['merge-base', ref, 'HEAD'])[0]}..HEAD`])[0]); } catch { return null; }
+  });
+}
+
 function mergeBase(base) {
   try { return git(['merge-base', base, 'HEAD'])[0]; } catch { return base; }
 }
@@ -293,7 +317,7 @@ function changedFiles(base, worktree) {
 }
 
 async function main(argv) {
-  const opt = { base: 'origin/main', worktree: true, explain: false, full: false, run: false, serial: false, files: null, smoke: false, except: [], gate: false, coverage: true, queue: false };
+  const opt = { base: null, worktree: true, explain: false, full: false, run: false, serial: false, files: null, smoke: false, except: [], gate: false, coverage: true, queue: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') continue;
@@ -317,6 +341,7 @@ async function main(argv) {
     suites = loadSuites().map((s) => s.name).filter((n) => !MEASUREMENT.includes(n));
     console.error(`[live:affected] full set: ${suites.length} suites`);
   } else {
+    if (!opt.base) opt.base = defaultBase();
     const files = opt.files ?? changedFiles(opt.base, opt.worktree);
     const coverageMap = opt.coverage ? loadCoverageMap() : null;
     if (coverageMap) console.error(`[live:affected] coverage map ${coverageMap.date ?? '?'} ${String(coverageMap.commit ?? '').slice(0, 9)} ${mapFresh(coverageMap) ? 'fresh' : 'stale (>30 days): suite-map fallback'}`);
@@ -352,16 +377,57 @@ async function main(argv) {
   }
   if (!opt.run) { for (const s of suites) console.log(s); return 0; }
   let ran;
+  const alone = {};
+  let failed = [];
+  let enabled = false;
   try {
     ran = await runSuitePool(suites, { root: ROOT, serial: opt.serial, label: 'live:affected', log: console.error });
+    // IDX-1189: a suite that failed in the parallel pass is rerun alone, still holding the runner lock, and must pass twice in a row
+    // (rules in scripts/live/live-retry.mjs).
+    enabled = retryEnabled(process.env) && !ran.loadAbort;
+    failed = ran.results.filter((r) => r.rc !== 0).map((r) => ({ suite: r.s, line: r.line || `exit ${r.rc}` }));
+    const plan = enabled && failed.length > 0 && failed.length <= LIVE_RETRY.cap ? failed : [];
+    if (!retryEnabled(process.env) && failed.length) console.error('[live:affected] IDX_LIVE_RETRY=0; failed suites are not rerun');
+    else if (enabled && failed.length > LIVE_RETRY.cap) console.error(`[live:affected] ${failed.length} suites failed; the cap is ${LIVE_RETRY.cap}, so none are rerun`);
+    for (const f of plan) {
+      console.error(`[live:affected] retrying live:${f.suite} alone (${LIVE_RETRY.alonePasses} passes, one slot, nothing else running)`);
+      const attempts = [];
+      for (let i = 0; i < LIVE_RETRY.alonePasses; i++) {
+        const again = await spawnLockedSuite(f.suite, ROOT);
+        attempts.push({ ok: again.rc === 0 });
+        if (again.rc !== 0) break;
+      }
+      alone[f.suite] = attempts;
+    }
   } finally {
     releaseRunner(liveBase(), process.pid);
   }
+  const verdict = judgeLiveRetries({ failed, enabled, alone });
+  for (const r of ran.results) if (verdict.retried.some((x) => x.suite === r.s)) r.rc = 0;
   if (ran.loadAbort) console.error(`\n[live:affected] ${ran.loadAbort.message}`);
   if (ran.unstarted.length) console.error(`[live:affected] not started: ${ran.unstarted.join(', ')}`);
   console.error('\n[live:affected] summary (read each suite\'s N/N passed line above, not only the exit code)');
   for (const r of ran.results) console.error(`  ${r.rc === 0 ? 'ok  ' : 'FAIL'} live:${r.s}  ${r.sec}s`);
+  for (const line of retrySummaryLines(verdict.retried)) console.error(line);
+  const recordPath = retryRecordPath(runLogPath(process.env));
+  if (recordPath) {
+    writeFileSync(recordPath, `${JSON.stringify(retryRecord(verdict.retried), null, 2)}\n`);
+    console.error(`[live:affected] retry record ${recordPath}`);
+  }
   return ran.loadAbort || ran.results.some((r) => r.rc !== 0) ? 1 : 0;
+}
+
+/** The file this run logs to, so the retry record can sit beside it: IDX_LIVE_RUN_LOG, else stdout or stderr when that is a file. */
+function runLogPath(env) {
+  const named = String(env.IDX_LIVE_RUN_LOG ?? '').trim();
+  if (named) return named;
+  for (const fd of ['/dev/fd/1', '/dev/fd/2']) {
+    try {
+      const p = readlinkSync(fd);
+      if (p.startsWith('/') && !p.startsWith('/dev/') && statSync(p).isFile()) return p;
+    } catch { /* a pipe or a terminal has no file to sit beside */ }
+  }
+  return '';
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await main(process.argv.slice(2)));

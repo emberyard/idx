@@ -1,4 +1,4 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
@@ -48,17 +48,20 @@ describe('ship through a real host', { timeout: 60_000 }, () => {
     const events: Array<{ sessionId: string; pr: { number: number } | null }> = [];
     app.on('pr', (p) => { events.push(p); });
     const project = await app.call('project.create', { path: fx.repo });
-    const chat = await app.call('session.create', { projectId: project.id, kind: 'claude' });
+    const chat = await app.call('session.create', { projectId: project.id, kind: 'claude', ownCopy: true });
     // A chat works in its own copy of the project (branch idx/<12>): that is the folder the ship methods act on.
     const status = await app.call('git.status', { sessionId: chat.id });
-    expect(status).toMatchObject({ repo: true, copy: true, protected: false, dirty: 0 });
+    // The fixture's unsaved .env and notes.txt come into the copy. They are not committed below.
+    expect(status).toMatchObject({ repo: true, copy: true, protected: false, dirty: 2 });
     expect(status.branch).toMatch(/^idx\/[0-9a-f]{12}$/);
     const copy = fx.git(['worktree', 'list', '--porcelain']).split('\n\n').map((b) => b.split('\n')).find((b) => b.some((l) => l === `branch refs/heads/${status.branch}`))![0]!.replace('worktree ', '');
+    expect(readFileSync(join(copy, '.env'), 'utf8')).toBe('API_TOKEN=placeholder-not-a-real-secret\n');
+    expect(readFileSync(join(copy, 'notes.txt'), 'utf8')).toBe('my own notes\n');
     writeFileSync(join(copy, 'src', 'a.txt'), 'changed\n');
 
     const plan = await app.call('git.commitPlan', { sessionId: chat.id });
     expect(plan.branch).toMatchObject({ name: status.branch, protected: false });
-    expect(plan.files.map((f: { path: string }) => f.path)).toEqual(['src/a.txt']);
+    expect(plan.files.map((f: { path: string }) => f.path).sort()).toEqual(['.env', 'notes.txt', 'src/a.txt']);
     expect(plan.token).toBeDefined();
     // The method refuses a forged token and a protected branch name.
     await expect(app.call('git.commit', { sessionId: chat.id, paths: ['src/a.txt'], subject: 'IDX-12 Change a', body: '', planToken: 'forged' })).rejects.toThrow(/not the one IDX made/);
@@ -66,6 +69,11 @@ describe('ship through a real host', { timeout: 60_000 }, () => {
     const done = await app.call('git.commit', { sessionId: chat.id, paths: ['src/a.txt'], subject: 'IDX-12 Change a', body: '', planToken: plan.token });
     expect(done.branch).toBe(status.branch);
     expect(fx.git(['log', '-1', '--format=%s', status.branch]).trim()).toBe('IDX-12 Change a');
+    const tree = fx.git(['ls-tree', '-r', '--name-only', 'HEAD'], copy);
+    expect(tree).toContain('src/a.txt');
+    expect(tree).not.toContain('.env');
+    expect(tree).not.toContain('notes.txt');
+    expect((await app.call('git.status', { sessionId: chat.id })).dirty).toBe(2);
     expect((await app.call('git.status', { sessionId: chat.id })).lastCommit).toMatchObject({ subject: 'IDX-12 Change a', pushed: false });
 
     const ship = await app.call('pr.plan', { sessionId: chat.id });

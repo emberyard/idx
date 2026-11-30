@@ -29,6 +29,8 @@ export interface BudgetInput {
   liveChats: ReadonlyArray<{ kind: string; rssBytes: number }>;
   /** Overrides the measured average (tests, simulated machine). */
   perChatBytes?: number | undefined;
+  /** IDX-1446: terminal tabs running an agent CLI (Claude terminal chats): their memory sits outside `available` like a chat's. */
+  agentTerminals?: ReadonlyArray<{ rssBytes: number }> | undefined;
 }
 
 export interface Budget {
@@ -42,6 +44,8 @@ export interface Budget {
   totalBytes: number;
   availableBytes: number;
   reserveBytes: number;
+  /** IDX-1446: agent terminal tabs counted at this sample (they take a share of `maxLive`; the lifecycle uses the live count). */
+  agentTerminals: number;
 }
 
 const MB = UNITS.kb * UNITS.kb;
@@ -50,24 +54,33 @@ const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.m
 
 export const defaultBudgetConfig = (): BudgetConfig => ({ ...CHAT_PROCESSES.budget });
 
+/** IDX-1445: the fewest live chats Automatic keeps at normal pressure: `floorChatsSmall` on a Mac with `smallMacGb` or less (or RAM unknown: the careful answer), else `floorChats`. */
+export function floorFor(totalBytes: number, cfg: BudgetConfig = defaultBudgetConfig()): number {
+  return totalBytes <= cfg.smallMacGb * GB * 1.001 ? cfg.floorChatsSmall : cfg.floorChats;
+}
+
 export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetConfig()): Budget {
   const { machine: m } = i;
   // The OS can say "warn" on a large Mac with half its RAM free; that is not a shortage. Critical always counts.
   const freeShare = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
   const pressure: Pressure = m.pressure === 'warn' && freeShare >= cfg.warnHonourBelowFreePct ? 'normal' : m.pressure;
   const used = i.liveChats.reduce((n, c) => n + c.rssBytes, 0);
+  const terminalsUsed = (i.agentTerminals ?? []).reduce((n, c) => n + c.rssBytes, 0);
   const estimate = (kind: string): number => (kind === 'gemini' ? cfg.estimateMbGemini : cfg.estimateMbClaude) * MB;
   // The average of what live chats really use; with none running, the estimate for the agent (Claude, the larger, when unknown).
   const perChatBytes = i.perChatBytes ?? (i.liveChats.length > 0 ? Math.max(used / i.liveChats.length, cfg.measuredMinFraction * estimate('claude')) : estimate('claude'));
-  const reserveBytes = Math.max(cfg.minFreeGb * GB, m.totalBytes * cfg.keepFreePct);
+  // IDX-1445: the fixed reserve is capped at a share of the RAM, so an 8 GB Mac keeps 2 GB free, not 3 GB of its ~4 GB to spare.
+  const reserveBytes = Math.max(Math.min(cfg.minFreeGb * GB, m.totalBytes * cfg.minFreeMaxPct), m.totalBytes * cfg.keepFreePct);
   // What chats may use: a share of the RAM, and no more than what is free once the chats already running are counted
   // in (they sit outside `available`) and the reserve is left alone.
-  const roomBytes = Math.max(0, Math.min(m.totalBytes * cfg.usePct, m.availableBytes + used - reserveBytes));
+  const roomBytes = Math.max(0, Math.min(m.totalBytes * cfg.usePct, m.availableBytes + used + terminalsUsed - reserveBytes));
   const byCpu = Math.max(1, m.cpuCount) * cfg.maxChatsPerCore;
-  const ceiling = Math.max(cfg.floorChats, Math.min(cfg.ceilingChats, byCpu));
-  let maxLive = clamp(Math.floor(roomBytes / Math.max(1, perChatBytes)), cfg.floorChats, ceiling);
-  if (pressure === 'warn') maxLive = Math.max(cfg.floorChats, Math.floor(maxLive * cfg.warnLimitFactor));
-  else if (pressure === 'critical') maxLive = cfg.floorChats;
+  // IDX-1445: the floor follows the RAM (2 on 8 GB), and critical pressure goes below it (1 on 8 GB).
+  const floor = floorFor(m.totalBytes, cfg);
+  const ceiling = Math.max(floor, Math.min(cfg.ceilingChats, byCpu));
+  let maxLive = clamp(Math.floor(roomBytes / Math.max(1, perChatBytes)), floor, ceiling);
+  if (pressure === 'warn') maxLive = Math.max(floor, Math.floor(maxLive * cfg.warnLimitFactor));
+  else if (pressure === 'critical') maxLive = Math.max(1, Math.floor(floor * cfg.criticalFloorFactor));
 
   // Automatic idle stop: the more memory is free beyond the reserve, the longer an idle chat may stay (cheap to keep, costly to reload).
   const freeFraction = m.totalBytes > 0 ? m.availableBytes / m.totalBytes : 0;
@@ -78,7 +91,7 @@ export function computeBudget(i: BudgetInput, cfg: BudgetConfig = defaultBudgetC
   if (pressure === 'warn') idle = Math.min(idle, cfg.idleWarnMinutes);
   else if (pressure === 'critical') idle = Math.min(idle, cfg.idleCriticalMinutes);
 
-  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes };
+  return { maxLive, perChatBytes, maxBytes: maxLive * perChatBytes, idleAutoMinutes: idle, pressure, totalBytes: m.totalBytes, availableBytes: m.availableBytes, reserveBytes, agentTerminals: i.agentTerminals?.length ?? 0 };
 }
 
 // ---------- reading the machine ----------
@@ -132,12 +145,84 @@ export async function readChatMemory(ps: () => Promise<PsRow[]> = readPs, list: 
   return out;
 }
 
+/** IDX-1446: chat slots left once the agent terminal tabs are counted: `maxLive` minus the tabs, never below 1 (the chat in use keeps its CLI). */
+export function chatSlots(maxLive: number, agentTerminals: number): number {
+  return Math.max(1, maxLive - Math.max(0, agentTerminals));
+}
+
+/**
+ * IDX-1446: warn before one more agent starts? Only at critical pressure, only when the agents running (chat CLIs + agent terminal
+ * tabs) already fill the limit, and once per cooldown. It only warns: the start goes ahead, and nothing busy is ever stopped.
+ */
+export function shouldWarnLowMemory(b: Pick<Budget, 'pressure' | 'maxLive'>, agents: number, now: number, lastWarnedAt: number, cooldownMs: number = CHAT_PROCESSES.lowMemory.cooldownMs): boolean {
+  return b.pressure === 'critical' && agents >= b.maxLive && now - lastWarnedAt >= cooldownMs;
+}
+
+/** IDX-1446: one `ps` row with its parent (a shell's job runs in its own process group, so a tab is followed by parent links). */
+export interface ProcRow { pid: number; ppid: number; rssKb: number; command: string }
+export function parseProcRows(out: string): ProcRow[] {
+  const rows: ProcRow[] = [];
+  for (const line of out.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), rssKb: Number(m[3]), command: m[4] ?? '' });
+  }
+  return rows;
+}
+const readProcRows = (): Promise<ProcRow[]> => new Promise((resolve) => {
+  execFile('ps', ['-axo', 'pid=,ppid=,rss=,command='], { maxBuffer: CHAT_PROCESSES.psMaxBytes, timeout: CHAT_PROCESSES.budget.readTimeoutMs }, (err, stdout) => resolve(err ? [] : parseProcRows(stdout)));
+});
+
+const RUNNERS = ['node', 'bun', 'deno'];
+const fileName = (t: string): string => t.slice(t.lastIndexOf('/') + 1);
+/** IDX-1446: argv[0] is one of the agent CLIs by file name (`claude`), or argv[1] is and argv[0] runs scripts (`node /usr/local/bin/claude`). */
+export function isAgentCommand(command: string, names: readonly string[] = CHAT_PROCESSES.terminalAgentCommands): boolean {
+  const [a = '', b = ''] = command.split(' ');
+  return names.includes(fileName(a)) || (RUNNERS.includes(fileName(a)) && names.includes(fileName(b)));
+}
+
+export interface TerminalTree { pid: number; rssBytes: number; agent: boolean }
+/** IDX-1446: for each tab's shell pid, the memory of the shell and every process under it, and whether an agent CLI runs there. */
+export function terminalTrees(shellPids: readonly number[], rows: readonly ProcRow[]): TerminalTree[] {
+  const kids = new Map<number, ProcRow[]>();
+  for (const r of rows) { const k = kids.get(r.ppid); if (k) k.push(r); else kids.set(r.ppid, [r]); }
+  const byPid = new Map(rows.map((r) => [r.pid, r]));
+  const out: TerminalTree[] = [];
+  for (const pid of shellPids) {
+    const root = byPid.get(pid);
+    if (!root) continue;
+    let rss = 0;
+    let agent = false;
+    const seen = new Set<number>();
+    const stack = [root];
+    while (stack.length > 0) {
+      const r = stack.pop()!;
+      if (seen.has(r.pid)) continue;
+      seen.add(r.pid);
+      rss += r.rssKb * UNITS.kb;
+      if (r.pid !== pid && isAgentCommand(r.command)) agent = true;
+      for (const k of kids.get(r.pid) ?? []) stack.push(k);
+    }
+    out.push({ pid, rssBytes: rss, agent });
+  }
+  return out;
+}
+
+/** IDX-1446: the tabs that count as an agent now: an agent CLI seen in the tab's tree at the last sample, or launched by IDX within the grace. */
+export function countedTabs<T extends { pid: number; agentLaunch: boolean; agentAt: number }>(tabs: readonly T[], sampledAgentPids: ReadonlySet<number>, now: number, graceMs: number = CHAT_PROCESSES.terminalAgentGraceMs): T[] {
+  return tabs.filter((t) => sampledAgentPids.has(t.pid) || (t.agentLaunch && now - t.agentAt < graceMs));
+}
+
 /** Test-only: pretend another machine (env `IDX_CHAT_BUDGET_SIM_FILE`, a JSON file re-read at each refresh). */
 export interface BudgetSim { system?: { totalMb?: number; availableMb?: number; pressure?: Pressure; cpuCount?: number; perChatMb?: number }; config?: Partial<BudgetConfig> }
 
 export interface ResourceBudgetDeps {
   machine?: () => Promise<MachineState>;
   chats?: () => Promise<Array<{ kind: string; rssBytes: number }>>;
+  /** IDX-1446: every terminal tab now (shell pid, whether IDX launched an agent in it, and when); absent = none. */
+  terminals?: () => ReadonlyArray<{ pid: number; agentLaunch: boolean; agentAt: number }>;
+  /** Their process trees (tests); default reads `ps` with parent links. */
+  terminalTrees?: (pids: readonly number[]) => Promise<TerminalTree[]>;
+  now?: () => number;
   /** Re-read at each refresh; may change the machine or config while the host runs. */
   sim?: (() => BudgetSim | undefined) | undefined;
   log?: ((m: string) => void) & { debug?: (m: string) => void };
@@ -148,6 +233,9 @@ export class ResourceBudget {
   private latest: Budget;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastLogged = '';
+  #agentPids: ReadonlySet<number> = new Set();
+  /** IDX-1446: shell pids of the tabs where an agent CLI ran at the last sample (with `countedTabs` for the live count). */
+  agentTabPids(): ReadonlySet<number> { return this.#agentPids; }
   constructor(private readonly deps: ResourceBudgetDeps = {}) {
     // Until the first read: the machine's RAM with the reserve and share assumed free, the estimate per chat.
     const cfg = defaultBudgetConfig();
@@ -157,10 +245,19 @@ export class ResourceBudget {
 
   current(): Budget { return this.latest; }
 
+  #sample = 0;
+
   async refresh(): Promise<Budget> {
+    const sample = ++this.#sample;
     const sim = this.deps.sim?.();
     const cfg = { ...defaultBudgetConfig(), ...(sim?.config ?? {}) };
-    const [real, chats] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)()]);
+    const allTabs = this.deps.terminals?.() ?? [];
+    const readTrees = this.deps.terminalTrees ?? (async (pids: readonly number[]) => (pids.length === 0 ? [] : terminalTrees(pids, await readProcRows())));
+    const [real, chats, trees] = await Promise.all([(this.deps.machine ?? readMachine)(), (this.deps.chats ?? readChatMemory)(), readTrees(allTabs.map((t) => t.pid))]);
+    if (sample !== this.#sample) return this.latest;
+    this.#agentPids = new Set(trees.filter((t) => t.agent).map((t) => t.pid));
+    const counted = new Set(countedTabs(allTabs, this.#agentPids, (this.deps.now ?? Date.now)()).map((t) => t.pid));
+    const tabs = trees.filter((t) => counted.has(t.pid));
     const s = sim?.system;
     const machine: MachineState = {
       totalBytes: s?.totalMb !== undefined ? s.totalMb * MB : real.totalBytes,
@@ -168,9 +265,9 @@ export class ResourceBudget {
       pressure: s?.pressure ?? real.pressure,
       cpuCount: s?.cpuCount ?? real.cpuCount,
     };
-    this.latest = computeBudget({ machine, liveChats: chats, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
+    this.latest = computeBudget({ machine, liveChats: chats, agentTerminals: tabs, perChatBytes: s?.perChatMb !== undefined ? s.perChatMb * MB : undefined }, cfg);
     const b = this.latest;
-    const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
+    const line = `chat budget: up to ${b.maxLive} live (${Math.round(b.perChatBytes / MB)} MB each; ${b.agentTerminals} agent terminal(s) count), idle stop ${b.idleAutoMinutes} min, ${Math.round(b.availableBytes / GB)} of ${Math.round(b.totalBytes / GB)} GB available, pressure ${b.pressure}`;
     if (line !== this.lastLogged) { this.lastLogged = line; logDebug(this.deps.log, line); }
     return b;
   }

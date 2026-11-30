@@ -2,9 +2,10 @@
 // CDP (renderers) and the main-process inspector (the IDX_TEST_WINDOWS_HOOK `__idxWindows` hook). It never touches the
 // user's IDX data, Keychain or screen: windows stay hidden (IDX_HIDE_WINDOWS + stealth.cjs), captures are CDP only.
 import { spawn, execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
-import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,8 @@ import { MARKER_ENV, TAG_ENV, runGuard } from './reaper.mjs';
 
 export const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const DESKTOP = join(ROOT, 'apps/desktop');
-const DIST = join(ROOT, 'apps/renderer/dist');
+// IDX-1349: IDX_LIVE_RENDERER_DIST serves another build of the renderer (the speed sweep's unminified build, for readable component names).
+const DIST = process.env.IDX_LIVE_RENDERER_DIST ? resolve(process.env.IDX_LIVE_RENDERER_DIST) : join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Ticket 779: live runs the dev-flavor app, which prefixes the native title with "DEV · ". Assertions read the product title. */
@@ -45,8 +47,54 @@ export function stallWatch(ms, cleanup = async () => {}) {
   return () => clearInterval(timer);
 }
 
+/**
+ * IDX-1433: a harness that aborts half way used to print "FAIL 5 of 23 checks" while 80 written checks never ran. At exit, `results()`
+ * prints one coverage line for the calling script: checks run, failed, and the literal-named checks written in its source that never ran
+ * (names built with `${}` cannot be matched and are only counted). Report only: the exit code stays the harness's own.
+ */
+export function notRunChecks(source, ranNames) {
+  const ran = new Set(ranNames);
+  const literal = new Set();
+  let templated = 0;
+  for (const m of source.matchAll(/(?<![.\w$])check\(\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1(\s*,\s*false\b)?/g)) {
+    if (m[3]) continue; // `check(name, false, err)`: recorded only when the run crashes (a catch), never expected to run
+    if (m[1] === '`' && m[2].includes('${')) { templated++; continue; }
+    literal.add(m[2].replace(/\\(.)/g, '$1'));
+  }
+  return { written: literal.size, templated, notRun: [...literal].filter((n) => !ran.has(n)) };
+}
+
+function callerScript() {
+  // The script node was started with is the suite (IDX-1433 review: a helper module calling results() must not be read instead).
+  const main = process.argv[1];
+  if (main && /\.mjs$/.test(main) && !main.endsWith('/scripts/live/lib.mjs')) return main;
+  const lines = String(new Error().stack ?? '').split('\n').slice(1);
+  for (const l of lines) {
+    const m = /(file:\/\/[^\s)]+?\.mjs)(?::\d+){0,2}\)?\s*$/.exec(l.trim());
+    if (m && !m[1].endsWith('/scripts/live/lib.mjs')) return fileURLToPath(m[1]);
+  }
+  return null;
+}
+
+let coverageHooked = false;
+function hookCoverage(list) {
+  if (coverageHooked) return;
+  coverageHooked = true;
+  const script = callerScript();
+  process.on('exit', () => {
+    if (!script || list.length === 0 && !existsSync(script)) return;
+    let src = '';
+    try { src = readFileSync(script, 'utf8'); } catch { return; }
+    const { written, templated, notRun } = notRunChecks(src, list.map((r) => r.name));
+    const failed = list.filter((r) => !r.ok).length;
+    console.log(`coverage: ${list.length} checks ran, ${failed} failed; ${notRun.length} of ${written} named checks in ${basename(script)} never ran${templated ? ` (+${templated} built names not counted)` : ''}`);
+    if (notRun.length > 0) console.log(`not run: ${notRun.slice(0, 40).map((n) => JSON.stringify(n)).join(', ')}${notRun.length > 40 ? ', …' : ''}`);
+  });
+}
+
 export function results() {
   const list = [];
+  hookCoverage(list);
   const check = function (name, ok, detail) {
     if (typeof name !== 'string' || arguments.length < 2 || typeof ok === 'string' || (ok && typeof ok.then === 'function')) {
       throw new Error(`check() needs a name and a real result (a string or a promise always passes): ${JSON.stringify(name)}`);
@@ -91,6 +139,38 @@ export async function see(what, fn, ms = 8000, every = 100) {
   return { ok: false, value: last };
 }
 
+/**
+ * Wait until what `fn` reads has not changed for `quietMs`, then return it. The condition is "it stopped moving"
+ * (a window resize, a chat painting in, a file being written), where a fixed pause only guessed how long that takes.
+ * Throws if it never goes quiet within `maxMs`.
+ */
+export async function quiet(what, fn, { quietMs = 400, every = 100, maxMs = 8000 } = {}) {
+  const end = Date.now() + maxMs;
+  let last; let since = Date.now(); let first = true;
+  while (Date.now() < end) {
+    let now;
+    try { now = JSON.stringify(await fn()); } catch (e) { if (e?.fatal) throw e; now = `error:${String(e)}`; }
+    if (first || now !== last) { last = now; since = Date.now(); first = false; }
+    else if (Date.now() - since >= quietMs) return last === undefined ? undefined : (last.startsWith('error:') ? undefined : JSON.parse(last));
+    await sleep(every);
+  }
+  throw new Error(`timeout waiting for ${what} to go quiet: ${String(last).slice(0, 300)}`);
+}
+
+/** The size of a directory tree: file count and newest mtime. Moves while the app is still writing into it. */
+export function dirStamp(dir) {
+  let files = 0; let newest = 0;
+  const walk = (d) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) { try { walk(p); } catch { /* gone */ } continue; }
+      try { files++; newest = Math.max(newest, statSync(p).mtimeMs); } catch { /* gone */ }
+    }
+  };
+  try { walk(dir); } catch { /* not there yet */ }
+  return { files, newest };
+}
+
 /** The first-run offer is not part of these checks. Wait until its button is there, then skip it. If it never comes, the click is a no-op. */
 export async function skipIntro(page) {
   const there = `!![...document.querySelectorAll('[data-first-run] button, [role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText || ''))`;
@@ -133,12 +213,15 @@ export async function untilGone(what, fn, ms = 8000, every = 100) {
  * The gap between looks is `every`, never a fixed sleep of the whole window.
  */
 export async function whileLive(what, fn, { minMs = 400, maxMs = 8000, every = 200 } = {}) {
-  const start = Date.now();
-  const end = start + maxMs;
+  const end = Date.now() + maxMs;
+  // The failing look's own time does not count. A slow first miss used to return true
+  // because the clock had already passed minMs, so a stream that never started looked live.
+  let sawTrueAt = null;
   while (Date.now() < end) {
     let ok = false;
     try { ok = !!(await fn()); } catch { ok = false; }
-    if (!ok) return Date.now() - start >= minMs;
+    if (!ok) return sawTrueAt != null && Date.now() - sawTrueAt >= minMs;
+    if (sawTrueAt == null) sawTrueAt = Date.now();
     const left = end - Date.now();
     if (left <= 0) break;
     await sleep(Math.min(every, left));
@@ -169,6 +252,18 @@ export function guardVerdict(guarded) {
   return { answered: true, fail: dialogs.length > 0 || visible.length > 0, quitAsked };
 }
 
+/**
+ * Turn a screen-guard read into the object `guardVerdict` scores.
+ * A failed or shapeless read is null (the guard did not answer). An empty dialog list is a real clean screen.
+ */
+export function screenGuardReport(raw, allow = []) {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!Array.isArray(raw.dialogs) || !Array.isArray(raw.visible)) return null;
+  const allowList = Array.isArray(allow) ? allow : [];
+  const dialogs = raw.dialogs.filter((d) => !allowList.some((a) => String(d?.message ?? '').includes(a)));
+  return { dialogs, visible: raw.visible, allDialogs: raw.dialogs };
+}
+
 export async function hold(what, fn, ms = 1500, every = 100) {
   const end = Date.now() + ms;
   let last = true;
@@ -189,24 +284,57 @@ export async function hold(what, fn, ms = 1500, every = 100) {
 
 const json = async (url) => (await fetch(url, { signal: AbortSignal.timeout(10000) })).json();
 
+/** Parse one JSON-RPC frame. A bad frame is dropped; throwing inside the socket listener killed the run. */
+export function readRpcMessage(data) {
+  try { return JSON.parse(data); } catch { return null; }
+}
+
+/** Reject every in-flight call and drop it. `settle` is the waiter stored by `send` / `hostRpc`. */
+export function settleWaits(wait, message) {
+  for (const [id, settle] of wait) {
+    wait.delete(id);
+    try { settle({ error: { message } }); } catch { /* already settled */ }
+  }
+}
+
+/** Resolve when `ws` opens. A socket that accepts and never completes used to wait forever. `fatal` so `until` stops. */
+export function waitForOpen(ws, timeoutMs, label) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      try { ws.close(); } catch { /* not open */ }
+      reject(Object.assign(new Error(`${label} timed out after ${timeoutMs} ms`), { fatal: true }));
+    }, timeoutMs);
+    ws.addEventListener('open', () => { clearTimeout(t); resolve(); });
+    ws.addEventListener('error', (err) => { clearTimeout(t); reject(err); });
+  });
+}
+
 export class Cdp {
   constructor(ws) {
-    this.ws = ws; this.n = 0; this.wait = new Map();
+    this.ws = ws; this.n = 0; this.wait = new Map(); this.timeoutMs = 60_000;
     ws.addEventListener('message', (m) => {
-      const d = JSON.parse(m.data);
-      if (d.id && this.wait.has(d.id)) { this.wait.get(d.id)(d); this.wait.delete(d.id); touch('cdp answered'); }
+      const d = readRpcMessage(m.data);
+      if (!d || !d.id || !this.wait.has(d.id)) return;
+      const settle = this.wait.get(d.id);
+      this.wait.delete(d.id);
+      settle(d);
+      touch('cdp answered');
     });
   }
-  static async open(url) {
-    const ws = new WebSocket(url);
-    await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  static async open(url, { timeoutMs = 60_000, WebSocketImpl = WebSocket } = {}) {
+    const ws = new WebSocketImpl(url);
+    await waitForOpen(ws, timeoutMs, 'cdp open');
     return new Cdp(ws);
   }
   send(method, params = {}) {
     const id = ++this.n;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((r, j) => {
-      const t = setTimeout(() => j(new Error(`timeout ${method} (60 s, step "${progress.step}")`)), 60000); // a 4K page with hundreds of rows can take a while under load
+      const t = setTimeout(() => {
+        if (!this.wait.has(id)) return;
+        this.wait.delete(id);
+        j(new Error(`timeout ${method} (60 s, step "${progress.step}")`)); // a 4K page with hundreds of rows can take a while under load
+      }, this.timeoutMs);
       this.wait.set(id, (d) => { clearTimeout(t); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     });
   }
@@ -220,7 +348,16 @@ export class Cdp {
     writeFileSync(path, Buffer.from(r.data, 'base64'));
     return path;
   }
-  close() { try { this.ws.close(); } catch { /* gone */ } }
+  close() {
+    settleWaits(this.wait, 'cdp closed');
+    try { this.ws.close(); } catch { /* gone */ }
+  }
+}
+
+/** Signal a child. False when it has already exited or kill throws (ESRCH between the check and the signal). */
+export function signalChild(child, signal) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return false;
+  try { child.kill(signal); return true; } catch { return false; }
 }
 
 /**
@@ -260,8 +397,12 @@ export async function livePorts(names = ['cdp', 'inspector'], { min = 20000, max
   return out;
 }
 
+/** IDX-1349: a script every page of the next launches runs first in <head> (the speed sweep's boot clock). */
+let liveHeadScript = '';
+export function setLiveHeadScript(src) { liveHeadScript = src ?? ''; }
+
 /** Serves the built renderer (apps/renderer/dist) on 127.0.0.1; the unpackaged app loads it via IDX_RENDERER_URL. */
-function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs = false) {
+function serveRenderer(port = 0, firstRun = false, whatsNew = false) {
   // IDX-219: a fresh data dir is a first run, and the "Set up permissions" dialog (IDX-168) then sits over the window and eats
   // keystrokes. A live check is about something else, so the page starts with that offer already answered; only the permissions
   // check (firstRun) wants to see it. Seeded before the app runs, and only when the pref is still unset (a relaunch keeps its own).
@@ -271,8 +412,6 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs
   // check (IDX_LIVE_WHATS_NEW=1) wants the card. Seeded only while unset, so a relaunch keeps its own.
   const seenKey = 'idx.whatsnew.seen'; const appVersion = JSON.parse(readFileSync(join(ROOT, 'apps/desktop/package.json'), 'utf8')).version;
   const seedWhatsNew = whatsNew ? '' : `<script>try{if(localStorage.getItem('${seenKey}')===null)localStorage.setItem('${seenKey}','${appVersion}');}catch(e){}</script>`;
-  // IDX-955: project tabs are on by default again (IDX-964) and this seed sets the choice explicitly; the checks that drive the top strip ask for it with IDX_LIVE_PROJECT_TABS=1 (the same two prefs the Settings switch sets).
-  const seedTabs = projectTabs ? `<script>try{var k='idx.prefs',p=JSON.parse(localStorage.getItem(k)||'{}');if(p.projectTabsChosen===undefined){p.projectTabsChosen=true;p.showProjectTabs=true;}localStorage.setItem(k,JSON.stringify(p));}catch(e){}</script>` : '';
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json' };
   const server = createServer((req, res) => {
     const rel = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^(\.\.[/\\])+/, '');
@@ -280,7 +419,8 @@ function serveRenderer(port = 0, firstRun = false, whatsNew = false, projectTabs
     if (!file.startsWith(DIST) || !existsSync(file)) file = join(DIST, 'index.html');
     res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' });
     const body = readFileSync(file);
-    res.end(!firstRun && extname(file) === '.html' ? body.toString('utf8').replace('<head>', `<head>${seed}${seedWhatsNew}${seedTabs}`) : body);
+    const head = liveHeadScript ? `<script>${liveHeadScript}</script>` : '';
+    res.end(extname(file) === '.html' && (head || !firstRun) ? body.toString('utf8').replace('<head>', `<head>${head}${firstRun ? '' : seed + seedWhatsNew}`) : body);
   });
   return new Promise((r) => server.listen(port, '127.0.0.1', () => r(server)));
 }
@@ -327,16 +467,19 @@ export function assertScratchDir(dir) {
   }
 }
 
+/** IDX-1334: the debug ports each scratch folder's app was launched with (hostRpc reads the host token from that app's window). */
+const launchedPorts = new Map();
 export async function launch(dir, ports, extraEnv = {}) {
   assertScratchDir(dir);
+  launchedPorts.set(dir, ports);
   if (!existsSync(join(DIST, 'index.html')) || !existsSync(join(DESKTOP, 'out/main/index.js'))) throw new Error('build first: pnpm build');
   const exec = execFileSync(process.execPath, ['scripts/dev-app.ts'], { cwd: DESKTOP, encoding: 'utf8' }).trim().split('\n').at(-1);
-  const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1', extraEnv.IDX_LIVE_PROJECT_TABS === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
+  const server = await serveRenderer(ports.renderer ?? 0, extraEnv.IDX_LIVE_FIRST_RUN === '1', extraEnv.IDX_LIVE_WHATS_NEW === '1'); // a fixed port keeps the page origin (so localStorage) across a relaunch
   for (const d of ['data', 'home']) mkdirSync(join(dir, d), { recursive: true });
   const env = {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
-    IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
+    IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_PHONE_DEFAULT_OFF: '1', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
     IDX_AUTONOMOUS_DEFAULT: '0', // IDX-742: scratch runs start on the old defaults; the approvals check opts in
     IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_RENDERER_URL: `http://127.0.0.1:${server.address().port}/`,
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
@@ -374,9 +517,8 @@ export async function launch(dir, ports, extraEnv = {}) {
    * that is visible and not transparent. Every harness reads it at teardown (close()), which fails the run (exit code 1).
    */
   const screenGuard = async (allow = []) => {
-    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => ({ dialogs: [], visible: [] }));
-    const dialogs = r.dialogs.filter((d) => !allow.some((a) => String(d.message ?? '').includes(a)));
-    return { dialogs, visible: r.visible, allDialogs: r.dialogs };
+    const r = await main.eval(`(() => { const { BrowserWindow } = process.mainModule.require('electron'); return { dialogs: globalThis.__idxNativeDialogs ?? [], visible: BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed() && w.isVisible() && w.getOpacity() > 0).map((w) => w.getTitle()) }; })()`).catch(() => null);
+    return screenGuardReport(r, allow);
   };
   const close = async ({ budgetMs = 20000 } = {}) => {
     // Teardown never needs the quit-while-working confirm: stop every working chat (and, IDX-419, every chat waiting on an answer, which the quit guard also lists) first, then check nothing leaked.
@@ -409,14 +551,19 @@ export async function launch(dir, ports, extraEnv = {}) {
     if (left() > 0) { try { await within(main.send('Runtime.evaluate', { expression: '__idxWindows.quit()' }), Math.min(3000, left())); } catch { /* quitting */ } }
     main.close();
     const gone = () => app.exitCode !== null || app.signalCode !== null;
-    if (!gone() && left() > 0) await until('app exit', () => (gone() ? true : null), left(), 100).catch(() => {});
-    if (!gone()) app.kill('SIGTERM');
-    if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
-    if (!gone()) app.kill('SIGKILL');
-    disarm();
+    try {
+      if (!gone() && left() > 0) await until('app exit', () => (gone() ? true : null), left(), 100).catch(() => {});
+      if (!gone()) signalChild(app, 'SIGTERM');
+      if (!gone() && left() > 0) await until('app exit after term', () => (gone() ? true : null), Math.min(2000, left()), 100).catch(() => {});
+      if (!gone()) signalChild(app, 'SIGKILL');
+    } finally {
+      // kill() throws ESRCH when the app exits in the gap after gone() was false. That used to skip
+      // disarm and leave the alarm process, which then SIGKILLed the harness.
+      disarm();
+      try { server.close(); } catch { /* gone */ }
+    }
     // IDX-567: no group reap here. The host outlives its app on purpose (the next launch adopts it: relaunch and restart checks depend on that), so killing the
     // group now broke every close-then-boot harness (stale host.json). Whatever the app left in its group is reaped at harness exit (reapAll + final check).
-    server.close();
   };
   /** ticket 199: after the app is SIGKILLed on purpose (a crash test), free the page server and the inspector socket without close()'s graceful quit. */
   const dropAfterCrash = () => { if (stopCoverage) void Promise.resolve(stopCoverage).then((stop) => stop()).catch(() => {}); main.close(); server.close(); }; // IDX-567: the group is reaped at harness exit; a surviving host is what the relaunch adopts
@@ -475,29 +622,117 @@ export async function rendererFor(ports, windowId, ms = 15000) {
   }, ms);
 }
 
-/** Host JSON-RPC over its WebSocket (port + token from the scratch lockfile). */
+/**
+ * IDX-1334: the host's full token is no longer in host.json (an agent could read it there). A check drives the host the way the app's own
+ * window does: it asks the scratch app's renderer (the endpoint desktop main hands it over IPC: `window.idx.onHost`) over the debug port. A host a check
+ * started itself is given its token on stdin (`spawnHostToken`). An older lockfile that still has a token is used as is.
+ */
+export async function hostTokenOf(dir, lock, ms = 30_000) {
+  if (typeof lock?.token === 'string' && lock.token !== '' && lock.token !== lock.bridgeToken) return lock.token; // an older host's full token
+  const ports = launchedPorts.get(dir) ?? [...launchedPorts.values()].at(-1);
+  if (!ports?.cdp) throw new Error('hostTokenOf: no app launched for this folder (and the lockfile has no token)');
+  return until('host token from the app window', async () => {
+    const targets = (await json(`http://127.0.0.1:${ports.cdp}/json/list`)).filter((t) => t.type === 'page' && !t.url.startsWith('devtools'));
+    for (const t of targets) {
+      const c = await Cdp.open(t.webSocketDebuggerUrl).catch(() => null);
+      if (!c) continue;
+      // The latest endpoint main sent this window (a window opened before the host was up has an empty boot token).
+      const tok = await c.eval(`new Promise((r) => { const w = window.idx; if (!w) return r(null); let un = () => {}; const t = setTimeout(() => { un(); r(w.hostToken || null); }, 1500); un = w.onHost((h) => { clearTimeout(t); r(h?.remote ? null : h?.token || w.hostToken || null); }) || un; })`).catch(() => null);
+      c.close();
+      if (typeof tok === 'string' && tok !== '') return tok;
+    }
+    return null;
+  }, ms);
+}
+
+/** IDX-1334: a token and the env/stdin that hand it to a host a check spawns itself (`node apps/host/dist/main.js`). */
+export function spawnHostToken() {
+  const token = randomBytes(32).toString('hex');
+  return { token, env: { IDX_HOST_TOKEN_STDIN: '1' }, stdin: `${token}\n` };
+}
+
+/** Host JSON-RPC over its WebSocket (port from the scratch lockfile, token from the app: see hostTokenOf). */
 export async function hostRpc(dir) {
-  const lock = await until('host lockfile', () => {
+  const liveLock = () => {
     try {
       const l = JSON.parse(readFileSync(join(dir, 'data', 'host.json'), 'utf8'));
       // IDX-569: after the app is SIGKILLed on purpose the old host.json stays on disk until the new host rewrites it; a lockfile whose host is dead is not an answer yet.
       try { process.kill(l.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return null; }
       return l;
     } catch { return null; }
-  });
-  const ws = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(lock.token)}`);
-  await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+  };
+  await until('host lockfile', liveLock);
+  // IDX-1334: the lockfile and the app's token are read together and the socket must open with them. Right after a relaunch the lockfile can
+  // still name a host that is being stopped (its token is not this app's), so a refused socket is retried with a fresh read, not trusted.
+  const ws = await until('host socket', async () => {
+    const lock = liveLock();
+    if (!lock) return null;
+    const token = await hostTokenOf(dir, lock, 10_000).catch(() => null);
+    if (!token) return null;
+    const sock = new WebSocket(`ws://127.0.0.1:${lock.port}/?token=${encodeURIComponent(token)}`);
+    try { await waitForOpen(sock, 10_000, 'host socket'); return sock; } catch { try { sock.close(); } catch { /* gone */ } return null; }
+  }, 60_000, 500);
   let n = 0;
   const wait = new Map();
-  ws.addEventListener('message', (m) => { const d = JSON.parse(m.data); if (d.id && wait.has(d.id)) { wait.get(d.id)(d); wait.delete(d.id); } });
+  const listeners = new Map();
+  ws.addEventListener('message', (m) => {
+    const d = readRpcMessage(m.data);
+    // IDX-1446: host broadcasts (no id) go to `on(event, cb)` listeners.
+    if (d && !d.id && typeof d.method === 'string') { for (const cb of [...(listeners.get(d.method) ?? []), ...(listeners.get('*') ?? [])]) { try { cb(d.params); } catch { /* a listener's bug is its own */ } } return; }
+    if (!d || !d.id || !wait.has(d.id)) return;
+    const settle = wait.get(d.id);
+    wait.delete(d.id);
+    settle(d);
+  });
   const call = (method, params = {}) => new Promise((r, j) => {
     const id = ++n;
     const t = setTimeout(() => { wait.delete(id); j(new Error(`host call ${method} timed out after 90 s (step "${progress.step}")`)); }, 90000);
     wait.set(id, (d) => { clearTimeout(t); touch(`host ${method}`); d.error ? j(new Error(`${method}: ${d.error.message}`)) : r(d.result); });
     ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
   });
-  return { call, close: () => ws.close() };
+  return {
+    call,
+    /** IDX-1446: listen to a host broadcast (`memory.low`, `session.event`, ...; `'*'` = every one, called with the params); returns the unsubscribe. */
+    on: (method, cb) => { const set = listeners.get(method) ?? new Set(); set.add(cb); listeners.set(method, set); return () => set.delete(cb); },
+    close: () => {
+      settleWaits(wait, 'host closed');
+      try { ws.close(); } catch { /* gone */ }
+    },
+  };
 }
+
+/**
+ * ticket 1191: hover text is the kit tooltip, not a browser `title`. In-page source (splice it into an eval) that defines
+ * `__tipOf(el)`: it hovers `el` the way React hears a pointer (pointerover/pointerout bubble; React derives enter/leave from them),
+ * waits for the `[role=tooltip]` the element (or the anchor around it) is described by, reads its words, and un-hovers.
+ * Resolves '' when no tooltip opens within `ms` (a line that fits owes none). Falls back to a native `title` (the few left).
+ */
+export const TIP_OF = `const __tipOf = (el, ms = 1500) => new Promise((done) => {
+  if (!el) return done('');
+  const native = el.closest('[title]')?.getAttribute('title') || '';
+  const opts = { bubbles: true, composed: true, pointerType: 'mouse' };
+  el.dispatchEvent(new PointerEvent('pointerover', { ...opts, relatedTarget: null }));
+  el.dispatchEvent(new PointerEvent('pointerenter', { ...opts, bubbles: false }));
+  const t0 = Date.now();
+  const find = () => {
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const id = (n.getAttribute('aria-describedby') || '').split(' ').find((x) => document.getElementById(x)?.getAttribute('role') === 'tooltip');
+      if (id) return document.getElementById(id);
+    }
+    return null;
+  };
+  const tick = () => {
+    const tip = find();
+    if (tip || Date.now() - t0 > ms) {
+      const text = (tip?.textContent || '').trim();
+      el.dispatchEvent(new PointerEvent('pointerout', { ...opts, relatedTarget: document.body }));
+      el.dispatchEvent(new PointerEvent('pointerleave', { ...opts, bubbles: false }));
+      return setTimeout(() => done(text || native), 30);
+    }
+    setTimeout(tick, 50);
+  };
+  tick();
+});`;
 
 /** What a window shows: pop-out (view) window? Home? the "open in its own window" stub? a composer? */
 export const STATE = `(() => ({
@@ -522,11 +757,19 @@ export const clickButton = (c, re) => c.eval(`(() => { const b = [...document.qu
  * (`data-row-new-chat`) is the same New chat.
  */
 export const clickProjectNewChat = (c, id) => c.eval(`(() => {
-  const b = document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)})
-    || document.querySelector(${JSON.stringify(`[data-project-row="${id}"] [data-row-new-chat]`)})
-    || document.querySelector('[data-this-project-row] [data-row-new-chat]');
-  if (b) b.click();
-  return !!b;
+  const id = ${JSON.stringify(id)};
+  const front = window.__idxTest?.getState().activeProjectId === id;
+  const b = document.querySelector('[data-new-chat-in="' + id + '"]')
+    || document.querySelector('[data-project-row="' + id + '"] [data-row-new-chat]')
+    || document.querySelector('[data-this-project="' + id + '"] [data-this-project-row] [data-row-new-chat]')
+    // IDX-1221 (#1100): the project-in-front header has no + now; the sidebar's New chat button starts a chat in the project in front.
+    || (front ? document.querySelector('[data-testid=sidebar-new-chat]') : null);
+  if (b) { b.click(); return true; }
+  // IDX-1207: an Other projects row with chats has no + of its own (#1137): the sidebar's "New chat in <project>" action, never the + of the
+  // project in front (that started the chat in the wrong project).
+  const a = window.__idxTest?.actions;
+  if (a?.newChatInProject) { void a.newChatInProject(id); return true; }
+  return false;
 })()`);
 
 /** IDX-790: "Start in the Claude terminal instead" is a menu item under Empty chat actions, not its own button. */
@@ -545,11 +788,35 @@ export const clickClaudeTerminalStart = (c) => c.eval(`(() => {
  * can fail on it. Never touches processes outside this checkout and scratch dir.
  */
 // IDX-536: IDX_LIVE_SHARDED=1 (display shards run side by side): only this run's own scratch dir matches, never a sibling shard's terminal helpers.
+/**
+ * True when `command` names `dir` itself. `/tmp/idx-run` must not match `/tmp/idx-run-2`, and
+ * `/tmp/…` matches `/private/tmp/…` (macOS resolves `/tmp` to `/private/tmp`).
+ */
+export function commandNamesDir(command, dir) {
+  const text = String(command ?? '');
+  const raw = String(dir ?? '');
+  if (raw === '') return false;
+  const forms = [raw];
+  if (raw.startsWith('/private/tmp/')) forms.push(`/tmp/${raw.slice('/private/tmp/'.length)}`);
+  else if (raw.startsWith('/tmp/')) forms.push(`/private/tmp/${raw.slice('/tmp/'.length)}`);
+  for (const form of forms) {
+    let from = 0;
+    while (from <= text.length) {
+      const i = text.indexOf(form, from);
+      if (i < 0) break;
+      const next = text[i + form.length];
+      if (next === undefined || /[\s/'"`=]/.test(next)) return true;
+      from = i + form.length;
+    }
+  }
+  return false;
+}
+
 export function listLeftovers(dir) {
   return execFileSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
     .split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter(Boolean)
     .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), command: m[3] }))
-    .filter((r) => r.pid !== process.pid && (r.command.includes(dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT) && !process.env.IDX_LIVE_SHARDED)));
+    .filter((r) => r.pid !== process.pid && (commandNamesDir(r.command, dir) || (r.command.includes('spawn-helper') && r.command.includes(ROOT) && !process.env.IDX_LIVE_SHARDED)));
 }
 
 export function killLeftovers(dir) {
@@ -590,12 +857,18 @@ export async function openProject(c, id) {
  */
 export async function revealChatRow(c, id) {
   const present = () => c.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`);
-  if (!(await present())) {
-    await c.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  // Each "Show more" press lists one more page, so keep pressing until the row is there (a folded project is opened first).
+  for (let i = 0; i < 4 && !(await present()); i++) {
+    await c.eval(`[...document.querySelectorAll('[data-project-open][aria-expanded=false]')].forEach((b) => b.click())`);
     await c.eval(`[...document.querySelectorAll('[data-show-all-chats]')].forEach((b) => b.click())`);
+    await until('chat row', present, 1200).catch(() => undefined);
   }
-  await until('chat row', present, 10000);
-  await c.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
+  // A project lists its newest chatListPerProject chats and the rest sit behind "All chats". A chat that is not in the sidebar list is opened the way the
+  // list row does it (the store's openChat), so a long run of earlier chats cannot hide the one a section just created.
+  if (await present()) { await c.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`); return; }
+  const opened = await c.eval(`(() => { const t = window.__idxTest; const s = t?.getState().sessions?.[${JSON.stringify(id)}]; if (!s) return false; void t.actions.openChat(s.projectId, ${JSON.stringify(id)}); return true; })()`);
+  if (!opened) throw new Error(`chat ${id} is not in the store`);
+  await until('chat open', () => c.eval(`window.__idxTest.getState().view === 'chat' && !!document.querySelector('form[aria-label=Composer]')`), 5000).catch(() => undefined);
 }
 
 /**

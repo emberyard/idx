@@ -22,6 +22,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { writeFileSync } from 'node:fs';
+import * as nav from './nav.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-annotate-'));
 mkdirSync(OUT, { recursive: true });
@@ -66,15 +67,12 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
     const M = await rendererFor(PORTS, first.id);
     await openAllProjects(M);
-    // The project in front is "This project" (`data-this-project-row`); the others are `data-project-row`.
-    await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row], [data-this-project-row]').length >= 1`), WAIT);
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /annotate chat/i.test(b.innerText))?.click()`);
+    // IDX-1433: the "This project" section is gone; open the chat through the store (nav.mjs).
+    await nav.chat(M, 'chat-an', { projectId: proj.id });
     await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
     await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
     await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
-    await until('panel opens the page', async () => (await M.eval(`document.querySelector('[aria-label=Address]')?.title ?? ''`)).startsWith(FIX), WAIT);
+    await until('panel opens the page', async () => (await M.eval(`(document.querySelector('[aria-label=Address]')?.getAttribute('aria-description') || document.querySelector('[aria-label=Address]')?.title) ?? ''`)).startsWith(FIX), WAIT);
     await until('page has text', () => run.main.eval(`(() => { const { webContents } = process.mainModule.require('electron'); const w = webContents.getAllWebContents().find((w) => (w.getURL() || '').startsWith(${JSON.stringify(FIX)})); return w ? w.executeJavaScript('document.body && document.body.innerText.trim().length > 40') : null; })()`), 8000);
     return M;
   };
@@ -125,7 +123,7 @@ try {
   const text = await composerText();
   // A unique id is the selector (`#buy`); the tag is named on its own line. The old pattern required the word button inside the selector.
   check('3 Ask puts Markdown in the message box: address, selector, html, styles, note', text.includes(`Address: ${PAGE_URL}`) && /Selector: `[^`]+`/.test(text) && text.includes('Target: <button>') && text.includes('Buy now') && text.includes('background-color') && text.includes('Why is this grey?'), text.slice(0, 400));
-  check('3 it was not sent (the chat has no new user message)', (await M.eval(`document.body.innerText.includes('Why is this grey?') && !!document.querySelector('[data-testid=outgoing-row]')`)) === false);
+  check('3 it was not sent (the chat has no new user message)', (await M.eval(`document.body.innerText.includes('Why is this grey?') && !!document.querySelector('[data-outgoing]')`)) === false);
   // The cropped screenshot, taken the same way the panel takes it.
   const tabId = (await run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs`))[0].id;
   // vw is the page viewport the rect is in, not the window (the page column is narrower, so 1440 scales the crop down).

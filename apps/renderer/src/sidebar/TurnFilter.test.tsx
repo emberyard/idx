@@ -48,11 +48,10 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
     // ticket 1159: a working chat's row now carries its state word (the status mark's word), not the turn tag.
     expect(row(/Write docs/).querySelector('[data-turn-tag]')).toBeNull();
     expect(row(/Write docs/).querySelector('[data-state-word]')).toBeNull(); // IDX-1183 (RM-26): the glyph says it, the word is the hover text
-    expect(row(/Write docs/).querySelector('[data-glyph]')).not.toBeNull();
-    // IDX-755 / IDX-1183: the blocked chat is listed once, in the Needs you group, with one mark (the question square); no project row repeats it.
-    expect(screen.queryAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined();
-    const needs = document.querySelector('[data-needs-row="i"]')!;
-    expect(needs.querySelector('[data-glyph]')).toHaveAttribute('data-glyph', 'approval');
+    expect(row(/Write docs/).querySelector('[data-row-mark-kind="running"]')).not.toBeNull();
+    // Design v5: the blocked chat stays in its project's list with one mark, the amber dot.
+    const needs = row(/Old idea/);
+    expect(needs.querySelector('[data-row-mark-kind="needs"]')).not.toBeNull();
     expect(needs.querySelector('[data-turn-tag]')).toBeNull();
   });
 
@@ -65,20 +64,19 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
   it('a request that waits is Needs you and agrees with the attention item', () => {
     const st = state();
     renderWithIdx(<Sidebar />, { state: { ...st, sessions: { ...st.sessions, i: { ...st.sessions.i!, status: 'needs_you', providerSessionId: 'p' } }, attention: [makeAttention({ sessionId: 'i', projectId: 'p1', kind: 'question' })] } });
-    // IDX-755 / IDX-1163: the row and the Needs you group read one rule: the pinned group lists it, the row has its dot.
-    expect(document.querySelector('[data-needs-row="i"]')).not.toBeNull();
-    expect(screen.queryAllByRole('button', { name: /Old idea/ }).find((b) => b.parentElement?.hasAttribute('data-chat-row'))).toBeUndefined(); // IDX-1183: once, not twice
-    expect(document.querySelector('[data-needs-row="i"] [data-glyph]')).toHaveAttribute('data-glyph', 'approval');
+    // IDX-755 / IDX-1163 / design v5: the row wears the amber dot and the bell lists the same chat (one rule).
+    expect(document.querySelector('[data-chat-row="i"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
-  it('the row menu has no Come back, Clear come-back or Mark as handled', () => {
+  it('the row menu has no Come back, Clear come-back, Mark as handled or Put away', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Old idea/ }));
     for (const gone of [TURN.flag.label, TURN.flag.clear, TURN.flag.handled]) {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
+    expect(screen.getByRole('menuitem', { name: /^Archive/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Put away' })).toBeNull();
   });
 });
 
@@ -107,7 +105,7 @@ describe('whose turn it is: chat header (IDX-502)', () => {
     const { container } = render(<TurnTag info={info} variant="header" column now={now} />);
     const tag = container.querySelector('[data-turn-tag]')!;
     expect(within(tag as HTMLElement).getByText(TURN.label.unknown)).toBeInTheDocument();
-    expect(tag.getAttribute('title')).toContain(TURN.fromOutput);
+    expect(tag.getAttribute('aria-description')).toContain(TURN.fromOutput);
   });
 
 });

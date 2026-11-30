@@ -1,3 +1,4 @@
+import { LEAD } from '@idx/protocol/config-lead';
 import { ORCHESTRATION, boardCounts, type ChildState } from '@idx/protocol/config-orchestration';
 import { SUBAGENT_BOARD } from '#config';
 import { GitBranch } from 'lucide-react';
@@ -6,7 +7,7 @@ import type { OrchRow } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, EmptyState, Row, StatusGlyph, toast } from '../ui';
+import { Button, Row, StatusGlyph, toast, Truncate } from '../ui';
 import { CliMark } from '../ui/CliMark';
 import { DelegateDialog } from './DelegateDialog';
 import { useOrchBoard, useOrchestrationOn } from './useBoard';
@@ -39,7 +40,7 @@ function ChildRow({ row, now, onStop }: { row: OrchRow; now: number; onStop: (id
       <span className="flex min-w-0 items-center gap-2 pl-8 pr-2 type-meta text-muted-foreground">
         {row.model ? <span className="shrink-0">{row.model}</span> : null}
         {row.state === 'queued' && row.ahead !== undefined ? <span data-orch-queued>{C.queuedWhy(row.ahead)}</span> : null}
-        {row.lastLine && row.state !== 'queued' ? <span data-orch-last title={row.lastLine} className="min-w-0 flex-1 truncate">{row.lastLine}</span> : <span className="flex-1" />}
+        {row.lastLine && row.state !== 'queued' ? <Truncate data-orch-last="" text={row.lastLine} className="min-w-0 flex-1" /> : <span className="flex-1" />}
         {row.tokens !== undefined ? <span className="shrink-0 tabular-nums">{row.tokens.toLocaleString()} tokens</span> : null}
       </span>
       {row.note ? <span data-orch-note className="block pl-8 pr-2 type-meta text-muted-foreground">{row.note}</span> : null}
@@ -66,17 +67,15 @@ export function ChildrenBoard({ mainId }: { mainId: string }) {
     <section data-testid="children-board" data-main-id={mainId} className="flex min-w-0 flex-col gap-1">
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3">
         <GitBranch aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-        <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{C.boardTitle}</h3>
-        <span data-orch-summary className="shrink-0 text-xs tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span>
-        <Button size="sm" variant="secondary" data-orch-delegate onClick={() => setDialog(true)}>{C.delegate}</Button>
+        <h3 className="min-w-16 flex-1 truncate group-label text-muted-foreground">{LEAD.workersTitle}</h3>
+        {counts.running + counts.needsYou + counts.queued > 0 ? <span data-orch-summary className="shrink-0 type-meta tabular-nums text-muted-foreground">{C.summary(counts.running, counts.needsYou, counts.queued)}</span> : null}
+        <Button size="sm" variant="secondary" data-orch-delegate onClick={() => setDialog(true)}>{LEAD.hand}</Button>
       </header>
-      {error ? <p className="px-3 text-xs text-danger-text">{error}</p> : null}
-      {rows.length === 0 ? (
-        <EmptyState compact icon={GitBranch} title={C.none} description={C.noneHint} />
-      ) : (
+      {error ? <p className="px-3 type-meta text-danger-text">{error}</p> : null}
+      {rows.length === 0 ? null : (
         <>
           <div role="list" className="flex min-w-0 flex-col px-1">{rows.map((r) => <ChildRow key={r.childId} row={r} now={now} onStop={stop} />)}</div>
-          <p data-orch-foot className="px-3 text-xs text-muted-foreground">
+          <p data-orch-foot className="px-3 type-meta text-muted-foreground">
             {board ? C.capNote(board.perMain) : ''} {board?.tokens != null ? C.treeTotal(board.tokens.toLocaleString()) : C.treeTotalNone}
           </p>
         </>

@@ -30,7 +30,10 @@ export function locateLoaded(
     }
     for (const root of roots) {
       for (const c of candidates(kind, item.name)) {
+        // IDX-1366: `join` drops nothing but walks out with `..`; a NUL or an absolute-looking name is not a file of this folder.
+        if (c.includes('\0')) continue;
         const path = join(root.dir, c);
+        if (!within(path, root.dir) || path === root.dir) continue;
         if (exists(path)) return { ...item, path, scope: root.scope };
       }
     }

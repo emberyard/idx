@@ -8,6 +8,11 @@ import type { IdxState } from './store';
  * drops what was ahead, like a browser. Pure functions: the store wiring is in actions.ts, the keys in useGlobalShortcuts.
  */
 export interface HistoryPlace { projectId: string; sessionId: string | null }
+
+/** ticket 1388: the start screen (New chat with no project, the page the app opens on) is a place in the trail too, so Back / Forward reach it. */
+export const START_PLACE_ID = '~start';
+export const START_PLACE: HistoryPlace = Object.freeze({ projectId: START_PLACE_ID, sessionId: null }) as HistoryPlace;
+export const isStartPlace = (p: HistoryPlace): boolean => p.projectId === START_PLACE_ID;
 export interface ChatHistory { places: HistoryPlace[]; index: number }
 
 export const EMPTY_CHAT_HISTORY: ChatHistory = Object.freeze({ places: [], index: -1 }) as ChatHistory;
@@ -42,15 +47,19 @@ export function historyFromSaved(raw: unknown, max: number = CHAT_HISTORY.max): 
   const r = raw as Record<string, unknown>;
   if (!Array.isArray(r.places)) return EMPTY_CHAT_HISTORY;
   const places: HistoryPlace[] = [];
-  for (const p of r.places) {
+  const savedIndex = typeof r.index === 'number' && Number.isInteger(r.index) ? r.index : null;
+  let keptBefore = 0;
+  for (let i = 0; i < r.places.length; i++) {
+    const p = r.places[i];
     if (!p || typeof p !== 'object') continue;
     const o = p as Record<string, unknown>;
     if (typeof o.projectId !== 'string' || o.projectId === '') continue;
+    if (savedIndex !== null && i < savedIndex) keptBefore += 1;
     places.push({ projectId: o.projectId, sessionId: typeof o.sessionId === 'string' && o.sessionId !== '' ? o.sessionId : null });
   }
   const cut = places.slice(-max);
   if (cut.length === 0) return EMPTY_CHAT_HISTORY;
-  const at = typeof r.index === 'number' && Number.isInteger(r.index) ? r.index - (places.length - cut.length) : cut.length - 1;
+  const at = savedIndex !== null ? keptBefore - (places.length - cut.length) : cut.length - 1;
   return { places: cut, index: Math.min(Math.max(at, 0), cut.length - 1) };
 }
 
@@ -59,6 +68,7 @@ export function historyFromSaved(raw: unknown, max: number = CHAT_HISTORY.max): 
  * open in another window. A chat of a project whose list has not loaded yet is given the benefit of the doubt.
  */
 export function placeIsOpenable(s: Pick<IdxState, 'projects' | 'sessions' | 'sessionsLoad' | 'pendingArchive' | 'views' | 'windowId'>, p: HistoryPlace): boolean {
+  if (isStartPlace(p)) return true;
   const project = s.projects[p.projectId];
   if (!project || project.archived) return false;
   if (p.sessionId === null) return true;
@@ -68,18 +78,19 @@ export function placeIsOpenable(s: Pick<IdxState, 'projects' | 'sessions' | 'ses
 }
 
 /**
- * The place the window is at, or null when it is on a page that is not a chat (Settings, Projects, All chats) or has no project.
+ * The place the window is at, or null when it is on a page that is not a chat (Settings, Projects, All chats) (the start screen is its own place).
  * A blank composer that gets its chat (or a click on another chat of the same project) replaces that blank place instead of
  * stacking on it: Back never lands on an empty composer you only passed through to send.
  */
 export function currentPlace(s: Pick<IdxState, 'view' | 'activeProjectId' | 'activeSessionByProject'>): HistoryPlace | null {
-  if (s.view !== 'chat' || !s.activeProjectId) return null;
+  if (s.view !== 'chat') return null;
+  if (!s.activeProjectId) return START_PLACE;
   return { projectId: s.activeProjectId, sessionId: s.activeSessionByProject[s.activeProjectId] ?? null };
 }
 
 export function recordPlace(h: ChatHistory, place: HistoryPlace, max: number = CHAT_HISTORY.max): ChatHistory {
   const at = h.places[h.index];
-  if (at && at.sessionId === null && place.sessionId !== null && at.projectId === place.projectId && h.index === h.places.length - 1) {
+  if (at && at.sessionId === null && place.sessionId !== null && at.projectId === place.projectId) {
     return pushPlace({ places: h.places.slice(0, h.index), index: h.index - 1 }, place, max);
   }
   return pushPlace(h, place, max);

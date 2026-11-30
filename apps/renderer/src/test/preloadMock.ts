@@ -1,4 +1,4 @@
-import type { EditorId } from '#config';
+import type { EditorId, NightlyAction, NightlyInfo } from '#config';
 import type { BundlePreview, BundleSaveResult, DataPlan, MainDiagnostics, MarkdownRead, PathInfo, PreparedAttachment } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { vi } from 'vitest';
@@ -26,6 +26,7 @@ export function createPreloadMock(): IdxPreload {
     setThemePreference: vi.fn(async () => {}),
     listWindows: vi.fn(async () => []),
     onUnlockPrompt: vi.fn(() => () => {}),
+    windowButtons: { current: vi.fn(async () => true), onChange: vi.fn(() => () => {}) },
     reopenClosedWindow: vi.fn(async () => false),
     closeThisWindow: vi.fn(),
     openExternal: vi.fn(async () => {}),
@@ -37,6 +38,7 @@ export function createPreloadMock(): IdxPreload {
     // ticket 634: null = "this main cannot check" (the files.tree fallback); tests that need real answers override it.
     pathInfo: vi.fn(async (): Promise<(PathInfo | null)[] | null> => null),
     readMarkdown: vi.fn(async (): Promise<MarkdownRead | null> => null),
+    fileThumbnail: vi.fn(async (): Promise<string | null> => null),
     listEditors: vi.fn(async (): Promise<EditorId[]> => ['cursor']),
     openRuntimeLicences: vi.fn(async () => true),
     permissions: {
@@ -72,6 +74,7 @@ export function createPreloadMock(): IdxPreload {
     onFocusSession: vi.fn(() => () => {}),
     onKeepAwake: vi.fn(() => () => {}),
     onNewChatIn: vi.fn(() => () => {}),
+    onBrowserShow: vi.fn(() => () => {}),
     browser: {
       show: vi.fn(), setBounds: vi.fn(), hide: vi.fn(), navigate: vi.fn(), back: vi.fn(),
       forward: vi.fn(), reload: vi.fn(), newTab: vi.fn(), selectTab: vi.fn(), closeTab: vi.fn(), moveTab: vi.fn(),
@@ -103,9 +106,11 @@ export function createPreloadMock(): IdxPreload {
       bundlePreview: vi.fn(async (): Promise<BundlePreview> => ({ fileName: 'IDX-diagnostics-20261013-050709.zip', totalBytes: 30, files: [{ name: 'manifest.json', bytes: 10, preview: '{"app":"IDX"}' }, { name: 'errors.json', bytes: 20, preview: '[]' }] })),
       bundleSave: vi.fn(async (): Promise<BundleSaveResult> => ({ ok: true, path: '/Users/r/Downloads/IDX-diagnostics-20261013-050709.zip' })),
       revealLogs: vi.fn(async () => {}),
+      readLog: vi.fn(async (name: string) => ({ name, text: '', bytes: 0, found: true, cut: false, files: [name] })),
       report: vi.fn(),
       onNotice: vi.fn(() => () => {}),
     },
+    nightly: { info: vi.fn(async (): Promise<NightlyInfo | null> => null), run: vi.fn(async (_a: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }> => ({ ok: true })) },
     rollback: { info: vi.fn(async () => ({ state: 'unavailable' as const, reason: 'dev' as const, message: 'A development build does not install releases.' })), install: vi.fn(async () => ({ ok: true as const })), openDmg: vi.fn(async () => ({ ok: true as const })), restoreAndQuit: vi.fn(async () => ({ ok: true as const })), onProgress: vi.fn(() => () => {}) },
     update: { check: vi.fn(async () => {}), install: vi.fn(async () => {}), skip: vi.fn(async () => {}), getStatus: vi.fn(async () => ({ state: 'idle' as const })), onStatus: vi.fn(() => () => {}) },
   };

@@ -16,6 +16,9 @@ describe('pairing codes from the QR', () => {
   it('reads the origin and the code from <origin>/pair#<code>', () => {
     expect(parsePairingUrl('https://studio.tail1.ts.net/pair#ABCD2345')).toEqual({ origin: 'https://studio.tail1.ts.net', code: 'ABCD2345' });
     expect(parsePairingUrl('http://192.168.1.4:47624/pair#abcd2345')).toEqual({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345' });
+    // IDX-1347: a newer Mac's home QR also carries the sealed path's one-time secret in the query; the code still comes from the fragment.
+    expect(parsePairingUrl(`http://192.168.1.4:47624/pair?s=${'B'.repeat(43)}#ABCD2345`)).toEqual({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345', link: 'B'.repeat(43) });
+    expect(parsePairingUrl('http://192.168.1.4:47624/pair?s=short#ABCD2345')).toEqual({ origin: 'http://192.168.1.4:47624', code: 'ABCD2345' });
   });
   it('refuses anything that is not a pairing code from the Mac', () => {
     for (const bad of [
@@ -31,6 +34,17 @@ describe('pairing codes from the QR', () => {
     expect(normalizeTypedCode(' ab cd-23 45 ')).toBe('ABCD2345');
     expect(socketUrlOf('https://a.ts.net')).toBe('wss://a.ts.net/ws');
     expect(socketUrlOf('http://10.0.0.2:47624')).toBe('ws://10.0.0.2:47624/ws');
+    const room = 'ab'.repeat(16);
+    const psk = 'A'.repeat(43);
+    const link = `idxr1:wss://relay.example/v1/rooms/${room}#ABCD2345.${psk}`;
+    expect(parsePairingUrl(link)).toEqual({
+      origin: `relay+wss://relay.example/v1/rooms/${room}`,
+      code: 'ABCD2345',
+      relay: { socketUrl: `wss://relay.example/v1/rooms/${room}`, psk, roomId: room },
+    });
+    expect(parsePairingUrl(`idxr1:ws://relay.example/v1/rooms/${room}#ABCD2345.${psk}`)).toBeNull();
+    expect(socketUrlOf(`relay+wss://relay.example/v1/rooms/${room}`)).toBe(`wss://relay.example/v1/rooms/${room}/phone`);
+    expect(socketUrlOf(`relay+ws://127.0.0.1:9/v1/rooms/${room}`)).toBe(`ws://127.0.0.1:9/v1/rooms/${room}/phone`);
   });
   it('reads the pairing reply like the web pairing page', () => {
     const token = 'a'.repeat(64);
@@ -68,8 +82,8 @@ describe('the Inbox (IDX-737: Needs you is the only loud thing, one put-away fol
   ];
   const inbox = inboxOf({ sessions, attention, snoozes, projects: [project('p')] });
 
-  it('puts every chat that needs you first, oldest wait on top, and nowhere else', () => {
-    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['d', 'e', 'b']);
+  it('puts every chat that needs you first, newest by project on top, and nowhere else', () => {
+    expect(inbox.needsYou.map((r) => r.session.id)).toEqual(['b', 'e', 'd']);
     expect(inbox.recent.map((r) => r.session.id)).toEqual(['c']);
     expect(inbox.putAway.map((r) => r.session.id)).toEqual(['a']);
   });

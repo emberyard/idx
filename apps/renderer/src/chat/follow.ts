@@ -32,9 +32,12 @@ export function followToolDefault(follow: FollowState | null, id: string, base: 
   return id === follow.openId;
 }
 
-/** The running work block's default while following: open (so the newest step can be seen). */
+/**
+ * The running work block's default while following: folded, whatever the detail level says. A running turn has ONE sign, the single running line at the
+ * foot of the thread; the steps above it stay folded unless the person opens them (an open one stays open).
+ */
 export function followWorkDefault(follow: FollowState | null, id: string, base: boolean): boolean {
-  return follow && follow.workId === id ? true : base;
+  return follow && follow.workId === id ? false : base;
 }
 
 /** null = not following (switch Off, nothing running, or not a chat view). */

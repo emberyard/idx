@@ -1,43 +1,59 @@
-import { CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, agyPermissionModes } from '#config';
+import { draftPartsOf } from '../composer/paste';
+import { nameHintOf } from '@idx/protocol/name-hint';
+import type { AllChatsFilter } from '#config';
+import { LIBRARY, OUTPUTS, SHELL_MODE } from '#config';
+import { AGENT_CHOICE_LABEL, CLOSE_MANY, EDIT_PROMPT, OUTSIDE_CHATS, PERMISSION_MODE_IDS, GLOSSARY, CLAUDE_CLI, OPENCODE_CLI, KIMI_CLI, FOLDER_DROP, PROJECT_CLOSE, GEMINI_CLI, GROK_CLI, GROK_ERRORS, CURSOR_CLI, LIFECYCLE, RENDERER, REWIND, SENDING, sendingCopyFor, SIDEBAR_NAV, START_OVER, STOPPED_ASK, LAST_USED, AGENT_PRESENCE, agyPermissionModes } from '#config';
 import { markChatSwitch } from '../obs/obs';
 import { normalizeProjectsTab, resolveSettingsTarget, type Reveal, type SettingsTarget } from '../settings/routes';
 import { useSettingReveal } from '../settings/reveal';
+import { isReportUrl, notePageAsked } from '../panel/reportsModel';
 import { openPageForChat } from '../openNow/helpers';
 import { finishedChats } from '../openNow/model';
 import { askPutAwayFinished, useOpenNow } from '../openNow/state';
-import type { ChatOptions, EffortId, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import type { ChatOptions, EffortId, Message, Permission, Profile, Project, RewindMode, RewindResult, Session } from '../host/rpc';
+import { withModels } from '../composer/switcher/carry';
 import type { AttachmentRef, HostClient, OutsideChat, OutsideCli, PanelTab, PermissionAnswerExtra, PermissionDecision, PermissionMode, PhoneState, SendDelivery, TerminalChat } from '../host/rpc';
 import { type DockedView, preload, type ViewSpec } from '../host/preload';
 import { claudeNotFoundDetail, cliNotFound } from '../host/client';
 import { plural } from '../lib/format';
 import { uid } from '../lib/uid';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { useHostUi } from '../host/hostSession';
 import { toast } from '../ui/Toast';
+import { redactCliOutput } from '@idx/protocol/observability';
+import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useCloseConfirm } from '../shell/closeProjectConfirm';
 import { isChatStopped, stoppedAnswerText } from '../chat/stoppedAsk';
+import { parseQuestions } from '../chat/toolSteps';
 import { clearAnswerDraft, clearQuestionDrafts } from './answerDrafts';
 import { isAdopting, nextWindowRev, seenWindowSeq, windowRevFailed } from './adoptEcho';
-import { loadMessages, loadSessions, loadUntilMessage } from './hydrate';
+import { closeTry, isTryLane } from '../compare/tryHide';
+import { loadMessages, loadSessions, loadUntilMessage, profilesPatch } from './hydrate';
 import { agentOf, bypassConfirmed, modeForProject, pickMode, rememberMode, resolveMode, type ModeAgent } from './modes';
 import { carryChips, chipsOf, type DraftChips } from './draftCarry';
 import { draftMemory } from './restoreMemory';
 import { carryOnSwitch } from './cliSwitch';
 import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned } from '../theme/prefs';
 import { chatTerminalTab } from '../chat/chatTerminalTab';
-import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, profileForProject, rememberProfile, sortProfiles } from './profiles';
+import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
+import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
+import { paneKey, usePaneStore } from '../panes/paneStore';
+import { allPanes, closePane, hasPane } from '../panes/paneLayout';
 import { closePanelTab, type CloseStep, type FocusPane, nextClose, notePane } from './closeFocused';
-import { focusAreaItem, noteNothing } from './focusAreaUi';
+import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './focusAreaUi';
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
-import { nextWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectChatHasChanges, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { nextWaiting, prevWaiting } from './needsYou';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
-import { currentPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
+import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
-import type { BrowserSpec, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, TerminalTab } from './store';
+import type { BrowserSpec, CarriedChat, ClosedEntry, DiffTarget, Draft, IdxState, IdxStore, NavState, PaletteScope, RememberDraft, TerminalTab } from './store';
 import { addOutgoing, loadFailedOutgoing, moveOutgoing, patchOutgoing, removeOutgoing, saveFailedOutgoing, type Outgoing } from './outgoing';
+import { preloadBrowserView, preloadTerminalView } from '../app/lazySurfaces';
 
 /** ticket 199: 'queue' = Send mid-turn (folded in at the next step), 'now' = Send now (cuts the reply being written), 'redirect' = stop, then send. */
 export type SendMode = 'send' | 'queue' | 'now' | 'redirect';
@@ -66,7 +82,7 @@ export interface Actions {
   /** `as`: ticket 115: open it in the chat view or as `claude` in the chat column's terminal (default: the project's choice). */
   newSession(opts?: { as?: ChatSurface }): Promise<Session | null>;
   /** ticket 461 ⌘T: a new item of the kind that has focus (terminal tab, Browser tab), else a new chat (`newSession`). See store/newByFocus.ts. */
-  newInFocus(pane: FocusPane): Promise<void>;
+  newInFocus(pane: FocusPane, kind?: PanelTab | null): Promise<void>;
   /** ticket 115 / ticket 476: ⌥⌘T "New chat in terminal": opens the blank terminal draft on the CLI last started in a terminal (nothing is created). */
   newTerminalChat(): Promise<Session | null>;
   /** ticket 423 / ticket 476: Start on that draft: creates the session of the draft's CLI (Claude, Grok or Cursor) and its terminal. */
@@ -131,6 +147,12 @@ export interface Actions {
   /** session.fork, then opens the fork. */
   forkSession(sessionId: string): Promise<Session | null>;
   /**
+   * This chat goes on in another agent, in place. The new agent's chat is made at once (same project, title and place in
+   * the list; the earlier one is archived, restorable, and linked both ways). When that agent already took part and its
+   * session can be resumed, only the turns it missed are carried. The box keeps what was typed. Nothing is sent by this call.
+   */
+  continueChatIn(parentId: string, p: { profileId: string; model: string | null; effort: string | null; mode: PermissionMode; typed: string; fromLabel: string | null; to: { cli: string; model: string } | null }): Promise<Session | null>;
+  /**
    * ticket 227: Rewind to a prompt. A conversation rewind opens the new chat with the prompt back in its message box;
    * a code-only rewind stays in the chat. Says what happened (files restored) or why it could not. Null on failure.
    */
@@ -142,13 +164,13 @@ export interface Actions {
    */
   archiveSession(sessionId: string): void;
   /** ticket 53 ⌘W: closes what has focus, one step of the chain in store/closeFocused.ts. Never deletes anything. */
-  closeFocused(pane: FocusPane, stripProjectId?: string | null): Promise<CloseStep['do']>;
+  closeFocused(pane: FocusPane, stripProjectId?: string | null, kind?: PanelTab | null): Promise<CloseStep['do']>;
   /** ticket 53: a Browser or Terminal tab the user closed, so ⌘⇧T can bring it back. */
   noteClosed(entry: ClosedEntry): void;
   /** Back to the chat with the composer focused (⌘L). */
   focusComposer(): void;
   /** ticket 217: open a chat of the front project in a new column beside the focused one (a chat already in a column is just focused). Without room for two columns it opens as usual. */
-  openInColumn(sessionId: string): void;
+  openInColumn(sessionId: string, alsoSessionId?: string): void;
   /** ticket 217: bring a chat of the front project into view: focus its column, else open it in a new column when there is room, else open it as usual. */
   showChat(sessionId: string): void;
   /** ticket 217 ⌥⌘C: a new (draft) chat in a new column, composer focused. Without room for columns it is New chat. */
@@ -177,11 +199,9 @@ export interface Actions {
    * ticket 456 Projects (⌘0, ⌘⇧H, the launch page): the full-width table of every project and the chats with no project. Nothing is
    * in front, the strip keeps its tabs. A project's own window has no such page: it opens the project switcher.
    */
-  openProjects(tab?: 'projects' | 'past' | 'archived'): void;
+  openProjects(tab?: 'projects' | 'idx' | 'past' | 'archived'): void;
   /** ticket 727: Home, like Projects: nothing in front, the tabs stay. */
   openHome(): void;
-  /** ticket 1045: the command board. Nothing in front, the tabs stay. */
-  openCockpit(): void;
   /** ticket 697: Back (-1) / Forward (1) through the chats and projects this window opened. False when there is nowhere to go. Never reorders the sidebar. */
   historyStep(dir: -1 | 1): boolean;
   /** ticket 66: merge into this window's navigation state (persisted with the layout). */
@@ -209,12 +229,19 @@ export interface Actions {
   /** ticket 63 / ticket 113: the Import from terminal… dialog for this project (null closes it). */
   openImport(projectId: string | null, focus?: { cli: OutsideCli; nativeId: string }): void;
   /** ticket 716: a chat started elsewhere: open the chat that holds it, else adopt it (the next send resumes it), then open it. */
-  openOutsideChat(chat: OutsideChat): Promise<boolean>;
+  /** ticket 1405: `quiet` = no error toast (the caller falls back to the Started elsewhere dialog, which says why). */
+  openOutsideChat(chat: Pick<OutsideChat, 'projectId' | 'cli' | 'nativeId'>, opts?: { quiet?: boolean }): Promise<boolean>;
   /**
    * ticket 112 long lists, never a modal: a project's (or quick chats') All chats page in this window's main area; All
    * projects goes to Home's full project list (a project's own window: the ⌘K switcher). null leaves the page.
    */
   openBrowser(spec: BrowserSpec | null): void;
+  /** ticket 1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
+  openAllChats(projectId?: string | null, filter?: AllChatsFilter): void;
+  /** The Outputs page: one project, or every project when `projectId` is omitted. `focusId` selects a file. */
+  openOutputs(projectId?: string | null, focusId?: string | null): void;
+  /** A new chat in the file's project, with the file's text in the box. Nothing is sent. */
+  continueFromOutput(id: string): Promise<void>;
   /** ticket 76: pin a project (to the end of Pinned) or unpin it; shown at once, restored if the host refuses. */
   pinProject(projectId: string, pinned: boolean): Promise<void>;
   /** ticket 76: move a pinned project up (-1) or down (+1) in Pinned's manual order. */
@@ -248,6 +275,8 @@ export interface Actions {
   withdrawQueued(sessionId: string, messageId: string, edit: boolean): Promise<boolean>;
   /** ticket 689: Send now on one message already queued with Send (the running step moves to the background; nothing is stopped). */
   promoteQueued(sessionId: string, messageId: string): Promise<boolean>;
+  /** ticket 1407: a message queued behind a one-question card becomes that question's answer (taken back from the queue first, so it is read once). */
+  answerWithQueued(sessionId: string, messageId: string): Promise<boolean>;
   /**
    * ticket 340: put the chat's queued messages in `order` (the ids as shown, the wanted order). Only ever called by a person's gesture (buttons,
    * the handle's keys, drag). Resolves the queue's new ids in order (the agent's own queue gets new ids for messages that moved), or null when
@@ -260,14 +289,22 @@ export interface Actions {
   keepChatBranch(sessionId: string, markerId: string): Promise<void>;
   /** ticket 375: the CLI has no conversation for this chat: give the same chat a fresh provider session id (title, settings and rows stay). */
   startChatOver(sessionId: string): Promise<void>;
+  /** The chat's own copy could not be made: start it in the project folder instead (this chat only). */
+  startInProjectFolder(sessionId: string): Promise<void>;
   /** ticket 63: a terminal chat: open the chat that already holds it, else import it first, then open it. */
   openTerminalChat(chat: TerminalChat): Promise<void>;
   /** ticket 63: phone access (Remote Control) on/off for one chat; the new state lands in `phone`. */
   setPhoneAccess(sessionId: string, enabled: boolean): Promise<void>;
   /** ticket 62: stop one task (subagent, background shell, monitor) of a chat. */
   stopTask(sessionId: string, taskId: string): Promise<void>;
+  /** ticket 1399: stop one program the chat started on its own (one SIGTERM to that pid; the host re-checks it is still that program). */
+  stopChatAgent(sessionId: string, pid: number): Promise<boolean>;
+  /** ticket 1421: the STATUS.log of one listed program, as the host read it (for the in-app Logs view). */
+  readChatAgentLog(sessionId: string, pid: number): Promise<{ found: boolean; text: string; bytes: number; cut: boolean }>;
   /** ticket 399: the last lines of a running background job's output; empty when there are none (or the host cannot say). ticket 758: `cpu` is the host's latest sample. */
   jobTail(sessionId: string, taskId: string): Promise<{ lines: string[]; cpu: { pct: number; quietMs: number } | null }>;
+  /** ticket 1410: the job's log for Details (the host reads only the job's own file); `reason` says why there is none. Never throws. */
+  jobLog(sessionId: string, taskId: string): Promise<{ lines: string[]; reason: 'no_file' | 'refused' | 'unreadable' | 'failed' | null; truncated: boolean }>;
   /**
    * ticket 357: run a command typed in shell mode (`!`). False = it did not start (the reason is a toast: shell mode off, an approval waiting, too many running).
    * Only ever called by the person's Enter in the message box.
@@ -304,6 +341,8 @@ export interface Actions {
   /** ticket 152: a project file (path relative to the project) in the Files panel's viewer, in front. */
   /** ticket 317: `line` (1-based) scrolls the preview to that line. */
   openFileInPanel(projectId: string, path: string, line?: number): void;
+  /** ticket 1331: the Files tab in front, with the tree opened down to this folder of the project (`path` is relative to it; '' = its top). */
+  showFolderInPanel(projectId: string, path: string): void;
   togglePanel(): void;
   closePanel(): void;
   /** Maximize / restore the right panel; a closed panel opens maximized. */
@@ -319,6 +358,15 @@ export interface Actions {
   closeSettings(): void;
   /** ticket 1165: the Activity place; `region: 'time'` scrolls its Time region into view. */
   openActivity(region?: 'time'): void;
+  /** The memory page. `scope` picks You or This project; omitted keeps the level already showing. */
+  openMemory(scope?: 'you' | 'project'): void;
+  /** Opens the remember dialog for one message, or for a blank note from the page. */
+  openRemember(draft: RememberDraft): void;
+  closeRemember(): void;
+  /** A note changed. The page reads again and the dialog closes. */
+  touchMemory(): void;
+  /** The Scheduled place: a prompt the host starts on a cadence while it is open. */
+  openScheduled(): void;
   /** ticket 1165: Projects ▸ Archived (the toast's View archived, the project menu, ⌘K ▸ Show archived). */
   openArchive(opts?: { query?: string }): void;
   /** ticket 174: archived chats in a project (for its menu). */
@@ -331,6 +379,8 @@ export interface Actions {
    */
   newSandbox(opts?: { gitInit?: boolean }): Promise<void>;
   addFolder(): Promise<void>;
+  /** A git URL cloned on the machine this window is using. */
+  cloneUrl(url: string, parent?: string, name?: string): Promise<boolean>;
   /** ticket 99: folders dropped on the sidebar or Home's Projects become projects (the last one opens); files are refused. */
   addFolders(paths: readonly string[]): Promise<void>;
   /** Opens a terminal tab; with a session id it hands that Claude session to the CLI (terminal-only commands). */
@@ -344,6 +394,8 @@ export interface Actions {
   /** ticket 541: brings a project terminal to the front (the drawer, or the right panel's Terminal tab with that tab selected) without sending anything. */
   showTerminal(projectId: string, terminalId: string): void;
   jumpToNextAttention(): void;
+  /** The other way around the same oldest-first list. */
+  jumpToPrevAttention(): void;
   /** Clears a session's Needs-you item (it stays in the sidebar); restored if the host refuses. */
   dismissAttention(sessionId: string): Promise<void>;
   /** ticket 46: restart the session in front (Try again after fixing Claude Code); a missing CLI shows the notice again. */
@@ -361,10 +413,12 @@ export function activeChats(s: { windowProjectIds: readonly string[]; activeSess
   return out;
 }
 
-/** ticket 1178: the tab a closed panel opens on (see `togglePanel`). */
+/**
+ * ticket 1178, ticket 1265 (owner, 21 Nov: he directs agents and manages by exception): a closed panel opens on this chat's own panes, the
+ * pane in front of its first stack; a chat with none opens on Details. Changes, Files and Terminal are one click away and never the default.
+ */
 function openingTab(s: IdxState): PanelTab {
-  if (selectChatHasChanges(s)) return 'diff';
-  return s.rightPanel.tab === 'diff' ? 'files' : s.rightPanel.tab;
+  return usePaneStore.getState().get(paneKey(s)).columns[0]?.stacks[0]?.active ?? 'info';
 }
 
 export function createActions(client: HostClient, store: IdxStore): Actions {
@@ -376,10 +430,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     let last = get().outgoing;
     store.subscribe((s) => { if (s.outgoing !== last) { last = s.outgoing; saveFailedOutgoing(s.windowId, s.outgoing); } });
   }
-  // ticket 1163: the Board's view id is gone; anything that still sets it (an old link, a script) lands on the Inbox, which is the `home` view.
-  store.subscribe((s) => { if (s.view === 'cockpit') set({ view: 'home' }); });
   const fail = (title: string) => (e: unknown) => {
-    toast({ title, description: e instanceof Error ? e.message : String(e), tone: 'error' });
+    // ticket 1434: a CLI's output (launch line, chat token) never reaches a toast; a raw stop reads as its plain reason.
+    toast({ title, description: plainStop(redactCliOutput(plainSendFailure(e instanceof Error ? e.message : String(e)))), tone: 'error' });
   };
   /** Why the last newSession / newChat / sendNow failed (read by `send` to tell the composer). */
   let lastFailure: unknown = null;
@@ -404,6 +457,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const message = cli === 'gemini' ? GEMINI_CLI.notFoundMessage : cli === 'grok' ? GROK_CLI.notFoundMessage : cli === 'cursor' ? CURSOR_CLI.notFoundMessage : cli === 'kimi' ? KIMI_CLI.notFoundMessage : cli === 'opencode' ? OPENCODE_CLI.notFoundMessage : CLAUDE_CLI.notFoundMessage;
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
+  /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
+  const putBack = (key: string, sent: string, nonce: number | undefined) => {
+    const { text, pasted } = draftPartsOf(sent);
+    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}) };
+  };
+  /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
+  const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
   const notSent = (kept = false): SendResult => ({
     sent: false, cliMissing: cliNotFound(lastFailure) !== null,
     ...(lastFailure instanceof Error ? { error: lastFailure.message } : {}),
@@ -414,8 +474,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * ticket 166: what a new chat's chips start at: the account last used in this project (else Settings), that agent's model
    * last used here, the mode last used here. Nothing comes from another chat: this is memory per project, not the chat in front.
    */
+  /** Ticket 1384: the gone accounts this window already explained once. */
+  const announcedGone = new Set<string>();
   const draftDefaults = (s: ReturnType<typeof get>, projectId: string | null, wantedId?: string): Pick<Draft, 'profileId' | 'model' | 'mode' | 'chatOptions' | 'surface' | 'modelAgent' | 'switchNote'> => {
-    const wanted = wantedId ?? profileForProject(s.profiles, projectId) ?? s.draft.profileId;
+    // Ticket 1384: never an account whose agent is missing on this Mac; the first time that happens for an account, one line says so.
+    const recent = Object.values(s.sessions).sort((a, b) => (b.lastActivityAt ?? b.lastEventAt) - (a.lastActivityAt ?? a.lastEventAt)).map((x) => x.profileId);
+    const pick = wantedId === undefined ? newChatAccount(s.profiles, projectId, recent) : null;
+    const wanted = wantedId ?? pick?.id ?? s.draft.profileId;
     // ticket 531: never reopen the account whose start just failed: the last WORKING account and mode (else the default), with one calm line saying why.
     const rec = recoverDraft(s.profiles, wanted);
     const profileId = rec?.profileId ?? wanted;
@@ -424,7 +489,17 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const settled = modelStillListed(preferredModel(projectId, profile?.provider), s.models);
     const rememberedId = profile ? usePrefs.getState().lastProfileByCli[agentChoiceOf(profile)] : undefined;
     const accountGone = rememberedId !== undefined && !s.profiles.some((p) => p.id === rememberedId);
-    const switchNote = rec?.note ?? (settled.dropped || accountGone ? LAST_USED.gone : undefined);
+    const fellBack = pick?.gone && profile && !announcedGone.has(pick.gone.id) ? AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(pick.gone)], AGENT_CHOICE_LABEL[agentChoiceOf(profile)]) : undefined;
+    if (fellBack && pick?.gone) announcedGone.add(pick.gone.id);
+    // Ticket 1389: a vanished account or model is explained once, by name, and then forgotten; it is not repeated on every open.
+    const goneKey = accountGone ? `account:${rememberedId}` : settled.dropped ? `model:${preferredModel(projectId, profile?.provider)}` : undefined;
+    const usedNow = profile?.label ?? 'the default';
+    const goneNote = goneKey === undefined || announcedGone.has(goneKey) || !profile ? undefined
+      : accountGone ? LAST_USED.goneAccount(AGENT_CHOICE_LABEL[agentChoiceOf(profile)], usedNow)
+        : LAST_USED.goneModel(preferredModel(projectId, profile.provider) ?? 'That model', usedNow);
+    if (goneKey !== undefined) announcedGone.add(goneKey);
+    if (accountGone && profile) { const { [agentChoiceOf(profile)]: _forgotten, ...rest } = usePrefs.getState().lastProfileByCli; usePrefs.getState().update({ lastProfileByCli: rest }); }
+    const switchNote = rec?.note ?? fellBack ?? goneNote;
     return { surface: undefined, profileId, chatOptions: chatOptionsForProject(projectId, profile?.provider), model: settled.model, mode, modelAgent: undefined, switchNote };
   };
 
@@ -450,14 +525,27 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 104: resolves true once this window has booted (false after RENDERER.newChatInBootWaitMs or a boot error). */
+  type BootWait = { timer: ReturnType<typeof setTimeout> | null; off: () => void; resolve: (ok: boolean) => void; settled: boolean };
+  const bootWaits = new Set<BootWait>();
   const booted = (): Promise<boolean> => new Promise((resolve) => {
-    if (get().boot.status === 'ready') { resolve(true); return; }
-    const done = (ok: boolean) => { clearTimeout(timer); off(); resolve(ok); };
-    const off = store.subscribe((s) => {
-      if (s.boot.status === 'ready') done(true);
-      else if (s.boot.status === 'error') done(false);
+    const status = get().boot.status;
+    if (status === 'ready') { resolve(true); return; }
+    if (status === 'error') { resolve(false); return; }
+    const wait: BootWait = { timer: null, off: () => {}, resolve, settled: false };
+    const finish = (ok: boolean) => {
+      if (wait.settled) return;
+      wait.settled = true;
+      if (wait.timer) clearTimeout(wait.timer);
+      wait.off();
+      bootWaits.delete(wait);
+      resolve(ok);
+    };
+    wait.off = store.subscribe((s) => {
+      if (s.boot.status === 'ready') finish(true);
+      else if (s.boot.status === 'error') finish(false);
     });
-    const timer = setTimeout(() => done(false), RENDERER.newChatInBootWaitMs);
+    wait.timer = setTimeout(() => finish(false), RENDERER.newChatInBootWaitMs);
+    bootWaits.add(wait);
   });
 
   /** ticket 298: Pinned's order is the host's (pinRank), so every window agrees; the new order shows at once and is restored if the host refuses. */
@@ -470,7 +558,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(order.map((id, i) => [id, { ...s.projects[id]!, pinRank: i + 1 }])) } }));
     const out = await client.call('project.reorderPinned', { ids: order }).catch(fail("Couldn't reorder pinned projects"));
     if (out) set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(out.map((p) => [p.id, p])) } }));
-    else set({ projects: before });
+    else set((s) => {
+      const projects = { ...s.projects };
+      for (const id of order) {
+        const cur = projects[id];
+        if (!cur) continue;
+        const prevRank = before[id]?.pinRank;
+        if (prevRank === undefined) {
+          if (cur.pinRank === undefined) continue;
+          const { pinRank: _drop, ...rest } = cur;
+          projects[id] = rest;
+        } else if (cur.pinRank !== prevRank) projects[id] = { ...cur, pinRank: prevRank };
+      }
+      return { projects };
+    });
   };
 
   /**
@@ -514,6 +615,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const placeHere = async (projectId: string, sessionId?: string): Promise<boolean> =>
     get().windowProjectIds.includes(projectId) || (await preload().openPlace(projectId, sessionId ? { sessionId } : {})).here;
 
+  /** ticket 76: a waiting chat may live in another window. Same open rule for next and previous. */
+  const openWaiting = (pick: { projectId: string; sessionId: string } | null): void => {
+    if (!pick) return;
+    void (async () => {
+      if (!(await placeHere(pick.projectId, pick.sessionId))) return;
+      if (get().activeProjectId !== pick.projectId) void openProject(pick.projectId);
+      selectSession(pick.projectId, pick.sessionId);
+    })();
+  };
+
   /**
    * ticket 99: a folder just added (picked or dropped) opens like any project (ticket 76: from a project window, in its own
    * window) and the caret lands in its composer, ready for the first message.
@@ -533,6 +644,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
    * relaunch) moves there; otherwise a new tab runs `claude --resume` (or `--session-id` for a chat with nothing said yet).
    */
   const openChatTerminal = async (sessionId: string): Promise<void> => {
+    void preloadTerminalView();
     const sess = get().sessions[sessionId];
     if (!sess) return;
     const pid = sess.projectId;
@@ -619,7 +731,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 476: Grok and Cursor start as their own terminal UI only from the terminal Start card (explicit); Claude also by the project's surface.
     setDraftStartFailure(null);
     const ticket = s.ticketPending && s.ticketPending.projectId === s.activeProjectId ? s.ticketPending.key : null; // ticket 726: read before the await; the box empties meanwhile
+    const copyChoice = pendingCopyChoice(s.activeProjectId);
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
+    if (inTerminal) void preloadTerminalView();
     try {
       const session = await client.call('session.create', {
         projectId: s.activeProjectId,
@@ -634,6 +748,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...((kind === 'claude' && !agyAgent) || kind === 'grok' ? sendableOptions(s.draft.chatOptions, kind) : agyAgent ? sendableOptions(s.draft.chatOptions, 'antigravity') : {}),
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
+        ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
       });
       openedDrafts.delete(session.projectId);
       set((st) => ({
@@ -720,7 +835,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const { project, session } = await client.call('session.quickStart', {
         permissionMode: draft.mode,
         asPicked: true,
-        ...(firstPrompt?.trim() ? { firstPrompt: firstPrompt.trim() } : {}),
+        ...(firstPrompt?.trim() ? { firstPrompt: nameHintOf(namingWords(firstPrompt)) } : {}),
         ...(draft.profileId ? { profileId: draft.profileId } : {}),
         ...(draft.profileId && draft.consentFor === draft.profileId ? { meteredConsent: true } : {}),
         ...(draft.model ? { model: draft.model } : {}),
@@ -794,6 +909,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const cliName = (sessionId: string | null): string => {
     const s = get();
     const kind = sessionId ? s.sessions[sessionId]?.kind : s.profiles.find((p) => p.id === s.draft.profileId)?.provider;
+    // An Antigravity chat is a Gemini-kind chat on an Antigravity account: the line names the agent that is starting, not Gemini.
+    const account = s.profiles.find((p) => p.id === (sessionId ? s.sessions[sessionId]?.profileId : s.draft.profileId));
+    if (isAntigravityAgent(account)) return AGENT_CHOICE_LABEL.antigravity;
     return sendingCopyFor(kind).name;
   };
 
@@ -834,7 +952,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     };
     const holdNew = (reason: string | undefined): SendResult => {
       const w = place(out.id);
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason || undefined }) }));
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, w.key, out.id, { state: 'failed', error: reason ? redactCliOutput(reason) : undefined }) }));
       return notSent(true);
     };
     let ahead = aheadOf();
@@ -844,9 +962,16 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const r = await resendOutgoing(w.key, ahead[0]!, true);
       if (!r.sent) {
         if (r.kept !== true) {
-          // The copy was taken back to the message box. Keep it here too would duplicate it, so leave that path; the new text returns with it.
+          // Signed out / CLI missing took the earlier copy off the screen. Put that text back; the new bubble would only duplicate it.
+          const lost = ahead[0]!;
+          const at = w.key;
           const w2 = place(out.id);
-          set((s) => ({ outgoing: removeOutgoing(s.outgoing, w2.key, out.id) }));
+          set((s) => ({
+            outgoing: removeOutgoing(s.outgoing, w2.key, out.id),
+            composerPut: putBack(at, lost.text, s.composerPut?.nonce),
+            composerFocus: s.composerFocus + 1,
+            ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+          }));
           return r;
         }
         return holdNew(lastFailure instanceof Error ? lastFailure.message : ahead[0]!.error);
@@ -897,7 +1022,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         set((s) => ({ outgoing: removeOutgoing(s.outgoing, at, out.id) }));
         return notSent();
       }
-      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text || undefined }) }));
+      set((s) => ({ outgoing: patchOutgoing(s.outgoing, at, out.id, { state: 'failed', error: text ? redactCliOutput(plainSendFailure(text)) : undefined }) })); // ticket 1434: kept in local storage, never raw
       return notSent(true);
     };
     if (!sessionId) {
@@ -917,8 +1042,19 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
       sessionId = created.id;
     }
-    const sent = await sendTo(sessionId, out.text, out.attachments, out.mode);
+    // A chat that went on in another agent carries the earlier conversation, hidden, on its next message, and any pictures
+    // that travel with it. Kept until that message is really sent (a Retry still carries it).
+    const carried = get().carryBySession[sessionId];
+    const images = carried?.images ?? [];
+    let attachments = out.attachments;
+    if (images.length > 0) {
+      const have = new Set(attachments.filter((a) => a.kind === 'image').map((a) => a.path));
+      const extra = images.filter((p) => !have.has(p)).map((p) => ({ kind: 'image' as const, path: p }));
+      if (extra.length > 0) attachments = [...extra, ...attachments];
+    }
+    const sent = await sendTo(sessionId, carried?.text ? `${carried.text}\n${out.text}` : out.text, attachments, out.mode);
     if (!sent.sent) return failed(sessionId);
+    if (carried) set((s) => { const { [sessionId!]: _gone, ...rest } = s.carryBySession; return { carryBySession: rest }; });
     set((s) => ({ outgoing: removeOutgoing(s.outgoing, sessionId, out.id) }));
     return sent;
   };
@@ -945,6 +1081,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     activeProjectId: s.activeProjectId,
     layout: {
       sidebarOpen: s.sidebarOpen, rightPanel: s.rightPanel, sizes: s.sizes, drawer: s.drawer,
+      ...(s.panelMaximized && s.rightPanel.open ? { panelExpanded: true } : {}),
       nav: s.nav,
       ...(s.chatHistory.places.length > 0 ? { chatHistory: s.chatHistory } : {}),
       ...(s.dedicatedProjectId ? { dedicatedProjectId: s.dedicatedProjectId } : {}),
@@ -959,17 +1096,42 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
   });
   let lastWindow = JSON.stringify(windowState(get()));
+  let inflight = lastWindow;
+  const markWindow = (key: string, ok: boolean) => {
+    if (ok && JSON.stringify(windowState(get())) === key) { lastWindow = key; inflight = key; return; }
+    if (inflight === key) inflight = lastWindow;
+  };
   const unsubLayout = store.subscribe((s) => {
     if (s.boot.status !== 'ready') return; // hydrate sets these from the host; don't echo partial state
+    if (useHostUi.getState().remote) return; // a remote window's projects live on that machine; this Mac keeps its own window list
     if (s.windowKind === 'view') return; // ticket 7: a view window owns no strip or layout (main keeps only its bounds)
     if (s.resizing) return; // a drag writes once, on release
     const state = windowState(s);
     const key = JSON.stringify(state);
-    if (key === lastWindow) return;
-    lastWindow = key;
-    if (isAdopting()) return; // ticket 569: main pushed this state; writing it back would return a stale copy
+    if (key === lastWindow || key === inflight) return;
+    if (isAdopting()) { lastWindow = key; inflight = key; return; } // ticket 569: main pushed this state; writing it back would return a stale copy
+    inflight = key;
     const rev = nextWindowRev(); // ticket 731: numbered, so main can tell which pushes already include this change
-    void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).catch(() => { windowRevFailed(rev); });
+    void preload().persistWindow({ ...state, rev, seenSeq: seenWindowSeq() }).then(
+      () => { markWindow(key, true); },
+      () => {
+        windowRevFailed(rev);
+        markWindow(key, false);
+        // One retry. A second failure stops, so a dead bridge cannot spin.
+        queueMicrotask(() => {
+          if (lastWindow === key || inflight === key) return;
+          if (JSON.stringify(windowState(get())) !== key || isAdopting()) return;
+          const live = windowState(get());
+          if (JSON.stringify(live) !== key) return;
+          inflight = key;
+          const rev2 = nextWindowRev();
+          void preload().persistWindow({ ...live, rev: rev2, seenSeq: seenWindowSeq() }).then(
+            () => { markWindow(key, true); },
+            () => { windowRevFailed(rev2); markWindow(key, false); },
+          );
+        });
+      },
+    );
   });
 
   // ticket 217: a project's chat columns follow the chat in front and which chats still exist: a sidebar click, New chat, an
@@ -1067,9 +1229,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     set({ homeIn: projectId });
   };
 
-  // A project's own window stays on its project. In a main window, New chat follows the project in front (the In chip can switch to No project).
+  // A project's own window stays on its project. In a main window New chat is always the start screen (with Recent), with the project in front kept
+  // selected in its In row; a project's own "New chat" row starts there too (ticket 1388).
   const openNewChat = () => set((s) => {
-    const own = focusedProjectId(s) ?? thisProjectId(s);
+    const own = focusedProjectId(s);
     if (own) {
       return {
         activeProjectId: own, homeIn: own, view: 'chat' as const, composerFocus: s.composerFocus + 1,
@@ -1077,9 +1240,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         draft: { ...s.draft, ...draftDefaults(s, own) },
       };
     }
+    // The project in front stays selected in the start screen's In row (so a chat started there still goes to it); a start screen already open keeps its
+    // choice; with nothing in front (launch, Home, a quick chat) no project is selected.
+    const front = s.activeProjectId ? thisProjectId(s) : null;
+    const keep = front && !isQuickChat(s.projects[front]) ? front : s.activeProjectId ? null : s.homeIn ?? null;
     return {
     activeProjectId: null,
-    homeIn: null,
+    homeIn: keep,
     windowProjectIds: windowPlaces(s.windowProjectIds, s.projects, null),
     view: 'chat',
     composerFocus: s.composerFocus + 1,
@@ -1116,8 +1283,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     navigating = true;
     let opened: Promise<void> | null = null;
     try {
-      if (get().activeProjectId !== place.projectId || get().view !== 'chat') opened = openProject(place.projectId);
-      selectSession(place.projectId, place.sessionId);
+      if (isStartPlace(place)) openNewChat();
+      else {
+        if (get().activeProjectId !== place.projectId || get().view !== 'chat') opened = openProject(place.projectId);
+        selectSession(place.projectId, place.sessionId);
+      }
       // Last, on purpose: every state saved with this window while it moves already names the place it is moving TO. Saving the
       // new trail position first would save the OLD project beside it, and main's echo of that would flip the window back.
       set((st) => ({ chatHistory: moveTo(st.chatHistory, index) }));
@@ -1127,7 +1297,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   };
 
   /** ticket 456: the Projects page in a main window (nothing in front; the tabs stay); a project's own window opens its switcher. */
-  const openProjects = (tab: 'projects' | 'past' | 'archived' | 'noProject' = 'projects') => {
+  const openProjects = (tab: 'projects' | 'idx' | 'past' | 'archived' | 'noProject' = 'projects') => {
     // A popped-out window is one view. The Projects page cannot stay there (the view is put back in front).
     // The project switcher is what the Projects chord does in a project's own window.
     if (get().windowKind === 'view' || focusedProjectId(get())) { set({ paletteOpen: true, paletteScope: 'recent' }); return; }
@@ -1260,8 +1430,33 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!spec) { if (get().view === 'chats') set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1 })); return; }
       // ticket 456: the chats with no project are a tab of the Projects page (a project's own window has no such page: the old list).
       if (spec.kind === 'chats' && spec.projectId === null && !focusedProjectId(get())) { openProjects('noProject'); return; }
-      if (spec.kind === 'chats') { set({ view: 'chats', chatsFor: spec.projectId, paletteOpen: false }); return; }
+      if (spec.kind === 'chats') { api.openAllChats(spec.projectId); return; }
       openProjects();
+    },
+    openAllChats: (projectId, filter) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
+    openOutputs: (projectId, focusId) => set((s) => ({
+      view: 'outputs', outputsFor: projectId ?? null, outputsFocus: focusId ?? null, outputsOpened: s.outputsOpened + 1, paletteOpen: false,
+      settingsReturn: s.view === 'outputs' || s.view === 'settings' ? s.settingsReturn : s.view,
+    })),
+    async continueFromOutput(id) {
+      let got: { projectId: string; text: string; name: string };
+      try { got = await client.call('output.continue', { id }); }
+      catch (err) { toast({ title: OUTPUTS.copy.missing, description: err instanceof Error ? err.message : String(err), tone: 'error' }); return; }
+      if (got.projectId === LIBRARY.noProject) { toast({ title: OUTPUTS.copy.noProject, tone: 'error' }); return; }
+      if (!get().windowProjectIds.includes(got.projectId)) {
+        const opened = await preload().openPlace(got.projectId, { newChat: true });
+        if (!opened.here) {
+          try { await navigator.clipboard?.writeText(got.text); } catch { /* the notice still says to paste */ }
+          toast({ title: LIBRARY.copy.openedElsewhere });
+          return;
+        }
+      }
+      if (get().activeProjectId !== got.projectId || !get().windowProjectIds.includes(got.projectId)) await openProject(got.projectId);
+      await newSession();
+      const st = get();
+      if (st.activeProjectId === got.projectId && (st.activeSessionByProject[got.projectId] ?? null) === null) {
+        set((s) => ({ view: 'chat', composerFocus: s.composerFocus + 1, composerInsert: { text: got.text, nonce: (s.composerInsert?.nonce ?? 0) + 1 } }));
+      }
     },
     openNow: (projectId) => useOpenNow.getState().open(projectId),
     putAwayFinished(projectId) {
@@ -1337,14 +1532,18 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     selectSession,
     newSession,
-    async newInFocus(pane) {
+    async newInFocus(pane, kind) {
       const s = get();
-      notePane(pane); // ticket 633: the area keeps the key while its new item mounts
-      const target = newTarget(s, pane);
+      notePane(pane, kind); // ticket 633: the area keeps the key while its new item mounts
+      const target = newTarget(s, pane, kind);
       const pid = s.activeProjectId;
       if (target === 'none') noteNothing('open');
-      else if (target === 'terminal') await api.openTerminal();
-      else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
+      else if (target === 'terminal') {
+        // From the panel's terminals the new tab takes focus (the panel holds it meanwhile); from the drawer focus stays in the drawer.
+        const inPanel = pane === 'panel' && holdPanelFocus();
+        const id = await api.openTerminal();
+        if (inPanel && id) focusNewTerminal(id);
+      } else if (target === 'browser' && pid) { preload().browser.newTab(pid); set({ rightPanel: { open: true, tab: 'browser' } }); }
       else await newSession();
     },
     newTerminalChat: () => newSession({ as: 'terminal' }),
@@ -1386,6 +1585,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     async openChat(projectId, sessionId, mode) {
+      closeTry();
       // ticket 7: the chat (asked for, or the one in front of it) is popped out: focus its window instead.
       const popped = poppedSession(get(), projectId, sessionId ?? get().activeSessionByProject[projectId] ?? null);
       if (popped) { void preload().views.focus(popped.id); return; }
@@ -1395,10 +1595,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const r = await preload().openPlace(projectId, { ...(sessionId ? { sessionId } : {}), ...(mode && mode !== 'default' ? { mode } : {}) });
         if (!r.here) return;
       }
-      void openProject(projectId);
+      await openProject(projectId);
       const st = get();
       const target = sessionId ?? (st.activeSessionByProject[projectId] ? undefined
-        : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell')
+        : Object.values(st.sessions).filter((x) => x.projectId === projectId && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id))
           .sort((a, b) => b.lastEventAt - a.lastEventAt)[0]?.id);
       if (target) selectSession(projectId, target);
     },
@@ -1502,7 +1702,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (p) set((s) => ({ projects: { ...s.projects, [p.id]: p } }));
         bumpArchive();
       } catch (e) {
-        set((s) => ({ projects: { ...s.projects, [projectId]: before }, ...(wasActive ? { activeProjectId: projectId } : {}) }));
+        // The hop to `neighbour` (or Home, when there is none) is ours. Undo it. A move to some other
+        // project while the host call was in flight stays where the user put it. A newer name stays too.
+        set((s) => {
+          const automatic = s.activeProjectId === null || s.activeProjectId === projectId || s.activeProjectId === neighbour;
+          return {
+            projects: { ...s.projects, [projectId]: { ...(s.projects[projectId] ?? before), archived: false } },
+            ...(wasActive && automatic ? { activeProjectId: projectId } : {}),
+          };
+        });
         putBack();
         fail("Couldn't archive the project")(e);
         return;
@@ -1578,9 +1786,24 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         },
       });
     },
-    async closeFocused(pane, stripProjectId) {
-      notePane(pane); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
-      const step = nextClose(get(), pane, stripProjectId);
+    async closeFocused(pane, stripProjectId, kind) {
+      notePane(pane, kind); // ticket 633: focus falls to <body> when the focused tab goes; the area must not change with it
+      const step = nextClose(get(), pane, stripProjectId, kind);
+      // Pane groups: the group in focus goes, the others stay; the panel goes with the last one. A group that is not open: nothing to close.
+      const closeGroup = (k: PanelTab): boolean => {
+        const key = paneKey(get());
+        const l = usePaneStore.getState().get(key);
+        if (!kind || !key) return false;
+        // The view may have closed its own group already (a Terminal group goes with its last tab): only the panel's state is left to follow.
+        if (!hasPane(l, k)) { const first = allPanes(l)[0]; if (first) api.openPanel(first); else api.closePanel(); return true; }
+        const next = closePane(l, k);
+        const first = allPanes(next)[0];
+        if (first) holdPanelFocus();
+        usePaneStore.getState().set(key, next);
+        if (first) api.openPanel(first); else api.closePanel();
+        return true;
+      };
+      const groupOpen = (k: PanelTab): boolean => hasPane(usePaneStore.getState().get(paneKey(get())), k);
       const focusComposer = () => set((s) => ({ composerFocus: s.composerFocus + 1 }));
       switch (step.do) {
         case 'window':
@@ -1590,13 +1813,20 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           api.closeSettings();
           break;
         case 'panelTab': {
+          // The panel holds focus while the tab goes (a closed terminal leaves the page and would drop focus to the message box), then the neighbour takes it.
+          if (kind) holdPanelFocus();
           const r = await closePanelTab(step.tab);
+          // The group in focus was closed already (its last tab went): nothing to close, never another group or the chat.
+          if (r === 'none' && kind && !groupOpen(step.tab)) { noteNothing('close'); return 'none'; }
           if (r === 'none') pushClosed({ kind: 'panel', projectId: step.projectId, tab: step.tab });
-          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel goes and the area keeps the key.
-          if (r === 'none' || r === 'last') api.closePanel();
-          else if (r === 'closed') focusAreaItem('panel');
+          // ticket 633: focus stays in the panel on the neighbour tab; with its last tab the panel (pane groups: that group) goes and the area keeps the key.
+          if (r === 'none' || r === 'last') { if (!closeGroup(step.tab)) api.closePanel(); }
+          else if (r === 'closed') focusAreaItem('panel', kind ?? step.tab);
           break;
         }
+        case 'group':
+          if (!groupOpen(step.kind) || !closeGroup(step.kind)) { noteNothing('close'); return 'none'; }
+          break;
         case 'panel':
           pushClosed({ kind: 'panel', projectId: step.projectId, tab: get().rightPanel.tab });
           api.closePanel();
@@ -1688,6 +1918,50 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         fail(pinned ? "Couldn't pin the chat" : "Couldn't unpin the chat")(e);
       }
     },
+    async continueChatIn(parentId, p) {
+      const st = get();
+      const parent = st.sessions[parentId];
+      const target = st.profiles.find((x) => x.id === p.profileId);
+      if (!parent || !target) return null;
+      const options: ChatOptions | undefined = p.effort ? { effort: p.effort as never } : undefined;
+      let result: { session: Session; pack: { text: string; turns: number; omittedTurns: number }; images: string[]; fallback: string | null };
+      try {
+        result = await client.call('session.handover', {
+          fromChatId: parentId, profileId: target.id, kind: target.provider, permissionMode: p.mode, asPicked: true,
+          ...(p.model ? { model: p.model } : {}), ...sendableOptions(options, target.provider),
+        });
+      } catch (e) {
+        fail("Couldn't continue the chat there")(e);
+        return null;
+      }
+      const session = result.session;
+      const text = withModels(result.pack.text, p.fromLabel, p.to);
+      const carry: CarriedChat = {
+        text, chars: text.length, turns: result.pack.turns, omitted: result.pack.omittedTurns, title: parent.title,
+        cli: p.to?.cli ?? target.label, model: p.to?.model ?? p.model, images: result.images,
+      };
+      const notice: Message | null = result.fallback ? {
+        id: `handover-${session.id}`, sessionId: session.id, role: 'system', ts: session.createdAt,
+        parts: [{ type: 'notice', kind: 'info', title: result.fallback }],
+      } : null;
+      set((s) => {
+        const existing = s.messages[session.id] ?? [];
+        const have = notice !== null && existing.some((m) => m.id === notice.id);
+        return {
+          sessions: { ...s.sessions, [session.id]: session }, messagesLoad: { ...s.messagesLoad, [session.id]: { status: 'ready', error: null } },
+          carryBySession: { ...s.carryBySession, [session.id]: carry },
+          ...(notice && !have ? { messages: { ...s.messages, [session.id]: [...existing, notice] } } : {}),
+        };
+      });
+      // The same place in the list: the new chat takes the title; the earlier one is archived (restorable) and linked both ways.
+      if (parent.title) void api.renameSession(session.id, parent.title).catch(() => undefined);
+      void client.call('context.linkFork', { parentId, childId: session.id }).catch(() => undefined);
+      selectSession(parent.projectId, session.id);
+      if (p.typed.trim()) set((s) => ({ composerPut: { key: session.id, text: p.typed, nonce: (s.composerPut?.nonce ?? 0) + 1 } }));
+      set((s) => ({ composerFocus: s.composerFocus + 1 }));
+      void commitArchive(parentId);
+      return session;
+    },
     async forkSession(sessionId) {
       try {
         const f = await client.call('session.fork', { sessionId });
@@ -1714,7 +1988,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (opts?.resend !== undefined) {
           // ticket 1183 (UX-31): edit and resend: the edited text goes to the new chat at once (the earlier chat is kept as it was).
           const text = opts.resend;
-          await client.call('session.send', { sessionId: r.session.id, text, attachments: [] }).catch(fail(EDIT_PROMPT.failed));
+          try {
+            await client.call('session.send', { sessionId: r.session.id, text, attachments: [] });
+          } catch (e) {
+            fail(EDIT_PROMPT.failed)(e);
+            set((s) => ({ composerPut: { key: r.session.id, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            return null;
+          }
           // Ticket 1183 R3-03: rewind copies the source title onto the fork (titleFromFirstPrompt only names a default title),
           // so the header kept the source name. The open chat takes the resent prompt; the source chat is not renamed.
           const next = text.replace(/\s+/g, ' ').trim();
@@ -1760,7 +2040,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     // Settings is a dialog over the page. Focusing the composer under it must not close the dialog.
     focusComposer: () => set((s) => ({ view: s.view === 'settings' ? 'settings' : 'chat', composerFocus: s.composerFocus + 1 })),
-    openInColumn(sessionId) {
+    openInColumn(first, second) {
+      // ticket 1274: also callable as (projectId, sessionId), the shape a script reaching for it guessed (real-app sweep); the chat id decides.
+      const sessionId = second ?? first;
       const s = get();
       const pid = s.activeProjectId;
       const sess = s.sessions[sessionId];
@@ -1908,11 +2190,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     })),
     openProjects: (tab) => openProjects(tab),
     openHome,
-    // ticket 1163: the Board is gone; its old entry points (palette, links, scripts) land on the Inbox, which is the `home` view.
-    openCockpit: () => openHome(),
     async send({ text, attachments, mode }) {
       // A New chat is opening: the session in front is about to change, so nothing is sent to it (the composer keeps the text).
-      if (get().startingChat) return { sent: false, cliMissing: false };
+      // A second Enter on the No project New chat page joins the start that is running (the `creating` map), like a project draft.
+      const joinsStart = creating.has('') && !get().activeProjectId && selectActiveSessionId(get()) === null;
+      if (get().startingChat && !joinsStart) return { sent: false, cliMissing: false };
       lastFailure = null;
       inSend += 1;
       try {
@@ -1941,7 +2223,15 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           if (!cur || cur.state !== 'failed') continue;
           const r = await resendOutgoing(at, cur, false);
           if (!r.sent) {
-            if (r.kept !== true) set((s) => ({ composerPut: { key: at, text: cur!.text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+            // Signed out / CLI missing took the bubble off the screen: its text AND its pictures and files go back to the box.
+            if (r.kept !== true) {
+              const lost = cur;
+              set((s) => ({
+                composerPut: putBack(at, lost.text, s.composerPut?.nonce),
+                composerFocus: s.composerFocus + 1,
+                ...(lost.attachments.length > 0 ? { composerAttach: { paths: lost.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+              }));
+            }
             return r;
           }
           last = r;
@@ -1956,7 +2246,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!out) return;
       set((s) => ({
         outgoing: removeOutgoing(s.outgoing, key, id),
-        composerPut: { key, text: out.text, nonce: (s.composerPut?.nonce ?? 0) + 1 },
+        composerPut: putBack(key, out.text, s.composerPut?.nonce),
         composerFocus: s.composerFocus + 1,
         ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
       }));
@@ -1983,6 +2273,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         toast({ title: START_OVER.copy.toast, tone: 'success' });
       } catch (e) {
         fail("Couldn't start the chat over")(e);
+        throw e;
+      }
+    },
+    async startInProjectFolder(sessionId) {
+      try {
+        putSession(await client.call('session.startInFolder', { sessionId }));
+      } catch (e) {
+        fail("Couldn't start the chat")(e);
         throw e;
       }
     },
@@ -2014,6 +2312,35 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } else if (!edit) toast({ title: SENDING.withdraw.cancelled });
       return true;
     },
+    async answerWithQueued(sessionId, messageId) {
+      const card = get().permissions[sessionId]?.[0];
+      const q = card && (card.isQuestion === true || card.tool === 'AskUserQuestion') ? parseQuestions(card.input) : [];
+      const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
+      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim() ?? '';
+      if (!card || q.length !== 1 || !text || (msg?.parts.some((p) => p.type !== 'text') ?? false) || isChatStopped(get(), sessionId)) { toast({ title: SENDING.blocked.answerFailed, tone: 'warning' }); return false; }
+      let cancelled = false;
+      try {
+        cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
+      } catch (e) {
+        fail(SENDING.blocked.answerFailed)(e);
+        return false;
+      }
+      // Too late: the agent already has the message, so it is not also sent as the answer (never twice).
+      if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
+      set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
+      const only = q[0]!;
+      try {
+        await client.call('session.answerPermission', { sessionId, permissionId: card.id, decision: 'allow', answers: { [only.question]: only.multiSelect ? [text] : text } });
+        clearAnswerDraft(card.id);
+        clearQuestionDrafts(sessionId);
+        return true;
+      } catch {
+        // Answered elsewhere meanwhile, or the chat stopped: the message was already taken back, so its text goes to the message box, never lost.
+        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
+        toast({ title: SENDING.blocked.answerFailed, description: SENDING.blocked.answerBack, tone: 'warning' });
+        return false;
+      }
+    },
     async promoteQueued(sessionId, messageId) {
       try {
         const r = await client.call('session.promoteQueued', { sessionId, messageId });
@@ -2034,10 +2361,10 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         return null;
       }
     },
-    async openOutsideChat(chat) {
+    async openOutsideChat(chat, opts) {
       const agent: ModeAgent = chat.cli === 'antigravity' ? 'gemini' : chat.cli === 'codex' ? 'claude' : chat.cli; // Codex has no mode memory of its own yet (lane C1 adds it)
       const session = await client.call('outside.open', { projectId: chat.projectId, cli: chat.cli, nativeId: chat.nativeId, permissionMode: modeForProject(chat.projectId, agent) })
-        .catch(fail(OUTSIDE_CHATS.copy.openFailed));
+        .catch(opts?.quiet ? () => undefined : fail(OUTSIDE_CHATS.copy.openFailed));
       if (!session) return false;
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session }, outsideRev: s.outsideRev + 1 }));
       const popped = poppedSession(get(), chat.projectId, session.id);
@@ -2069,11 +2396,22 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     moveToBackground: (sessionId, toolUseId) => client.call('session.moveToBackground', { sessionId, ...(toolUseId ? { toolUseId } : {}) }).then((r) => r.moved, (e: unknown) => { fail("Couldn't move it to the background")(e); return false; }),
     stopTask: (sessionId, taskId) => client.call('session.stopTask', { sessionId, taskId }).catch(fail("Couldn't stop the task")),
+    readChatAgentLog: (sessionId, pid) => client.call('chatAgents.readLog', { sessionId, pid }),
+    stopChatAgent: (sessionId, pid) => client.call('chatAgents.stop', { sessionId, pid }).then((r) => r.stopped, (e: unknown) => { fail("Couldn't stop it")(e); return false; }),
     jobTail: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId }).then(
       (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], cpu: r?.cpu && typeof r.cpu.pct === 'number' && typeof r.cpu.quietMs === 'number' ? r.cpu : null }),
       () => ({ lines: [], cpu: null }),
     ),
+    jobLog: (sessionId, taskId) => client.call('session.jobTail', { sessionId, taskId, full: true }).then(
+      (r) => ({ lines: Array.isArray(r?.lines) ? r.lines : [], reason: r?.reason ?? null, truncated: r?.truncated === true }),
+      () => ({ lines: [], reason: 'failed' as const, truncated: false }),
+    ),
     async runShell(sessionId, command) {
+      const chars = Array.from(command).length; // the host's limit counts characters, not UTF-16 units
+      if (chars > SHELL_MODE.commandMaxChars) {
+        toast({ title: "The command didn't run", description: SHELL_MODE.copy.tooLong(chars, SHELL_MODE.commandMaxChars), tone: 'warning' });
+        return false;
+      }
       try {
         await client.call('session.runShell', { sessionId, command });
         return true;
@@ -2166,7 +2504,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           const resolved = resolveMode(projectId, agent);
           const settled = modelStillListed(preferredModel(projectId, next.provider), st.models);
           const quiet = resolved.source === 'project' || resolved.source === 'last' ? LAST_USED.fromLastTime : undefined;
-          const gone = settled.dropped ? LAST_USED.gone : undefined;
+          const gone = settled.dropped ? LAST_USED.goneModel(preferredModel(projectId, next.provider) ?? 'That model', next.label) : undefined;
           set((s) => ({
             draft: {
               ...s.draft, profileId, ...consent, mode: resolved.mode, model: settled.model, modelAgent: to,
@@ -2188,7 +2526,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async refreshProfiles() {
       const list = await client.call('profile.list', {}).catch(fail("Accounts didn't load"));
-      if (list) set({ profiles: sortProfiles(list) });
+      if (list) set((s) => profilesPatch(s, list)); // Ticket 1387: after an agent is switched off, a new chat in front moves off it
     },
     async refreshProfile(accountId) {
       const list = await client.call('profile.list', {}).catch(() => null);
@@ -2227,24 +2565,30 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       return openLaunchTab({ type: 'account-login', accountId });
     },
     signOutAccount: (accountId) => openLaunchTab({ type: 'account-login', accountId, logout: true }),
-    openPanel: (tab) => set({ rightPanel: { open: true, tab } }),
+    openPanel: (tab) => { if (tab === 'browser') void preloadBrowserView(); set((s) => ({ rightPanel: { open: true, tab }, panelAsked: selectActiveSessionId(s) })); },
     openUrlInPanel(projectId, url, forChat) {
+      void preloadBrowserView();
+      notePageAsked(projectId);
       if (forChat) void openPageForChat(projectId, forChat, url).catch(() => undefined);
       else preload().browser.newTab(projectId, url);
-      set({ rightPanel: { open: true, tab: 'browser' } });
+      // ticket 1331: a local HTML file is a report and shows in the Reports tab; asking for the Browser tab left the pane on an empty New tab beside it.
+      set({ rightPanel: { open: true, tab: isReportUrl(url) ? 'reports' : 'browser' } });
     },
     openFileInPanel: (projectId, path, line) => set((st) => ({
       rightPanel: { open: true, tab: 'files' }, fileTarget: { projectId, path, nonce: (st.fileTarget?.nonce ?? 0) + 1, ...(line !== undefined ? { line } : {}) },
     })),
+    showFolderInPanel: (projectId, path) => set((st) => ({
+      rightPanel: { open: true, tab: 'files' }, panelAsked: selectActiveSessionId(st), fileTarget: { projectId, path, dir: true, nonce: (st.fileTarget?.nonce ?? 0) + 1 },
+    })),
     // ticket 1178: opening the panel lands on what has something to show: Diff when this chat's turn changed files, else the tab used last
     // (Diff with nothing to diff would only fold into the rail, so that falls back to Files).
-    togglePanel: () => set((s) => (s.rightPanel.open
+    togglePanel: () => set((s) => (selectPanelOpen(s)
       ? { rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false }
-      : { rightPanel: { open: true, tab: openingTab(s) } })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelAsked: selectActiveSessionId(s) })),
     closePanel: () => set((s) => ({ rightPanel: { ...s.rightPanel, open: false }, panelMaximized: false })),
-    toggleMaximizePanel: () => set((s) => (s.rightPanel.open
+    toggleMaximizePanel: () => set((s) => (selectPanelOpen(s)
       ? { panelMaximized: !s.panelMaximized }
-      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true })),
+      : { rightPanel: { open: true, tab: openingTab(s) }, panelMaximized: true, panelAsked: selectActiveSessionId(s) })),
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     resize: (part, px) => set((s) => (s.sizes[part] === px ? {} : { sizes: { ...s.sizes, [part]: px } })),
     setResizing: (resizing) => set({ resizing }),
@@ -2263,6 +2607,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     closeSettings: () => set((s) => ({ view: s.settingsReturn && s.settingsReturn !== 'settings' ? s.settingsReturn : 'chat', settingsReturn: null })),
     openActivity: (region) => set((s) => ({ view: 'activity', activityRegion: region ?? null, paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
+    openMemory: (scope) => set((s) => ({ view: 'memory', memoryScope: scope ?? s.memoryScope, paletteOpen: false })),
+    openRemember: (remember) => set({ remember }),
+    closeRemember: () => set({ remember: null }),
+    touchMemory: () => set((s) => ({ memoryTick: s.memoryTick + 1, remember: null })),
+    openScheduled: () => set((s) => ({ view: 'scheduled', paletteOpen: false, settingsReturn: s.view === 'settings' ? s.settingsReturn : s.settingsReturn })),
     archivedCount: (projectId) => get().archiveByProject[projectId] ?? 0,
     openArchive(opts) {
       // A chat still inside its Undo window is archived on the host now, so the page lists it.
@@ -2275,22 +2624,44 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (p) await openAdded(p);
     },
     async addFolder() {
+      if (useHostUi.getState().remote) {
+        useHostUi.getState().setCloneOpen(true);
+        return;
+      }
       const path = await preload().pickFolder();
       if (!path) return;
       const p = await client.call('project.create', { path }).catch(fail("Couldn't add the folder"));
       if (p) await openAdded(p);
     },
+    async cloneUrl(url, parent, name) {
+      const p = await client.call('project.clone', { url, ...(parent ? { parent } : {}), ...(name ? { name } : {}) }).catch(fail(REMOTE_HOST.copy.cloneFailed));
+      if (!p) return false;
+      await openAdded(p);
+      return true;
+    },
     async addFolders(paths) {
+      if (useHostUi.getState().remote) {
+        toast({ title: REMOTE_HOST.copy.dropRefused, tone: 'warning' });
+        return;
+      }
       const added: Project[] = [];
-      const refused: string[] = [];
+      const refused: { name: string; message: string }[] = [];
       for (const path of paths) {
         // The host refuses anything that is not a folder ("Not a folder: …"); an existing project is just reopened.
-        const p = await client.call('project.create', { path }).catch(() => null);
-        if (p) added.push(p); else refused.push(path.split('/').filter(Boolean).pop() ?? path);
+        const name = path.split('/').filter(Boolean).pop() ?? path;
+        try {
+          const created = await client.call('project.create', { path });
+          if (created) added.push(created);
+          else refused.push({ name, message: 'Not a folder' });
+        } catch (e) {
+          refused.push({ name, message: e instanceof Error ? e.message : String(e) });
+        }
       }
       if (refused.length > 0) {
-        toast({ title: refused.length === 1 ? `Couldn't add ${refused[0]}` : `Couldn't add ${plural(refused.length, 'item')}`,
-          description: 'Only folders can be added as projects. Drop a file on the chat to attach it.', tone: 'warning' });
+        const folders = refused.every((r) => r.message.startsWith('Not a folder'));
+        toast({ title: refused.length === 1 ? `Couldn't add ${refused[0]!.name}` : `Couldn't add ${plural(refused.length, 'item')}`,
+          description: folders ? 'Only folders can be added as projects. Drop a file on the chat to attach it.' : refused.map((r) => r.message).join('\n'),
+          tone: 'warning' });
       }
       if (added.length === 0) return;
       set((s) => ({ projects: { ...s.projects, ...Object.fromEntries(added.map((p) => [p.id, p])) } }));
@@ -2334,26 +2705,31 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       set((s) => ({ terminals: { ...s.terminals, [projectId]: (s.terminals[projectId] ?? []).filter((t) => t.id !== terminalId) } }));
     },
     jumpToNextAttention() {
-      const next = nextWaiting(get(), selectActiveSessionId(get()));
-      if (!next) return;
-      // ticket 76: the chat waiting on you may live in another window: same open rule as everywhere else.
-      void (async () => {
-        if (!(await placeHere(next.projectId, next.sessionId))) return;
-        if (get().activeProjectId !== next.projectId) void openProject(next.projectId);
-        selectSession(next.projectId, next.sessionId);
-      })();
+      openWaiting(nextWaiting(get(), selectActiveSessionId(get())));
+    },
+    jumpToPrevAttention() {
+      openWaiting(prevWaiting(get(), selectActiveSessionId(get())));
     },
     async dismissAttention(sessionId) {
       const before = get().attention;
+      const item = before.find((a) => a.sessionId === sessionId);
       set({ attention: before.filter((a) => a.sessionId !== sessionId) });
       try {
         await client.call('attention.dismiss', { sessionId });
       } catch (e) {
-        set({ attention: before });
+        if (item) set((s) => (s.attention.some((a) => a.sessionId === sessionId) ? {} : { attention: [...s.attention, item] }));
         fail("Couldn't dismiss")(e);
       }
     },
     dispose() {
+      for (const w of bootWaits) {
+        if (w.settled) continue;
+        w.settled = true;
+        if (w.timer) clearTimeout(w.timer);
+        w.off();
+        w.resolve(false);
+      }
+      bootWaits.clear();
       for (const [id, t] of pendingArchives) {
         clearTimeout(t);
         void commitArchive(id);

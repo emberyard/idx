@@ -1,6 +1,7 @@
 import { open, opendir, stat } from 'node:fs/promises';
 import { isAbsolute, join, normalize } from 'node:path';
 import { FOUND_FOLDERS, type FoundCli } from '@idx/protocol/config-found-folders';
+import { isSafeSegment } from '@idx/protocol/safe-path';
 
 /**
  * IDX-725: the folders each CLI remembers, read from the CLIs' OWN history stores (shapes: research/IDX-625/p0-capture.md §2 and §11).
@@ -86,7 +87,7 @@ async function gemini(home: string, budget: { left: number }): Promise<CliFolder
     if (budget.left-- <= 0) break;
     if (!usable(path)) continue;
     let at: number | null = null;
-    if (typeof slug === 'string' && /^[\w.-]+$/.test(slug)) {
+    if (isSafeSegment(slug) && /^[\w.-]+$/.test(slug)) { // IDX-1366: the pattern alone let `..` through
       const chats = join(home, C.tmp, slug, 'chats');
       const latest = await newest(chats, (e) => !e.isDir);
       at = latest?.at ?? (await mtime(join(home, C.tmp, slug)));

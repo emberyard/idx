@@ -151,14 +151,15 @@ describe('IDX-422 auto-continue', () => {
     return p;
   };
 
-  it('off by default: nothing is sent', async () => {
+  it('ticket 1382: an explicit Off (stored false) stays off: nothing is sent and the line says why', async () => {
     make({ autoReply: true });
+    settings = { autoContinueInterrupted: false };
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
     expect(await run(new Set([env.projectId]))).toEqual([]);
     expect(notes()).toHaveLength(0);
-    expect(env.sessions.get(s.id).restartInterrupt).toBeDefined();
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working', held: 'off' });
   });
 
   it('on: a working chat of a reopened project carries on, once; a project that is not open does not', async () => {
@@ -173,18 +174,17 @@ describe('IDX-422 auto-continue', () => {
     expect(notes()).toHaveLength(1);
   });
 
-  it('a per-project Off beats the global On; a waiting chat is never continued; a Bypass chat needs the project On', async () => {
+  it('a per-project Off beats the global On; a waiting chat is never continued; a Run without asking chat needs no per-project On', async () => {
     make({ autoReply: true, permissionPrefix: '!ask' });
     settings = { autoContinueInterrupted: true, autoContinueByProject: { [env.projectId]: false } };
     const s = await quitMidTurn();
     env.sessions.settleOrphans();
     vi.useFakeTimers();
     expect(await run(new Set([env.projectId]))).toEqual([]);
-    settings = { autoContinueInterrupted: true };
+    expect(env.sessions.get(s.id).restartInterrupt?.held).toBe('off');
+    settings = {};
     env.deps.db.prepare("UPDATE sessions SET permission_mode = 'bypass' WHERE id = ?").run(s.id);
-    expect(await run(new Set([env.projectId]))).toEqual([]); // global On is not enough for Bypass
-    settings = { autoContinueInterrupted: true, autoContinueByProject: { [env.projectId]: true } };
-    expect(await run(new Set([env.projectId]))).toEqual([s.id]);
+    expect(await run(new Set([env.projectId]))).toEqual([s.id]); // the reason is weighed again; the default carries a Bypass chat on
     // a chat that was waiting on an approval is left for the user
     const w = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     env.lastDriver().requestPermission({ id: 'p9', tool: 'Bash' });
@@ -203,11 +203,14 @@ describe('IDX-422 terminal chats', () => {
     await env.sessions.pauseForHandoff(s.id, 't1');
     env.deps.db.prepare("UPDATE sessions SET status = 'working' WHERE id = ?").run(s.id);
     env.sessions.settleOrphans();
-    const t = { restored: true, reruns: [] as string[], writes: [] as string[], quiet: [] as Array<() => void> };
+    const t = {
+      restored: true, up: true, reruns: [] as string[], writes: [] as string[], quiet: [] as Array<() => void>,
+      write: (_id: string, d: string): void => { t.writes.push(d); },
+    };
     env.sessions.setHandoffTerminals({
-      close: () => {}, has: () => true, restoredPending: () => t.restored,
+      close: () => {}, has: () => t.up, restoredPending: () => t.restored,
       rerun: async (id) => { t.reruns.push(id); t.restored = false; },
-      write: (_id, d) => { t.writes.push(d); }, listen: (_id, cb) => { t.quiet.push(cb); return () => {}; },
+      write: (id, d) => { t.write(id, d); }, listen: (_id, cb) => { t.quiet.push(cb); return () => {}; },
     });
     return { s, t };
   }
@@ -239,16 +242,57 @@ describe('IDX-422 terminal chats', () => {
     expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
   });
 
-  it('auto-continue types the note by itself when the setting is on and the CLI starts; off by default', async () => {
+  it('a terminal that is gone before the note is typed puts the mark back', async () => {
+    make({ autoReply: true });
+    const { s, t } = await terminalChat();
+    vi.useFakeTimers();
+    expect(await env.sessions.continueAfterRestart(s.id)).toEqual({ sent: true, typed: 'later' });
+    t.up = false;
+    env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
+    await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
+    expect(t.writes).toEqual([]);
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+  });
+
+  it('a write that throws puts the mark back and does not reject with nobody listening', async () => {
+    make({ autoReply: true });
+    const { s, t } = await terminalChat();
+    t.write = () => { throw new Error('pty gone'); };
+    const rejections: unknown[] = [];
+    const onRej = (err: unknown): void => { rejections.push(err); };
+    process.on('unhandledRejection', onRej);
+    try {
+      vi.useFakeTimers();
+      await env.sessions.continueAfterRestart(s.id);
+      env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
+      await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
+      expect(rejections).toEqual([]);
+      expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+    } finally { process.off('unhandledRejection', onRej); }
+  });
+
+  it('closing the tab before the note is typed puts the mark back so Continue can run again', async () => {
+    make({ autoReply: true });
+    const { s } = await terminalChat();
+    vi.useFakeTimers();
+    await env.sessions.continueAfterRestart(s.id);
+    expect(env.sessions.get(s.id).restartInterrupt).toBeUndefined();
+    env.sessions.restart.terminalEnded(s.id, 't1');
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ was: 'working' });
+    expect(await env.sessions.continueAfterRestart(s.id)).toEqual({ sent: true, typed: 'later' });
+  });
+
+  it('auto-continue types the note by itself when the CLI starts (on by default); an explicit Off types nothing', async () => {
     make({ autoReply: true });
     const { s, t } = await terminalChat();
     t.restored = false; // the tab already ran its saved command (lazy auto-resume): this is the CLI starting
     vi.useFakeTimers();
+    settings = { autoContinueInterrupted: false };
     env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
-    expect(t.writes).toEqual([]); // setting off: only Continue types
-    expect(env.sessions.get(s.id).restartInterrupt).toBeDefined();
-    settings = { autoContinueInterrupted: true };
+    expect(t.writes).toEqual([]); // switched off: only Continue types
+    expect(env.sessions.get(s.id).restartInterrupt).toMatchObject({ held: 'off' });
+    settings = {};
     env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' });
     await vi.advanceTimersByTimeAsync(RESTART_RESUME.terminalTypeDelayMs * 3);
     expect(t.writes).toEqual([RESTART_RESUME.note, '\r']);
@@ -278,6 +322,7 @@ describe('IDX-422 terminal chats', () => {
   it('a terminal chat that was working when Claude had already been resumed types at once on Continue', async () => {
     make({ autoReply: true });
     const { s, t } = await terminalChat();
+    settings = { autoContinueInterrupted: false }; // so the CLI starting does not carry it on first
     t.restored = false;
     vi.useFakeTimers();
     env.sessions.terminalSignal('t1', { kind: 'session', providerSessionId: `fake-${s.id}`, source: 'resume' }); // the lazy auto-resume already started it

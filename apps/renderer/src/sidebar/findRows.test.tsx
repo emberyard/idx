@@ -1,0 +1,53 @@
+import { screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { makeProfile, makeSession } from '../test/fixtures';
+import { renderWithIdx } from '../test/render';
+import { usePrefs } from '../theme/prefs';
+import { setItemShown } from './layout';
+import { SessionRow } from './SessionRow';
+
+/** ticket 1496 (H1): a chat row says, at rest, when something was last said in it; its hover text says when exactly and where it stands. */
+const HOUR = 3_600_000;
+const row = (o: Parameters<typeof makeSession>[0]) => {
+  const now = Date.now();
+  const session = makeSession({ id: 's1', title: 'Fix the login page', lastEventAt: now - 3 * HOUR, lastActivityAt: now - 3 * HOUR, ...o });
+  renderWithIdx(<SessionRow session={session} active={false} now={now} onSelect={() => {}} />, {
+    state: { profiles: [makeProfile({ id: 'personal' })], sessions: { s1: session } },
+  });
+  return document.querySelector('[data-chat-row="s1"]') as HTMLElement;
+};
+
+afterEach(() => usePrefs.getState().update({ sidebarItems: {} }));
+
+describe('ticket 1496 H1: time and where it stands on a chat row', () => {
+  it('an idle chat shows its age at rest at the right edge', () => {
+    const r = row({});
+    const rest = r.querySelector('[data-row-age-rest]');
+    expect(rest).not.toBeNull();
+    expect(rest).toHaveTextContent('3h');
+    // It leaves while the row is hovered (the hover age and the actions take that place).
+    expect(rest).toHaveAttribute('data-reveal-out');
+  });
+
+  it('a chat that needs you keeps its state mark and shows no age at rest', () => {
+    const r = row({ status: 'needs_you' });
+    expect(r.querySelector('[data-row-mark]')).not.toBeNull();
+    expect(r.querySelector('[data-row-age-rest]')).toBeNull();
+  });
+
+  it('Settings ▸ Chat list ▸ Time on chat rows Off hides it', () => {
+    setItemShown('rowAge', false);
+    expect(row({}).querySelector('[data-row-age-rest]')).toBeNull();
+  });
+
+  it('the hover text says when it was last active and where it stands', () => {
+    row({ preview: 'Add a remember-me box to the sign in form' });
+    const title = screen.getByText('Fix the login page');
+    expect(title).toHaveAttribute('aria-description', expect.stringMatching(/^Fix the login page · Last activity (Today|Yesterday) \d\d:\d\d · Add a remember-me box to the sign in form$/));
+  });
+
+  it('where it stands says a working chat is working', () => {
+    row({ status: 'working' });
+    expect(screen.getByText('Fix the login page')).toHaveAttribute('aria-description', expect.stringContaining('· Working…'));
+  });
+});

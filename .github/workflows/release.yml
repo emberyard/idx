@@ -1,13 +1,16 @@
 name: Release
 
+# ticket 1386: manual only, and inert unless asked. Releases are built and published by the local scripts (scripts/release/local-release.sh,
+# local-publish.sh, promote.sh); a tag push must NOT start a second build that uploads a second draft, so there is no push/tag trigger.
+# A run needs confirm=run and still only builds the unsigned dry run (the signing, upload and publish steps below are kept for a later
+# return to tag releases and never run while workflow_dispatch is the only trigger). Runs only on the owner's Mac Studio runner.
 on:
-  push:
-    tags:
-      - 'v*'
-  # IDX-545: a button run builds and prints step timings. It never signs, notarizes, publishes or touches the feed.
-  # GitHub only offers this once the workflow on the default branch has the input. dry_run must be true.
   workflow_dispatch:
     inputs:
+      confirm:
+        description: 'Type run to build. Anything else stops at the first step.'
+        required: true
+        default: 'no'
       dry_run:
         description: 'Build and print step timings. Never signs, notarizes, publishes or touches the feed.'
         type: boolean
@@ -32,21 +35,23 @@ jobs:
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
+      - name: Confirmed by hand
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = run ] || { echo "confirm is '$CONFIRM', not 'run': nothing to do (releases are local; see docs/RELEASING-LOCALLY.md)"; exit 1; }
+
       # IDX-545: one commit. release-notes.ts does not read git history or tags (checked). The gate step
       # fetches origin/main itself (scripts/release-gate-status.sh, recent commits only, no tags).
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
 
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          # No `cache: pnpm` (IDX-105, IDX-545): the actions cache would download and upload a store copy.
-          # The next step pins the store, the Electron zip and the electron-builder cache on this runner's disk,
-          # outside the workspace (which is wiped). v0.1.59–v0.1.61 still downloaded the store: pnpm's default
-          # store lived under the setup-pnpm directory and did not survive the job.
+      # ticket 1386: node and pnpm already on the Mac (nvm, corepack with the network off). No setup-node or action-setup download.
+      # No actions cache (IDX-105, IDX-545): the next step pins the store, the Electron zip and the electron-builder cache on this runner's disk,
+      # outside the workspace (which is wiped). v0.1.59-v0.1.61 still downloaded the store: pnpm's default store did not survive the job.
+      - name: Toolchain already on the Mac
+        run: bash scripts/ci/mac-toolchain.sh --package
 
       - name: Keep pnpm, Electron and electron-builder caches on the runner
         run: |
@@ -65,8 +70,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          # pnpm/action-setup points the store at its own directory, which the next job does not keep.
-          # --store-dir wins over that. The env from the previous step is the same path.
+          # --store-dir wins over any other store setting. The env from the previous step is the same path.
           echo "pnpm store path: $(pnpm store path --store-dir "$npm_config_store_dir")"
           pnpm install --frozen-lockfile --store-dir "$npm_config_store_dir"
 

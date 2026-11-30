@@ -40,14 +40,16 @@ const state = { ...ready, projects, sessions, attention };
 const rowsOf = () => screen.getAllByRole('row').filter((r) => r.hasAttribute('data-projects-row'));
 
 describe('Projects page (ticket 1165)', () => {
-  it('has the three tabs and lists every project by recent activity, then the No project row', async () => {
+  it('has the two tabs and lists every project by recent activity, then the No project row', async () => {
     renderWithIdx(<ProjectsPage />, { state });
-    for (const id of ['projects', 'past', 'archived']) expect(screen.getByTestId(`projects-tab-${id}`)).toBeInTheDocument();
-    expect(screen.getByTestId('projects-tab-projects')).toHaveTextContent('Projects3');
+    for (const id of ['projects', 'chats']) expect(screen.getByTestId(`projects-tab-${id}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('projects-tab-past')).toBeNull();
+    expect(screen.queryByTestId('projects-tab-archived')).toBeNull();
+    expect(screen.getByTestId('projects-tab-projects')).toHaveTextContent('Active3');
     expect(screen.queryByRole('tab', { name: /Chats with no project|Found folders/ })).toBeNull();
     expect(screen.queryByText('Recent chats')).toBeNull(); // the aside repeated the sidebar and the Inbox
     expect(rowsOf().map((r) => r.getAttribute('data-projects-row'))).toEqual(['p1', 'p2', 'p3']);
-    expect(document.querySelector('[data-testid=projects-col-needs]')?.className).toContain('overflow-hidden');
+    expect(rowsOf()[0]!.querySelector('[data-testid=projects-col-needs]')).toBeNull(); // nothing waits on p1: no status word at rest
     expect(screen.getByTestId('projects-no-project-row')).toHaveTextContent('No project · 6 chats');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
   });
@@ -57,14 +59,22 @@ describe('Projects page (ticket 1165)', () => {
     expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/\bmin-w-16\b/);
   });
 
-  it('Needs you and Working columns: counts per project, blank at 0', () => {
+  it('ticket 1259 round 2: the name floor rises to 10rem on a wide page; what a project is lives in the row hover and on its page, not in a column', () => {
+    renderWithIdx(<ProjectsPage />, { state });
+    expect(rowsOf()[0]!.querySelector('[data-projects-open]')!.className).toMatch(/@2xl:min-w-40/);
+    expect(screen.queryByRole('columnheader')).toBeNull();
+    expect(rowsOf()[0]!.querySelector('[data-project-path]')).not.toBeNull();
+  });
+
+  it('Needs you and Working columns: counts per project in words, hidden at 0', () => {
     renderWithIdx(<ProjectsPage />, { state });
     const [p1, p2, p3] = rowsOf();
-    expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3');
-    expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2');
-    expect(within(p1!).getByTestId('projects-col-needs')).toHaveTextContent('');
-    expect(within(p3!).getByTestId('projects-col-needs')).toHaveTextContent('');
-    expect(within(p3!).getByTestId('projects-col-working')).toHaveTextContent('');
+    expect(within(p2!).getByTestId('projects-col-needs')).toHaveTextContent('3 need you');
+    expect(within(p1!).getByTestId('projects-col-working')).toHaveTextContent('2 working');
+    expect(within(p1!).queryByTestId('projects-col-needs')).toBeNull();
+    expect(within(p3!).queryByTestId('projects-col-needs')).toBeNull();
+    expect(within(p3!).queryByTestId('projects-col-working')).toBeNull();
+    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 projects · 3 need you · 2 working');
     expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
   });
 
@@ -80,11 +90,11 @@ describe('Projects page (ticket 1165)', () => {
     renderWithIdx(<ProjectsPage />, { state });
     for (const r of rowsOf()) {
       const id = r.getAttribute('data-projects-row')!;
-      expect(Number(within(r).getByTestId('projects-col-needs').getAttribute('data-count'))).toBe(perProject.get(id) ?? 0);
+      expect(Number(within(r).queryByTestId('projects-col-needs')?.getAttribute('data-count') ?? 0)).toBe(perProject.get(id) ?? 0);
     }
   });
 
-  it('a row shows Open and Pin on hover; ⋯ has the spec menu; Open in new window uses the host', async () => {
+  it('a row shows New chat and Pin on hover; ⋯ has the spec menu; Open in new window uses the host', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const row = rowsOf()[1]!;
     expect(within(row).queryByRole('button', { name: /new window/i })).toBeNull(); // ticket 565: it is in the ⋯ menu
@@ -92,7 +102,8 @@ describe('Projects page (ticket 1165)', () => {
     for (const name of [/^Open in new window/, /^All chats/, /^Rename/, /^Reveal in Finder/, /^After a restart/, /^Remove from list/]) expect(await screen.findByRole('menuitem', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^Open in new window/ }));
     expect(pm().openPlace).toHaveBeenCalledWith('p2', { newWindow: true });
-    await user.click(within(rowsOf()[2]!).getByRole('button', { name: 'Open' }));
+    // ticket 1259 (pages): the row's action is New chat in that project; the name opens it.
+    await user.click(within(rowsOf()[2]!).getByTestId('projects-new-chat'));
     await waitFor(() => expect(store.getState().activeProjectId).toBe('p3'));
   });
 
@@ -115,10 +126,10 @@ describe('Projects page (ticket 1165)', () => {
   it('sort (Recent · Name · Needs you) and search persist in the window nav state', async () => {
     const { user, store } = renderWithIdx(<ProjectsPage />, { state });
     const ids = () => rowsOf().map((r) => r.getAttribute('data-projects-row'));
-    await user.click(screen.getByRole('radio', { name: 'Name' }));
+    await user.click(within(screen.getByRole('group', { name: 'Sort projects' })).getByRole('button', { name: 'Name' }));
     expect(store.getState().nav.homeSort).toBe('name');
     expect(ids()).toEqual(['p3', 'p1', 'p2']);
-    await user.click(screen.getByRole('radio', { name: 'Needs you' }));
+    await user.click(within(screen.getByRole('group', { name: 'Sort projects' })).getByRole('button', { name: 'Needs you' }));
     expect(ids()[0]).toBe('p2'); // most waiting first
     await user.type(screen.getByRole('searchbox', { name: 'Search projects' }), 'site');
     expect(store.getState().nav.homeFilter).toBe('site');
@@ -150,7 +161,9 @@ describe('Projects page (ticket 1165)', () => {
     const { user } = renderWithIdx(<ProjectsPage />, { state, client });
     await user.click(within(rowsOf()[2]!).getByRole('button', { name: 'Project actions: api' }));
     await user.click(await screen.findByRole('menuitem', { name: /^Remove from list/ }));
-    expect(await screen.findByText(/your folder \(\/code\/api\) is not touched/)).toBeInTheDocument();
+    expect(await screen.findByText(/The folder is not touched/)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Folder:\s?\/code\/api/);
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('/private');
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
     expect(client.calls.some((c) => c.method === 'project.delete')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Remove' }));
@@ -204,22 +217,52 @@ describe('old routes land on the right place (ticket 1165)', () => {
     await r.user.click(screen.getByRole('button', { name: 'go archive' }));
     expect(r.store.getState().view).toBe('archive');
     expect(await screen.findByTestId('projects-archived')).toBeInTheDocument();
-    expect(screen.getByTestId('projects-tab-archived')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('projects-tab-chats')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('radio', { name: /^Archived/ })).toHaveAttribute('aria-checked', 'true');
     await r.user.click(screen.getByTestId('projects-tab-projects'));
     expect(r.store.getState().view).toBe('projects');
     expect(screen.getByRole('table', { name: 'Projects' })).toBeInTheDocument();
-    await r.user.click(screen.getByTestId('projects-tab-past'));
+    await r.user.click(screen.getByTestId('projects-tab-chats'));
+    // All chats opens on the chats IDX itself runs; the CLIs' saved history is one filter away.
+    expect(screen.getByRole('radio', { name: 'In IDX' })).toHaveAttribute('aria-checked', 'true');
+    await r.user.click(screen.getByRole('radio', { name: 'Saved on this Mac' }));
     expect(await screen.findByTestId('projects-past')).toBeInTheDocument();
   });
 
-  it('IDX-1183: one centred column, the row menu is on every row at rest and Open and Pin join it on hover', () => {
+  it('All chats lists IDX\'s own chats from every project first, then the saved history and Archived as filters', async () => {
+    const r = renderWithIdx(<ProjectsPage />, { state });
+    await r.user.click(screen.getByTestId('projects-tab-chats'));
+    const list = await screen.findByRole('listbox', { name: /chats/i });
+    for (const title of ['Fix login', 'Hero', 'Footer']) expect(within(list).getByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/Reading CLI stores/)).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Saved on this Mac' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Archived/ })).toBeInTheDocument();
+    // the agent mark is at the left of the title (as in the sidebar rows), not at the right
+    const row = list.querySelector('[data-browser-chat]') as HTMLElement;
+    const mark = row.querySelector('[data-all-chats-agent]') as HTMLElement;
+    expect(mark).not.toBeNull();
+    expect(mark.compareDocumentPosition(row.querySelector('[data-testid], button, .truncate') as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('IDX-1183: one centred column; every row action, the menu included, shows on hover or focus', () => {
     renderWithIdx(<ProjectsPage />, { state });
-    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.projectsColumnWidth}px`);
+    expect((screen.getByTestId('projects-page') as HTMLElement).style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
     for (const row of rowsOf()) {
       const menu = within(row).getByRole('button', { name: /^Project actions/ });
-      expect(menu.closest('[class*="opacity-0"]'), 'the menu is never inside the hover-only group').toBeNull();
-      const open = within(row).getByRole('button', { name: 'Open' });
-      expect(open.closest('[class*="opacity-0"]')).not.toBeNull();
+      // ticket 1259 round 2 (owner sweep): the menu shows on hover / focus like the other row actions, never at rest.
+      expect(menu.closest('[data-reveal]')).not.toBeNull(); // ticket 1339: the kit reveal
+      const open = within(row).getByTestId('projects-new-chat');
+      expect(open.closest('[data-reveal]')).not.toBeNull();
     }
+  });
+});
+
+describe('ticket 1352: the All chats tab names each of its filters once', () => {
+  it('the chat source filter and the status filter have different names (a probe or a screen reader never takes one for the other)', () => {
+    renderWithIdx(<ProjectsPage />, { state: { ...state, projectsTab: 'idx' as const } });
+    const names = screen.getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'));
+    expect(names).toContain(PROJECTS_PAGE.chatFilters.label);
+    expect(names).toContain('Status');
+    expect(new Set(names).size).toBe(names.length);
   });
 });

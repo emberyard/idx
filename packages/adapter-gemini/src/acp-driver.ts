@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto'
+import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { dirname, extname, isAbsolute } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, extname, isAbsolute, join } from 'node:path'
 import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
-import { GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { agentPathInside } from '@idx/protocol/safe-path'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
+import { acpMcpServers } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import { AcpTerminals, type AcpTerminal, type TerminalSpawn } from './acp-terminals.js'
 import { ACP_MODE, aggregateChanges, fileChanges, geminiFailureText, geminiToolName, isUntrustedFolderError, permissionOutcome, planAsTodos, planFileText, presentTool, toolOutput } from './acp-map.js'
@@ -107,6 +111,8 @@ export class GeminiAcpDriver implements SessionDriver {
   #acpSessionId: string | undefined
   #providerSessionId: string | undefined
   #cwd = ''
+  /** IDX-1366: the folders Gemini's file writes may land in (the chat's folder, Gemini's own scratch folder). */
+  #writeRoots: string[] = []
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
   #models: AcpModelInfo[] = []
@@ -132,6 +138,13 @@ export class GeminiAcpDriver implements SessionDriver {
   /** gemini tools the user chose "always" for in this chat (IDX answers their later requests). */
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
   #alwaysAllowed = new AlwaysAllowMemory()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
   /** Auto-approval IDX does itself when gemini refuses autoEdit/yolo (untrusted folder). */
   #emulate: 'none' | 'edits' | 'all' = 'none'
 
@@ -319,6 +332,10 @@ export class GeminiAcpDriver implements SessionDriver {
     const args = [...GEMINI_CLI.acpArgs]
     const proc = (this.#d.spawn ?? realAcpSpawn)(file, args, { cwd: opts.cwd, env })
     this.#cwd = opts.cwd
+    // IDX-1366: the same folders Gemini itself lets its file tools use: the chat's folder (the project or its own working copy) and
+    // its project scratch folder `<GEMINI_CLI_HOME or HOME>/.gemini/tmp/<slug>`, where plan mode writes the plan (IDX-269).
+    const geminiHome = env.GEMINI_CLI_HOME?.trim() || env.HOME?.trim() || homedir()
+    this.#writeRoots = [opts.cwd, join(geminiHome, CHAT_SYNC.gemini.dir, CHAT_SYNC.gemini.tmpDir)]
     const conn = new AcpConnection(proc, {
       request: (m, p) => this.#onRequest(m, p),
       notification: (m, p) => this.#onNotification(m, p),
@@ -348,11 +365,11 @@ export class GeminiAcpDriver implements SessionDriver {
       this.#replayDone = new Promise<void>((r) => { this.#replayEnded = r })
       // IDX-77: known before the request, so updates that arrive with (or before) the response match this session.
       this.#acpSessionId = loadId
-      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [] }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
       // The transcript replay streams around the response; IDX already has it, so it is dropped until the CLI is quiet.
       this.#armReplay()
     } else {
-      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error('gemini --acp returned no session id')
       this.#acpSessionId = setup.sessionId
     }
@@ -415,6 +432,8 @@ export class GeminiAcpDriver implements SessionDriver {
     if (method === 'fs/write_text_file') {
       const path = String(params.path ?? '')
       if (!isAbsolute(path)) throw new AcpRequestError(-32602, `Not an absolute path: ${path}`)
+      // IDX-1366: the real location (symlinks resolved, a dangling link refused) must be inside this chat's folders.
+      if (agentPathInside(this.#writeRoots, path) === null) throw new AcpRequestError(-32602, `Path is outside this chat's folder: ${path}`)
       // Contract: listeners snapshot the old content synchronously before the write.
       this.events.emit('fileWillChange', { path, toolUseId: this.#lastEditTool })
       await (this.#d.writeTextFile ?? defaultWrite)(path, String(params.content ?? ''))
@@ -478,13 +497,15 @@ export class GeminiAcpDriver implements SessionDriver {
     // IDX-238: a request the CLI makes with no prompt running (its own follow-up) is asked like any other, never silently cancelled.
     const turn = this.#turn ?? this.#ambientTurn(false)
     if (turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
+    const before = turn.tools.get(req.toolCall.toolCallId)
+    const known = this.#trackTool(turn, req.toolCall)
     const tool = geminiToolName(req.toolCall.toolCallId)
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit)) {
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || this.#emulate === 'all' || (this.#emulate === 'edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+      // IDX-1417: emulated Accept edits (untrusted folder) covers edits inside the chat folder only, like the other ACP drivers.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()

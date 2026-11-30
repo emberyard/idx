@@ -1,4 +1,4 @@
-import { randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto';
 import { PHONE_REMOTE, UNITS } from '@idx/protocol/config';
 
 export type PairResult = 'ok' | 'wrong' | 'expired' | 'limited';
@@ -34,12 +34,28 @@ export class PairingCodes {
     this.current = null;
   }
 
+  /**
+   * IDX-1369 (review 3, F-1): a code that reached this Mac in the clear on the Wi-Fi (an iPhone app without the sealed path) is exposed:
+   * when it is the live code, it ends now, so nobody who saw it can redeem it on another path. Anything else (junk, an old code) ends
+   * nothing and counts as no try, so a neighbour cannot cancel the owner's QR. True = the live code was ended.
+   */
+  burnIfLive(raw: string): boolean {
+    const current = this.current;
+    if (!current || this.now() > current.expiresAt) return false;
+    const digest = (v: string): Buffer => createHash('sha256').update(v, 'utf8').digest();
+    if (!timingSafeEqual(digest(normalizeCode(raw)), digest(current.code))) return false;
+    this.current = null;
+    return true;
+  }
+
   consume(raw: string, address: string): PairResult {
     if (this.limited(address)) return 'limited';
     const code = normalizeCode(raw);
     const current = this.current;
-    const matches = current !== null && code.length === current.code.length
-      && timingSafeEqual(Buffer.from(code), Buffer.from(current.code));
+    // IDX-1366: compare fixed-length digests. Equal character counts can differ in bytes (`é`), and timingSafeEqual threw on
+    // that before the try was counted, so such guesses were free.
+    const digest = (v: string): Buffer => createHash('sha256').update(v, 'utf8').digest();
+    const matches = current !== null && timingSafeEqual(digest(code), digest(current.code));
     if (!matches) {
       this.fail(address);
       return 'wrong';

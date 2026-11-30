@@ -115,7 +115,9 @@ function parseSimple(cmd: string): Parsed {
     if ((BACKGROUND_JOBS.wrappers as readonly string[]).includes(w)) {
       words.shift();
       // Their own flags (`caffeinate -i`, `env -i`, `nice -n 10`).
-      while (words[0]?.startsWith('-')) { const f = words.shift()!; if (f === '-n' && /^-?\d+$/.test(words[0] ?? '')) words.shift(); }
+      while (words[0]?.startsWith('-')) { const f = words.shift()!; if ((f === '-n' || f === '-s' || f === '-k') && words[0] !== undefined && !words[0].startsWith('-')) words.shift(); }
+      // IDX-1495: `timeout 580 pnpm check:pr` runs pnpm; its time limit is not part of the name.
+      if ((w === 'timeout' || w === 'gtimeout') && /^\d+(\.\d+)?[smhd]?$/.test(words[0] ?? '')) words.shift();
       continue;
     }
     break;
@@ -124,7 +126,9 @@ function parseSimple(cmd: string): Parsed {
 }
 
 /** The pieces a job may be named from: trivial helpers (`echo $!`, `disown`, `wait`, `sleep 1`) never name one. */
-const isTrivial = (part: string): boolean => /^(echo\s+\$!|disown\b.*|wait\b.*|sleep\s+[\d.]+\s*|true|:)$/.test(part.trim());
+const isTrivial = (part: string): boolean => /^(echo\s+\$!|disown\b.*|wait\b.*|sleep\s+[\d.]+\s*|true|:)$/.test(part.trim())
+  // IDX-1495: a line that only prints the exit status (`echo exit ${PIPESTATUS[0]}`, `echo "rc=$?"`) never names a job.
+  || /^(echo|printf)\b[^|;&]*(\$\?|\$\{?PIPESTATUS)/.test(part.trim());
 
 /**
  * ticket 632 / IDX-398: a job's plain name from a command line: its main command (the LAST meaningful one of a chain), without wrappers,
@@ -281,15 +285,33 @@ export function detectDetached(command: string, output = ''): DetachedJob[] {
   if (parts.some((p) => { const s = splitBackground(p); return [...s.background, s.rest].some((x) => /^wait\b/.test(x.trim())); })) return [];
   let dir: string | undefined;
   const pieces: { piece: string; dir: string | undefined }[] = [];
+  /** A background piece the same command ends itself (`kill %1`, `kill $!`, `kill $pid` after `pid=$!`): nothing is left running. */
+  const killed = new Set<number>();
+  const pidVars = new Set<string>();
   for (const p of parts) {
     const cd = /^cd\s+(.+)$/.exec(p.trim());
     if (cd) { const to = tokens(cd[1]!)[0]; if (to) dir = dir && !/^[/~]/.test(unquote(to)) ? `${dir}/${unquote(to)}` : unquote(to); continue; }
-    for (const piece of splitBackground(p).background) pieces.push({ piece, dir });
+    const split = splitBackground(p);
+    for (const piece of split.background) pieces.push({ piece, dir });
+    for (const x of [...split.background, split.rest]) {
+      const v = /^([A-Za-z_]\w*)=\$!$/.exec(x.trim());
+      if (v) pidVars.add(v[1]!);
+      const k = /^kill\b(.*)$/.exec(x.trim());
+      if (!k) continue;
+      for (const t of tokens(k[1]!).filter((w) => !w.startsWith('-'))) {
+        const job = /^%(\d+)$/.exec(t);
+        const ref = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(t);
+        if (job) killed.add(Number(job[1]) - 1);
+        else if (t === '%%' || t === '%+' || t === '$!') killed.add(pieces.length - 1);
+        else if (ref && pidVars.has(ref[1]!)) killed.add(pieces.length - 1);
+      }
+    }
   }
   // A pid printed by the call: `echo $!` gives a bare number line; shells with job control print `[1] 123`.
   const pids = [...output.matchAll(/^\s*(?:\[\d+\]\s+)?(\d{2,7})\s*$/gm), ...output.matchAll(/\bpid[:= ]+(\d{2,7})\b/gi)].map((m) => Number(m[1]));
   const out: DetachedJob[] = [];
   pieces.forEach(({ piece, dir: at }, i) => {
+    if (killed.has(i)) return;
     const { words, redirects } = parseSimple(piece);
     if (words.length === 0 || /^sleep$/.test(words[0]!) && words.length <= 2) return;
     const log = [...redirects].reverse().find((r) => r.op !== '<' && r.target !== '/dev/null' && !/^&?\d+$/.test(r.target));
@@ -318,6 +340,22 @@ export function tailLines(text: string, n: number = BACKGROUND_JOBS.tailLines, m
     out.unshift(clean.length > maxChars ? `${clean.slice(0, maxChars - 1)}…` : clean);
   }
   return out;
+}
+
+/**
+ * IDX-1410: a job's log for the Details view: the last `n` lines, blank lines kept (a log reads as written), colour codes and control
+ * characters removed, a progress line rewritten with \r shown as its latest state, each line capped at `maxChars`.
+ */
+export function logLines(text: string, n: number = BACKGROUND_JOBS.logLines, maxChars: number = BACKGROUND_JOBS.logLineMaxChars): string[] {
+  const lines = text.replace(ANSI, '').split('\n');
+  if (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  return lines.slice(-n).map((line) => {
+    const segs = line.split('\r').map((x) => x.trimEnd());
+    const shown = [...segs].reverse().find((x) => x.trim() !== '') ?? '';
+    // eslint-disable-next-line no-control-regex
+    const clean = shown.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '');
+    return clean.length > maxChars ? `${clean.slice(0, maxChars - 1)}…` : clean;
+  });
 }
 
 export interface JobProgress {

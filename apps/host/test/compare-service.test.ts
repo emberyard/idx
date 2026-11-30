@@ -7,9 +7,10 @@ import { LABS } from '@idx/protocol/config';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import type { Project, Session } from '@idx/protocol/schemas';
 import { CompareService, laneWorktreeOf } from '../src/compare/compare-service.js';
-import { branchFor, compareAnswers, parseNumstat, portFor, riskNotes } from '../src/compare/compare-rules.js';
+import { answersOnlyCall, branchFor, commandsFromPackage, compareAnswers, laneTitle, parseNumstat, portFor, riskNotes, runnerFromLocks, summaryOf } from '../src/compare/compare-rules.js';
 import { openDatabase } from '../src/db/database.js';
 import { LabsService } from '../src/labs/labs-service.js';
+import { WorktreeService } from '../src/worktree/worktree-service.js';
 
 const GENV = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0' };
 const git = (cwd: string, ...a: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-C', cwd, ...a], { env: GENV, encoding: 'utf8' });
@@ -25,7 +26,7 @@ function repo(): string {
   return r;
 }
 
-function rig(opts: { lab?: 'off' | 'on'; path?: string } = {}) {
+function rig(opts: { lab?: 'off' | 'on'; path?: string; hang?: boolean; git?: (cwd: string, args: readonly string[]) => Promise<string>; copies?: { bringIn: (id: string, lead: string) => Promise<{ ok: boolean; message: string; branch?: string; files?: string[]; alreadyIn?: boolean; copyRemoved?: boolean; reason?: string; filesList?: string[] }>; remove: (id: string) => Promise<{ undoId: string; branch: string }> }; interrupt?: (id: string) => Promise<void> } = {}) {
   const root = tmp();
   const path = opts.path ?? repo();
   const db = openDatabase(':memory:');
@@ -33,25 +34,34 @@ function rig(opts: { lab?: 'off' | 'on'; path?: string } = {}) {
   labs.set({ id: TRY_N_WAYS.labId, state: opts.lab ?? 'on' });
   const project = { id: 'p1', name: 'proj', path } as unknown as Project;
   const sessions = new Map<string, Session>();
-  const sent: Array<{ id: string; text: string }> = [];
+  const sent: Array<{ id: string; text: string; delivery?: string }> = [];
   const archived: string[] = [];
   const answers = new Map<string, string>();
   const created: Array<Record<string, unknown>> = [];
+  const posted: Array<{ id: string; role: string; title?: string; text?: string }> = [];
+  const hangs = new Map<string, () => void>();
   let seq = 0;
   const shellCalls: Array<{ cwd: string; cmd: string }> = [];
   const svc = new CompareService({
     db, now: () => 1000 + seq, log: () => undefined, root, labs, projects: { get: () => project },
+    ...(opts.git ? { git: opts.git } : {}),
+    ...(opts.copies ? { copies: opts.copies as never } : {}),
     sessions: {
       create: async (i) => { created.push(i as unknown as Record<string, unknown>); const s = { id: `s${++seq}`, projectId: i.projectId, kind: i.kind, title: i.title, status: 'idle', archived: false, model: i.model } as unknown as Session; sessions.set(s.id, s); return s; },
-      send: async (id, i) => { sent.push({ id, text: i.text }); },
+      send: async (id, i) => { sent.push({ id, text: i.text, ...(i.delivery ? { delivery: i.delivery } : {}) }); if (opts.hang && !i.delivery) await new Promise<void>((resolve) => { hangs.set(id, resolve); }); },
       get: (id) => { const s = sessions.get(id); if (!s) throw new Error('gone'); return s; },
-      archive: async (id) => { archived.push(id); sessions.get(id)!.archived = true; },
+      archive: async (id) => { archived.push(id); const s = sessions.get(id); if (s) s.archived = true; },
+      interrupt: async (id) => { if (opts.interrupt) return opts.interrupt(id); const s = sessions.get(id); if (s) s.status = 'idle'; hangs.get(id)?.(); },
       lastAnswer: (id) => answers.get(id) ?? null,
       measured: () => ({ ms: 5000, turns: 1 }),
+      post: (id, message) => {
+        const part = message.parts[0];
+        posted.push({ id, role: message.role, ...(part?.type === 'notice' ? { title: part.title } : {}), ...(part?.type === 'text' ? { text: part.text } : {}) });
+      },
     },
     shell: async (cwd, cmd) => { shellCalls.push({ cwd, cmd }); return { code: cmd.includes('fail') ? 1 : 0, tail: 'out', ms: 12 }; },
   });
-  return { svc, db, root, path, sessions, sent, archived, answers, created, shellCalls, labs };
+  return { svc, db, root, path, sessions, sent, archived, answers, created, posted, shellCalls, labs, project };
 }
 
 const lanes = (n: number) => Array.from({ length: n }, () => ({ kind: 'claude' as const }));
@@ -102,14 +112,18 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(run.lanes).toHaveLength(2);
   });
 
-  it('research mode makes no worktree, starts plan-mode chats and compares answers', async () => {
+  it('research mode makes no worktree, starts ordinary chats told not to change files, and compares answers', async () => {
     const r = rig();
-    const run = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: [{ kind: 'claude' }, { kind: 'gemini' }] });
+    const run = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: [{ kind: 'claude', label: 'Claude Sonnet' }, { kind: 'gemini' }] });
     await settle();
     expect(run.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
     expect(existsSync(join(r.root, TRY_N_WAYS.folder))).toBe(false);
-    expect(r.created.every((c) => c['permissionMode'] === 'plan')).toBe(true);
-    expect(r.sent[0]!.text).toBe('Which db?');
+    expect(r.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(r.created.every((c) => !/Try \d+\/\d+/.test(String(c['title'])))).toBe(true);
+    expect(r.sent[0]!.text).toContain(TRY_N_WAYS.copy.answersOnly);
+    expect(r.sent[0]!.text).toContain('Which db?');
+    expect(r.sent[0]!.text.toLowerCase()).not.toContain('plan mode');
+    expect(run.lanes[0]!.label).toBe('Claude Sonnet');
     r.answers.set(run.lanes[0]!.sessionId, 'Use SQLite because it is embedded and simple to back up.');
     r.answers.set(run.lanes[1]!.sessionId, 'Use SQLite because it is embedded and simple to ship. Avoid Postgres entirely for the desktop app.');
     const got = await r.svc.get(run.id);
@@ -118,16 +132,52 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(got.differ.some((d) => d.n === 2 && d.text.includes('Postgres'))).toBe(true);
   });
 
-  it('refuses code mode without git or without a commit, and a bad number of runs', async () => {
+  it('a project that cannot be copied starts answer-only runs, and a bad count is still refused', async () => {
     const plain = tmp();
     const r = rig({ path: plain });
-    await expect(r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(2) })).rejects.toThrow(TRY_N_WAYS.copy.noGit);
+    expect((await r.svc.canCopy('p1')).copies).toBe(false);
+    const run = await r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(3) });
+    await settle();
+    expect(run.mode).toBe('research');
+    expect(run.baseSha).toBeNull();
+    expect(run.lanes).toHaveLength(3);
+    expect(run.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
+    expect(r.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(r.sent.every((s) => s.text.includes(TRY_N_WAYS.copy.answersOnly))).toBe(true);
+    expect(r.sent).toHaveLength(3);
+
     const empty = tmp(); git(empty, 'init', '-q', '-b', 'main');
     const r2 = rig({ path: empty });
-    await expect(r2.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(2) })).rejects.toThrow(TRY_N_WAYS.copy.needsCommit);
+    expect((await r2.svc.canCopy('p1')).copies).toBe(false);
+    const run2 = await r2.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(3) });
+    await settle();
+    expect(run2.mode).toBe('research');
+    expect(run2.baseSha).toBeNull();
+    expect(run2.lanes).toHaveLength(3);
+    expect(run2.lanes.every((l) => l.worktree === null && l.branch === null && l.port === null)).toBe(true);
+    expect(r2.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(r2.sent).toHaveLength(3);
+
     const r3 = rig();
-    await expect(r3.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(5) })).rejects.toThrow();
+    expect((await r3.svc.canCopy('p1')).copies).toBe(true);
+    await expect(r3.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(7) })).rejects.toThrow();
+    const six = await r3.svc.start({ projectId: 'p1', task: 'six ways', mode: 'research', lanes: lanes(6) });
+    expect(six.lanes).toHaveLength(6);
     await expect(r3.svc.start({ projectId: 'p1', task: '  ', mode: 'research', lanes: lanes(2) })).rejects.toThrow();
+  });
+
+  it('a copy that fails to be made says so in plain words and leaves no run', async () => {
+    const r = rig({
+      git: async (_cwd, args) => {
+        const a = args.join(' ');
+        if (a.includes('worktree add')) throw new Error('fatal: git commit failed: no commits yet');
+        if (a.includes('--is-inside-work-tree')) return 'true\n';
+        if (a.includes('HEAD')) return 'abc123\n';
+        return '';
+      },
+    });
+    await expect(r.svc.start({ projectId: 'p1', task: 'x', mode: 'code', lanes: lanes(3) })).rejects.toThrow(TRY_N_WAYS.copy.startFailed);
+    expect(r.svc.list().runs).toEqual([]);
   });
 
   it('diff stats, tests and risk notes per lane', async () => {
@@ -155,16 +205,17 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     writeFileSync(join(l2!.worktree!, 'new.txt'), 'precious\n');
     const kept = await r.svc.keep(run.id, 1);
     expect(kept.keptLane).toBe(1);
-    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'archived', 'archived']);
+    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'discarded', 'discarded']);
     expect(r.archived).toEqual([run.lanes[1]!.sessionId, run.lanes[2]!.sessionId]);
+    expect(existsSync(l2!.worktree!)).toBe(false);
+    expect(laneWorktreeOf(r.db, l2!.sessionId)).toBeNull();
+    // the branch is kept and holds the unsaved file; a later discard of that lane changes nothing
+    expect(git(r.path, 'show', `${l2!.branch}:new.txt`)).toBe('precious\n');
     await expect(r.svc.keep(run.id, 2)).rejects.toThrow();
     await expect(r.svc.discard(run.id, 1)).rejects.toThrow(TRY_N_WAYS.copy.cannotDiscardKept);
     const d = await r.svc.discard(run.id, 2);
     expect(d.lanes[1]!.state).toBe('discarded');
     expect(existsSync(l2!.worktree!)).toBe(false);
-    expect(laneWorktreeOf(r.db, l2!.sessionId)).toBeNull();
-    // the branch is kept and holds the unsaved file
-    expect(git(r.path, 'show', `${l2!.branch}:new.txt`)).toBe('precious\n');
     expect(git(r.path, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
     expect(existsSync(l1!.worktree!)).toBe(true);
     expect(readFileSync(join(l1!.worktree!, 'a.txt'), 'utf8')).toBe('one\n');
@@ -192,6 +243,217 @@ describe('Try it N ways (IDX-597)', { timeout: 30_000 }, () => {
     expect(git(r.path, 'branch', '--list', 'idx/try-*').trim()).toBe('');
     expect(git(r.path, 'worktree', 'list').trim().split('\n')).toHaveLength(1);
   });
+
+  it('runs four lanes at once and queues the rest, then refuses when the queue is full', async () => {
+    const r = rig({ hang: true });
+    const first = await r.svc.start({ projectId: 'p1', task: 'Task one', mode: 'research', lanes: lanes(6) });
+    expect(r.sent).toHaveLength(4);
+    expect(first.lanes.filter((l) => l.queued).map((l) => l.n)).toEqual([5, 6]);
+    const second = await r.svc.start({ projectId: 'p1', task: 'Task two', mode: 'research', lanes: lanes(6) });
+    expect(second.lanes.every((l) => l.queued)).toBe(true);
+    expect(r.sent).toHaveLength(4);
+    await expect(r.svc.start({ projectId: 'p1', task: 'Task three', mode: 'research', lanes: lanes(2) })).rejects.toThrow(/Too many are already going/);
+    await r.svc.note(first.id, 'also this');
+    expect(r.sent.filter((s) => s.text === 'also this')).toHaveLength(4);
+    expect(r.sent.find((s) => s.text === 'also this' && s.id === first.lanes[0]!.sessionId)?.delivery).toBe('now');
+    await r.svc.stop(first.id, 1);
+    await settle();
+    expect(r.sent.some((s) => s.text.includes('Task one') && s.text.includes('also this'))).toBe(true);
+    expect(r.sent.filter((s) => s.text.includes('Task one'))).toHaveLength(5);
+  });
+
+  it('steers one lane now, and a working lane takes a shared note without cutting the turn', async () => {
+    const r = rig();
+    const run = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: lanes(2) });
+    await settle();
+    r.sessions.get(run.lanes[0]!.sessionId)!.status = 'working';
+    await r.svc.note(run.id, 'use sqlite');
+    const notes = r.sent.filter((s) => s.text === 'use sqlite');
+    expect(notes.map((s) => s.delivery).sort()).toEqual(['now', 'queue']);
+    await r.svc.steer(run.id, 2, 'shorter');
+    expect(r.sent.at(-1)).toMatchObject({ id: run.lanes[1]!.sessionId, text: 'shorter', delivery: 'now' });
+  });
+
+  it('a failed bring-in leaves every copy in place', async () => {
+    const r = rig({ copies: {
+      bringIn: async () => ({ ok: false, reason: 'protected', message: 'main is a protected branch. Start from a new branch, then bring the changes in.', files: [] }),
+      remove: async () => { throw new Error('should not remove'); },
+    } });
+    const run = await r.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
+    await settle();
+    await expect(r.svc.pick(run.id, 1)).rejects.toThrow(/protected branch/);
+    expect(existsSync(run.lanes[0]!.worktree!)).toBe(true);
+    expect(existsSync(run.lanes[1]!.worktree!)).toBe(true);
+    expect((await r.svc.get(run.id)).lanes.map((l) => l.state)).toEqual(['active', 'active']);
+  });
+
+  it('pick brings the winner into the lead branch and removes the other copies and branches', async () => {
+    const r = rig();
+    git(r.path, 'config', 'commit.gpgsign', 'false');
+    git(r.path, 'switch', '-c', 'idx/lead');
+    const copies = new WorktreeService({
+      db: r.db, now: () => Date.now(), log: () => undefined, root: r.root, allows: () => true,
+      projects: { get: () => ({ id: 'p1', path: r.path }) },
+      chats: () => [...r.sessions.values()],
+      cwd: (s) => laneWorktreeOf(r.db, s.id) ?? r.path,
+      note: () => undefined,
+    });
+    const shared = new CompareService({
+      db: r.db, now: () => 5_000, log: () => undefined, root: r.root, labs: r.labs, projects: { get: () => r.project },
+      copies: { bringIn: (id, lead) => copies.bringIn(id, lead), remove: (id) => copies.remove(id) },
+      sessions: {
+        create: async (i) => {
+          const s = { id: `w${r.sessions.size + 1}`, projectId: i.projectId, kind: i.kind, title: i.title, status: 'idle', archived: false, model: i.model } as unknown as Session;
+          r.sessions.set(s.id, s);
+          return s;
+        },
+        send: async () => undefined,
+        get: (id) => { const s = r.sessions.get(id); if (!s) throw new Error('gone'); return s; },
+        archive: async (id) => { const s = r.sessions.get(id); if (s) s.archived = true; },
+        interrupt: async (id) => { const s = r.sessions.get(id); if (s) s.status = 'idle'; },
+        lastAnswer: () => 'Added the line.',
+        measured: () => ({ ms: 10, turns: 1 }),
+      },
+    });
+    const run = await shared.start({ projectId: 'p1', task: 'add a line', mode: 'code', lanes: lanes(3) });
+    await settle();
+    writeFileSync(join(run.lanes[0]!.worktree!, 'winner.txt'), 'yes\n');
+    writeFileSync(join(run.lanes[1]!.worktree!, 'loser.txt'), 'no\n');
+    const picked = await shared.pick(run.id, 1);
+    expect(existsSync(join(r.path, 'winner.txt'))).toBe(true);
+    expect(existsSync(join(r.path, 'loser.txt'))).toBe(false);
+    expect(existsSync(run.lanes[1]!.worktree!)).toBe(false);
+    expect(existsSync(run.lanes[2]!.worktree!)).toBe(false);
+    expect(git(r.path, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('idx/lead');
+    expect(git(r.path, 'branch', '--list', run.lanes[1]!.branch!).trim()).toBe('');
+    expect(git(r.path, 'branch', '--list', run.lanes[0]!.branch!).trim()).not.toBe('');
+    expect(picked.keptLane).toBe(1);
+    expect(picked.broughtIn).toBeTruthy();
+    expect(picked.lanes[0]!.state).toBe('kept');
+    expect(picked.lanes[1]!.state).toBe('discarded');
+  });
+
+  it('research pick keeps the lane and does not bring a copy in', async () => {
+    let called = false;
+    const r = rig({ copies: { bringIn: async () => { called = true; return { ok: true, message: 'no' }; }, remove: async () => ({ undoId: 'u', branch: 'b' }) } });
+    const run = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: lanes(2) });
+    await settle();
+    const kept = await r.svc.pick(run.id, 1);
+    expect(called).toBe(false);
+    expect(kept.keptLane).toBe(1);
+    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'discarded']);
+  });
+
+  it('still working after a stop refuses the pick and leaves the copies', async () => {
+    const r = rig({
+      interrupt: async () => undefined,
+      copies: { bringIn: async () => ({ ok: true, message: 'in', copyRemoved: true }), remove: async () => { throw new Error('no'); } },
+    });
+    const run = await r.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
+    await settle();
+    r.sessions.get(run.lanes[0]!.sessionId)!.status = 'working';
+    await expect(r.svc.pick(run.id, 1)).rejects.toThrow(TRY_N_WAYS.copy.stopFirst);
+    expect(existsSync(run.lanes[0]!.worktree!)).toBe(true);
+    expect(existsSync(run.lanes[1]!.worktree!)).toBe(true);
+  });
+
+  it('Clean up deletes a discarded branch and leaves a live copy, and ages tries past the newest dozen', async () => {
+    const r = rig();
+    const run = await r.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
+    await settle();
+    const [keep, drop] = run.lanes;
+    await r.svc.discard(run.id, 2);
+    expect(git(r.path, 'branch', '--list', drop!.branch!).trim()).not.toBe('');
+    const cleaned = await r.svc.cleanup();
+    expect(cleaned.branches).toBeGreaterThan(0);
+    expect(git(r.path, 'branch', '--list', drop!.branch!).trim()).toBe('');
+    expect(git(r.path, 'branch', '--list', keep!.branch!).trim()).not.toBe('');
+    expect(existsSync(keep!.worktree!)).toBe(true);
+    git(r.path, 'branch', 'idx/try-orphan-1');
+    const again = await r.svc.cleanup();
+    expect(again.branches).toBeGreaterThan(0);
+    expect(git(r.path, 'branch', '--list', 'idx/try-orphan-1').trim()).toBe('');
+    r.db.prepare('UPDATE compare_runs SET created_at = 1 WHERE id = ?').run(run.id);
+    r.sessions.get(keep!.sessionId)!.status = 'working';
+    for (let i = 0; i < 13; i++) await r.svc.start({ projectId: 'p1', task: `old ${i}`, mode: 'research', lanes: lanes(2) });
+    expect(existsSync(keep!.worktree!)).toBe(true);
+    expect(git(r.path, 'branch', '--list', keep!.branch!).trim()).not.toBe('');
+  });
+
+  it('archives a try and hides it until it is kept again', async () => {
+    const r = rig();
+    const run = await r.svc.start({ projectId: 'p1', task: 't', mode: 'research', lanes: lanes(2) });
+    await settle();
+    expect((await r.svc.archive(run.id)).archived).toBe(true);
+    expect(r.svc.list({ projectId: 'p1' }).runs.map((x) => x.id)).not.toContain(run.id);
+    expect(r.svc.list({ projectId: 'p1', includeArchived: true }).runs.map((x) => x.id)).toContain(run.id);
+    await r.svc.keepRun(run.id);
+    expect(r.svc.list({ projectId: 'p1' }).runs.map((x) => x.id)).toContain(run.id);
+  });
+
+  it('every lane inherits the starting chat mode, and plan becomes ask', async () => {
+    const bypass = rig();
+    bypass.sessions.set('src', { id: 'src', permissionMode: 'bypass', status: 'idle', projectId: 'p1', kind: 'claude', title: 'home', archived: false } as unknown as Session);
+    await bypass.svc.start({ projectId: 'p1', task: 'Add a flag', mode: 'code', sourceSessionId: 'src', lanes: lanes(2) });
+    await settle();
+    expect(bypass.created.every((c) => c['permissionMode'] === 'bypass')).toBe(true);
+    const planned = rig();
+    planned.sessions.set('src', { id: 'src', permissionMode: 'plan', status: 'idle', projectId: 'p1', kind: 'claude', title: 'home', archived: false } as unknown as Session);
+    const run = await planned.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', sourceSessionId: 'src', lanes: lanes(2) });
+    await settle();
+    expect(planned.created.every((c) => c['permissionMode'] === 'ask')).toBe(true);
+    expect(run.sourceSessionId).toBe('src');
+    const listed = planned.svc.list({ projectId: 'p1' }).runs[0]!;
+    expect(listed.laneSessionIds).toEqual(run.lanes.map((l) => l.sessionId));
+    expect(listed.needsYou).toBe(false);
+    planned.sessions.get(run.lanes[1]!.sessionId)!.status = 'needs_you';
+    expect(planned.svc.list({ projectId: 'p1' }).runs[0]!.needsYou).toBe(true);
+  });
+
+  it('an answers-only run allows a safe read, refuses a write, and asks a question; a copy is left to its own mode', async () => {
+    const r = rig();
+    const answers = await r.svc.start({ projectId: 'p1', task: 'Which db?', mode: 'research', lanes: lanes(2) });
+    await settle();
+    const id = answers.lanes[0]!.sessionId;
+    const ctx = { cwd: r.path, home: '/Users/someone' };
+    expect(r.svc.answersOnlyGate(id, 'Bash', { command: 'ls -la' }, ctx)).toBe('allow');
+    expect(r.svc.answersOnlyGate(id, 'Write', { file_path: join(r.path, 'a.txt') }, ctx)).toBe('refuse');
+    expect(r.svc.answersOnlyGate(id, 'AskUserQuestion', { questions: [] }, ctx)).toBe('ask');
+    const boom: Record<string, unknown> = {};
+    Object.defineProperty(boom, 'command', { get() { throw new Error('unreadable'); } });
+    expect(r.svc.answersOnlyGate(id, 'Bash', boom, ctx)).toBe('refuse');
+    const code = await r.svc.start({ projectId: 'p1', task: 'Add a flag', mode: 'code', lanes: lanes(2) });
+    await settle();
+    expect(r.svc.answersOnlyGate(code.lanes[0]!.sessionId, 'Write', { file_path: join(r.path, 'a.txt') }, ctx)).toBeNull();
+    expect(r.svc.answersOnlyGate('not-a-lane', 'Bash', { command: 'ls' }, ctx)).toBeNull();
+  });
+
+  it('keep adds the answer to the starting chat, and a failed bring-in leaves every copy', async () => {
+    const r = rig();
+    r.sessions.set('src', { id: 'src', permissionMode: 'ask', status: 'idle', projectId: 'p1', kind: 'claude', title: 'home', archived: false } as unknown as Session);
+    const run = await r.svc.start({
+      projectId: 'p1', task: 'Which db?', mode: 'research', sourceSessionId: 'src',
+      lanes: [{ kind: 'claude' as const, label: 'Claude Sonnet' }, { kind: 'gemini' as const }],
+    });
+    await settle();
+    r.answers.set(run.lanes[0]!.sessionId, 'Use SQLite.');
+    const kept = await r.svc.keep(run.id, 1);
+    expect(kept.archived).toBeUndefined();
+    expect(kept.lanes.map((l) => l.state)).toEqual(['kept', 'discarded']);
+    expect(r.posted.map((p) => p.title ?? p.text)).toEqual([TRY_N_WAYS.copy.keptFrom('Claude Sonnet'), 'Use SQLite.']);
+    expect(r.posted.every((p) => p.id === 'src')).toBe(true);
+
+    const blocked = rig({ copies: {
+      bringIn: async () => ({ ok: false, reason: 'conflict' as const, message: 'Two copies changed the same lines in a.txt.', files: ['a.txt'] }),
+      remove: async () => { throw new Error('should not remove'); },
+    } });
+    const code = await blocked.svc.start({ projectId: 'p1', task: 't', mode: 'code', lanes: lanes(2) });
+    await settle();
+    await expect(blocked.svc.keep(code.id, 1)).rejects.toThrow(/same lines/);
+    expect(existsSync(code.lanes[0]!.worktree!)).toBe(true);
+    expect(existsSync(code.lanes[1]!.worktree!)).toBe(true);
+    expect((await blocked.svc.get(code.id)).lanes.map((l) => l.state)).toEqual(['active', 'active']);
+  });
 });
 
 describe('compare rules', () => {
@@ -206,6 +468,27 @@ describe('compare rules', () => {
     for (const w of ['pnpm-lock.yaml', 'package.json', '.github/workflows', '.env.local', 'Deletes 2', 'Large change', 'Touches 30']) expect(n).toContain(w);
     expect(riskNotes({ files: 1, added: 2, removed: 1, deleted: 0, paths: ['src/a.ts'] })).toEqual([]);
     expect(riskNotes(null)).toEqual([]);
+  });
+  it('reads a dev and test script, and skips the placeholder that only says no test is specified', () => {
+    expect(runnerFromLocks(['pnpm-lock.yaml', 'package-lock.json'])).toBe('pnpm');
+    expect(runnerFromLocks(['yarn.lock'])).toBe('yarn');
+    expect(runnerFromLocks(['bun.lockb'])).toBe('bun');
+    expect(runnerFromLocks([])).toBe('npm');
+    expect(commandsFromPackage({ scripts: { dev: 'vite', test: 'vitest' } }, 'pnpm')).toEqual({ dev: 'pnpm run dev', test: 'pnpm run test' });
+    expect(commandsFromPackage({ scripts: { start: 'node server.js', test: 'echo "Error: no test specified" && exit 1' } }, 'npm')).toEqual({ dev: 'npm run start', test: null });
+    expect(summaryOf('Use SQLite because it is embedded and simple.')).toContain('SQLite');
+    expect(summaryOf('short')).toBe('short');
+    expect(summaryOf(null)).toBeNull();
+  });
+  it('a lane title is the task, and an answers-only call allows only a safe read', () => {
+    expect(laneTitle(1, 3, 'Which database should this app use?')).not.toMatch(/Try \d+\/\d+/);
+    expect(laneTitle(1, 3, 'Which database should this app use?')).toContain('Which database');
+    expect(answersOnlyCall({ level: 'safe', ruleId: 'read.safe', reason: 'Only reads' })).toBe('allow');
+    expect(answersOnlyCall({ level: 'safe', ruleId: 'write.project', reason: 'Inside the project' })).toBe('refuse');
+    expect(answersOnlyCall({ level: 'serious', ruleId: 'content.needs-you', reason: 'A question' })).toBe('ask');
+    expect(answersOnlyCall({ level: 'serious', ruleId: 'read.credential', reason: 'Reads a credential' })).toBe('ask');
+    expect(answersOnlyCall(null)).toBe('refuse');
+    expect(answersOnlyCall({ level: 'caution', ruleId: 'tool.unknown', reason: 'Unknown' })).toBe('refuse');
   });
   it('agreement is word overlap only; one answer alone has nothing shared', () => {
     expect(compareAnswers([{ n: 1, text: 'Only one lane answered here today.' }, { n: 2, text: null }])).toEqual({ agree: [], differ: [{ n: 1, text: 'Only one lane answered here today.' }] });

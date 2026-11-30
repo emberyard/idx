@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { Children, useEffect, useState, type ReactNode } from 'react';
+import { RpcNote } from './RpcNote';
 import { fromTheMac, phoneCard, phoneShip, sendFailureAsk, thirdSendAsk, type PhoneShip } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
@@ -6,12 +7,19 @@ import type { ChatResult } from '@idx/protocol/schemas';
 import { hrefOf, useConn } from '../app';
 import { markFixSent, usePr, usePrs } from '../ship';
 import { usePhone } from '../store';
+import { Icon } from './icons';
 import { CheckGlyph } from './PrChip';
 import { ago } from './ui';
 import { Button, ButtonLink, Disclosure, Notice, Sheet, SheetActions } from '../kit';
 
 const C = REVIEW.copy;
 const R = PHONE_REMOTE.v2.result;
+
+/** A zero on either side is noise (nothing was added, or nothing was removed). */
+function Counts({ add, del }: { add: number; del: number }) {
+  if (add === 0 && del === 0) return null;
+  return <span className="ship-delta"><span className="add">+{add}</span>{del > 0 ? <> <span className="del">−{del}</span></> : null}</span>;
+}
 
 type Step = 'closed' | 'loading' | 'ask' | 'third' | 'sending';
 
@@ -50,20 +58,27 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
   if (!card && !ship) return null;
   const note = fromTheMac(ship);
   const fixing = sentAt !== undefined && (working || Date.now() - sentAt < SHIP_UI.fixTickMs);
+  const bad = failing(result, ship);
+  const changesHref = card && result.summaryId && result.files.diff ? hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId }) : null;
+  const see = changesHref
+    ? (bad
+      ? <a className="ship-see" data-testid="see-changes" href={changesHref}>{R.actionReview}</a>
+      : <ButtonLink start data-testid="see-changes" href={changesHref}>{R.actionReview}</ButtonLink>)
+    : null;
   return (
     <section className="ship-card" data-testid="turn-end-card" data-state={ship ? `pr-${ship.kind}` : card?.large ? 'large' : 'changed'} aria-label={card?.head ?? C.tabLabel}>
       {card ? (
         <>
           <div className="ship-head">
             <h3>{card.head}</h3>
-            <span className="ship-counts" data-testid="ship-counts"><span className="add">+{card.add}</span> <span className="del">−{card.del}</span></span>
+            <span className="ship-counts" data-testid="ship-counts"><span className="add">+{card.add}</span>{card.del > 0 ? <> <span className="del">−{card.del}</span></> : null}</span>
             {card.large ? <span className="ship-large">{C.card.large}</span> : null}
           </div>
           <ul className="ship-files" data-testid="result-files">
             {card.files.map((f) => (
               <li key={f.path}>
                 <span className="ship-file"><b>{f.name}</b>{f.dir ? <span className="ship-dir">{f.dir}</span> : null}</span>
-                <span className="ship-delta"><span className="add">+{f.add}</span> <span className="del">−{f.del}</span></span>
+                <Counts add={f.add} del={f.del} />
               </li>
             ))}
           </ul>
@@ -73,38 +88,34 @@ export function TurnEndCard({ result, sessionId, working }: { result: ChatResult
       {ship ? (
         <div className="ship-row" data-testid="ship-row" data-kind={ship.kind}>
           {ship.glyph ? <CheckGlyph kind={ship.glyph} /> : null}
-          <span className={`ship-text${ship.kind === 'failing' ? ' word-danger' : ''}`}>{ship.text}</span>
+          <ShipText kind={ship.kind} text={ship.text} />
+          {ship.url ? <a className="ship-open" data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</a> : null}
         </div>
       ) : null}
       {fixing ? <p className="ship-fix" data-testid="fix-sent" role="status">{C.fixSent(sentAt === undefined ? 'now' : Date.now() - sentAt < 10_000 ? 'now' : ago(sentAt))}</p> : null}
-      {note ? <Notice className="ship-mac" data-testid="from-the-mac">{note}</Notice> : null}
+      {note ? <p className="ship-mac" data-testid="from-the-mac" role="status"><Icon name="info" />{note}</p> : null}
       {checksLine(result, ship) ? <p className="ship-row" data-testid="checks-line">{checksLine(result, ship)}</p> : null}
-      <div className="ship-actions">
-        {card && result.summaryId && result.files.diff
-          ? <ButtonLink start data-testid="see-changes" href={hrefOf({ name: 'changes', id: result.sessionId, summaryId: result.summaryId })}>{C.review}</ButtonLink> : null}
-        {failing(result, ship) ? <Rerun sessionId={sessionId} disabled={!online || working} /> : null}
-        {ship?.url && ship.kind !== 'failing' && ship.kind !== 'merged' && ship.kind !== 'closed'
-          ? <ButtonLink data-testid="open-pr" href={ship.url} target="_blank" rel="noopener noreferrer">{C.card.openPr}</ButtonLink> : null}
-        {ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={failing(result, ship)} /> : null}
-      </div>
+      <ShipActions>
+        {bad ? <SendFailure sessionId={sessionId} disabled={!online || working} primary /> : null}
+        {/* IDX-1529: no Re-run failed checks here: `pr.rerunFailed` is on the phone's never-call list (PHONE_NEVER_CALLS), so the Mac refused every tap. */}
+        {see}
+        {!bad && ship?.canSendFailure ? <SendFailure sessionId={sessionId} disabled={!online || working} primary={false} /> : null}
+      </ShipActions>
     </section>
   );
+}
+
+/** One action per row. A failing card keeps send and re-run on the card; nothing is tucked under a native disclosure. */
+function ShipActions({ children }: { children: ReactNode }) {
+  const nodes = Children.toArray(children).filter((n) => n != null);
+  if (nodes.length === 0) return null;
+  return <div className="ship-actions">{nodes}</div>;
 }
 
 /**
  * "Send failure to agent": opens a sheet (Not now on the left, the send on the right) that shows what the agent gets. From the 3rd send for one
  * pull request the Mac asks first ("The agent has tried 3 times on this PR. Send again?", Medium risk) and the same sheet asks again.
  */
-function Rerun({ sessionId, disabled }: { sessionId: string; disabled: boolean }) {
-  const conn = useConn();
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <Button data-testid="rerun-checks" disabled={disabled} onClick={() => { setError(null); void conn.call('pr.rerunFailed', { sessionId }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }}>{C.card.rerunFailed}</Button>
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
-    </>
-  );
-}
 
 function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disabled: boolean; primary: boolean }) {
   const conn = useConn();
@@ -149,7 +160,7 @@ function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disa
                 <pre className="ship-report" data-testid="failure-report"><code>{report}</code></pre>
               </Disclosure>
             ) : null}
-            {error ? <p className="error-text" role="alert">{error}</p> : null}
+            {error ? <RpcNote raw={error} testID="turn-end-error" /> : null}
             <SheetActions layout="ship">
               <Button data-testid="send-failure-cancel" onClick={close}>{C.notNow}</Button>
               <Button variant="primary" data-testid="send-failure-go" disabled={step === 'loading' || step === 'sending' || report === null}
@@ -159,4 +170,11 @@ function SendFailure({ sessionId, disabled, primary }: { sessionId: string; disa
       ) : null}
     </>
   );
+}
+
+/** "PR #894 · 2 checks failing: build, lint": red only on the failing count, the check names and the number stay muted. */
+function ShipText({ kind, text }: { kind: string; text: string }) {
+  const m = kind === 'failing' ? /^(.*? · )(.*?)(: .*)?$/.exec(text) : null;
+  if (!m) return <span className={`ship-text${kind === 'merged' ? ' word-ok' : ''}`}>{text}</span>;
+  return <span className="ship-text"><span className="ship-muted">{m[1]}</span><span className="word-danger">{m[2]}</span>{m[3] ? <span className="ship-muted">{m[3]}</span> : null}</span>;
 }

@@ -56,7 +56,7 @@ describe('ticket 282 information model (pure)', () => {
     expect(v('agent')).toBe('Claude Code 2.1.295');
     expect(v('models')).toBe('9 models, listed 10m ago');
     expect(v('usedBy')).toBe('2 projects, 4 chats, last used 3h ago');
-    expect(v('usage')).toContain('5-hour window 38% used');
+    expect(v('usage')).toContain('5-hour window 62% left');
     expect(v('usage')).toContain('as last reported 2m ago');
     expect(usageLines(usage('main'), NOW)).toHaveLength(2);
   });
@@ -70,8 +70,8 @@ describe('ticket 282 information model (pure)', () => {
     expect(g.find((r) => r.id === 'agent')?.value).toBe('Gemini CLI');
   });
 
-  it('headroom: weekly percent left, Pay per token, or Not reported', () => {
-    expect(headroom(main, usage('main'), NOW)).toBe('79% of week left');
+  it('headroom: the window that binds first, named, with what is left; Pay per token, or Not reported', () => {
+    expect(headroom(main, usage('main'), NOW)).toBe('5-hour window: 62% left'); // the 5-hour window binds first (38% used against 21% of the week)
     expect(headroom(main, undefined, NOW)).toBe(I.glance.notReported);
     expect(headroom(key, undefined, NOW)).toBe(I.glance.payPerToken);
     expect(headroom(gem, undefined, NOW)).toBe(I.glance.notReported);

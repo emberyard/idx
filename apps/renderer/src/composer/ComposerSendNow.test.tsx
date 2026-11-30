@@ -6,7 +6,7 @@ import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
 import { keyIntent } from './logic';
 
-type Kind = 'claude' | 'gemini' | 'grok';
+type Kind = 'claude' | 'gemini' | 'grok' | 'cursor';
 const state = (status: 'idle' | 'working' | 'needs_you', extra = {}, kind: Kind = 'claude') => ({
   activeProjectId: 'p1',
   activeSessionByProject: { p1: 's1' },
@@ -34,10 +34,11 @@ describe('ticket 199: keys while a turn runs', () => {
   });
   it('the hint stays off the toolbar; the probe still names this CLI', () => {
     const { unmount } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('claude').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('aria-description', sendingCopyFor('claude').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).not.toHaveAttribute('title');
     unmount();
     renderWithIdx(<Composer />, { state: state('working', {}, 'gemini') });
-    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('gemini').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('aria-description', sendingCopyFor('gemini').hint);
     expect(screen.queryByText(/send now/)).toBeNull();
   });
 });
@@ -102,7 +103,8 @@ describe('ticket 199: Gemini cannot take a message mid-turn, and says so', () =>
 describe('IDX-505: Grok queues a message itself, and says Grok', () => {
   it('Enter sends at once (labelled Queue), the hint and tooltip say Grok, there is no Send now, and the composer never names another CLI', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working', { profiles: [makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' })] }, 'grok') });
-    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('title', sendingCopyFor('grok').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).toHaveAttribute('aria-description', sendingCopyFor('grok').hint);
+    expect(screen.getByRole('form', { name: 'Composer' })).not.toHaveAttribute('title');
     await user.type(box(), 'later{Control>}{Enter}{/Control}');
     expect(calls(client.calls)).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
@@ -199,11 +201,36 @@ describe('ticket 199: a message typed while a question waits', () => {
     expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
     expect(box()).toHaveFocus();
   });
-  it('Enter on a question does not answer it: Send anyway just queues the text', async () => {
+  it('IDX-1407: Enter on a question does not answer it and does not leave the text stuck behind it: the second Enter skips the question and sends now', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
-    await user.type(box(), 'hmm{Enter}{Enter}');
+    await user.type(box(), 'hmm{Enter}');
+    const bar = screen.getByTestId('send-choice');
+    expect(bar).toHaveAttribute('data-mode', 'now');
+    expect(within(bar).getByRole('button', { name: new RegExp(SENDING.blocked.skipCard) })).toHaveAttribute('data-enter', 'true');
+    expect(calls(client.calls)).toEqual([]);
+    await user.keyboard('{Enter}');
     expect(client.calls.some((c) => c.method === 'session.answerPermission')).toBe(false);
-    expect(client.calls.filter((c) => c.method === 'session.send')).toHaveLength(1);
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'hmm', attachments: [], delivery: 'now' } }]);
+  });
+  it('IDX-1407: the placeholder says the question can be skipped by typing (Claude)', () => {
+    renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+    expect(box()).toHaveAttribute('placeholder', SENDING.waitingQuestionPlaceholder);
+  });
+  it('IDX-1407: a CLI that cannot skip a card (Cursor) keeps Send anyway on Enter: Enter Enter queues, never a refused Send now', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question(), 'cursor') });
+    expect(box()).toHaveAttribute('placeholder', SENDING.waitingPlaceholder);
+    await user.type(box(), 'hmm{Enter}');
+    expect(screen.getByTestId('send-choice')).toHaveAttribute('data-mode', 'queue');
+    await user.keyboard('{Enter}');
+    const sends = calls(client.calls);
+    expect(sends).toHaveLength(1);
+    expect(JSON.stringify(sends[0])).not.toContain('"delivery":"now"');
+  });
+  it('IDX-1407: with a question waiting, Send anyway is still there by mouse and only queues', async () => {
+    const { user, client } = renderWithIdx(<Composer />, { state: state('needs_you', question()) });
+    await user.type(box(), 'later{Enter}');
+    await user.click(screen.getByRole('button', { name: new RegExp(SENDING.blocked.sendAnyway) }));
+    expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'later', attachments: [] } }]);
   });
   it('with several questions the text cannot be "the answer": the button is not offered', async () => {
     const two = { permissions: { s1: [makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions: [{ question: 'A?', options: [] }, { question: 'B?', options: [] }] } })] } };

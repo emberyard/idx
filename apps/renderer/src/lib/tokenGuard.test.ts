@@ -91,7 +91,6 @@ export function deprecatedFamilies(src: string): string[] {
 const DEPRECATED_BASELINE: Record<string, string> = {
   // Ticket 1172 (lane S) moved every file it owns; lanes M and A, wave 2 and the polish lanes moved theirs. What is left is `tab-active`, an alias of the
   // selected overlay (polish lane P3).
-  'panel/BrowserSideTabs.tsx': 'tab-active',
   'panel/BrowserTabPicker.tsx': 'tab-active',
 };
 /** Phone web (apps/phone/src, CSS var names). */
@@ -155,16 +154,38 @@ describe('meaning-map guard: deprecated status classes only where a lane still h
 describe('meaning-map guard: amber means Needs you, red means stop and read', () => {
   /** Files whose job is "this waits on you" (or a meter that reaches its warn line). `attn*` classes may appear only here. Add a file, with a reason in the PR, if it does too. */
   const ATTN_FILES = [
+    // The usage icon's dot: an account near its plan limit (it will soon wait on you).
+    /^usage\/lowLimit\.tsx$/,
+    // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
+    /^newchat\/HomeBoard\.tsx$/,
+    // Settings ▸ Phone: a pairing not seen for weeks waits on you to keep or remove it (its key can still connect).
+    /^settings\/Devices\.tsx$/,
+    // Settings covers the window: its header's "N need you" is amber because chats wait on you.
+    /^settings\/SettingsView\.tsx$/,
+    // ticket 1265: the Details column's tool-server dot is amber only for a server that needs the person to sign in (it waits on them).
+    /^info\/ChatInfoView\.tsx$/,
+    // Ticket 1264: a folded sidebar group's roll-up dots; the amber one says a chat inside waits on you.
+    /^sidebar\/RollupMark\.tsx$/,
+    // Ticket 1264: All chats colours the line of a chat that waits on you (what it asks) amber.
+    /^browse\/AllChatsPage\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
     // Ticket 1164 (wave 3 kit): the generic parts that draw the Needs-you meaning when they are told to: a Card's `alert` rail, a Chip's `attn` tone (the status and risk chips),
     // a Meter at its near-limit line, a Notice that waits on the person.
     /^ui\/(Card|Chip|Meter|Notice)\.tsx$/, /^chat\/(ChatStatusPill|PermissionCard|risk|SessionHeader|ChatStatus|BackgroundWork|ContextMapView|TerminalAttention|QuestionCard|PlanCard)\.tsx?$/,
-    /^approval\//, /^inbox\//, /^ship\/ShipSheet\.tsx$/ /* ticket 1183: the "No ticket key" warning waits on you (amber with a triangle) */, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|SidebarRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
+    /^approval\//, /^inbox\//, /^newchat\/NewChatDeck\.tsx$/ /* ticket 1259: the New chat page lists what waits on you */, /^ship\/ShipSheet\.tsx$/ /* ticket 1183: the "No ticket key" warning waits on you (amber with a triangle) */, /^home\//, /^cockpit\//, /^accounts\//, /^sidebar\/(Sidebar|NeedsYouRail|SidebarRail|WatchList|marks|rowDetail)\.tsx?$/, /^app\/ApprovalsRail\.tsx$/,
     /^shell\/(TopBar|TilesView)\.tsx$/, /^composer\/(ContextRing|ChatSettings)\.tsx$/, /^details\/ItemViews\.tsx$/, /^activity\/(TimeRegion|LimitsRegion|InboxLimitsLine)\.tsx$/, // ticket 1165: the time-waiting lane; a limit meter at the warn line and its "Near limit" word (colour spec 3.1: Limits and meters)
     // Ticket 1172: a CLI setup notice that blocks the CLI until you act, a row or count that waits on you, a held command, a start that failed and needs a retry,
     // and the CLI mark's own surface inside an amber card.
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
-    /^(?:browse\/Browser|orchestration\/ChildrenBoard|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    /^(?:browse\/Browser|orchestration\/ChildrenBoard|orchestration\/LeadStrip|chat\/ChildResultRow|compare\/CompareDialog|schedules\/ScheduledPage|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
+    // A run that waits on the person: the amber dot, the amber line, and the reason box.
+    /^agentruns\/(?:RunDot|RunView)\.tsx$/,
+    /^compare\/TryPage\.tsx$/, // ticket 1330: the dot on a try lane's tab shows only while that lane waits on you (status needs_you)
+    /^composer\/WorkersLine\.tsx$/, // ticket 1330: the amber part of the workers line is the count of workers that need you
+    /^settings\/pages\/capabilities\.tsx$/, // ticket 1330: the amber state word is "needs setup": the feature waits on the person to set it up
+    /^settings\/Toolbox\.tsx$/, // ticket 1330: an item that needs your trust, or an agent asking for a secret, waits on you. Its other amber notes (registry, unpinned, not shared) are cautions and are being recoloured in ticket 1327
+    /^composer\/switcher\/ModelSwitcher\.tsx$/, // ticket 1266: an account's limit dot at the warn line, always beside its "Near limit" words (colour spec 3.1: Limits)
+    /^projects\/ProjectsTable\.tsx$/, // ticket 1259 (pages): the Status cell's "2 need you" (with its dot) is the Needs you count of that project
     /^styles\.css$/, // the terminal in front pulses its edge once when its chat starts needing you
   ];
   const ATTN = new RegExp(`(?:^|[\\s'"\`:!\\[])(?:${COLOUR_PREFIX})-attn(?:-text|-surface|-border)?(?![\\w-])|var\\(--(?:idx|color)-attn(?:-text|-surface|-border)?\\)`);
@@ -175,6 +196,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
   const DANGER_EXCEPTIONS: Record<string, string> = {
     'accounts/ExistingFolder.tsx': 'each check line starts with its own mark character (check, !, cross) and the check text names the problem',
     'chat/WorkRow.tsx': 'the red run is the words "N failed" (WORK_ROW.failed)',
+    'composer/switcher/ModelSwitcher.tsx': 'the red dot of a limited account always sits beside its words "Limited until <time>"',
     'ui/CliMark.tsx': 'the error surface is a CLI mark inside an error card; the card carries the glyph and the word',
     'ui/attentionVisual.ts': 'maps the error reason to the X glyph of StatusGlyph and red text beside it',
     // Ticket 1164 (wave 3 kit): generic parts. Each paints red only when told to (a variant, a state or an error prop) and its caller supplies the word or glyph.
@@ -182,9 +204,13 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'ui/Card.tsx': 'the alert variant with the danger tone is a failure card; its title and body say what failed',
     'ui/Field.tsx': 'the error line is the words; the control beside it is marked aria-invalid',
     'ui/Input.tsx': 'the invalid edge only shows beside the Field error text',
-    'ui/Meter.tsx': 'the reached state (100%) is read out in aria-valuetext and shown beside the meter as its words',
+    'ui/Meter.tsx': 'the reached tone (a rejected window, passed in by the caller) is read out in aria-valuetext and shown beside the meter as its words',
     'ui/Select.tsx': 'the invalid edge only shows beside the Field error text',
     'ui/Textarea.tsx': 'the invalid edge only shows beside the Field error text',
+    'ui/DateTime.tsx': 'the error sentence is the words (unreadable or out of range) and the field is marked aria-invalid',
+    'agentruns/RunDot.tsx': 'the red dot is a run that stopped or failed; the word beside the dot says the same',
+    'agentruns/RunView.tsx': 'the red box is a run that failed, was stopped, hit a limit, or was blocked; the sentence in the box says which',
+    'schedules/ScheduledPage.tsx': 'a failed run is red beside the word Failed from the schedule copy; Delete is the danger button',
   };
   it('detects the new classes (self-test)', () => {
     expect(ATTN.test('<p className="text-attn-text">')).toBe(true);

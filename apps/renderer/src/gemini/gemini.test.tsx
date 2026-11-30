@@ -11,7 +11,7 @@ import { createIdxStore } from '../store/store';
 import { createActions } from '../store/actions';
 import { usageLine, type Usage } from '../chat/usage';
 import { resumeCommand } from '../lib/resumeCommand';
-import { terminalLabels } from '../panel/TerminalPanel';
+import { terminalLabels } from '../panel/terminalLabels';
 import { geminiStatusLine } from '../settings/GeminiCliPath';
 import { GeminiPreflight } from './GeminiPreflight';
 
@@ -109,18 +109,25 @@ describe('IDX-70: Antigravity on Home', () => {
     renderWithIdx(<GeminiPreflight />, { client, state: withGemini });
     const line = await screen.findByTestId('agy-preflight');
     expect(line).toHaveAttribute('data-where', 'chat');
-    expect(line).toHaveTextContent('Antigravity CLI 1.3.3 · signed in');
+    expect(line).toHaveTextContent('Antigravity 1.3.3 · signed in');
     expect(line).toHaveTextContent(AGY_CHAT.copy.businessChat);
     // The gemini CLI being missing is not an alarm when agy runs the chats.
     expect(screen.queryByTestId('gemini-setup-notice')).toBeNull();
   });
 
-  it('personal account → says chats open in the terminal and why', async () => {
+  it('personal account, signed in → no stray line under the box: the Antigravity start card (with its switch) says where chats open', async () => {
     const client = createFakeHost({ 'gemini.check': () => ({ ...base, agyFound: true, auth: 'none', agy: { path: agyPath, version: '1.3.3', where: 'terminal', signedIn: true } }) });
     renderWithIdx(<GeminiPreflight />, { client, state: withGemini });
-    const line = await screen.findByTestId('agy-preflight');
-    expect(line).toHaveAttribute('data-where', 'terminal');
-    expect(line).toHaveTextContent(AGY_CHAT.copy.consumerTerminalOnly);
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'gemini.check')).toBe(true));
+    expect(screen.queryByTestId('agy-preflight')).toBeNull();
+  });
+
+  it('ticket 1259 round 2: with the box on another agent, nothing about Antigravity shows', async () => {
+    const client = createFakeHost({ 'gemini.check': () => ({ ...base, agyFound: true, auth: 'none', agy: { path: agyPath, version: '1.3.3', where: 'chat', signedIn: true } }) });
+    renderWithIdx(<GeminiPreflight folded />, { client, state: withGemini });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'gemini.check')).toBe(true));
+    expect(screen.queryByTestId('agy-preflight')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\bCLI\b/);
   });
 
   it('signed out → Sign in runs agy in the built-in terminal (Google\'s own screen), nothing else', async () => {

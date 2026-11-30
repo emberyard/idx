@@ -5,10 +5,11 @@ import { BrowserManager, type SavedBrowser, type ViewCallbacks, type ViewHandle,
 
 class FakeView implements ViewHandle {
   loaded: string[] = [];
+  loadOpts: Array<{ byPage?: boolean } | undefined> = [];
   bounds: Rect | null = null;
   destroyed = false;
   constructor(public readonly partition: string, public readonly cb: ViewCallbacks) {}
-  load(url: string): void { this.loaded.push(url); }
+  load(url: string, opts?: { byPage?: boolean }): void { this.loaded.push(url); this.loadOpts.push(opts); }
   url(): string { return this.loaded.at(-1) ?? ''; }
   title(): string { return 'T'; }
   loading(): boolean { return false; }
@@ -32,6 +33,9 @@ class FakeView implements ViewHandle {
   scripts: string[] = [];
   answer = '{"alive":true,"pick":null}';
   annotate(code: string): Promise<string> { this.scripts.push(code); return Promise.resolve(this.answer); }
+  runs: string[] = [];
+  runAnswer = '{"ok":true}';
+  run(code: string): Promise<string> { this.runs.push(code); return Promise.resolve(this.runAnswer); }
   rects: Array<{ x: number; y: number; w: number; h: number; vw: number }> = [];
   captureRect(r: { x: number; y: number; w: number; h: number; vw: number }): Promise<Buffer> { this.rects.push(r); return this.png instanceof Error ? Promise.reject(this.png) : Promise.resolve(Buffer.from('crop')); }
   selection(): Promise<string> { return Promise.resolve(this.selected); }
@@ -589,6 +593,43 @@ describe('ticket 524: failed, refused and empty loads', () => {
     expect(shown(bm).error).toEqual({ kind: 'blank', url: 'http://localhost:3000/', code: null, detail: '' });
   });
 
+  it('opening a file tab that failed reads it again', () => {
+    const { bm, views } = setup();
+    bm.setPanel('w1', 'p1', RECT);
+    const id = bm.openTab('p1', 'file:///tmp/gone.html');
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    let reloads = 0;
+    views[0]!.reload = () => { reloads += 1; };
+    expect(bm.openTab('p1', '/tmp/gone.html')).toBe(id);
+    expect(reloads).toBe(1);
+  });
+
+  it('a navigation clears that tab\'s console and find', () => {
+    const { bm, views } = setup();
+    const id = bm.openTab('p1', 'http://localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onConsole({ level: 'error', message: 'boom', source: 'a.js', line: 1, at: 1 });
+    bm.command(id, { type: 'find', text: 'hello', forward: true, next: false });
+    views[0]!.cb.onFound({ active: 1, matches: 1 });
+    views[0]!.cb.onNavigated('http://localhost:3000/next');
+    expect(bm.consoleOf(id)).toEqual([]);
+    expect(bm.list('p1')[0]).toEqual(expect.objectContaining({ errors: 0, warnings: 0, find: null }));
+  });
+
+  it('a page that has something to show drops a blank error and puts the view back', () => {
+    const { bm, views, hosts } = setup();
+    bm.openTab('p1', 'localhost:3000');
+    bm.setPanel('w1', 'p1', RECT);
+    views[0]!.cb.onBlank('http://localhost:3000/');
+    expect(hosts['w1']!.children.size).toBe(0);
+    views[0]!.cb.onNotBlank?.('http://localhost:3000/');
+    expect(shown(bm).error).toBeNull();
+    expect(hosts['w1']!.children.size).toBe(1);
+    views[0]!.cb.onLoadFailed(-6, 'ERR_FILE_NOT_FOUND', 'file:///tmp/gone.html');
+    views[0]!.cb.onNotBlank?.('file:///tmp/gone.html');
+    expect(shown(bm).error?.kind).toBe('notFound');
+  });
+
   it('an empty-page report never overwrites a failure already shown (an error page also finishes loading)', () => {
     const { bm, views } = setup();
     bm.openTab('p1', '/tmp/gone.html');
@@ -633,5 +674,58 @@ describe('ticket 524: failed, refused and empty loads', () => {
     bm.openTab('p1', 'a.dev');
     views[0]!.cb.onNavigated('chrome-error://chromewebdata/');
     expect(persisted.at(-1)?.['p1']?.tabs[0]?.url).toBe('https://a.dev');
+  });
+});
+
+describe('drive', () => {
+  const ask = (over: Partial<{ id: string; projectId: string; op: 'open' | 'back' | 'read' | 'click' | 'type'; url?: string; selector?: string; text?: string; tabId?: string }>) =>
+    ({ id: 'd1', projectId: 'p1', op: 'read' as const, ...over });
+
+  it('opens a page, refuses a blocked address, and clicks by selector', async () => {
+    const { bm, views } = setup();
+    const opened = await bm.drive(ask({ op: 'open', url: 'localhost:3000' }));
+    expect(opened.ok).toBe(true);
+    expect(views[0]!.loaded).toEqual(['http://localhost:3000']);
+    expect(opened).toMatchObject({ tabId: 't1', url: 'http://localhost:3000' });
+    const blocked = await bm.drive(ask({ op: 'open', url: 'javascript:alert(1)' }));
+    expect(blocked).toMatchObject({ ok: false, error: expect.stringContaining('blocked') });
+    expect(views).toHaveLength(1);
+    // A refused address is its own tab in front. The click names the page that opened.
+    views[0]!.runAnswer = '{"ok":true,"text":"Go"}';
+    const openedTab = opened.tabId;
+    const clicked = await bm.drive(ask({ op: 'click', ...(openedTab !== undefined ? { tabId: openedTab } : {}), selector: '");alert(1);//' }));
+    expect(clicked).toMatchObject({ ok: true, text: 'Go' });
+    expect(views[0]!.runs.at(-1)).toContain(JSON.stringify('");alert(1);//'));
+    views[0]!.runAnswer = '{"ok":false,"error":"No element matches that selector."}';
+    const missed = await bm.drive(ask({ op: 'click', ...(openedTab !== undefined ? { tabId: openedTab } : {}), selector: '#missing' }));
+    expect(missed.ok).toBe(false);
+    expect(missed.error).toContain('No element');
+  });
+
+  it('read with no page says so', async () => {
+    const { bm } = setup();
+    const none = await bm.drive(ask({ op: 'read' }));
+    expect(none.ok).toBe(false);
+    expect(none.error).toContain('No browser tab');
+  });
+  it('IDX-1360 (L3-4): a tab a page moved elsewhere is saved as page-reached and restored without the owner\'s rights; the owner\'s own address is not', () => {
+    const { bm, views, persisted } = setup();
+    bm.openTab('p1', 'file:///Users/me/r/report.html');
+    views[0]!.cb.onNavigated('file:///Users/me/r/report.html');
+    expect(persisted.at(-1)!.p1!.tabs[0]!.byPage).toBeUndefined();
+    views[0]!.loaded.push('file:///Users/me/other/page.html'); // the view is there now (its URL wins)
+    views[0]!.cb.onNavigated('file:///Users/me/other/page.html');
+    const saved = persisted.at(-1)!;
+    expect(saved.p1!.tabs[0]).toEqual(expect.objectContaining({ url: 'file:///Users/me/other/page.html', byPage: true }));
+    // after a restart: the restored tab loads with byPage (the view strips query and hash and grants nothing)
+    const r = setup(JSON.parse(JSON.stringify(saved)) as SavedBrowser);
+    r.bm.setPanel('w1', 'p1', RECT);
+    expect(r.views[0]!.loaded).toEqual(['file:///Users/me/other/page.html']);
+    expect(r.views[0]!.loadOpts).toEqual([{ byPage: true }]);
+    // the owner loading an address again makes it the owner's
+    r.bm.navigate(r.bm.list('p1')[0]!.id, 'file:///Users/me/other/page.html');
+    expect(r.views[0]!.loadOpts.at(-1)).toBeUndefined();
+    r.views[0]!.cb.onNavigated('file:///Users/me/other/page.html');
+    expect(r.persisted.at(-1)!.p1!.tabs[0]!.byPage).toBeUndefined();
   });
 });

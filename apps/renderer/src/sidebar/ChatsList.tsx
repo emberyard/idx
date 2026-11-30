@@ -1,12 +1,14 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { CHAT_LIST, GLOSSARY, RENDERER, STATUS_HINTS } from '#config';
+import { ALL_CHATS, CHAT_LIST, GLOSSARY, LISTS, RENDERER, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
+import { compactTime } from '../lib/format';
 import { isContextMenuKey } from '../lib/dom';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
+import { isTryLane, useTryHideRev } from '../compare/tryHide';
 import { type ChatRow, chatTitle, isProjectBusy, isSandbox, sidebarChats } from '../store/selectors';
 import { FolderInput } from 'lucide-react';
 import { useLimitTip } from '../accounts/limit';
@@ -36,9 +38,10 @@ import { keepIds } from './listKeep';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
-import { Age, ChatMark, SectionLabel, StateWord } from './marks';
+import { Age, LEADING, RestAge, RowAgentMark, RowMark, rowMarkKind, rowWhenLine, SectionHead, SectionLabel } from './marks';
 import { LABEL_PAD, SECTION_HEAD } from './geometry';
-import { distinctPreview } from './rowDetail';
+import { distinctPreview, standsLine } from './rowDetail';
+import { itemShown } from './layout';
 
 /**
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
@@ -60,13 +63,19 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   // ticket 76: many quick chats are all "hi": a preview or a time tells them apart.
   const raw = chatSecondary({ title, session: row.session, lastAt: row.activity ?? row.lastAt }, now, duplicate);
   // ticket 382 one repeated-preview rule: never the title again.
-  const secondary = raw ? distinctPreview(title, raw) : '';
+  // ticket 1264 (sweep 20): the title gets the row. The second text shows only to tell same-titled chats apart, and never a date beside the age.
+  const secondary = raw && duplicate && raw !== compactTime(row.activity ?? row.lastAt, now) ? distinctPreview(title, raw) : '';
   // ticket 585: the glyph of a waiting chat takes the shape of its most serious request.
   const worst = useIdx((st) => (busy === 'needs_you' && row.session ? worstRisk(st.permissions[row.session.id]) : null));
   const base = busy === 'needs_you' ? glyphFor('needs_you') : busy === 'working' ? { ...glyphFor('working'), kind: 'running' as const } : glyphFor(row.session?.status ?? 'idle', busy === 'done', row.session?.lastError);
   const g = worst ? { ...base, kind: glyphOfRisk(worst) } : base;
+  const rowMark = g.hollow ? null : rowMarkKind(g.kind);
   // ticket 314: a chat whose account has reached a plan limit says so, quietly, on its dot's tooltip.
-  const limitTip = useLimitTip(row.session?.profileId, row.session?.model);
+  const limitTip = useLimitTip(row.session?.profileId, row.session?.model, row.session?.id);
+  // ticket 1496 (H1): the time at rest (unless a state mark is there) and, in the hover text, when and where the chat stands.
+  const ageOn = usePrefs((p) => itemShown(p, 'rowAge'));
+  const stands = useIdx((s) => (row.session ? standsLine(row.session, title, s.messages[row.session.id], s.permissions[row.session.id], LISTS.previewChars) : ''));
+  const lastAt = row.activity ?? row.lastAt;
   if (renaming) {
     return (
       <li className="flex min-h-row-slim items-center px-1">
@@ -80,19 +89,20 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
   }
   return (
     <li data-menu-open={menuOpen || undefined} data-quick-chat={row.project.id} className={cn('group relative flex items-start rounded-md', DROP_LINE)} {...target}>
-      <Row variant="list" size="md" selected={active} className="w-full" trailingOnHover={false}
+      <Row variant="list" size="md" selected={active} className="w-full" rootProps={{ 'data-menu-open': menuOpen || undefined } as never}
         onClick={() => { if (!active) hintSwitch('chat'); onOpen(); }}
-        title={title} titleFull={row.session?.titleFull}
-        leading={<ChatMark kind={g.kind} label={g.label} {...(g.hollow ? { hollow: true } : {})} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} />}
-        // ticket 1176: the meta sits on the Row's right edge; the hover actions overlay it. A waiting chat is in the pinned Needs you group, which says it.
+        title={title} titleFull={[row.session?.titleFull ?? title, rowWhenLine(lastAt, now, stands)].join(' \u00b7 ')}
+        {...(row.session ? { leading: <RowAgentMark session={row.session} /> } : {})}
+        // Design v5: the one state mark at the right at rest; the age takes its place on hover (the hover actions overlay it).
         meta={
-          <span data-row-trail className="flex items-center justify-end gap-1.5 transition-quick group-hover:opacity-0 group-focus-within:opacity-0 group-data-[menu-open]:opacity-0">
-            {secondary ? <span data-chat-secondary className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
-            {busy === 'needs_you' ? null : <StateWord kind={g.kind} stopped={g.hollow === true} />}
-            <Age at={row.activity ?? row.lastAt} now={now} />
+          <span data-row-trail className="flex items-center justify-end gap-1.5">
+            {secondary ? <span data-chat-secondary data-reveal-in className="min-w-0 max-w-32 truncate">{secondary}</span> : null}
+            {rowMark ? <span data-row-mark data-reveal-out className="inline-flex pl-2"><RowMark kind={rowMark} label={g.label} {...(limitTip ? { title: `${STATUS_HINTS[g.kind]} \u00b7 ${limitTip}` } : {})} /></span> : ageOn ? <RestAge at={lastAt} now={now} /> : null}
+            <span data-reveal-in><Age at={lastAt} now={now} /></span>
           </span>
         }
         controlProps={{
+          className: cn(row.session && LEADING, 'gap-0 [&_[data-row-meta]]:pl-0 [&_[data-row-title]]:text-sidebar-muted-foreground', active && '[&_[data-row-title]]:text-sidebar-foreground'),
           onDoubleClick: () => setRenaming(true),
           ...pressToDrag,
           onDragStart: (e: DragEvent<HTMLElement>) => { e.dataTransfer.setData(PROJECT_MIME, row.project.id); e.dataTransfer.effectAllowed = 'move'; dragSlop.begin(e); if (reorder) reorderDrag.start(reorder.list, row.project.id); preload().drag.start(row.project.id); },
@@ -126,12 +136,13 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
  * open, it shows the last `RENDERER.nav.quickChatsVisible` until "Show all". A quick chat waiting on you is always
  * listed, collapsed or not, and counted on the header. Open/closed and "Show all" persist per window.
  */
-export function ChatsList() {
+export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
   const activeId = useIdx((s) => s.activeProjectId);
-  const open = useIdx((s) => s.nav.quickOpen);
+  const storedOpen = useIdx((s) => s.nav.quickOpen);
+  const open = labelled || storedOpen;
   const waitingAll = useWaitingChats();
   const actions = useActions();
   const client = useClient();
@@ -151,12 +162,13 @@ export function ChatsList() {
   const parkedIds = usePrefs((p) => p.parked);
   const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
+  const hideRev = useTryHideRev();
   const rows = useMemo(() => {
     const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
     const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
     const by = new Map(all.map((r) => [r.project.id, r]));
     return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
-  }, [projects, sessions, hidden, manualKey, sort]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
+  }, [projects, sessions, hidden, manualKey, sort, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
   const waiting = rows.filter((r) => urgent.has(r.project.id)).length;
@@ -164,18 +176,17 @@ export function ChatsList() {
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
   const { wanted, moreCount, older, snoozedRows } = useMemo(() => {
-    // ticket 1183: a chat that waits on you is in the Needs you group only; it comes back here when answered.
-    const calls = (r: ChatRow) => !urgent.has(r.project.id) && r.session?.status === 'working';
+    // Design v5: a chat that waits on you stays in this list and wears the amber dot.
+    const calls = (r: ChatRow) => r.session?.status === 'working';
     const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId ? [r.project.id] : [])));
     const must = (r: ChatRow) => calls(r) || r.project.id === activeId || keep.has(r.project.id);
     // ticket 698: a snoozed chat folds into its own row unless it waits on the person (`urgent`); a working one still folds.
     const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
-    const isWaiting = (r: ChatRow) => urgent.has(r.project.id);
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
-    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r) && !isWaiting(r));
+    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r));
     const olderRows = rows.filter(isParked);
-    if (!open) return { wanted: rows.filter((r) => !isWaiting(r) && (calls(r) || r.project.id === activeId)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
+    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
     let room = Math.max(0, cap + extra - listed.filter(must).length);
     const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
     return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows };
@@ -189,6 +200,23 @@ export function ChatsList() {
   const listRef = useRef<HTMLUListElement | null>(null);
   useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
+  const total = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id)).length, [sessions, hideRev]);
+  if (labelled) {
+    if (shown.length === 0 && total === 0) return null;
+    return (
+      <section aria-label={ALL_CHATS.copy.recentsGroup} data-sidebar-section="quick-chats" className="flex flex-col">
+        {shown.length > 0 ? <SectionHead label={ALL_CHATS.copy.recentsGroup} testId="recents-head" /> : <div aria-hidden className="mt-3" />}
+        <ul ref={listRef} aria-label={ALL_CHATS.copy.recentsGroup} className="flex flex-col gap-0">
+          {shown.map((row) => (
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+              onOpen={() => void actions.openChat(row.project.id)} />
+          ))}
+        </ul>
+        <Row variant="list" size="md" title={ALL_CHATS.copy.allChatsRow(total)} onClick={() => actions.openAllChats()}
+          controlProps={{ 'data-testid': 'sidebar-view-all-chats', 'data-roving': 'chat', className: '[&_[data-row-title]]:text-sidebar-subtle-foreground' }} />
+      </section>
+    );
+  }
   return (
     <section aria-label={GLOSSARY.chats} className="flex flex-col gap-0.5">
       <Fold memory={{ value: open, set: (v) => actions.setNav({ quickOpen: v }) }} defaultOpen={false} data-sidebar-section="quick-chats"
@@ -211,11 +239,11 @@ export function ChatsList() {
           </ul>
         ) : null}
         {open ? (
-          <ChatListTail projectId={null} listed={shown.length} total={rows.length - waiting} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
+          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />
-        ) : rows.length - waiting > shown.length ? <ShowAllChats projectId={null} total={rows.length - waiting} onExpand={() => { actions.setNav({ quickOpen: true }); setExtra(rows.length); }} /> : null}
+        ) : rows.length > shown.length ? <ShowAllChats projectId={null} total={rows.length - shown.length} onExpand={() => { actions.setNav({ quickOpen: true }); setExtra(extra + CHAT_LIST.pageSize); }} /> : null}
       </Fold>
       {/* A quick chat waiting on you stays listed while the fold is closed. */}
       {!open && shown.length > 0 ? (

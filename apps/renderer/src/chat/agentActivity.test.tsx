@@ -1,7 +1,9 @@
-import { detailsMemory } from '../details/detailsMemory';
+import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { CLI_MARK, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { whenText } from '../accounts/limit';
 import type { Message, Part } from '../host/rpc';
 import { applySessionEvent } from '../store/reduce';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -64,6 +66,30 @@ describe('ticket 62 timeline', () => {
     expect(first.kind === 'text' && first.text).toBe('Started.');
   });
 
+  it('IDX-1247: a background helper\'s finished reply folds into its own agent row, not a second row in the thread', () => {
+    const msgs = subagentTurn(task({ status: 'completed', background: true }));
+    msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
+    msgs.push(makeMessage({ id: 'a3', role: 'assistant', parts: [textPart('The audit is back.')], ts: 170_001 }));
+    const items = buildTimeline(msgs, false);
+    expect(items.filter((i) => i.kind === 'notice')).toEqual([]);
+    const agent = items.find((i) => i.kind === 'agent');
+    expect(agent?.kind === 'agent' && agent.reply?.detail).toContain('Nothing is broken');
+    // The same chat built again keeps the same row object (no re-render churn).
+    expect(buildTimeline([...msgs], false).find((i) => i.kind === 'agent')).toBe(agent);
+  });
+
+  it('IDX-1247: the agent row shows the reply\'s first sentence; the whole reply is the opened run\'s result', () => {
+    const msgs = subagentTurn(task({ status: 'completed', background: true }));
+    msgs.push(makeMessage({ id: 'task-done:a2f:', role: 'system', parts: [{ type: 'notice', kind: 'task_done', title: 'Background task finished', detail: 'Audit done. Nothing is broken.\n\n- 11 web links', taskId: 'a2f' }], ts: 170_000 }));
+    renderWithIdx(<Transcript sessionId="s1" />, { state: { activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, projects: { p1: makeProject({ id: 'p1' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) }, messages: { s1: msgs }, messagesLoad: { s1: { status: 'ready' as const, error: null } } } });
+    expect(document.querySelector('[data-notice="task_done"]')).toBeNull();
+    // The finished helper's row is open at once with its result line.
+    expect(document.querySelector('[data-agents-done-fold]')).toHaveAttribute('aria-expanded', 'true');
+    const row = document.querySelector('[data-run-row]') as HTMLElement;
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Audit done.');
+    expect(row).not.toHaveTextContent('11 web links');
+  });
+
   it('hides "usage available again" rows and keeps limit rows', () => {
     const msgs = [
       makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached', limitStatus: 'rejected', resetsAt: 5 }], ts: 1 }),
@@ -80,6 +106,8 @@ describe('ticket 62 timeline', () => {
     const bash = task({ toolUseId: 'toolu_B', taskType: 'local_bash' });
     const res = makeMessage({ id: 'tool:toolu_B', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Command running in background with ID: b. Output is being written to: /tmp/x/tasks/b.output. You will be notified', isError: false }] });
     expect(outputFileOf(bash, [res])).toBe('/tmp/x/tasks/b.output');
+    const spaced = makeMessage({ id: 'tool:toolu_B', role: 'tool', parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Output is being written to: /Users/x/Library/Application Support/idx/tasks/b.output. You will be notified', isError: false }] });
+    expect(outputFileOf(bash, [spaced])).toBe('/Users/x/Library/Application Support/idx/tasks/b.output');
   });
 });
 
@@ -103,31 +131,19 @@ const chatState = (messages: Message[], status: 'working' | 'done' = 'done', ext
 });
 
 describe('ticket 62 rendering', () => {
-  it('renders a live subagent card with type, status, tokens and a Stop that calls session.stopTask; expands to its steps', async () => {
-    const { user, client, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
-    const card = document.querySelector('[data-subagent]') as HTMLElement;
-    expect(card).toHaveAttribute('data-status', 'running');
-    expect(within(card).getByText('Explore')).toBeInTheDocument();
-    expect(within(card).getByText('List project files')).toBeInTheDocument();
-    expect(card).not.toHaveTextContent('29.5k tokens'); // ticket 632: tokens moved to the tooltip
-    const chip = card.querySelector('[data-detail-chip]') as HTMLElement;
-    await user.hover(chip);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('29.5k tokens');
-    expect(within(card).getByTestId('subagent-live')).toHaveTextContent('Using Bash');
-    // ticket 632: Stop asks first; Cancel keeps it running
-    await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
-    expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
-    expect(within(card).getByText('Stop this agent? Work so far is kept.')).toBeInTheDocument();
-    await user.click(within(card).getByRole('button', { name: 'Cancel' }));
-    expect(within(card).queryByText('Stop this agent? Work so far is kept.')).toBeNull();
-    await user.click(within(card).getByRole('button', { name: 'Stop Explore' }));
-    await user.click(within(card).getByRole('button', { name: 'Stop' }));
-    expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'a2f' });
-    // ticket 258: the card is a chip; opening it shows the run in Details (steps live there, not in the thread).
-    expect(card).not.toHaveTextContent('find .');
-    await user.click(card.querySelector('[data-detail-chip]') as HTMLElement);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' });
-    expect(detailsMemory.get('s1').active?.kind).toBe('agent');
+  it('renders a live agent as a row of the reply\'s one block: state, task, what it does now; a click opens it in the Agents group', async () => {
+    const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(subagentTurn(task()), 'working') });
+    const block = document.querySelector('[data-agents-block]') as HTMLElement;
+    expect(block.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 working');
+    const row = block.querySelector('[data-run-row]') as HTMLElement;
+    expect(row).toHaveAttribute('data-run-state', 'working');
+    expect(within(row).getByText('List project files')).toBeInTheDocument();
+    expect(row.querySelector('[data-run-line]')).toHaveTextContent('Using Bash');
+    expect(row).not.toHaveTextContent('29.5k tokens');
+    expect(row).not.toHaveTextContent('find .'); // the steps live in the opened run, not in the thread
+    await user.click(row);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
+    expect(useAgentsMemory.getState().get('s1').active).toBe('toolu_A');
   });
 
   it('ticket 518: a running worker keeps its live line at Summary level, and says Background and failed steps', async () => {
@@ -136,7 +152,6 @@ describe('ticket 62 rendering', () => {
     const { setChatDetailLevel } = await import('./detailLevel');
     act(() => setChatDetailLevel('s1', 'summary'));
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs.map((m) => (m.id === 'tool:toolu_S' ? failedStep : m)), 'working') });
-    expect(document.querySelector('[data-subagent]')).toBeNull();
     const line = screen.getByTestId('live-status');
     expect(line).toHaveTextContent('Using Bash');
     expect(line).toHaveTextContent('1 failed step');
@@ -149,8 +164,8 @@ describe('ticket 62 rendering', () => {
       makeMessage({ id: 'hook:1', role: 'system', parts: [{ type: 'notice', kind: 'hook', tone: 'warning', title: 'Blocked by PreToolUse hook', detail: 'PreToolUse:Bash\nrm -rf is not allowed' }], ts: 3 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs, 'working', { activity: { s1: { kind: 'retry', attempt: 2, maxRetries: 10, delayMs: 500 } } }) });
-    // IDX-735: one quiet row, "Context compacted · 91k→12k tokens"; the typed /compact folds into it
-    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Context compacted\s*· 91k→12k tokens/);
+    // IDX-735: one quiet row, "Chat was shortened to free space · 91k→12k tokens"; the typed /compact folds into it
+    expect(document.querySelector('[data-notice="compact"]')).toHaveTextContent(/Chat was shortened to free space\s*· 91k→12k tokens/);
     expect(screen.queryByText('/compact')).toBeNull();
     const hook = document.querySelector('[data-notice="hook"]') as HTMLElement;
     // ticket 313: calm, in plain words, with the hook's own message beside it
@@ -171,13 +186,13 @@ describe('ticket 62 rendering', () => {
     ];
     const items = buildTimeline(msgs, false);
     expect(items.map((i) => i.kind)).toEqual(['notice', 'notice', 'notice']);
-    expect(items[0]).toMatchObject({ part: { title: 'Context compacted', detail: 'You ran /compact.\nBefore: 75.8k tokens\nAfter: 13.3k tokens\nHooks that ran after it: claude-mem status, Late-night session' } });
-    expect(items[1]).toMatchObject({ part: { title: 'Context compacted', detail: 'Claude Code compacted the conversation by itself because it was getting full.\nBefore: 160k tokens' } });
+    expect(items[0]).toMatchObject({ part: { title: 'Chat was shortened to free space', detail: 'You ran /compact.\nBefore: 75.8k tokens\nAfter: 13.3k tokens\nHooks that ran after it: claude-mem status, Late-night session' } });
+    expect(items[1]).toMatchObject({ part: { title: 'Chat was shortened to free space', detail: 'Claude Code compacted the conversation by itself because it was getting full.\nBefore: 160k tokens' } });
     expect(items[2]).toMatchObject({ part: { title: 'Compaction failed' } }); // a failure stays as it was
     expect(buildTimeline(msgs, false)[0]).toBe(items[0]); // same rows in = same row object out (the row memo holds)
     renderWithIdx(<Transcript sessionId="s1" />, { state: chatState(msgs) });
     const row = document.querySelectorAll('[data-notice="compact"]')[0] as HTMLElement;
-    expect(row).toHaveTextContent(/Context compacted\s*· 75\.8k→13\.3k tokens/);
+    expect(row).toHaveTextContent(/Chat was shortened to free space\s*· 75\.8k→13\.3k tokens/);
     expect(row).not.toHaveTextContent('claude-mem');
     await userEvent.click(within(row).getByRole('button'));
     expect(row).toHaveTextContent('Hooks that ran after it: claude-mem status, Late-night session');
@@ -187,7 +202,7 @@ describe('ticket 62 rendering', () => {
     const bg = task({ taskId: 'b1', toolUseId: 'toolu_B', taskType: 'local_bash', subagentType: undefined, description: 'npm test', background: true, outputFile: '/tmp/b1.output' });
     const msgs = [...subagentTurn(task({ status: 'completed', durationMs: 4200 })),
       makeMessage({ id: 'task:b1', role: 'system', parts: [bg], ts: 9 }),
-      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 144_000, maxTokens: 200_000, percentage: 72 }], ts: 10 })];
+      makeMessage({ id: 'context:r', role: 'system', parts: [{ type: 'context', usedTokens: 164_000, maxTokens: 200_000, percentage: 82 }], ts: 10 })];
     const { user, client } = renderWithIdx(<><RunningTray sessionId="s1" /><ContextMeter sessionId="s1" /></>, { state: chatState(msgs) });
     await user.click(screen.getByTestId('running-badge'));
     expect(screen.getByTestId('running-badge')).toHaveTextContent('1 running');
@@ -195,12 +210,12 @@ describe('ticket 62 rendering', () => {
     const row = tray.querySelector('[data-task="b1"]') as HTMLElement;
     expect(row).toHaveTextContent('npm test');
     expect(row).toHaveTextContent('Shell · background');
-    expect(within(row).getByRole('button', { name: /Open output in/ })).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'View log: npm test' })).toBeInTheDocument();
     await user.click(within(row).getByRole('button', { name: 'Stop npm test' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toEqual({ sessionId: 's1', taskId: 'b1' });
     expect(tray.querySelector('[data-task="a2f"]')).toHaveTextContent('4s');
     await user.keyboard('{Escape}');
-    expect(screen.getByTestId('context-meter')).toHaveTextContent('72% context');
+    expect(screen.getByTestId('context-meter')).toHaveTextContent('82% context');
     await user.click(screen.getByTestId('context-meter'));
     await user.click(screen.getByRole('button', { name: 'Compact now' }));
     await act(async () => { await Promise.resolve(); });
@@ -213,7 +228,8 @@ describe('ticket 62 rendering', () => {
     expect(screen.queryByTestId('context-meter')).toBeNull();
     unmount();
     renderWithIdx(<ContextMeter sessionId="s1" open anchor={{ current: document.body }} />, { state: chatState(msgs) });
-    expect(screen.getByRole('dialog', { name: 'Context window' })).toHaveTextContent('40k of 200k tokens in context');
+    expect(screen.getByRole('dialog', { name: 'Memory' })).toHaveTextContent('Memory 20% full');
+    expect(screen.getByRole('dialog', { name: 'Memory' })).not.toHaveTextContent('tokens in context');
   });
 
   it('ticket 632: the running chip hides while the Background work list is on screen (one place for the count)', () => {
@@ -231,7 +247,7 @@ describe('ticket 62 rendering', () => {
     const soon = Date.now() + 3_600_000;
     const msgs = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · 5-hour limit', limitStatus: 'rejected', resetsAt: soon, tone: 'error' }] })];
     const { unmount } = renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(msgs) });
-    expect(screen.getByTestId('limit-banner')).toHaveTextContent(/5-hour limit reached · resets/);
+    expect(screen.getByTestId('limit-title')).toHaveTextContent(LIMIT_CONTINUE_COPY.cardTitle(CLI_MARK.names.claude, LIMIT_REACHED.fallbackAccount, whenText(soon)));
     unmount();
     const past = [makeMessage({ id: 'l1', role: 'system', parts: [{ type: 'notice', kind: 'limit', title: 'x', limitStatus: 'rejected', resetsAt: Date.now() - 1 }] })];
     renderWithIdx(<LimitBanner sessionId="s1" />, { state: chatState(past) });

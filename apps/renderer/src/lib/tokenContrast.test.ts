@@ -43,7 +43,8 @@ const PALETTES: ReadonlyArray<{ theme: 'dark' | 'light'; palette?: Palette }> = 
 function worstRatio(u: OpacityText): number {
   let worst = Infinity;
   for (const { theme: t, palette } of PALETTES) {
-    for (const bg of SURFACES[u.role.startsWith('sidebar') ? 'sidebar' : 'main']) {
+    // The ink on a primary fill (a primary button label, its key hint) is only ever painted on that fill.
+    for (const bg of u.role === 'primary-foreground' ? ([['primary']] as Layer[][]) : SURFACES[u.role.startsWith('sidebar') ? 'sidebar' : 'main']) {
       worst = Math.min(worst, contrast(paint(t, [...bg, [u.role, u.alpha * 100]], palette), paint(t, bg, palette)));
     }
   }
@@ -158,5 +159,27 @@ describe('element pairs: every text-on-surface pair painted on one element is me
     } else {
       it(`${key} >= ${min}:1 on its surfaces (${where.length} file${where.length === 1 ? '' : 's'}, first ${where[0]!.replace('../', '')})`, () => { expect(worstElementRatio(pair)).toBeGreaterThanOrEqual(min); });
     }
+  }
+});
+
+// Every button pair of the one button system, measured in both themes and both palettes: the label on the fill it sits on (4.5:1), over the sheet and over a raised card.
+describe('button pairs (primary, secondary, destructive, disabled, key hint)', () => {
+  const PAIRS: Array<{ name: string; ink: ColorRole; alpha: number; fill: Layer }> = [
+    { name: 'primary label on the ink fill', ink: 'primary-foreground', alpha: 100, fill: 'primary' },
+    { name: 'primary key hint (65%) on the ink fill', ink: 'primary-foreground', alpha: 65, fill: 'primary' },
+    { name: 'secondary label on its faint fill', ink: 'foreground', alpha: 100, fill: 'overlay-hover' },
+    { name: 'secondary label on its pressed fill', ink: 'foreground', alpha: 100, fill: 'overlay-selected' },
+    { name: 'destructive text on its faint fill', ink: 'danger-text', alpha: 100, fill: 'overlay-hover' },
+    { name: 'destructive text on its pressed fill', ink: 'danger-text', alpha: 100, fill: 'overlay-selected' },
+    { name: 'disabled label (secondary ink) on the disabled fill', ink: 'muted-foreground', alpha: 100, fill: 'overlay-selected' },
+    { name: 'filled red confirm label', ink: 'on-danger', alpha: 100, fill: 'danger-solid' },
+  ];
+  for (const p of PAIRS) {
+    it(`${p.name} ≥ 4.5:1`, () => {
+      for (const { theme: t, palette } of PALETTES) {
+        const bases: Layer[][] = p.fill === 'primary' || p.fill === 'danger-solid' ? [[p.fill]] : [['background', p.fill], ['card', p.fill], ['background', ['popover', 'glass'], p.fill]];
+        for (const base of bases) expect(contrast(paint(t, [...base, [p.ink, p.alpha]], palette), paint(t, base, palette))).toBeGreaterThanOrEqual(MIN.text);
+      }
+    });
   }
 });

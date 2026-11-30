@@ -1,0 +1,679 @@
+{
+  "why": "IDX-1275: which tests run where. GitHub Actions is off for good; checks run on our own Macs in three tiers. Per change (scripts/dev/gate.mjs, before a merge into dev): ticket key, dev tip merged, a changelog fragment exists, incremental typecheck of what changed (no test files), the tests related to the changed files, the SAFETY entries below whose paths changed, and the ALWAYS set (the lint rules and the tests that read the whole tree), whatever changed. Daily (scripts/dev/daily.sh, never blocks a merge): everything, reported by group. Pre-stable (scripts/dev/pre-stable.sh): daily plus the live suites. `safety`: blocking red lines; each runs per change when a changed file matches one of its `paths` (a path ending in / is a folder, * matches inside one folder, ** across folders), and any one can be run by name: node scripts/dev/gate.mjs --safety <name>. `daily`: tests that never run per change, even when they import a changed file; the daily report names them by group.",
+  "safety": [
+    {
+      "name": "answer-paths",
+      "why": "every place that can answer an approval request is reviewed (scans the source of every app and package)",
+      "paths": [
+        "apps/*/src/**",
+        "packages/*/src/**"
+      ],
+      "tests": [
+        "apps/host/test/answer-paths-guard.test.ts"
+      ]
+    },
+    {
+      "name": "approvals",
+      "why": "a request is answered only by a press or a rule the person chose; Bypass holds; risky actions ask first",
+      "paths": [
+        "apps/host/src/approvals/",
+        "apps/host/src/sessions/",
+        "apps/host/src/settings/",
+        "apps/host/src/phone/",
+        "apps/renderer/src/approval/",
+        "apps/renderer/src/ship/",
+        "packages/protocol/src/approvals.ts",
+        "packages/protocol/src/approval-tier.ts",
+        "packages/protocol/src/bypass-policy.ts",
+        "packages/protocol/src/config-approval-card.ts",
+        "packages/protocol/src/config-approval-control.ts",
+        "packages/protocol/src/config-away.ts",
+        "packages/protocol/src/config-bypass.ts",
+        "packages/protocol/src/config-review.ts",
+        "packages/phone-core/src/approval-rules.ts",
+        "packages/phone-core/src/pending-allow.ts",
+        "packages/phone-core/src/approval-test-ids.ts",
+        "packages/adapter-claude/src/driver.ts",
+        "packages/adapter-claude/src/options.ts",
+        "apps/phone/src/**/*pprov*",
+        "apps/phone/src/**/*ypass*",
+        "apps/mobile/src/**/*pprov*"
+      ],
+      "tests": [
+        "apps/host/test/no-unattended-answers.test.ts",
+        "apps/host/test/approvals.test.ts",
+        "apps/host/test/bypass-held.test.ts",
+        "apps/renderer/src/approval/noUnattendedAnswer.test.tsx",
+        "apps/renderer/src/approval/answerable.test.ts",
+        "apps/renderer/src/approval/approvalLock.test.tsx",
+        "apps/renderer/src/ship/shipSafety.test.tsx",
+        "apps/phone/src/approvalLock.test.tsx",
+        "apps/phone/src/webApprovals.test.tsx",
+        "apps/phone/src/bypass.test.tsx",
+        "apps/mobile/test/approvalLock.test.tsx",
+        "apps/mobile/test/nativeApprovals.test.tsx",
+        "packages/protocol/test/approvals.test.ts",
+        "packages/protocol/test/approval-control.test.ts",
+        "packages/protocol/test/approval-risk.test.ts",
+        "packages/protocol/test/bypass-policy.test.ts",
+        "packages/protocol/test/bypass-asks.test.ts",
+        "packages/phone-core/test/approval-rules.test.ts",
+        "packages/adapter-claude/test/bypass-hold.test.ts"
+      ]
+    },
+    {
+      "name": "danger-dialogs",
+      "why": "a dialog that deletes or overwrites says so with the danger level (scans every renderer component)",
+      "paths": [
+        "apps/renderer/src/**/*.tsx",
+        "apps/renderer/src/config.ts"
+      ],
+      "tests": [
+        "apps/renderer/src/ui/dangerDialogs.test.ts"
+      ]
+    },
+    {
+      "name": "bypass-asks-source",
+      "why": "the phone apps never offer Bypass and read the rule from one place (scans phone and mobile source)",
+      "paths": [
+        "apps/phone/src/",
+        "apps/mobile/src/",
+        "packages/protocol/src/config-bypass.ts"
+      ],
+      "tests": [
+        "apps/renderer/src/composer/bypassAsksSource.test.ts"
+      ]
+    },
+    {
+      "name": "permission-widening",
+      "why": "an upgrade never switches on answering for the person (scans the host source)",
+      "paths": [
+        "apps/host/src/**",
+        "packages/protocol/src/config-away.ts"
+      ],
+      "tests": [
+        "apps/host/test/no-permission-widening-on-upgrade.test.ts"
+      ]
+    },
+    {
+      "name": "db-safety",
+      "why": "the database is backed up before a migration, recovers, and every migration keeps the person's data",
+      "paths": [
+        "apps/host/src/db/",
+        "apps/host/src/db-recovery.ts",
+        "apps/host/src/accounts/",
+        "apps/host/src/profiles/",
+        "apps/host/src/safety/",
+        "packages/protocol/src/config-db-safety.ts",
+        "apps/desktop/src/main/recovery.ts"
+      ],
+      "tests": [
+        "apps/host/test/db-safety.test.ts",
+        "apps/host/test/db.test.ts",
+        "apps/host/test/account-migration.test.ts",
+        "apps/host/test/codex-migration.test.ts",
+        "apps/host/test/cursor-migration.test.ts",
+        "apps/host/test/kimi-migration.test.ts",
+        "apps/host/test/opencode-migration.test.ts",
+        "apps/host/test/quick-chat-migration.test.ts",
+        "apps/renderer/src/accounts/account-migration.test.tsx",
+        "apps/desktop/src/main/recovery.test.ts"
+      ]
+    },
+    {
+      "name": "rollback-schemas",
+      "why": "Install previous version knows the data format of every release it can go back to (reads the v* tags)",
+      "paths": [
+        "packages/protocol/src/config.ts",
+        "apps/host/src/db/migrations.ts",
+        "package.json",
+        "apps/desktop/package.json",
+        "scripts/check-rollback-schemas.mjs"
+      ],
+      "commands": [
+        [
+          "node",
+          "scripts/check-rollback-schemas.mjs"
+        ]
+      ],
+      "tests": [
+        "apps/desktop/src/main/updater/rollback.test.ts"
+      ]
+    },
+    {
+      "name": "path-escapes",
+      "why": "files, folders and trust never reach outside the folder the person chose",
+      "paths": [
+        "apps/host/src/files/",
+        "apps/host/src/trust/",
+        "apps/host/src/profiles/",
+        "apps/host/src/util/",
+        "apps/desktop/src/main/shell/",
+        "apps/desktop/src/main/paths.ts"
+      ],
+      "tests": [
+        "apps/host/src/files/files-read.test.ts",
+        "apps/host/src/files/files-tree.test.ts",
+        "apps/host/test/validate-folder.test.ts",
+        "apps/host/test/trust.test.ts",
+        "apps/desktop/src/main/shell/file-thumbnail.test.ts",
+        "apps/desktop/src/main/paths.test.ts"
+      ]
+    },
+    {
+      "name": "secrets",
+      "why": "keys and tokens stay encrypted and never leave the Mac",
+      "paths": [
+        "apps/host/src/secrets/",
+        "apps/desktop/src/main/secrets/",
+        "apps/host/src/profiles/",
+        "packages/protocol/src/secret-scan.ts"
+      ],
+      "tests": [
+        "apps/host/test/secrets.e2e.test.ts",
+        "apps/host/test/secret-store.test.ts",
+        "apps/desktop/src/main/secrets/secret-key.test.ts"
+      ]
+    },
+    {
+      "name": "secret-scan",
+      "why": "IDX-1416: no key or token is committed. The gate scans each branch's own commits (gate.mjs, check:pr); this entry scans the whole history (about 8 s), daily and whenever the scanner or its allowlist changes",
+      "paths": [
+        ".gitleaks.toml",
+        "scripts/ci/secret-scan.mjs",
+        "scripts/ci/secret-scan.test.mjs"
+      ],
+      "commands": [
+        [
+          "node",
+          "--test",
+          "scripts/ci/secret-scan.test.mjs"
+        ],
+        [
+          "node",
+          "scripts/ci/secret-scan.mjs",
+          "--full"
+        ]
+      ],
+      "tests": []
+    },
+    {
+      "name": "personal-strings",
+      "why": "no name, personal domain, real user path or e-mail in shipped source",
+      "paths": [
+        "apps/**",
+        "packages/**",
+        "scripts/check-personal-strings.mjs",
+        "scripts/personal-strings.allow.json"
+      ],
+      "commands": [
+        [
+          "node",
+          "scripts/check-personal-strings.mjs"
+        ]
+      ],
+      "tests": []
+    },
+    {
+      "name": "personal-strings-scanner",
+      "why": "the personal-strings scanner itself still flags names, domains, user paths and e-mails",
+      "paths": [
+        "scripts/check-personal-strings.mjs",
+        "scripts/personal-strings.allow.json"
+      ],
+      "tests": [
+        "packages/protocol/test/personal-strings.test.ts"
+      ]
+    },
+    {
+      "name": "protocol-compat",
+      "why": "a phone on the last release still talks to this Mac (recorded protocol snapshots)",
+      "paths": [
+        "packages/protocol/src/",
+        "packages/protocol/fixtures/",
+        "scripts/compat/",
+        "apps/mobile/app.json",
+        "apps/mobile/src/appInfo.ts"
+      ],
+      "commands": [
+        [
+          "node",
+          "scripts/compat/snapshot.mjs",
+          "--check"
+        ]
+      ],
+      "tests": [
+        "packages/protocol/test/compat.test.ts",
+        "packages/protocol/test/compat-snapshot.test.ts",
+        "packages/protocol/test/compat-fixtures.test.ts",
+        "packages/protocol/test/surface.test.ts",
+        "packages/protocol/test/config-plain-node.test.ts"
+      ]
+    },
+    {
+      "name": "phone-core-contract",
+      "why": "the phone's shared core reads what the host really sends (replaces the whole phone suites after a protocol change)",
+      "paths": [
+        "packages/protocol/src/",
+        "packages/protocol/fixtures/host/",
+        "packages/phone-core/src/"
+      ],
+      "tests": [
+        "packages/phone-core/test/contract.test.ts",
+        "packages/phone-core/test/compat.test.ts",
+        "apps/mobile/test/compat.test.tsx"
+      ]
+    },
+    {
+      "name": "updater-feed",
+      "why": "the app finds, downloads and installs the right update, and can go back",
+      "paths": [
+        "apps/desktop/src/main/updater/",
+        "apps/desktop/src/main/nightly/",
+        "apps/desktop/electron-builder.ts",
+        "apps/desktop/package.json",
+        "scripts/release/",
+        "scripts/ci/check-nightly-feed.mjs",
+        "scripts/ci/nightly-version.mjs"
+      ],
+      "tests": [
+        "apps/desktop/src/main/updater/updater.feed.test.ts",
+        "apps/desktop/src/main/updater/diff-cache.test.ts",
+        "apps/desktop/src/main/updater/updater.test.ts",
+        "apps/desktop/src/main/updater/channel.test.ts",
+        "apps/desktop/src/main/updater/prefs.test.ts",
+        "apps/desktop/src/main/updater/release-events.test.ts",
+        "apps/desktop/src/main/nightly/copy-stable.test.ts"
+      ]
+    },
+    {
+      "name": "overflow-guard",
+      "why": "reply and screen text stays inside its box: no paint-over, no page-wide sideways scroll (browser, under a minute)",
+      "paths": [
+        "apps/renderer/src/styles.css",
+        "apps/renderer/src/chat/Markdown.tsx",
+        "apps/renderer/src/ui/Table.tsx",
+        "apps/renderer/src/ui/Tabs.tsx",
+        "apps/renderer/src/ui/Toast.tsx",
+        "apps/renderer/src/overflow/",
+        "apps/renderer/overflow.html",
+        "apps/renderer/scripts/overflow-guard.mjs",
+        "apps/phone/src/styles.css",
+        "apps/phone/src/parts/rich.tsx",
+        "apps/phone/src/overflow/",
+        "apps/phone/overflow.html",
+        "apps/mobile/src/screens/ChatParts.tsx",
+        "packages/protocol/src/config-overflow.ts"
+      ],
+      "commands": [
+        [
+          "node",
+          "apps/renderer/scripts/overflow-guard.mjs"
+        ]
+      ],
+      "tests": []
+    }
+  ],
+  "always": {
+    "name": "tree-guards",
+    "why": "IDX-1332: checks that read the whole source tree, or pin a count the whole repo shares, instead of importing one module. A change anywhere can break them, so 'tests one hop from the changed files' never selects them: 54 guard failures, 5 raw buttons and 2 stale migration counts reached dev on 21-22 Nov. They run on every change, whatever files it touches. Keep it fast (about 25 s on the gate Mac): add a test here only if it reads the tree; behaviour tests stay one-hop.",
+    "commands": [
+      [
+        "node",
+        "scripts/lint/raw-controls.mjs"
+      ],
+      [
+        "node",
+        "scripts/lint/motion.mjs"
+      ],
+      [
+        "node",
+        "scripts/lint/icons.mjs"
+      ],
+      [
+        "node",
+        "scripts/ci/no-hosted-runners.mjs"
+      ]
+    ],
+    "tests": [
+      {
+        "path": "scripts/ci/public-ci.test.mjs",
+        "why": "IDX-1417: the disabled public CI template stays fork-safe (no secrets, SHA-pinned, read-only). 0.1 s"
+      },
+      {
+        "path": "scripts/ci/no-hosted-runners.test.mjs",
+        "why": "ticket 1386: every workflow job runs only on the owner's Mac runner; the guard's rules and the repo's workflows. 0.1 s"
+      },
+      {
+        "path": "scripts/live/sleep-check.test.mjs",
+        "why": "scans every live script for fixed pauses (IDX-1195); it was daily-only, so 11 landed on dev unseen. 0.3 s"
+      },
+      {
+        "path": "apps/renderer/src/glossary.test.ts",
+        "why": "scans every renderer source file for words outside the glossary"
+      },
+      {
+        "path": "apps/renderer/src/uxWriting.test.ts",
+        "why": "scans every user-visible string in the renderer for banned and unclear wording"
+      },
+      {
+        "path": "apps/renderer/src/ellipsisGlyph.test.ts",
+        "why": "scans the renderer source for three dots typed instead of the ellipsis glyph"
+      },
+      {
+        "path": "apps/renderer/src/keys/tooltipKeys.test.ts",
+        "why": "scans the renderer source for shortcut hints not taken from the key map"
+      },
+      {
+        "path": "apps/phone/src/wordsParity.test.ts",
+        "why": "compares the phone's words with the desktop's across both source trees"
+      },
+      {
+        "path": "apps/mobile/test/wordsParity.test.tsx",
+        "why": "compares the native phone app's words with the desktop's across both source trees"
+      },
+      {
+        "path": "packages/protocol/test/needs-you-word.test.ts",
+        "why": "scans all apps for other spellings of the needs-you state"
+      },
+      {
+        "path": "packages/protocol/test/phoneWords.test.ts",
+        "why": "scans phone and desktop sources for the shared word list"
+      },
+      {
+        "path": "packages/protocol/test/bypass-copy.test.ts",
+        "why": "scans all apps for the run-without-asking wording"
+      },
+      {
+        "path": "packages/protocol/test/plain-tool-failure.test.ts",
+        "why": "scans all apps for raw tool-failure text shown to a person"
+      },
+      {
+        "path": "apps/renderer/src/lib/colourClasses.test.ts",
+        "why": "scans every renderer class string for colours outside the roles"
+      },
+      {
+        "path": "apps/renderer/src/lib/decorationGuard.test.ts",
+        "why": "scans the renderer source for shadows, rings and gradients outside the allowed set"
+      },
+      {
+        "path": "apps/renderer/src/lib/motionGate.test.ts",
+        "why": "scans the renderer source for motion that ignores the reduced-motion gate"
+      },
+      {
+        "path": "apps/renderer/src/lib/motionLint.test.ts",
+        "why": "runs the motion lint over the renderer tree and its allow list"
+      },
+      {
+        "path": "apps/renderer/src/ui/revealGuard.test.ts",
+        "why": "scans every renderer source for hover reveals written outside the kit reveal and for z-index literals outside the layer scale (IDX-1339)"
+      },
+      {
+        "path": "apps/renderer/src/lib/tokenGuard.test.ts",
+        "why": "scans the renderer source for raw values where a token exists"
+      },
+      {
+        "path": "apps/renderer/src/lib/typeGuard.test.ts",
+        "why": "scans the renderer source for type sizes outside the type roles"
+      },
+      {
+        "path": "apps/renderer/src/lib/animateVars.test.ts",
+        "why": "scans the renderer styles for animation variables that are not defined"
+      },
+      {
+        "path": "apps/renderer/src/look/look.test.tsx",
+        "why": "checks the look baselines against the whole renderer tree"
+      },
+      {
+        "path": "apps/phone/src/kit/decoration.test.ts",
+        "why": "scans the phone source for decoration outside the allowed set"
+      },
+      {
+        "path": "apps/phone/src/surface.test.ts",
+        "why": "scans the phone source for surfaces outside the surface roles"
+      },
+      {
+        "path": "apps/phone/src/motion.test.tsx",
+        "why": "scans the phone source for motion outside the tokens"
+      },
+      {
+        "path": "apps/mobile/test/motion.test.ts",
+        "why": "scans the native phone source for motion outside the tokens"
+      },
+      {
+        "path": "packages/protocol/test/frameGuard.test.ts",
+        "why": "scans all apps for window frames built outside the shared frame"
+      },
+      {
+        "path": "packages/tokens/test/css.test.ts",
+        "why": "checks the generated token stylesheet against every token"
+      },
+      {
+        "path": "packages/tokens/test/meaning.test.ts",
+        "why": "checks every token keeps its one meaning across themes"
+      },
+      {
+        "path": "packages/tokens/test/direction.test.ts",
+        "why": "checks every scale token runs in one direction"
+      },
+      {
+        "path": "packages/tokens/test/kit.test.ts",
+        "why": "checks the kit sizes against the tokens"
+      },
+      {
+        "path": "apps/renderer/src/ui/kitGuard.test.ts",
+        "why": "counts raw controls in every renderer folder against the kit baselines"
+      },
+      {
+        "path": "apps/phone/src/kit/kitGuard.test.ts",
+        "why": "counts raw controls in the phone source against the kit baselines"
+      },
+      {
+        "path": "apps/mobile/test/kitGuard.test.ts",
+        "why": "counts raw controls in the native phone source against the kit baselines"
+      },
+      {
+        "path": "apps/renderer/src/ui/kitContract.test.tsx",
+        "why": "checks every kit control keeps its contract (the whole kit folder)"
+      },
+      {
+        "path": "apps/phone/src/kit/kitContract.test.tsx",
+        "why": "checks every phone kit control keeps its contract"
+      },
+      {
+        "path": "apps/mobile/test/kitContract.test.tsx",
+        "why": "checks every native kit control keeps its contract"
+      },
+      {
+        "path": "apps/renderer/src/ui/rawControls.test.ts",
+        "why": "checks the raw-controls allow list against the renderer tree"
+      },
+      {
+        "path": "apps/renderer/src/ui/controlHeights.test.ts",
+        "why": "scans the renderer source for control heights outside the kit sizes"
+      },
+      {
+        "path": "apps/renderer/src/lib/noInlineOpenIn.test.ts",
+        "why": "scans the renderer source for a second Open in menu"
+      },
+      {
+        "path": "apps/phone/src/oneDisclosure.test.ts",
+        "why": "scans the phone source for a second disclosure control"
+      },
+      {
+        "path": "apps/renderer/src/keys/noHardcodedKeys.test.ts",
+        "why": "scans the renderer source for shortcuts typed outside the key map"
+      },
+      {
+        "path": "apps/renderer/src/store/navigationOnePlace.test.ts",
+        "why": "scans the renderer source for navigation done outside the one store"
+      },
+      {
+        "path": "apps/renderer/src/store/needsYouSites.test.ts",
+        "why": "scans the renderer source for needs-you logic outside the one selector"
+      },
+      {
+        "path": "apps/renderer/src/app/entryChunkBudget.test.ts",
+        "why": "reads the entry file's import list against the start-up budget"
+      },
+      {
+        "path": "apps/host/test/db.test.ts",
+        "why": "pins the migration count and the schema a fresh database ends at"
+      },
+      {
+        "path": "apps/host/test/chat-search-index.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/frecency.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/lessons.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/snooze.test.ts",
+        "why": "pins the migration count"
+      },
+      {
+        "path": "apps/host/test/migration-collision.test.ts",
+        "why": "the migration fingerprints: fails when a shipped migration is edited, moved or inserted"
+      },
+      {
+        "path": "apps/renderer/src/guide/InAppGuide.test.tsx",
+        "why": "ticket 1384: docs/KT.md must match the shortcut list, the Settings pages and the Labs list; a docs or Labs line anywhere breaks it, and one-hop never selects it (it broke dev on 23 Nov unseen). 3 s"
+      },
+      {
+        "path": "scripts/ci/product-docs.test.mjs",
+        "why": "ticket 1384: reads docs/FEATURES.md, DECISIONS.md, UX-WRITING.md and the review pack; a docs-only change never selects it. 0.1 s"
+      },
+      {
+        "path": "packages/protocol/test/changelog-fragments.test.ts",
+        "why": "ticket 1384: reads every changelog fragment file; a new fragment is JSON that nothing imports, so one-hop never selects it. 0.4 s"
+      }
+    ]
+  },
+  "daily": [
+    {
+      "group": "wording guards",
+      "why": "banned words, glossary, plain wording, phone and desktop say the same thing, product name; checked on rendered text by the daily real-app sweep too",
+      "tests": [
+        "apps/renderer/src/glossary.test.ts",
+        "apps/renderer/src/uxWriting.test.ts",
+        "apps/renderer/src/ellipsisGlyph.test.ts",
+        "apps/renderer/src/keys/tooltipKeys.test.ts",
+        "apps/phone/src/wordsParity.test.ts",
+        "apps/mobile/test/wordsParity.test.tsx",
+        "packages/protocol/test/needs-you-word.test.ts",
+        "packages/protocol/test/phoneWords.test.ts",
+        "packages/protocol/test/bypass-copy.test.ts",
+        "packages/protocol/test/plain-tool-failure.test.ts"
+      ]
+    },
+    {
+      "group": "look guards",
+      "why": "tokens, colour roles, type roles, motion, decoration and surfaces, with their baselines",
+      "tests": [
+        "apps/renderer/src/lib/colourClasses.test.ts",
+        "apps/renderer/src/lib/decorationGuard.test.ts",
+        "apps/renderer/src/lib/motionGate.test.ts",
+        "apps/renderer/src/lib/motionLint.test.ts",
+        "apps/renderer/src/lib/tokenGuard.test.ts",
+        "apps/renderer/src/lib/typeGuard.test.ts",
+        "apps/renderer/src/lib/animateVars.test.ts",
+        "apps/renderer/src/look/look.test.tsx",
+        "apps/phone/src/kit/decoration.test.ts",
+        "apps/phone/src/surface.test.ts",
+        "apps/phone/src/motion.test.tsx",
+        "apps/mobile/test/motion.test.ts",
+        "packages/protocol/test/frameGuard.test.ts",
+        "packages/tokens/test/css.test.ts",
+        "packages/tokens/test/meaning.test.ts",
+        "packages/tokens/test/direction.test.ts",
+        "packages/tokens/test/kit.test.ts"
+      ]
+    },
+    {
+      "group": "kit guards",
+      "why": "one button, one menu, one disclosure: raw controls, control heights, the kit contracts and the raw-controls allow list",
+      "tests": [
+        "apps/renderer/src/ui/kitGuard.test.ts",
+        "apps/phone/src/kit/kitGuard.test.ts",
+        "apps/mobile/test/kitGuard.test.ts",
+        "apps/renderer/src/ui/kitContract.test.tsx",
+        "apps/phone/src/kit/kitContract.test.tsx",
+        "apps/mobile/test/kitContract.test.tsx",
+        "apps/renderer/src/ui/rawControls.test.ts",
+        "apps/renderer/src/ui/controlHeights.test.ts",
+        "apps/renderer/src/lib/noInlineOpenIn.test.ts",
+        "apps/phone/src/oneDisclosure.test.ts"
+      ],
+      "commands": [
+        [
+          "node",
+          "scripts/lint/raw-controls.mjs"
+        ]
+      ]
+    },
+    {
+      "group": "source guards",
+      "why": "other tests that read source text instead of running code (no hard-coded keys, one place for navigation and needs-you)",
+      "tests": [
+        "apps/renderer/src/keys/noHardcodedKeys.test.ts",
+        "apps/renderer/src/store/navigationOnePlace.test.ts",
+        "apps/renderer/src/store/needsYouSites.test.ts",
+        "apps/renderer/src/app/entryChunkBudget.test.ts"
+      ]
+    },
+    {
+      "group": "test tooling",
+      "why": "tests of the test and CI tooling itself",
+      "tests": [
+        "packages/protocol/test/guard-map.test.ts",
+        "packages/protocol/test/fake-lifeline.test.ts",
+        "packages/protocol/test/vitest-include.test.ts",
+        "packages/protocol/test/ci-classify.test.ts",
+        "packages/protocol/test/ci-fast-lane.test.ts",
+        "packages/protocol/test/release-speed.test.ts",
+        "packages/protocol/test/report-kit.test.ts",
+        "packages/protocol/test/report-tools.test.ts",
+        "packages/protocol/test/live-suites.test.ts",
+        "packages/protocol/test/drift-fakes.test.ts",
+        "scripts/ci/product-docs.test.mjs",
+        "scripts/ci/classify-diff.test.mjs",
+        "scripts/ci/run-guards.test.mjs",
+        "scripts/dev/check-pr.test.mjs",
+        "scripts/dev/check-pr-sync.test.mjs",
+        "scripts/dev/latest-plan.test.mjs"
+      ],
+      "commands": [
+        [
+          "pnpm",
+          "run",
+          "drift:fakes"
+        ]
+      ]
+    },
+    {
+      "group": "live-script style",
+      "why": "how the live suites are written (fixed waits, stale selectors, ports, locks), not what the app does",
+      "tests": [
+        "scripts/live/stale-check.test.mjs",
+        "scripts/live/lib-until.test.mjs",
+        "packages/protocol/test/live-guard.test.ts",
+        "packages/protocol/test/live-ports.test.ts",
+        "packages/protocol/test/live-presence.test.ts",
+        "packages/protocol/test/live-reaper.test.ts",
+        "packages/protocol/test/live-safety-seed.test.ts"
+      ],
+      "commands": [
+        [
+          "pnpm",
+          "run",
+          "live:stale"
+        ]
+      ]
+    }
+  ]
+}

@@ -14,7 +14,7 @@ beforeEach(() => {
 
 const ui = (
   <AppShell
-    topBar={<TopBar strip={<div>strip</div>} />}
+    topBar={<TopBar />}
     sidebar={<nav aria-label="Sessions">side</nav>}
     main={<div>chat</div>}
     panel={<div>panel</div>}
@@ -23,12 +23,15 @@ const ui = (
 
 it('lays out banner, sidebar, main and the panel when open', async () => {
   mockMatchMedia(() => true);
-  const { user, store } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
-  expect(screen.getByRole('banner')).toHaveClass('h-topbar');
+  const { user, store, client } = renderWithIdx(ui, { state: { rightPanel: { open: true, tab: 'files' } } });
+  expect(screen.getByRole('banner')).toHaveClass('h-chat-header');
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
   expect(screen.getByRole('main')).toHaveTextContent('chat');
   expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveTextContent('panel');
-  await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
+  // IDX-1259: no generic panel toggle in the bar; the tab in front's own button closes it (⌘J still toggles).
+  expect(screen.queryByRole('button', { name: 'Toggle right panel' })).toBeNull();
+  const { createActions } = await import('../store/actions');
+  rtlAct(() => createActions(client, store).togglePanel());
   expect(store.getState().rightPanel.open).toBe(false);
   expect(screen.queryByRole('complementary')).toBeNull();
   await user.click(screen.getByTestId('topbar-more'));
@@ -56,13 +59,13 @@ it('IDX-1183 (R2A2): the sidebar key opens the full sidebar over the page from t
   rtlAct(() => { store.setState((s) => ({ sidebarOpen: !s.sidebarOpen })); });
   expect(await screen.findByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
 });
-it('ticket 456: the top bar New chat shows only while the sidebar is hidden; it opens the composer and creates nothing yet (Polish A)', async () => {
+it('with the sidebar hidden the top bar has no New chat door (the key and the palette remain); the composer is not started', async () => {
   mockMatchMedia(() => true);
   const { user, client, store } = renderWithIdx(ui);
   expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   await user.click(screen.getByRole('button', { name: /More:/ }));
-  await user.click(screen.getByRole('menuitem', { name: 'New chat' }));
+  expect(screen.queryByRole('menuitem', { name: 'New chat' })).toBeNull();
   expect(client.calls.map((c) => c.method)).not.toContain('session.quickStart');
   expect(store.getState().activeProjectId).toBeNull();
 });
@@ -88,9 +91,69 @@ it('maximizes the right panel over the chat column and restores it (audit Later)
   expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
   // Closing the panel drops the maximized state; ⌘⇧J on a closed panel opens it maximized.
   act(() => actions.toggleMaximizePanel());
-  await user.click(screen.getByRole('button', { name: 'Toggle right panel' }));
+  act(() => actions.togglePanel()); // ⌘J (IDX-1259: the bar has no generic toggle)
   expect(store.getState().panelMaximized).toBe(false);
   act(() => actions.toggleMaximizePanel());
   expect(store.getState().rightPanel.open).toBe(true);
   expect(panel()).toHaveAttribute('data-maximized', 'true');
+});
+
+it('IDX-1331: a window with room for the chat alone, but not for the chat, Details and a pane, puts the panel away once and stays up (it used to open and close it forever and blank the app); a wide window brings it back', async () => {
+  mockMatchMedia(() => true);
+  const { usePaneStore } = await import('../panes/paneStore');
+  usePaneStore.setState({ byChat: { 'project:p1': { columns: [
+    { id: 'a', size: 0.4, stacks: [{ id: 'sa', size: 1, tabs: ['info'], active: 'info' }] },
+    { id: 'b', size: 0.6, stacks: [{ id: 'sb', size: 1, tabs: ['browser'], active: 'browser' }] },
+  ] } } });
+  const shell = <AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details column</div>} />;
+  const { store } = renderWithIdx(shell, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'browser' } } });
+  expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+  expect(screen.getByText('details column')).toBeInTheDocument();
+  // 1200 wide: the chat fits beside the sidebar, but not beside Details (300) and the smallest pane (320) as well.
+  const resize = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); rtlAct(() => { window.dispatchEvent(new Event('resize')); }); };
+  expect(() => resize(1200)).not.toThrow();
+  expect(store.getState().rightPanel.open).toBe(false);
+  expect(screen.getByRole('main')).toHaveTextContent('chat');
+  expect(screen.getByRole('main')).not.toHaveAttribute('hidden');
+  resize(1440);
+  expect(store.getState().rightPanel.open).toBe(true);
+  expect(screen.getByRole('complementary', { name: 'Panel' })).toBeInTheDocument();
+});
+
+it('an expanded panel: the sidebar stays, Esc brings the split back at the width it had, a key a terminal owns or a field already used does not', async () => {
+  mockMatchMedia(() => true);
+  const withTerm = (
+    <AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>}
+      panel={<div><button type="button">in panel</button><div data-terminal-id="t1"><textarea aria-label="terminal input" className="xterm-helper-textarea" /></div></div>} />
+  );
+  const { user, store } = renderWithIdx(withTerm, { state: { rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 280, panel: 520, composer: 160 } } });
+  const panel = () => screen.getByRole('complementary', { name: 'Panel' });
+  const docked = panel().style.width;
+  rtlAct(() => { store.setState({ panelMaximized: true }); });
+  expect(panel()).toHaveAttribute('data-maximized', 'true');
+  expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
+  // Esc typed into a terminal belongs to the program running there.
+  screen.getByRole('textbox', { name: 'terminal input' }).focus();
+  await user.keyboard('{Escape}');
+  expect(store.getState().panelMaximized).toBe(true);
+  // A field that used Esc itself (cleared, closed a list) keeps the panel expanded.
+  const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  handled.preventDefault();
+  rtlAct(() => { screen.getByRole('button', { name: 'in panel' }).dispatchEvent(handled); });
+  expect(store.getState().panelMaximized).toBe(true);
+  screen.getByRole('button', { name: 'in panel' }).focus();
+  await user.keyboard('{Escape}');
+  expect(store.getState().panelMaximized).toBe(false);
+  expect(panel()).toHaveAttribute('data-maximized', 'false');
+  expect(panel().style.width).toBe(docked);
+});
+
+it('Esc does nothing to a panel beside the chat', async () => {
+  mockMatchMedia(() => true);
+  const { user, store } = renderWithIdx(<AppShell topBar={<TopBar />} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<button type="button">in panel</button>} />,
+    { state: { rightPanel: { open: true, tab: 'files' } } });
+  screen.getByRole('button', { name: 'in panel' }).focus();
+  await user.keyboard('{Escape}');
+  expect(store.getState().panelMaximized).toBe(false);
+  expect(store.getState().rightPanel.open).toBe(true);
 });

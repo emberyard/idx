@@ -33,6 +33,19 @@ const last = () => { const p = FakePty.spawned.at(-1); if (!p) throw new Error('
 beforeEach(() => { FakePty.reset(); events = []; clock = 1_000 })
 
 describe('TerminalService', () => {
+  it('IDX-1446: agentTabs lists the open tabs that run a Claude terminal chat or a handoff, not plain shells or closed tabs', async () => {
+    const svc = make()
+    await svc.open({ ...params, terminalId: 'shell' })
+    await svc.open({ ...params, terminalId: 'c1', launch: { type: 'claude' } })
+    await svc.open({ ...params, terminalId: 'c2', launch: { type: 'claude-handoff', sessionId: 's1' } })
+    await svc.open({ ...params, terminalId: 'cmd', launch: { type: 'command', file: 'ls', args: [] } })
+    expect(svc.agentTabs().map((t) => t.id).sort()).toEqual(['c1', 'c2'])
+    expect(svc.agentTabs().every((t) => typeof t.pid === 'number')).toBe(true)
+    svc.close('c1')
+    expect(svc.agentTabs().map((t) => t.id)).toEqual(['c2'])
+    expect(svc.tabs().map((t) => [t.id, t.agentLaunch]).sort()).toEqual([['c2', true], ['cmd', false], ['shell', false]])
+  })
+
   it('spawns a login shell at the requested size with profile env', async () => {
     const svc = make()
     const r = await svc.open({ ...params, profileId: 'bedrock' })
@@ -114,6 +127,24 @@ describe('TerminalService', () => {
     expect(last().sizes).toEqual([[100, 30], [100, 30]])
     expect(onDimsChanged).toHaveBeenCalledTimes(1)
     expect(of('terminal.resized')).toEqual([{ terminalId: 't1', cols: 100, rows: 30 }, { terminalId: 't1', cols: 100, rows: 30 }])
+  })
+
+  it('output from a closed pty, or from the pty a quick death replaced, is not delivered', async () => {
+    const svc = make(); await svc.open(params)
+    const pty = last()
+    svc.close('t1')
+    pty.emitData('after')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(of('terminal.data').some((e) => String(e['data']).includes('after'))).toBe(false)
+    await svc.open(params)
+    const old = last()
+    old.emitExit(1)
+    const neu = last()
+    expect(neu).not.toBe(old)
+    old.emitData('stale')
+    neu.emitData('live')
+    await vi.waitFor(() => expect(of('terminal.data').map((e) => e['data'])).toContain('live'))
+    expect(of('terminal.data').map((e) => String(e['data'])).join('')).not.toContain('stale')
   })
 
   it('close kills, tells every window it closed, and the late PTY exit emits nothing more', async () => {
@@ -246,13 +277,16 @@ describe('TerminalService persistence (IDX-69)', () => {
     await new Promise((r2) => setTimeout(r2, 20))
     expect(last().written).toEqual([]) // nothing auto-runs
     expect(pause).not.toHaveBeenCalled() // the chat keeps its driver until the user asks
+    expect(second.agentTabs()).toEqual([]) // IDX-1446: a restored tab is a plain shell until Resume: not an agent yet
     // Reattach (window reload) still says restored, until Resume is used.
     expect((await second.open(params, { persist: true })).restored).toBeDefined()
+    clock = 5_000
     await second.rerun('t1')
+    expect(second.tabs()).toMatchObject([{ id: 't1', agentLaunch: true, agentAt: 5_000 }]) // IDX-1446: Resume starts an agent: it counts from now
     expect(pause).toHaveBeenCalledWith('s1', 't1')
     expect(last().written).toEqual(['command claude --resume prov-1\r'])
     expect((await second.open(params, { persist: true })).restored).toBeUndefined()
-    await second.rerun('t1')
+    expect(await second.rerun('t1')).toBe(false) // ticket 1446: nothing launched, so no agent start is reported
     expect(last().written).toHaveLength(1) // once
   })
 
@@ -347,6 +381,31 @@ describe('TerminalService persistence (IDX-69)', () => {
     await svc.open({ ...params, launch: { type: 'claude' } }, { persist: true })
     writeFileSync(join(sessionsDir, `${last().pid}.json`), JSON.stringify({ pid: last().pid, sessionId: 'abc-123', cwd: '/proj', startedAt: clock }))
     await vi.waitFor(() => expect(store.load('t1', clock)?.launch).toEqual({ type: 'claude', resumeId: 'abc-123' }), { timeout: 2000 })
+  })
+})
+
+describe('IDX-1540 Code Mode in a Claude terminal tab', () => {
+  const on = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE='1' command claude"
+  const newStore = () => new TerminalStore(join(mkTmp('idx-term-store-'), 'terminals'), { maxChars: 100_000, maxAgeMs: 1e12, maxEntries: 50 })
+  it('switch on: the new tab sets the variable and keeps it in its stored launch; Resume sets it with the switch Off', async () => {
+    const store = newStore()
+    let sw = true
+    const svc = make({ store, codeMode: () => sw })
+    await svc.open({ ...params, launch: { type: 'claude' } }, { persist: true })
+    await vi.waitFor(() => expect(last().written.join('')).toContain(`${on}\r`))
+    await vi.waitFor(() => expect(store.load('t1', clock)?.launch).toEqual({ type: 'claude', codeMode: true }))
+    sw = false
+    FakePty.reset()
+    const svc2 = make({ store, codeMode: () => sw })
+    await svc2.open({ ...params, restore: true, launch: { type: 'claude' } }, { persist: true })
+    expect(await svc2.rerun('t1')).toBe(true)
+    await vi.waitFor(() => expect(last().written.join('')).toContain(`${on}\r`))
+  })
+  it('switch off: no variable', async () => {
+    const svc = make({ codeMode: () => false })
+    await svc.open({ ...params, launch: { type: 'claude' } })
+    await vi.waitFor(() => expect(last().written.join('')).toContain('command claude\r'))
+    expect(last().written.join('')).not.toContain('CODE_MODE')
   })
 })
 

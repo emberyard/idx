@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isFragmentFor, line, packageOf, plan, ticketFromBranch } from './check-pr-lib.mjs';
+import { readFileSync } from 'node:fs';
+import { CI_JOBS, line, packageOf, parseArgs, plan, ticketFromBranch } from './check-pr-lib.mjs';
 
 test('ticket key comes from the branch name', () => {
   assert.equal(ticketFromBranch('feat/IDX-843-check-pr'), 'IDX-843');
@@ -11,14 +12,6 @@ test('files map to the longest package dir', () => {
   assert.equal(packageOf('apps/renderer/src/a.tsx'), 'apps/renderer');
   assert.equal(packageOf('scripts/dev/x.mjs'), null);
   assert.equal(packageOf('docs/KT.md'), null);
-});
-
-test('fragment names: KEY.json and KEY-suffix.json only', () => {
-  assert.ok(isFragmentFor('packages/protocol/changelog.d/IDX-9.json', 'IDX-9'));
-  assert.ok(isFragmentFor('packages/protocol/changelog.d/IDX-9-a.json', 'IDX-9'));
-  assert.ok(!isFragmentFor('packages/protocol/changelog.d/IDX-90.json', 'IDX-9'));
-  assert.ok(!isFragmentFor('packages/protocol/src/x.json', 'IDX-9'));
-  assert.ok(!isFragmentFor('packages/protocol/changelog.d/IDX-9.json', null));
 });
 
 test('a small renderer change: renderer guards, KT, budgets, typecheck renderer only', () => {
@@ -62,4 +55,26 @@ test('result lines: FAIL carries the fix command', () => {
   assert.match(line('x', true, 1500), /^PASS\s+1\.5s\s+x$/);
   assert.match(line('x', false, 100, 'run it'), /FAIL[\s\S]*fix: run it/);
   assert.match(line('x', 'skip', 0), /^SKIP/);
+});
+
+test('every job in ci.yml and ci-dev.yml has a local counterpart in CI_JOBS, and no stale entries', () => {
+  const names = new Set();
+  for (const f of ['ci.yml', 'ci-dev.yml']) {
+    const yml = readFileSync(new URL(`../../.github/workflows/${f}`, import.meta.url), 'utf8');
+    for (const m of yml.slice(yml.indexOf('\njobs:')).matchAll(/^  ([a-z][a-z0-9-]*):\s*$/gm)) names.add(m[1]);
+  }
+  assert.ok(names.has('gate') && names.has('ticket-key'));
+  assert.deepEqual([...names].sort(), Object.keys(CI_JOBS).sort());
+});
+
+test('arguments: --base (two spellings), --rebase, --no-fetch, --build, --full; unknown ones are reported', () => {
+  assert.equal(parseArgs(['--base', 'dev'], {}).base, 'dev');
+  assert.equal(parseArgs(['--base=main'], {}).base, 'main');
+  const o = parseArgs([], {});
+  assert.deepEqual([o.base, o.rebase, o.fetch, o.build, o.full], ['', false, true, false, false]); // rebase is off unless asked
+  assert.equal(parseArgs(['--rebase'], {}).rebase, true);
+  assert.equal(parseArgs(['--no-fetch'], {}).fetch, false);
+  assert.equal(parseArgs([], { CHECK_PR_NO_FETCH: '1' }).fetch, false);
+  assert.deepEqual(parseArgs(['--build', '--full'], {}).unknown, []);
+  assert.deepEqual(parseArgs(['--bogus'], {}).unknown, ['--bogus']);
 });

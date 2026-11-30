@@ -2,6 +2,7 @@ import { AcpHarnessDriver, type AcpHarnessConfig, type AcpHarnessDeps } from '@i
 import { AGY_CHAT, AGY_UNAVAILABLE_MODES } from '@idx/protocol/config'
 import type { IdxPermissionMode } from '@idx/protocol/driver'
 import type { AgyStreamDeps } from './agy-stream-driver.js'
+import { classifyGeminiError } from './acp-map.js'
 
 /**
  * IDX-1230: Antigravity in the chat view over ACP (`agy acp`), captured on agy 1.4.12
@@ -46,7 +47,10 @@ export const AGY_HARNESS: AcpHarnessConfig = {
     },
     unavailable: { ...AGY_UNAVAILABLE_MODES },
   },
+  // IDX-1270: used only when agy sends no `thought_level` select; the levels agy reports (XHigh on some sign-ins, 1.5.12) win.
   effort: { configId: 'thought_level', levels: ['low', 'medium', 'high'] },
+  // IDX-1269: the same causes as the Gemini CLI (both speak Google's errors: RESOURCE_EXHAUSTED, 429, quota), so a limit stop shows the limit card. The words stay agy's own.
+  classifyError: (message) => ({ text: message, cause: classifyGeminiError(message) }),
   usage: {
     fromPrompt: (result) => {
       const u = (result as { usage?: { inputTokens?: number; outputTokens?: number; thoughtTokens?: number; cachedReadTokens?: number } }).usage

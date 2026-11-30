@@ -1,0 +1,19 @@
+appId: dev.emberyard.idx.phone
+# Journey: open the app. Ticket 1375: it opens on the Inbox: Needs you first, Settings and Usage at the top, the New chat bar at the foot. Fixture scene: home.
+---
+- extendedWaitUntil:
+    visible:
+      id: screen-inbox
+    timeout: 15000
+- assertVisible:
+    id: needs-heading
+- assertVisible:
+    id: new-chat
+- assertVisible:
+    id: home-settings
+- assertVisible:
+    id: home-usage
+- assertNotVisible:
+    id: tab-bar
+- assertNotVisible:
+    id: screen-new-chat

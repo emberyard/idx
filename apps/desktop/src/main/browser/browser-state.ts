@@ -19,6 +19,8 @@ const SavedTab = z.object({
   zoom: z.number().min(BROWSER.zoomSteps[0]).max(BROWSER.zoomSteps[BROWSER.zoomSteps.length - 1]!).catch(1),
   device: Device.nullable().catch(null),
   throttle: Throttle.catch('none'),
+  /** IDX-1360 (L3-4): a page, not the owner, navigated the tab to `url`. */
+  byPage: z.boolean().optional().catch(undefined),
 });
 const SavedProject = z.object({
   tabs: z.array(SavedTab).max(100),

@@ -22,6 +22,10 @@
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
+// idx-fake-lifeline v1 (ticket 1377; canonical text: scripts/live/fake-lifeline.mjs, kept identical by packages/protocol/test/fake-lifeline.test.ts).
+// This fake ends itself when its parent goes away or after IDX_FAKE_MAX_LIFE_MS (default 30 min); IDX_KEEPALIVE is the `node -e` source for a child that does the same.
+const IDX_KEEPALIVE = "/*idx-fake-keepalive*/const idxP=process.ppid;setInterval(()=>{if(process.ppid!==idxP||(process.ppid===1&&process.platform==='darwin'))process.exit(0)},2000);setTimeout(()=>process.exit(0),Number(process.env.IDX_FAKE_MAX_LIFE_MS)||1800000)";
+{ const p = process.ppid; setInterval(() => { if (process.ppid !== p || (process.ppid === 1 && process.platform === 'darwin')) process.exit(0); }, 2000).unref(); setTimeout(() => process.exit(0), Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000).unref(); }
 
 const argv = process.argv.slice(2);
 if (argv.includes('--version')) { process.stdout.write('grok 0.2.99 (fake)\n'); process.exit(0); }
@@ -95,6 +99,9 @@ const ask = (sessionId, toolCall) => new Promise((resolve) => {
 const setup = (sessionId, meta) => {
   const s = sessions.get(sessionId) ?? { model: 'fake-grok-a', mode: 'default', effort: 'high' };
   if (meta && typeof meta === 'object') s.yolo = meta.yoloMode === true;
+  // IDX-1272 (real run, grok 1.0.77): `[ui] permission_mode = "always-approve"` in the person's own config wins over `_meta.yoloMode: false`;
+  // only the live mode switch turns it off. FAKE_GROK_CONFIG_ALWAYS_APPROVE=1 stands for that config.
+  if (process.env.FAKE_GROK_CONFIG_ALWAYS_APPROVE === '1') s.yolo = true;
   sessions.set(sessionId, s);
   log({ event: 'session', sessionId, meta });
   return { sessionId, modes: { availableModes: [{ id: 'default', name: 'Default' }, { id: 'plan', name: 'Plan' }], currentModeId: s.mode }, models: { availableModels: MODELS, currentModelId: s.model }, ...(NO_CONFIG ? {} : { configOptions: configOptions(s) }) };
@@ -147,7 +154,7 @@ async function handlePrompt(m, promptId) {
     const st = promptState(sid);
     const next = st.queue.shift();
     if (next) send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [next, ...st.queue].map(entry) } });
-    send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: promptId, stop_reason: stopReason } } });
+    send({ method: '_x.ai/session_notification', params: { sessionId: sid, update: { sessionUpdate: 'turn_completed', prompt_id: promptId, stop_reason: stopReason, ...(text.startsWith('!lose') && LOSE_ANSWER ? { usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, cachedReadTokens: 0, reasoningTokens: 0, modelCalls: 1, costUsdTicks: 100000000 } } : {}) } } });
     st.running = next ? next.id : null;
     st.runningText = next ? next.text : '';
     send(next ? { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: next.id, runningText: next.text, runningKind: 'prompt' } } : { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [] } });
@@ -233,7 +240,9 @@ async function handlePrompt(m, promptId) {
       return;
     }
     if (text.startsWith('!edit')) {
-      const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: '/tmp/fake/a.txt' }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: '/tmp/fake/a.txt', oldText: 'one\n', newText: 'one\ntwo\n' }] };
+      // IDX-1417: `!edit <path>` edits that file (default /tmp/fake/a.txt, which is outside a test's chat folder).
+      const target = text.slice('!edit'.length).trim() || '/tmp/fake/a.txt';
+      const call = { toolCallId: 'call_e', title: 'Edit', kind: 'edit', status: 'pending', rawInput: { path: target }, _meta: { 'x.ai/tool': { version: 1, name: 'search_replace', kind: 'edit', namespace: 'grok_build', label: 'Edit', read_only: false } }, content: [{ type: 'diff', path: target, oldText: 'one\n', newText: 'one\ntwo\n' }] };
       update(sid, { sessionUpdate: 'tool_call', ...call });
       const r = await ask(sid, call);
       log({ event: 'permission_answer', optionId: r?.outcome?.optionId ?? null });
@@ -271,7 +280,7 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     return;
   }
   if (m.method === 'session/cancel') { if (LOSE_ALL) { log({ event: 'cancel_ignored' }); return; } const h = held.get(m.params?.sessionId); log({ event: 'cancel', held: !!h }); h?.('cancelled'); return; }
-  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
+  if (m.method === '_x.ai/yolo_mode_changed') { log({ event: 'mode_changed', params: m.params }); if (process.env.FAKE_GROK_IGNORE_MODE === '1') return; for (const s of sessions.values()) if (typeof m.params?.yolo_mode === 'boolean') s.yolo = m.params.yolo_mode; return; }
   if (m.id === undefined || !m.method) return;
   const p = m.params ?? {};
   switch (m.method) {
@@ -292,6 +301,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
     }
     case 'authenticate': log({ event: 'authenticate', methodId: p.methodId }); send({ id: m.id, result: {} }); break;
     case 'session/new': {
+      const servers = Array.isArray(p.mcpServers) ? p.mcpServers : [];
+      log({ event: 'session_new', mcp: servers.length, mcpName: servers[0]?.name ?? null });
       const id = randomUUID();
       for (const phase of ['auth', 'resolve_workspace', 'mcp_merge', 'agent_build']) send({ method: '_x.ai/session/setup', params: { method: 'session/new', phase, sessionId: phase === 'auth' ? null : id } });
       send({ method: '_x.ai/mcp/init_progress', params: { total: 0, connected: 0, sessionId: id } });
@@ -299,7 +310,11 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       update(id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.', input: null }] });
       break;
     }
-    case 'session/load': send({ id: m.id, result: setup(p.sessionId, p._meta) }); update(p.sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break;
+    case 'session/load': {
+      const servers = Array.isArray(p.mcpServers) ? p.mcpServers : [];
+      log({ event: 'session_load', mcp: servers.length, mcpName: servers[0]?.name ?? null });
+      send({ id: m.id, result: setup(p.sessionId, p._meta) }); update(p.sessionId, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review changes.' }] }); break;
+    }
     case 'session/set_mode': { const s = sessions.get(p.sessionId); if (s) s.mode = p.modeId; log({ event: 'set_mode', modeId: p.modeId }); send({ id: m.id, result: {} }); break; }
     case 'session/set_model': {
       if (!MODELS.some((x) => x.modelId === p.modelId)) { send({ id: m.id, error: { code: -32602, message: `unknown model ${p.modelId}` } }); break; }
@@ -336,6 +351,8 @@ createInterface({ input: process.stdin }).on('line', async (line) => {
       const item = { id: randomUUID(), m, text };
       if (st.running) { st.queue.push(item); log({ event: 'queued', text: text.slice(0, 80), ahead: st.queue.length - 1 }); send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: st.running, runningText: st.runningText, runningKind: 'prompt' } }); break; }
       st.running = item.id; st.runningText = text;
+      // IDX-1272: like grok 1.0.77, the session list (with this session's always-approve flag) goes out as a prompt starts.
+      send({ method: '_x.ai/sessions/changed', params: { upserted: [{ sessionId: sid, yolo: sessions.get(sid)?.yolo === true, activity: 'working' }], removed: [] } });
       send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [entry(item, 0)] } });
       send({ method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [], runningPromptId: item.id, runningText: text, runningKind: 'prompt' } });
       void handlePrompt(m, item.id);

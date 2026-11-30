@@ -20,7 +20,16 @@ const { runRealSmoke, SmokeStore } = await import(pathToFileURL(lib).href);
 const { REAL_SMOKE, idxPaths } = await import(pathToFileURL(join(root, 'packages/protocol/dist/config.js')).href);
 
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
-const run = await runRealSmoke({ ...(only ? { only } : {}), log: (m) => console.error(`  ${m}`) });
+// IDX-1272: the Ask-first probe on Grok through the app's own driver (a file made in the throwaway repo; the delete must come as a request).
+const { execFileSync } = await import('node:child_process');
+const grokBin = (() => { try { return execFileSync('/bin/zsh', ['-ilc', 'command -v grok'], { encoding: 'utf8' }).trim().split('\n').pop(); } catch { return ''; } })();
+const askProbes = [];
+if (grokBin && (!only || only.includes('grok-ask-first')) && !process.argv.includes('--no-ask-probe')) {
+  const { GrokDriver } = await import(pathToFileURL(join(root, 'packages/adapter-grok/dist/index.js')).href);
+  const { GROK_CLI } = await import(pathToFileURL(join(root, 'packages/protocol/dist/config.js')).href);
+  askProbes.push({ cli: `grok${REAL_SMOKE.askProbe.suffix}`, make: () => new GrokDriver('real-smoke-ask', { grokPath: () => grokBin, baseEnv: { ...process.env }, extraEnv: () => ({ ...GROK_CLI.leanEnv }) }) });
+}
+const run = await runRealSmoke({ ...(only ? { only: only.filter((x) => !x.endsWith('-ask-first')) } : {}), askProbes, log: (m) => console.error(`  ${m}`) });
 const pad = (s, n) => String(s).padEnd(n);
 console.log(`${pad('CLI', 8)}${pad('RESULT', 11)}${pad('VERSION', 24)}${pad('TIME', 9)}${pad('HARNESS', 9)}DETAIL`);
 for (const r of run.results) console.log(`${pad(r.cli, 8)}${pad(r.status, 11)}${pad(r.version ?? '-', 24)}${pad(`${(r.ms / 1000).toFixed(1)} s`, 9)}${pad(r.harness === 'newer' ? 'CHECK' : r.harness, 9)}${r.detail}`);

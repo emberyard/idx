@@ -21,18 +21,18 @@ export type UndoVerdict = 'yes' | 'partly' | 'no' | 'unknown';
  */
 export const EMAIL_COLORS = {
   light: {
-    page: '#f8f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#636059', subtle: '#66635c',
+    page: '#f7f5f1', card: '#ffffff', ink: '#282622', strong: '#181612', muted: '#636059', subtle: '#66635c',
     border: '#d8d4cc', rule: '#ebe7e0', well: '#f5f2ec', wellBorder: '#e2ddd4', wellInk: '#282622',
-    button: '#282622', buttonInk: '#fbfaf7', link: '#38698a',
+    button: '#282622', buttonInk: '#fbfaf7', link: '#265878',
     urgent: '#b31124', urgentBar: '#cc2538', urgentSurface: '#fbeeef',
-    notable: '#8f4700', notableBar: '#bb5d00', notableSurface: '#fdf4ea',
-    good: '#036a34', goodBar: '#3a8753', goodSurface: '#eef6f0',
+    notable: '#8f4700', notableBar: '#b65e00', notableSurface: '#fdf4ea',
+    good: '#006731', goodBar: '#3a8753', goodSurface: '#eef6f0',
     routine: '#66635c', routineBar: '#d8d4cc', routineSurface: '#f8f5f1',
   },
   dark: {
-    page: '#171613', card: '#272624', ink: '#eae7e2', strong: '#f9f6f2', muted: '#c7c4bc', subtle: '#bebab3',
+    page: '#161514', card: '#1c1b1a', ink: '#eceae6', strong: '#fcfcfb', muted: '#a9a59e', subtle: '#a9a59e',
     border: '#f1eee7', rule: '#363532', well: '#1f1e1c', wellBorder: '#3a3936', wellInk: '#eae7e2',
-    button: '#e8e4dd', buttonInk: '#181612', link: '#8fbee0',
+    button: '#e8e4dd', buttonInk: '#181612', link: '#95c4e7',
     urgent: '#fda1a0', urgentBar: '#cc323e', urgentSurface: '#412a29',
     notable: '#fac787', notableBar: '#f8ab4f', notableSurface: '#3b342a',
     good: '#8cd9a1', goodBar: '#7cc08f', goodSurface: '#303a30',
@@ -56,7 +56,7 @@ export const EMAIL = {
    */
   tierOf: {
     secret: 'urgent', 'force-push': 'urgent', spend: 'urgent', 'delete-outside': 'urgent', 'remote-delete': 'urgent', publish: 'urgent',
-    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', download: 'notable', 'always-ask': 'notable',
+    system: 'notable', guardrail: 'notable', 'write-outside': 'notable', 'pipe-to-shell': 'notable', download: 'notable', 'app-data': 'notable', 'always-ask': 'notable',
   } as Readonly<Record<HeldCategory, 'urgent' | 'notable'>>,
   /** Where the host remembers which version's release email it handled last (in its data folder). */
   releaseSeenFile: 'email-release-seen.txt',
@@ -97,7 +97,7 @@ export const EMAIL = {
   },
   copy: {
     footerWhy: (what: string) => `You get this because ${what}.`,
-    settingsBypass: 'Settings ▸ Trust & permissions ▸ Run without asking',
+    settingsBypass: 'Settings ▸ Notifications ▸ Email',
     footerChange: (where: string) => `Change what ${PRODUCT_NAME} emails you about in ${where}.`,
     sample: 'Sample email with example data.',
     open: 'Open the chat',
@@ -113,7 +113,7 @@ export const EMAIL = {
     statusNow: {
       working: 'Still working', needs_you: 'Needs you', done: 'Finished', error: 'Failed', idle: 'Nothing running', gone: 'Chat closed',
     } as Readonly<Record<string, string>>,
-    /** Settings ▸ Trust & permissions ▸ Bypass ▸ email (folded part). */
+    /** Settings ▸ Notifications ▸ Email. */
     settings: {
       domainLabel: 'Sending domain',
       domainHelp: 'A domain you verified at Resend. Each kind of email then comes from its own address on it, so your inbox can sort them. Empty = Resend’s test sender (it only reaches your own Resend address).',

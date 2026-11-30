@@ -5,15 +5,17 @@ import { PALETTES, SPACE } from '../src/theme';
 import { StyleSheet } from 'react-native';
 
 describe('IDX-1211 native stop and buttons', () => {
-  it('Stop shows the word and a 16 pt square on the ink button', async () => {
+  it('Stop is a round neutral button with a square in the Send place, named Stop for VoiceOver (phone v2, as the desktop Stop)', async () => {
     await render(<StopButton label="Stop" onPress={() => undefined} />);
     const button = screen.getByTestId('stop');
     expect(button.props.accessibilityLabel).toBe('Stop');
-    expect(screen.getByText('Stop')).toBeTruthy();
+    expect(button.props.accessibilityRole).toBe('button');
     const flat = StyleSheet.flatten(button.props.style);
-    expect(flat.backgroundColor).toBe(PALETTES.light.accent);
-    expect(SPACE.lg).toBeGreaterThanOrEqual(14);
-    expect(SPACE.lg).toBeLessThanOrEqual(16);
+    // Neutral ink, never the accent (the accent is Send) and never red.
+    expect(flat.backgroundColor).toBe(PALETTES.light['foreground-strong']);
+    expect(flat.backgroundColor).not.toBe(PALETTES.light.accent);
+    expect(flat.borderRadius).toBeGreaterThanOrEqual(flat.width / 2);
+    expect(SPACE.md).toBe(12);
   });
 
   it('a long label is allowed to wrap (no single-line clamp)', async () => {

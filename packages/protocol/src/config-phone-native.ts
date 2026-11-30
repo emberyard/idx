@@ -24,6 +24,8 @@ export const PHONE_NATIVE = {
   },
   inbox: {
     compose: 'New chat',
+    /** After a swipe left on a finished chat (IDX-1256). */
+    undoArchive: 'Archived. Undo to keep it.',
     settings: 'Settings',
     /** Only said when the Mac answered just now. */
     nothingNeeds: 'Nothing needs you.',
@@ -35,6 +37,14 @@ export const PHONE_NATIVE = {
     loading: 'Loading what needs you',
     /** One sentence, same ink as every other section. Not a tracked label. */
     needYou: (n: number): string => (n === 1 ? '1 needs you' : `${n} need you`),
+    /** Ticket 1375: the page the app opens on. Needs you, then what is running, then what finished; New chat is one tap away at the bottom. */
+    title: 'Inbox',
+    newChatHint: 'Opens a new chat with the keyboard up. Hold to pick a project.',
+    newChatIn: 'New chat in…',
+    welcomeTitle: 'Start your first chat',
+    welcomeHint: 'Chats you start here or on your Mac show up on this page: what needs you first, then what is running and what finished.',
+    /** Chats exist, but none moved in the last day (the Recent window). */
+    nothingRecent: 'Nothing new in the last day. Older chats are in Projects.',
   },
   /** A needs-you card in the Inbox. */
   needs: {
@@ -49,6 +59,7 @@ export const PHONE_NATIVE = {
     seriousHint: 'Serious: open it to read the whole command first.',
     moreLines: (n: number): string => `${plural(n, 'more line')}`,
     allowOffline: 'Allow works again when your Mac is back.',
+    extra: { reply: 'New reply', checks: 'Checks are failing', send: 'A message did not send' },
   },
   /** The request card in a chat and its sheets. */
   approval: {
@@ -56,6 +67,7 @@ export const PHONE_NATIVE = {
     command: 'Command',
     showAll: 'Show the whole command',
     showLess: 'Show less',
+    moreOptions: 'More options',
     seriousTitle: 'Read this before you allow it',
     hold: 'Hold to allow',
     holding: 'Keep holding…',
@@ -71,6 +83,8 @@ export const PHONE_NATIVE = {
   chat: {
     /** The one offline line above the message box. */
     offline: 'Messages you send now wait here and go when the Mac is back.',
+    /** IDX-1113: a picture is on the Mac only once it has been put there, so it cannot wait in the outbox. */
+    picturesOffline: 'Pictures send when your Mac is reachable. Send the text now, or wait.',
     queued: (n: number): string => `${plural(n, 'message')} waiting to send`,
     modeFallback: 'Mode',
     /** The model chip when the chat has not reported its model (was "Chosen by the CLI"). */
@@ -80,6 +94,16 @@ export const PHONE_NATIVE = {
     /** A picture in a chat: the phone cannot fetch it from the Mac yet, so it says where it is. */
     pictureOnMac: (name: string): string => `Picture on the Mac: ${name}`,
     fullScreen: 'Full screen',
+    /** IDX-1256: the round button at the left of the message box. It opens the chat's model and mode. */
+    options: 'Chat options',
+    /** The one-line status under the message box: what the chat runs on. */
+    runsOn: (model: string, mode: string): string => `${model} · ${mode}`,
+  },
+  /** IDX-1256 round 2: New chat is one sheet: the message, then four rows (project, agent, model, mode) with their current value. */
+  newChat: {
+    /** Under Start while it cannot be pressed: what is missing, in one line. */
+    needsText: 'Write what it should do, then Start.',
+    choose: (what: string): string => `Choose the ${what.toLowerCase()}`,
   },
   usage: {
     /** One verdict per account, with the number behind it: "Close to the limit · 19% left of Weekly". */
@@ -99,13 +123,15 @@ export const PHONE_NATIVE = {
     alertsSaveFailed: 'That change did not save. Try again.',
     alertsOffline: 'Alerts load when your Mac is reachable.',
     loading: 'Loading…',
-    removeRow: 'Remove this Mac',
+    removeRow: 'Forget this Mac',
     pasteLink: 'Paste the whole link from the Mac into Address. The code fills in.',
     oneMac: 'This iPhone keeps one Mac. Scanning a new code replaces it.',
     pairHow: 'On your Mac, open Settings, then Phone, and show the code.',
     thisApp: (version: string): string => `This app is ${version}.`,
     onThisMac: (version: string): string => `On the Mac: ${version}`,
     needsIdx: (version: string): string => `Needs ${version} or later`,
+    onThisPhone: (version: string): string => `On this iPhone: ${version}`,
+    macIsOlder: 'The Mac is the older one. Update it, not this app.',
     kindShort: {
       approval: 'Needs you',
       finished: 'A chat finished',
@@ -117,3 +143,94 @@ export const PHONE_NATIVE = {
     },
   },
 } as const;
+
+/**
+ * IDX-1373: what a phone says about itself at pairing and on every connect, so paired phones are told apart ("iPhone 18 Pro Max ·
+ * Rahul's iPhone · Nightly build 2611231459"). Every field is optional: a binary without the native parts sends only what JS knows.
+ * Untrusted text from the phone: shown, never acted on, cleaned to short printable strings.
+ */
+export interface PhoneDeviceInfo {
+  /** iPhone / iPad (from the interface idiom). */
+  kind?: string | undefined;
+  /** Marketing model name ("iPhone 18 Pro Max"); only a binary with a device-info module can tell. */
+  model?: string | undefined;
+  /** The name the owner gave the phone; iOS gives apps a generic "iPhone" without a special entitlement. */
+  name?: string | undefined;
+  /** iOS version. */
+  os?: string | undefined;
+  channel?: 'nightly' | 'stable' | undefined;
+  /** The app binary's build number (TestFlight build). */
+  build?: string | undefined;
+  /** The embedded or updated JS build, short. */
+  js?: string | undefined;
+}
+
+const DEVICE_TEXT_MAX = 40;
+/**
+ * Invisible or direction-changing characters a label could hide: C0/C1 controls and DEL, soft hyphen (U+00AD), Arabic letter mark
+ * (U+061C), Mongolian vowel separator (U+180E), zero-width and direction marks (U+200B-200F), embeddings and overrides (U+202A-202E),
+ * isolates (U+2066-2069), deprecated format characters (U+206A-206F), variation selectors (U+FE00-FE0F) and tag characters (U+E0000-E007F).
+ */
+const INVISIBLE = /[\u{0}-\u{1f}\u{7f}-\u{9f}\u{ad}\u{61c}\u{180e}\u{200b}-\u{200f}\u{202a}-\u{202e}\u{2066}-\u{206f}\u{fe00}-\u{fe0f}\u{e0000}-\u{e007f}]/gu;
+/**
+ * The longest start of `s` that fits in `max` UTF-16 units (the stored schema's limit) and ends between user-perceived characters, so an
+ * emoji or accented letter is never cut in two.
+ */
+function fitGraphemes(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const Seg = (Intl as { Segmenter?: typeof Intl.Segmenter }).Segmenter;
+  const parts = Seg ? Array.from(new Seg(undefined, { granularity: 'grapheme' }).segment(s), (x) => x.segment) : Array.from(s);
+  let out = '';
+  for (const p of parts) { if (out.length + p.length > max) break; out += p; }
+  return out;
+}
+const cleanText = (v: unknown): string | undefined => {
+  if (typeof v !== 'string') return undefined;
+  // Printable only (no control, bidi or other invisible characters), one line, short. Ticket 1376 (review 5, H-2, H-4).
+  const s = fitGraphemes(v.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim(), DEVICE_TEXT_MAX).trim();
+  return s === '' ? undefined : s;
+};
+
+/** IDX-1373: the phone's self-description, cleaned; null when it says nothing usable. */
+export function cleanDeviceInfo(v: unknown): PhoneDeviceInfo | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const out: PhoneDeviceInfo = {};
+  for (const k of ['kind', 'model', 'name', 'os', 'build', 'js'] as const) { const t = cleanText(o[k]); if (t) out[k] = t; }
+  if (o.channel === 'nightly' || o.channel === 'stable') out.channel = o.channel;
+  return Object.keys(out).length ? out : null;
+}
+
+export const PHONE_DEVICE = {
+  copy: {
+    /** A pairing made before phones said what they are. */
+    older: 'iPhone (older pairing)',
+    channel: { nightly: 'Nightly', stable: 'IDX app' } as const,
+    build: (b: string): string => `build ${b}`,
+    os: (v: string): string => `iOS ${v}`,
+    /** The phone's own pairing screen. */
+    pairedWith: (macs: string): string => `This iPhone is paired with ${macs}.`,
+    notPaired: 'This iPhone is not paired with a Mac yet.',
+  },
+} as const;
+
+/**
+ * IDX-1373: one line naming a paired phone: model (or kind), its own name when it is more than generic, the app channel and build.
+ * No info = "iPhone (older pairing)".
+ */
+export function phoneDeviceLabel(info: PhoneDeviceInfo | null | undefined): string {
+  if (!info) return PHONE_DEVICE.copy.older;
+  const what = info.model ?? info.kind ?? 'iPhone';
+  const generic = new Set(['iphone', 'ipad', what.toLowerCase()]);
+  const app = info.channel ? `${PHONE_DEVICE.copy.channel[info.channel]}${info.build ? ` ${PHONE_DEVICE.copy.build(info.build)}` : ''}` : info.build ? PHONE_DEVICE.copy.build(info.build) : '';
+  return [what, info.name && !generic.has(info.name.toLowerCase()) ? info.name : '', app].filter((x) => x !== '').join(' · ');
+}
+
+/**
+ * IDX-1373: the name a paired phone is listed under on the Mac. What it said about itself when it did; a pairing that only carries the
+ * generic "iPhone" from before is "iPhone (older pairing)"; any other name (the web phone, a name typed by the owner) stays as it is.
+ */
+export function pairedPhoneName(name: string, device: PhoneDeviceInfo | null | undefined): string {
+  if (device) return phoneDeviceLabel(device);
+  return name.trim().toLowerCase() === 'iphone' ? PHONE_DEVICE.copy.older : name;
+}

@@ -2,7 +2,7 @@
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
 //   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
-//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken, a NEXT entry or changelog fragments exist
+//   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
 //   3 bump        the 12 package.json files the release flow bumps (BUMPED), README header line, changelog NEXT -> <version>, previous version into ROLLBACK.knownSchemas
 //   4 check       check-readme-version, check-rollback-schemas, release-notes --check, phone protocol snapshot. pnpm typecheck / test / build only with --local-tests (CI runs them on the PR). --skip-gate forces those three off.
@@ -62,10 +62,31 @@ export const RELEASE = {
   repo: 'emberyard/idx',
 };
 
-const SEMVER = /^\d+\.\d+\.\d+$/;
-const parse = (v) => v.split('.').map(Number);
-/** Pure: <0, 0, >0 like a compare function for X.Y.Z. */
-export function compareVersions(a, b) { const x = parse(a); const y = parse(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; }
+const SEMVER_RE = /^\d+\.\d+\.\d+$/;
+/** X.Y.Z and nothing else. `$` alone also matches before a trailing newline, which would write a broken version. */
+export function isReleaseVersion(v) {
+  return typeof v === 'string' && SEMVER_RE.exec(v)?.[0] === v;
+}
+function versionPart(raw) {
+  if (raw === undefined) return 0;
+  return /^\d+$/.test(raw) ? Number(raw) : NaN;
+}
+/** Pure: <0, 0, >0 for X.Y.Z. A missing component is 0. A component that is not all digits is NaN, which is not "newer". */
+export function compareVersions(a, b) {
+  const x = String(a).split('.');
+  const y = String(b).split('.');
+  const xp = [0, 1, 2].map((i) => versionPart(x[i]));
+  const yp = [0, 1, 2].map((i) => versionPart(y[i]));
+  for (let i = 0; i < 3; i++) {
+    if (Number.isNaN(xp[i]) || Number.isNaN(yp[i])) return NaN;
+    if (xp[i] !== yp[i]) return xp[i] - yp[i];
+  }
+  return 0;
+}
+/** True only when `next` is strictly newer. Equal, older, or not comparable (NaN) is false. */
+export function releaseIsNewer(next, previous) {
+  return compareVersions(next, previous) > 0;
+}
 
 /** Pure: the package.json text with its top-level version changed. Keeps every other byte. Throws when the file is not at `from`. */
 export function bumpPackageJson(text, from, to) {
@@ -89,10 +110,9 @@ export function bumpReadme(text, from, to) {
 
 /**
  * Pure: turns the changelog's NEXT entry into `version`. The entry is the `{` right after a `// NEXT (not yet released)` comment line; its
- * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is no NEXT marker and no
- * fragments, more than one marker, the entry does not follow the marker, or the version already has an entry. With no fragments, everything
- * else is kept byte for byte. With fragments, those lines are folded in (headlines capped, extras become New). No NEXT marker and fragments:
- * the entry is built from the fragments and inserted at the top of the array.
+ * `version: '...', date: '...'` line gets the real version and day and the comment line goes. Throws when there is more than one marker, the entry does not follow the marker, or the version already has an entry. With no fragments, everything
+ * else is kept byte for byte. With fragments, those lines are folded in (headlines capped, extras become New). No NEXT marker: the entry is built from the
+ * fragments (or, with none, one behind-the-scenes line) and inserted at the top of the array.
  */
 function quoteLine(s) {
   return `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -102,7 +122,12 @@ function quoteLine(s) {
 export function renderChangelogEntry(entry) {
   const indent = '  ';
   const list = (key, lines) => {
-    if (!lines || lines.length === 0) return '';
+    if (!lines || lines.length === 0) {
+      // Headlines are always present on an entry. An internal-only release has none; write the empty
+      // array so a reader gets [] rather than a missing field (those two are not the same value).
+      if (key === 'headlines') return `${indent}  headlines: [],\n`;
+      return '';
+    }
     return `${indent}  ${key}: [\n${lines.map((l) => `${indent}    ${quoteLine(l)},`).join('\n')}\n${indent}  ],\n`;
   };
   return `${indent}{\n${indent}  version: '${entry.version}', date: '${entry.date}',\n${list('headlines', entry.headlines)}${list('new', entry.new)}${list('improved', entry.improved)}${list('fixed', entry.fixed)}${list('removed', entry.removed)}${list('behind', entry.behind)}${list('switches', entry.switches)}${indent}},\n`;
@@ -128,13 +153,15 @@ function matchBrace(text, open) {
 }
 
 export function rewriteChangelogNext(text, version, date, fragments = []) {
-  if (!SEMVER.test(version)) throw new Error(`bad version ${version}`);
+  if (!isReleaseVersion(version)) throw new Error(`bad version ${version}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date ${date}`);
   const markers = text.match(new RegExp(RELEASE.nextMarker.source, 'gm')) ?? [];
   if (markers.length > 1) throw new Error('changelog has more than one NEXT marker');
   if (markers.length === 0) {
-    if (fragments.length === 0) throw new Error('changelog has no "// NEXT (not yet released)" entry and no changelog fragments to build one');
-    const folded = entryFromFragments(fragments, version, date, CHANGELOG_LIMITS.maxHeadlines);
+    // No fragments is fine (a PR need not add one): the release lists one plain behind-the-scenes line.
+    const folded = fragments.length === 0
+      ? { version, date, headlines: [], behind: ['Internal changes only.'] }
+      : entryFromFragments(fragments, version, date, CHANGELOG_LIMITS.maxHeadlines);
     const marker = text.match(/^export const CHANGELOG\b[^=\n]*=\s*\[/m); // the array literal after `=`, not the `[]` of the type annotation
     if (!marker) throw new Error('changelog array not found');
     const bracket = marker.index + marker[0].length;
@@ -177,11 +204,46 @@ export function releaseChangelog(text, version, date, fragments = []) {
   };
 }
 
+/** Index of the `}` that closes the `{` at `open`, skipping strings and comments. -1 when it never closes. */
+function closingBrace(text, open) {
+  let depth = 0;
+  let quote = '';
+  let esc = false;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (esc) { esc = false; continue; }
+      if (c === '\\') { esc = true; continue; }
+      if (c === quote) quote = '';
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '/') {
+      const nl = text.indexOf('\n', i);
+      i = nl < 0 ? text.length : nl;
+      continue;
+    }
+    if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end < 0 ? text.length : end + 1;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === '`') { quote = c; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
 /** Pure: adds `'<version>': <schema>` to ROLLBACK.knownSchemas (last row), once. Throws on a wrong existing number. */
 export function addKnownSchema(text, version, schema) {
-  const start = text.indexOf('knownSchemas: {');
+  const marker = 'knownSchemas: {';
+  const start = text.indexOf(marker);
   if (start < 0) throw new Error('ROLLBACK.knownSchemas not found in config.ts');
-  const end = text.indexOf('}', start);
+  const end = closingBrace(text, start + marker.length - 1);
+  if (end < 0) throw new Error('ROLLBACK.knownSchemas not found in config.ts');
   const body = text.slice(start, end);
   const have = new RegExp(`'${version.replace(/\./g, '\\.')}':\\s*(\\d+)`).exec(body);
   if (have) {
@@ -258,7 +320,7 @@ export async function main(argv) {
     console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
-  if (!SEMVER.test(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
+  if (!isReleaseVersion(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
   if (!/^[A-Z][A-Z0-9]+-\d+$/.test(o.ticket)) { console.error(`release: "${o.ticket}" is not a Jira key like IDX-544`); return 2; }
 
   const say = (s) => console.log(o.dry ? `[dry-run] ${s}` : s);
@@ -282,7 +344,7 @@ export async function main(argv) {
   try {
     step(1, 'preflight');
     const previous = JSON.parse(rd('package.json')).version;
-    if (compareVersions(o.version, previous) <= 0) throw new Error(`${o.version} is not newer than package.json (${previous})`);
+    if (!releaseIsNewer(o.version, previous)) throw new Error(`${o.version} is not newer than package.json (${previous})`);
     if (git('status', '--porcelain') !== '') throw new Error('the working tree is not clean');
     say('git fetch origin main --tags');
     if (!o.dry) git('fetch', 'origin', 'main', '--tags');

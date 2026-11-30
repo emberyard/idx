@@ -1,4 +1,4 @@
-import { CACHE_WARM, CHAT_HEADER_METER } from '#config';
+import { CACHE_WARM, CHAT_HEADER_METER, PRICE_TABLE } from '#config';
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useAccountMeta } from '../accounts/meta';
@@ -40,12 +40,12 @@ describe('ticket 798: meter beside the chat title', () => {
     // ticket 1176 (H1): at rest the button shows the context; the plan windows are in its hover text.
     expect(meter).toHaveTextContent(CHAT_HEADER_METER.context);
     expect(meter).toHaveTextContent('22%');
-    expect(meter.getAttribute('title')).toContain('Weekly');
-    expect(meter.getAttribute('title')).toContain('42%');
-    expect(meter.getAttribute('title')).toContain('5-hour');
-    expect(meter.getAttribute('title')).toContain('18%');
+    expect(meter.getAttribute('aria-description')).toContain('Weekly');
+    expect(meter.getAttribute('aria-description')).toContain('58% left');
+    expect(meter.getAttribute('aria-description')).toContain('5-hour');
+    expect(meter.getAttribute('aria-description')).toContain('82% left');
     expect(meter).toHaveTextContent('22%');
-    const tip = meter.getAttribute('title')!;
+    const tip = meter.getAttribute('aria-description')!;
     expect(tip.indexOf('Weekly')).toBeLessThan(tip.indexOf('5-hour'));
     expect(tip.indexOf('5-hour')).toBeLessThan(tip.indexOf(CHAT_HEADER_METER.context));
     expect(meter).not.toHaveTextContent(/credit/i);
@@ -104,9 +104,24 @@ describe('IDX-941: tokens and cost in the header', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
     // (40k*0.75 + 1k*3.75)/1e6 = 0.03375 ; second: (20k*0.75 + 20k*0.075 + 1k*3.75)/1e6 = 0.02025 ; total 0.054
     expect(screen.getByTestId('chat-header-cost')).toHaveTextContent('$0.05');
-    const title = screen.getByTestId('chat-header-meter').getAttribute('title') ?? '';
+    const title = screen.getByTestId('chat-header-meter').getAttribute('aria-description') ?? '';
     expect(title).toContain('Tokens: 80k in, 2k out');
-    expect(title).toContain('estimate from Gemini 3.8 Flash list prices, checked 2026-11-04');
+    expect(title).toContain(`estimate from Gemini 3.8 Flash list prices, checked ${PRICE_TABLE.checked}`);
+  });
+  it('ticket 1408: the spoken label reads one sentence after another, never a doubled full stop', () => {
+    const messages = { s1: [usage({}), usage({ cacheReadTokens: 20_000 })] };
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="gem" />, { state: { profiles: [gemini], messages, sessions: { s1: makeSession({ id: 's1', kind: 'gemini' }) } } });
+    const label = screen.getByTestId('chat-header-meter').getAttribute('aria-label') ?? '';
+    expect(label.startsWith(CHAT_HEADER_METER.aria)).toBe(true);
+    expect(label.endsWith(CHAT_HEADER_METER.open)).toBe(true);
+    expect(label).not.toMatch(/\.\s*\./);
+  });
+  it('ticket 1408: a Cursor chat with plan windows and no token report: the spoken label never doubles a full stop', () => {
+    useAccountMeta.setState({ usage: { cur: { ...usage([]), accountId: 'cur', windows: [{ id: 'five_hour', percent: 30, resetsAt: NOW + 2 * 3_600_000 }] } as never } });
+    renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="cur" />, { state: { profiles: [cursor], sessions: { s1: makeSession({ id: 's1', kind: 'cursor' }) } } });
+    const label = screen.getByTestId('chat-header-meter').getAttribute('aria-label') ?? '';
+    expect(label).toContain('Cursor');
+    expect(label).not.toMatch(/\.\s*\./);
   });
   it('a CLI-reported cost is used as is; an unknown model gets no invented price', () => {
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages: { s1: [usage({ costUsd: 0.5, model: 'x' })] }, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
@@ -119,14 +134,14 @@ describe('IDX-941: tokens and cost in the header', () => {
     expect(screen.queryByTestId('chat-header-unpriced')).toBeNull();
     expect(screen.queryByTestId('chat-header-meter')).toBeNull();
   });
-  it('a Claude turn with a cache lifetime says cache warm ~Nm in the hover and carries the lifetime', () => {
+  it('a Claude turn with a cache lifetime says fast resend ~Nm in the hover and carries the lifetime', () => {
     const messages = { s1: [makeMessage({ role: 'assistant', ts: Date.now() - 60_000, parts: [{ type: 'usage', inputTokens: 10, outputTokens: 1, cacheWriteTokens: 100, cacheTtl: '5m', costUsd: 0.01, model: 'claude-sonnet' } as never] })] };
     renderWithIdx(<ChatHeaderMeter sessionId="s1" profileId="personal" />, { state: { profiles, messages, sessions: { s1: makeSession({ id: 's1', kind: 'claude' }) } } });
     const meter = screen.getByTestId('chat-header-meter');
-    expect(meter.getAttribute('title')).toMatch(/cache warm ~[34]m/);
-    expect(meter.getAttribute('aria-label')).toMatch(/cache warm ~[34]m/);
+    expect(meter.getAttribute('aria-description')).toMatch(/fast resend ~[34]m/);
+    expect(meter.getAttribute('aria-label')).toMatch(/fast resend ~[34]m/);
     expect(meter).toHaveAttribute('data-ttl', '5m');
     expect(meter).not.toHaveTextContent(CACHE_WARM.copy.cold);
-    expect(meter.textContent ?? '').not.toMatch(/cache warm/);
+    expect(meter.textContent ?? '').not.toMatch(/fast resend/);
   });
 });

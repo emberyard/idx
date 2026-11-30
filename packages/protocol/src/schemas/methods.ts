@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { DRAFT_EDIT, OBSERVABILITY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
+import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
+import { OUTPUT_KINDS } from '../config-search.js';
 import { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
@@ -9,30 +10,40 @@ import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSumm
 import {
   RunningProcesses, ReleaseResult, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
-  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
+  IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
 import { yantraImportMethods } from './yantra-import.js';
 import { trustMethods } from './trust.js';
+import { voiceMethods } from './voice.js';
+import { phoneAttachMethods } from './phone-attach.js';
+import { toolboxMethods } from './toolbox.js';
+import { memoryMethods } from './app-memory.js';
+import { scheduleMethods } from './schedules.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
 import { SharedPreview, SharedScopeParams, SharedScopeView, SharedCliId } from './shared-instructions.js';
-import { OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchRow } from './orchestration.js';
+import { OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchRow, OrchWaiting } from './orchestration.js';
 import { FoundConfigSchema, FoundListResult } from './found-folder.js';
 import { BgAgentsResult, BgPeekResult } from './bg-agents.js';
-import { CompareListResult, CompareRun, CompareStartParams } from './compare.js';
+import { CompareCleanupResult, CompareListResult, CompareRun, CompareStartParams } from './compare.js';
 import { ChatTicket, JiraIssue, JiraStatus, PrInfo } from './jira-links.js';
 import { CommitPlan, GitCommitParams, GitStatus, PrChecksResult, PrCreateParams, PrPlan, ReviewCommentParams, ReviewComment, ReviewGetResult, SessionChangesParams, SessionChangesResult } from './review.js';
 import { SafetyPrefsLegacy, SafetyPrefsPatch, SafetyPrefsSnapshot } from './safety.js';
-import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams } from './cli-bridge.js';
+import { CliBridgeCallParams, CliBridgeCallResult, CliBridgeState, CliBridgeUndoParams, MemoryDecideParams } from './cli-bridge.js';
 import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } from './labs.js';
 import { Snooze, SnoozeSetParams } from './snooze.js';
+import { ChatAgentProc } from './chat-agents.js';
+import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
+import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState } from './agent-updates.js';
+import { AcpAgentRow, AcpAgentsAddParams, AcpAgentsRemoveParams, AcpCatalogRow, AgentInventoryRow } from './acp-agents.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
+import { RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
+import { BrowserDriveResultParams } from '../browser-drive.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
 import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
@@ -53,11 +64,48 @@ export const SessionSearchHit = z.object({
   /** IDX-700: every match inside `snippet` as [start, length] (the index highlights all of them). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])).default([]),
   /** IDX-700: the CLI of the chat (the ⌘K row shows its mark). */
-  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']).default('claude'),
+  cli: z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp', 'shell', 'antigravity']).default('claude'),
   /** IDX-716: the hit is in a chat started elsewhere (not an IDX chat): `sessionId` / `messageId` are index keys, open it through `outside.*`. */
   outside: z.object({ cli: OutsideCli, nativeId: Id, title: z.string() }).optional(),
+  /** The message before the match, one line. Absent when there is none. */
+  before: z.string().optional(),
+  /** The message after the match, one line. Absent when there is none. */
+  after: z.string().optional(),
+  /** Where the hit came from. Absent means a chat message. */
+  source: z.enum(['chat', 'memory', 'output']).optional(),
+  outputId: Id.optional(),
+  memoryId: Id.optional(),
+  /** A title when the chat itself is not loaded (a past chat, a memory note, a file). */
+  title: z.string().optional(),
+  /** A past chat that is not held here. Open it read-only at `seq`. */
+  past: z.object({ id: Id, seq: z.number().int().nonnegative() }).optional(),
 });
 export type SessionSearchHit = z.output<typeof SessionSearchHit>;
+
+export const OutputKindSchema = z.enum(OUTPUT_KINDS);
+export const OutputFile = z.object({
+  id: Id,
+  sessionId: Id,
+  projectId: ProjectId,
+  chatTitle: z.string(),
+  name: z.string(),
+  kind: OutputKindSchema,
+  bytes: z.number().int().nonnegative(),
+  createdAt: Timestamp,
+  sourceGone: z.boolean(),
+});
+export type OutputFile = z.output<typeof OutputFile>;
+export const OutputPreview = z.object({
+  id: Id,
+  kind: OutputKindSchema,
+  name: z.string(),
+  text: z.string().optional(),
+  dataUrl: z.string().optional(),
+  missing: z.boolean().optional(),
+  sourceGone: z.boolean(),
+  note: z.string().optional(),
+});
+export type OutputPreview = z.output<typeof OutputPreview>;
 
 /** IDX-700: the search index: `off` (switch off), `building` (first fill, or a rebuild) or `ready`. */
 export const SearchIndexStatus = z.object({
@@ -185,6 +233,8 @@ export const DbBackupStatus = z.object({
   dir: z.string(), keep: z.number().int(), keepDefault: z.number().int(), keepMin: z.number().int(), keepMax: z.number().int(),
   shortenDays: z.number().int(), shortenDefault: z.number().int(), shortenMin: z.number().int(), shortenMax: z.number().int(),
   backups: z.array(BackupInfoSchema), asides: z.number().int().nonnegative(), dbBytes: z.number().int().nonnegative(),
+  /** IDX-1443: every byte in the backups folder (named copies, the spare maintenance copy). Older hosts leave it out. */
+  totalBytes: z.number().int().nonnegative().optional(),
   appSchema: z.number().int().nonnegative().optional(),
   maintenance: z.object({ at: z.number(), messages: z.number().int().nonnegative(), permissions: z.number().int().nonnegative(), compact: z.boolean() }).nullable().optional(),
 });
@@ -261,6 +311,8 @@ const HostHelloParams = z.object({
   build: z.string().max(32).optional(),
   protocol: ProtocolRange,
   features: z.array(z.string().max(64)).max(200).default([]),
+  /** IDX-1373: what the phone is (model, name, iOS, channel, build); the Mac cleans and shows it. An older Mac drops it. */
+  device: z.record(z.string(), z.unknown()).optional(),
 });
 const HostHelloResult = z.object({
   hostVersion: z.string(),
@@ -273,6 +325,11 @@ const HostHelloResult = z.object({
   deprecated: z.array(z.object({ name: z.string(), removeAfter: z.string().optional() })).default([]),
   phoneMin: z.string().nullable().default(null),
   phoneLatest: z.string().nullable().default(null),
+  /**
+   * IDX-1344: this Mac's current addresses (home Wi-Fi, its `.local` name, Tailscale when Serve forwards, the away address), sent by
+   * the phone gateway to a native phone on every connect. Optional: an older Mac omits it, an older phone ignores it.
+   */
+  addresses: z.array(z.string().max(512)).max(16).optional(),
 });
 
 /** ticket 1165: one waiting scheduled job and the chat that holds it (`scheduledJobs` in `scheduled.ts` works the list out). */
@@ -293,6 +350,8 @@ export const methods = {
   'host.hello': { params: HostHelloParams, result: HostHelloResult },
   /** IDX-701: this host's stable id, platform and listen address (a client keys paths by `{ host, path }`). */
   'host.info': { params: Empty, result: HostInfo },
+  /** Listening TCP ports of process groups this host started. Empty when none, or when the lookup tool is missing. */
+  'host.previewPorts': { params: Empty, result: z.object({ ports: z.array(z.object({ port: z.number().int(), pid: z.number().int(), address: z.string() })) }) },
   'profile.list': { params: Empty, result: z.array(Profile) },
   /** IDX addition: set (or clear with null) one env var on a profile, e.g. GEMINI_API_KEY. Returns the masked profile. */
   /** Ticket 770: copy GEMINI_API_KEY from the login shell into this account. The value is never returned. */
@@ -325,11 +384,15 @@ export const methods = {
   'account.info': { params: ById, result: AccountInfo },
   'account.setNote': { params: z.object({ id: Id, note: z.string().max(200) }), result: Ok },
   /** Ticket 281: the checks for a folder the user already has, before it is used for an account (`selfId`: editing that account). */
+  /** IDX-1340: Claude sign-ins already on this Mac (`~/.claude-*` Keychain slots and folders), by folder and entry names only. Asked only on a click. */
+  'account.claudeSignIns': { params: z.object({}), result: z.array(ClaudeSignInCandidate) },
+  /** IDX-1340: the checks for a Keychain slot folder typed by hand, before a "Claude sign-in on this Mac" account uses it. */
+  'account.validateSlot': { params: z.object({ path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
   'account.validateFolder': { params: z.object({ provider: z.enum(['claude', 'gemini', 'cursor']), path: z.string().max(4096), selfId: Id.optional() }), result: FolderValidation },
   /** Ticket 279 Share my setup: what the account inherits; pick the mode; put one link back (`replace` keeps a backup of a file in the way). */
   'account.sharing': { params: ById, result: AccountSharing },
   'account.setSharing': { params: z.object({ id: Id, mode: z.enum(['share', 'clean', 'selected']), selected: z.array(z.string()).optional() }), result: AccountSharing },
-  /** IDX-289: one Repair from a Diagnose finding (`make-folder`, `relink:<item>`). Refused unless the fresh diagnosis still offers it; returns the new diagnosis. */
+  /** IDX-289: one Repair from a Diagnose finding (`make-folder`, `relink:<item>`, `share-sync` IDX-1418). Refused unless the fresh diagnosis still offers it; returns the new diagnosis. */
   'account.repair': { params: z.object({ id: Id, repair: z.string().max(80) }), result: AccountDiagnosis },
   'account.relinkShare': { params: z.object({ id: Id, item: z.string(), replace: z.boolean().optional() }), result: AccountSharing },
   /** IDX-277: Reveal in Finder for the folder tied to an account. */
@@ -362,8 +425,17 @@ export const methods = {
    * SDK's supportedModels() under that account's env; Bedrock / Vertex / custom endpoint: the ids saved on the account
    * (no cloud call); Gemini: its CLI's ACP list (last seen). `source` says which.
    */
+  /**
+   * IDX-1371: the zero-setup local offer. When the setting is on, no Ollama account exists and Ollama answers on its default loopback
+   * address, its installed chat models (with facts); otherwise an empty list. One quick GET, cached briefly; nothing is pulled.
+   */
+  'account.localOffer': {
+    params: z.object({}).strict(),
+    result: z.object({ models: z.array(ModelInfo), baseUrl: z.string().optional() }),
+  },
   'account.models': {
-    params: ById,
+    /** Ticket 1389: `refresh` asks the agent for its list now (an explicit Refresh); without it the remembered list answers and nothing is started. */
+    params: ById.extend({ refresh: z.boolean().optional() }),
     result: z.object({
       models: z.array(ModelInfo), source: z.enum(['cli', 'configured', 'acp', 'cache', 'none']), detail: z.string().optional(),
       /** IDX-98: the agent's own session mode ids as its CLI reported them (Gemini ACP `availableModes`); absent = not known. */
@@ -439,13 +511,25 @@ export const methods = {
   'bgAgents.stop': { params: z.object({ id: z.string().min(1).max(128) }), result: BgAgentsResult },
   /** Last lines of `claude logs <id>` for an id the CLI just listed. There is no reply method: the CLI has no send command. */
   'bgAgents.peek': { params: z.object({ id: z.string().min(1).max(128) }), result: BgPeekResult },
-  // IDX-597: Try it N ways (Labs). `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
-  'compare.list': { params: z.object({ projectId: z.string().optional() }), result: CompareListResult },
+  // One task, several agents. `compare.list` answers `enabled: false` when the switch is Off; the others refuse.
+  'compare.canCopy': { params: z.object({ projectId: z.string().min(1) }), result: z.object({ copies: z.boolean() }) },
+  'compare.list': { params: z.object({ projectId: z.string().optional(), includeArchived: z.boolean().optional() }), result: CompareListResult },
   'compare.start': { params: CompareStartParams, result: CompareRun },
   'compare.get': { params: z.object({ id: z.string() }), result: CompareRun },
   'compare.runTests': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'compare.keep': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
   'compare.discard': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  /** One lane, while it is still going. A queued lane keeps the note until it starts. */
+  'compare.steer': { params: z.object({ id: z.string(), n: z.number().int().positive(), text: z.string().min(1) }), result: CompareRun },
+  /** Stop one lane. A queued lane never starts. */
+  'compare.stop': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  /** The same note to every lane that is still in the try. A working lane is queued so the turn is not cut. */
+  'compare.note': { params: z.object({ id: z.string(), text: z.string().min(1) }), result: CompareRun },
+  /** Bring this lane into the person's folder (the same path as a worker) and remove the other copies. */
+  'compare.pick': { params: z.object({ id: z.string(), n: z.number().int().positive() }), result: CompareRun },
+  'compare.archive': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.keepRun': { params: z.object({ id: z.string() }), result: CompareRun },
+  'compare.cleanup': { params: Empty, result: CompareCleanupResult },
   'found.scan': { params: Empty, result: FoundListResult },
   'found.ignore': { params: z.object({ path: z.string().min(1).max(4096), scope: z.enum(['folder', 'parent']).optional() }), result: FoundListResult },
   'found.restore': { params: Empty, result: FoundListResult },
@@ -465,6 +549,8 @@ export const methods = {
   'pr.status': { params: z.object({ sessionId: Id }), result: PrInfo.nullable() },
   'project.list': { params: z.object({ includeArchived: z.boolean().optional() }), result: z.array(Project) },
   'project.create': { params: z.object({ path: z.string().min(1), name: z.string().min(1).optional() }), result: Project },
+  /** Clone a git URL into a folder on this host, then open it as a project. The folder is on this machine. */
+  'project.clone': { params: z.object({ url: z.string().min(1).max(2000), parent: z.string().min(1).optional(), name: z.string().min(1).max(80).optional() }), result: Project },
   /**
    * IDX-109: `asProject` = "New sandbox" (an empty sandbox project, listed under Projects); omitted = a quick chat's
    * sandbox. `gitInit` (default true) runs `git init` so Diff works.
@@ -515,13 +601,46 @@ export const methods = {
       deferStart: z.boolean().optional(),
       /** The window's pickers chose every value: an unset model or effort means the CLI's own default, never the CLI's last-used one. */
       asPicked: z.boolean().optional(),
+      /** IDX-1113: set by the phone gateway from the paired device when a phone starts a chat in Run without asking, never trusted from the client. */
+      phoneName: z.string().min(1).max(60).optional(),
+      /** Own copy, or the project folder. Omitted keeps today's default for this project. */
+      ownCopy: z.boolean().optional(),
+      /** Remember `ownCopy` for the next chat in this project. */
+      rememberCopy: z.boolean().optional(),
+      /** Make the copy from this chat's folder (same project only). */
+      copyFromSessionId: Id.optional(),
+      /** Hand-over: this chat continues in that chat's folder. */
+      continueFrom: Id.optional(),
     }),
     result: Session,
   },
+  /**
+   * Continue this chat in another agent, in the same folder. When that agent already took part and its provider
+   * session can be resumed, resume it and quote only the turns it missed. Otherwise start a new session.
+   * Pictures that still exist are returned for agents that accept them. Nothing on the earlier chat is deleted.
+   */
+  'session.handover': {
+    params: z.object({
+      fromChatId: Id,
+      profileId: Id,
+      kind: SessionKind,
+      model: z.string().min(1).optional(),
+      permissionMode: PermissionMode.optional(),
+      chatOptions: ChatOptions.optional(),
+      asPicked: z.boolean().optional(),
+    }).strict(),
+    result: z.object({
+      session: Session,
+      pack: ForkPack,
+      images: z.array(z.string().min(1)).max(20),
+      resumed: z.boolean(),
+      fallback: z.string().nullable(),
+    }).strict(),
+  },
   /** IDX addition: a project-less chat = a fresh sandbox plus a Claude session in it, in one call. */
   'session.quickStart': {
-    // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after).
-    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().max(4000).optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional() }),
+    // IDX-61: `firstPrompt` names the quick chat's folder `<date>-<first words>-<id>` (the prompt itself is sent after). Only a naming hint: no length cap here, the window passes `nameHintOf` and the host cuts it again (a long hint never fails a start).
+    params: z.object({ profileId: Id.optional(), kind: SessionKind.optional(), model: z.string().min(1).optional(), permissionMode: PermissionMode.optional(), chatOptions: ChatOptions.optional(), firstPrompt: z.string().optional(), meteredConsent: z.boolean().optional(), asPicked: z.boolean().optional(), phoneName: z.string().min(1).max(60).optional() }),
     result: z.object({ project: Project, session: Session }),
   },
   'session.resume': { params: ById, result: Session },
@@ -540,7 +659,8 @@ export const methods = {
   'session.lineWhy': { params: z.object({ id: Id, messageId: Id, path: z.string().min(1), side: z.enum(['new', 'old']), line: z.number().int().positive() }), result: LineWhy },
   /** IDX-625: undo a snapshot restore (puts back the files saved just before it). */
   'session.snapshotUndo': { params: z.object({ id: Id, messageId: Id, undoId: z.string().regex(/^[0-9a-f]{40,64}$/) }), result: SnapshotRestoreResult },
-  'session.send': { params: z.object({ id: Id, input: UserInput }), result: z.object({ messageId: Id }) },
+  // FS-9: blank text (only spaces) with no picture is refused here, so a phone or tool caller cannot send what the window refuses.
+  'session.send': { params: z.object({ id: Id, input: UserInput.refine((i) => i.text.trim() !== '' || (i.images?.length ?? 0) > 0, { message: SEND_LATENCY.copy.blank }) }), result: z.object({ messageId: Id }) },
   /** IDX-357: run a command typed after `!` in the message box (this Mac, the project folder). Only ever called by the user's Enter in shell mode. */
   'session.runShell': { params: z.object({ id: Id, command: z.string().min(1).max(SHELL_MODE.commandMaxChars) }), result: z.object({ messageId: Id }) },
   /** IDX-358: Ctrl+G: write the draft to a file in the app's data folder to edit it elsewhere. `id` names it for the calls below (never a path). */
@@ -558,6 +678,8 @@ export const methods = {
    * restored and resumes first; `typed: 'no'` = Antigravity, which IDX never types into). `sent: false` = nothing was marked.
    */
   'session.continueAfterRestart': { params: ById, result: z.object({ sent: z.boolean(), typed: z.enum(['now', 'later', 'no']).optional() }) },
+  /** Ticket 1382: the chats that carried on by themselves after this launch (null = none, or the notice was already shown). */
+  'session.restartCarriedOn': { params: Empty, result: z.object({ sessionIds: z.array(Id), at: z.number() }).nullable() },
   /** IDX-422: drop the "Interrupted by restart" mark without sending anything. */
   'session.dismissRestart': { params: ById, result: Ok },
   /** IDX-422: write the run-state snapshot now (called before quit / restart-to-update): marks every working or waiting chat. Returns how many. */
@@ -574,6 +696,8 @@ export const methods = {
   'session.keepChatBranch': { params: z.object({ id: Id, messageId: Id }), result: Session },
   /** IDX-375: the CLI has no conversation for this chat; give the same chat a fresh provider session id. */
   'session.startOver': { params: ById, result: Session },
+  /** FS-12: this chat's own copy could not be made; the person chose to start it in the project folder instead (this chat only). */
+  'session.startInFolder': { params: ById, result: Session },
   /** IDX-199: messages that never reached an agent (crash, quit): handed back once, then forgotten. One chat (`id`) or all. */
   'session.takeReturned': { params: z.object({ id: Id.optional() }), result: z.array(z.object({ sessionId: Id, messages: z.array(ReturnedMessage) })) },
   'session.cancelQueued': { params: z.object({ id: Id, messageId: Id }), result: z.object({ cancelled: z.boolean() }) },
@@ -594,10 +718,23 @@ export const methods = {
   'session.phoneState': { params: ById, result: PhoneState },
   /** IDX-624: the phone remote (Settings ▸ Phone). Desktop windows only: none of these is on PHONE_REMOTE.methods except `phone.folders`. */
   'phone.status': { params: Empty, result: PhoneRemoteStatus },
-  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional() }), result: PhoneRemoteStatus },
+  'phone.configure': { params: z.object({ enabled: z.boolean().optional(), lan: z.boolean().optional(), port: z.number().int().min(1024).max(65535).optional(), away: z.string().max(300).nullable().optional(), relay: z.string().max(300).nullable().optional(), bypassFromPhone: z.boolean().optional(), plainHome: z.boolean().optional(), unencryptedHome: z.boolean().optional(), find: z.boolean().nullable().optional(), findPair: z.boolean().optional() }), result: PhoneRemoteStatus },
   /** A fresh one-time code (any earlier unused one stops working). `via` picks the address in the QR. */
-  'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan']) }), result: PhonePairing },
+  'phone.startPairing': { params: z.object({ via: z.enum(['tailscale', 'lan', 'away', 'relay']) }), result: PhonePairing },
   'phone.revoke': { params: z.object({ deviceId: Id }), result: PhoneRemoteStatus },
+  /** Removes every phone and changes the relay room, so each phone has to pair again. */
+  'phone.unpairAll': { params: Empty, result: PhoneRemoteStatus },
+  /** Review D-4: the code on screen is no longer shown (sheet or page closed, window gone): the Mac drops it and its QR secret at once. */
+  'phone.cancelPairing': { params: Empty, result: z.object({ ok: z.literal(true) }) },
+  /**
+   * IDX-1356: the owner's click on the find prompt: the number he picked (`pick`), or null for "None of these". Only the exchange's own
+   * code pairs; a decoy or null ends the request and counts as a refusal (three ignore that phone). Desktop windows only.
+   */
+  'phone.find.answer': { params: z.object({ id: z.string().min(1).max(64), pick: z.string().regex(/^\d{6}$/).nullable() }), result: PhoneRemoteStatus },
+  /** IDX-1356: a phone turned away is no longer ignored (Settings ▸ Phone ▸ Turned away ▸ Clear). Desktop windows only. */
+  'phone.find.clear': { params: z.object({ id: z.string().min(1).max(64) }), result: PhoneRemoteStatus },
+  /** IDX-1356 R4-10: Esc or "Not now" on the find prompt: the request ends, not counted as a refusal (desktop only). */
+  'phone.find.later': { params: z.object({ id: z.string().min(1).max(64) }), result: PhoneRemoteStatus },
   /** Folders a phone may add as a project (subfolders of the folders that hold projects; never the whole disk). */
   'phone.folders': { params: Empty, result: z.array(PhoneFolder) },
   /**
@@ -606,6 +743,15 @@ export const methods = {
    */
   /** IDX-747 P6: the phone's Usage glance (read-only; `enabled: false` while Labs ▸ Phone usage is Off). */
   'phone.usage': { params: Empty, result: PhoneUsage },
+  /**
+   * IDX-1335 (finding 5): a step-up challenge for Run without asking from this phone, bound to the action and its target (chat, project,
+   * permission, or `new` for a quick chat). `message` (base64) is what the phone's registered key signs after Face ID; the signature comes
+   * back as `stepUp: { id, signature }` on that one call. Refused while the Mac's switch is off.
+   */
+  'phone.stepUp.start': {
+    params: z.object({ deviceId: Id, action: z.enum(['setMode', 'create', 'quickStart', 'answer']), target: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/) }),
+    result: z.object({ id: z.string(), message: z.string(), actionText: z.string(), expiresAtSec: z.number().int(), macId: z.string() }),
+  },
   'phone.alerts.get': { params: z.object({ deviceId: Id }), result: PhoneAlerts },
   'phone.alerts.set': {
     params: z.object({ deviceId: Id, enabled: z.boolean().optional(), kinds: PhoneAlertKinds.partial().optional(), reset: z.literal(true).optional() }),
@@ -647,7 +793,8 @@ export const methods = {
   /** IDX-460: rebuild a chat's record from its stored rows now (Labs switch permitting); returns the record. */
   'context.refresh': { params: z.object({ chatId: Id }).strict(), result: ContextRecord },
   /** IDX-460 A3: the hand-off pack of a chat (record lines with sources + last turns verbatim + transcript path), capped at `CHAT_FORK.budgetChars`. */
-  'context.pack': { params: z.object({ chatId: Id }).strict(), result: ForkPack },
+  // IDX-1269: `before` = only the turns before that message (the app's "start again from here" for agents that cannot rewind).
+  'context.pack': { params: z.object({ chatId: Id, before: Id.optional(), toProfileId: Id.optional() }).strict(), result: ForkPack },
   /** IDX-460 A3: record that `childId` was forked from `parentId` (both records get a link line; `context.forks` lists them). */
   'context.linkFork': { params: z.object({ parentId: Id, childId: Id }).strict(), result: z.object({ ok: z.literal(true) }) },
   'context.forks': { params: z.object({ chatId: Id }).strict(), result: ForkLinks },
@@ -676,6 +823,8 @@ export const methods = {
   'recall.search': { params: RecallSearchParams, result: z.array(RecallHit) },
   /** IDX-1165: the same chats newest first with no query (the Projects page's Past chats tab), paged by `before`. */
   'recall.recent': { params: RecallRecentParams, result: z.array(RecallHit) },
+  /** IDX-1405: Past chats grouped by folder (read-only, from the same index). */
+  'recall.folders': { params: RecallFoldersParams, result: z.array(RecallFolder) },
   'recall.read': { params: RecallReadParams, result: RecallRead },
   'recall.status': { params: z.object({}), result: RecallStatus },
   'recall.rebuild': { params: z.object({}), result: RecallStatus },
@@ -689,10 +838,13 @@ export const methods = {
    * `reason` says why there is none: `no_file` (the job reports no output file), `refused` (outside the allowed places), `unreadable`.
    */
   'session.jobTail': {
-    params: z.object({ id: Id, taskId: Id }),
+    /** IDX-1410: `full` = the log view in Details: the same file under the same rules, up to `BACKGROUND_JOBS.logLines` lines, blank lines kept. */
+    params: z.object({ id: Id, taskId: Id, full: z.boolean().optional() }),
     result: z.object({
       lines: z.array(z.string()),
       reason: z.enum(['no_file', 'refused', 'unreadable']).optional(),
+      /** IDX-1410: the file is longer than what was read; `lines` is its end. */
+      truncated: z.boolean().optional(),
       /** IDX-758: latest processor sample for this job's pid (and its process group when it leads one). Absent until the poll has seen it. */
       cpu: z.object({ pct: z.number().nonnegative(), quietMs: z.number().int().nonnegative() }).optional(),
     }),
@@ -714,7 +866,7 @@ export const methods = {
       via: z.enum(['mac', 'phone', 'agent']).optional(),
       /** IDX-1185: set by the phone gateway from the paired device, never trusted from the client. */
       phoneName: z.string().min(1).max(60).optional(),
-      phonePath: z.enum(['tailscale', 'lan']).optional(),
+      phonePath: z.enum(['tailscale', 'lan', 'away', 'relay']).optional(),
     }),
     result: Permission,
   },
@@ -729,7 +881,8 @@ export const methods = {
     result: z.object({ outputStyle: z.string().optional(), availableOutputStyles: z.array(z.string()), fastModeState: z.enum(['off', 'cooldown', 'on']).optional(), fastModeDisabledReason: z.string().optional() }),
   },
   'session.setModel': { params: z.object({ id: Id, model: z.string().min(1) }), result: Session },
-  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode }), result: Session },
+  /** IDX-1113: `phoneName` is set by the phone gateway when a phone turns Run without asking on (the chat gets one line saying so). */
+  'session.setMode': { params: z.object({ id: Id, mode: PermissionMode, phoneName: z.string().min(1).max(60).optional() }), result: Session },
   'session.rename': { params: z.object({ id: Id, title: z.string().min(1) }), result: Session },
   /** IDX-1132: summarise one chat now. Does not throw when the engine is off or fails. */
   'session.smartSummarise': {
@@ -850,8 +1003,37 @@ export const methods = {
     params: z.object({
       query: z.string().trim().min(SEARCH.minQueryChars).max(SEARCH.maxQueryChars),
       limit: z.number().int().positive().max(SEARCH.maxLimit).optional(),
+      /** Explicit filters win over the same prefix typed in `query`. All optional, so an older caller still parses. */
+      projectId: ProjectId.optional(),
+      agent: z.string().trim().min(1).max(40).optional(),
+      accountId: Id.optional(),
+      since: z.number().int().nonnegative().optional(),
+      until: z.number().int().nonnegative().optional(),
+      hasFiles: z.boolean().optional(),
+      needsYou: z.boolean().optional(),
     }),
     result: z.array(SessionSearchHit),
+  },
+  /** Files a chat wrote (reports, pictures, pages, documents), including the copy kept after the original is removed. */
+  'output.list': {
+    params: z.object({ projectId: ProjectId.optional() }),
+    result: z.array(OutputFile),
+  },
+  'output.preview': {
+    params: z.object({ id: Id }),
+    result: OutputPreview,
+  },
+  'output.reveal': {
+    params: z.object({ id: Id }),
+    result: z.object({ ok: z.boolean(), path: z.string().optional() }),
+  },
+  'output.open': {
+    params: z.object({ id: Id }),
+    result: z.object({ ok: z.boolean() }),
+  },
+  'output.continue': {
+    params: z.object({ id: Id }),
+    result: z.object({ projectId: ProjectId, text: z.string(), name: z.string() }),
   },
   /** IDX-700: the search index's state (Settings > Data, ⌘K). */
   'search.status': { params: z.object({}), result: SearchIndexStatus },
@@ -886,6 +1068,20 @@ export const methods = {
   'orchestration.delegate': { params: OrchDelegateParams, result: OrchDelegateResult },
   'orchestration.stop': { params: z.object({ childId: Id }), result: Ok },
   'orchestration.collect': { params: z.object({ childId: Id }), result: OrchRow },
+  /** Merge a finished worker's branch into the lead's folder (no push), then remove the worker's copy. A conflict leaves nothing half merged. */
+  'orchestration.bringIn': { params: z.object({ childId: Id, asUncommitted: z.boolean().optional() }), result: OrchBringIn },
+  /** Send a note to one worker. A worker that has not started yet is refused. */
+  'orchestration.note': { params: z.object({ childId: Id, text: z.string().min(1).max(4_000) }), result: Ok },
+  /** Stop every worker of this chat that has not finished. Does not start the next queued one. */
+  'orchestration.stopAll': { params: z.object({ mainId: Id }), result: Ok },
+  /** Start the same task again, as a new worker. */
+  'orchestration.rerun': { params: z.object({ childId: Id }), result: OrchDelegateResult },
+  /** The per-chat switch. On lets this chat start workers. */
+  'orchestration.setLead': { params: z.object({ mainId: Id, on: z.boolean() }), result: z.object({ on: z.boolean() }).strict() },
+  /** Workers that are queued or already need you, newest first. Read-only. */
+  'orchestration.waiting': { params: Empty, result: OrchWaiting },
+  /** Every started worker with its lead chat, newest first. Read-only; the sidebar nests worker rows from it. */
+  'orchestration.links': { params: Empty, result: OrchLinks },
   /** IDX-698: snoozed chats (a time, or until the chat replies). Kept in the host database; `snooze.changed` follows every change. */
   /** IDX-522: the lessons ledger (Labs ▸ Lessons). On demand only; entries are never deleted. */
   'lesson.search': { params: LessonSearchParams, result: z.array(Lesson) },
@@ -895,12 +1091,32 @@ export const methods = {
   'lesson.check': { params: LessonCheckParams, result: z.array(LessonConflict) },
   'lesson.context': { params: LessonContextParams, result: LessonContextResult },
   /**
-   * Ticket 800: one Continue when this chat's limit resets. Not saved. `arm` replaces any earlier tick for the same chat.
-   * `at` is the reset time in ms. A time in the past or too far ahead is refused.
+   * Ticket 800, IDX-897: one Continue when this chat's limit resets, kept in the host database (a restart re-arms it). `arm` is the
+   * person's tick (it replaces any earlier one for the same chat); `clear` cancels it. `at` is the reset time in ms; a time in the past or
+   * too far ahead is refused. `limitResume.changed` follows every change.
    */
-  'limitResume.list': { params: Empty, result: z.array(z.object({ sessionId: Id, at: z.number() })) },
-  'limitResume.arm': { params: z.object({ sessionId: Id, at: z.number() }), result: z.object({ sessionId: Id, at: z.number() }) },
+  'limitResume.list': { params: Empty, result: z.array(LimitResume) },
+  'limitResume.arm': { params: LimitResumeArmParams, result: LimitResume },
   'limitResume.clear': { params: z.object({ sessionId: Id }), result: Ok },
+  /**
+   * IDX-1113: the update centre's agent rows. `get` answers from what the host last looked up (`fresh` looks again); `run` starts the agents'
+   * own updates one after the other and answers at once with the state (`agentUpdates.changed` follows every step). Nothing runs without `run`.
+   */
+  'agentUpdates.get': { params: AgentUpdatesGetParams, result: AgentUpdatesState },
+  'agentUpdates.run': { params: AgentUpdatesRunParams, result: AgentUpdatesState },
+  /** Installed against newest, including agents that are already current. */
+  'agentUpdates.inventory': { params: Empty, result: z.array(AgentInventoryRow) },
+  /** Agents added by command. `list` is what is saved; `catalog` is the public registry; `add` stores a row and does not download. */
+  'acpAgents.list': { params: Empty, result: z.array(AcpAgentRow) },
+  'acpAgents.catalog': { params: Empty, result: z.array(AcpCatalogRow) },
+  'acpAgents.add': { params: AcpAgentsAddParams, result: AcpAgentRow },
+  'acpAgents.remove': { params: AcpAgentsRemoveParams, result: Ok },
+  /** IDX-1399: programs the chats started on their own (detached agent CLIs and jobs carrying the chat id); `chatAgents.changed` follows every change. */
+  'chatAgents.list': { params: Empty, result: z.array(ChatAgentProc) },
+  /** IDX-1399: one SIGTERM to one listed program, only when a fresh scan still shows it (same pid, start time and chat). */
+  'chatAgents.stop': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ stopped: z.boolean() }) },
+  /** IDX-1421: the STATUS.log of one listed program (only the path the host itself found), newest part, redacted. `found` false = nothing read. */
+  'chatAgents.readLog': { params: z.object({ sessionId: Id, pid: z.number().int().positive() }).strict(), result: z.object({ found: z.boolean(), text: z.string(), bytes: z.number(), cut: z.boolean() }) },
   'snooze.list': { params: Empty, result: z.array(Snooze) },
   'snooze.set': { params: SnoozeSetParams, result: z.array(Snooze) },
   /** Wake now: the chat is back in its list with the New reply dot (`quiet` = without the dot: Undo of a snooze). */
@@ -1057,6 +1273,8 @@ export const methods = {
   'frecency.forget': { params: Empty, result: z.object({ removed: z.number().int() }) },
   /** IDX-699: the work that keeps the Mac awake right now (main asks once after it connects; the event keeps it current). */
   'power.keepAwake': { params: Empty, result: KeepAwakeWorkSchema },
+  /** IDX-1265: the chats kept awake on purpose (in memory: quitting lets go). With `sessionId` and `on`, turns one on or off first. */
+  'power.chatAwake': { params: z.object({ sessionId: Id.optional(), on: z.boolean().optional() }), result: z.object({ ids: z.array(Id) }) },
   /** IDX-412: the safety prefs (Trust levels, Always use Bypass, Bypass confirmations) held by the host. */
   /** IDX-708: Settings ▸ Labs: every registered switch with its position (host-owned, stored in the settings table). */
   'labs.get': { params: Empty, result: LabsSnapshot },
@@ -1066,6 +1284,7 @@ export const methods = {
   'mcp.call': { params: CliBridgeCallParams, result: CliBridgeCallResult },
   'mcp.state': { params: Empty, result: CliBridgeState },
   'mcp.undo': { params: CliBridgeUndoParams, result: CliBridgeState },
+  'mcp.memory.decide': { params: MemoryDecideParams, result: CliBridgeState },
   /** IDX-708 rollback kit: what restoring a backup taken at `since` would lose (read only). */
   'rollback.losses': { params: RollbackLossesParams, result: RollbackLosses },
   'safety.get': { params: Empty, result: SafetyPrefsSnapshot },
@@ -1171,6 +1390,7 @@ export const methods = {
   'worktree.copies': {
     params: Empty,
     result: z.object({
+      keepDays: z.number().int().nonnegative().optional(),
       copies: z.array(z.object({
         sessionId: Id,
         title: z.string(),
@@ -1178,6 +1398,9 @@ export const methods = {
         idle: z.boolean(),
         bytes: z.number().int().nonnegative(),
         paths: z.array(z.string()).max(200),
+        totalBytes: z.number().int().nonnegative().optional(),
+        usedAt: z.number().int().nonnegative().optional(),
+        sizePartial: z.boolean().optional(),
       })),
     }),
   },
@@ -1186,10 +1409,39 @@ export const methods = {
     params: z.object({ id: Id, paths: z.array(z.string().max(500)).max(200) }),
     result: z.object({ freed: z.number().int().nonnegative() }),
   },
+  /** The project's include list (defaults when the file is absent). */
+  'worktree.includeGet': {
+    params: z.object({ projectId: ProjectId }),
+    result: z.object({ text: z.string(), saved: z.boolean(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
+  },
+  /** Write the include list into the project. A bad line writes nothing. */
+  'worktree.includeSet': {
+    params: z.object({ projectId: ProjectId, text: z.string().max(20_000) }),
+    result: z.object({ text: z.string(), patterns: z.array(z.string()).max(WORKTREE_TASK.seed.maxPatterns) }),
+  },
+  /** Merge this chat's copy into the project folder. Nothing is pushed, and the reply names no copy path. */
+  'worktree.bringIn': { params: z.object({ id: Id, asUncommitted: z.boolean().optional() }), result: OrchBringIn },
+  /** Where the next chat in this project works. Unset reads as the project folder. */
+  'worktree.choiceGet': { params: z.object({ projectId: ProjectId }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
+  'worktree.choiceSet': { params: z.object({ projectId: ProjectId, mode: z.enum(['copy', 'folder']) }), result: z.object({ mode: z.enum(['copy', 'folder']) }) },
+  /** How many days a finished copy is kept. 0 keeps them. */
+  'worktree.keepSet': { params: z.object({ days: z.number().int().min(0).max(WORKTREE_TASK.keep.maxDays) }), result: z.object({ days: z.number().int().nonnegative() }) },
   /** IDX-114 (temporary): Pick projects from Yantra. */
   ...yantraImportMethods,
   /** IDX-169/170: trust levels' folder trust, Always-allow rules, macOS permission guide. */
   ...trustMethods,
+  /** IDX-1247: voice notes from the phone (`voice.status` and `voice.transcribe` are phone methods; config is Mac only). */
+  ...voiceMethods,
+  /** IDX-1113: pictures from a phone (`phone.attachment.put`, `session.image`). */
+  ...phoneAttachMethods,
+  /** One Toolbox for every agent: tool servers, skills, commands and plugins. */
+  ...toolboxMethods,
+  /** One memory for every agent. The app keeps it. A chat is handed it with no extra step. */
+  ...memoryMethods,
+  /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
+  ...scheduleMethods,
+  /** The app reports what a browser drive did. */
+  'browser.driveResult': { params: BrowserDriveResultParams, result: Ok },
 } as const satisfies Record<string, MethodSpec>;
 
 export type MethodName = keyof typeof methods;

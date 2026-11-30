@@ -20,6 +20,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, livePorts, log, openAllProjects, rendererFor, results, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browseroverlay-'));
@@ -61,12 +62,12 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0], WAIT);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const M = await rendererFor(PORTS, first.id);
+  await M.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined); // IDX-1433: a hidden window has no page focus, and a menu only closes on Esc when the page has it
   await M.eval(`document.documentElement.dataset.theme = 'dark'`);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /overlay chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: open the chat through the window's store; the project row has no Expand button now and its chats are not drawn while it is folded.
+  await nav.chat(M, 'chat-ov', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
@@ -74,6 +75,12 @@ try {
   const pageBounds = () => run.main.eval(`__idxWindows.browserPages().find((p) => p.url.startsWith(${JSON.stringify(FIX)}))?.bounds ?? null`);
   await until('page attached', async () => (await attached()) === 1, WAIT);
   await sleep(800);
+  // IDX-1259 / CapabilitiesNotice: a fresh data folder shows the "Working features are on" toast top right, over the page; a toast is an overlay, so it would
+  // hold the still up for the whole run. The check is about menus: dismiss that one notice (by its own Dismiss button) before the control step.
+  await until('capabilities toast', () => M.eval(`!!document.querySelector('[data-kit=toast]')`), 4000).catch(() => {});
+  await M.eval(`document.querySelectorAll('[data-kit=toast] button[aria-label=Dismiss]').forEach((b) => b.click())`);
+  await until('toast gone', () => M.eval(`!document.querySelector('[data-kit=toast]')`), 4000).catch(() => {});
+  await sleep(300);
 
   const hostBox = () => M.eval(`(() => { const h = document.querySelector('[data-testid=native-view-host]'); if (!h) return null; const r = h.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, state: h.dataset.native ?? null }; })()`);
   const menuBox = () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); if (!m) return null; const r = m.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; })()`);
@@ -140,6 +147,10 @@ try {
   check('2 nothing else is drawn in the panel (no stray thumbnail)', (await panelImages()) === 1, await panelImages());
   await M.shot(join(OUT, '2-menu-over-page-still.png'));
   await escape();
+  // IDX-1551: focus is NOT blurred here any more: Esc hands focus back to the More button as for a person, and that hand-back must not pop the button's tooltip
+  // over the page (it kept the still up for as long as the button had focus; this step used to blur it, which hid the bug).
+  // The pointer is moved off the button, as a person's is after a click: a pointer resting on it brings its hover tooltip (IDX-1191), an overlay that rightly covers the page.
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 300, y: 700 });
   const t0 = Date.now();
   await until('live again', async () => (await attached()) === 1, 2000, 20).catch(() => {});
   const back = Date.now() - t0;

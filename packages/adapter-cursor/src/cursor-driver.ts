@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { editPathsOf } from '@idx/protocol/safe-path'
 import { EventEmitter } from 'node:events'
 import { basename, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
@@ -10,6 +11,7 @@ import type {
   CommandInfo, DriverEvents, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
   PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
+import { acpMcpServers } from '@idx/protocol/driver'
 import {
   AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn,
   type AcpContentBlock, type AcpInitializeResult, type AcpPermissionOutcome, type AcpPromptResult, type AcpRequestPermission,
@@ -58,6 +60,14 @@ interface PendingPlan { resolve(accepted: boolean | 'cancelled'): void }
 /** IDX-949: a `cursor/ask_question` waiting for the person. `options` maps each question's labels back to the ids Cursor wants in the answer. */
 interface PendingQuestion { questions: Array<{ id: string; prompt: string; options: Array<{ id: string; label: string }> }>; resolve(outcome: unknown): void }
 
+/** The file an edit will write, from a diff or the first location. Empty when the CLI has not said yet. */
+function editTarget(t: AcpToolCall | undefined): string | undefined {
+  if (!t) return undefined
+  const diff = t.content?.find((c) => c.type === 'diff')
+  const file = diff && diff.type === 'diff' ? diff.path : t.locations?.[0]?.path
+  return typeof file === 'string' && file !== '' ? file : undefined
+}
+
 /**
  * IDX-459: Cursor CLI over the Agent Client Protocol (`cursor-agent acp`). One long-lived process per chat, like the Gemini
  * ACP driver: streamed text, tool steps, approve/deny cards, stop (`session/cancel`), resume (`--resume <chat id>`).
@@ -92,6 +102,13 @@ export class CursorAcpDriver implements SessionDriver {
   /** A model Cursor runs that is not in the included set and could not be switched: sends are refused (never billed silently). */
   #blocked: string | undefined
   #alwaysAllowed = new Set<string>()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
 
   constructor(sessionId: string, deps: CursorDeps) {
     this.sessionId = sessionId
@@ -332,7 +349,7 @@ export class CursorAcpDriver implements SessionDriver {
     this.#version = init.agentInfo?.version ?? ''
     // IDX never sends `authenticate`: with no stored login it would open a browser sign-in. A signed-in CLI (stored login,
     // CURSOR_API_KEY or CURSOR_AUTH_TOKEN) is already authenticated at start-up; otherwise session/new says so (not_signed_in).
-    const setup = await conn.request<{ sessionId?: string } & Parameters<typeof classifySetup>[0]>('session/new', { cwd: opts.cwd, mcpServers: [] }, ms)
+    const setup = await conn.request<{ sessionId?: string } & Parameters<typeof classifySetup>[0]>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer) }, ms)
     if (typeof setup.sessionId !== 'string') throw new Error(`${basename(file)} acp returned no session id`)
     this.#acpSessionId = setup.sessionId
     // The chat id that `--resume` takes is the store id: the first session's id, then the id passed to --resume.
@@ -405,12 +422,14 @@ export class CursorAcpDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
+    const known = this.#trackTool(turn, req.toolCall)
     const kind = req.toolCall.kind
-    const key = `${kind ?? 'other'}:${req.toolCall.title ?? req.toolCall.toolCallId}`
-    if (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind)) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
-    const id = (this.#d.newId ?? randomUUID)()
     const { name, input } = presentTool(req.toolCall)
+    // IDX-1411: Always binds the command the card shows, never a title the CLI may share between commands.
+    const key = `${kind ?? 'other'}:${kind === 'execute' && typeof input.command === 'string' ? input.command : req.toolCall.title ?? req.toolCall.toolCallId}`
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.has(key) || autoApproves(this.#mode, kind, this.#cwd, editPathsOf(before, known, req.toolCall)))) return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
+    const id = (this.#d.newId ?? randomUUID)()
     const permission: DriverPermission = {
       id, sessionId: this.sessionId, tool: name, input, suggestions: [], toolUseId: req.toolCall.toolCallId,
       title: req.toolCall.title, displayName: name,
@@ -554,22 +573,26 @@ export class CursorAcpDriver implements SessionDriver {
     if (prev) {
       const merged: AcpToolCall = { ...prev, ...Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined)) }
       turn.tools.set(t.toolCallId, merged)
+      this.#noteEdit(prev, merged)
       return merged
     }
     turn.tools.set(t.toolCallId, t)
     turn.toolCount += 1
-    // Cursor writes the file itself: the host snapshots the old content on this event, which must come before the write.
-    if (isEditKind(t.kind)) {
-      const path = t.content?.find((c) => c.type === 'diff')
-      const file = path && path.type === 'diff' ? path.path : t.locations?.[0]?.path
-      if (file !== undefined && file !== '') this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
-    }
+    this.#noteEdit(undefined, t)
     const { name, input } = presentTool(t)
     const now = this.#d.now ?? Date.now
     const open = turn.open ?? { id: `cursor-msg:${(this.#d.newId ?? randomUUID)()}`, sessionId: this.sessionId, role: 'assistant' as const, parts: [], ts: now() }
     turn.open = undefined
     this.events.emit('message', { ...open, parts: [...open.parts, { type: 'tool_use', id: t.toolCallId, name, input }], partial: false })
     return t
+  }
+
+  /** Cursor writes the file itself. Snapshot when the path is first known, including when it arrives on a later update. */
+  #noteEdit(prev: AcpToolCall | undefined, t: AcpToolCall): void {
+    if (!isEditKind(t.kind ?? prev?.kind)) return
+    const file = editTarget(t)
+    if (file === undefined || file === editTarget(prev)) return
+    this.events.emit('fileWillChange', { path: resolvedChangePath(this.#cwd, file), toolUseId: t.toolCallId })
   }
 
   #toolUpdate(turn: Turn, u: AcpToolCall): void {

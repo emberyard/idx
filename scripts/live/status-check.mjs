@@ -18,6 +18,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { LIVE_STATUS, QUEUED_WORD } from '../../packages/protocol/src/config.ts';
 import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-status-'));
@@ -55,7 +56,7 @@ try {
     await until('chat open', async () => { await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`); await sleep(900); return M.eval(`!!document.querySelector('textarea[aria-label=Message]')`); }, 15000, 100);
   };
   const line = () => M.eval(`(() => { const l = document.querySelector('[data-testid=live-status]'); return l ? { text: l.querySelector('[data-live-text]')?.textContent ?? '', all: l.innerText, quiet: l.getAttribute('data-quiet'), kind: l.getAttribute('data-kind'), stop: !!([...l.querySelectorAll('button')].find((b) => /Stop/.test(b.innerText))), spoken: l.querySelector('[role=status]')?.textContent ?? '' } : null; })()`);
-  const chips = () => M.eval(`[...document.querySelectorAll('[data-subagent]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-testid=subagent-live]')?.textContent ?? null }))`);
+  const chips = () => M.eval(`[...document.querySelectorAll('[data-run-row]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-run-line]')?.textContent ?? null }))`);
   /** Samples the window and the host together until `done()` or the time is up. */
   async function watch(s, done, ms, extra) {
     const samples = [];
@@ -80,8 +81,8 @@ try {
   const tool = s1.filter((x) => x.line?.kind === 'tool');
   const foldText = await M.eval(`document.querySelector('[role=log]')?.innerText ?? ''`);
   // Ticket 793: an open work fold already names the step, so the status line stays away. Ticket 755: wherever the step is said, it is the words, not the chat clock.
-  // The line is "long step · 1s": the words, then the step's own clock. It must not be only a clock.
-  check('1 slow tool: the step is named in words (the open fold, or the status line) and the status line does not repeat the chat clock (tickets 755, 793)', /long step/.test(foldText) && tool.every((t) => /^long step\b/.test(t.line.text) && !/^\d+s$/.test(t.line.text.trim())), { samples: tool.length, line: tool[2]?.line });
+  // #1144 (IDX-1247): the open work fold names the step, so the line then says "Working · 1s" (the word, then the step's own clock); with no fold open it is "long step · 1s". It must not be only a clock.
+  check('1 slow tool: the step is named in words (the open fold, or the status line) and the status line does not repeat the chat clock (tickets 755, 793)', /long step/.test(foldText) && tool.every((t) => (/^long step\b/.test(t.line.text) || t.line.text.startsWith(`${LIVE_STATUS.copy.working} · `)) && !/^\d+s$/.test(t.line.text.trim())), { samples: tool.length, line: tool[2]?.line });
   const sent = s1.find((x) => x.extra === true || x.line?.kind === 'sent' || x.line?.kind === 'tool');
   check('1 slow tool: a line is on screen from the first samples after Send (never a blank wait)', !!sent && sent.t < 2500, { t: sent?.t, via: sent?.line?.kind ?? (sent?.extra ? 'fold' : null) });
   await until('settled', async () => (await hostStatus(a)) !== 'working', 20000);
@@ -96,7 +97,7 @@ try {
   await until('working', async () => (await hostStatus(q)) === 'working', 10000);
   await send(q, 'also add tests', 'queue');
   const qline = await until('queued line', () => M.eval(`document.querySelector('[data-queued-state]')?.innerText ?? null`), 8000).catch(() => null);
-  check('4 a queued message has its own "Queued · …" line, and the status line does not count it again', /^Queued · /.test(qline ?? '') && !/message queued/.test((await line())?.text ?? ''), { qline, line: await line() });
+  check('4 a queued message has its own "Queued" line (#1144: the running step is the status line), and the status line does not count it again', (qline ?? '').startsWith(QUEUED_WORD) && !/message queued/.test((await line())?.text ?? ''), { qline, line: await line() });
   await until('settled', async () => (await hostStatus(q)) !== 'working', 30000);
 
   // ---------- 2. parallel sub-agents ----------
@@ -120,17 +121,19 @@ try {
   await openChat(bgw.id);
   await send(bgw, '!bg start');
   // Stop while the list is still on screen. Waiting for it to leave (extra === null) races the job ending, and the next check then has nothing to open.
-  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /^1 running\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
+  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /^Background work · 1 running\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
   const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
+  check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^Background work · 1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
   await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
   const opened = await strip();
   // IDX-955: #733 (IDX-884): a dev server row shows a short plain name; the full sentence/command is in the hover.
-  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title]')].some((e) => /npm run dev/.test(e.getAttribute('title') ?? ''))`);
+  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title], [data-testid=background-work] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
   check('3 opening the summary shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
-  await until('background task ended', async () => (await strip()) === null, 20000).catch(() => undefined);
-  check('3 the list goes when the background task ends', (await strip()) === null && (await line()) === null);
+  // IDX-1517 (#1491): the one Background work block stays under the reply after the job ends (the ending is a note in it, until the person writes again),
+  // so "the list goes" became "nothing is counted as running any more".
+  await until('background task ended', async () => !/\d+ running/.test((await strip())?.header ?? ''), 20000).catch(() => undefined);
+  check('3 the running count goes when the background task ends (the block keeps the ended note)', !/\d+ running/.test((await strip())?.header ?? '') && (await line()) === null);
 
   // ---------- 5. silent for 100 s ----------
   const z = await chat();
@@ -140,9 +143,9 @@ try {
   const age = s5.find((x) => x.line?.quiet === 'age');
   const quiet = s5.at(-1);
   // The quiet mark is the word "quiet" after the step clock ("long step · 31s · quiet"), still inside the 30s window.
-  check('5 after ~30 s of silence the line says "quiet Ns"', !!age && /quiet/.test(age.line.all) && /long step/.test(age.line.all) && age.t > 27000 && age.t < 37000, age?.line);
+  check('5 after ~30 s of silence the line says "quiet Ns"', !!age && /quiet/.test(age.line.all) && /long step|^Working/.test(age.line.all) && age.t > 27000 && age.t < 37000, age?.line);
   check('5 after 90 s: "No activity for 1m …", with Stop beside it (IDX-839: plus Keep waiting and Diagnostics)', quiet.line?.quiet === 'quiet' && /No activity for 1m \d+s/.test(quiet.line.all) && /Keep waiting/.test(quiet.line.all) && quiet.line.stop && quiet.t > 88000 && quiet.t < 100000, quiet.line);
-  check('5 the words a screen reader hears name the step, not the clock', /^long step/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
+  check('5 the words a screen reader hears name the step, not the clock', /^(long step|Working)/.test(quiet.line?.spoken ?? '') && !/\d+s/.test((quiet.line?.spoken ?? '').split('. ')[0]), quiet.line?.spoken);
   await M.shot(join(OUT, 'no-output.png'));
   await M.eval(`[...document.querySelectorAll('[data-testid=live-status] button')].find((b) => /Stop/.test(b.innerText))?.click()`);
   await until('stopped', async () => (await hostStatus(z)) !== 'working', 15000);
@@ -155,8 +158,9 @@ try {
   await openChat(f.id);
   await send(f, '!long:20000 follow');
   const workOpen = () => M.eval(`(() => { const b = [...document.querySelectorAll('[data-work-label]')].map((l) => l.closest('button')).at(-1); return b ? b.getAttribute('aria-expanded') : null; })()`);
-  await until('follow opens the running block', async () => (await workOpen()) === 'true', 15000).catch(() => {});
-  check('6 follow on: the running work block opens by itself', (await workOpen()) === 'true', await workOpen());
+  // IDX-1433: `followWorkDefault` (chat/follow.ts) now keeps the running block FOLDED: the running turn has one sign, the line at the foot, so the block no longer opens by itself.
+  await until('running block drawn', async () => (await workOpen()) !== null, 15000).catch(() => {});
+  check('6 follow on: the running work block stays folded (the single running line is its sign)', (await workOpen()) === 'false', await workOpen());
   const stepStates = () => M.eval(`[...document.querySelectorAll('[data-tool-step]')].map((d) => d.querySelector('button')?.getAttribute('aria-expanded'))`);
   const during = await stepStates();
   check('6 follow on: at most one step is open while it runs', during.filter((x) => x === 'true').length <= 1, during);

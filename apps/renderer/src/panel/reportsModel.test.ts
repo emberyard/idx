@@ -53,3 +53,26 @@ describe('reportsModel (ticket 658)', () => {
     expect(groupReports(list, 'nothing', '/p')).toEqual([]);
   });
 });
+
+describe('IDX-1331: who keeps the page in front between the Browser and Reports tabs', () => {
+  it('a page asked for just now is remembered for a moment, per project', async () => {
+    const { notePageAsked, pageJustAsked, resetFrontMemoryForTests } = await import('./reportsModel');
+    resetFrontMemoryForTests();
+    expect(pageJustAsked('p1', 1000)).toBe(false);
+    notePageAsked('p1', 1000);
+    expect(pageJustAsked('p1', 2000)).toBe(true);
+    expect(pageJustAsked('p2', 2000)).toBe(false);
+    expect(pageJustAsked('p1', 1000 + 2501)).toBe(false);
+  });
+  it('a tab taken down and put straight back carries on from what it had seen; later it starts fresh', async () => {
+    const { keepSeenFront, takeSeenFront, resetFrontMemoryForTests } = await import('./reportsModel');
+    resetFrontMemoryForTests();
+    const seen = { kind: 'reports' as const, key: 't1|file:///a.html', ids: new Set(['t1']) };
+    keepSeenFront('p1', seen, 1000);
+    expect(takeSeenFront('p1', 'sites', 1100)).toBeNull();
+    expect(takeSeenFront('p1', 'reports', 1100)).toBe(seen);
+    expect(takeSeenFront('p1', 'reports', 1100)).toBeNull(); // taken once
+    keepSeenFront('p1', seen, 1000);
+    expect(takeSeenFront('p1', 'reports', 1000 + 801)).toBeNull();
+  });
+});

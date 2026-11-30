@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, revealChatRow, livePorts } from './lib.mjs';
+import { LAYOUT } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-menus-'));
 mkdirSync(OUT, { recursive: true });
@@ -176,8 +177,8 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const setSize = async (id, s) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(id)}, {x:0,y:0,width:${s.width},height:${s.height}})`); await sleep(700); };
   const M = await rendererFor(PORTS, first.id);
-  // IDX-955: IDX-879 (#737) turned the project tab strip off by default; this suite checks the strip tab's menu, so it turns Project tabs on.
-  await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); p.showProjectTabs = true; p.projectTabsChosen = true; localStorage.setItem('idx.prefs', JSON.stringify(p)); location.reload(); })()`);
+  // IDX-1259: the project tab strip and its prefs are gone; the page still reloads once so the absence check below runs on a fresh window.
+  await M.eval(`location.reload()`);
   await until('window ready after reload', () => M.eval(`!!window.__idxTest`), 30000);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
@@ -215,7 +216,15 @@ try {
     }
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
     await probe(M, ctx, 'sidebar chat row (right-click)', rowContext('[data-chat-row="chat-a"] button'));
-    await probe(M, ctx, 'project strip tab (right-click)', rowContext('[data-project-tab], [role=tab]'));
+    // IDX-1259: the header no longer draws project tabs, so there is no strip-tab menu to probe; the project menu is the sidebar line's (probed above).
+    // With the sidebar hidden the header must carry no tab strip. Under the wide threshold the sidebar is an icon rail and there is no hidden state to test.
+    const wideNow = await M.eval(`innerWidth >= ${LAYOUT.sidebar.narrowBelow}`);
+    if (wideNow) {
+      await M.eval(`window.__idxTest.setState({ sidebarOpen: false })`);
+      const noTabs = await until('no project tabs in the header', () => M.eval(`!document.querySelector('header [data-strip-tab], header [role=tablist][aria-label=Projects]')`), 4000);
+      check(`${ctx.tag} sidebar hidden: the header draws no project tab strip (IDX-1259)`, noTabs);
+      await M.eval(`window.__idxTest.setState({ sidebarOpen: true })`); await sleep(400);
+    }
     // ticket 639: the menu model on the project and chat menus: at most 12 rows, nothing dimmed, one line per row, Close / Archive last.
     if (size.name === '1440x900') {
       const shape = async (open) => {
@@ -225,7 +234,8 @@ try {
         await M.eval('__mc.close()'); await sleep(200);
         return r;
       };
-      const proj = await shape(`(() => { const t = document.querySelector('[data-project-tab], [role=tab]'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
+      // The same project menu from the sidebar's project line (right-click), which is on screen with the sidebar shown.
+      const proj = await shape(`(() => { const t = document.querySelector('[data-project-row] [data-project-open]'); const b = t.getBoundingClientRect(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 8, clientY: b.top + 8 })); })()`);
       check(`${ctx.tag} project menu: <= 12 rows, nothing dimmed, one line per row, Close project then Archive last`, !!proj && proj.rows.length <= 12 && proj.dimmed === 0 && proj.twoLine === 0
         && /^Close project/.test(proj.rows.at(-2) ?? '') && /^(Archive project|Discard sandbox)/.test(proj.rows.at(-1) ?? '') && proj.rows.some((x) => x.startsWith('Project settings')), proj);
       const chat = await shape(`document.querySelector('[aria-label="More chat actions"]')?.click()`);
@@ -262,13 +272,13 @@ try {
     await sleep(700);
     await allMenus(M, { tag: `[panel ${panel}]` });
     // IDX-565 (supersedes ticket 639's header button): Pop out is never a header button; it is a row of the one panel menu; no one-row ⋯ menus.
-    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, panel: !!document.querySelector('[role=tablist][aria-label=Panel]'), menus: document.querySelectorAll('[data-panel-menu]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
-    check(`[panel ${panel}] no Pop out button in the header, one panel menu, no one-row ⋯ menus`, pop.header === 0 && pop.menus === (pop.panel ? 1 : 0) && pop.oneRow === 0, pop);
-    if (!pop.panel) continue; // this button opened the terminal drawer, not the right panel: no panel header to read
-    await M.eval(`document.querySelector('[data-panel-menu]')?.click()`);
+    const pop = await M.eval(`({ header: document.querySelectorAll('[data-panel-pop-out], button[aria-label="Pop out to new window"]').length, groups: document.querySelectorAll('[data-group-header]').length, expand: document.querySelectorAll('[data-panel-expand]').length, close: document.querySelectorAll('[data-group-close]').length, oneRow: [...document.querySelectorAll('button[aria-label="File actions"], button[aria-label="Diff actions"], button[aria-label="Terminal actions"]')].length })`);
+    check(`[panel ${panel}] no Pop out button in the header, expand and close are icons, no one-row ⋯ menus`, pop.header === 0 && pop.expand > 0 && pop.close > 0 && pop.oneRow === 0, pop);
+    if (pop.groups === 0) continue; // this button opened the terminal drawer, not a pane group
+    await M.eval(`document.querySelector('[data-group-header]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
     await sleep(400);
     const rows = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((x) => x.innerText.trim().split('\\n')[0])`);
-    check(`[panel ${panel}] the panel menu holds Maximize and Close (Pop out when the tab has something to pop out)`, rows.some((x) => /^(Maximize|Restore) panel/.test(x)) && rows.some((x) => /^Close panel/.test(x)), rows);
+    check(`[panel ${panel}] the pane menu holds Expand (or Restore) and Close (Pop out when the pane has something to pop out)`, rows.some((x) => /^(Expand|Restore)$/.test(x)) && rows.some((x) => /^Close /.test(x)), rows);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await sleep(200);
   }
@@ -280,10 +290,12 @@ try {
   await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
-  if ((await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-    await M.eval(`document.querySelector('button[aria-label="Toggle right panel"]')?.click()`);
+  if ((await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.getAttribute('aria-pressed')`)) !== 'true') {
+    await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.click()`);
   }
-  await M.eval(`[...document.querySelectorAll('button, [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
+  // IDX-1207: the header's Files button shares the name; a second click on it closed the panel. Pick the Files TAB of the panel.
+  await until('panel tabs', () => M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]') || null`), 6000).catch(() => null);
+  await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
   await until('file row', () => M.eval(`!!document.querySelector('[role=tree] [role=treeitem], [data-file-row]')`), 8000);
   await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false, span: true });
 

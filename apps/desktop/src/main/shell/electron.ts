@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { accessSync, constants as fsConstants } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -21,6 +21,7 @@ import { isPngBytes, pickImageType, saveClipboardImage } from './clipboard-image
 import { storeImage } from './attachment-store';
 import { pixelSize } from './image-header';
 import { runtimeLicencesPath } from './licences';
+import { guardedOpenPath, nearestExisting, type GuardedOpenDeps } from './open-guard';
 
 const run = promisify(execFile);
 
@@ -96,12 +97,23 @@ export async function saveTextFile(win: BrowserWindow | undefined, suggestedName
   }
 }
 
+/** IDX-1333: every open of a path outside the app goes through the guard (a bundle or a script is revealed, never run). */
+const guardDeps: GuardedOpenDeps = {
+  realpath: (p) => realpath(p),
+  stat: async (p) => { try { const s = await stat(p); return { isFile: s.isFile(), isDirectory: s.isDirectory(), mode: s.mode }; } catch { return null; } },
+  openPath: async (p) => (await shell.openPath(p)) === '',
+  showItemInFolder: (p) => { shell.showItemInFolder(p); },
+  // IDX-1410: `.output`, `.log` or no extension has no app of its own on macOS; the default text editor opens it (no "choose an app" dialog).
+  openText: process.platform === 'darwin'
+    ? async (p) => { try { await run('open', ['-t', p], { timeout: SHELL_TIMEOUT_MS.openEditor }); return true; } catch { return false; } }
+    : undefined,
+};
+
 export function revealInFinder(absPath: string): void {
   if (existsSync(absPath)) { shell.showItemInFolder(absPath); return; }
   // Ticket 524: a path that is gone (a missing page in the Browser panel) opens the nearest folder that still exists.
-  let near = dirname(absPath);
-  while (near !== dirname(near) && !existsSync(near)) near = dirname(near);
-  void shell.openPath(near);
+  // IDX-1333: through the guard, so a nearest "folder" that is an app bundle (`/x/Evil.app/missing`) is revealed, not launched.
+  void guardedOpenPath(nearestExisting(absPath, existsSync), guardDeps, 'open');
 }
 
 const isExecutable = (p: string): boolean => {
@@ -114,7 +126,8 @@ export function openPathInEditor(absPath: string, editor: EditorChoice): Promise
     exec: async (command, args) => {
       try { await run(command, args, { timeout: SHELL_TIMEOUT_MS.openEditor }); return true; } catch { return false; }
     },
-    openPath: async (p) => (await shell.openPath(p)) === '',
+    // IDX-1333: the system default app (editor 'default', or an editor that failed) never runs a bundle or a script: it is revealed.
+    openPath: (p) => guardedOpenPath(p, guardDeps),
   }, process.platform);
 }
 

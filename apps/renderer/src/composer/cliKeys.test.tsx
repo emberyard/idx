@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DRAFT_EDIT, DRAFT_STASH, SHORTCUTS, shortcutCollisions } from '#config';
 import { createFakeHost } from '../test/fakeHost';
@@ -124,6 +124,19 @@ describe('ticket 358: Ctrl+G edit in the editor', () => {
       'draft.editRead': () => reads[Math.min(n++, reads.length - 1)] ?? null,
     });
   };
+
+  // FS-13: a draft over DRAFT_EDIT.maxChars is said before trying (the host would refuse it with the schema's own words).
+  it('a draft over the limit says so before trying; nothing is written and the text stays', async () => {
+    const client = host([null]);
+    const { user } = renderWithIdx(<Composer />, { client, state: state() });
+    const big = 'x'.repeat(DRAFT_EDIT.maxChars + 1);
+    fireEvent.change(box(), { target: { value: big } });
+    await user.click(box());
+    await user.keyboard(ctrl('g'));
+    await waitFor(() => expect((useToasts.getState() as unknown as { items: { description?: string }[] }).items.map((t) => t.description)).toContain(DRAFT_EDIT.copy.tooLong(DRAFT_EDIT.maxChars + 1, DRAFT_EDIT.maxChars)));
+    expect(client.calls.some((c) => c.method === 'draft.editCreate')).toBe(false);
+    expect(box()).toHaveValue(big);
+  });
 
   it('writes the draft to a file, opens it in the editor chosen in Settings, and shows where it is', async () => {
     act(() => { usePrefs.getState().update({ editor: 'zed' }); useInstalledEditors.setState({ list: ['zed', 'cursor'], loading: false }); });

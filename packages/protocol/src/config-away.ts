@@ -15,8 +15,10 @@ export const AWAY_ANSWER = {
   minuteMs: 60_000,
   minMinutes: 0.05,
   maxMinutes: 120,
-  /** Choices in Settings ▸ Trust & permissions (minutes). */
+  /** Choices in Settings ▸ Trust and permissions (minutes). */
   minuteChoices: [1, 2, 3, 5, 10, 15, 30] as readonly number[],
+  /** The Trust row “Answer questions and plans for me”: Wait, or these minute waits. */
+  unansweredMinutes: [1, 5, 15] as readonly number[],
   /** Away = the Mac was idle this long, or locked or asleep, or no IDX window is in front. */
   idleMs: 60_000,
   /** A presence report older than this is not trusted (the focus reports decide alone). */
@@ -36,8 +38,8 @@ export const AWAY_ANSWER = {
   /** The plan modes IDX may approve into. A chat already in one of these keeps it; otherwise Accept edits (never Auto, never Bypass from Plan). */
   planKeepModes: ['ask', 'accept-edits', 'auto', 'bypass'] as readonly string[],
   planFallbackMode: 'accept-edits',
-  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Accept edits', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
-  /** `Recommended` in an option's label marks the agent's own pick. */
+  planModeLabels: { ask: 'Ask first', 'accept-edits': 'Edits only', auto: 'Auto', bypass: 'Run without asking' } as Readonly<Record<string, string>>,
+  /** `Recommended` in an option's label marks the agent's own pick. Finding 24: never used to choose (see `recommendedOption`). */
   recommendedPattern: /\(?\brecommended\b\)?/i,
   /** id prefix of the note rows in the chat. */
   noticePrefix: 'away-chose:',
@@ -45,11 +47,14 @@ export const AWAY_ANSWER = {
     labName: 'Answer for me when away',
     minutesLabel: 'Answer for me',
     waitLabel: 'Wait for me',
-    minutesHelp: `When you are away, an agent question or plan with a recommended (or first) option is answered by ${PRODUCT_NAME} after this long. Wait for me means it never answers. Anything on the held list, money, secrets and open questions always wait for you.`,
+    minutesHelp: `When you are away, a simple agent question is answered by ${PRODUCT_NAME} after this long with its first option. Plans always wait for you, and so do anything on the held list, money, secrets and open questions. Wait for me means it never answers.`,
+    /** The Trust row “Answer questions and plans for me”: the choices. */
+    waitChoice: 'Wait',
+    afterChoice: (m: number): string => `After ${m} min`,
     minutesText: (m: number) => (m < 1 ? `${Math.round(m * 60)} s` : `${m} min`),
     reset: 'Reset',
     note: (what: string) => `${PRODUCT_NAME} chose "${what}" because you were away`,
-    noteReason: 'Recommended option. It answered once your wait passed the time in Settings ▸ Trust & permissions.',
+    noteReason: 'First option. It answered once your wait passed the time in Settings ▸ Trust and permissions.',
     change: 'Change',
     changeDraft: (what: string) => `About the choice ${PRODUCT_NAME} made while I was away ("${what}"): I want to change it. Instead, please `,
     diagnostics: 'Chose for you (away)',
@@ -117,9 +122,12 @@ export function classifyWaiting(p: AwayPermissionLike): AwayKind {
   return 'critical';
 }
 
-/** The option IDX would pick: the one marked Recommended, else the first. */
+/**
+ * The option IDX would pick: the first one. Security review 22 Nov, finding 24: the agent writes the options, so a "Recommended" in a
+ * label is the agent voting for itself and is ignored; the pick never depends on words the agent chose to steer it.
+ */
 export function recommendedOption(q: AwayQuestion): string {
-  return q.options.find((o) => AWAY_ANSWER.recommendedPattern.test(o)) ?? q.options[0]!;
+  return q.options[0]!;
 }
 
 /** The answers map of an AskUserQuestion (question text -> label, labels for multi-select) and a short phrase for the note. */

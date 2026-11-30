@@ -1,3 +1,4 @@
+import { commandTitle } from '@idx/protocol/command-title';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,8 +19,9 @@ const call = vi.fn(async () => ({}));
 const conn = { call, retryNow: vi.fn() } as unknown as Connection;
 const project = { id: 'p1', name: 'App', path: '/x', kind: 'folder', archived: false, lastOpenedAt: 1 } as unknown as Project;
 const session = (id: string): Session => ({ id, projectId: 'p1', profileId: 'a', kind: 'claude', title: `Chat ${id}`, status: 'needs_you', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false } as Session);
+const KNOWN: Record<'safe' | 'caution' | 'serious', string> = { safe: 'pnpm test', caution: 'pnpm install', serious: 'git reset --hard' };
 const perm = (id: string, level: 'safe' | 'caution' | 'serious', title = 'Resize the hero images'): Permission =>
-  ({ id, sessionId: id === 'r1' ? 's1' : id, tool: 'Bash', ts: 1, title, input: { command: `run ${id}` }, description: `run ${id}`, risk: { level, reason: 'because' }, allowAlways: false } as unknown as Permission);
+  ({ id, sessionId: id === 'r1' ? 's1' : id, tool: 'Bash', ts: 1, title, input: { command: KNOWN[level] }, description: `run ${id}`, risk: { level, reason: 'because' }, allowAlways: false } as unknown as Permission);
 
 beforeEach(() => { vi.useFakeTimers(); call.mockClear(); resetPendingAllows(); usePhone.setState({ conn: 'online', safety: NO_SAFETY, waiting: {}, sessions: {}, attention: [], projects: [], loadedAt: 1, fromCache: false }); });
 afterEach(() => { resetPendingAllows(); cleanup(); vi.useRealTimers(); window.location.hash = ''; });
@@ -66,17 +68,20 @@ describe('one approval card and deny with a note', () => {
     render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={perm('r1', 'serious', 'Delete the build')} /></ConnContext.Provider>);
     expect(screen.queryByText(PHONE_REMOTE.app.needsYou ?? 'Needs you')).toBeNull();
     expect(screen.getByTestId('permission').textContent).not.toContain('always allow');
-    expect(screen.getByTestId('risk-reason').className).toBe('risk-line');
+    // IDX-1256: the ask is the card's title; the reason is the quieter line under it.
+    // IDX-1256 (desktop #1140): the title is the shared plain title of the command, not the agent's own words.
+    expect(screen.getByTestId('permission').querySelector('h3')?.textContent).toBe(commandTitle(KNOWN.serious));
+    expect(screen.getByTestId('risk-reason').className).toBe('approval-why');
     const deny = screen.getByTestId(APPROVAL_TEST_IDS.deny);
     const review = screen.getByTestId(APPROVAL_TEST_IDS.review);
     expect(deny.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('medium still opens a confirm sheet (one tap waits for the owner)', () => {
+  it('medium is one tap when the whole command is on the card (IDX-1343, owner 23 Nov)', async () => {
     render(<ConnContext.Provider value={conn}><PermissionCard sessionId="s1" p={perm('r1', 'caution')} /></ConnContext.Provider>);
-    fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.allow));
-    expect(screen.getByTestId(APPROVAL_TEST_IDS.confirm)).toBeTruthy();
-    expect(answers()).toEqual([]);
+    await act(async () => { fireEvent.click(screen.getByTestId(APPROVAL_TEST_IDS.allow)); });
+    expect(screen.queryByTestId(APPROVAL_TEST_IDS.confirm)).toBeNull();
+    expect(answers().map((a) => a[1].decision)).toEqual(['allow']);
   });
 
   it('a note on Deny is the shared deny message', async () => {
@@ -93,13 +98,24 @@ describe('one approval card and deny with a note', () => {
 describe('Inbox', () => {
   const row = (id: string) => ({ session: session(id), project, item: { sessionId: id, projectId: 'p1', kind: 'permission' as const, since: 1, summary: 'Resize the hero images' } });
 
+  it('the cut check reads the command, not a short description over a long command', () => {
+    const long = `pnpm -r exec ${'--flag-number-one '.repeat(12)}`;
+    const asked = { ...perm('a', 'caution'), description: 'Runs a script', input: { command: long } } as Permission;
+    usePhone.setState({ conn: 'online', waiting: { a: asked }, loadedAt: 1 });
+    render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
+    expect(screen.queryByTestId(APPROVAL_TEST_IDS.allow)).toBeNull();
+    expect(screen.getByTestId('review')).toBeTruthy();
+    expect(screen.getByTestId('needs-card').textContent).toContain('--flag-number-one');
+  });
+
   it('offline keeps the chip and the command and disables the answer', () => {
     usePhone.setState({ conn: 'offline', waiting: { a: perm('a', 'safe') }, loadedAt: 1, fromCache: true });
     render(<ConnContext.Provider value={conn}><NeedsCard row={row('a')} now={Date.now()} /></ConnContext.Provider>);
     const card = screen.getByTestId('needs-card');
-    expect(card.textContent).toContain('run a');
+    expect(card.textContent).toContain(KNOWN.safe); // IDX-1241: the real command, not the description
     expect(card.querySelector('[data-testid="risk-pill"]')).toBeTruthy();
-    expect(card.textContent?.match(/Resize the hero images/g)).toHaveLength(1);
+    // IDX-1256 (desktop #1140): the card names the command's plain title once, not the agent's own title.
+    expect(card.textContent?.match(new RegExp(commandTitle(KNOWN.safe), 'g'))).toHaveLength(1);
     expect((screen.getByTestId(APPROVAL_TEST_IDS.allow) as HTMLButtonElement).disabled).toBe(true);
   });
 

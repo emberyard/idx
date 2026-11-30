@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PHONE_CHAT_V2, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { REVIEW } from '@idx/protocol/config-review';
@@ -38,17 +39,43 @@ describe('IDX-1185 web chat lane', () => {
     usePhone.setState({ sessions: { s1: session({ status: 'working' }) } });
     rerender(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
     const stop = screen.getByTestId('stop');
+    // Stop is never an unlabelled square: the word sits beside the glyph, in Send's place at the right of the bar.
     expect(stop).toHaveTextContent('Stop');
     expect(stop.querySelector('.stop-glyph')).not.toBeNull();
     expect(stop).toHaveAccessibleName('Stop');
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'styles.css'), 'utf8');
-    // The pill sits inside the composer's padding (two spacing steps right and bottom), not on its border.
-    expect(css).toMatch(/\.composer-row:has\(\.composer-stop\) \{ padding: [^}]*\* 2\) calc\(var\(--s\) \* 2\) calc\(var\(--s\) \* 1\); \}/);
+    // The round button sits inside the raised box's bar, at the right, after the mic slot.
+    expect(css).toMatch(/\.composer-bar \.round-btn \{ width: var\(--touch\); height: var\(--touch\); \}/);
+    expect(stop.closest('.composer-bar')).not.toBeNull();
     expect(css).not.toMatch(/\.stop-glyph \{[^}]*focus-ring/);
     expect(screen.queryByTestId('send')).toBeNull();
     expect(screen.getByRole('banner').textContent).not.toMatch(/Working/);
     expect(workingLine([], Date.now(), Date.now() - 40_000)).not.toContain('quiet');
     expect(QUIET_AFTER_MS).toBe(60_000);
+  });
+
+  it('IDX-1529: the model of a started chat is text, not a picker the Mac always refuses (session.setModel is not on the phone list)', async () => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session() }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    const call = vi.fn(async (m: string) => (m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {}));
+    render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    const chip = await screen.findByTestId('model-button');
+    expect(chip.tagName).not.toBe('BUTTON');
+    expect(PHONE_REMOTE.methods).not.toContain('session.setModel');
+    expect(screen.queryByTestId('model-picker')).toBeNull();
+  });
+
+  it('IDX-1529: a refused call shows a plain sentence, never the schema text; the raw words stay behind Details', async () => {
+    usePhone.setState({ conn: 'online', projects: [project], sessions: { s1: session({ status: 'working' }) }, profiles: [{ id: 'personal', provider: 'claude', label: 'Personal' }] as Profile[], chats: { s1: { messages: [], pending: [], streaming: {}, loaded: true } } });
+    const call = vi.fn(async (m: string) => {
+      if (m === 'session.interrupt') throw new Error('Invalid input: expected string, received undefined');
+      return m === 'session.messages' ? { messages: [], pendingPermissions: [] } : {};
+    });
+    render(<ConnContext.Provider value={connOf(call)}><ChatScreen id="s1" /></ConnContext.Provider>);
+    fireEvent.click(await screen.findByTestId('stop'));
+    const note = await screen.findByTestId('chat-error');
+    expect(note.firstChild?.textContent).not.toMatch(/Invalid input|received/);
+    fireEvent.click(within(note).getByText(PHONE_CHAT_V2.copy.details));
+    expect((await screen.findByTestId('chat-error-raw')).textContent).toMatch(/Invalid input/);
   });
 
   it('a queued follow-up sits under the live step', () => {
@@ -79,7 +106,7 @@ describe('IDX-1185 web chat lane', () => {
     const m = { id: 'a', sessionId: 's1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'pnpm -r test' } }] } as Message;
     const results = resultsOf([{ id: 'r', sessionId: 's1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't', isError: true, output: trace }] } as Message]);
     render(<MessageView m={m} results={results} />);
-    expect(screen.getByTestId('step').textContent).toContain('Tests failed in gateway.ts');
+    expect(screen.getByTestId('step').textContent).toContain('Something failed in gateway.ts'); // no runner summary: no claim that tests failed (IDX-1244)
     expect(screen.getByTestId('step').textContent).not.toContain('Try again');
     expect(screen.getByTestId('step').textContent).not.toContain('pnpm');
     expect(screen.queryByText(/gateway.ts:120/)).toBeNull();
@@ -94,11 +121,11 @@ describe('IDX-1185 web chat lane', () => {
     render(<ConnContext.Provider value={connOf(call)}><TurnEndCard result={result} sessionId="s1" working={false} /></ConnContext.Provider>);
     expect(screen.getAllByTestId('ship-row')).toHaveLength(1);
     expect(screen.queryByTestId('checks-line')).toBeNull();
-    expect(screen.getByTestId('see-changes')).toHaveTextContent(REVIEW.copy.review);
-    expect(screen.getByTestId('rerun-checks')).toHaveTextContent(REVIEW.copy.card.rerunFailed);
+    expect(screen.getByTestId('see-changes')).toHaveTextContent('See changes');
+    // IDX-1529: no Re-run (the Mac refuses pr.rerunFailed from a phone: a dead button).
+    expect(screen.queryByTestId('rerun-checks')).toBeNull();
     expect(screen.getByTestId('send-failure')).toHaveAttribute('data-variant', 'primary');
-    await userEvent.click(screen.getByTestId('rerun-checks'));
-    expect(call).toHaveBeenCalledWith('pr.rerunFailed', { sessionId: 's1' });
+    expect(call).not.toHaveBeenCalledWith('pr.rerunFailed', expect.anything());
     expect(screen.queryByTestId('result-card')).toBeNull();
   });
 

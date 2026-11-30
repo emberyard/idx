@@ -267,16 +267,10 @@ describe('IDX-508: publish to Confluence helper', () => {
   it('is never run by anything else: no package script, test or source file names it', () => {
     const root = new URL('../../../', import.meta.url);
     expect(readFileSync(new URL('package.json', root), 'utf8')).not.toContain('publish-confluence');
-    const hits: string[] = [];
-    const walk = (d: URL) => {
-      for (const e of readdirSync(d, { withFileTypes: true })) {
-        if (['node_modules', 'dist', '.git'].includes(e.name)) continue;
-        const u = new URL(e.name + (e.isDirectory() ? '/' : ''), d);
-        if (e.isDirectory()) walk(u);
-        else if (/\.(ts|tsx|mjs|cjs|js|json|yml)$/.test(e.name) && readFileSync(u, 'utf8').includes('publish-confluence')) hits.push(u.pathname.replace(root.pathname, ''));
-      }
-    };
-    for (const d of ['apps/', 'packages/', 'scripts/', '.github/']) if (existsSync(new URL(d, root))) walk(new URL(d, root));
+    // Tracked files only: walking the folders read build caches that git ignores (apps/mobile/.expo, ios, android), and a simulator
+    // build deleting a cache file mid-walk made readdir throw ENOENT on a clean branch.
+    const tracked = execFileSync('git', ['-C', root.pathname, 'ls-files', '-z', '--', 'apps/', 'packages/', 'scripts/', '.github/'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+    const hits = tracked.filter((f) => /\.(ts|tsx|mjs|cjs|js|json|yml)$/.test(f) && existsSync(new URL(f, root)) && readFileSync(new URL(f, root), 'utf8').includes('publish-confluence'));
     expect(hits.sort()).toEqual(['packages/protocol/test/report-tools.test.ts', 'scripts/report-kit/publish-confluence.mjs']);
   });
 });

@@ -1,11 +1,12 @@
-import { CURSOR_CLI, MODEL_MENU, MODELS } from '#config';
+import { CURSOR_CLI, MODEL_MENU, MODEL_SWITCHER, MODELS } from '#config';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, trayRow, trayRows } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { Composer } from './Composer';
@@ -107,61 +108,66 @@ const state = (model: string | null, kind: 'claude' | 'cursor' = 'claude') => ({
 });
 const host = (list: ModelInfo[] = claudeList) => createFakeHost({ 'session.models': () => list });
 
-describe('Searchable model menu (ticket 812)', () => {
-  const names = () => screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('[id$="-label"] > span')?.textContent ?? e.textContent);
-  it('search stays on top, newest models come first, typing filters, Enter picks', async () => {
+describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
+  /** The name of each row as drawn (the label, without the second words, tags or shortcut). */
+  const names = (tray: HTMLElement) => trayRows(tray).map((e) => e.querySelector('[data-option-title]')?.textContent ?? e.textContent);
+  it('search is focused on open, newest models come first, typing filters, Enter picks', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: state('default') });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
-    const menu = screen.getByRole('menu', { name: 'Model' });
-    const box = within(menu).getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel });
-    expect(box).toHaveAttribute('placeholder', MODEL_MENU.copy.searchPlaceholder);
-    expect(within(menu).getByText(MODEL_MENU.copy.latest)).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /More models/ })).toBeNull();
-    expect(names().slice(0, 5)).toEqual(['Default model', 'Fam A 5.5', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
-    expect(names()).toContain('Fam A 4.8');
+    const tray = await openModelTray(user, 'Model: Fam A 5.5');
+    const box = within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel });
+    expect(box).toHaveFocus();
+    expect(box).toHaveAttribute('placeholder', MODEL_SWITCHER.copy.searchPlaceholder);
+    expect(within(tray).getByText(MODEL_MENU.copy.latest)).toBeInTheDocument();
+    expect(names(tray).slice(0, 5)).toEqual(['Default model', 'Fam A 5.5 (default)', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
+    expect(names(tray)).toContain('Fam A 4.8');
     await user.type(box, '4.8');
-    expect(names()).toEqual(['Fam A 4.8']);
+    expect(names(tray)).toEqual(['Fam A 4.8']);
     await user.keyboard('{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-4-8' } });
   });
-  it('a chat already on an older model: the chip names it and the row is checked with the Older tag', async () => {
+  it('a chat already on an older model: the chip names it and the row is ticked with the Older tag', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state('fam-a-4-7') });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 4.7' }));
-    const row = screen.getByRole('menuitemcheckbox', { name: /^Fam A 4\.7/ });
-    expect(row).toHaveTextContent(`Fam A 4.7${MODEL_MENU.copy.olderTag}`);
-    expect(row).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('menuitemcheckbox', { name: 'Default model' })).toHaveAttribute('aria-checked', 'false');
+    const tray = await openModelTray(user, 'Model: Fam A 4.7');
+    const row = trayRow(tray, /^Fam A 4\.7/);
+    expect(row).toHaveTextContent(MODEL_MENU.copy.olderTag);
+    expect(within(row).getByLabelText(MODEL_SWITCHER.copy.current)).toBeInTheDocument();
+    expect(within(trayRow(tray, /^Default model/)).queryByLabelText(MODEL_SWITCHER.copy.current)).toBeNull();
   });
-  it('arrow keys move through the filtered rows', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host(), state: state('fam-a-5') });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5' }));
-    const menu = screen.getByRole('menu', { name: 'Model' });
-    const box = within(menu).getByRole('searchbox');
-    await user.type(box, '4.');
+  it('arrow keys move through the filtered rows; Cmd+1 picks the first', async () => {
+    const client = host();
+    const { user } = renderWithIdx(<Composer />, { client, state: state('fam-a-5') });
+    const tray = await openModelTray(user, 'Model: Fam A 5');
+    await user.type(within(tray).getByRole('combobox'), '4.');
     await user.keyboard('{ArrowDown}');
-    const marked = menu.querySelector('[data-active]');
-    expect(marked?.textContent).toMatch(/Fam A 4\.7/);
+    expect(within(tray).getByRole('option', { selected: true })).toHaveTextContent(/Fam A 4\.7/);
+    await user.keyboard('{Meta>}1{/Meta}');
+    expect(client.calls.at(-1)).toEqual({ method: 'session.setModel', params: { sessionId: 's1', model: 'fam-a-4-8' } });
   });
-  it('Settings off: one flat list with every model, search still there, no More row', async () => {
+  it('Settings off: one flat list with every model, search still there', async () => {
     usePrefs.getState().update({ latestModelsFirst: false });
     const { user } = renderWithIdx(<Composer />, { client: host(), state: state('default') });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
-    expect(screen.getAllByRole('menuitemcheckbox')).toHaveLength(claudeList.length);
-    expect(screen.getByRole('searchbox', { name: MODEL_MENU.copy.searchLabel })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /More models/ })).toBeNull();
+    const tray = await openModelTray(user, 'Model: Fam A 5.5');
+    expect(trayRows(tray)).toHaveLength(claudeList.length);
+    expect(within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel })).toBeInTheDocument();
   });
-  it('Claude: an effort row sits at the bottom and opens the same levels', async () => {
+  it('Claude: the options column lists the highlighted model’s levels and sets them', async () => {
     const list: ModelInfo[] = claudeList.map((m, i) => i === 1 ? { ...m, supportsEffort: true, effortLevels: ['low', 'medium', 'high'] } : m);
     const client = host(list);
-    const { user } = renderWithIdx(<Composer />, { client, state: state('fam-a') });
-    await user.click(await screen.findByRole('button', { name: 'Model: Fam A 5.5' }));
-    const effort = screen.getByRole('menuitem', { name: MODEL_MENU.copy.effortRow });
-    expect(effort).toHaveTextContent('Default');
-    expect(effort).toHaveAttribute('data-pin', 'end');
-    await user.click(effort);
-    await user.click(screen.getByRole('menuitemcheckbox', { name: 'High' }));
-    expect(client.calls.some((c) => c.method === 'session.setChatOptions' && (c.params as { effort?: string }).effort === 'high')).toBe(true);
+    const { user, store } = renderWithIdx(<Composer />, { client, state: { ...state(null), draft: { ...state(null).draft, model: 'fam-a' } } as never }); // a new chat: the pick lands in the draft at once
+    const tray = await openModelTray(user, 'Model: Fam A 5.5');
+    const options = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
+    expect(within(options).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High']);
+    // ticket 1388: the row is the model in use's. Hovering another model changes nothing; picking one without levels dims the row (it stays); picking back restores it.
+    await user.hover(trayRow(tray, /^Fam F 5\.1/));
+    expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument();
+    await user.click(trayRow(tray, /^Fam F 5\.1/));
+    await vi.waitFor(() => expect(tray.querySelector('[data-effort-none]')).not.toBeNull());
+    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
+    await user.click(trayRow(tray, /^Fam A 5\.5/));
+    await vi.waitFor(() => expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument());
+    await user.click(within(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).getByRole('radio', { name: /^High/ }));
+    await vi.waitFor(() => expect(store.getState().draft.chatOptions?.effort).toBe('high'));
   });
   it('Cursor: billed rows keep their Billed tag; Included and Billed groups are in the same list', async () => {
     const list: ModelInfo[] = [
@@ -172,31 +178,32 @@ describe('Searchable model menu (ticket 812)', () => {
       { value: 'zz-unfeatured-3', displayName: 'zz-unfeatured-3', description: CURSOR_CLI.copy.meteredBadge },
     ];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'session.models': () => list, 'account.models': () => ({ models: list, source: 'acp' as const, modes: ['agent', 'plan', 'ask'], at: Date.now() }) }), state: state(null, 'cursor') });
-    await user.click(await screen.findByRole('button', { name: 'Model: composer-8' }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^claude-opus-9-1/ })).toHaveTextContent(`claude-opus-9-1${MODELS.cursorGroups.billedTag}`);
-    expect(screen.getByRole('menuitemcheckbox', { name: /^composer-9/ })).not.toHaveTextContent(MODELS.cursorGroups.billedTag);
-    const menu = screen.getByRole('menu', { name: 'Model' });
-    expect(within(menu).getByText(MODELS.cursorGroups.included)).toBeInTheDocument();
-    expect(within(menu).getByText(MODELS.cursorGroups.billed)).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /^Effort:/ })).toBeNull();
-    expect(screen.getAllByRole('menuitemcheckbox').map((e) => e.querySelector('[id$="-label"] span')?.textContent)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8', 'claude-opus-9', 'zz-unfeatured-3']);
+    const tray = await openModelTray(user, 'Model: composer-8');
+    expect(trayRow(tray, /^claude-opus-9-1/)).toHaveTextContent(`claude-opus-9-1${MODELS.cursorGroups.billedTag}`);
+    expect(trayRow(tray, /^composer-9/)).not.toHaveTextContent(MODELS.cursorGroups.billedTag);
+    expect(within(tray).getByText(MODELS.cursorGroups.included)).toBeInTheDocument();
+    expect(within(tray).getByText(MODELS.cursorGroups.billed)).toBeInTheDocument();
+    expect(names(tray)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8 (default)', 'claude-opus-9', 'zz-unfeatured-3']);
   });
 });
 
-describe('IDX-1183 UX-04: sort tabs only when there is a list to sort', () => {
-  it('a short list (fewer than the minimum) has no Recent / Most used / A-Z tabs while searching; a long one does', async () => {
+describe('ticket 1379: sorting lives in the filter menu, never a row of tabs over the list', () => {
+  it('no sort tabs over the list; the filter button holds Recent / Most used / A–Z', async () => {
     const short: ModelInfo[] = [
       { value: 'default', displayName: 'Default (recommended)', description: 'Fam A 5.5', resolvedModel: 'fam-a-5-5', isDefault: true },
       { value: 'fam-a', displayName: 'Fam A 5.5', description: 'Everyday work', resolvedModel: 'fam-a-5-5' },
     ];
     const one = renderWithIdx(<Composer />, { client: host(short), state: state('default') });
-    await one.user.click(await screen.findByRole('button', { name: /^Model: / }));
-    expect(within(screen.getByRole('menu', { name: 'Model' })).queryByRole('searchbox')).toBeNull();
-    expect(screen.queryByRole('group', { name: MODEL_MENU.copy.sortLabel })).toBeNull();
+    await openModelTray(one.user);
+    expect(screen.queryByRole('radiogroup', { name: MODEL_MENU.copy.sortLabel })).toBeNull();
     one.unmount();
     const many = renderWithIdx(<Composer />, { client: host(), state: state('default') });
-    await many.user.click(await screen.findByRole('button', { name: /^Model: / }));
-    await many.user.type(within(screen.getByRole('menu', { name: 'Model' })).getByRole('searchbox'), 'fam');
-    expect(screen.getByRole('group', { name: MODEL_MENU.copy.sortLabel })).toBeInTheDocument();
+    await openModelTray(many.user);
+    expect(screen.queryByRole('radiogroup', { name: MODEL_MENU.copy.sortLabel })).toBeNull();
+    await many.user.click(screen.getByRole('button', { name: MODEL_SWITCHER.copy.filterLabel }));
+    const menu = screen.getByRole('listbox', { name: MODEL_SWITCHER.copy.filterLabel });
+    expect(within(within(menu).getByRole('group', { name: MODEL_SWITCHER.copy.sortHeading })).getAllByRole('option').map((b) => b.textContent)).toEqual([MODEL_MENU.copy.sortRecent, MODEL_MENU.copy.sortMost, MODEL_MENU.copy.sortAz]);
+    await many.user.click(within(menu).getByRole('option', { name: MODEL_MENU.copy.sortAz }));
+    expect(usePrefs.getState().modelListSort).toBe('az');
   });
 });

@@ -96,18 +96,29 @@ export const PHONE_V2 = {
     undoAllow: 'Allowing in 5 s',
     runNow: 'Run now',
     undoLater: 'Moved to Later. Undo to put it back.',
+    /** After a swipe left on a request: nothing is sent until the time is up. */
+    undoDeny: 'Denying. Undo to keep it waiting.',
     confirmTitle: 'Allow this?',
     confirmAllow: 'Allow',
     confirmCancel: 'Not now',
     openChat: 'Open chat',
     approveFailed: 'Could not allow that. Open the chat to look at it.',
+    /** IDX-1529: Later and Archive failed (they used to say "Could not allow that"). */
+    laterFailed: 'Could not move that chat to Later. Try again.',
+    archiveFailed: 'Could not archive that chat. Try again.',
+    /** IDX-1529: the Working row's long-press menu (was a literal "Open"). */
+    open: 'Open',
     highOpens: 'High risk: open the chat to decide.',
     activityTitle: 'Activity',
     activityEmpty: 'Nothing has happened yet.',
     activityToday: 'Today',
     activityEarlier: 'Earlier',
     event: { needs: 'Asked for you', done: 'Finished', failed: 'Failed', working: 'Working' },
+    /** IDX-1247: the Inbox's two header menus. Project, Agent, Projects, Usage, Settings and Recent reuse the words other screens already have. */
+    inbox: { filter: 'Filter', more: 'More', all: 'All' },
     results: 'Results',
+    /** Phone v2 Settings section names (the rest of its words are in PHONE_REMOTE.v2.settings and PHONE_NATIVE.settings). */
+    settingsSections: { mac: 'Mac', notifications: 'Notifications' },
     soon: 'This tab is coming in the next update.',
     projects: {
       title: 'Projects', filterPlaceholder: 'Filter projects', pinned: 'Pinned', all: 'All, by last activity', empty: 'No projects yet.', noMatch: 'No project matches.',
@@ -124,7 +135,7 @@ export const PHONE_V2 = {
       /** A day count that is not one of the chips above. */
       days: (n: number) => `${n} days`,
       scope: 'Chats and projects match by name. Messages match by their text.',
-      indexOff: 'Message search is off on the Mac (Settings ▸ Data). Chats and projects still work.',
+      indexOff: 'Message search is off on the Mac (Settings ▸ Data and privacy). Chats and projects still work.',
       indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',
       failed: 'Message search did not answer. Chats and projects still work.',
       chatsCount: (n: number) => `Chats · ${n}`, messagesCount: (n: number) => `Messages · ${n}`, projectsCount: (n: number) => `Projects · ${n}`,

@@ -1,0 +1,13 @@
+appId: dev.emberyard.idx.phone
+# Ticket 1375: the app opens on the Inbox, not New chat: the Mac line at the top, the New chat bar at the foot. Fixture scene: home.
+---
+- extendedWaitUntil:
+    visible:
+      id: screen-inbox
+    timeout: 15000
+- assertNotVisible:
+    id: screen-new-chat
+- assertVisible:
+    id: mac-line-online
+- assertVisible:
+    id: new-chat

@@ -13,6 +13,8 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickProjectNewChat, hostRpc, killLeftovers, launch, livePorts, log, openProject, rendererFor, results, skipIntro, sleep, until } from './lib.mjs';
+import * as nav from './nav.mjs';
+import { pickInTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-newchatpicks-'));
 mkdirSync(OUT, { recursive: true });
@@ -40,18 +42,20 @@ const ENV = {
   GEMINI_API_KEY: 'fake-key-never-sent', GROK_HOME, FAKE_CLAUDE_LOG: LOG, FAKE_GEMINI_LOG: LOG, FAKE_GROK_LOG: LOG, FAKE_CURSOR_LOG: LOG, FAKE_CURSOR_HOME: join(DIR, 'cursor-home'),
   IDX_EMPTY_CHAT_IDLE_MS: '60000',
 };
-const MODE_LABEL = { ask: 'Ask first', 'accept-edits': 'Accept edits', auto: 'Auto', plan: 'Plan only', bypass: 'Bypass', 'dont-ask': "Don't ask" };
+const MODE_LABEL = { ask: 'Ask first', 'accept-edits': 'Edits only', auto: 'Auto', plan: 'Plan only', bypass: 'Bypass', 'dont-ask': "Don't ask" };
 const CLI_NAME = { claude: 'Claude', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor' };
 const lc = (s) => String(s ?? '');
 
 let run; let host; let M;
-const chip = (kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? document.querySelector('[data-picker=${kind}]')?.innerText ?? null`);
+// ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
+const chip = (kind) => kind === 'profile'
+  ? M.eval(`(() => { const c = document.querySelector('[data-picker=model]')?.getAttribute('data-cli'); return c ? (${JSON.stringify(CLI_NAME)}[c] ?? c) : null; })()`)
+  : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? document.querySelector('[data-picker=${kind}]')?.innerText ?? null`);
 const pick = async (kind, re) => {
-  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind}]')?.click()`);
+  await M.eval(`window.__idxMoreOpened = false; document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]')?.click()`);
   const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => {
-    const rows = () => [...document.querySelectorAll('[role^=menuitem]')];
-    const hit = rows().find((e) => new RegExp(${JSON.stringify(re)}).test((e.innerText || '').trim()));
-    if (hit) { hit.click(); return true; }
+    const rows = () => [...document.querySelectorAll('[role^=menuitem], [role=option]')];
+    if ((${pickInTray})(${JSON.stringify(re)})) return true; // ticket 1379: also narrows by an agent mark, then picks its first row
     if (!window.__idxMoreOpened) {
       const more = rows().find((e) => /^More modes/.test((e.innerText || '').trim()));
       if (more) { window.__idxMoreOpened = true; more.click(); }
@@ -61,17 +65,19 @@ const pick = async (kind, re) => {
   await sleep(350);
   return ok;
 };
+// IDX-1433: the New chat "In:" row was replaced by the project button of the context strip (`data-strip=project`, composer/ContextStrip.tsx).
 const pickIn = async (label) => {
-  await M.eval(`document.querySelector('[data-testid=in-chip]')?.click()`);
+  await M.eval(`(document.querySelector('[data-strip=project]') ?? document.querySelector('[data-testid=in-chip]'))?.click()`);
   const ok = await until(`In row ${label}`, () => M.eval(`(() => {
-    const hit = [...document.querySelectorAll('[role^=menuitem]')].find((e) => (e.innerText || '').trim().split('\\n')[0] === ${JSON.stringify(label)});
+    const hit = [...document.querySelectorAll('[role^=menuitem], [role=option]')].find((e) => (e.innerText || '').trim().split('\\n')[0] === ${JSON.stringify(label)});
     if (hit) { hit.click(); return true; }
     return false;
   })()`), 6000).catch(() => false);
+  if (!ok) log('In row menu rows', await M.eval(`JSON.stringify([...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => (e.innerText || '').trim().split('\\n')[0]))`), await M.eval(`JSON.stringify({ inChip: !!document.querySelector('[data-testid=in-chip]'), homeIn: window.__idxTest.getState().homeIn, active: window.__idxTest.getState().activeProjectId })`));
   await sleep(600);
   return ok;
 };
-const composer = () => until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`), 10000);
+const composer = () => until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`), 10000);
 const type = async (text) => {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text });
@@ -162,7 +168,7 @@ try {
 
   // B. Same door: mode first, then CLI (each CLI keeps its own mode: the chip after the switch is the truth).
   await clickProjectNewChat(M, alpha.id); await composer();
-  await pick('profile', '^Claude'); await pick('mode', 'Accept edits'); await pick('profile', '^Gemini');
+  await pick('profile', '^Claude'); await pick('mode', 'Edits only'); await pick('profile', '^Gemini');
   await type('B: mode then cli');
   report.push(await sendAndCompare('B project row +, mode then CLI', { text: 'B: mode then cli', cli: 'Gemini', project: 'alpha' }));
 
@@ -172,17 +178,17 @@ try {
   await pick('profile', '^Claude'); await pick('mode', 'Plan only'); await pick('profile', '^Grok'); await pick('mode', 'Ask first');
   report.push(await sendAndCompare('C project row +, CLI changed after typing', { text: 'C: typed before the pick', cli: 'Grok', mode: 'Ask first', project: 'alpha' }));
 
-  // D. Sidebar New chat with no project in front (a chat with no project).
+  // D. Sidebar New chat. IDX-1433: it keeps the project in front (alpha), it no longer starts a chat with no project; the no-project draft is E and F below.
   await M.eval(`window.__idxTest.actions.openProjects()`); await sleep(600);
   await M.eval(`(() => { const b = [...document.querySelectorAll('nav[aria-label=Sidebar] button')].find((x) => /^New chat/.test((x.innerText || '').trim())); b?.click(); return !!b; })()`);
   await composer();
   await pick('profile', '^Grok'); await pick('mode', 'Plan only');
   await type('D: no project grok');
-  report.push(await sendAndCompare('D sidebar New chat, no project', { text: 'D: no project grok', cli: 'Grok', mode: 'Plan only', project: null }));
+  report.push(await sendAndCompare('D sidebar New chat keeps the project', { text: 'D: no project grok', cli: 'Grok', mode: 'Plan only', project: 'alpha' }));
 
   // E. ⌘N (the New chat action) from Projects, CLI and mode picked, THEN the In chip moves the draft into alpha.
   await M.eval(`window.__idxTest.actions.openProjects()`); await sleep(600);
-  await M.eval(`window.__idxTest.actions.newChat()`); await composer();
+  await nav.newChat(M, null); await composer(); // IDX-1433: a New chat with no project (the In row exists only there; inside a project it is implied)
   await pick('profile', '^Gemini'); await pick('mode', 'Plan only');
   await type('E: picked then moved');
   const movedIn = await pickIn('alpha');
@@ -192,7 +198,8 @@ try {
 
   await shots('started-chat');
   // F. Inside alpha, picks, then the In chip moves the draft to No project.
-  await clickProjectNewChat(M, alpha.id); await composer();
+  await nav.newChat(M, null); await composer(); // IDX-1433: the In row is hidden inside a project, so start from the no-project draft, move it into alpha, then back out
+  await pickIn('alpha');
   await pick('profile', '^Grok'); await pick('mode', 'Plan only');
   await type('F: moved to no project');
   check('F: the In chip moved the draft to No project', await pickIn('No project'));

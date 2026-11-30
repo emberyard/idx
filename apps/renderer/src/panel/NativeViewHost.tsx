@@ -94,7 +94,7 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
       const s = { shot, at: Date.now() };
       cache.current = s;
       put(s);
-    });
+    }).catch(() => { if (!gone) setFailed(true); });
     return () => { gone = true; };
   }, [covered]);
 
@@ -123,7 +123,7 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
       void p.then((shot) => {
         if (pending.current === mine) pending.current = null;
         if (shot) cache.current = { shot, at: now };
-      });
+      }).catch(() => { if (pending.current === mine) pending.current = null; });
     };
     window.addEventListener('pointerdown', ask, true);
     window.addEventListener('contextmenu', ask, true);
@@ -141,30 +141,83 @@ export function NativeViewHost({ place, snapshot, layoutKey = '' }: { place: (bo
     // Covered: the view stays hidden (the previous run's cleanup already hid it).
     if (hidden) return;
     let shown = false;
-    const sync = () => {
+    let frame = 0;
+    /** The box last handed to `place` ("x,y,w,h"), so a frame that finds it unchanged sends nothing. */
+    let placed = '';
+    /** Frames the box has held still, and frames watched, in the settle run now going (0 = none). */
+    let still = 0;
+    let watched = 0;
+    const sync = (fromLayoutFrame = false, resend = true): boolean => {
       const r = el.getBoundingClientRect();
+      const sized = r.width >= 1 && r.height >= 1;
       const visible = el.isConnected && document.visibilityState !== 'hidden'
         && (typeof el.checkVisibility !== 'function' || el.checkVisibility())
-        && r.width >= 1 && r.height >= 1;
+        && sized;
       if (visible) {
-        placeRef.current(rectToBounds(r));
+        const b = rectToBounds(r);
+        const key = `${b.x},${b.y},${b.width},${b.height}`;
+        const moved = key !== placed;
+        if (moved || resend) placeRef.current(b);
+        placed = key;
         shown = true;
         useOverlayStore.getState().setNativeLeft(r.left);
-      } else if (shown) {
+        return moved;
+      }
+      if (shown) {
         placeRef.current(null);
         shown = false;
+        placed = '';
         useOverlayStore.getState().setNativeLeft(null);
+        return true;
       }
+      if (el.isConnected && !sized && !fromLayoutFrame && !frame) {
+        // A hidden window often never delivers ResizeObserver entries, and this effect can run before layout.
+        // One frame later the box has its size, or it is actually empty (a collapsed panel) and stays hidden.
+        frame = requestAnimationFrame(() => { frame = 0; sync(true); });
+      }
+      return false;
     };
-    sync();
-    const ro = new ResizeObserver(sync);
-    ro.observe(el);
-    window.addEventListener('resize', sync);
-    document.addEventListener('visibilitychange', sync);
+    // ticket 1331: a pane can move without changing size (the column beside it opens or closes, a slide by transform ends, the window's
+    // zoom lands a moment after the layout that asked for it). No size changed, so no ResizeObserver entry came and the page stayed where
+    // the pane had been: drawn to one side with an empty strip, until the pane was nudged. Each thing that can move the pane now starts a
+    // short watch: the box is read on every frame and the page follows it, until the box has held still.
+    const watch = () => {
+      still = 0;
+      if (watched > 0) return; // a run is going: it starts counting again
+      watched = 1;
+      const tick = () => {
+        frame = 0;
+        const moved = sync(true, false);
+        still = moved ? 0 : still + 1;
+        watched += 1;
+        if (still >= BROWSER.placeSettleFrames || watched > BROWSER.placeSettleMaxFrames) {
+          watched = 0;
+          // Main keeps the box in the window's own units: once more at rest, so a zoom that landed in between is applied to it.
+          sync(true);
+          return;
+        }
+        frame = requestAnimationFrame(tick);
+      };
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    };
+    const change = () => { sync(); watch(); };
+    change();
+    const ro = new ResizeObserver(change);
+    // The box and everything it sits in: when the chat, Details or another pane takes or gives room, one of these changes size.
+    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) ro.observe(n);
+    // A slide or a fade moves the box by transform: follow it while it runs and land where it ends.
+    const onMotion = (e: Event) => { if (e.target instanceof Node && e.target.contains(el)) watch(); };
+    const MOTION = ['transitionrun', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'animationcancel'] as const;
+    for (const t of MOTION) document.addEventListener(t, onMotion, true);
+    window.addEventListener('resize', change);
+    document.addEventListener('visibilitychange', change);
     return () => {
+      if (frame) cancelAnimationFrame(frame);
       ro.disconnect();
-      window.removeEventListener('resize', sync);
-      document.removeEventListener('visibilitychange', sync);
+      for (const t of MOTION) document.removeEventListener(t, onMotion, true);
+      window.removeEventListener('resize', change);
+      document.removeEventListener('visibilitychange', change);
       placeRef.current(null);
       useOverlayStore.getState().setNativeLeft(null);
     };

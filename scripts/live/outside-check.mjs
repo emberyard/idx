@@ -17,6 +17,7 @@ import { hostRpc, launch, log, rendererFor, results, until, openAllProjects, liv
 import { IDS, WORDS, writeOutsideFixture } from './outside-fixture.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-outside-scratch-')));
+
 const OUT = process.argv[2] ?? join(DIR, 'shots');
 mkdirSync(OUT, { recursive: true });
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -80,11 +81,18 @@ try {
   await openAllProjects(C);
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   await until('sidebar', () => C.eval(`document.querySelectorAll('[data-project-row], [data-this-project]').length >= 1`), 15000);
+  // IDX-1164 (design v5, #920): the main window's sidebar no longer shows an "N started elsewhere" row (only a project's own window does);
+  // the entry is "Chats started elsewhere…" in the project's right-click menu (shell/placeMenu.ts), so the check opens that menu.
   await C.eval(`window.__idxTest.actions.openProject(${JSON.stringify(alpha.id)})`).catch(() => undefined);
-  const rowText = await until('started elsewhere row', () => C.eval(`(() => { const b = document.querySelector('[data-started-elsewhere]'); return b ? b.innerText.trim() : null; })()`), 15000).catch(() => null);
-  check('sidebar: "N started elsewhere" under This project', !!rowText && /^\d+ started elsewhere$/.test(rowText), rowText);
+  await until('project row', () => C.eval(`!!document.querySelector('[data-project-open]')`), 15000);
+  await C.eval(`document.querySelector('[data-project-open]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 250 }))`);
+  // The entry sits in the menu's "More" submenu (PROJECT_MENU.more): open it first (click, then ArrowRight as a fallback).
+  await until('More item', () => C.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^More/.test(e.innerText.trim()))`), 8000).catch(() => undefined);
+  await C.eval(`(() => { const m = [...document.querySelectorAll('[role=menuitem]')].find((e) => /^More/.test(e.innerText.trim())); m?.focus(); m?.click(); })()`);
+  const rowText = await until('started elsewhere menu item', () => C.eval(`(() => { const b = [...document.querySelectorAll('[role=menuitem]')].find((e) => /started elsewhere/i.test(e.innerText)); return b ? b.innerText.trim() : null; })()`), 8000).catch(() => null);
+  check('project menu: "Chats started elsewhere…" entry (the sidebar row moved here)', !!rowText && /started elsewhere/i.test(rowText), rowText);
   await C.shot(join(OUT, 'sidebar-row-1440.png'));
-  await C.eval(`document.querySelector('[data-started-elsewhere]')?.click()`);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /started elsewhere/i.test(e.innerText))?.click()`);
   const dialogRows = await until('dialog rows', () => C.eval(`(() => { const r = [...document.querySelectorAll('[role=dialog] [data-outside-chat]')]; return r.length >= 5 ? r.map((e) => e.innerText.replace(/\\s+/g, ' ').trim()) : null; })()`), 10000).catch(() => null);
   check('dialog: one row per chat with title, age, size and CLI', !!dialogRows && dialogRows.some((t) => /Grok/.test(t) && /2 messages/.test(t)) && dialogRows.some((t) => /7 steps/.test(t)), dialogRows);
   await C.shot(join(OUT, 'dialog-1440.png'));

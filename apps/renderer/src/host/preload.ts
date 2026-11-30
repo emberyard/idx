@@ -5,18 +5,18 @@
 
 // ---------- Bridge (subsystem C) ----------
 import type {
-  BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
+  BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport,
   AnnotatePick, AnnotateTake, AnnotateView, BrowserCommand, BrowserReport, BrowserSnapshot, MarkdownRead, PathInfo, BrowserTab as BridgeTab, BrowserTabMove, BrowserTabsEvent, BrowserUiRequest, ConsoleEntry, DataPlan, DevServer, StopDevServerResult, DeviceMode, DockedView, PopOutOutcome, ViewSpec, IdxBridge, MenuCommand, PermissionState, PreparedAttachment, UpdateStatus as BridgeUpdate, WindowState,
 } from '@idx/desktop/bridge';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import type { RecoveryResult, RecoveryRun, RollbackInfo, RollbackProgress, RollbackResult } from '@idx/desktop/bridge';
 export type { RollbackInfo, RollbackProgress, RollbackResult };
-import { PRODUCT_NAME, type EditorChoice, type EditorId } from '#config';
+import { PRODUCT_NAME, type EditorChoice, type EditorId, type NightlyAction, type NightlyInfo } from '#config';
 import { layoutFromWire, layoutToWire } from './client';
 import type { PanelLayout, RendererLayout } from './rpc';
 
 export type { PermissionState, PathInfo, MarkdownRead };
-export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
+export type { AnnotatePick, AnnotateTake, StopDevServerResult, BrowserCommand, BrowserReport, BrowserSnapshot, BrowserUiRequest, ConsoleEntry, DevServer, DeviceMode, DockedView, IdxBridge, MenuCommand, PopOutOutcome, ViewSpec, BundlePreview, BundleSaveResult, LogRead, SaveTextResult, MainDiagnostics, ObsNotice, ObsReport };
 
 // ---------- Renderer-facing contract ----------
 export interface Bounds { x: number; y: number; width: number; height: number }
@@ -35,7 +35,8 @@ export type UpdateStatus =
   | { state: 'downloading'; version: string; percent?: number; replaces?: string; notes?: string[] }
   /** `skipped`: the user chose "Skip this version"; `checking`: a user check is running; `error`: it failed (this update is still ready). */
   /** `notes`: the update's one or two headline changes, shown before restarting. */
-  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
+  /** `applyError`: Restart was clicked but the update did not install (Nightly); the reason in plain words. */
+  | { state: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string }
   | { state: 'error'; message: string; version?: string; failedAt?: number };
 
 /** ticket 731: `seq` / `rev` come from main on a pushed state; `rev` / `seenSeq` go to main on a change (see store/adoptEcho.ts). */
@@ -89,6 +90,8 @@ export interface IdxPreload {
   listWindows(): Promise<Array<{ id: string; projectIds: string[]; locked: boolean; detached?: boolean }>>;
   /** ticket 165: a move or Bring Here targeted this locked window. */
   onUnlockPrompt(cb: (p: { projectId: string }) => void): () => void;
+  /** Are the native window buttons on screen (a Mac window outside native full screen)? `current` once, `onChange` after. No bridge: false. */
+  windowButtons: { current(): Promise<boolean>; onChange(cb: (shown: boolean) => void): () => void };
   /** D1: focus the other window that holds this project; false when no other window does (nothing moves). */
   focusProjectElsewhere(projectId: string): Promise<boolean>;
   /**
@@ -118,6 +121,8 @@ export interface IdxPreload {
   pathInfo(paths: string[]): Promise<(PathInfo | null)[] | null>;
   /** ticket 917: the text of a markdown note outside every project; null when it cannot be read or this main has no reader (older build, tests). */
   readMarkdown(absPath: string): Promise<MarkdownRead | null>;
+  /** ticket 1247 r2: a PDF's first page as a data URL (made by the system in the main process), or null. */
+  fileThumbnail(absPath: string): Promise<string | null>;
   /** Installed editors (config EDITORS order). */
   listEditors(): Promise<EditorId[]>;
   /** Electron's Chromium + Node.js notices in the default app; false when this build has none. */
@@ -154,14 +159,26 @@ export interface IdxPreload {
   persistWindow(state: WindowSnapshot): Promise<void>;
   /** Main pushed new state for this window (a project moved in/out, restore). */
   onWindowState(cb: (state: WindowSnapshot) => void): () => void;
-  /** The host restarted on a new port/token. */
-  onHost(cb: (host: { port: number; token: string }) => void): () => void;
+  /** The host restarted, or this window moved to another machine. */
+  onHost(cb: (host: { port: number; token: string; address?: string; label?: string; remote?: boolean; hostId?: string | null }) => void): () => void;
+  /** Present only when this window can talk to a host on another machine. */
+  hosts?: {
+    list(): Promise<Array<{ id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }>>;
+    current(): Promise<{ hostId: string | null; label: string; remote: boolean }>;
+    addAddress(input: { name: string; address: string; port: number; token: string }): Promise<{ id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }>;
+    addSsh(input: { name: string; target: string; sshPort?: number; identity?: string; dataDir: string; remotePort: number }): Promise<{ id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }>;
+    remove(id: string): Promise<void>;
+    use(id: string | null): Promise<{ port: number; token: string; address?: string; label: string; remote: boolean; hostId: string | null }>;
+    preview(port: number): Promise<{ url: string }>;
+  };
   onMenuCommand(cb: (command: MenuCommand) => void): () => void;
   onFocusSession(cb: (target: { projectId: string; sessionId: string }) => void): () => void;
   /** ticket 699: main's note that it is (or is no longer) keeping the Mac awake, and for how much work. */
   onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): () => void;
   /** ticket 104: another window asked this one to start a new chat in its project. */
   onNewChatIn(cb: (target: { projectId: string }) => void): () => void;
+  /** The agent opened or drove a page: show this project's browser. */
+  onBrowserShow(cb: (target: { projectId: string }) => void): () => void;
   browser: {
     show(projectId: string, bounds: Bounds): void;
     setBounds(projectId: string, bounds: Bounds): void;
@@ -219,6 +236,8 @@ export interface IdxPreload {
     bundlePreview(note: string): Promise<BundlePreview>;
     bundleSave(note: string): Promise<BundleSaveResult>;
     revealLogs(): Promise<void>;
+    /** ticket 1419: one log file, redacted, for the in-app log view. */
+    readLog(name: string): Promise<LogRead>;
     /** Fire-and-forget; never throws. */
     report(r: ObsReport): void;
     onNotice(cb: (n: ObsNotice) => void): () => void;
@@ -241,6 +260,11 @@ export interface IdxPreload {
     restoreAndQuit(version: string): Promise<RollbackResult>;
     onProgress(cb: (p: RollbackProgress) => void): () => void;
   };
+  /** ticket 1113: the Nightly channel; null on any other app (or an older main). */
+  nightly: {
+    info(): Promise<NightlyInfo | null>;
+    run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
+  };
 }
 
 export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
@@ -251,7 +275,7 @@ export function updateFromBridge(s: BridgeUpdate): UpdateStatus {
     case 'current': return { state: 'none', version: s.version, checkedAt: s.checkedAt };
     case 'available': return { state: 'available', version: s.version, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
     case 'downloading': return { state: 'downloading', version: s.version, percent: s.percent, ...(s.replaces === undefined ? {} : { replaces: s.replaces }), ...(s.notes ? { notes: s.notes } : {}) };
-    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }) };
+    case 'ready': return { state: 'ready', version: s.version, ...(s.notes ? { notes: s.notes } : {}), ...(s.skipped ? { skipped: true } : {}), ...(s.checking ? { checking: true } : {}), ...(s.checkedAt === undefined ? {} : { checkedAt: s.checkedAt }), ...(s.error === undefined ? {} : { error: s.error }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }), ...(s.applyError ? { applyError: s.applyError } : {}) };
     case 'installing': return { state: 'ready', version: s.version };
     case 'error': return { state: 'error', message: s.message, ...(s.version === undefined ? {} : { version: s.version }), ...(s.failedAt === undefined ? {} : { failedAt: s.failedAt }) };
   }
@@ -312,6 +336,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     setThemePreference: (pref) => (b.display?.setTheme ? b.display.setTheme(pref).catch(() => {}) : Promise.resolve()),
     setWindowLocked: (locked) => (b.window.setLocked ? b.window.setLocked(locked).then((r) => r.ok).catch(() => false) : Promise.resolve(false)),
     listWindows: () => (b.window.list ? b.window.list().catch(() => []) : Promise.resolve([])),
+    windowButtons: { current: () => (b.window.buttons ? b.window.buttons().catch(() => false) : Promise.resolve(false)), onChange: (cb) => (b.window.onButtons ? b.window.onButtons(cb) : () => {}) },
     onUnlockPrompt: (cb) => (b.window.onUnlockPrompt ? b.window.onUnlockPrompt(cb) : () => {}),
     reopenClosedWindow: () => b.window.reopenClosed().catch(() => false),
     // ticket 53: through main (the close button's path: a pop-out docks back, a closed window can be reopened).
@@ -326,6 +351,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     openInEditor: (abs, editor) => b.shell.openInEditor(abs, editor),
     pathInfo: (paths) => (b.shell.pathInfo ? b.shell.pathInfo(paths).catch(() => paths.map(() => null)) : Promise.resolve(null)),
     readMarkdown: (abs) => (b.shell.readMarkdown ? b.shell.readMarkdown(abs).catch(() => null) : Promise.resolve(null)),
+    fileThumbnail: (abs) => (b.shell.fileThumbnail ? b.shell.fileThumbnail(abs).catch(() => null) : Promise.resolve(null)),
     listEditors: () => b.shell.listEditors(),
     openRuntimeLicences: () => b.shell.openRuntimeLicences(),
     recovery: b.recovery
@@ -345,11 +371,20 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     drag: { start: (id) => b.drag.start(id), drop: (i) => b.drag.drop(i), end: () => b.drag.end() },
     persistWindow: (w) => b.window.update({ projectIds: w.projectIds, activeProjectId: w.activeProjectId, layout: layoutToWire(w.layout), ...(w.rev !== undefined ? { rev: w.rev } : {}), ...(w.seenSeq !== undefined ? { seenSeq: w.seenSeq } : {}) }),
     onWindowState: (cb) => b.window.onState((w) => cb(snapshotFromBridge(w))),
-    onHost: (cb) => b.onHost((h) => cb({ port: h.port, token: h.token })),
+    onHost: (cb) => b.onHost((h) => cb({
+      port: h.port,
+      token: h.token,
+      ...(h.address ? { address: h.address } : {}),
+      ...(h.label ? { label: h.label } : {}),
+      ...(h.remote ? { remote: true } : {}),
+      ...(h.hostId !== undefined ? { hostId: h.hostId } : {}),
+    })),
+    ...(b.hosts ? { hosts: b.hosts } : {}),
     onMenuCommand: (cb) => b.onMenuCommand(cb),
     onFocusSession: (cb) => b.onFocusSession(cb),
     onKeepAwake: (cb) => (b.onKeepAwake ? b.onKeepAwake(cb) : () => {}),
     onNewChatIn: (cb) => (b.onNewChatIn ? b.onNewChatIn(cb) : () => {}),
+    onBrowserShow: (cb) => (b.onBrowserShow ? b.onBrowserShow(cb) : () => {}),
     browser: {
       show,
       setBounds: (projectId, bounds) => void b.browser.setPanel(projectId, bounds),
@@ -401,6 +436,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       bundlePreview: (note) => b.obs.bundlePreview(note),
       bundleSave: (note) => b.obs.bundleSave(note),
       revealLogs: () => b.obs.revealLogs(),
+      readLog: (name) => b.obs.readLog(name),
       report: (r) => { try { b.obs.report(r); } catch { /* reporting never throws */ } },
       onNotice: (cb) => b.obs.onNotice(cb),
     },
@@ -417,6 +453,10 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
       openDmg: (v) => b.rollback.openDmg(v),
       restoreAndQuit: (v) => b.rollback.restoreAndQuit(v),
       onProgress: (cb) => b.rollback.onProgress(cb),
+    },
+    nightly: {
+      info: () => (b.nightly ? b.nightly.info().catch(() => null) : Promise.resolve(null)),
+      run: (action) => (b.nightly ? b.nightly.run(action) : Promise.resolve({ ok: false as const, message: 'Not available in this build.' })),
     },
   };
 }

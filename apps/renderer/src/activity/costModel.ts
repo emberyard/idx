@@ -8,6 +8,26 @@ import { dayString, parseDay } from '../usage/activityModel';
  * is adding rows and dividing one reported cost by the reported total. A figure no row reported is `null`, never 0.
  */
 
+/**
+ * The colour of a CLI's bars in the Daily chart. ticket 1259 (pages): chart colours come from the chart roles only (never a CLI mark colour), with a fixed
+ * series per CLI so a colour means the same CLI in every range; a CLI with no fixed series takes the next free one in order. Literal class names so the
+ * stylesheet keeps them. The legend uses the same class and says the CLI's name in words.
+ */
+const CLI_SERIES: Record<string, string> = {
+  claude: 'bg-chart-1', grok: 'bg-chart-2', gemini: 'bg-chart-3', agy: 'bg-chart-3', antigravity: 'bg-chart-3', cursor: 'bg-chart-4',
+};
+const CHART_FALLBACK = ['bg-chart-1', 'bg-chart-2', 'bg-chart-3', 'bg-chart-4'] as const;
+export function cliSeriesClass(cli: string, order: readonly string[]): string {
+  const brand = CLI_SERIES[cli];
+  if (brand) return brand;
+  const unbranded = order.filter((c) => !CLI_SERIES[c]);
+  // A CLI with no fixed series takes a series no CLI in this chart already holds.
+  const taken = new Set(order.map((c) => CLI_SERIES[c]).filter(Boolean));
+  const free = CHART_FALLBACK.filter((x) => !taken.has(x));
+  const pool = free.length > 0 ? free : CHART_FALLBACK;
+  return pool[Math.max(0, unbranded.indexOf(cli)) % pool.length]!;
+}
+
 /** The mark of a CLI id from the ledger (`agy` is Antigravity). No mark for a CLI that has none. */
 export const cliMarkId = (cli: string): ReturnType<typeof brandIconForAccountKind> => brandIconForAccountKind(cli === 'agy' ? 'antigravity' : cli);
 

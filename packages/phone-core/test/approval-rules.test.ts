@@ -5,10 +5,18 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import {
   APPROVAL_TEST_IDS,
   MEDIUM_APPROVAL,
+  allowStep,
+  alwaysAllowOffered,
+  bypassAskNeeded,
+  bypassFlag,
+  forgetBypassConfirms,
+  rememberBypass,
   allowingRow,
   answerQuestion,
   approvalButtons,
   denyNoteMessage,
+  commandClippedOnCard,
+  commandCutByLayout,
   lowRiskBatch,
   needsYouCount,
   usageResetLine,
@@ -38,10 +46,46 @@ describe('approval buttons (IDX-1185 PH-03, PH-18)', () => {
   });
 });
 
-describe('medium friction flag (IDX-1185 PH-16)', () => {
-  it('stays two presses until the owner says otherwise, so medium still confirms', () => {
-    expect(MEDIUM_APPROVAL).toEqual({ presses: 2, oneTap: false });
+describe('one-tap tiers (IDX-1343, owner 23 Nov)', () => {
+  it('medium is one tap when the whole command is on the card, the sheet only when it is cut off', () => {
+    expect(MEDIUM_APPROVAL).toEqual({ presses: 1, oneTap: 'whenWhole' });
+    expect(allowStep('medium', true)).toBe('send');
+    expect(allowStep('medium', false)).toBe('confirm');
     expect(allowPath({ risk: { level: 'caution', reason: 'r' } })).toBe('confirm');
+  });
+  it('low keeps the Undo; high always opens Review first', () => {
+    expect(allowStep('low', true)).toBe('undo');
+    expect(allowStep('low', false)).toBe('undo');
+    expect(allowStep('high', true)).toBe('review');
+    expect(allowStep('high', false)).toBe('review');
+  });
+  it('Always allow only where the Mac offers it, never for high', () => {
+    expect(alwaysAllowOffered({ allowAlways: true }, 'medium')).toBe(true);
+    expect(alwaysAllowOffered({ allowAlways: true }, 'low')).toBe(true);
+    expect(alwaysAllowOffered({ allowAlways: true }, 'high')).toBe(false);
+    expect(alwaysAllowOffered({}, 'low')).toBe(false);
+  });
+});
+
+describe('Run without asking once per project (IDX-1343)', () => {
+  const facts = { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
+  it('asks until confirmed here or on the Mac, then never for that project', () => {
+    forgetBypassConfirms();
+    expect(bypassAskNeeded(facts, 'p1')).toBe(true);
+    rememberBypass('p1');
+    expect(bypassAskNeeded(facts, 'p1')).toBe(false);
+    expect(bypassAskNeeded(facts, 'p2')).toBe(true);
+    expect(bypassAskNeeded({ ...facts, bypassConfirmed: { p2: true } }, 'p2')).toBe(false);
+    expect(bypassAskNeeded({ ...facts, trustByProject: { p3: 'full' } }, 'p3')).toBe(false);
+    expect(bypassAskNeeded({ ...facts, alwaysBypass: true }, null)).toBe(false);
+    expect(bypassAskNeeded(facts, null)).toBe(true);
+    forgetBypassConfirms();
+    expect(bypassAskNeeded(facts, 'p1')).toBe(true);
+  });
+  it('every Bypass call carries the flag; other modes carry nothing', () => {
+    expect(bypassFlag('bypass')).toEqual({ confirmBypass: true });
+    expect(bypassFlag('ask')).toEqual({});
+    expect(bypassFlag(null)).toEqual({});
   });
 });
 
@@ -88,11 +132,25 @@ describe('batch, plural, usage (IDX-1185 PH-19, PH-34, PH-54)', () => {
   });
 
   it('formats percent used and a reset clock', () => {
-    expect(usageUsedLine(63)).toBe(PHONE_USAGE.copy.used(63));
+    expect(usageUsedLine(63)).toBe('37% left');
     expect(usageUsedLine(null)).toBe('Unknown');
-    const at = new Date(2026, 0, 2, 14, 20, 0).getTime();
-    expect(usageResetLine(at)).toBe('Resets 14:20');
+    // IDX-1529: the desktop's one reset form (limit-view): a duration within 3 hours, else the day and clock.
+    const now = new Date(2026, 0, 2, 10, 0, 0).getTime();
+    expect(usageResetLine(new Date(2026, 0, 2, 14, 20, 0).getTime(), now)).toBe('Resets Today 14:20');
     expect(usageResetLine(null)).toBeNull();
+    expect(usageResetLine(now + 45 * 60_000, now)).toBe('Resets in 45 min');
+    expect(usageResetLine(new Date(2026, 0, 5, 2, 51, 0).getTime(), now)).toBe('Resets Mon 02:51');
+    expect(usageResetLine(now - 1, now)).toBeNull();
+  });
+});
+
+describe('inbox command preview', () => {
+  it('a command that wraps past three lines is clipped, so the card must not offer Allow', () => {
+    expect(commandClippedOnCard('pnpm test')).toBe(false);
+    expect(commandClippedOnCard('x'.repeat(36 * 2 + 1), 36, 2)).toBe(true);
+    expect(commandClippedOnCard('x'.repeat(36 * 2), 36, 2)).toBe(false);
+    const long = `node scripts/resize.mjs --all --out public/img --quality 82 ${'x'.repeat(80)}`;
+    expect(commandClippedOnCard(long)).toBe(true);
   });
 });
 
@@ -101,5 +159,57 @@ describe('approval test ids (IDX-1185 PH-69)', () => {
     expect(APPROVAL_TEST_IDS.hold).toBe('allow-confirm-send');
     expect(APPROVAL_TEST_IDS.undo).toBe('allow-undo');
     expect(new Set(Object.values(APPROVAL_TEST_IDS)).size).toBe(Object.values(APPROVAL_TEST_IDS).length);
+  });
+});
+
+describe('commandCutByLayout (the card measures its own text)', () => {
+  it('is cut until measured, so an unmeasured card never offers one-tap Allow', () => {
+    expect(commandCutByLayout(null, 3)).toBe(true);
+    expect(commandCutByLayout(Number.NaN, 3)).toBe(true);
+  });
+  it('is not cut when the lines the command needs fit the lines shown', () => {
+    expect(commandCutByLayout(1, 3)).toBe(false);
+    expect(commandCutByLayout(3, 3)).toBe(false);
+  });
+  it('is cut when word wrap or large text needs more lines than are shown, whatever the character count', () => {
+    expect(commandCutByLayout(4, 3)).toBe(true);
+    // 65 characters in three 21-character words: the character estimate says 2 lines, a narrow card needs 3 or more.
+    expect(commandClippedOnCard(['a'.repeat(21), 'b'.repeat(21), 'c'.repeat(21)].join(' '), 36, 2)).toBe(false);
+    expect(commandCutByLayout(3, 2)).toBe(true);
+  });
+});
+
+describe('why an answer failed', () => {
+  it('only a reach problem is kept for Try again', async () => {
+    const { answerFailure } = await import('../src/approval-rules.ts');
+    expect(answerFailure('connection reset by socket')).toBe('unreached');
+    expect(answerFailure('Mac not reachable')).toBe('unreached');
+    expect(answerFailure('request timed out')).toBe('unreached');
+    expect(answerFailure('Permission already answered')).toBe('answered');
+    expect(answerFailure('permission not found: p1')).toBe('answered');
+    expect(answerFailure('Forbidden')).toBe('refused');
+    expect(answerFailure('connection reset')).toBe('unreached');
+    expect(answerFailure('unauthorized')).toBe('refused');
+  });
+});
+
+describe('timeLeftWords (IDX-1259 polish): no zero parts, two units only when the second is not zero', () => {
+  it.each([
+    [1, '1 m'], [25, '25 m'], [59, '59 m'], [60, '1 h'], [61, '1 h 1 m'], [200, '3 h 20 m'], [23 * 60, '23 h'],
+    [24 * 60, '1 d'], [3 * 24 * 60, '3 d'], [3 * 24 * 60 + 59, '3 d'], [3 * 24 * 60 + 60, '3 d 1 h'], [2 * 24 * 60 + 90, '2 d 1 h'], [0.2, '1 m'],
+  ])('%s minutes → %s', async (mins, words) => {
+    const { timeLeftWords } = await import('../src/approval-rules.ts');
+    expect(timeLeftWords(mins)).toBe(words);
+  });
+});
+
+describe('usageResetIn (IDX-1256, IDX-1529)', () => {
+  it('is the one reset form, never a second wording', async () => {
+    const { usageResetIn, usageResetLine } = await import('../src/approval-rules.ts');
+    const now = new Date(2026, 10, 20, 5, 40).getTime();
+    expect(usageResetIn).toBe(usageResetLine);
+    expect(usageResetIn(new Date(2026, 10, 20, 7, 0).getTime(), now)).toBe('Resets in 1 h 20 min');
+    expect(usageResetIn(null, now)).toBeNull();
+    expect(usageResetIn(now - 1, now)).toBeNull();
   });
 });

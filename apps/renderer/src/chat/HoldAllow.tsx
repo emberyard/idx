@@ -28,13 +28,13 @@ export const HoldAllow = forwardRef<HTMLButtonElement, { onDone: () => void; arm
   const keyboard = guardKeyboard(armed, onDone);
   return (
     <Tooltip label={SERIOUS_APPROVAL.copy.holdHint}>
-      <Button ref={ref} variant="primary" size="sm" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
+      <Button ref={ref} variant="primary" size="md" data-testid="approval-hold" data-hold-allow data-holding={holding || undefined} disabled={disabled}
         onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
         onClick={(e) => { if (e.detail === 0) keyboard(e); }}
         className={cn('relative overflow-hidden', className)}>
-        {/* The fill is a transform (scaleX from the left), never a width: it runs the hold time linear, and lets go at the exit speed. */}
-        <span aria-hidden className={cn('pointer-events-none absolute inset-0 origin-left', HOLD_ALLOW.fillClass)}
-          style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)', transition: holding ? `transform ${SERIOUS_APPROVAL.holdMs}ms linear` : 'transform var(--idx-motion-fast) var(--ease-in)' }} />
+        {/* The fill is a transform (scaleX from the left), never a width. The hold length is the attention token (the same 1200 ms as holdMs); letting go uses the exit token. */}
+        <span aria-hidden className={cn('pointer-events-none absolute inset-0 origin-left', HOLD_ALLOW.fillClass, holding ? 'hold-fill' : 'hold-release')}
+          style={{ transform: holding ? 'scaleX(1)' : 'scaleX(0)' }} />
         <span className="relative">{holding ? SERIOUS_APPROVAL.copy.holding : SERIOUS_APPROVAL.copy.hold} <Kbd keys={KEYS.allow} size="sm" tone="on-primary" /></span>
       </Button>
     </Tooltip>

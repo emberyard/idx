@@ -1,12 +1,13 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
+import { BACKGROUND_JOBS, BACKGROUND_WORK, STUCK_JOBS } from '#config';
 import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
 import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
+import { tipOf } from '../test/tooltip';
 
 const task = (o: Partial<TaskPart> = {}): TaskPart => ({
   type: 'task', taskId: 'a', toolUseId: 'toolu_A', taskType: 'local_bash', description: 'npm run dev', status: 'running', background: true, startedAt: Date.now() - 65_000, ...o,
@@ -32,6 +33,18 @@ describe('ticket 393: Background work', () => {
     expect(jobTitle(task({ toolUseId: 'nope', description: 'ffmpeg -i a.mov \\\n  b.mp4' }), msgs)).toBe('ffmpeg -i a.mov \\');
     expect(jobTitle(task({ toolUseId: undefined, description: '' }), [])).toBe('Background job');
   });
+  it('IDX-1404: the starting call is not loaded (older than the newest page): the sentence kept on the task names the row, never "ls $D" / "done"', async () => {
+    const BG = 'D="$HOME/x/map"; while true; do ls $D | wc -l; sleep 60; done';
+    const t = task({ toolUseId: 'toolu_gone', description: BG, purpose: 'Watch the map worker output folder' });
+    expect(jobTitle(t, [])).toBe('Watch the map worker output folder');
+    expect(jobTitle({ ...t, purpose: undefined }, [])).not.toBe('Watch the map worker output folder');
+    // A loaded call still wins (its sentence is the same one).
+    expect(jobTitle(task({ purpose: 'Old words' }), state([task()]).messages.s1)).toBe('Upload the raw files');
+    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([t], []) });
+    const strip = await openJobs(user);
+    expect(strip).toHaveTextContent('Watch the map worker output folder');
+    expect(strip).not.toHaveTextContent(/\bdone\b/);
+  });
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
     expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py');
@@ -55,7 +68,8 @@ describe('ticket 393: Background work', () => {
     const strip = await openJobs(user);
     const row = strip.querySelector('[data-bg-job="d"]') as HTMLElement;
     expect(row.querySelector('[data-bg-name]')).toHaveTextContent('Console dev server');
-    expect(row.querySelector('[data-bg-name]')?.getAttribute('title')).toContain(sentence);
+    expect(row.querySelector('[data-bg-name]')).not.toHaveAttribute('title');
+    expect(tipOf(row.querySelector('[data-bg-name]')!)).toContain(sentence);
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('1m');
     expect(within(row).queryByRole('meter')).toBeNull();
     expect(within(row).getByRole('button', { name: /^Stop/ })).toBeInTheDocument();
@@ -77,11 +91,11 @@ describe('ticket 393: Background work', () => {
     s.messages.s1.push(out);
     const { user, client } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
     client.handlers['session.stopTask'] = () => undefined;
-    const folded = screen.getByTestId('background-work');
-    expect(folded.querySelector('[data-bg-job]')).toBeNull();
-    expect(folded.querySelector('[data-bg-summary]')).toHaveTextContent(/2 running · oldest/);
-    const strip = await openJobs(user);
-    expect(strip.querySelector('[data-bg-header]')).toHaveTextContent('2 running');
+    // One block, open while something runs: "Background work · 2 running", the oldest at the right.
+    const strip = screen.getByTestId('background-work');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent(/^Background work · 2 running$/);
+    expect(strip.querySelector('[data-bg-oldest]')).toHaveTextContent(/^oldest /);
+    expect(strip.querySelector('[data-bg-job]')).not.toBeNull();
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
     expect(up).toHaveTextContent('1m');
@@ -94,7 +108,8 @@ describe('ticket 393: Background work', () => {
     expect(up.querySelector('[data-bg-state]')).toHaveTextContent('Running');
     // ticket 756: Stop is words, away from View log, and it asks. Escape, Cancel and Enter keep the job running.
     const stopBtn = within(up).getByRole('button', { name: /Stop Upload the raw files/ });
-    expect(stopBtn).toHaveTextContent('Stop…');
+    // "Stop", no ellipsis: it still asks first.
+    expect(stopBtn).toHaveTextContent(/^Stop$/);
     await user.click(stopBtn);
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
     expect(within(up).getByText(/Stop Upload the raw files\? It has been running/)).toBeInTheDocument();
@@ -125,8 +140,27 @@ describe('ticket 393: Background work', () => {
     expect(row).not.toHaveTextContent('old SDK line');
     expect(within(row).getByRole('meter')).toHaveAttribute('aria-valuenow', '24');
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('12 of 50 · ETA 3m10s');
-    expect(row.querySelector('[data-bg-name]')).toHaveAttribute('title', 'Command: npm run dev');
+    expect(row.querySelector('[data-bg-name]')).not.toHaveAttribute('title');
+    expect(tipOf(row.querySelector('[data-bg-name]')!)).toBe('Command: npm run dev');
     expect(asked[0]).toEqual({ sessionId: 's1', taskId: 'a' });
+  });
+  it('an older tail read cannot replace a newer one', async () => {
+    vi.useFakeTimers();
+    const pending: Array<(v: { lines: string[] }) => void> = [];
+    const client = createFakeHost();
+    client.handlers['session.jobTail'] = () => new Promise<{ lines: string[] }>((resolve) => { pending.push(resolve); });
+    const view = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]), client });
+    // The block is open while the job runs.
+    await act(async () => { await Promise.resolve(); });
+    expect(pending.length).toBeGreaterThanOrEqual(1);
+    await act(async () => { vi.advanceTimersByTime(BACKGROUND_JOBS.tailPollMs); await Promise.resolve(); });
+    expect(pending.length).toBeGreaterThanOrEqual(2);
+    await act(async () => { pending[1]!({ lines: ['fresh tail'] }); await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    await act(async () => { pending[0]!({ lines: [] }); await Promise.resolve(); await Promise.resolve(); });
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    view.unmount();
+    vi.useRealTimers();
   });
   it('ticket 945: a running job whose output has not changed for the stuck minutes, with no processor sample, says "No output for …" with Keep waiting', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -154,7 +188,7 @@ describe('ticket 393: Background work', () => {
     const x = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
     expect(x).toHaveAttribute('data-bg-detached');
     expect(x.querySelector('[data-bg-name]')).toHaveTextContent('pull2');
-    expect(x.querySelector('[data-bg-name]')?.getAttribute('title')).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
+    expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
     expect(within(x).getByRole('button', { name: /Stop pull2/ })).toBeInTheDocument();
     const y = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
     expect(within(y).queryByRole('button', { name: /Stop/ })).toBeNull();
@@ -170,13 +204,14 @@ describe('ticket 393: Background work', () => {
   });
   it('ticket 755: a running sub-agent shows its progress line on the row, then the step it is on when the model line is gone', async () => {
     const agent = task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff', summary: 'Checking the login tests', lastTool: 'Read', tokens: 21300 });
-    const s = state([agent], [], 'working');
+    // A shell job runs beside it, so the strip is drawn (with only agents running, the reply's agents block says it instead).
+    const s = state([agent, task({ taskId: 'sh', toolUseId: 'toolu_SH', taskType: 'local_bash', description: 'npm run watch' })], [], 'working');
     const { user, store } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
     const strip = await openJobs(user);
     const row = () => strip.querySelector('[data-bg-job="c"]') as HTMLElement;
     expect(row().querySelector('[data-bg-line]')).toHaveTextContent('Checking the login tests');
     expect(row().textContent).not.toMatch(/tokens/);
-    expect(row().querySelector('[data-bg-name]')?.getAttribute('title')).toContain('21.3k tokens');
+    expect(tipOf(row().querySelector('[data-bg-name]')!)).toContain('21.3k tokens');
     act(() => {
       store.setState((st) => ({
         messages: { ...st.messages, s1: st.messages.s1!.map((m) => m.id === 'task:c' ? { ...m, parts: m.parts.map((p) => (p.type === 'task' ? { ...p, summary: undefined } : p)) } : m) },
@@ -217,7 +252,7 @@ describe('ticket 393: Background work', () => {
     useDismissedJobs.setState({ ids: [] });
     const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
     const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 background job failed');
+    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
     expect(strip.querySelector('[data-bg-summary]')).not.toHaveTextContent('running');
     await openJobs(user);
     expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');
@@ -238,7 +273,7 @@ describe('ticket 393: Background work', () => {
     await user.click(row.querySelector('[data-bg-stuck-stop]') as HTMLElement);
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
     expect(within(row).getByText(/Stop Waiting on release watch\? It has been running 7h/)).toBeInTheDocument();
-    expect(within(row).getByRole('button', { name: 'Stop' }).className).toContain('bg-danger-solid');
+    expect(within(row).getByRole('button', { name: 'Stop' }).className).toContain('text-danger-text');
     expect(row).toHaveAttribute('data-bg-long');
     await user.click(within(row).getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'session.stopTask')?.params).toMatchObject({ taskId: 'loop' }));

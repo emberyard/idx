@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('shiki', () => ({
   createCssVariablesTheme: () => ({ name: 'idx' }),
@@ -70,4 +70,27 @@ it('opens links externally', async () => {
   render(<Markdown text="[docs](https://example.com)" />);
   await userEvent.click(screen.getByRole('link', { name: 'docs' }));
   expect(pm().openExternal).toHaveBeenCalledWith('https://example.com');
+});
+
+it('a table is as wide as its content, not the whole column, and scrolls when wider', () => {
+  const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+  // ticket 1259: max-content (capped by the breakout room) so a table uses the room before it wraps its cells.
+  expect(css).toMatch(/& > \[data-table\] \{ width: max-content; \}/);
+  expect(css).toMatch(/& table \{[^}]*width: auto; min-width: 0;/);
+  expect(css).not.toMatch(/& table \{[^}]*min-width: 100%/);
+  expect(css).toMatch(/& th, & td \{[^}]*overflow-wrap: anywhere;/);
+  expect(css).toMatch(/& th, & td \{[^}]*white-space: normal;/);
+  expect(css).not.toMatch(/td:first-child \{[^}]*white-space:\s*nowrap/);
+  expect(css).not.toMatch(/& th \{[^}]*white-space:\s*nowrap/);
+});
+
+describe('ticket 1352: a message parsed once is not parsed again', () => {
+  it('the same text gives the same kept tree; another text or another link mode is parsed on its own', async () => {
+    const { parseMarkdown } = await import('./Markdown');
+    const a = parseMarkdown('**bold** and /tmp/x.ts', true);
+    expect(parseMarkdown('**bold** and /tmp/x.ts', true)).toBe(a);
+    expect(parseMarkdown('**bold** and /tmp/x.ts', false)).not.toBe(a);
+    expect(parseMarkdown('**bold** and /tmp/y.ts', true)).not.toBe(a);
+    expect(a.known).toEqual(['/tmp/x.ts']);
+  });
 });

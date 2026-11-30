@@ -66,7 +66,13 @@ A coverage map older than 30 days is also called stale. Selection then uses the 
 
 ## Linux
 
-No script in this tree starts a live Electron suite on Linux. `.github/workflows/platform.yml` is manual (`workflow_dispatch`). Its jobs are "Linux typecheck and unit tests" and "Windows typecheck and unit tests" (`pnpm typecheck` and `pnpm test`, `continue-on-error: true`). They do not start Electron.
+No script in this tree starts a live Electron suite on Linux. The Linux and Windows workflow (`platform.yml`) was removed with the ban on GitHub-hosted runners (ticket 1386).
+
+## Writing a suite
+
+- Get around the app with `scripts/live/nav.mjs` (`nav.chat`, `nav.settings`, `nav.newChat`, `nav.pane`, `nav.projects`, `nav.where`). It acts through the Dev window's store, not visible words, so a rename or a new layout does not break every suite at once. `apps/renderer/src/app/liveNavDom.test.tsx` runs the same page functions in a unit test.
+- Read a protocol word table other than `config.ts` with `protocolModule('<name>')` from `scripts/live/protocol-import.mjs`. A plain `import` crashes when that file imports its neighbours as `./x.js`.
+- Every run ends with a `coverage:` line: checks run, failed, and the named checks that never ran. A suite is green only with 0 never ran.
 
 ## What a failure means
 

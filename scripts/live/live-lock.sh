@@ -58,7 +58,11 @@ cleanup() {
   [ -n "$slot" ] && [ "$(cut -d' ' -f1 "$BASE/slot-$slot/owner" 2>/dev/null)" = "$$" ] && rm -rf "$BASE/slot-$slot"
   [ -n "$resource" ] && [ "$(cut -d' ' -f1 "$BASE/res-$resource/owner" 2>/dev/null)" = "$$" ] && rm -rf "$BASE/res-$resource"
 }
-trap cleanup EXIT INT TERM
+# INT/TERM during the wait must leave. A trap that only removes the ticket returns into the loop,
+# so Ctrl-C looks like it worked and the command still starts once a slot is free.
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 echo "[live-lock] $label queued ($ticket; $SLOTS slots${LIVE_PRIORITY:+; priority $LIVE_PRIORITY}${resource:+; exclusive resource $resource})" >&2
 
 # Am I first in line? A queued run ahead of me is skipped only when it is blocked by an exclusive resource I do not need.

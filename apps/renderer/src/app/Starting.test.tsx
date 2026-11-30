@@ -5,10 +5,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProject } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
-import { usePrefs } from '../theme/prefs';
 
-// ticket 879: these tests drive the tab strip (on by default again, ticket 964) and set it explicitly.
-beforeEach(() => usePrefs.setState({ showProjectTabs: true, projectTabsChosen: true }));
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('./App');
@@ -42,7 +39,7 @@ describe('window opens while the host boots (IDX-30)', () => {
 });
 
 describe('keys pressed while Starting… are queued, not dropped', () => {
-  it('⌘⇧H during Starting goes to Projects once the window has hydrated', async () => {
+  it('⌘0 during Starting goes to Projects once the window has hydrated', async () => {
     const { createIdxStore } = await import('../store/store');
     mockMatchMedia(() => true);
     let wake: ((h: { port: number; token: string }) => void) | undefined;
@@ -52,7 +49,7 @@ describe('keys pressed while Starting… are queued, not dropped', () => {
       'window.list': () => [{ id: 'w1', bounds: { x: 0, y: 0, width: 1, height: 1 }, projectIds: ['p1'], activeProjectId: 'p1', layout: {} } as never] });
     const store = createIdxStore('w1');
     render(<App connect={() => host} store={store} />);
-    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', metaKey: true, shiftKey: true, bubbles: true })); });
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', metaKey: true, bubbles: true })); });
     act(() => wake?.({ port: 4100, token: 'tok' }));
     expect(await screen.findByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
     expect(store.getState().activeProjectId).toBeNull();

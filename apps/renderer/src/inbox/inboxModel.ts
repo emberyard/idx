@@ -2,12 +2,14 @@ import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import type { ChatResult } from '@idx/protocol/schemas';
-import type { AttentionItem, Permission, Project, ProjectCard, Session } from '../host/rpc';
+import type { AttentionItem, ChatAgentProc, Permission, Project, ProjectCard, Session } from '../host/rpc';
+import { runningChatAgents } from '../chat/chatAgents';
 import { isToolApproval } from '../chat/liveStatus';
-import { isSeriousRequest, permissionDanger } from '../chat/PermissionCard';
+import { riskTier as commandTier } from '../approval/riskWord';
 import { EDIT_TOOLS, parseQuestions, type Question, str } from '../chat/toolSteps';
 import { toolSummary } from '../chat/tools';
 import type { WaitingChat } from '../store/needsYou';
+import { chatPhase, inboxGroup } from '@idx/protocol/chat-facts';
 import { activityAt, byActivity, isQuickChat } from '../store/selectors';
 
 /*
@@ -42,9 +44,8 @@ export type RiskTier = 'low' | 'medium' | 'high';
  * The phone's tiers (phone-core `riskOf`): held, serious, or a delete / spend with no verdict is High; a verdict of safe is Low; caution, and
  * no verdict at all, is Medium (the older host rule).
  */
-export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input'>): RiskTier {
-  if (p.held || isSeriousRequest(p, permissionDanger(p))) return 'high';
-  return p.risk?.level === 'safe' ? 'low' : 'medium';
+export function riskTier(p: Pick<Permission, 'risk' | 'held' | 'tool' | 'input' | 'judgeCwd' | 'judgeHome'>): RiskTier {
+  return commandTier(p);
 }
 export const riskWord = (tier: RiskTier): string => PHONE_V2.copy.risk[tier];
 
@@ -137,14 +138,30 @@ export function firstSentence(text: string | null | undefined): string | null {
 /** `Session.turnStartedAt` is a host field that older hosts (and the renderer's types before it lands) do not carry. */
 export const turnStartedAt = (x: Session): number | undefined => (x as Session & { turnStartedAt?: number }).turnStartedAt;
 
-export interface WorkingRow { session: Session; projectId: string; /** When the running turn began (the host's field, else the last activity). */ startedAt: number; exact: boolean }
+export interface WorkingRow {
+  session: Session; projectId: string; /** When the running turn began (the host's field, else the last activity). */ startedAt: number; exact: boolean;
+  /** ticket 1478: the programs this chat started on its own that still run (ticket 1399 scan), oldest first; empty when none. */
+  agents: readonly ChatAgentProc[];
+  /** ticket 1478: the chat's own turn is over and only its agents keep it working (no turn to stop, no turn silence to judge). */
+  agentsOnly: boolean;
+}
 
-/** Working: the chat's own status (the same fact as its sidebar spinner), not waiting on you. Oldest started first, so a new one appends. */
-export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string> }): WorkingRow[] {
-  return Object.values(f.sessions)
-    .filter((x) => x.status === 'working' && !f.waiting.has(x.id) && listed(x, f))
-    .map((x): WorkingRow => { const t = turnStartedAt(x); return { session: x, projectId: x.projectId, startedAt: t ?? activityAt(x), exact: t !== undefined }; })
-    .sort((a, b) => a.startedAt - b.startedAt || a.session.id.localeCompare(b.session.id));
+/**
+ * Working: the shared phase (status working, or a send still queued), not waiting on you. Oldest started first, so a new one appends.
+ * ticket 1478: a chat whose turn ended while programs it started still run (a detached lane, a job with a STATUS.log; ticket 1399) is
+ * working too, the same rule `chatAttention` uses, so a lead chat never drops out of Working while its lanes run.
+ */
+export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>> }): WorkingRow[] {
+  const out: WorkingRow[] = [];
+  for (const x of Object.values(f.sessions)) {
+    if (f.waiting.has(x.id) || !listed(x, f)) continue;
+    const agents = runningChatAgents(f.agents?.[x.id] ?? []).sort((a, b) => a.startedAt - b.startedAt);
+    const own = inboxGroup(chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true })) === 'working';
+    if (!own && agents.length === 0) continue;
+    if (own) { const t = turnStartedAt(x); out.push({ session: x, projectId: x.projectId, startedAt: t ?? activityAt(x), exact: t !== undefined, agents, agentsOnly: false }); }
+    else out.push({ session: x, projectId: x.projectId, startedAt: agents[0]!.startedAt, exact: true, agents, agentsOnly: true });
+  }
+  return out.sort((a, b) => a.startedAt - b.startedAt || a.session.id.localeCompare(b.session.id));
 }
 
 /** Minutes of silence worth showing; null while the chat has said something lately or never (no clock to read). */
@@ -158,14 +175,16 @@ export function quietMs(lastSignalAt: number | undefined, now: number): number |
 
 export interface DoneRow { result: ChatResult; session: Session; projectId: string; unread: boolean }
 
-/** Done today: newest first, one row per chat; a chat that is waiting on you or working now is listed in its own group instead. */
-export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string> }): DoneRow[] {
+/** Done today: newest first, one row per chat. Failed and still-working (including a queued send) stay out, and so does a chat an older build put away or parked (until the move to Archive takes it). */
+export function doneRows(results: readonly ChatResult[], f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; attention: readonly AttentionItem[]; busy: ReadonlySet<string>; queued?: ReadonlySet<string>; away?: ReadonlySet<string> }): DoneRow[] {
   const unread = new Set(f.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
   const seen = new Set<string>();
   const out: DoneRow[] = [];
   for (const r of [...results].sort((a, b) => b.finishedAt - a.finishedAt)) {
     const x = f.sessions[r.sessionId];
-    if (!x || !listed(x, f) || f.busy.has(x.id) || seen.has(x.id)) continue;
+    if (!x || !listed(x, f) || f.busy.has(x.id) || f.away?.has(x.id) || seen.has(x.id)) continue;
+    const phase = chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true, outcome: r.outcome === 'failed' ? 'failed' : r.outcome === 'done' ? 'done' : null });
+    if (inboxGroup(phase) !== 'done') continue;
     seen.add(x.id);
     out.push({ result: r, session: x, projectId: x.projectId, unread: unread.has(x.id) });
   }
@@ -214,4 +233,19 @@ export function ticketRows(chats: readonly Session[], f: { waiting: ReadonlySet<
 /** Rows in reading order, top to bottom across the columns: Needs you, Working, Done today. J / K walk this list. */
 export function walkOrder(needs: readonly string[], working: readonly string[], done: readonly string[]): string[] {
   return [...needs.map((id) => `n:${id}`), ...working.map((id) => `w:${id}`), ...done.map((id) => `d:${id}`)];
+}
+
+/**
+ * ticket 1259: the one order of Needs you, used by the Inbox and the sidebar's Needs you group alike. By urgency (a dangerous request first, then one
+ * that needs care, then questions, plans and forms, then low-risk requests that "Allow all safe" can clear at once, then failed chats), then by age (the one
+ * that has waited longest first). `fetched` is the Inbox's set of chats whose request was asked for; the sidebar passes none.
+ */
+export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; since: number; sessionId: string }>(list: readonly T[], fetched: ReadonlySet<string> = new Set()): T[] {
+  const rank = (e: T): number => {
+    const k = needsKind(e.waiting, fetched);
+    const r = e.waiting.requests[0];
+    if (r && (k === 'tool' || k === 'edit')) { const t = riskTier(r); return t === 'high' ? 0 : t === 'medium' ? 1 : 3; }
+    return k === 'error' ? 4 : 2;
+  };
+  return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
 }

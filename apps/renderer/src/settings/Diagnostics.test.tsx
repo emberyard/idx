@@ -1,7 +1,7 @@
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { GEMINI_CLI, OBSERVABILITY } from '#config';
+import { CLAUDE_CLI, GEMINI_CLI, OBSERVABILITY } from '#config';
 import type { MenuCommand } from '../host/preload';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -15,7 +15,7 @@ import { installGlobalErrorHandlers, useCrashProbe } from '../obs/obs';
 
 const today = new Date();
 const day = (offset: number) => { const d = new Date(today); d.setDate(d.getDate() - offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const host = () => createFakeHost({
+const host = (over: Parameters<typeof createFakeHost>[0] = {}) => createFakeHost({
   'diagnostics.info': () => ({ hostVersion: '0.1.6', protocol: 1, nodeVersion: '22.22.2', pid: 11, uptimeMs: 3_600_000, memory: { rssBytes: 150 * 1024 * 1024, heapUsedBytes: 1 }, sessions: { total: 9, live: 2, working: 1 }, terminals: 3, sdk: { 'claude-agent-sdk': '0.3.296' }, dbBytes: 1 }),
   'claude.check': () => ({ found: true, path: '~/.local/bin/claude', version: '2.1.295', signedIn: true, tried: [] }),
   'gemini.check': () => ({ found: false, auth: 'none', agyFound: false, tried: [] }),
@@ -27,18 +27,32 @@ const host = () => createFakeHost({
     ],
     timings: { chatSwitch: { count: 4, avgMs: 40, maxMs: 90, lastMs: 35 }, firstToken: { count: 3, avgMs: 1800, maxMs: 2500, lastMs: 1500 } },
   }),
+  ...over,
 });
 const diag = { state: { view: 'settings' as const, settingsSection: 'diagnostics' as const } };
 
 describe('Settings ▸ Diagnostics (ticket 67)', () => {
+  it('a missing Claude Code lists the places it looked in a fold, not in the notice', async () => {
+    const tried = ['/Users/me/.local/bin/claude', '/opt/homebrew/bin/claude'];
+    const client = host({ 'claude.check': () => ({ found: false, signedIn: null, tried, error: CLAUDE_CLI.notFoundMessage }) });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client });
+    const fold = await screen.findByTestId('claude-checked-places');
+    expect(fold).toHaveTextContent(CLAUDE_CLI.checkedHeading(2));
+    expect(screen.queryByText(tried[0]!)).toBeNull(); // closed until asked for
+    await user.click(within(fold).getByRole('button'));
+    expect(screen.getByText(tried[0]!)).toBeInTheDocument();
+    expect(screen.getByText(tried[1]!)).toBeInTheDocument();
+  });
+
   it('shows versions, health, budgets with measured values, disk use and recent errors', async () => {
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
     expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
     expect(await screen.findByText('2.1.295')).toBeInTheDocument(); // Claude Code version
     expect(screen.getByText('Not found')).toBeInTheDocument(); // Gemini CLI
     expect(screen.getByText('0.3.296')).toBeInTheDocument(); // SDK
-    expect(screen.getByText(/2 running · 1 working · 9 total/)).toBeInTheDocument();
-    expect(screen.getByText(/up 1h 0m · 150 MB · pid 11/)).toBeInTheDocument();
+    expect(screen.getByText(/2 with a live process · 1 working · 9 total/)).toBeInTheDocument();
+    expect(screen.getByText(/Up 1h 0m · 150 MB/)).toBeInTheDocument();
+    expect(screen.queryByText(/pid 11/)).toBeNull();
     // IDX-73: where children's PATH came from.
     expect(screen.getByText('fallback · /bin/zsh · 10000 ms · timed out')).toBeInTheDocument();
     expect(screen.getByText('/opt/homebrew/bin:/usr/bin:/bin')).toBeInTheDocument();
@@ -77,7 +91,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(sw).not.toBeChecked();
     await screen.findByTestId('smoke-claude');
     expect(within(screen.getByTestId('smoke-claude')).getByText('Answered')).toBeInTheDocument();
-    expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the harness')).toBeInTheDocument();
+    expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the agent')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-grok')).getByText('Signed out')).toBeInTheDocument();
     expect(within(screen.getByTestId('smoke-cursor')).getByText('Not installed')).toBeInTheDocument();
     expect(screen.getByText('2 of 3 answered')).toBeInTheDocument();
@@ -103,6 +117,45 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(within(ok).queryByText('Newer than checked')).toBeNull();
   });
 
+  it('the process number sits behind the kit fold, not a raw details element, and the nav indents its Advanced entries', async () => {
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    await screen.findByText('2.1.295');
+    expect(document.querySelector('details')).toBeNull();
+    const row = document.querySelector('[data-settings-section="Health"]')!;
+    const fold = row.querySelector('[data-kit="fold"]');
+    expect(fold).not.toBeNull();
+    expect(row.textContent).not.toMatch(/Process number/);
+    // the stop reason is on the description line itself, not behind Details
+    expect(row.textContent).toContain('Last stopped');
+    expect(row.textContent).toContain('SIGSEGV');
+    const nav = document.querySelector('[data-testid="settings-nav-updates"]')!;
+    expect(nav).toHaveAttribute('aria-current', 'true');
+    expect(nav.closest('[data-row]')?.className ?? '').not.toContain('ml-3');
+  });
+
+  it('IDX-1419: Show logs opens the logs here, readable, and never hands the folder to Finder', async () => {
+    const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'Background service stopped (SIGSEGV)', pid: 11 });
+    vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${line}\nplain output line\n`, bytes: 2048, found: true, cut: false, files: ['host.jsonl', 'main.jsonl'] }));
+    renderWithIdx(<SettingsView />, { ...diag, client: host() });
+    await screen.findByText('2.1.295');
+    const button = screen.getByTestId('diagnostics-show-logs');
+    expect(button).toHaveTextContent('Show logs');
+    act(() => { button.click(); });
+    const viewer = await screen.findByTestId('log-viewer');
+    const lines = await within(viewer).findByTestId('log-viewer-lines');
+    expect(pm().obs.readLog).toHaveBeenCalledWith('main.jsonl');
+    expect(lines).toHaveTextContent('Background service stopped (SIGSEGV)');
+    expect(lines).toHaveTextContent('pid=11');
+    expect(lines).toHaveTextContent('plain output line');
+    expect(lines).not.toHaveTextContent('"msg"');
+    expect(viewer).toHaveTextContent(OBSERVABILITY.viewer.copy.whole(2));
+    expect(within(viewer).getByTestId('log-viewer-pick')).toHaveTextContent('App');
+    expect(pm().obs.revealLogs).not.toHaveBeenCalled();
+    act(() => { within(viewer).getByRole('button', { name: OBSERVABILITY.viewer.copy.finder }).click(); });
+    await waitFor(() => expect(pm().obs.revealLogs).toHaveBeenCalledTimes(1));
+    expect(button).toHaveTextContent(OBSERVABILITY.viewer.copy.hide);
+  });
+
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
     renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
     await screen.findByText('2.1.295');
@@ -114,7 +167,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
     const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Running now', 'Supervisor', 'Approvals log', 'Real agent check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
+    const order = ['Health', 'Agent processes', 'Supervisor', 'Approvals log', 'Real agent check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
     expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
     expect(screen.queryByText('Account usage')).toBeNull();
     expect(screen.queryByText('Your week')).toBeNull();

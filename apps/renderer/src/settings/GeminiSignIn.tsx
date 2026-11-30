@@ -63,7 +63,7 @@ export function ResetSavedKeys({ onReset, status }: { onReset(): void; status: S
       <Dialog open={open} onOpenChange={setOpen} severity="danger" title={SECRETS.copy.resetTitle} description={SECRETS.copy.resetBody} initialFocusRef={cancel}>
         <DialogFooter>
           <Button ref={cancel} variant="secondary" onClick={() => setOpen(false)}>Cancel</Button>
-          <Button variant="danger" onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
+          <Button variant="danger" solid onClick={() => void confirm()}>{SECRETS.copy.resetConfirm}</Button>
         </DialogFooter>
       </Dialog>
     </SettingRow>

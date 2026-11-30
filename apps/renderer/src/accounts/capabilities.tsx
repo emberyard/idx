@@ -1,4 +1,5 @@
 import { ACCOUNT_CAPABILITIES, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABELS, USAGE_READERS, type AccountCapabilities, type CapabilityCell, type CapabilityId } from '#config';
+import { usageWhy } from '@idx/protocol/config-acp-agents';
 import { useState, type ReactNode } from 'react';
 import type { Profile } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
@@ -62,9 +63,10 @@ export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 
 /** The usage area adapts to the account (design 6): plan meters, or a tokens-and-cost line, or "not reported". */
 export function UsageArea({ account, meter }: { account: Pick<Profile, 'kind' | 'provider' | 'id' | 'env'>; meter: ReactNode }) {
   const style = capabilitiesOf(account).usageStyle;
+  const why = usageWhy(account.kind ?? account.provider);
   return (
     <>
-      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-xs text-muted-foreground">{CAPABILITY_COPY.usage[style]}</p>}
+      {style === 'plan-windows' ? meter : <p data-testid="usage-style-note" data-usage-style={style} className="mt-1 text-xs text-muted-foreground">{why ?? CAPABILITY_COPY.usage[style]}</p>}
       {account.id ? <GeminiShellKey account={account} /> : null}
     </>
   );
@@ -93,7 +95,7 @@ export function CapabilityFold({ account }: { account: Pick<Profile, 'kind' | 'p
   const caps = capabilitiesOf(account);
   return (
     <div data-testid="capability-fold" className="flex flex-col gap-1 text-xs">
-      <TextLink aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="inline-flex h-control-xs items-center self-start" onClick={() => setOpen((v) => !v)}>
+      <TextLink aria-expanded={open} aria-label={`${CAPABILITY_COPY.heading}: ${account.label}`} className="my-0 inline-flex h-control-xs items-center self-start py-0" onClick={() => setOpen((v) => !v)}>
         {CAPABILITY_COPY.heading}
       </TextLink>
       {open ? (

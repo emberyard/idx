@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LAYOUT, USAGE_ABSENT, USAGE_ACTIVITY } from '#config';
+import { LAYOUT, USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -13,6 +13,8 @@ import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ActivityPage } from './ActivityPage';
 import { InboxLimitsLine } from './InboxLimitsLine';
 import { sumColumn } from './costModel';
+import { resetCostShape } from './CostRegion';
+import { tipOf } from '../test/tooltip';
 
 const C = USAGE_ACTIVITY.page.copy;
 const HOUR = 3_600_000;
@@ -70,10 +72,20 @@ const host = (extra: Handlers = {}, queries: ActivityQuery[] = []) => createFake
 });
 const state = { view: 'activity' as const, profiles, sessions: { s1: makeSession({ id: 's1', title: 'Fix the checkout', profileId: 'max' }), s2: makeSession({ id: 's2', title: 'Write the release note', profileId: 'work', status: 'working' }) }, projects: { p1: makeProject({ id: 'p1', name: 'idx' }) } };
 
-beforeEach(() => { window.localStorage.clear(); usePrefs.setState(sanitizePrefs({})); seedAccounts(); });
+beforeEach(() => { window.localStorage.clear(); usePrefs.setState(sanitizePrefs({})); seedAccounts(); resetCostShape(); });
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
 
 const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=activity-limit-card]')];
+
+describe('Activity page: Scheduled opens from its header (the sidebar footer has no Scheduled icon)', () => {
+  it('the header names Scheduled and opens the schedules page', async () => {
+    const { user, store } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    const link = screen.getByTestId('activity-open-scheduled');
+    expect(link).toHaveAccessibleName('Scheduled');
+    await user.click(link);
+    expect(store.getState().view).toBe('scheduled');
+  });
+});
 
 describe('Activity page: limits (ticket 1165)', () => {
   it('shows each account as a card: reached first, then the highest percent, then the metered account; the rest in one muted line', async () => {
@@ -84,17 +96,25 @@ describe('Activity page: limits (ticket 1165)', () => {
     // IDX-1183 r2: the sentence about CLIs that do not report limits is gone.
     expect(screen.queryByTestId('activity-no-limit')).toBeNull();
   });
-  it('a reached card says Limit reached with the time left, names the chats it paused, and the 91% card says Near limit', async () => {
+  it('a reached card says Limit reached (one state word) and when it resets, names the chats it paused, and the 91% card says Running low', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
-    expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/Limit reached · resets in 1h 0\dm/);
+    expect(within(work).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent(/^Limit reached$/);
+    expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/^Resets .* · in 1h 0\dm$/);
+    // One state word per row: never "Near" beside "Limit reached"; the bar is an empty red track (nothing left).
+    expect(within(work).getAllByTestId('activity-limit-percent')[0]!.closest('[data-limit-row]')!.textContent).not.toMatch(/Near|Running low/);
+    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-state', 'reached');
+    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-left', '0');
     expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
     // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
     expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('title', expect.stringContaining('Inferred by IDX'));
+    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('aria-description', expect.stringContaining('Inferred by IDX'));
+    expect(tipOf(within(work).getByTestId('activity-limit-paused'))).toContain('Inferred by IDX');
     const max = cards().find((x) => x.dataset.account === 'max')!;
-    expect(max).toHaveTextContent('Near limit');
-    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('91%');
+    expect(max).toHaveTextContent('Running low');
+    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('9% left');
+    // The fill is what is LEFT (9%), the same direction as Details.
+    expect((within(max).getAllByTestId('activity-limit-meter')[0]!.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('9%');
   });
   it('the reset line gives a local clock time and the countdown', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -125,6 +145,32 @@ describe('Activity page: limits (ticket 1165)', () => {
   });
 });
 
+describe('ticket 1352: Limits keeps one height while it loads, when it lands and when it fails', () => {
+  it('loading and "none" sit in the same reserved one-card-row box, so Time below never moves', async () => {
+    useAccountMeta.setState({ loaded: false, usage: {}, details: {} });
+    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, profiles: [] } });
+    const body = screen.getByTestId('activity-limits-body');
+    expect(body).toHaveClass('min-h-36');
+    expect(body.querySelector('[aria-busy]')).toHaveClass('h-36', 'overflow-hidden');
+    act(() => { useAccountMeta.setState({ loaded: true }); });
+    const none = await screen.findByTestId('activity-limits-none');
+    expect(none.closest('[data-testid=activity-limits-body]')).toBe(screen.getByTestId('activity-limits-body'));
+    expect(screen.getByTestId('activity-limits-body')).toHaveClass('min-h-36');
+  });
+});
+
+describe('ticket 1352: Time does not move when an empty Cost answer lands', () => {
+  it('after an answer with nothing to cost, the next visit draws no "Loading…" cost card that would vanish', async () => {
+    const empty = () => result({ rows: [], totals: totals({ turns: 0, chats: 0, costCliUsd: null }), coverage: { rows: 0 } } as never);
+    const first = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': empty }), state });
+    await waitFor(() => expect(screen.getByTestId('activity-time')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByTestId('activity-cost')).toBeNull());
+    first.unmount();
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => new Promise<ActivityResult>(() => undefined) }), state });
+    expect(screen.queryByTestId('activity-cost')).toBeNull();
+  });
+});
+
 describe('Activity page: cost (ticket 1165)', () => {
   it('headline, by agent, and a Breakdown by chat; a figure no reply reported is "Not reported"', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
@@ -140,6 +186,16 @@ describe('Activity page: cost (ticket 1165)', () => {
     expect(within(breakdown).getByText('idx · Claude')).toBeInTheDocument();
     expect(breakdown.querySelector('[data-row-key=s3]')).toHaveTextContent('Not reported');
   });
+  it('the Breakdown time column is the replies\' own clock, named so it is not mistaken for the Time card\'s agent time', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const breakdown = await screen.findByTestId('activity-breakdown-table');
+    expect(within(breakdown).getByText('Agent reply time')).toBeInTheDocument();
+    expect(within(breakdown).queryByText(/^(Reply )?[Tt]ime$/)).toBeNull();
+    // the hover says who measured it, so it is not mistaken for the Time card's "Agents working"
+    expect(within(breakdown).getByText('Agent reply time').closest('button')).not.toBeNull();
+    expect(C.cost.timeNote).toContain('Measured by the agent');
+    expect(C.cost.timeNote).toContain('IDX');
+  });
   it('totals equal the sum of their rows (by agent and Breakdown)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const cell = (r: Element, i: number): string => r.querySelectorAll('[role=cell]')[i]?.textContent ?? '';
@@ -148,7 +204,7 @@ describe('Activity page: cost (ticket 1165)', () => {
     const cliSum = [...cli.querySelectorAll('[data-cli]')].map((r) => usd(cell(r, 3))).reduce<number>((n, v) => n + (v ?? 0), 0);
     expect(usd(within(screen.getByTestId('activity-by-cli-total')).getByText(/\$/).textContent ?? '')).toBeCloseTo(cliSum);
     const table = await screen.findByTestId('activity-breakdown-table');
-    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 4))).reduce<number>((n, v) => n + (v ?? 0), 0);
+    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 3))).reduce<number>((n, v) => n + (v ?? 0), 0);
     expect(usd(screen.getByTestId('activity-total-cost').textContent ?? '')).toBeCloseTo(sum);
     expect(sumColumn(chatRows(), (r) => r.costCliUsd)).toBeCloseTo(5.3);
     expect(sumColumn(result().rows, (r) => r.costCliUsd)).toBeCloseTo(result().totals.costCliUsd!);
@@ -255,8 +311,8 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
     useAccountMeta.setState({ usage: { max: usageOf('max', 91, NOW + 2 * 24 * HOUR + 4 * HOUR) } });
     const b = renderWithIdx(<InboxLimitsLine />, { state });
     const line = screen.getByTestId('inbox-limits-line');
-    expect(line).toHaveTextContent('Near limit');
-    expect(line).toHaveTextContent('Claude Max · weekly 91% · resets');
+    expect(line).toHaveTextContent('Running low');
+    expect(line).toHaveTextContent('Claude Max · weekly 9% left · resets');
     await b.user.click(line);
     expect(b.store.getState().view).toBe('activity');
   });
@@ -279,13 +335,13 @@ describe('an agent with no plan window', () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const line = await screen.findByTestId('activity-no-plan');
     expect(line).toHaveTextContent('Gemini');
-    expect(line).toHaveTextContent(USAGE_ABSENT.notReported);
+    expect(line).toHaveTextContent(USAGE_ACTIVITY.page.copy.limits.noLimitOne('Gemini'));
     expect(line).not.toHaveTextContent(/check failed/i);
   });
 });
 
 describe('IDX-1183: Activity when no cost is reported', () => {
-  const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
+  const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }, { day: new Date(NOW - 86_400_000).toISOString().slice(0, 10), cli: 'claude', out: 5, turns: 2, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
   it('the Daily chart draws replies per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const daily = await screen.findByTestId('activity-daily');
@@ -295,21 +351,75 @@ describe('IDX-1183: Activity when no cost is reported', () => {
     expect(fill?.style.height).toBe('100%');
     expect(within(daily).queryByText('—')).toBeNull();
   });
+  it('ticket 1259: replies on one day only is a line saying so, not a chart of empty bars', async () => {
+    const oneDay = () => host({ 'usage.activity': () => result({ rows: [row('claude', 'claude', { chats: 1 })], rowCount: 1, totals: totals({ turns: 3, chats: 1 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 3, costCliUsd: 1 }] }) });
+    renderWithIdx(<ActivityPage />, { client: oneDay(), state });
+    expect(await screen.findByTestId('activity-daily-sparse')).toHaveTextContent('one day only');
+    expect(screen.queryByTestId('activity-daily')).toBeNull();
+    expect(await screen.findByTestId('activity-stat-replies')).toHaveTextContent('3');
+  });
   it('a table cell with no cost is a quiet dash that still says "Not reported" to a screen reader and on hover', async () => {
     renderWithIdx(<ActivityPage />, { client: noCost(), state });
     const table = await screen.findByTestId('activity-by-cli-table');
     const cell = within(table).getAllByText('Not reported')[0]!;
-    expect(cell.closest('[title="Not reported"]')).not.toBeNull();
     expect(cell.className).toContain('sr-only');
+    // ticket 1191: the hover text is the kit tooltip, not a browser title.
+    expect(cell.closest('[title]')).toBeNull();
+    fireEvent.pointerEnter(cell.parentElement!);
+    expect((await screen.findByRole('tooltip', {}, { timeout: 2000 })).textContent).toBe('Not reported');
   });
   it('a failed limit read is not prefixed twice ("Could not read: Could not check")', async () => {
     expect(USAGE_ACTIVITY.page.copy.limits.failed('Could not check. The last figures stay as they were.')).toBe('Could not check. The last figures stay as they were.');
     expect(USAGE_ACTIVITY.page.copy.limits.failed('timed out')).toBe('Could not read: timed out');
   });
-  it('Activity is one centred column of the configured width, and its regions are cards', async () => {
+  it('Activity is one centred column of the configured width, and its regions sit on the page (ticket 1259 round 2: no box around a region)', async () => {
     renderWithIdx(<ActivityPage />, { client: host(), state });
     const column = await screen.findByTestId('activity-column');
-    expect(column.style.maxWidth).toBe(`${LAYOUT.activityColumnWidth}px`);
-    expect(screen.getByTestId('activity-time').className).toContain('bg-card');
+    expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
+    expect(screen.getByTestId('activity-time').className).not.toContain('bg-card');
+    expect(screen.getByTestId('activity-time').querySelector('[data-kit="card"]')).toBeNull();
+  });
+});
+
+describe('Daily chart axis and series colours (30 days)', () => {
+  const stamp = (i: number): string => { const d = new Date(NOW - (29 - i) * 24 * HOUR); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const days = Array.from({ length: 30 }, (_, i) => [
+    { day: stamp(i), cli: 'claude', out: 5, turns: 2, costCliUsd: 1 + i / 10 },
+    { day: stamp(i), cli: 'codex', out: 5, turns: 1, costCliUsd: 0.5 },
+  ]).flat();
+  const thirty = () => host({ 'usage.activity': (q) => result({ days, ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
+
+  it('the month is its own line under the day, never cut with an ellipsis', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: thirty(), state });
+    await user.click(await screen.findByRole('radio', { name: '30 days' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
+    const daily = screen.getByTestId('activity-daily');
+    const labels = [...daily.querySelectorAll<HTMLElement>('[data-axis-day], [data-axis-month]')];
+    expect(labels.length).toBeGreaterThan(30);
+    for (const el of labels) {
+      expect(el.className).not.toMatch(/\btruncate\b|text-ellipsis|overflow-hidden/);
+      expect(el.textContent ?? '').not.toContain('…');
+    }
+    const months = [...daily.querySelectorAll<HTMLElement>('[data-axis-month]')];
+    expect(months.length).toBeGreaterThanOrEqual(1);
+    expect(months.every((m) => /^\p{L}{3,}\.?$/u.test(m.textContent ?? ''))).toBe(true);
+    expect(months.every((m) => m.className.includes('whitespace-nowrap'))).toBe(true);
+    // the day number is a bare number, so it can never need more room than two digits
+    expect([...daily.querySelectorAll<HTMLElement>('[data-axis-day]')].every((d) => /^\d{0,2}$/.test(d.textContent ?? ''))).toBe(true);
+  });
+
+  it('each CLI keeps its own colour, and the legend uses the same one', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: thirty(), state });
+    await user.click(await screen.findByRole('radio', { name: '30 days' }));
+    await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
+    const daily = screen.getByTestId('activity-daily');
+    // ticket 1259 (pages): chart colours are chart roles only. Claude holds series 1; another CLI takes a free series, never Claude's.
+    expect(daily.querySelector('i.bg-chart-1')).not.toBeNull();
+    expect(daily.querySelector('i.bg-chart-2')).not.toBeNull();
+    expect(daily.querySelector('[class*="bg-cli-"]')).toBeNull();
+    const bar = daily.querySelector<HTMLElement>(`[data-day="${stamp(5)}"]`)!;
+    expect(bar.querySelector('.bg-chart-1')).not.toBeNull();
+    expect(bar.querySelector('.bg-chart-2')).not.toBeNull();
+    expect(daily.innerHTML).not.toContain('bg-foreground/');
   });
 });

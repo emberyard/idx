@@ -1,13 +1,35 @@
-import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_USAGE } from '@idx/protocol/config';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { friendlyRpc, isReachabilityError } from './thread.ts';
+import { NEEDS_YOU, PERMISSION_ANSWER, PHONE_CHAT_V2, PHONE_USAGE } from '@idx/protocol/config';
+import { limitFigureText, limitResetText } from '@idx/protocol/limit-view';
+import { LIMIT_VIEW } from '@idx/protocol/config-limits';
 import { APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
 import type { Risk } from './chatv2.ts';
 
 /**
- * IDX-1185 PH-16: medium stays two presses (Allow, then Allow on the confirm sheet).
- * The review asked for one tap plus undo. That changes friction, so it waits for the owner.
- * Do not set `oneTap` to true in this package.
+ * IDX-1343 (owner, 23 Nov): Medium is one tap when the card already shows the whole command; the confirm sheet stays only when the
+ * command is cut off on the card (it is the one place the whole command can be read). Was two presses always (IDX-1185 PH-16).
  */
-export const MEDIUM_APPROVAL = { presses: 2 as const, oneTap: false as const };
+export const MEDIUM_APPROVAL = { presses: 1 as const, oneTap: 'whenWhole' as const };
+
+/**
+ * What one press of Allow does, by tier (IDX-1343, the phone asks no more than the Mac):
+ *   low    -> 'undo'    sends after the 5 s Undo
+ *   medium -> 'send'    at once when the whole command is on the card; 'confirm' (the sheet with the whole command) when it is cut off
+ *   high   -> 'review'  opens the Review sheet; Allow there is one tap (no hold)
+ * Deny is always one tap and is not decided here.
+ */
+export type AllowStep = 'undo' | 'send' | 'confirm' | 'review';
+export function allowStep(tier: 'low' | 'medium' | 'high', commandWhole: boolean): AllowStep {
+  if (tier === 'high') return 'review';
+  if (tier === 'low') return 'undo';
+  return commandWhole ? 'send' : 'confirm';
+}
+
+/** IDX-1343: Always allow is one visible tap next to Allow when the Mac offers it, never for High (the Mac's rule). */
+export function alwaysAllowOffered(p: { allowAlways?: boolean | undefined }, tier: 'low' | 'medium' | 'high'): boolean {
+  return !!p.allowAlways && tier !== 'high';
+}
 
 export type ButtonEmphasis = 'secondary' | 'primary';
 export type ButtonSide = 'left' | 'right';
@@ -15,7 +37,7 @@ export type ButtonSide = 'left' | 'right';
 export interface ApprovalButton {
   side: ButtonSide;
   emphasis: ButtonEmphasis;
-  /** What the control does. High stays Review, then hold: that friction is not changed here. */
+  /** What the control does. High is Review, then one tap on Allow in the Review sheet (IDX-1343). */
   action: 'deny' | 'allow' | 'review' | 'keepPlanning' | 'approvePlan';
 }
 
@@ -99,6 +121,32 @@ export interface BatchCandidate {
   risk: Risk;
 }
 
+/** How many wrapped lines an inbox card shows before the command counts as cut off. */
+export const INBOX_COMMAND_LINES = 3;
+/** Columns that fit the command on the narrowest phone, so a card does not offer Allow on a line that will end in an ellipsis. */
+export const INBOX_COMMAND_CHARS = 36;
+
+/** Wrapped line count at a fixed column width. */
+export function wrappedCommandLines(text: string, chars: number): number {
+  const width = Math.max(1, chars);
+  return text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / width)), 0);
+}
+
+/** True when an inbox card would cut this command. One-tap Allow is not allowed on that card. */
+export function commandClippedOnCard(text: string, chars: number = INBOX_COMMAND_CHARS, lines: number = INBOX_COMMAND_LINES): boolean {
+  return wrappedCommandLines(text, chars) > lines;
+}
+
+/**
+ * The card's own text layout is the truth about a cut command: the number of lines the command needs at the card's real width and
+ * text size (word wrap, long paths and Dynamic Type included). Until the card has measured, the answer is "cut", so no one-tap Allow
+ * is offered on a command nobody has seen whole.
+ */
+export function commandCutByLayout(neededLines: number | null, shownLines: number): boolean {
+  if (neededLines === null || !Number.isFinite(neededLines)) return true;
+  return neededLines > shownLines;
+}
+
 /** IDX-1185 PH-19: only low-risk tool approvals go in Allow all. Medium and high stay on their own cards. */
 export function lowRiskBatch(items: readonly BatchCandidate[]): AllowSendLike[] {
   return items.filter((item) => item.risk === 'low').map(({ requestId, sessionId }) => ({ requestId, sessionId }));
@@ -113,14 +161,48 @@ export function needsYouCount(n: number): string {
 
 /** IDX-1185 PH-34: both phones say how much is used, and when the window resets. A missing figure stays "Unknown". */
 export function usageUsedLine(percent: number | null): string {
-  return percent === null ? PHONE_USAGE.copy.unknown : PHONE_USAGE.copy.used(percent);
+  // IDX-1529: the desktop's one figure text (`limit-view`); only "Unknown" stays the phone's own word.
+  return percent === null ? PHONE_USAGE.copy.unknown : limitFigureText({ used: percent, reached: false });
 }
 
-/** "Resets 14:20" in local time, or null when the host gave no reset. */
-export function usageResetLine(resetsAt: number | null): string | null {
+/**
+ * IDX-1529: a limit's reset on the phone is the desktop's one form (`limitResetText`): "Resets in 45 min" when within 3 hours, else
+ * "Resets Tomorrow 03:30" / "Resets Fri 03:30". Null when unknown or already past.
+ */
+export function usageResetLine(resetsAt: number | null, now = Date.now()): string | null {
   if (resetsAt === null || !Number.isFinite(resetsAt)) return null;
-  const d = new Date(resetsAt);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return PHONE_USAGE.copy.resets(`${hh}:${mm}`);
+  const when = limitResetText(resetsAt, now);
+  return when ? LIMIT_VIEW.copy.resets(when) : null;
+}
+
+/**
+ * IDX-1259 polish: the time left in at most two units, never a zero part: "3 d", "3 d 4 h", "1 h", "3 h 20 m", "25 m".
+ * The second unit shows only when it is not zero.
+ */
+export function timeLeftWords(mins: number): string {
+  const m = Math.max(1, Math.round(mins));
+  const days = Math.floor(m / (24 * 60));
+  const hours = Math.floor((m % (24 * 60)) / 60);
+  const rest = m % 60;
+  if (days > 0) return hours > 0 ? `${days} d ${hours} h` : `${days} d`;
+  if (hours > 0) return rest > 0 ? `${hours} h ${rest} m` : `${hours} h`;
+  return `${rest} m`;
+}
+
+/** The same reset words as `usageResetLine` (kept for callers of the IDX-1256 name; one form only, IDX-1529). */
+export const usageResetIn = usageResetLine;
+
+export type AnswerFailure = 'unreached' | 'answered' | 'refused';
+
+/**
+ * Why `session.answerPermission` failed. `unreached`: the answer may not have arrived (offline, socket, timeout), so it is kept
+ * and can be sent again. `answered`: the Mac got there first or the request is gone, so the card goes away. `refused`: the Mac
+ * said no for another reason; the card stays and shows that reason.
+ */
+export function answerFailure(raw: string): AnswerFailure {
+  const hay = raw.toLowerCase();
+  if (PHONE_WEB.answeredMarks.some((m) => hay.includes(m))) return 'answered';
+  if (isReachabilityError(raw) || PHONE_WEB.unreachedMarks.some((m) => hay.includes(m))) return 'unreached';
+  // A refusal the phone has a sentence for (not paired, not allowed) is the Mac's answer. Anything it cannot read is treated as not delivered: keeping the answer is safe, because sending it again is refused as "already answered" if it did arrive.
+  return friendlyRpc(raw).text === PHONE_CHAT_V2.copy.errorGeneric ? 'unreached' : 'refused';
 }

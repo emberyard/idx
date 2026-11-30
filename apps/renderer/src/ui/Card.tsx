@@ -30,7 +30,7 @@ export function Card({ variant = 'plain', size = 'md', padded = true, title, sha
     <div
       role={title ? 'group' : undefined}
       aria-labelledby={title ? titleId : undefined}
-      data-kit="card" data-variant={variant} data-size={size}
+      data-kit="card" data-variant={variant} data-size={size} data-shape={shape}
       className={cn(shape === 'transcript' ? 'transcript-card border-border text-foreground' : 'rounded-lg border border-border text-foreground', fills[variant], padded && padding[size], className)}
       {...rest}
     >

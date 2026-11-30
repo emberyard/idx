@@ -1,14 +1,18 @@
 import { z } from 'zod';
 import { KEEP_AWAKE } from '../config.js';
-import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
+import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, Id, LiveUsage, Message, Permission, PhoneRemoteStatus, PhoneState, Profile, Project, ProjectId, ReturnedMessage, SecretsStatus, Session, SessionStatus, View } from './entities.js';
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
+import { ChatAgentProc } from './chat-agents.js';
+import { LimitResume } from './limit-resume.js';
+import { AgentUpdatesState } from './agent-updates.js';
 import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 import { SupervisorFlag } from '../supervisor.js';
 import { PrEvent } from './review.js';
+import { BrowserDriveEvent } from '../browser-drive.js';
 
 /**
  * Payload of `session.event`. `message` is an upsert keyed by message id (streaming re-sends);
@@ -41,7 +45,7 @@ export const SessionEvent = z.discriminatedUnion('type', [
 export type SessionEvent = z.infer<typeof SessionEvent>;
 
 /** IDX-699 */
-export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes) });
+export const KeepAwakeWorkSchema = z.object({ chats: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), mode: z.enum(KEEP_AWAKE.modes), held: z.number().int().nonnegative().optional(), phone: z.boolean().optional() });
 
 export const events = {
   'session.event': z.object({ sessionId: Id, event: SessionEvent }),
@@ -60,6 +64,16 @@ export const events = {
   pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
   'snooze.changed': z.object({ items: z.array(Snooze) }),
+  /** IDX-1399: the programs the chats started on their own changed (found, status line, ended). */
+  'chatAgents.changed': z.object({ items: z.array(ChatAgentProc) }),
+  /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
+  'limitResume.changed': z.object({ items: z.array(LimitResume) }),
+  /** Ticket 1382: after a launch, the chats that carried on by themselves (one notice per launch). */
+  'restart.carriedOn': z.object({ sessionIds: z.array(Id), at: z.number() }),
+  /** IDX-1113: the agent updates changed (found, running, done, failed). */
+  'agentUpdates.changed': z.object({ state: AgentUpdatesState }),
+  /** IDX-1446: memory pressure is critical and the agents running fill the limit; another one is starting (once per cooldown). */
+  'memory.low': z.object({ agents: z.number().int().nonnegative(), maxLive: z.number().int().positive() }),
   /** Ticket 521: a warning or error kept repeating (once per message per cooldown). */
   'health.notice': HealthNotice,
   /** IDX-729: a main chat's children changed (state, queue, result). */
@@ -84,6 +98,8 @@ export const events = {
   'safety.changed': SafetyPrefsSnapshot,
   /** IDX-708: a Labs switch moved (any window); every window takes the new answer at once, no restart. */
   'labs.changed': LabsSnapshot,
+  /** Ticket 1384: the account list changed on its own (an agent was found or went missing on this Mac). */
+  'profiles.changed': z.object({ profiles: z.array(Profile) }),
   /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
   'supervisor.flag': SupervisorFlag,
   /** IDX-460: a chat's memory record changed (rebuilt after a turn, or edited); the open "What IDX knows" view reads it again. */
@@ -92,6 +108,8 @@ export const events = {
   'phone.changed': PhoneRemoteStatus,
   /** IDX-932: a CLI asked to show this chat (or project) on the Mac; desktop main opens it like a notification click. */
   'ui.openChat': z.object({ projectId: ProjectId, sessionId: Id.optional() }),
+  /** The host asks the app to open or drive this project's browser. */
+  'browser.drive': BrowserDriveEvent,
 } as const satisfies Record<string, z.ZodType>;
 
 export type EventName = keyof typeof events;

@@ -2,13 +2,6 @@
   "why": "IDX-1188: a test that lives in one package but reads the files of another (a lint over source text, a fixture, a manifest). The quick route tests only the packages a pull request touches, so such a test never ran when only the scanned package changed (IDX-1166: constantsLint scans host, a host-only change merged green and broke dev). `scans` = repo paths the test reads (a path ending in / is a directory prefix). scripts/classify-changes.mjs adds the test to the quick route when a changed file is under one of them and the test's own package is not already being tested. packages/protocol/test/guard-map.test.ts fails when a test reads another package and is in neither list.",
   "guards": [
     {
-      "test": "apps/renderer/src/lib/constantsLint.test.ts",
-      "scans": [
-        "apps/desktop/src/",
-        "apps/host/src/"
-      ]
-    },
-    {
       "test": "apps/renderer/src/keys/noHardcodedKeys.test.ts",
       "scans": [
         "apps/desktop/src/"
@@ -85,18 +78,22 @@
       ]
     },
     {
+      "test": "packages/phone-core/test/follows-you.test.ts",
+      "scans": [
+        "packages/protocol/fixtures/host/"
+      ]
+    },
+    {
+      "test": "apps/host/test/phone.test.ts",
+      "scans": [
+        "packages/protocol/fixtures/host/"
+      ]
+    },
+    {
       "test": "packages/protocol/test/personal-strings.test.ts",
       "scans": [
         "apps/",
         "packages/"
-      ]
-    },
-    {
-      "test": "packages/protocol/test/appearance-checks.test.ts",
-      "scans": [
-        "apps/renderer/",
-        "apps/phone/",
-        "packages/tokens/"
       ]
     },
     {
@@ -134,10 +131,41 @@
       ]
     },
     {
+      "test": "apps/mobile/test/limitSites.test.ts",
+      "scans": [
+        "apps/mobile/src/",
+        "packages/phone-core/test/limitSiteRules.ts"
+      ]
+    },
+    {
+      "test": "apps/phone/src/limitSites.test.ts",
+      "scans": [
+        "apps/phone/src/",
+        "packages/phone-core/src/",
+        "packages/phone-core/test/limitSiteRules.ts"
+      ]
+    },
+    {
+      "test": "packages/phone-core/test/phoneCalls.test.ts",
+      "scans": [
+        "apps/mobile/src/",
+        "apps/phone/src/",
+        "packages/phone-core/src/"
+      ]
+    },
+    {
       "test": "packages/protocol/test/guard-map.test.ts",
       "scans": [
         "apps/",
         "packages/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/fake-lifeline.test.ts",
+      "scans": [
+        "apps/",
+        "packages/",
+        "scripts/"
       ]
     },
     {
@@ -205,6 +233,51 @@
         "apps/mobile/src/",
         "packages/protocol/src/"
       ]
+    },
+    {
+      "test": "packages/tokens/test/usageContrast.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/phone/src/",
+        "apps/mobile/src/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/ci-fast-lane.test.ts",
+      "scans": [
+        "apps/renderer/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/lib/animateVars.test.ts",
+      "scans": [
+        "packages/tokens/src/"
+      ]
+    },
+    {
+      "test": "apps/renderer/src/keys/shortcutCoverage.test.ts",
+      "scans": [
+        "apps/desktop/src/"
+      ]
+    },
+    {
+      "test": "packages/protocol/test/settings-one-list.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/host/src/",
+        "apps/desktop/src/",
+        "apps/phone/src/",
+        "packages/phone-core/src/",
+        "packages/protocol/src/",
+        "packages/adapter-claude/src/",
+        "packages/adapter-codex/src/",
+        "packages/adapter-cursor/src/",
+        "packages/adapter-dsh/src/",
+        "packages/adapter-gemini/src/",
+        "packages/adapter-grok/src/",
+        "packages/adapter-kimi/src/",
+        "packages/adapter-opencode/src/"
+      ]
     }
   ],
   "notGuards": {
@@ -212,16 +285,19 @@
     "apps/host/test/account-folders.test.ts": "The word link is a temp symlink path inside the host test; no file under packages/link is read.",
     "apps/host/test/account-migration.test.ts": "The word link is a symlink label in a temp listing; no file under packages/link is read.",
     "apps/host/test/bypass-notifier.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/host/test/claude-keychain.test.ts": "Reads only its own host source file (claude-signins.ts) to prove it never opens a file; it mocks @idx/adapter-claude by name and reads no file of it (traced 2026-11-22).",
     "apps/host/test/faults/cli-faults.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/found-folders.test.ts": "The word link is a symlink label in a temp listing; no file under packages/link is read.",
+    "apps/host/test/phone-attachments.test.ts": "The word phone is a temp folder name (join(dir, 'phone')); no file of apps/phone is read.",
     "apps/host/test/headless.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/intel-service.test.ts": "The word link is a temp project name inside the host test; no file under packages/link is read.",
     "apps/host/test/shadow-store.test.ts": "The word link is a temp symlink filename inside the host test; no file under packages/link is read.",
     "apps/host/test/share-setup.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "apps/host/test/working-rules-drivers.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
+    "apps/renderer/src/chat/DecisionRow.test.tsx": "Reads apps/renderer/src/styles.css only (the keyboard-only ring rule); @idx/protocol is imported constants, so the renderer suite already runs when they change.",
     "apps/renderer/src/chat/Markdown.test.tsx": "Reads apps/renderer/src/styles.css only. The word link is the accessible role of an anchor, not a read of packages/link.",
     "apps/renderer/src/composer/modePlaces.test.tsx": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
-    "apps/renderer/src/glossary.test.ts": "Reads its own package only; also an appearance check (scripts/ci/appearance-checks.json), not part of the blocking run.",
+    "apps/renderer/src/glossary.test.ts": "Reads its own package only; a wording guard that runs in the daily report (scripts/ci/test-tiers.json), not per change.",
     "apps/renderer/src/lib/tokenContrast.test.ts": "Reads its own package's source and @idx/tokens through the import graph; no other package's files.",
     "packages/adapter-cursor/src/cursor-driver.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
     "packages/adapter-cursor/src/cursor-map.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
@@ -233,6 +309,10 @@
     "packages/protocol/test/live-ports.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/live-suites.test.ts": "Reads scripts/ only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "packages/protocol/test/observability.test.ts": "Names another package in a string or imports it; no file of it is read (traced 2026-11-11).",
-    "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane."
+    "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane.",
+    "apps/renderer/src/lib/motionGate.test.ts": "Reads only apps/renderer files (src, lab, styles.css); @idx/tokens and @idx/protocol are imported constants, so the renderer suite already runs when they change.",
+    "packages/protocol/test/report-tools.test.ts": "Lists tracked files (git ls-files) to prove the Confluence helper is never called; it guards no other package's behaviour. Daily only.",
+    "apps/renderer/src/links/linkActions.test.tsx": "Reads apps/renderer source only (styles.css, ChatLinks.tsx, RunView.tsx). The word link is the action bar, not a read of packages/link.",
+    "apps/host/test/upgrade-from-0.1.86.test.ts": "Reads only its own fixture (the 0.1.86 schema list); other packages are named in strings, no file of them is read."
   }
 }

@@ -44,9 +44,10 @@ describe('IDX-693 actuals on the Worked line', () => {
     const note = document.querySelector('[data-expected]')!;
     expect(note.getAttribute('data-expected')).toBe('over');
     expect(note.textContent).toBe('expected about 1 minute (over)'); // IDX-739: a chip, not a trailing phrase
-    expect(note.getAttribute('title')).toContain('IDX measured 3m 12s, more than 25% over');
-    expect(workLabel().textContent).toContain('Worked');
-    expect(workLabel().textContent).not.toContain('3m 12s');
+    expect(note.getAttribute('aria-description')).toContain('IDX measured 3m 12s, more than 25% over');
+    expect(note).not.toHaveAttribute('title');
+    // The finished line says what the turn did, then its time, in one string.
+    expect(workLabel().textContent).toBe('Ran 1 command · 3m 12s');
   });
 
   it('IDX-739: the "Expected:" line is not shown in the reply (the chip carries it); the other words and the stored text stay', () => {

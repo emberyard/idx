@@ -1,4 +1,5 @@
 import { CHAT_IDENTITY, CHAT_LABELS, chatDidLine } from '#config';
+import { skipLead } from '@idx/protocol/config-chatstd';
 import type { Message, Session } from '../host/rpc';
 
 /*
@@ -50,19 +51,41 @@ export function cutLine(text: string, max: number): string {
 
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
 
-/** What the person asked, oldest first: replies, empty messages and code-only messages left out. Unloaded chats fall back to the first prompt the host keeps. */
-export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined): string[] {
+/**
+ * ticket 1349: the asks of one message list, kept per list. A chat row's about line reads them in a store selector, which runs on every store
+ * update (about 60 a second for each chat streaming): a loaded 400-turn chat re-cleaned 3 000 messages each time. A chat's list is replaced,
+ * never changed in place, so a list seen before has the same asks.
+ */
+const asksByList = new WeakMap<readonly Message[], readonly string[]>();
+function asksIn(messages: readonly Message[]): readonly string[] {
+  const hit = asksByList.get(messages);
+  if (hit) return hit;
   const out: string[] = [];
-  for (const m of messages ?? []) {
+  for (const m of messages) {
     if (m.role !== 'user' || m.queued) continue;
-    const t = cleanAsk(textOf(m));
+    const t = cleanAsk(skipLead(textOf(m)));
     if (t && !isAck(t)) out.push(t);
   }
+  asksByList.set(messages, out);
+  return out;
+}
+
+/** What the person asked, oldest first: replies, empty messages and code-only messages left out. Unloaded chats fall back to the first prompt the host keeps. */
+export function asksOf(session: Pick<Session, 'preview' | 'titleFull'>, messages: readonly Message[] | undefined): string[] {
+  const out = messages ? [...asksIn(messages)] : [];
   if (out.length === 0) {
-    const t = cleanAsk(session.preview ?? session.titleFull ?? '');
+    const t = cleanAsk(skipLead(session.preview ?? session.titleFull ?? ''));
     if (t && !isAck(t)) out.push(t);
   }
   return out;
+}
+
+/** A row's title when it is "first → latest": the joiner already says the first ask goes on, so the first part's own cut mark is dropped (the box adds the one "…" when it clips). */
+export function withoutInnerCutMark(title: string): string {
+  const j = CHAT_IDENTITY.joiner;
+  const at = title.indexOf(j);
+  if (at <= 0) return title;
+  return `${title.slice(0, at).replace(/\s*(?:\u2026|\.{3})$/u, '')}${title.slice(at)}`;
 }
 
 /** The about line: the first ask alone, or "first → latest" when the chat moved on; '' when there is nothing to say. */
@@ -79,14 +102,6 @@ export function aboutLine(session: Pick<Session, 'preview' | 'titleFull'>, messa
 }
 
 /**
- * Where the line goes. A chat whose title is only its first message (`auto-local`, or not yet classified) gives line 1 to the about line.
- * A name you gave it, a title the CLI made, and a pinned chat keep line 1; the about line then sits beneath.
- */
-export function aboutPlacement(session: Pick<Session, 'titleSource' | 'pinned'>): 'title' | 'beneath' {
-  return session.pinned || session.titleSource === 'user' || session.titleSource === 'cli' ? 'beneath' : 'title';
-}
-
-/**
  * ticket 702: the labels part of the row's second line: the "did" line ("7 files · +210 −40 · PR number") and the ticket when line 1 does not already name it.
  * '' when the host has read nothing for this chat. `shownTitle` is the text on line 1.
  */
@@ -95,12 +110,6 @@ export function labelsMeta(session: Pick<Session, 'labels'>, shownTitle: string)
   if (!l) return '';
   const ticket = l.ticket && !shownTitle.toUpperCase().includes(l.ticket) ? l.ticket : '';
   return [ticket, chatDidLine(l)].filter(Boolean).join(CHAT_LABELS.copy.sep);
-}
-
-/** ticket 702: an automatic title's line 1 (the about line) carries the ticket too, like the title the host prefixed. */
-export function withLabelTicket(session: Pick<Session, 'labels' | 'titleSource'>, line: string): string {
-  const t = session.labels?.ticket;
-  return t && session.titleSource === 'auto-local' && line && !line.toUpperCase().includes(t) ? `${t}${CHAT_LABELS.titleJoiner}${line}` : line;
 }
 
 /**

@@ -2,7 +2,7 @@ appId: dev.emberyard.idx.phone
 ---
 - launchApp
 - tapOn:
-    id: "open-settings"
+    id: "home-settings"
 - assertVisible:
     id: "screen-settings"
 - tapOn:

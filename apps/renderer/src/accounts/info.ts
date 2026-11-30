@@ -1,6 +1,7 @@
 import { ACCOUNTS, ACCOUNT_KIND_INFO, CAPABILITY_COPY, GOOGLE_ROUTES, googleRoute, CAPABILITY_IDS, CAPABILITY_LABELS, type AccountKindId } from '#config';
+import { limitFigureText, limitView } from '@idx/protocol/limit-view';
 import type { AccountDetails, AccountInfo, AccountStatus, AccountUsage, Profile } from '../host/rpc';
-import { relativeAge } from '../lib/format';
+import { joinSentences, relativeAge } from '../lib/format';
 import { accountKind } from './parts';
 import { capabilitiesOf } from './capabilities';
 import { resetText, shortEmail, topWindow, windowInfo } from './meta';
@@ -10,18 +11,14 @@ const NR = I.notReported;
 
 export interface InfoRow { id: keyof typeof I.rows; label: string; value: string; /** A value the user can reveal (a masked sign-in identity). */ secret?: { full: string } }
 
-const agentOf = (p: Pick<Profile, 'kind' | 'provider'>): 'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' => {
+const agentOf = (p: Pick<Profile, 'kind' | 'provider'>): 'claude' | 'codex' | 'gemini' | 'antigravity' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp' => {
   const k = ACCOUNT_KIND_INFO[accountKind(p)];
   return k.agent === 'antigravity' ? 'antigravity' : k.provider;
 };
 
 /** One line per usage window: "This week 21% used, resets Mon 12:00", stamped "as last reported 9:12". */
 export function usageLines(usage: AccountUsage | undefined, now: number): string[] {
-  const live = (usage?.windows ?? []).filter((w) => w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
-  return live.map((w) => {
-    const reset = resetText(w.resetsAt, now);
-    return `${windowInfo(w.id, w.resetsAt).label} ${w.percent}% used${reset ? `, resets ${reset}` : ''}`;
-  });
+  return limitView(usage, now).windows.filter((w) => w.used !== undefined).map((w) => ACCOUNTS.info.usageLine(w.name, limitFigureText(w), w.reset ?? null, w.age ?? null));
 }
 
 /**
@@ -40,7 +37,7 @@ export function infoRows(a: {
   const usageStamp = usage ? ` (${I.asLastReported(relativeAge(now - usage.updatedAt))})` : '';
   const lines = usageLines(usage, now);
   const usageValue = caps.usageStyle === 'plan-windows'
-    ? (lines.length > 0 ? `${lines.join('. ')}${usageStamp}` : NR)
+    ? (lines.length > 0 ? `${joinSentences(lines)}${usageStamp}` : NR)
     : caps.usageStyle === 'tokens-cost' ? CAPABILITY_COPY.usage['tokens-cost'] : NR;
   const folder = account.folder;
   const route = googleRoute(kind, account.config);
@@ -80,11 +77,10 @@ export function headroom(account: Pick<Profile, 'kind' | 'provider'>, usage: Acc
   const caps = capabilitiesOf(account);
   if (caps.usageStyle === 'tokens-cost' && caps.billing === 'per-token') return ACCOUNTS.info.glance.payPerToken;
   if (caps.usageStyle !== 'plan-windows') return ACCOUNTS.info.glance.notReported;
-  const top = topWindow(usage, now);
-  if (!top || top.percent === undefined) return ACCOUNTS.info.glance.notReported;
-  const week = (usage?.windows ?? []).find((w) => w.id === 'seven_day' && w.percent !== undefined && (w.resetsAt === undefined || w.resetsAt > now));
-  const w = week ?? top;
-  return ACCOUNTS.info.glance.left(Math.max(0, 100 - Math.min(100, w.percent ?? 0)), windowInfo(w.id, w.resetsAt).short.toLowerCase() === 'weekly' ? 'week' : windowInfo(w.id, w.resetsAt).label.toLowerCase());
+  // The window that binds first, named: a nearly full 5-hour window is not hidden behind a roomy week.
+  const w = limitView(usage, now).tightest;
+  if (!w || w.left === undefined) return ACCOUNTS.info.glance.notReported;
+  return ACCOUNTS.info.glance.left(w.left, w.name);
 }
 
 /**

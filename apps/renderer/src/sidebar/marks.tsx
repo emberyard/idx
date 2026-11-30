@@ -1,10 +1,15 @@
 import type { ReactNode } from 'react';
+import { SquareTerminal } from 'lucide-react';
+import { type AgentChoice, CLI_MARK } from '#config';
+import type { Session } from '../host/rpc';
+import { useIdx } from '../store/context';
+import { agentOfSession, CliMark } from '../ui/CliMark';
 import { STATUS_RULE } from '@idx/tokens';
 import { cn } from '../lib/cn';
-import { StatusGlyph, type GlyphKind } from '../ui';
-import { formatAge } from '../lib/format';
+import { StatusGlyph, TextLink, Tooltip, type GlyphKind } from '../ui';
+import { formatAge, plainWhen } from '../lib/format';
 import { modeIcon } from '../composer/modeIcons';
-import { CHAT_PILL, permissionModeInfo } from '#config';
+import { CHAT_PILL, permissionModeInfo, SIDEBAR_FIND } from '#config';
 import type { ModeBadgeInfo } from './rowDetail';
 
 /**
@@ -18,11 +23,31 @@ import type { ModeBadgeInfo } from './rowDetail';
  */
 export function Age({ at, now, what = 'Last activity' }: { at: number; now: number; what?: string | undefined }) {
   const when = new Date(at);
+  const full = `${what}: ${plainWhen(at, now)}`;
   return (
-    <time data-age dateTime={when.toISOString()} title={`${what}: ${when.toLocaleString()}`} className="type-caption text-muted-foreground tabular-nums">
-      {formatAge(now - at)}
-    </time>
+    <Tooltip label={full}>
+      <time data-age dateTime={when.toISOString()} aria-label={full} className="type-caption text-muted-foreground tabular-nums">
+        {formatAge(now - at)}
+      </time>
+    </Tooltip>
   );
+}
+
+/**
+ * ticket 1496 (H1): the same age, drawn at rest at a row's right edge (it leaves while the row is hovered, where `Age` and the actions take its
+ * place). Plain text, no tooltip of its own: the row's hover text carries the exact time. Settings ▸ Chat list ▸ Time on chat rows.
+ */
+export function RestAge({ at, now }: { at: number; now: number }) {
+  return (
+    <span data-row-age-rest data-reveal-out className="inline-flex shrink-0 pl-2">
+      <time dateTime={new Date(at).toISOString()} aria-hidden className="type-caption text-sidebar-subtle-foreground tabular-nums">{formatAge(Math.max(0, now - at))}</time>
+    </span>
+  );
+}
+
+/** ticket 1496 (H1): what a chat row's hover text says after the title: when it was last active, then where it stands (empty parts left out). */
+export function rowWhenLine(at: number, now: number, stands: string): string {
+  return [SIDEBAR_FIND.lastActivity(plainWhen(at, now)), stands].filter(Boolean).join(' · ');
 }
 
 /**
@@ -34,24 +59,39 @@ export function ModeBadge({ info }: { info: ModeBadgeInfo; /** Kept so older cal
   const Icon = modeIcon(permissionModeInfo(info.mode).icon);
   // One status-size glyph. The word is the tooltip. No tinted pill, no signal bars, no red shield.
   return (
-    <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} title={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
-      <Icon aria-hidden className="size-icon-status" />
-    </span>
+    <Tooltip bare label={info.label}>
+      <span data-mode-badge="mode" data-mode={info.mode} role="img" aria-label={info.hint} aria-description={info.label} className="inline-flex shrink-0 text-sidebar-muted-foreground">
+        <Icon aria-hidden className="size-icon-status" />
+      </span>
+    </Tooltip>
   );
 }
 
-/** Section header: the one style for This project, Other projects, Chats and Needs you (sentence case, muted, count after a space). */
+/** Section header: the one style for the sidebar's groups (design v5: small caps, tertiary ink; the count shows only where the group has to say how many are hidden in it). */
 export function SectionLabel({ label, count }: { label: string; count?: ReactNode }) {
   return (
     <>
-      <span className="type-caption shrink-0 whitespace-nowrap text-muted-foreground">{label}</span>
-      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums text-muted-foreground">{' '}{count}</span> : null}
+      <span className="sidebar-head shrink-0 whitespace-nowrap">{label}</span>
+      {count !== undefined && count !== null ? <span data-section-count className="min-w-0 truncate whitespace-nowrap type-caption tabular-nums">{' '}{count}</span> : null}
     </>
   );
 }
 
+/**
+ * Design v5: the label row of a sidebar list (Pinned, Projects, Recents): 12 px, medium, sentence case, muted, never a link (each page has its own row at the top);
+ * `actions` sit at the right end (a +, a quiet menu). 20 px of air above, 6 below (a 16 px line; the + is 20 and reaches past it).
+ */
+export function SectionHead({ label, actions, testId }: { label: string; actions?: ReactNode; testId?: string }) {
+  return (
+    <div data-section-head={testId ?? label} className="relative mt-5 mb-1.5 flex h-4 items-center gap-1.5 pl-2 pr-0">
+      <span data-testid={testId} className="sidebar-head min-w-0 truncate text-sidebar-header-foreground">{label}</span>
+      {actions ? <span className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</span> : null}
+    </div>
+  );
+}
+
 /** The header row geometry shared by every section (folds pass the same classes to Fold's header). */
-export const SECTION_HEADER = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-muted-foreground hover:text-sidebar-foreground';
+export const SECTION_HEAD = 'h-control-sm min-h-0 overflow-hidden pl-1.5 text-sidebar-header-foreground hover:text-sidebar-foreground';
 
 /**
  * ticket 1159: the state mark of a chat row, drawn the same in the sidebar, Home and the chat lists. A shaped icon (the 12-point status box)
@@ -73,6 +113,38 @@ export function ChatMark({ kind, label, title, quiet, hollow = false, className 
   // octagon that reads as Failed), and a finished chat with a new reply wears the green Done check (the old white dot meant nothing).
   const shown = listGlyph(kind);
   return <StatusGlyph kind={shown} label={label} {...(title ? { title } : {})} {...(quiet ? { quiet } : {})} />;
+}
+
+/**
+ * Design v5: the ONE state mark at the right of a chat row, and nothing else at rest. Running = a 12 px ring turning in the accent; needs you = a 7 px amber
+ * dot with a soft halo; failed = a red dot. Every other state (idle, done, a new reply, stopped) draws nothing. The label is the plain state word (hover text and screen readers).
+ */
+export type RowMarkKind = 'running' | 'needs' | 'failed';
+export function rowMarkKind(kind: GlyphKind): RowMarkKind | null {
+  if (kind === 'working' || kind === 'running') return 'running';
+  if (kind === 'error') return 'failed';
+  if (kind === 'idle' || kind === 'done' || kind === 'unread') return null;
+  return 'needs';
+}
+/** Design v5: a folded project's one mark, from what is inside it: needs you beats failed beats working; nothing otherwise. */
+export function projectMarkKind({ waiting, failed, working }: { waiting: number; failed: number; working: boolean }): RowMarkKind | null {
+  return waiting > 0 ? 'needs' : failed > 0 ? 'failed' : working ? 'running' : null;
+}
+export function RowMark({ kind, label, quiet = false, title }: { kind: RowMarkKind; label: string; quiet?: boolean | undefined; title?: string | undefined }) {
+  if (kind === 'running') {
+    return (
+      <svg role="img" aria-label={label} data-row-mark-kind="running" data-loader-mark={quiet ? 'quiet' : 'moving'} viewBox="0 0 16 16" fill="none"
+        className={cn('size-icon-status shrink-0', quiet ? 'opacity-(--idx-effect-disabled-opacity)' : 'animate-loader')}>
+        {title ? <title>{title}</title> : null}
+        <circle cx="8" cy="8" r="6.5" strokeWidth="1.5" className="stroke-foreground/15" />
+        <path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5" strokeWidth="1.5" strokeLinecap="round" className="stroke-accent-text" />
+      </svg>
+    );
+  }
+  return (
+    <span role="img" aria-label={label} data-row-mark-kind={kind} {...(title ? { title } : {})}
+      className={cn('size-dot-state shrink-0 rounded-full', kind === 'needs' ? 'bg-attn ring-3 ring-attn/15' : 'bg-danger')} />
+  );
 }
 
 /** The short state word beside a chat row's time (where the row has room): Needs you, Working, Failed, Done. Idle has none. */
@@ -97,3 +169,21 @@ export function StateWord({ kind, stopped = false }: { kind: GlyphKind; stopped?
   const always = w.tone === 'text-attn-text';
   return <span data-state-word={w.word} className={cn('shrink-0 whitespace-nowrap text-xs', always ? 'inline' : 'hidden @3xs:inline', w.tone)}>{w.word}</span>;
 }
+
+/** The leading slot of a chat row (control class): a 14 px mark and an 8 px gap, so the title starts 22 px in. */
+export const LEADING = '[&_[data-row-leading]]:w-5.5 [&_[data-row-leading]]:justify-items-start [&_[data-row-leading]]:pr-2';
+
+/**
+ * The agent the chat runs on now, at the left of the title: 14 px, always shown (the default agent too). A terminal-only chat has no agent and
+ * shows the terminal icon in the same slot. Quiet at rest, full strength on a hovered or selected row.
+ */
+export function RowAgentMark({ session }: { session: Session }) {
+  const cls = 'size-3.5 opacity-80 transition-quick group-hover/row:opacity-100 in-data-[selected]:opacity-100';
+  // Decorative to a screen reader: the row's own description already names the agent, and the mark must not prefix the chat's name.
+  if (session.kind === 'shell') return <SquareTerminal aria-hidden data-row-agent="terminal" className={cn(cls, 'text-sidebar-subtle-foreground')} />;
+  const profiles = useIdx((st) => st.profiles);
+  // Codex and DeepSeek chats are not one of the five the mark helper names; their own kind still has a mark.
+  const own = agentOfSession(session, profiles) ?? (session.kind in CLI_MARK.names ? (session.kind as AgentChoice) : undefined);
+  return <span aria-hidden className="inline-flex"><CliMark session={session} {...(own ? { agent: own } : {})} always className={cn(cls, '[&_svg]:size-3.5')} /></span>;
+}
+

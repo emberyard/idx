@@ -1,6 +1,7 @@
-import { CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, shortcutInfo } from '#config';
-import { ArrowLeft, ArrowRight, Bot, BookOpen, FileText, ChevronLeft, ChevronRight, Copy, History, Layers, PanelRight, Pin, PinOff, Radio, Square } from 'lucide-react';
-import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
+import { APP_MEMORY, BACKGROUND_WORK, BROWSER_LOAD, CHAT_MEMORY, CLI_FEATURES, CLI_LOADED, CONTEXT_CHANGES, CONTEXT_INTEL, DETAILS, HEALTH, keysFor, LIST_CAPS, PANEL_EMPTY, shortcutInfo } from '#config';
+import { useMemoryShown } from './memoryShown';
+import { Bot, BookOpen, Copy, Ellipsis, FileCode, FileImage, FileJson, FileSpreadsheet, FileText, FileType, History, Layers, type LucideIcon, PanelRight, Radio, Square, SquareTerminal } from 'lucide-react';
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ChatLinksProvider } from '../chat/ChatLinks';
 import { DetailLevelContext, useChatDetailLevel } from '../chat/detailLevel';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
@@ -8,7 +9,6 @@ import { ProjectRootContext } from '../chat/ToolStep';
 import { Entry } from '../chat/WorkRow';
 import { TimelineView } from './TimelineView';
 import { copyText } from '../lib/clipboard';
-import { basename } from '../lib/fileUrl';
 import { cn } from '../lib/cn';
 import { formatDuration } from '../lib/format';
 import { useNow } from '../lib/useNow';
@@ -17,24 +17,41 @@ import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import type { ContextChangesView } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, EmptyState, IconButton, StatusGlyph, Tabs, Tooltip } from '../ui';
+import { Button, EmptyState, IconButton, StatusGlyph, Tooltip } from '../ui';
+import { splitTabs, tabsToShow, useStripRoom } from '../ui/TabOverflow';
+import { GroupTabs } from '../panel/GroupSlot';
+import { PaneTab, PaneTabList } from '../ui/PaneTab';
+import { useTabClose } from '../ui/TabCloseMenu';
+import { TAB, useTabFont, useTabWidths } from '../ui/tabFit';
+import { type PickerCopy, type PickerTab, TabPicker } from '../ui/TabPicker';
+import { registerPanelCloser } from '../store/closeFocused';
+import { fileKindOf } from './fileKinds';
+import { fileTabName } from './openedTabs';
 import { useOverlayStore } from '../ui/overlay';
+import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
+import { menuModel } from '../ui/menuModel';
 import { FoldScopeContext } from '../ui/Fold';
 import { type AgentItem, agentDurationMs, agentIdentity, agentResultText, agentState, agentStepCount, agentStepsLabel, agentTickMs, agentTokens } from './agentFacts';
-import { type ItemRef, itemKey, sameItem } from './itemRef';
-import { agentItemsOf, agentRef, itemsOfKind, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
+import { type ItemRef, itemKey } from './itemRef';
+import { agentItemsOf, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
+import { JobLogView } from './JobLogView';
+import { jobTitle } from '../chat/jobs';
+import { chatTasks } from '../chat/timeline';
+import type { Message } from '../host/rpc';
+import { EMPTY_MESSAGES } from '../store/store';
 import { CliLoadedView } from './CliLoadedView';
 import { ContextChangesSection } from '../chat/ContextChangesSection';
 import { SubagentBoard } from '../subagents/SubagentBoard';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { MemoryView } from './MemoryView';
+import { GivenPanel } from '../memory/GivenPanel';
 import { LayersView } from './LayersView';
 import { toolIcon } from '../chat/tools';
 import { projectRelative } from '../chat/paths';
 import { str, toolSummary, toolTitle } from '../chat/toolSteps';
-import { useDetails } from './useDetails';
+import { focusDetailsHeader, useDetails } from './useDetails';
 import { detailsMemory } from './detailsMemory';
 
 const K = {
@@ -45,48 +62,103 @@ const K = {
 const hit = (e: KeyboardEvent, keys: readonly string[]) => keys.some((k) => matchShortcut(e, k));
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-/** One tab's label and icon, from the transcript when it is loaded. */
-function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string): { label: string; Icon: typeof Bot } {
-  const r = resolveItem(items, ref);
-  if (!r) return { label: 'Unavailable', Icon: Bot };
-  if (r.kind === 'agent') {
-    const { type, description } = agentIdentity(r.item);
-    return { label: description ? `${type} \u00b7 ${description}` : type, Icon: Bot };
+const PICKER_COPY: PickerCopy = { allTabs: DETAILS.copy.allTabs, allTabsLabel: DETAILS.copy.allTabsLabel, search: BROWSER_LOAD.tabs.search, noMatch: BROWSER_LOAD.tabs.noMatch, closeOthers: BROWSER_LOAD.tabs.closeOthers, closeAll: BROWSER_LOAD.tabs.closeAll, closeTab: (label) => `${DETAILS.copy.closeItem}: ${label}` };
+
+/** ticket 1338: a file tab's icon says its kind: a picture, code, a table, data, a PDF, or a document. */
+function fileIcon(path: string): LucideIcon {
+  switch (fileKindOf(path)) {
+    case 'image': case 'svg': return FileImage;
+    case 'pdf': return FileType;
+    case 'code': case 'html': case 'notebook': return FileCode;
+    case 'csv': return FileSpreadsheet;
+    case 'json': return FileJson;
+    default: return FileText;
   }
-  if (r.kind === 'todos') return { label: DETAILS.copy.kindLabel.todos!, Icon: toolIcon(DETAILS.todoTool) };
-  if (r.kind === 'file') return { label: r.path.split('/').pop() ?? r.path, Icon: FileText };
-  if (r.kind === 'plan') return { label: DETAILS.copy.kindLabel.plan!, Icon: toolIcon(DETAILS.planTool) };
-  if (r.kind === 'diff') {
-    const path = str(r.call.input, 'file_path') ?? str(r.call.input, 'notebook_path') ?? r.call.name;
-    return { label: `${DETAILS.copy.kindLabel.diff} \u00b7 ${projectRelative(root, path)}`, Icon: toolIcon(r.call.name) };
-  }
-  return { label: `${toolTitle(r.call.name, r.call.input)} \u00b7 ${toolSummary(r.call.name, r.call.input, (p) => projectRelative(root, p))}`.slice(0, DETAILS.tabLabelMaxChars), Icon: toolIcon(r.call.name) };
 }
 
-function ItemTabs({ chat, items, root }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string }) {
+/** One tab's name, its tooltip (the full path of a file, the whole name otherwise) and icon, from the transcript when it is loaded. */
+function tabInfo(items: ReturnType<typeof useChatTimeline>, ref: ItemRef, root: string, pictures: Readonly<Record<string, number>>, messages: readonly Message[]): { label: string; tip: string; Icon: LucideIcon } {
+  // ticket 1338: a file needs no transcript: its name and path are its reference.
+  if (ref.kind === 'file') return { label: fileTabName(ref.id, pictures[ref.id]), tip: ref.id, Icon: fileIcon(ref.id) };
+  // ticket 1410: a job's log is named after the job.
+  if (ref.kind === 'job') {
+    const t = chatTasks(messages).find((x) => x.taskId === ref.id);
+    const name = t ? jobTitle(t, messages) : BACKGROUND_WORK.untitled;
+    return { label: BACKGROUND_WORK.log.tab(name).slice(0, DETAILS.tabLabelMaxChars), tip: t?.description || name, Icon: SquareTerminal };
+  }
+  const r = resolveItem(items, ref);
+  const one = (label: string, Icon: LucideIcon) => ({ label, tip: label, Icon });
+  if (!r) return one('Unavailable', Bot);
+  if (r.kind === 'agent') {
+    const { type, description } = agentIdentity(r.item);
+    return one(description ? `${type} \u00b7 ${description}` : type, Bot);
+  }
+  if (r.kind === 'todos') return one(DETAILS.copy.kindLabel.todos!, toolIcon(DETAILS.todoTool));
+  if (r.kind === 'file') return one(r.path.split('/').pop() ?? r.path, fileIcon(r.path));
+  if (r.kind === 'job') return one(DETAILS.copy.kindLabel.job!, SquareTerminal);
+  if (r.kind === 'plan') return one(DETAILS.copy.kindLabel.plan!, toolIcon(DETAILS.planTool));
+  if (r.kind === 'diff') {
+    const path = str(r.call.input, 'file_path') ?? str(r.call.input, 'notebook_path') ?? r.call.name;
+    return one(`${DETAILS.copy.kindLabel.diff} \u00b7 ${projectRelative(root, path)}`, toolIcon(r.call.name));
+  }
+  return one(`${toolTitle(r.call.name, r.call.input)} \u00b7 ${toolSummary(r.call.name, r.call.input, (p) => projectRelative(root, p))}`.slice(0, DETAILS.tabLabelMaxChars), toolIcon(r.call.name));
+}
+
+/**
+ * ticket 1338: the Opened pane's tab row, drawn like the Browser pane's (the same `PaneTab`, in the group header): one tab per open item, the one
+ * in front marked, × on it and on hover. Tabs that do not fit go under "All tabs N" (measured as the Browser row measures; the tab in front
+ * always stays). Arrow keys move along the row. `tail` (Follow, More) sits at the row's end.
+ */
+function OpenedTabs({ chat, items, root, tail }: { chat: string; items: ReturnType<typeof useChatTimeline>; root: string; tail: ReactNode }) {
   const { details, closeItem } = useDetails(chat);
-  const tabs = detailsMemory.tabs(chat);
-  if (tabs.length === 0) return null;
-  const activeKey = details.active && tabs.some((t) => sameItem(t, details.active)) ? itemKey(details.active) : itemKey(tabs[0]!);
+  // The row is moved into the group header once that exists (a portal), so it is measured on the element it ends up on, not the first one.
+  const [stripEl, setStripEl] = useState<HTMLDivElement | null>(null);
+  const stripRef = useMemo(() => ({ current: stripEl }), [stripEl]);
+  const strip = useStripRoom(stripRef);
+  const [allOpen, setAllOpen] = useState(false);
+  const messages = useIdx((s) => s.messages[chat] ?? EMPTY_MESSAGES);
+  const tabs = details.tabs.map((ref, i) => ({ id: itemKey(ref), i, ref, ...tabInfo(items, ref, root, details.pictures, messages) }));
+  const activeKey = details.active ? itemKey(details.active) : null;
+  // The room is re-read after the "All tabs N" chip shows, so it is counted once (see tabsToShow).
+  const chipShown = useRef(false);
+  const fit = splitTabs(tabs, activeKey, tabsToShow(tabs.length, strip.room, TAB.min, TAB.gap, LIST_CAPS.tabStrip, chipShown.current));
+  chipShown.current = fit.overflow.length > 0;
+  const select = (ref: ItemRef) => detailsMemory.activate(chat, ref);
+  // ticket 1338: each shown tab gets its width: its whole name when there is room (up to the max); the front tab keeps its width longest.
+  const font = useTabFont(stripEl, fit.visible.length);
+  const widths = useTabWidths(fit.visible.map((t) => t.label), fit.visible.findIndex((t) => t.id === activeKey), strip.room, font);
+  // ticket 1374: the shared tab closing actions (right-click, the ⋯ control, middle click, ⌥⌘W). An open item is a view of the chat or a file
+  // (nothing here edits), so closing many never asks; there is no reopen for this pane.
+  const closeById = (id: string) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); };
+  const tabClose = useTabClose({
+    tabs, front: activeKey, noun: { one: 'item', many: 'items' }, closeKeys: keysFor('close.focused'), moreTestId: 'opened-tabs-more',
+    closeOne: closeById, closeMany: (ids) => { for (const id of ids) closeById(id); },
+  });
   return (
-    <div className="shrink-0 border-b border-border px-2 py-1">
-      <Tabs label="Open items" variant="underline" idBase="details" value={activeKey} onValueChange={(key) => { const ref = tabs.find((t) => itemKey(t) === key); if (ref) detailsMemory.activate(chat, ref); }}
-        onClose={(key) => { const ref = tabs.find((t) => itemKey(t) === key); if (ref) closeItem(ref); }}
-        closeLabel={(t) => `${DETAILS.copy.closeItem}: ${t.label}`}
-        items={tabs.map((ref) => {
-          const pinned = details.pinned.some((p) => sameItem(p, ref));
-          const { label, Icon } = tabInfo(items, ref, root);
-          const key = itemKey(ref);
-          return {
-            value: key, label, icon: Icon, className: 'max-w-details-tab',
-            // A kept tab's name is already visible. Only a preview tab has hover text, and it says how to keep it.
-            ...(pinned ? {} : { title: `${label}\n${DETAILS.copy.previewHint}` }),
-            onDoubleClick: () => detailsMemory.pin(chat, ref),
-            attrs: { 'data-details-tab': key, ...(pinned ? { 'data-pinned': 'true' } : {}) },
-            adornment: pinned ? null : <span data-testid="preview-marker" className="shrink-0 rounded-md border border-border px-1 text-xs text-muted-foreground">{DETAILS.copy.previewMarker}</span>,
-          };
-        })} />
-    </div>
+    <GroupTabs>
+      <div ref={setStripEl} data-testid="opened-tabrow" className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto" {...tabClose.stripProps}>
+        <PaneTabList label={DETAILS.copy.tabs} onActivate={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}>
+          {fit.visible.map((t, i) => (
+            <PaneTab key={t.id} data-details-tab={t.id} {...tabClose.tabAttrs(t.id)}
+              domId={`opened-tab-${t.i}`} tabId={t.id} selected={t.id === activeKey} icon={<t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
+              label={t.label} {...(t.ref.kind === 'file' ? { cut: 'middle' as const } : {})} tip={t.tip} onSelect={() => select(t.ref)}
+              closeLabel={`${DETAILS.copy.closeItem}: ${t.label}`} closeKeys={keysFor('close.focused')} onClose={() => closeItem(t.ref)}
+              width={widths?.[i]}
+              // A keyboard open moves focus to the tab in front.
+              {...(t.id === activeKey ? { tabAttrs: { 'data-details-header': true } } : {})} />
+          ))}
+        </PaneTabList>
+        {/* ticket 1338: the same searchable list as the Browser pane's "All tabs N". */}
+        <TabPicker tabs={tabs.map((t): PickerTab => ({ id: t.id, label: t.label, detail: t.ref.kind === 'file' ? projectRelative(root, t.ref.id) : t.tip, icon: <t.Icon aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />, group: DETAILS.copy.tab, current: t.id === activeKey }))}
+          groups={[DETAILS.copy.tab]} copy={PICKER_COPY} open={allOpen} onOpenChange={setAllOpen} showButton={fit.overflow.length > 0} testId="opened-all-tabs" listTestId="opened-tab-picker"
+          onSelect={(id) => { const t = tabs.find((x) => x.id === id); if (t) select(t.ref); }}
+          onClose={(id) => { const t = tabs.find((x) => x.id === id); if (t) closeItem(t.ref); }}
+          onCloseMany={(which, pivot) => void tabClose.request(which, pivot)} />
+        {tabClose.more}
+        {tail}
+      </div>
+      {tabClose.overlay}
+    </GroupTabs>
   );
 }
 
@@ -169,14 +241,15 @@ function SinceLastTurn({ sessionId, projectId }: { sessionId: string; projectId:
   return <ContextChangesSection view={view} cliName={cliName} variant="details" />;
 }
 
-function ItemBody({ resolved, chat, root, timeline }: { resolved: Resolved; chat: string; root: string; timeline: ReturnType<typeof useChatTimeline> }) {
+function ItemBody({ resolved, chat, root, timeline, title }: { resolved: Resolved; chat: string; root: string; timeline: ReturnType<typeof useChatTimeline>; title?: string }) {
   switch (resolved.kind) {
     case 'agent': return <AgentView item={resolved.item} chat={chat} />;
     case 'output': return <OutputView call={resolved.call} live={resolved.live} chat={chat} />;
     case 'diff': return <DiffItemView call={resolved.call} chat={chat} />;
     case 'plan': return <PlanView call={resolved.call} live={resolved.live} />;
     case 'todos': return <TodosView chat={chat} />;
-    case 'file': return <FileView key={resolved.path} path={resolved.path} root={root} timeline={timeline} />;
+    case 'file': return <FileView key={resolved.path} path={resolved.path} root={root} timeline={timeline} {...(title ? { title } : {})} />;
+    case 'job': return <JobLogView key={resolved.taskId} chat={chat} taskId={resolved.taskId} />;
   }
 }
 
@@ -188,14 +261,16 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const project = useIdx((s) => s.projects[projectId]);
   const timeline = useChatTimeline(chat);
   const { level } = useChatDetailLevel(chat);
-  const { details, open, closeItem, dismiss, go } = useDetails(chat);
+  const { details, closeItem, dismiss, go } = useDetails(chat);
   // ticket 239: "What the CLI loaded" replaces the body while it is on; per chat in front, off again when the chat changes.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const showLoaded = chat !== null && loadedFor === chat;
   // ticket 460 A2: the chat memory record view replaces the body the same way, behind Labs ▸ Chat memory record.
   const memoryLab = useLab(CHAT_MEMORY.labId);
   const memoryOn = memoryLab.allows({ projectId });
-  const [memoryFor, setMemoryFor] = useState<string | null>(null);
+  // Kept in a small store, not here: the chat menu opens it too (a plain chat has nothing opened in Details to keep the pane up).
+  const memoryFor = useMemoryShown((s) => s.chat);
+  const setMemoryFor = useMemoryShown.getState().set;
   const showMemory = memoryOn && chat !== null && memoryFor === chat && !showLoaded;
   // Ticket 757 slice 3: Details ▸ Layers, behind Labs ▸ Context layers. Read only, project scope.
   const layersOn = useLab(CONTEXT_INTEL.labId).allows({ projectId });
@@ -205,26 +280,50 @@ export function DetailsView({ projectId }: { projectId: string }) {
   const timelineOn = useLab(HEALTH.labId).allows({ projectId });
   const [timelineFor, setTimelineFor] = useState<string | null>(null);
   const showTimeline = timelineOn && chat !== null && timelineFor === chat && !showLoaded && !showMemory && !showLayers;
+  // What this chat was given. Not a lab: every chat can open it.
+  const [givenFor, setGivenFor] = useState<string | null>(null);
+  const showGiven = chat !== null && givenFor === chat && !showLoaded && !showMemory && !showLayers && !showTimeline;
+  const started = useIdx((s) => (chat ? s.sessions[chat]?.providerSessionId !== undefined : false));
   // ticket 268: Follow agent. The running sub-agent that started last; the content switches to it, nothing else moves.
   const running = useMemo(() => agentItemsOf(timeline).filter((a) => agentState(a).state.glyph === 'working').at(-1), [timeline]);
   const runningId = running?.call.id ?? null;
+  // ticket 268, 1338: Follow on: the running sub-agent opens as a tab and comes to the front. Off (or paused): nothing opens by itself.
   useEffect(() => {
     if (chat && runningId && details.follow && !details.paused) detailsMemory.followTo(chat, { kind: 'agent', id: runningId });
   }, [chat, runningId, details.follow, details.paused, details.active]);
+  // ticket 1338: ⌘W with the pane in focus closes the tab in front, as in the Browser pane. The last one leaves the empty state; with none, the pane closes.
+  const closeFront = useRef<() => Promise<'closed' | 'none'>>(async () => 'none');
+  closeFront.current = async () => {
+    const front = chat ? detailsMemory.get(chat).active : null;
+    if (!chat || !front) return 'none';
+    closeItem(front);
+    return 'closed';
+  };
+  useEffect(() => registerPanelCloser('details', () => closeFront.current()), []);
   // ticket 1151: every hook runs before the no-chat return. A useMemo after it crashed the panel (React error 300/310) whenever the chat in
   // front went away or came back with Details mounted (New chat, a closed chat, a project switch), and the panel stayed on its error card.
   const active = details.active;
-  const same = useMemo(() => (active ? itemsOfKind(timeline, active.kind, project?.path ?? '') : []), [timeline, active, project?.path]);
   const hasAgents = useMemo(() => agentItemsOf(timeline).length > 0, [timeline]);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreAnchor = useRef<HTMLSpanElement>(null);
   if (!chat) return board ? <div data-testid="details-panel" className="min-h-0 flex-1 overflow-y-auto"><SubagentBoard /></div> : <EmptyState icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />;
   const resolved = active ? resolveItem(timeline, active) : undefined;
-  const at = active ? same.findIndex((a) => sameItem(a, active)) : -1;
-  const step = (d: 1 | -1) => {
-    const next = same[at < 0 ? (d === 1 ? 0 : same.length - 1) : at + d];
-    if (next) open(next, 'keyboard');
+  // The rarely used views sit under one menu; Follow stays on the bar.
+  const showOnly = (which: 'loaded' | 'memory' | 'timeline'): void => {
+    const on = (k: typeof which) => (which === k ? (showFor(k) ? null : chat) : null);
+    setLoadedFor(on('loaded')); setMemoryFor(on('memory')); setTimelineFor(on('timeline')); setLayersFor(null); setGivenFor(null);
   };
-  const hasHistory = detailsMemory.canGo(chat, -1) || detailsMemory.canGo(chat, 1);
-  const pinned = !!active && details.pinned.some((p) => sameItem(p, active));
+  const showFor = (k: 'loaded' | 'memory' | 'timeline'): boolean => (k === 'loaded' ? showLoaded : k === 'memory' ? showMemory : showTimeline);
+  const showGivenOnly = (): void => {
+    setGivenFor(showGiven ? null : chat);
+    setLoadedFor(null); setMemoryFor(null); setTimelineFor(null); setLayersFor(null);
+  };
+  const moreEntries: MenuEntry[] = moreOpen ? menuModel([
+    { kind: 'item', id: 'given', label: APP_MEMORY.copy.givenTitle, icon: BookOpen, checked: showGiven, onSelect: showGivenOnly },
+    { kind: 'item', id: 'loaded', label: CLI_LOADED.open, icon: Layers, checked: showLoaded, onSelect: () => showOnly('loaded') },
+    ...(memoryOn ? [{ kind: 'item', id: 'memory', label: CHAT_MEMORY.copy.open, icon: BookOpen, checked: showMemory, onSelect: () => showOnly('memory') } satisfies MenuEntry] : []),
+    ...(timelineOn ? [{ kind: 'item', id: 'timeline', label: HEALTH.copy.timelineOpen, icon: History, checked: showTimeline, onSelect: () => showOnly('timeline') } satisfies MenuEntry] : []),
+  ]) : [];
   const onKeyDown = (e: KeyboardEvent) => {
     if (isTyping(e.target)) return;
     if (!e.metaKey && !e.ctrlKey && e.altKey) {
@@ -238,62 +337,29 @@ export function DetailsView({ projectId }: { projectId: string }) {
       // A menu or dialog that is open keeps its own Esc.
       if (useOverlayStore.getState().count > 0) return;
       e.preventDefault(); e.stopPropagation(); dismiss();
-    } else if (hit(e, K.next)) { e.preventDefault(); step(1); }
-    else if (hit(e, K.prev)) { e.preventDefault(); step(-1); }
-    else if (hit(e, K.close) && active) { e.preventDefault(); closeItem(active); }
+    } else if (hit(e, K.next)) { e.preventDefault(); detailsMemory.step(chat, 1); }
+    else if (hit(e, K.prev)) { e.preventDefault(); detailsMemory.step(chat, -1); }
+    else if (hit(e, K.close) && active) { e.preventDefault(); closeItem(active); requestAnimationFrame(() => focusDetailsHeader()); } // after the re-render: focus goes on to the new tab in front
   };
   return (
     <div data-testid="details-panel" onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-row-slim shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-border px-2 py-0.5">
-        {same.length > 1 ? (
-          <Tooltip label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} keys={keysFor('details.prev')}>
-            <IconButton label={DETAILS.copy.previousOf(active?.kind ?? 'agent')} size="sm" variant="quiet" disabled={at <= 0 && at !== -1} onClick={() => step(-1)}><ChevronLeft /></IconButton>
-          </Tooltip>
-        ) : null}
-        <h2 data-details-header tabIndex={-1} className="min-w-0 truncate card-title focus-ring">
-          {active ? (resolved ? (active.kind === 'file' ? basename(active.id) : DETAILS.copy.itemTitle(active.kind, at, same.length)) : DETAILS.copy.gone) : null /* ticket 631: nothing open: the panel body says so once */}
-        </h2>
-        {same.length > 1 ? (
-          <Tooltip label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} keys={keysFor('details.next')}>
-            <IconButton label={DETAILS.copy.nextOf(active?.kind ?? 'agent')} size="sm" variant="quiet" disabled={at >= same.length - 1} onClick={() => step(1)}><ChevronRight /></IconButton>
-          </Tooltip>
-        ) : null}
-        {active ? <span className="flex-1" /> : null}
-        {hasHistory ? (
-          <>
-            <Tooltip label={DETAILS.copy.back} keys={keysFor('details.back')}>
-              <IconButton label={DETAILS.copy.back} size="sm" variant="quiet" disabled={!detailsMemory.canGo(chat, -1)} onClick={() => go(-1)}><ArrowLeft /></IconButton>
+      <OpenedTabs chat={chat} items={timeline} root={project?.path ?? ''} tail={(
+        <>
+          {hasAgents ? (
+            <span data-strip-tail className="flex shrink-0">
+              <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
+                <Button size="sm" variant="quiet" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined} onClick={() => detailsMemory.setFollow(chat, !details.follow)}>{DETAILS.copy.followLabel}</Button>
+              </Tooltip>
+            </span>
+          ) : null}
+          <span ref={moreAnchor} data-strip-tail className="flex shrink-0">
+            <Tooltip label={DETAILS.copy.more}>
+              <IconButton label={DETAILS.copy.more} size="sm" variant="quiet" aria-haspopup="menu" aria-expanded={moreOpen} data-testid="details-more" onClick={() => setMoreOpen(true)}><Ellipsis /></IconButton>
             </Tooltip>
-            <Tooltip label={DETAILS.copy.forward} keys={keysFor('details.forward')}>
-              <IconButton label={DETAILS.copy.forward} size="sm" variant="quiet" disabled={!detailsMemory.canGo(chat, 1)} onClick={() => go(1)}><ArrowRight /></IconButton>
-            </Tooltip>
-          </>
-        ) : null}
-        <Tooltip label={CLI_LOADED.title}>
-          <Button size="sm" variant="quiet" aria-label={CLI_LOADED.open} aria-pressed={showLoaded} data-testid="cli-loaded-toggle" onClick={() => { setMemoryFor(null); setTimelineFor(null); setLayersFor(null); setLoadedFor(showLoaded ? null : chat); }}><Layers />{showLoaded ? CLI_LOADED.close : CLI_LOADED.open}</Button>
-        </Tooltip>
-        {memoryOn ? (
-          <Tooltip label={CHAT_MEMORY.copy.tip}>
-            <Button size="sm" variant="quiet" aria-label={CHAT_MEMORY.copy.open} aria-pressed={showMemory} data-testid="memory-toggle" onClick={() => { setLoadedFor(null); setTimelineFor(null); setLayersFor(null); setMemoryFor(showMemory ? null : chat); }}><BookOpen />{showMemory ? CHAT_MEMORY.copy.close : CHAT_MEMORY.copy.open}</Button>
-          </Tooltip>
-        ) : null}
-        {timelineOn ? (
-          <Tooltip label={HEALTH.copy.timelineTip}>
-            <Button size="sm" variant="quiet" aria-label={HEALTH.copy.timelineOpen} aria-pressed={showTimeline} data-testid="timeline-toggle" onClick={() => { setLoadedFor(null); setMemoryFor(null); setLayersFor(null); setTimelineFor(showTimeline ? null : chat); }}><History />{showTimeline ? HEALTH.copy.timelineClose : HEALTH.copy.timelineOpen}</Button>
-          </Tooltip>
-        ) : null}
-        {hasAgents ? (
-          <Tooltip label={DETAILS.copy.followHint} keys={keysFor('details.follow')}>
-            <Button size="sm" variant="quiet" aria-label={DETAILS.copy.follow} aria-pressed={details.follow} data-follow={details.follow || undefined} onClick={() => detailsMemory.setFollow(chat, !details.follow)}>{DETAILS.copy.followLabel}</Button>
-          </Tooltip>
-        ) : null}
-        {active ? (
-          <Tooltip label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab}>
-            <IconButton label={pinned ? DETAILS.copy.unpinTab : DETAILS.copy.pinTab} size="sm" variant="quiet" aria-pressed={pinned}
-              onClick={() => (pinned ? detailsMemory.unpin(chat, active) : detailsMemory.pin(chat, active))}>{pinned ? <PinOff /> : <Pin />}</IconButton>
-          </Tooltip>
-        ) : null}
-      </div>
+          </span>
+          {moreOpen ? <DropdownMenu label={DETAILS.copy.more} entries={moreEntries} anchorRef={moreAnchor} open onOpenChange={(o) => { if (!o) setMoreOpen(false); }} /> : null}
+        </>
+      )} />
       {details.follow ? (
         <div data-testid="follow-status" data-paused={details.paused || undefined} className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1 text-xs text-muted-foreground">
           <Radio aria-hidden className={cn('size-icon-sm shrink-0', !details.paused && runningId && 'text-foreground')} />
@@ -301,21 +367,21 @@ export function DetailsView({ projectId }: { projectId: string }) {
           {details.paused ? <Button size="sm" variant="quiet" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
         </div>
       ) : null}
-      <ItemTabs chat={chat} items={timeline} root={project?.path ?? ''} />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <SinceLastTurn sessionId={chat} projectId={projectId} />
         <FoldScopeContext.Provider value={chat}>
           <DetailLevelContext.Provider value={level}>
             <ProjectRootContext.Provider value={project?.path ?? ''}>
               <ChatLinksProvider projectId={projectId} root={project?.path ?? ''}>
                 {board ? <SubagentBoard />
+                  : showGiven ? <GivenPanel sessionId={chat} started={started} />
                   : showLoaded ? <CliLoadedView sessionId={chat} />
                   : showMemory ? <MemoryView sessionId={chat} projectId={projectId} />
                   : showLayers ? <LayersView sessionId={chat} projectId={projectId} />
                   : showTimeline ? <TimelineView sessionId={chat} />
-                  : !active ? <EmptyState compact icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} />
-                  : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} />
-                  : <EmptyState icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
+                  : !active ? <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.empty} description={DETAILS.copy.emptyHint} action={<BrowseFilesButton />} />
+                  : resolved ? <ItemBody resolved={resolved} chat={chat} root={project?.path ?? ''} timeline={timeline} {...(active && details.pictures[active.id] !== undefined ? { title: DETAILS.copy.pictureName(details.pictures[active.id]!) } : {})} />
+                  : <EmptyState variant="page" icon={PanelRight} title={DETAILS.copy.gone} description={DETAILS.copy.goneHint} />}
               </ChatLinksProvider>
             </ProjectRootContext.Provider>
           </DetailLevelContext.Provider>
@@ -323,4 +389,10 @@ export function DetailsView({ projectId }: { projectId: string }) {
       </div>
     </div>
   );
+}
+
+/** ticket 1247 r2: the empty Opened tab's one action: the project's files, where most things to read are. */
+function BrowseFilesButton() {
+  const actions = useActions();
+  return <Button size="sm" variant="secondary" onClick={() => actions.openPanel('files')}>{PANEL_EMPTY.opened.action}</Button>;
 }

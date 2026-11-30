@@ -1,13 +1,15 @@
 import { create } from 'zustand';
 import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
-import type { Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
+import type { Way } from '@idx/protocol/phone-ways';
+import type { AccountUsage, Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
 
-/** IDX-746: the v2 shell's bottom tabs (`PHONE_V2.tabs`). With the switch Off only `inbox` exists and is the old single screen. */
+/** The bottom tab bar is gone (one stack, the Inbox is the root). The type stays so older saved places and callers still compile; nothing reads it to draw a screen. */
 export type Tab = 'inbox' | 'projects';
 
 export type Route =
   | { name: 'inbox' }
+  | { name: 'projects' }
   | { name: 'chat'; id: string }
   | { name: 'project'; id: string }
   | { name: 'new-chat'; projectId?: string }
@@ -20,15 +22,27 @@ export type Route =
 /** Where Back returns: the screen and the tab that were showing. */
 export interface Place { route: Route; tab: Tab }
 
+/** What the Inbox filter menu has picked. */
+export interface InboxFilter { projectId: string | null; kind: string | null }
+export const NO_FILTER: InboxFilter = { projectId: null, kind: null };
+
 export interface AppState extends CoreState {
   /** `null` while the Keychain is read; `[]` = not paired (the pairing screen). */
   hosts: PairedHost[] | null;
   conn: ConnState;
+  /** IDX-1113: how the phone reaches the Mac right now (the address in use); null before the first attempt. */
+  way: Way | null;
   route: Route;
   /** Screens under the current one, oldest first. Back pops the last. */
   history: Place[];
   /** When the socket last went down (the "Mac unreachable since" line). */
   offlineSince: number | null;
+  /** IDX-1347: this phone has its sealed secret, home Wi-Fi answers but does not take it, and no encrypted address answers. */
+  sealedStranded?: boolean;
+  /** IDX-1347: home Wi-Fi refused this phone's plain connection (plain home Wi-Fi is off on the Mac). */
+  plainOffAtHome?: boolean;
+  /** IDX-1347: home refused this phone's sealed secret several times in a row (the Mac no longer knows this phone). */
+  sealNotKnown?: boolean;
   /** IDX-743: the Mac's lists arrived at least once (the Inbox shows Loading until then, not an empty list). */
   homeLoaded: boolean;
   /**
@@ -40,10 +54,17 @@ export interface AppState extends CoreState {
   labs: Array<{ id: string; state: string; projects: string[] }> | null;
   /** IDX-747 P6: the Mac's Usage answer (`null` = not asked yet or an older Mac; `enabled: false` = Labs ▸ Phone usage is Off). */
   usage: PhoneUsage | null;
+  /**
+   * IDX-1529: each account's full reading (`account.usage`: per-window read times, extra-usage cover), keyed by account id, so a chat's
+   * limits are its own account's and a figure says its age. Null = not read (an older Mac): the screens then fall back to `usage`.
+   */
+  accountUsage: AccountUsage[] | null;
   /** ticket 746: the Mac's Settings ▸ Labs ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
   v2: boolean;
-  /** The tab shown when no detail screen is open. */
+  /** No longer drawn (no tab bar). Kept so `go` and `back` keep their saved places. */
   tab: Tab;
+  /** The Inbox filter menu: one project and/or one CLI (null = all). Lives here so the navigation bar's menu and the list agree. */
+  inboxFilter: InboxFilter;
   /** ticket 746: the oldest waiting request of each chat that needs you (its risk chip). A swipe never allows it. */
   waiting: Record<string, Permission>;
   /** A one-line result of the last swipe (shown above the Inbox, cleared on the next action). */
@@ -58,7 +79,7 @@ export interface AppState extends CoreState {
   inboxQuery: string;
 }
 
-export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
+export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, conn: 'connecting', way: null, route: { name: 'inbox' }, history: [], offlineSince: null, homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, nativeChrome: false, inboxQuery: '' }));
 
 /**
  * The native stack (nav.tsx) registers these while it is mounted. Tests render screens without it, so `go` and `back` stay on this store.
@@ -66,15 +87,24 @@ export const useApp = create<AppState>(() => ({ ...emptyCore(), hosts: null, con
  */
 let goDriver: ((route: Route) => boolean) | null = null;
 let backDriver: (() => boolean) | null = null;
-export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null }): void {
+let swapDriver: ((route: Route) => boolean) | null = null;
+export function setNavDrivers(next: { go: ((route: Route) => boolean) | null; back: (() => boolean) | null; swap?: ((route: Route) => boolean) | null }): void {
   goDriver = next.go;
   backDriver = next.back;
+  swapDriver = next.swap ?? null;
 }
 
 /** Open a screen on top of the current one (Back returns here, on the same tab). */
 export const go = (route: Route): void => {
   if (goDriver?.(route)) return;
   useApp.setState((s) => ({ history: [...(s.history ?? []), { route: s.route, tab: s.tab }], route }));
+};
+/** Ticket 1375: open a screen IN PLACE of the current one (Back skips it). A chat started from New chat replaces New chat, so Back returns to the Inbox. */
+export const swap = (route: Route): void => {
+  if (swapDriver?.(route)) return;
+  // Nothing under this screen to replace (or no stack): open it on top instead.
+  if (goDriver?.(route)) return;
+  useApp.setState({ route });
 };
 /** Return to the screen this one was opened from. With nothing under it, the Inbox tab. */
 export const back = (): void => {
@@ -86,7 +116,7 @@ export const back = (): void => {
     return { route: prev.route, tab: prev.tab, history: history.slice(0, -1) };
   });
 };
-/** Switch tab (and leave any detail screen). */
+/** Kept for old callers: there are no tabs, so this only returns to the Inbox. */
 export const goTab = (tab: Tab): void => useApp.setState({ tab, route: { name: 'inbox' }, history: [] });
 
 export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles' | 'snoozes'> & { sessions: Session[] }, at: number = Date.now()): void {
@@ -107,7 +137,7 @@ export const onProject = (p: Project): void => useApp.setState((s) => {
 export const onProjectRemoved = (id: string): void => useApp.setState((s) => ({ projects: s.projects.filter((p) => p.id !== id) }));
 
 /** Forget everything the last Mac sent (after Forget this Mac or a removed phone). */
-export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, v2: false, tab: 'inbox', waiting: {}, inboxNote: null, cards: {}, compat: null });
+export const resetData = (): void => useApp.setState({ ...emptyCore(), route: { name: 'inbox' }, history: [], homeLoaded: false, homeAt: null, labs: null, usage: null, accountUsage: null, v2: false, tab: 'inbox', inboxFilter: NO_FILTER, waiting: {}, inboxNote: null, cards: {}, compat: null, inboxQuery: '', offlineSince: null });
 
 /**
  * IDX-942: half-streamed text kept across a refresh only while it is still being written. A reply that finished while the phone was away

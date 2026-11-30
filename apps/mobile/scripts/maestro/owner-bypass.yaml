@@ -1,0 +1,30 @@
+appId: dev.emberyard.idx.phone
+# IDX-1113: Run without asking can be chosen on the phone: the warning, the confirmation on this phone (the fixture build's stub says yes), then the mode is on; back to Ask first needs no confirmation. Fixture scene: chat.
+---
+- extendedWaitUntil:
+    visible:
+      id: chat-details
+    timeout: 15000
+- tapOn:
+    id: chat-details
+- assertVisible:
+    id: mode-bypass
+- assertNotVisible: ".*Change to Run without asking on the Mac.*"
+- tapOn:
+    id: mode-bypass
+- assertVisible:
+    id: bypass-confirm
+- tapOn:
+    id: bypass-ok
+- assertNotVisible:
+    id: bypass-confirm
+- assertVisible:
+    id: mode-bypass
+- tapOn:
+    id: mode-ask
+- assertNotVisible:
+    id: bypass-confirm
+- tapOn:
+    id: settings-done
+- assertNotVisible:
+    id: settings-done

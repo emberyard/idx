@@ -1,18 +1,23 @@
 import { LastUsedStore } from '../src/sessions/last-used.js';
 import { join } from 'node:path';
 import type { DriverRegistry } from '@idx/protocol/driver';
+import type { LimitStep } from '@idx/protocol/config-limit-continue';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { AttentionService } from '../src/attention/attention-service.js';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { RulesService } from '../src/rules/rules-service.js';
+import { AppMemoryService } from '../src/memory/app-memory-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
+import { LimitContinueService } from '../src/sessions/limit-continue.js';
+import { LimitResumeService } from '../src/sessions/resume-at-reset.js';
 import { SessionService, type SessionServiceDeps } from '../src/sessions/session-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 import type { SecretStore } from '../src/secrets/secret-store.js';
 
 export interface SessionEnv extends TestEnv {
   rules?: RulesService;
+  appMemory?: AppMemoryService;
   made: FakeDriver[];
   profiles: ProfileService;
   secrets: SecretStore;
@@ -20,6 +25,8 @@ export interface SessionEnv extends TestEnv {
   attention: AttentionService;
   sessions: SessionService;
   projectId: string;
+  limitContinue?: LimitContinueService;
+  limitResume?: LimitResumeService;
   lastDriver(): FakeDriver;
 }
 
@@ -53,8 +60,16 @@ export function makeSessionEnv(opts: {
   approvals?: SessionServiceDeps['approvals'];
   /** IDX-547: wires a real RulesService over these (mutable) host settings; also registers fake cursor drivers. */
   rulesSettings?: HostSettings;
+  /** Notes the app keeps. The home folder is inside the test root, never the developer's. */
+  appMemory?: boolean;
   /** IDX-699 */
   workChanged?: () => void;
+  /** IDX-1271 */
+  chatLaunch?: SessionServiceDeps['chatLaunch'];
+  /** Lead chats: a worker chat is known here so a later launch does not hand it the tool server. */
+  orchestration?: SessionServiceDeps['orchestration'];
+  /** An answers-only run answers a safe read and refuses a write before the chat's own mode. */
+  answersOnly?: SessionServiceDeps['answersOnly'];
   /** IDX-707: the env `!` commands start from; never the developer's real one. */
   shellBaseEnv?: NodeJS.ProcessEnv;
   /** IDX-702: the branch the label rules see (default: none, so a test never shells out to git). */
@@ -65,6 +80,16 @@ export function makeSessionEnv(opts: {
   lastUsed?: boolean; accountModels?: SessionServiceDeps['accountModels'];
   /** IDX-1166 lane C: the ship state the review reads (fix count, ship hold). */
   ship?: SessionServiceDeps['ship'];
+  /** Wire usage-limit continue (wait, another account, or another agent) over this env. */
+  wireLimit?: boolean;
+  /** IDX-1497 */
+  linkChats?: (parentId: string, childId: string) => void;
+  limitSettings?: () => {
+    limitContinueMode?: 'ask' | 'auto' | undefined;
+    limitOnHitByProject?: Record<string, 'ask' | 'auto'> | undefined;
+    limitFallbackByProject?: Record<string, LimitStep[]> | undefined;
+  };
+  parentOf?: (id: string) => { mainId: string; task?: string | undefined } | undefined;
 } = {}): SessionEnv {
   const env = makeTestEnv();
   const made: FakeDriver[] = [];
@@ -94,14 +119,45 @@ export function makeSessionEnv(opts: {
     } } : {}),
   };
   const rules = opts.rulesSettings ? new RulesService({ db: env.deps.db, now: env.deps.now, settings: { get: () => opts.rulesSettings! } }) : undefined;
-  const sessions = new SessionService({
-    ...env.deps, drivers, ...(rules ? { rules } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
+  const arming = { current: false };
+  let sessions!: SessionService;
+  const limitResume = opts.wireLimit ? new LimitResumeService({
+    db: env.deps.db, now: env.deps.now, log: () => undefined,
+    session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
+    pendingApprovals: () => 0,
+    send: (id, text) => sessions.send(id, { text }),
+    autoOn: () => arming.current,
+    changed: () => undefined,
+  }) : undefined;
+  const limitContinue = opts.wireLimit ? new LimitContinueService({
+    db: env.deps.db, now: env.deps.now, log: () => undefined,
+    settings: () => ({ ...(opts.settings?.get() ?? {}), ...(opts.limitSettings?.() ?? {}) }),
+    session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
+    messages: (id) => sessions.messages(id, { limit: 80 }).messages,
+    profiles: () => profiles.list(),
+    setAccount: (id, profileId) => sessions.setAccount(id, profileId),
+    send: (id, text) => sessions.send(id, { text }),
+    create: (input) => sessions.create(input),
+    addRow: (id, message) => sessions.addRow(id, message),
+    limitHit: (id, hit) => { arming.current = true; try { limitResume?.limitHit(id, hit); } finally { arming.current = false; } },
+    parentOf: (id) => opts.parentOf?.(id),
+    ...(opts.linkChats ? { linkChats: opts.linkChats } : {}),
+  }) : undefined;
+  const appMemory = opts.appMemory ? new AppMemoryService({
+    root: env.deps.paths.root, home: join(env.root, 'home'), now: env.deps.now, log: () => undefined,
+    projectPath: (id) => { try { return projects.get(id).path; } catch { return undefined; } },
+  }) : undefined;
+  sessions = new SessionService({
+    ...env.deps, drivers, ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
     ...(opts.labs ? { labs: opts.labs } : {}),
     ...(opts.spendGate ? { spendGate: opts.spendGate } : {}),
     ...(opts.workChanged ? { workChanged: opts.workChanged } : {}),
+    ...(opts.chatLaunch ? { chatLaunch: opts.chatLaunch } : {}),
+    ...(opts.orchestration ? { orchestration: opts.orchestration } : {}),
+    ...(opts.answersOnly ? { answersOnly: opts.answersOnly } : {}),
     ...(opts.shellBaseEnv ? { shellBaseEnv: opts.shellBaseEnv } : {}),
     ...(opts.usage ? { usage: opts.usage } : {}),
     ...(opts.accountSignals ? { accountSignals: opts.accountSignals } : {}),
@@ -112,10 +168,13 @@ export function makeSessionEnv(opts: {
     ...(opts.lastUsed ? { lastUsed: new LastUsedStore(env.deps.db) } : {}),
     ...(opts.accountModels ? { accountModels: opts.accountModels } : {}),
     ...(opts.ship ? { ship: opts.ship } : {}),
+    ...(limitResume ? { limitResume } : {}),
+    ...(limitContinue ? { limitContinue } : {}),
   });
   const project = projects.create({ path: env.root });
   return {
-    ...env, ...(rules ? { rules } : {}), made, profiles, secrets, projects, attention, sessions, projectId: project.id,
+    ...env, ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), made, profiles, secrets, projects, attention, sessions, projectId: project.id,
+    ...(limitContinue ? { limitContinue } : {}), ...(limitResume ? { limitResume } : {}),
     lastDriver: () => {
       const d = made.at(-1);
       if (!d) throw new Error('no driver created');

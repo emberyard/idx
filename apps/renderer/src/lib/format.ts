@@ -52,8 +52,24 @@ export function formatUsd(v: number): string {
 
 /** ticket 63: "just now" / "5m ago" / "3d ago" for a list row's secondary text. */
 export function relativeAge(ms: number): string {
+  return backupAge(ms);
+}
+
+/** A backup's age in a sentence. Zero seconds is "just now", never "now ago". */
+export function backupAge(ms: number): string {
   const age = formatAge(ms);
   return age === 'now' ? 'just now' : `${age} ago`;
+}
+
+/** A silence long enough to say aloud: "6 m", "1 h". One unit, with a space, for a sentence. */
+export function formatQuietFor(ms: number): string {
+  const m = Math.max(1, Math.round(ms / UNITS.minuteMs));
+  // N10-81-09: plain words, not unit letters ("1 hour", "6 min", "2 days").
+  if (m < UNITS.minutesPerHour) return `${m} min`;
+  const h = Math.max(1, Math.round(m / UNITS.minutesPerHour));
+  if (h < UNITS.hoursBeforeDays) return `${h} ${h === 1 ? 'hour' : 'hours'}`;
+  const d = Math.round(h / UNITS.hoursPerDay);
+  return `${d} ${d === 1 ? 'day' : 'days'}`;
 }
 
 export function formatAge(ms: number): string {
@@ -87,9 +103,17 @@ export function compactTime(ts: number, now: number): string {
   return d.getFullYear() === new Date(now).getFullYear() ? dm : `${dm} ${d.getFullYear()}`;
 }
 
-const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫' };
+/** ticket 1264 (sweep 25): a moment in the app's plain words for hover text: "Today 06:11", "Yesterday 21:40", "Tue 09:02", "4 Nov 16:20" (never a machine date). */
+export function plainWhen(ts: number, now: number = Date.now()): string {
+  const c = compactTime(ts, now);
+  if (/\d:\d\d$/.test(c)) return c;
+  const d = new Date(ts);
+  return `${c} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const GLYPH: Record<string, string> = { mod: '⌘', shift: '⇧', alt: '⌥', ctrl: '⌃', enter: '↵', up: '↑', down: '↓', left: '←', right: '→', esc: 'Esc', tab: '⇥', plus: '+', backspace: '⌫', space: 'Space' };
 /** Off macOS the chord is spelled in words (`Ctrl+Shift+U`). Glyphs are a Mac habit. */
-const WORD: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: 'Up', down: 'Down', left: 'Left', right: 'Right', esc: 'Esc', tab: 'Tab', plus: '+', backspace: 'Backspace' };
+const WORD: Record<string, string> = { mod: 'Ctrl', shift: 'Shift', alt: 'Alt', ctrl: 'Ctrl', enter: 'Enter', up: 'Up', down: 'Down', left: 'Left', right: 'Right', esc: 'Esc', tab: 'Tab', plus: '+', backspace: 'Backspace', space: 'Space' };
 
 /** The running window's platform. Tests and a missing bridge stay on macOS. */
 export function uiPlatform(): string {
@@ -122,4 +146,19 @@ export function pluralWord(one: string): string {
 /** ticket 76: "1 step" · "3 steps" · "0 files" · "2 matches". Pass `many` for irregular words. */
 export function plural(n: number, one: string, many?: string): string {
   return `${n.toLocaleString()} ${n === 1 ? one : many ?? pluralWord(one)}`;
+}
+
+/**
+ * ticket 1408: join phrases into one line of sentences ("Model: Opus 5.5. Effort: High. Most capable"). A phrase that already ends a
+ * sentence (. ! ? … or :, before any closing quote or bracket) gets a space, never a second full stop ("…another agent.. Most capable").
+ * Empty and missing phrases drop out. Use it for any hover or spoken label built from phrases whose words may already end a sentence.
+ */
+export function joinSentences(parts: ReadonlyArray<string | null | undefined | false>): string {
+  let out = '';
+  for (const raw of parts) {
+    const p = typeof raw === 'string' ? raw.trim() : '';
+    if (p === '') continue;
+    out = out === '' ? p : `${out}${/[.!?…:]["'”’)\]]*$/u.test(out) ? ' ' : '. '}${p}`;
+  }
+  return out;
 }

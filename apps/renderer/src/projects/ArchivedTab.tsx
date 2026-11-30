@@ -1,14 +1,15 @@
 import { ACTION_COPY, ARCHIVE_PAGE, DANGER_DIALOGS, LIST_CAPS, PRODUCT_NAME, PROJECTS_PAGE, RENDERER } from '#config';
+import { folderShown } from '@idx/protocol/config';
 import { Archive as ArchiveIcon, ArrowDown, ArrowUp, Ellipsis, MessageSquare, Search } from 'lucide-react';
 import { type CSSProperties, useMemo, useRef, useState } from 'react';
 import type { Project } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { compactTime } from '../lib/format';
+import { compactTime, plainWhen } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdxStore } from '../store/context';
 import { isSandbox, projectLabel } from '../store/selectors';
-import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink } from '../ui';
+import { AsyncBoundary, Button, Card, Check, Dialog, DialogFooter, EmptyState, IconButton, SearchField, SkeletonList, TextLink, Tooltip, TruncatePath } from '../ui';
 import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
 import { ShowAllButton, useCappedList } from '../ui/ListControls';
 import { type ArchiveEntry, type ArchiveSort, type ArchiveSortKey, DEFAULT_ARCHIVE_SORT, canDelete, matchesArchive, reasonText, sortArchive } from '../archive/entries';
@@ -21,7 +22,7 @@ const TABLE_RESPONSIVE = '[grid-template-columns:auto_minmax(0,1fr)_auto] @2xl:[
 const HIDE_BELOW: Record<ArchiveSortKey | 'actions', string> = { name: '', kind: 'hidden @4xl:block', project: 'hidden @2xl:block', archived: 'hidden @2xl:block', by: 'hidden @4xl:block', actions: '' };
 const rowClass = 'col-span-full grid min-h-row-slim grid-cols-subgrid items-center gap-x-4 border-b border-border px-4 py-1 last:border-b-0';
 const COLUMNS: readonly ArchiveSortKey[] = ['name', 'kind', 'project', 'archived', 'by'];
-const dateOf = (e: ArchiveEntry) => new Date(e.archivedAt ?? e.lastAt).toLocaleString();
+const dateOf = (e: ArchiveEntry) => plainWhen(e.archivedAt ?? e.lastAt);
 const entryText = (e: ArchiveEntry) => `${e.title} ${e.where}`;
 
 /**
@@ -90,7 +91,7 @@ export function ArchivedTabView({ data }: { data: ReturnType<typeof useArchive> 
             {shown.length === 0 ? <p role="status" className="px-2 py-4 text-sm text-muted-foreground">{ACTION_COPY.noMatch('archived items', query)}</p> : (
               <Card padded={false}>
                 <div role="table" aria-label="Archived items" className={cn('grid', TABLE_RESPONSIVE)} style={{ '--archive-cols': TABLE_COLUMNS } as CSSProperties}>
-                  <div role="row" className={cn(rowClass, 'sticky top-0 z-10 rounded-t-lg bg-card text-xs text-muted-foreground')}>
+                  <div role="row" className={cn(rowClass, 'sticky top-0 layer-sticky rounded-t-lg bg-card text-xs text-muted-foreground')}>
                     <span aria-hidden className="size-icon" />
                     {COLUMNS.map((k) => (
                       <span key={k} role="columnheader" aria-sort={sort.key === k ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('min-w-0', HIDE_BELOW[k])}>
@@ -136,11 +137,11 @@ function Row({ e, picked, toggle, now, idleDays, busy, onRestore, onDelete }: {
       </span>
       <span role="cell" className="flex min-w-0 items-center gap-2">
         {e.project ? <PlaceIcon project={e.project} className="size-icon shrink-0 text-muted-foreground" /> : <MessageSquare aria-hidden className="size-icon shrink-0 text-muted-foreground" />}
-        <span className="truncate text-sm font-medium" title={e.title}>{e.title}</span>
+        <Tooltip bare label={e.title}><span className="truncate text-sm font-medium">{e.title}</span></Tooltip>
       </span>
       <span role="cell" className={cn('text-xs text-muted-foreground', HIDE_BELOW.kind)}>{ARCHIVE_PAGE.kind[e.group]}</span>
-      <span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)} title={e.where}>{e.where}</span>
-      <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)} title={dateOf(e)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span>
+      <Tooltip bare label={e.where}><span role="cell" className={cn('truncate text-xs text-muted-foreground', HIDE_BELOW.project)}>{e.where}</span></Tooltip>
+      <Tooltip bare label={dateOf(e)}><span role="cell" aria-description={dateOf(e)} className={cn('whitespace-nowrap text-xs text-muted-foreground tabular-nums', HIDE_BELOW.archived)}>{compactTime(e.archivedAt ?? e.lastAt, now)}</span></Tooltip>
       <span role="cell" className={cn('whitespace-nowrap text-xs text-muted-foreground', HIDE_BELOW.by)}>{reasonText(e, idleDays)}</span>
       <span role="cell" className="flex items-center justify-end gap-1">
         <Button size="sm" variant="secondary" disabled={busy} aria-label={`Restore ${e.title}`} onClick={onRestore}>Restore</Button>
@@ -160,13 +161,14 @@ function DeleteProjectDialog({ project, onCancel, onConfirm }: { project: Projec
   const sandbox = isSandbox(project ?? undefined);
   const D = DANGER_DIALOGS.archiveDelete;
   // The path and what stays (the folder, the chats) are the danger copy. A shorter line hid both.
-  const description = !project ? '' : sandbox ? D.deleteLost(project.path) : D.removeLost(project.path);
+  const description = !project ? '' : sandbox ? D.deleteLost() : D.removeLost(project.path);
   return (
     <Dialog open={project !== null} onOpenChange={(o) => { if (!o) onCancel(); }} severity="danger" title={sandbox ? D.deleteTitle(name) : D.removeTitle(name)}
       description={description} initialFocusRef={cancel}>
+      {project ? <p className="flex min-w-0 gap-1 px-4 pt-2 text-sm text-muted-foreground" data-testid="remove-folder"><span className="shrink-0">{D.folderLabel}:</span><TruncatePath path={folderShown(project.path)} className="font-mono text-foreground" /></p> : null}
       <DialogFooter>
         <Button ref={cancel} variant="secondary" onClick={onCancel}>{DANGER_DIALOGS.cancel}</Button>
-        <Button variant="danger" onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
+        <Button variant="danger" solid onClick={() => { if (project) onConfirm(project); }}>{sandbox ? D.deleteConfirm : D.removeConfirm}</Button>
       </DialogFooter>
     </Dialog>
   );

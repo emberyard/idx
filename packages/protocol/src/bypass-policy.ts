@@ -1,6 +1,6 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
-import { judgeSegment, judgeTool, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+import { APP_DATA_REASON, judgeSegment, judgeTool, namesAppData, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
 import { isHelpOnly, splitSteps, wordsOf } from './command-steps.js';
 
 /**
@@ -98,7 +98,10 @@ function verdictOf(rawTool: string, rawInput: unknown, ctx: WalkContext): Bypass
   }
   if (tool === 'Bash' && typeof input.command === 'string') return bashVerdict(input.command, ctx, 0);
   const j = judgeTool(rawTool, rawInput, ctx);
+  // The person's own "Always ask for this kind" comes first (IDX-1406 review: it must also cover app data).
   if ((ctx.alwaysAsk ?? []).includes(j.ruleId)) return held('always-ask', j.ruleId, 'You asked to always be asked for this kind', j);
+  // IDX-1334 / IDX-1406: IDX's own data (its connection file, secrets key, database) is its own kind, held only when the person chose it.
+  if (j.ruleId === 'app.data') return held('app-data', `${tool} app data`, j.reason, j);
   const path = typeof input.file_path === 'string' ? input.file_path : typeof input.path === 'string' ? input.path : typeof input.notebook_path === 'string' ? input.notebook_path : '';
   if (j.ruleId === 'write.safeguard' || j.ruleId === 'write.dotfile') return held('guardrail', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
   if (j.ruleId === 'write.outside') return held('write-outside', `${tool} ${shortPath(path, ctx)}`, j.reason, j);
@@ -127,6 +130,13 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   // IDX-916: `rm${IFS}-rf${IFS}~/x` is `rm -rf ~/x` to the shell.
   const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ');
   let ctx: WalkContext = { ...outer, line: command };
+  // IDX-1334 / IDX-1406: a line that acts on IDX's own data (a substitution or quoted path included; never here-doc text, echo words or
+  // comments) is the app-data kind: held only when the person chose it, otherwise it runs and is reported like any risky kind.
+  if (namesAppData(command)) {
+    if ((ctx.alwaysAsk ?? []).includes('app.data')) return held('always-ask', 'app.data', 'You asked to always be asked for this kind', { ruleId: 'app.data', level: 'serious' });
+    const v = held('app-data', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
+    if (stopAt(v, ctx)) return v;
+  }
   // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.
   const { segments, pipeToShell } = splitCommand(withoutTextHeredocs(command));
   if (pipeToShell) {
@@ -134,6 +144,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
     if (stopAt(p, ctx)) return p;
   }
   const written = new Map<string, string>(); // IDX-916: files `echo '…' > f` wrote earlier in this line, and what they hold
+  const heredocFiles = heredocWrites(command); // IDX-1411
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
   let worst: Judgement | null = null;
   const downloads = new Set<string>(); // files curl / wget wrote earlier in this line (IDX-741)
@@ -147,9 +158,26 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
     // IDX-916: `cd X` moves where the rest of the line's relative paths start (`cd .. && rm -rf proj2` deletes outside the project).
     const lead = stripPrefixes(seg.words);
     if ((lead[0] === 'cd' || lead[0] === 'pushd') && seg.redirects.length === 0) { ctx = { ...ctx, base: cdTarget(lead[1], ctx) }; continue; }
+    // IDX-1411 / IDX-1420: a here-doc's body becomes what its file holds at the step that writes it (the cat or tee step), in line order, with
+    // the target expanded as the line has set variables by then. A step before it, or a later `echo … > f`, sees what f holds at that point.
+    const prog = base(lead[0] ?? '');
+    if (prog === 'cat' || prog === 'tee') {
+      const outs = (prog === 'tee' ? positionals(lead.slice(1)) : seg.redirects).map(plainPath);
+      for (const f of heredocFiles) {
+        if (f.used || f.prog !== prog) continue;
+        const target = plainPath(subst(f.target, vars));
+        if (outs.includes(target)) { written.set(target, f.body); f.used = true; }
+      }
+    }
     // IDX-916: a script this line wrote a moment ago (`echo 'rm -rf ~/x' > /tmp/a.sh; bash /tmp/a.sh`) is read as the command it holds.
     const script = ranWritten(seg, written);
-    if (script !== null) { const v = bashVerdict(script, ctx, depth + 1); if (stopAt(v, ctx)) return v; }
+    if (script !== null) {
+      const v = bashVerdict(script.text, ctx, depth + 1);
+      if (stopAt(v, ctx)) return v;
+      // IDX-1420: a script run by python / node / perl / ruby (or a `#!` line naming one) is code for it, judged like `python3 -c`.
+      const code = script.runner ? inlineCodeVerdict(script.runner, ['-c', script.text], ctx) : null;
+      if (code && stopAt(code, ctx)) return code;
+    }
     noteWritten(seg, written);
     const ran = ranDownload(seg, downloads);
     if (ran) { const r = held('pipe-to-shell', 'runs a downloaded script', `Runs a script just downloaded: ${ran}`, { ruleId: 'pipe-to-shell', level: 'serious' }); if (stopAt(r, ctx)) return r; }
@@ -162,8 +190,8 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
       ? { level: v.level, ruleId: v.ruleId, reason: v.reason } : j;
     if (!worst || rank(pick.level) > rank(worst.level)) worst = pick;
   }
-  // `$( … )` and back-ticks run too: each one is judged as a line of its own.
-  for (const inner of substitutions(command)) {
+  // `$( … )` and back-ticks run too: each one is judged as a line of its own. IDX-1406: not inside a quoted here-doc (`<<'EOF'`), whose text the shell never expands.
+  for (const inner of substitutions(withoutQuotedTextHeredocs(command))) {
     const v = bashVerdict(inner, ctx, depth + 1);
     if (stopAt(v, ctx)) return v;
   }
@@ -255,17 +283,43 @@ function noteWritten(seg: Segment, written: Map<string, string>): void {
   for (const r of seg.redirects) if (r !== '/dev/null' && !r.startsWith('&')) written.set(plainPath(r), text);
 }
 
+/**
+ * IDX-1411: `cat > f <<'EOF' … EOF` and `tee f <<EOF … EOF`: the body is what f now holds, so a later step that runs f is judged on it, like
+ * an `echo '…' > f` script. Returns the (unexpanded) target and body pairs; the caller expands variables in the target as the line is walked.
+ * A body fed to a shell or a pipe is already a step of the line. (`cat > f <<< "text"` needs nothing: here-string text is never stripped.)
+ */
+function heredocWrites(cmd: string): { prog: 'cat' | 'tee'; target: string; body: string; used?: boolean }[] {
+  const out: { prog: 'cat' | 'tee'; target: string; body: string; used?: boolean }[] = [];
+  for (const h of heredocs(cmd)) {
+    if (!h.closed || /(?<!\|)\|(?!\|)/.test(h.head.slice(h.head.indexOf('<<')))) continue;
+    const head = h.head.replace(/<<-?\s*['"]?[A-Za-z_][A-Za-z0-9_]*['"]?/, '');
+    for (const seg of splitCommand(head).segments) {
+      const w = stripPrefixes(seg.words);
+      const prog = base(w[0] ?? '');
+      if (prog === 'tee') for (const t of positionals(w.slice(1))) out.push({ prog: 'tee', target: t, body: h.body });
+      // Only stdout (`>`, `>>`, `1>`, `&>`) is where cat writes; `2> log` and `< in` are not its output file.
+      if (prog === 'cat') for (const piece of head.split(/&&|\|\||[;&|(\n]/).filter((x) => /^\s*(?:[A-Za-z_]\w*=\S*\s+)*cat\b/.test(x))) for (const m of piece.matchAll(/(?:^|\s)(?:1|&)?>>?\s*("[^"]*"|'[^']*'|[^\s;&|<>]+)/g)) out.push({ prog: 'cat', target: m[1]!.replace(/^(["'])(.*)\1$/, '$2'), body: h.body });
+    }
+  }
+  return out.filter((r) => r.target !== '/dev/null' && r.target !== '-');
+}
+
 /** IDX-916: the text of a file this line wrote, when this step runs it (`bash f`, `sh f`, `./f`, `source f`); null otherwise. */
-function ranWritten(seg: Segment, written: ReadonlyMap<string, string>): string | null {
+function ranWritten(seg: Segment, written: ReadonlyMap<string, string>): { text: string; runner: string | null } | null {
   if (written.size === 0) return null;
   const w = stripPrefixes(seg.words);
   if (w.length === 0) return null;
   const direct = written.get(plainPath(w[0]!));
-  if (direct !== undefined) return direct;
-  if (!SCRIPT_RUNNERS.includes(base(w[0]!))) return null;
+  // IDX-1420: `./f` runs what its `#!` line names.
+  if (direct !== undefined) return { text: direct, runner: (/^#!([^\n]*)/.exec(direct)?.[1] ?? '').split(/[\s/]+/).find((x) => CODE_RUNNER.test(x)) ?? null };
+  const prog = base(w[0]!);
+  if (!SCRIPT_RUNNERS.includes(prog)) return null;
   const file = positionals(w.slice(1))[0];
-  return file === undefined ? null : (written.get(plainPath(file)) ?? null);
+  const text = file === undefined ? undefined : written.get(plainPath(file));
+  return text === undefined ? null : { text, runner: CODE_RUNNER.test(prog) ? prog : null };
 }
+/** IDX-1420: runners whose script is code for them, not shell steps. */
+const CODE_RUNNER = /^(?:python[\d.]*|node|perl|ruby|deno|bun)$/;
 
 /** A shell or an interpreter that runs code it reads on stdin. */
 const RUNS_STDIN = /^((ba|z|da|k)?sh|fish|python[\d.]*|node|perl|ruby|php|osascript)$/;
@@ -304,9 +358,10 @@ function pipesIntoInterpreter(cmd: string): boolean {
 }
 
 /** IDX-916: the here-docs of a line: the program reading each one and its body. */
-function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number }[] {
-  const out: { head: string; interpreter: string | null; body: string; start: number; end: number }[] = [];
-  const re = /<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
+function heredocs(cmd: string): { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean; closed: boolean }[] {
+  const out: { head: string; interpreter: string | null; body: string; start: number; end: number; quoted: boolean; closed: boolean }[] = [];
+  // IDX-1406 review: never a here-string `<<<` or a shift `a<<b` inside `$(( ))`.
+  const re = /(?<![<\w$])<<(?!<)-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/g;
   for (let m = re.exec(cmd); m; m = re.exec(cmd)) {
     const lineStart = cmd.lastIndexOf('\n', m.index) + 1;
     const nl = cmd.indexOf('\n', m.index);
@@ -317,7 +372,7 @@ function heredocs(cmd: string): { head: string; interpreter: string | null; body
     const head = cmd.slice(lineStart, nl);
     const before = head.slice(0, head.indexOf(m[0]));
     const prog = base(headWords(before.split(/[;&|]/).pop() ?? '')[0] ?? '');
-    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end });
+    out.push({ head, interpreter: /^(python[\d.]*|node|perl|ruby)$/.test(prog) ? prog : null, body: close ? rest.slice(0, close.index) : rest, start: nl + 1, end, quoted: m[1] !== '', closed: close !== null });
     re.lastIndex = end;
   }
   return out;
@@ -328,7 +383,17 @@ function withoutTextHeredocs(cmd: string): string {
   let out = cmd;
   for (const h of heredocs(cmd).reverse()) {
     const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
-    if (!shell) out = out.slice(0, h.start) + out.slice(h.end);
+    if (!shell && h.closed) out = out.slice(0, h.start) + out.slice(h.end);
+  }
+  return out;
+}
+
+/** IDX-1406: the line without the bodies of quoted text here-docs (`cat > f <<'EOF'`): the shell runs no `$( )` or back-tick in them. */
+function withoutQuotedTextHeredocs(cmd: string): string {
+  let out = cmd;
+  for (const h of heredocs(cmd).reverse()) {
+    const shell = /(^|[;&|(]\s*)(sudo\s+)?((ba|z|da|k)?sh|eval|source)\b/.test(h.head) || /\|\s*(sudo\s+)?(ba|z|da|k)?sh\b/.test(h.head);
+    if (h.quoted && h.closed && !shell && h.interpreter === null && !/\|/.test(h.head.slice(h.head.indexOf('<<')))) out = out.slice(0, h.start) + out.slice(h.end);
   }
   return out;
 }
@@ -770,3 +835,6 @@ function ghVerdict(rest: readonly string[], j: Judgement): BypassVerdict | null 
   if (!isHeld) return allowed({ ...j, level: 'caution', reason: `gh ${group} ${action}`.trim() });
   return held('publish', `gh ${group} ${action}`, `gh ${group} ${action}: ${group === 'release' ? 'publishes a release' : group === 'workflow' ? 'starts or changes a GitHub workflow' : 'changes a repository on GitHub'}`, { ruleId: 'publish', level: 'serious' });
 }
+
+/** IDX-1404: a hold for IDX's own data (IDX-1334; IDX-1406: its own `app-data` kind, `always-ask:` kept for old log rows): its reason sentence covers the whole line, so the card pins no single step. */
+export const isAppDataHold = (key: string | undefined): boolean => key !== undefined && /^(always-ask|app-data):(.+ )?app data$/.test(key);

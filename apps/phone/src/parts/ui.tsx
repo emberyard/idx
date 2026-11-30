@@ -6,6 +6,7 @@ import type { Snooze } from '@idx/protocol/schemas';
 import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
 import { BRAND_COLOUR, BRAND_DOMINANT, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
 import { contrast, paint, parseColor, type ThemeName } from '@idx/tokens';
+import { compactModelName } from '@idx/protocol/model-search';
 import { useConn } from '../app';
 import { usePhone } from '../store';
 import { useV2, type ThemeChoice } from '../v2';
@@ -19,13 +20,13 @@ export { Loader };
 
 const A = PHONE_REMOTE.app;
 
-export function Header({ title, subtitle, back, action }: { title: string; subtitle?: string | undefined; back?: boolean; action?: ReactNode }) {
+export function Header({ title, subtitle, back, action }: { title: string; subtitle?: ReactNode; back?: boolean; action?: ReactNode }) {
   return (
     <header className="bar">
       {back ? <IconButton variant="ghost" className="bar-back" aria-label={A.back} onClick={() => window.history.length > 1 ? window.history.back() : window.location.replace('#/')}><Icon name="back" /></IconButton> : null}
       <div className="bar-title">
         <h1 dir="auto">{title}</h1>
-        {subtitle ? <p>{subtitle}</p> : null}
+        {subtitle ? <p className="bar-sub">{subtitle}</p> : null}
       </div>
       {action ?? <span className="bar-spacer" />}
     </header>
@@ -128,7 +129,7 @@ export const ago = relTime;
 /** A titled group of rows. `tone` colours the count: amber only for Needs you (tinted, readable), grey otherwise. */
 export function Section({ title, count, children, action, tone = 'quiet' }: { title: string; count?: number; children: ReactNode; action?: ReactNode; tone?: 'needs' | 'quiet' }) {
   return (
-    <section className="section">
+    <section className="section" data-tone={tone}>
       <div className="section-head">
         <h2>{title}{count ? <span className={`count count-${tone}`}>{count}</span> : null}</h2>
         {action}
@@ -259,6 +260,8 @@ export function BypassOnce({ held, onDismiss }: { held: Parameters<typeof bypass
  */
 export function shortModel(model: string | undefined): string | null {
   if (!model || model === MODELS.defaultAlias) return null;
+  // IDX-1370: a local-style id (`org/name-GGUF:Q5_K_M`, `family:70b-instruct-q4_K_M`) keeps its tag: the middle is cut, never the end.
+  if (/[:/]/.test(model) && !/^[a-z]+\/[a-z0-9.-]+$/i.test(model.replace(/-\d{8}$/, ''))) return compactModelName(model, CHAT_IDENTITY.quietMax);
   const tail = model.split('/').filter(Boolean).pop() ?? model;
   const parts = tail.replace(/-\d{8}$/, '').replace(/^claude-/, '').split(/[-_\s]+/).filter(Boolean);
   const words: string[] = [];
@@ -273,7 +276,12 @@ export function shortModel(model: string | undefined): string | null {
 export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileId'> }) {
   const profiles = usePhone((s) => s.profiles);
   const agent = agentOf(session, profiles);
-  if (!agent) return <span>{session.kind}</span>;
+  // An added agent has no company mark. The row shows its letters.
+  if (session.kind === 'acp') {
+    const label = CLI_MARK.copy.label(CLI_MARK.products.acp);
+    return <span className="cli-mark" data-cli-mark="acp" role="img" aria-label={label} title={label}>{CLI_MARK.marks.acp}</span>;
+  }
+  if (!agent || agent === 'acp') return <span>{session.kind}</span>;
   const label = CLI_MARK.copy.label(CLI_MARK.products[agent]);
   return <span className="cli-mark" data-cli-mark={agent} role="img" aria-label={label} title={label}><BrandIcon id={agent} /></span>;
 }
@@ -282,5 +290,6 @@ export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileI
 export function useCliName(session: Pick<Session, 'kind' | 'profileId'> | undefined): string {
   const profiles = usePhone((s) => s.profiles);
   const agent = session ? agentOf(session, profiles) : null;
+  if (session?.kind === 'acp') return CLI_MARK.products.acp;
   return agent ? CLI_MARK.products[agent] : session?.kind ?? '';
 }

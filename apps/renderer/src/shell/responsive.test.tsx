@@ -1,4 +1,4 @@
-import { LAYOUT } from '#config';
+import { LAYOUT, PANES } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -6,13 +6,15 @@ import { ChatView } from '../app/ChatView';
 import { Composer } from '../composer/Composer';
 import { RightPanel } from '../panel/RightPanel';
 import { SettingsView } from '../settings/SettingsView';
-import { makeProfile, makeSession } from '../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { usePaneStore } from '../panes/paneStore';
+import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { usePrefs } from '../theme/prefs';
 import { AppShell, useShell } from './AppShell';
-import { defaultPanelWidth } from './layout';
+import { clamp, paneAreaBounds } from './layout';
 
 /**
  * One test per breakpoint class (responsive size matrix): each layout decision is driven by a measured width
@@ -39,13 +41,13 @@ describe('shell: panel docks or floats by window width', () => {
   const shell = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} />;
   const panelOpen = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
 
-  it('wide window: docked sidebar, panel docked at 35% of the window', () => {
+  it('wide window: docked sidebar, the panes take their share (40%) of the room beside it', () => {
     mockMatchMedia(() => true);
     setWindow(1920);
     renderWithIdx(shell, { state: panelOpen });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'dock');
-    expect(aside).toHaveStyle({ width: `${defaultPanelWidth(1920, LAYOUT.sidebar.default)}px` });
+    expect(aside).toHaveStyle({ width: `${clamp((1920 - LAYOUT.sidebar.default) * PANES.areaShare, paneAreaBounds(1920, LAYOUT.sidebar.default))}px` });
     expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument();
   });
 
@@ -70,7 +72,9 @@ describe('shell: panel docks or floats by window width', () => {
   it('IDX-1183 R2-64: under 1200 the panel takes the chat\'s place (the chat stays mounted but hidden), with no resize handle and no scrim', () => {
     mockMatchMedia(() => false);
     setWindow(1199);
-    renderWithIdx(shell, { state: panelOpen });
+    // ticket 1274: a panel restored open at launch is put away on a narrow window; asking for it is what puts it in the chat's place.
+    const { store } = renderWithIdx(shell, { state: ready });
+    act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
     const aside = screen.getByRole('complementary', { name: 'Panel' });
     expect(aside).toHaveAttribute('data-placement', 'replace');
     expect(aside).not.toHaveClass('absolute');
@@ -83,10 +87,99 @@ describe('shell: panel docks or floats by window width', () => {
     setWindow(1024);
     const user = userEvent.setup();
     const views = { files: <div>files</div>, browser: <div>b</div>, diff: <div>d</div>, terminal: <div>t</div>, details: <div>x</div> };
-    renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: panelOpen });
+    const { store } = renderWithIdx(<AppShell topBar={<div>top</div>} sidebar={null} main={<div>chat</div>} panel={<RightPanel views={views} />} />, { state: ready });
+    act(() => { store.setState({ rightPanel: { open: true, tab: 'files' } }); });
     expect(screen.getByText('chat').closest('main')).toHaveAttribute('hidden');
     await user.click(screen.getByRole('button', { name: 'Chat' }));
     await waitFor(() => expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden'));
+  });
+
+  it('ticket 1274: a panel open at launch on a minimum-size window leaves the chat on screen, and comes back when the window is wide again', () => {
+    mockMatchMedia(() => false);
+    setWindow(LAYOUT.window.minWidth);
+    const { store } = renderWithIdx(shell, { state: panelOpen });
+    expect(screen.queryByRole('complementary', { name: 'Panel' })).toBeNull();
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
+    expect(store.getState().rightPanel.open).toBe(false);
+    mockMatchMedia(() => true);
+    setWindow(1920);
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+  });
+
+  it('ticket 1274: narrowing a window with the panel open puts the panel away instead of covering the chat', () => {
+    mockMatchMedia(() => true);
+    setWindow(1920);
+    const { store } = renderWithIdx(shell, { state: panelOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    mockMatchMedia(() => false);
+    setWindow(LAYOUT.window.minWidth);
+    expect(store.getState().rightPanel.open).toBe(false);
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
+  });
+
+  it('ticket 1352: asking for Details beside three panes on a 1280 window opens it (in the chat\'s place) instead of putting every pane away', () => {
+    mockMatchMedia(() => true);
+    setWindow(1280);
+    const lim = { cols: 4, rows: 4 };
+    usePaneStore.getState().set('chat:s1', openPane(openPane(openPane(EMPTY_LAYOUT, 'browser', lim), 'diff', lim), 'files', lim));
+    const withDetails = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details</div>} />;
+    const { store } = renderWithIdx(withDetails, { state: { ...ready, ...chat, rightPanel: { open: true, tab: 'browser' as const } } });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'info', lim)); store.setState({ rightPanel: { open: true, tab: 'info' } }); });
+    // The ask is kept: the panel is open (so the Details button is pressed) and it is on screen, in the chat's place with its way back.
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'replace');
+    // Widening the window gives Details its column beside the chat again, with every pane still open.
+    setWindow(1920);
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    expect(screen.getByText('details')).toBeInTheDocument();
+    usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
+  });
+
+  // ticket 1467 (P2): on a laptop window the undragged panel leaves the chat's text column its reading width.
+  const textOf = (aside: HTMLElement, w: number): number => w - LAYOUT.sidebar.default - Number.parseFloat(aside.style.width) - LAYOUT.rightPanel.chatTextInset;
+  const diffOpen = { ...ready, rightPanel: { open: true, tab: 'diff' as const } };
+  it('ticket 1467: at 1440 and 1512 an undragged Diff panel leaves the chat text 680 px; at 1280 it stops at the panel minimum', () => {
+    mockMatchMedia(() => true);
+    for (const w of [1440, 1512]) {
+      setWindow(w);
+      const { unmount } = renderWithIdx(shell, { state: diffOpen });
+      const aside = screen.getByRole('complementary', { name: 'Panel' });
+      expect(textOf(aside, w), `${w}`).toBe(LAYOUT.rightPanel.chatText);
+      unmount();
+    }
+    setWindow(1280);
+    renderWithIdx(shell, { state: diffOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${LAYOUT.rightPanel.min}px` });
+  });
+
+  it('ticket 1467: a 2576 window keeps the share it had (the text column is already wide)', () => {
+    mockMatchMedia(() => true);
+    setWindow(2576);
+    renderWithIdx(shell, { state: diffOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${clamp((2576 - LAYOUT.sidebar.default) * PANES.areaShare, paneAreaBounds(2576, LAYOUT.sidebar.default))}px` });
+  });
+
+  it('ticket 1467: Files alone is as wide as its tree needs (never under the minimum, never over the default); a dragged width still wins', () => {
+    mockMatchMedia(() => true);
+    setWindow(1512);
+    const full = 1512 - LAYOUT.sidebar.default - LAYOUT.rightPanel.chatText - LAYOUT.rightPanel.chatTextInset;
+    const cases: [number | null, number][] = [[null, full], [250, LAYOUT.rightPanel.min], [380, 380], [900, full]];
+    for (const [want, width] of cases) {
+      act(() => usePaneStore.getState().setFilesWant(want));
+      const { unmount } = renderWithIdx(shell, { state: panelOpen });
+      expect(screen.getByRole('complementary', { name: 'Panel' }), `want ${want}`).toHaveStyle({ width: `${width}px` });
+      unmount();
+    }
+    // Diff beside it, or a width the person dragged, is not sized to the tree.
+    const { unmount } = renderWithIdx(shell, { state: diffOpen });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${full}px` });
+    unmount();
+    renderWithIdx(shell, { state: { ...panelOpen, sizes: { sidebar: LAYOUT.sidebar.default, panel: 600, composer: 320 } } });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: '600px' });
+    act(() => usePaneStore.getState().setFilesWant(null));
   });
 
   it('a dragged width is kept; the window-scaled default applies only to an undragged panel', () => {
@@ -97,51 +190,62 @@ describe('shell: panel docks or floats by window width', () => {
   });
 });
 
-describe('composer: pickers go icon-only on a compact slab', () => {
-  it(`below ${LAYOUT.composerCompactMaxWidth}px the model and profile chips show only icons (names stay accessible)`, () => {
-    // ticket 1162: a started chat has no CLI chip, so this is a new chat.
+describe('composer: the model chip keeps its name on a compact slab', () => {
+  it(`below ${LAYOUT.composerCompactMaxWidth}px the row is marked compact, and the model chip still shows its name (it truncates, never blank)`, () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
     const model = screen.getByRole('button', { name: /^Model:/ });
-    const profile = screen.getByRole('button', { name: 'Agent: Claude' });
-    expect(model.querySelector('.truncate')).toBeNull();
-    expect(profile).not.toHaveTextContent('Claude');
-    expect(profile.getAttribute('title')).toMatch(/^Claude/); // the full name on hover
+    expect(model.querySelector('[data-model-name]')).not.toBeNull();
+    expect(model.querySelector('[data-model-name]')!.textContent).not.toBe('');
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
-  it('at the threshold and above, labels are back (a new session, whose profile can still change)', () => {
+  it('at the threshold and above the row is not compact, and the model chip shows its name the same way', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
-    expect(screen.getByRole('button', { name: 'Agent: Claude' })).toHaveTextContent('Claude');
+    expect(screen.getByRole('button', { name: /^Model:/ }).querySelector('[data-model-name]')).not.toBeNull();
   });
 });
 
-describe('right panel: tab labels collapse to icons on a narrow panel', () => {
-  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div> };
-  const state = { ...ready, rightPanel: { open: true, tab: 'files' as const } };
-  it(`below ${LAYOUT.panelTabLabelsMinWidth}px: the selected tab keeps its label, the others are icons named by aria-label and title`, () => {
+describe('right panel (ticket 1265): the workspace fits its panes to the room it has; tabs stay words', () => {
+  const views = { files: <div>files</div>, browser: <div>browser</div>, diff: <div>diff</div>, terminal: <div>terminal</div>, details: <div>details</div>, reports: <div>reports</div>, info: <div>info</div> };
+  const project = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } };
+  const three = { columns: [
+    { id: 'a', size: 0.25, stacks: [{ id: 'sa', size: 1, tabs: ['info' as const], active: 'info' as const }] },
+    { id: 'b', size: 0.375, stacks: [{ id: 'sb', size: 1, tabs: ['diff' as const], active: 'diff' as const }] },
+    { id: 'c', size: 0.375, stacks: [{ id: 'sc', size: 0.5, tabs: ['terminal' as const], active: 'terminal' as const }, { id: 'sd', size: 0.5, tabs: ['files' as const], active: 'files' as const }] },
+  ] };
+  const state = { ...ready, ...project, rightPanel: { open: true, tab: 'terminal' as const } };
+  it('wide: the groups tile by count (one on top, two below), each with its own header; Details is not among them', () => {
+    usePaneStore.setState({ byChat: { 'project:p1': three } });
     renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth - 1);
-    const mixed = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(mixed.map((t) => t.getAttribute('aria-label'))).toEqual([null, 'Browser', 'Changes', 'Terminal', 'Details']);
-    expect(mixed[0]).toHaveTextContent('Files');
+    ro.resizeAll(1500);
+    expect(document.querySelector('[data-pane-workspace]')).toHaveAttribute('data-groups', '3');
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '3');
+    expect([...document.querySelectorAll('[data-group-header]')].map((h) => h.getAttribute('data-group-header'))).toEqual(['terminal', 'diff', 'files']);
+    expect(screen.queryByText('info')).toBeNull();
+    // The rows share the height by their weights (a broken flex value left an empty strip at the bottom edge).
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-pane-row]')];
+    expect(rows.map((r) => r.style.flex)).toEqual(['1 1 0%', '1 1 0%']);
   });
-  it(`below ${LAYOUT.panelActiveLabelMinWidth}px: icon-only tabs named by aria-label and title`, () => {
+  it('narrow (420): two groups stack and three become one column; the saved arrangement is untouched, so a wider window gets it back', () => {
+    usePaneStore.setState({ byChat: { 'project:p1': three } });
     renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelActiveLabelMinWidth - 1);
-    const tabs = within(screen.getByRole('tablist', { name: 'Panel' })).getAllByRole('tab');
-    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Details']);
-    for (const t of tabs) { expect(t).toHaveTextContent(''); expect(t).toHaveAttribute('title'); }
+    ro.resizeAll(420);
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '3v');
+    expect([...document.querySelectorAll('[data-pane-row]')].map((r) => r.querySelectorAll('section').length)).toEqual([1, 1, 1]);
+    expect(usePaneStore.getState().get('project:p1')).toEqual(three);
   });
-  it('roomy panel: text labels', () => {
+  it('2 groups: stacked top and bottom under 1000 px, side by side from 1000', () => {
+    usePaneStore.setState({ byChat: { 'project:p1': { columns: [{ id: 'a', size: 1, stacks: [{ id: 's', size: 1, tabs: ['browser', 'terminal'], active: 'browser' }] }] } } });
     renderWithIdx(<RightPanel views={views} />, { state });
-    ro.resizeAll(LAYOUT.panelTabLabelsMinWidth);
-    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveTextContent('Terminal');
-    expect(screen.getByRole('tab', { name: 'Terminal' })).not.toHaveAttribute('title');
+    ro.resizeAll(900);
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '2v');
+    act(() => ro.resizeAll(1100));
+    expect(document.querySelector('[data-pane-tiles]')).toHaveAttribute('data-plan', '2h');
   });
 });
 
@@ -197,17 +301,22 @@ describe('chat column: fluid, centred reading width', () => {
     const slab = screen.getByRole('form', { name: 'Composer' }).parentElement!;
     expect(slab).toHaveClass('max-w-chat-auto', 'mx-auto', 'w-full');
   });
-  it.each([['narrow', 'max-w-chat'], ['medium', 'max-w-chat-fluid'], ['wide', 'max-w-chat-wide'], ['full', 'max-w-none']] as const)('the %s width uses %s', (w, cls) => {
+  it.each([['standard', {}], ['wide', { '--chat-prose': '110ch' }], ['full', { '--chat-measure': 'calc(100cqw - 64px)', '--chat-prose': 'var(--idx-size-prose-measure)' }]] as const)('IDX-1259: the %s width puts its column on the chat column, and the message box shares it', (w, vars) => {
     usePrefs.getState().update({ chatWidth: w });
-    renderWithIdx(<Composer />, { state: chat });
-    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass(cls);
+    const { container } = renderWithIdx(<ChatView />, { state: chat });
+    const col = container.querySelector('[data-placement]') as HTMLElement;
+    expect(col).toHaveAttribute('data-chat-width', w);
+    for (const [k, v] of Object.entries(vars)) expect(col.style.getPropertyValue(k)).toBe(v);
+    if (w === 'standard') expect(col.style.getPropertyValue('--chat-measure')).toContain('820px');
+    if (w === 'wide') expect(col.style.getPropertyValue('--chat-measure')).toContain('1400px');
+    expect(screen.getByRole('form', { name: 'Composer' }).parentElement).toHaveClass('max-w-chat-auto');
   });
 });
 
 describe('top bar: labelled buttons go icon-only when very narrow', () => {
   it(`below ${LAYOUT.topBarCompactMaxWidth}px "New chat" drops its label, keeps its name (the Search button left the bar: ticket 1160)`, async () => {
     const { TopBar } = await import('./TopBar');
-    renderWithIdx(<TopBar strip={<div />} />, { state: { ...ready, sidebarOpen: false } });
+    renderWithIdx(<TopBar />, { state: { ...ready, sidebarOpen: false } });
     expect(screen.queryByRole('button', { name: 'New chat' })).toBeNull();
     ro.resizeAll(LAYOUT.topBarCompactMaxWidth - 1);
     expect(screen.getByRole('banner')).toHaveAttribute('data-compact', 'true');

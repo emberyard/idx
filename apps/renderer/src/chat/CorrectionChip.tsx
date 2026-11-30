@@ -2,6 +2,7 @@ import { MODELS } from '#config';
 import { CORRECT_COURSE } from '@idx/protocol/config-correct-course';
 import { correctionPlan, correctionState, isCorrection } from '@idx/protocol/config-correct-course';
 import { useIdx } from '../store/context';
+import { Tooltip } from '../ui';
 
 /**
  * ticket 507: the delivery state of a sent correction (Queued, Seen, Applied), beside the bubble. It reads only what the window
@@ -23,8 +24,10 @@ export function CorrectionChip({ sessionId, messageId, text, queued, seen }: { s
   const title = state === 'queued' ? CORRECT_COURSE.stateTitle.queued(name, plan.ok ? plan.plan.when : '')
     : state === 'seen' ? CORRECT_COURSE.stateTitle.seen(name) : CORRECT_COURSE.stateTitle.applied(name);
   return (
-    <span data-correction-state={state} title={title} className="text-xs text-muted-foreground">
-      {CORRECT_COURSE.state[state].label}
-    </span>
+    <Tooltip label={title}>
+      <span data-correction-state={state} aria-description={title} className="text-xs text-muted-foreground">
+        {CORRECT_COURSE.state[state].label}
+      </span>
+    </Tooltip>
   );
 }

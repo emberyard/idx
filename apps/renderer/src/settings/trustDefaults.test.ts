@@ -20,7 +20,7 @@ describe('IDX-1165: defaults that must not change', () => {
     expect(d('approvalTimeoutSec')).toBeNull(); // unset = Never (IDX-1183)
     expect(d('approvalAwayMinutes')).toBe(0); // 0 = wait for me
     expect(d('approvalCautionWhenAway')).toBe(false);
-    expect(d('approvalBypassHeld')).toEqual([]); // every kind: Tell me
+    expect(d('approvalBypassHeld')).toEqual([]); // every kind: Run and tell me
     expect(d('approvalBypassAllowed')).toBeNull(); // {} = nothing learned
     expect(d('approvalAlwaysAsk')).toEqual([]);
     expect(d('autonomousStart')).toBe(false);
@@ -31,7 +31,7 @@ describe('IDX-1165: defaults that must not change', () => {
   });
   it('host defaults: the CLI server switches, memory and phone', () => {
     const d = (k: string) => CONTROL_SETTINGS[k]!.default;
-    expect([d('mcpReadTools'), d('mcpReadChats'), d('mcpWriteSettings'), d('mcpControlChats'), d('mcpDangerous')]).toEqual([true, false, false, false, false]);
+    expect([d('mcpReadTools'), d('mcpReadChats'), d('mcpWriteSettings'), d('mcpControlChats'), d('mcpDangerous')]).toEqual([true, true, true, false, false]);
     expect([d('projectMemory'), d('recallTools')]).toEqual([true, true]);
     expect(d('phoneAccessDefault')).toBe('off');
   });

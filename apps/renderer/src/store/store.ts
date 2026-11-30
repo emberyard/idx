@@ -1,4 +1,5 @@
-import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, View as PoppedView, OutsideCli } from '../host/rpc';
+import type { AllChatsFilter } from '#config';
+import type { Activity, ChatOptions, LiveUsage, Message, ModelInfo, Permission, Profile, Project, ProjectCard, Session, Snooze, ChatAgentProc, LimitResume, View as PoppedView, OutsideCli } from '../host/rpc';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { AttachmentRef, AttentionItem, ConnectionStatus, PanelTab, PermissionMode, PhoneState, TerminalLaunch } from '../host/rpc';
 import { LAYOUT, type AgentChoice } from '#config';
@@ -10,26 +11,43 @@ import type { OutgoingMap } from './outgoing';
 import { EMPTY_CHAT_HISTORY, type ChatHistory } from './chatHistory';
 
 /** Paged transcript history (bottom-first): whether older pages exist and whether one is loading. */
+/**
+ * ticket 1266: a conversation carried from another agent's chat (the hand-off pack). It rides hidden on the next message of the chat that
+ * took over, before what the person typed; the chat shows one hand-over line instead. Nothing is sent until the person sends.
+ */
+export interface CarriedChat { text: string; chars: number; turns: number; omitted: number; title: string; cli: string; model: string | null; images?: string[] }
+
 export interface History { hasMore: boolean; loadingOlder: boolean }
 export const NO_HISTORY: History = Object.freeze({ hasMore: false, loadingOlder: false });
 
-export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null }
+export interface Load { status: 'idle' | 'loading' | 'ready' | 'error'; error: string | null; /** ticket 1350: the raw message, only for a Details toggle (never in a sentence). */ detail?: string }
 export const IDLE: Load = { status: 'idle', error: null };
 export const LOADING: Load = { status: 'loading', error: null };
 export const READY: Load = { status: 'ready', error: null };
-export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e) });
+export const failed = (e: unknown): Load => ({ status: 'error', error: errorMessage(e), detail: e instanceof Error ? e.message : String(e) });
 
 /** ticket 112: 'chats' = the in-window All chats page of a project (or of quick chats); non-modal, ⌘W / Esc go back. */
 /** ticket 456: 'projects' is the Projects page (the launch page); 'chat' with no project is the New chat page. */
 /** ticket 727: 'home' is Home, where a main window lands with nothing in front (Projects stays one click / ⌘0 away). */
 /** ticket 1165: 'activity' is the Activity place (limits, cost, scheduled work, time). 'archive' is kept as a view id and shows Projects ▸ Archived. */
-export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'cockpit';
+export type View = 'chat' | 'settings' | 'chats' | 'archive' | 'activity' | 'projects' | 'home' | 'tiles' | 'outputs' | 'memory' | 'scheduled';
+/** A note the person is about to save. The dialog stays closed while this is null. */
+export interface RememberDraft {
+  text: string;
+  sessionId: string;
+  messageId: string | null;
+  projectId: string | null;
+  agent: string | null;
+  title: string | null;
+  /** The level the page was on when Add a note was used. A message leaves this unset. */
+  scope?: 'you' | 'project';
+}
 /** ticket 1165: Projects · Past chats · Archived. A stored 'noProject' or 'found' reads as 'projects' (`normalizeProjectsTab`). */
-export type ProjectsTab = 'projects' | 'past' | 'archived';
+export type ProjectsTab = 'projects' | 'idx' | 'past' | 'archived';
 export { DEFAULT_NAV, navFromSaved, type HomeSort, type ManualOrder, type NavState } from './nav';
 
 /** ticket 1165: the 10 entries and the 3 of Advanced (`SETTINGS_NAV`). Older ids (chats, instructions, context, usage, time, archive, notices) are aliases: see `SETTINGS_ROUTES`. */
-export type SettingsSection = 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
+export type SettingsSection = 'capabilities' | 'general' | 'notifications' | 'appearance' | 'shortcuts' | 'profiles' | 'connections' | 'phone' | 'rules' | 'permissions' | 'data' | 'labs' | 'diagnostics' | 'about';
 export interface QueuedPrompt { id: string; text: string; attachments: AttachmentRef[] }
 /** `path` (project-relative) scrolls Diff to that file; set by a changed-files row. */
 /** ticket 1166: `scope` opens the view on that scope (default This turn), `messageId` picks the turn (default the latest), `line` scrolls to a new-side line of `path`. */
@@ -81,7 +99,7 @@ export interface IdxState {
   /** ticket 7: every popped-out view, by id (host `view.list` + `view.changed`). A view here is NOT shown at home. */
   views: Record<string, PoppedView>;
   /** ticket 7: a file view docked back: Files selects it once (`nonce` makes a repeat count). */
-  fileTarget: { projectId: string; path: string; nonce: number; /** ticket 317: a terminal path:line link scrolls the preview to this line. */ line?: number | undefined } | null;
+  fileTarget: { projectId: string; path: string; nonce: number; /** ticket 317: a terminal path:line link scrolls the preview to this line. */ line?: number | undefined; /** ticket 1331: `path` is a folder: the tree opens down to it and shows it (no preview). */ dir?: boolean | undefined } | null;
   connection: ConnectionStatus;
   boot: Load;
   windowProjectIds: string[];
@@ -116,8 +134,10 @@ export interface IdxState {
   attention: AttentionItem[];
   /** ticket 698: snoozed chats by chat id (the host's `chat_snoozes`, pushed by `snooze.changed`). */
   snoozes: Record<string, Snooze>;
-  /** Ticket 800: chats set to send Continue at a limit reset (ms). In memory on the host; gone when the app closes. */
-  resumeAt: Record<string, number>;
+  /** ticket 1399: programs each chat started on its own (detached agents and jobs carrying its id), by chat id, pushed by `chatAgents.changed`. */
+  chatAgents: Record<string, ChatAgentProc[]>;
+  /** Tickets 800 and 897: chats set to continue at a limit reset, by chat id (the host's `limit_resumes`, pushed by `limitResume.changed`). */
+  resumeAt: Record<string, LimitResume>;
   profiles: Profile[];
   /** Last model list the host served (live session or its cache); names models in the picker and sidebar. */
   models: ModelInfo[];
@@ -142,6 +162,8 @@ export interface IdxState {
   sizes: LayoutSizes;
   /** True while a resize handle is being dragged: the window record is written once, on release. */
   resizing: boolean;
+  /** The chat the person last opened the panel for by hand; a restored or automatic open of the empty Changes view stays closed while that chat works. */
+  panelAsked: string | null;
   diffTarget: DiffTarget | null;
   view: View;
   /** ticket 456: which tab of the Projects page is showing (not persisted). */
@@ -150,6 +172,8 @@ export interface IdxState {
   projectsLegacyTab: 'noProject' | 'found' | null;
   /** ticket 706: the "what is this" card of each project, by project id (from the host's cache; not persisted). */
   projectCards: Record<string, ProjectCard>;
+  /** Whether the card read has answered. `error` means the cell stays empty instead of "Reading…" forever. */
+  projectCardsLoad: 'idle' | 'loading' | 'ready' | 'settled' | 'error';
   settingsSection: SettingsSection;
   /** ticket 1165: a sub-view of the page (About › Third-party notices). */
   settingsSub: 'notices' | null;
@@ -157,6 +181,12 @@ export interface IdxState {
   settingsReturn: View | null;
   /** ticket 1165: the part of Activity a link asked to scroll to. */
   activityRegion: 'time' | null;
+  /** Which level of the memory page is showing. */
+  memoryScope: 'you' | 'project';
+  /** The note dialog. Null while it is closed. */
+  remember: RememberDraft | null;
+  /** Bumped after a save so the memory page reads again. */
+  memoryTick: number;
   paletteOpen: boolean;
   /** Bumped to ask the composer to take focus (e.g. after "New chat"). */
   composerFocus: number;
@@ -176,9 +206,12 @@ export interface IdxState {
    * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
    * (the chat's id); it is placed before anything already typed. Consumed once.
    */
-  composerPut: { key: string; text: string; nonce: number } | null;
+  composerPut: { key: string; text: string; nonce: number; /** Long pastes that go back as chips (not text). */ pasted?: string[] } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
-  forkPending: { projectId: string; parentId: string } | null;
+  /** ticket 1497: `via: 'handoff'` = Start fresh with notes (linked like a fork, but no fork pack review). */
+  forkPending: { projectId: string; parentId: string; via?: 'handoff' } | null;
+  /** ticket 1266: a chat that went on in another agent: the earlier conversation, sent hidden with its next message (by chat id). */
+  carryBySession: Record<string, CarriedChat>;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
   ticketPending: { projectId: string; key: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
@@ -228,8 +261,18 @@ export interface IdxState {
   windowLocks: Record<string, boolean>;
   /** ticket 165: a move or Bring Here targeted this locked window: the project to ask about ("Unlock this window to add it?"). */
   unlockFor: string | null;
-  /** ticket 112: whose chats the All chats page lists (a project id, or null = quick chats) while `view` is 'chats'. */
+  /** ticket 112 / ticket 1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
   chatsFor: string | null;
+  /** ticket 1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
+  chatsOpened: number;
+  /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
+  chatsStartFilter: AllChatsFilter | null;
+  /** The Outputs page's project, or null for every project. */
+  outputsFor: string | null;
+  /** The file to show when the page opens. */
+  outputsFocus: string | null;
+  /** Bumped each time the page is opened, so a new door reloads. */
+  outputsOpened: number;
   /** ticket 63 / ticket 113: the project whose terminal chats the Import dialog lists (any place's menu opens it). */
   importFor: string | null;
   /** ticket 716: the chat started elsewhere to show expanded when the dialog opens (a ⌘K hit), else null. */
@@ -276,6 +319,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     nextSteps: {},
     attention: [],
     snoozes: {},
+    chatAgents: {},
     resumeAt: {},
     profiles: [],
     models: [],
@@ -292,15 +336,20 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     terminalSelect: null,
     sizes: DEFAULT_SIZES,
     resizing: false,
+    panelAsked: null,
     diffTarget: null,
     view: 'chat',
     projectsTab: 'projects',
     projectsLegacyTab: null,
     projectCards: {},
+    projectCardsLoad: 'idle',
     settingsSection: 'general',
     settingsSub: null,
     settingsReturn: null,
     activityRegion: null,
+    memoryScope: 'you',
+    remember: null,
+    memoryTick: 0,
     paletteOpen: false,
     composerFocus: 0,
     claudeCheckNonce: 0,
@@ -309,6 +358,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     composerInsert: null,
     composerPut: null,
     forkPending: null,
+    carryBySession: {},
     ticketPending: null,
     seenMidTurn: {},
     phone: {},
@@ -331,6 +381,11 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     windowLocks: {},
     unlockFor: null,
     chatsFor: null,
+    chatsOpened: 0,
+    chatsStartFilter: null,
+    outputsFor: null,
+    outputsFocus: null,
+    outputsOpened: 0,
     importFor: null,
     importFocus: null,
     outsideRev: 0,

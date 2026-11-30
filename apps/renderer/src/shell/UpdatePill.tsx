@@ -3,7 +3,7 @@ import { RotateCw, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
 import { cn } from '../lib/cn';
-import { Button, IconButton } from '../ui';
+import { Button, IconButton, Tooltip } from '../ui';
 
 const KEY = RENDERER.storage.updateDismissed;
 const readDismissed = (): string | null => {
@@ -47,17 +47,24 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
     try { localStorage.setItem(KEY, version); } catch { /* still hidden in this window */ }
     setDismissed(version);
   };
+  // ticket 1363 (Nightly): Restart was clicked but the update did not install. Say why in plain words and offer "Try again".
+  const failed = status.applyError;
+  const label = failed ? UPDATE_PILL.notApplied(version) : UPDATE_PILL.label(version);
+  // ticket 1191: the hover text is the kit tooltip (the notes are also the pill's description).
+  const hint = [compact || failed ? label : '', failed ?? '', ...(status.notes ?? [])].filter(Boolean).join('\n');
   return (
-    <div role="status" aria-label={UPDATE_PILL.label(version)}
-      title={[compact ? UPDATE_PILL.label(version) : '', ...(status.notes ?? [])].filter(Boolean).join('\n') || undefined}
-      className={cn('app-no-drag inline-flex h-control-sm shrink-0 animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3')}>
-      {compact ? null : <span className="truncate">{UPDATE_PILL.label(version)}</span>}
+    <Tooltip bare label={hint}>
+    <div role="status" aria-label={failed ? `${label}. ${failed}` : label} aria-description={hint || undefined} data-testid="update-pill" data-state={failed ? 'not-applied' : 'ready'}
+      className={cn('app-no-drag inline-flex h-control-sm animate-popup-in items-center gap-1 rounded-full border border-border bg-popover pr-1 text-sm text-muted-foreground', compact ? 'pl-1' : 'pl-3', failed ? 'min-w-0 shrink' : 'shrink-0')}>
+      {compact ? null : <span className={failed ? 'shrink-0' : 'truncate'}>{label}</span>}
+      {compact || !failed ? null : <span data-testid="update-pill-reason" className="min-w-0 max-w-96 truncate text-foreground">{failed}</span>}
       <Button size="sm" variant="secondary" disabled={busy} onClick={() => void restart()}>
-        <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : UPDATE_PILL.restart}
+        <RotateCw aria-hidden />{busy ? UPDATE_PILL.restarting : failed ? UPDATE_PILL.tryAgain : UPDATE_PILL.restart}
       </Button>
       <IconButton label={UPDATE_PILL.dismiss} size="xs" shape="round" variant="quiet" onClick={dismiss}>
         <X />
       </IconButton>
     </div>
+    </Tooltip>
   );
 }

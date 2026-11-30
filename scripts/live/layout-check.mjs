@@ -20,13 +20,15 @@
 //   notitle   text truncated with an ellipsis and no title / label to read the rest
 // Results (counts per screen and size, first examples) go to outDir. Exit 0 only when every audit is clean.
 // IDX-670: `IDX_LIVE_LAYOUT_SHOTS=1` also saves one 1440x900 picture per screen (`screen-<name>.png`), so two builds can be compared
-// pixel by pixel (the New look switch Off must change nothing). `IDX_LIVE_LAYOUT_LOOK=on` turns Settings ▸ Labs ▸ New look On over the
+// pixel by pixel (the New look switch Off must change nothing). The New look section (IDX-1433: always, it ships On) turns Settings ▸ Labs ▸ New look On over the
 // host first (no restart) and checks the root attribute, the bundled fonts in use and that no font came from the network.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
+import * as nav from './nav.mjs';
+import { COMPOSER } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-layout-'));
@@ -37,7 +39,6 @@ const { list, check } = results();
 const SIZES = [[360, 640], [520, 760], [600, 700], [700, 500], [855, 700], [900, 520], [1280, 720], [1920, 1080], [3840, 2160], [5000, 1000]];
 const LONG = 'Averyveryverylongprojectnamewithoutanyspacesatall'.repeat(4);
 const SHOTS = process.env.IDX_LIVE_LAYOUT_SHOTS === '1';
-const LOOK_ON = process.env.IDX_LIVE_LAYOUT_LOOK === 'on';
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 
@@ -132,7 +133,8 @@ try {
   // IDX-763: New look ships On, so a fresh window carries data-look="v2" with no click.
   await until('new look on', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 4000);
   check('New look On by default: data-look="v2" on the root', await M.eval(`document.documentElement.dataset.look === 'v2'`));
-  if (LOOK_ON) {
+  // IDX-1433: New look ships On (IDX-763), so its bundled-font checks run every time (they hid behind IDX_LIVE_LAYOUT_LOOK=on and never ran).
+  {
     await host.call('labs.set', { id: 'look.new', state: 'on' });
     await until('new look on, no restart', () => M.eval(`document.documentElement.dataset.look === 'v2'`), 10000).catch(() => undefined);
     check('New look On: data-look="v2" without a restart', await M.eval(`document.documentElement.dataset.look === 'v2'`));
@@ -158,10 +160,10 @@ try {
     return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
   })()`);
   check('self-test: the audit catches page scroll, spill, overlap, clipped text and scroll chaining', bad.page > 0 && bad.spill > 0 && bad.overlap > 0 && bad.clipped > 0 && bad.chain > 0, bad);
+  // IDX-1433: open a chat through the store (nav.chat), not by clicking a sidebar row.
   const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(400); }
-    await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`);
-    await sleep(900);
+    await nav.chat(M, id);
+    await sleep(500);
     // IDX-273: the transcript renders a moment after the click, longer under load (another run, a build): wait for it, not a fixed 900 ms.
     if (id === 'chat-fuzz') await until('hostile chat transcript', () => M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`), 10000).catch(() => undefined);
     if (id === 'chat-fuzz') check('seed: the hostile chat is on screen', await M.eval(`/Averyvery/.test(document.querySelector('[role=log]')?.innerText ?? '')`) || undefined, await M.eval(`({ rows: [...document.querySelectorAll('[data-chat-row]')].map((e) => e.dataset.chatRow), log: (document.querySelector('[role=log]')?.innerText ?? '').slice(0, 300).replace(/\\s+/g, ' '), text: document.body.innerText.slice(0, 200).replace(/\\s+/g, ' '), dbg: (() => { const st = window.__idxTest.getState(); const row = document.querySelector('[data-chat-row="chat-fuzz"]'); return { active: st.activeSessionByProject, proj: st.activeProjectId, view: st.view, wp: st.windowProjectIds, buttons: [...(row?.querySelectorAll('button') ?? [])].map((b) => (b.getAttribute('aria-label') || b.innerText).slice(0, 40)) }; })() })`));
@@ -180,12 +182,13 @@ try {
     }
   };
 
+  const newDraft = (projectId) => nav.newChat(M, projectId);
   // IDX-727 Home (the landing page: hostile chat titles in Pick up where you left, tickets), Projects and New chat
   await M.eval(`window.__idxTest.actions.openHome()`); await until('home page', () => M.eval(`!!document.querySelector('[data-home-page]')`), 8000).catch(() => undefined); await sleep(800);
   await sweep('home');
-  await click(M, '^Projects'); await sleep(600);
+  await M.eval(`window.__idxTest.actions.openBrowser({ kind: 'projects' })`); await until('projects page', () => M.eval(`!!document.querySelector('[data-projects-page]')`), 8000); await sleep(600);
   await sweep('projects');
-  await click(M, '^New chat'); await sleep(600);
+  await newDraft(null); await sleep(600); // IDX-1388: New chat is the start screen
   await sweep('new chat');
   // chats
   for (const [id, label] of [['chat-fuzz', 'chat (hostile transcript)'], ['chat-rtl', 'chat (RTL title)'], ['chat-long-0', 'chat (200-char project)']]) {
@@ -221,7 +224,11 @@ try {
             nowrap: !!scroll && !scroll.hasAttribute('data-wrap'),
             quote: !!quote,
             nested: !!nested,
-            fits: (!prose || prose.scrollWidth <= prose.clientWidth + 2) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            // IDX-1259 (#1141, DESIGN-V3 "Thread"): code, tables, diffs and images may run wider than the prose column (up to the wide block),
+            // so a wide block must stay inside the thread's scroller, not inside the prose box.
+            fits: (!prose || [...prose.querySelectorAll('*')].every((e) => { const r = e.getBoundingClientRect(); const log = document.querySelector('[role=log]'); const sc = [...document.querySelectorAll('*')].find((x) => x.contains(log) && x.scrollHeight > x.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(x).overflowY)) ?? log; const l = sc.getBoundingClientRect(); const clippedInside = (() => { for (let a = e.parentElement; a && a !== prose; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible') return true; return false; })(); return r.width === 0 || clippedInside || (r.left >= l.left - 2 && r.right <= l.right + 2); })) && (!bubble || bubble.scrollWidth <= bubble.clientWidth + 2),
+            widths: { prose: prose ? [prose.scrollWidth, prose.clientWidth] : null, bubble: bubble ? [bubble.scrollWidth, bubble.clientWidth] : null,
+              wide: prose ? [...prose.querySelectorAll('*')].filter((e) => e.getBoundingClientRect().right > prose.getBoundingClientRect().right + 2).slice(0, 3).map((e) => e.tagName + '.' + String(e.className).slice(0, 60)) : [] },
             diagram: (diagram?.getAttribute('sandbox') === '') || fallback,
           };
         })()`);
@@ -239,24 +246,21 @@ try {
     }
   }
   // ticket 218: an empty chat of the 200-character project (the hero title is an unbroken string)
-  await openChat('chat-long-0');
-  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', metaKey: true, bubbles: true }))`);
-  // A new chat starts with no project (IDX-1231): pick the 200-character project in the In: row, which is where its name shows.
-  await until('In: row', () => M.eval(`!!document.querySelector('[data-testid=in-chip]')`), 4000);
-  await M.eval(`document.querySelector('[data-testid=in-chip]').click()`);
-  await until('In: menu', () => M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => e.innerText.trim().startsWith('Avery'))`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].find((e) => e.innerText.trim().startsWith('Avery'))?.click()`);
-  await until('long project hero', () => M.eval(`/In: Avery/.test(document.body.innerText)`), 4000);
-  check('seed: the new-chat hero shows the long project name', await M.eval(`/In: Avery/.test(document.body.innerText)`), await M.eval(`document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ')`));
+  // A new chat in the 200-character project (IDX-1433: nav.newChat opens the draft in that project; no In: row to pick from since IDX-1388).
+  await newDraft(long.id);
+  // IDX-1259 (f12f51caf1, #1224): the project shows once, in the strip above the box (`COMPOSER.strip.label`), as its name; the In: chip is gone from a draft in a project.
+  const stripProject = `(document.querySelector('[role=group][aria-label="${COMPOSER.strip.label}"] button')?.innerText ?? '')`;
+  const heroName = `${stripProject}.trim().startsWith('Avery')`;
+  await until('long project hero', () => M.eval(heroName), 4000);
+  check('seed: the new-chat hero shows the long project name', await M.eval(heroName), await M.eval(stripProject));
   await sweep('new chat (200-char project)');
   await openChat('chat-fuzz');
   // right panels
-  if (!(await M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]')`))) await click(M, 'Toggle right panel');
-  await sleep(500);
-  for (const panel of ['Files', 'Browser', 'Diff', 'Terminal']) {
-    if (!(await click(M, `^${panel}$`))) { log('no panel button', panel); continue; }
+  // IDX-1433: panes open by their header toggle (nav.pane); the old Panel tablist is gone.
+  for (const [pane, label] of [['files', 'Files'], ['browser', 'Browser'], ['diff', 'Changes'], ['terminal', 'Terminal']]) {
+    await nav.pane(M, pane);
     await sleep(900);
-    await sweep(`panel ${panel}`, SIZES.filter((s) => s[0] <= 1920));
+    await sweep(`panel ${label}`, SIZES.filter((s) => s[0] <= 1920));
   }
   await splitters('panel');
   // project browser and ⌘K
@@ -274,8 +278,15 @@ try {
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
   await sleep(800);
   // IDX-737: Simpler IDX (On) has 9 sections with tabs; Chats is new, Time opens from Diagnostics. Advanced folds are opened so their rows are audited too, at 1440 and 3840 as well.
+  // IDX-1433 (review): old ids are aliases now (settings/routes.ts): chats -> general, context -> rules, notices -> about; archive and time leave
+  // Settings (the Archive tab of Projects, the Time region of Activity). Each is waited for where it really lands; one that does not open fails.
+  const LANDS = { chats: 'general', context: 'rules', notices: 'about' };
+  const PLACES = { archive: `['archive', 'projects'].includes(window.__idxTest.getState().view)`, time: `window.__idxTest.getState().view === 'activity'` };
   for (const page of ['general', 'chats', 'permissions', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'context', 'data', 'archive', 'about', 'diagnostics', 'time', 'labs', 'notices']) {
-    if (!(await M.eval(`(() => { const a = window.__idxTest?.actions; if (!a) return false; a.openSettings(${JSON.stringify(page)}); return true; })()`))) { log('no settings page', page); continue; }
+    try {
+      if (PLACES[page]) { await M.eval(`window.__idxTest.actions.openSettings(${JSON.stringify(page)})`); await until(`${page} view`, () => M.eval(PLACES[page]), 10000); }
+      else await nav.settings(M, page, { section: LANDS[page] ?? page });
+    } catch (e) { check(`settings page ${page} opens`, false, String(e.message).slice(0, 160)); continue; }
     await sleep(700);
     await M.eval(`document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]').forEach((b) => b.click())`);
     await sleep(300);

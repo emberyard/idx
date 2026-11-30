@@ -1,4 +1,4 @@
-import { HTTP_STATUS } from '@idx/protocol/config-desktop';
+import { APP_SCHEME, HTTP_STATUS, LOCAL_PAGE } from '@idx/protocol/config-desktop';
 import { createReadStream } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
@@ -6,10 +6,15 @@ import { protocol } from 'electron';
 import { FILE_SCHEME } from '../../shared/file-url';
 import { planFileResponse } from './file-protocol';
 
-/** Must run before `app.whenReady()`. */
+/** Must run before `app.whenReady()`. Every privileged scheme is listed in this one call. */
 export function registerFileSchemePrivileged(): void {
   protocol.registerSchemesAsPrivileged([
+    // IDX-1336: the app's own UI in a packaged build (main/app-scheme), so file:// needs no extra privileges (fuse off).
+    { scheme: APP_SCHEME.scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
     { scheme: FILE_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
+    // IDX-1333: local HTML pages in the Browser panel (main/browser/page-protocol). Standard, so each folder token is its own origin
+    // and relative links, module scripts and fetch of the page's own files work; served on the panel's sessions only.
+    { scheme: LOCAL_PAGE.scheme, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
   ]);
 }
 

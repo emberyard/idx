@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { RESTART_RESUME } from '@idx/protocol/config';
+import { PERF, RESTART_RESUME, type RestartHeld } from '@idx/protocol/config';
 import type { HostSettings, Message, Session } from '@idx/protocol/schemas';
 import { conflict } from '../errors.js';
-import { classifyInterrupted, mayAutoContinue, transcriptTail, type InterruptKind } from './restart-resume.js';
+import {
+  autoContinueOn, classifyInterrupted, crashLoop, heldReason, mayAutoContinue, noteLaunch, progressSince, restartAbility, stoppedByUser, transcriptTail,
+  type AutoRun, type InterruptKind,
+} from './restart-resume.js';
 import type { SessionStore } from './session-store.js';
 
 /** The terminal side of a chat held by a tab (wired once the terminal service exists). */
@@ -25,13 +28,25 @@ export interface RestartPorts {
   /** Tell every window the chat changed. */
   emitSession(session: Session): void;
   emitMessage(sessionId: string, message: Message): void;
-  /** The chat view's send (resumes the chat's CLI when needed). */
+  /** The chat view's send (resumes the chat's CLI when needed). Ticket 1382: the note goes ahead of messages queued before the restart. */
   send(sessionId: string, text: string): Promise<unknown>;
+  /** Ticket 1382: messages kept queued across the restart go back to the message box, except for the chats that carried on. */
+  returnKeptQueue?(carried: ReadonlySet<string>): void;
+  /** Ticket 1382: after a launch, the chats that carried on by themselves (the window shows one notice). */
+  carriedOn?(sessionIds: readonly string[]): void;
+  /** Review K-5: the chat's account is at its usage limit (the limit-reset flow carries it on at the reset). */
+  atLimit?(session: Session): boolean;
+  /** Review K-6: before the note, queued messages the agent itself held are checked against its own transcript (taken: dropped; unknown: back to the box). */
+  checkAgentQueue?(sessionId: string): Promise<void>;
   terminals(): RestartTerminals | undefined;
   /** Antigravity is terminal-only and IDX never types into it. */
   isAntigravity(session: Session): boolean;
   /** A chat on a metered account is never woken by IDX on its own. */
   meteredQuiet(session: Session): boolean;
+  /** Ticket 1384: the chat's agent is known to be missing or broken on this Mac now (never guessed: unknown is false). */
+  agentGone?(session: Session): boolean;
+  /** Ticket 1384: waits (bounded) for the first look at which agents can run, so a launch does not carry on a chat whose agent is gone. */
+  agentsKnown?(): Promise<void>;
   /** The chat's CLI is a hook-less Gemini CLI in a terminal (typed once the tab goes quiet). */
   isGeminiTerminal(session: Session): boolean;
   sleep?(ms: number): Promise<void>;
@@ -57,7 +72,7 @@ export class RestartService {
   /** Marks one chat (once). Returns true when it was newly marked. */
   mark(session: Session, was: InterruptKind): boolean {
     if (session.restartInterrupt) return false;
-    const mark = { at: this.p.now(), was };
+    const mark = { at: this.p.now(), was, last: session.lastEventAt };
     if (!this.p.store.setRestartInterrupt(session.id, mark)) return false;
     // A terminal chat shows its terminal, not the transcript: it gets the banner only (no row written into a store the CLI owns).
     if (!session.handoff) {
@@ -118,14 +133,20 @@ export class RestartService {
     if (!mark) return { sent: false };
     const fresh = this.p.store.getSession(sessionId);
     if (fresh) this.p.emitSession(fresh);
+    const startedAt = this.p.now();
     try {
-      if (before.handoff) return await this.continueInTerminal(before, mark, opts);
+      if (before.handoff) {
+        const r = await this.continueInTerminal(before, mark, opts);
+        if (r.typed !== 'later') this.continued(sessionId, opts.auto === true, startedAt);
+        return r;
+      }
       await this.p.send(sessionId, RESTART_RESUME.note);
       this.p.log(`session ${sessionId}: restart note sent${opts.auto ? ' (auto)' : ''}`);
+      this.continued(sessionId, opts.auto === true, startedAt);
       return { sent: true };
     } catch (err) {
-      // Nothing was delivered: the mark comes back so Continue can be pressed again.
-      this.p.store.setRestartInterrupt(sessionId, mark);
+      // Nothing was delivered: the mark comes back so Continue can be pressed again (an automatic try says it could not).
+      this.p.store.setRestartInterrupt(sessionId, opts.auto ? { ...mark, held: 'failed' } : mark);
       const back = this.p.store.getSession(sessionId);
       if (back) this.p.emitSession(back);
       throw err;
@@ -156,7 +177,7 @@ export class RestartService {
     }
     if (agy) return { sent: true, typed: 'no' };
     if (this.claudeUp.has(tid)) {
-      await this.type(tid, opts.auto ? 'auto' : 'continue');
+      if (!(await this.type(tid, opts.auto ? 'auto' : 'continue'))) throw conflict("Open this chat's terminal first, then press Continue");
       return { sent: true, typed: 'now' };
     }
     this.arm(s, tid, mark); // Claude is starting: the note is typed when SessionStart arrives
@@ -170,9 +191,7 @@ export class RestartService {
       // The CLI never became ready: nothing was typed, so the mark returns and Continue can be pressed again.
       if (this.armed.get(s.id)?.cancel !== cancel) return;
       done();
-      this.p.store.setRestartInterrupt(s.id, mark);
-      const back = this.p.store.getSession(s.id);
-      if (back) this.p.emitSession(back);
+      this.restoreMark(s.id, mark);
       this.p.log(`session ${s.id}: the CLI was not ready to take the restart note; Continue is available again`);
     }, RESTART_RESUME.terminalReadyCapMs);
     cap.unref?.();
@@ -185,59 +204,171 @@ export class RestartService {
     this.claudeUp.add(terminalId);
     const armed = this.armed.get(sessionId);
     if (armed && armed.terminalId === terminalId) {
+      const mark = armed.mark;
       armed.cancel();
-      void this.type(terminalId, 'continue');
+      const at = this.p.now();
+      void this.type(terminalId, 'continue').then((typed) => {
+        if (typed) this.continued(sessionId, false, at);
+        else this.restoreMark(sessionId, mark);
+      }, (err: unknown) => {
+        this.restoreMark(sessionId, mark);
+        this.p.log(`session ${sessionId}: the restart note was not typed`, err);
+      });
       return;
     }
     const s = this.p.store.getSession(sessionId);
     if (!s?.restartInterrupt || !s.handoff) return;
-    if (s.kind !== 'claude' || this.p.isAntigravity(s) || this.p.meteredQuiet(s)) return;
+    if (s.kind !== 'claude' || this.p.isAntigravity(s)) return;
+    const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s) ?? (this.p.atLimit?.(s) ? 'limit' : null);
+    if (held) { this.hold(s, held); return; }
+    if (this.p.agentGone?.(s)) return; // ticket 1384
     if (!mayAutoContinue({ settings: this.p.settings(), session: s })) return;
     void this.continue(sessionId, { auto: true }).catch((err: unknown) => this.p.log(`auto-continue of terminal chat ${sessionId} failed`, err));
   }
 
   terminalEnded(sessionId: string, terminalId: string): void {
     this.claudeUp.delete(terminalId);
-    this.armed.get(sessionId)?.cancel();
+    const armed = this.armed.get(sessionId);
+    if (!armed) return;
+    const mark = armed.mark;
+    armed.cancel();
+    // Nothing was typed (the ready-cap would have put the mark back; cancel drops that timer).
+    this.restoreMark(sessionId, mark);
+    this.p.log(`session ${sessionId}: the terminal ended before the restart note was typed; Continue is available again`);
   }
 
-  private async type(terminalId: string, why: 'continue' | 'auto'): Promise<void> {
+  private restoreMark(sessionId: string, mark: NonNullable<Session['restartInterrupt']>): void {
+    this.p.store.setRestartInterrupt(sessionId, mark);
+    const back = this.p.store.getSession(sessionId);
+    if (back) this.p.emitSession(back);
+  }
+
+  /** True when the note and Enter were both written. False when the terminal is already gone (the caller puts the mark back). */
+  private async type(terminalId: string, why: 'continue' | 'auto'): Promise<boolean> {
     const terminals = this.p.terminals();
-    if (!terminals?.has(terminalId)) return;
+    if (!terminals?.has(terminalId)) return false;
     const sleep = this.p.sleep ?? wait;
     await sleep(RESTART_RESUME.terminalTypeDelayMs);
-    if (!terminals.has(terminalId)) return;
+    if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, RESTART_RESUME.note);
     await sleep(RESTART_RESUME.terminalTypeDelayMs); // typed text and Enter apart: Claude Code reads one chunk as a paste
+    if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, '\r');
     this.p.log(`terminal ${terminalId}: restart note typed (${why})`);
+    return true;
   }
 
   // ---- auto-continue at launch ----
 
+  /** Launch times inside the crash-loop window, this launch included (set by `noteLaunch`). */
+  private launches: number[] = [];
+
+  /** Ticket 1382: once per host start, before the launch snapshot. Keeps the start times of the last 10 minutes. */
+  noteLaunch(): number {
+    let stored: number[] = [];
+    try { const v = JSON.parse(this.p.store.ledgerGet(RESTART_RESUME.ledger.launches) ?? '[]') as unknown; if (Array.isArray(v)) stored = v.filter((x): x is number => typeof x === 'number'); } catch { /* unreadable: start over */ }
+    this.launches = noteLaunch(stored, this.p.now());
+    this.p.store.ledgerSet(RESTART_RESUME.ledger.launches, JSON.stringify(this.launches));
+    return this.launches.length;
+  }
+
+  private run(sessionId: string): AutoRun | undefined {
+    try {
+      const v = JSON.parse(this.p.store.ledgerGet(`${RESTART_RESUME.ledger.autoPrefix}${sessionId}`) ?? 'null') as AutoRun | null;
+      return v && typeof v.n === 'number' && typeof v.since === 'number' ? v : undefined;
+    } catch { return undefined; }
+  }
+
+  private recent(sessionId: string): Message[] {
+    return this.p.store.listMessages(sessionId, { limit: RESTART_RESUME.transcriptTailRows });
+  }
+
+  /** Why this chat is not carried on by itself (null = it may be). Same rules for the chat view and a Claude terminal. */
+  private heldFor(s: Session): RestartHeld | null {
+    const run = this.run(s.id);
+    const messages = this.recent(s.id);
+    return heldReason({
+      on: autoContinueOn(this.p.settings(), s.projectId), session: s, now: this.p.now(), stopped: stoppedByUser(messages) || this.p.store.ledgerGet(`${RESTART_RESUME.ledger.stopPrefix}${s.id}`) !== undefined,
+      appLoop: crashLoop(this.launches), run, progress: run ? progressSince(messages, run.since) : false,
+    });
+  }
+
+  /** Keeps the mark (Continue stays) and says in one line why it was not carried on. */
+  private hold(s: Session, held: RestartHeld): void {
+    if (!s.restartInterrupt || s.restartInterrupt.held === held) return;
+    if (!this.p.store.setRestartInterrupt(s.id, { ...s.restartInterrupt, held })) return;
+    const fresh = this.p.store.getSession(s.id);
+    if (fresh) this.p.emitSession(fresh);
+    this.p.log(`session ${s.id}: not carried on after the restart (${held})`);
+  }
+
+  /** The note went: the restart line becomes "Continued after restart" where the chat carried on; an automatic one counts toward the loop check. */
+  private continued(sessionId: string, auto: boolean, since: number): void {
+    try {
+      if (auto) {
+        // `since` = just before the note went: the reply to this note is the progress the next restart looks for.
+        const prev = this.run(sessionId);
+        const n = prev && !progressSince(this.recent(sessionId).filter((m) => m.ts < since), prev.since) ? prev.n + 1 : 1;
+        this.p.store.ledgerSet(`${RESTART_RESUME.ledger.autoPrefix}${sessionId}`, JSON.stringify({ n, since } satisfies AutoRun));
+      }
+      const s = this.p.store.getSession(sessionId);
+      if (!s || s.handoff) return;
+      const rows = this.recent(sessionId);
+      const row = [...rows].reverse().find((m) => m.role === 'system' && m.parts.some((p) => p.type === 'notice' && p.kind === 'restarted'));
+      if (!row) return;
+      const message: Message = { ...row, parts: [{ type: 'notice', kind: 'restarted', title: RESTART_RESUME.copy.continuedRow, detail: auto ? RESTART_RESUME.copy.continuedAuto : RESTART_RESUME.copy.continuedByYou, tone: 'info' }] };
+      this.p.emitMessage(sessionId, this.p.store.upsertMessage(message));
+    } catch (err) {
+      this.p.log(`restart line of ${sessionId} not updated`, err);
+    }
+  }
+
   /**
-   * After a launch: chats of the given (open) projects that were WORKING carry on, when the setting (or the project's own choice) is on.
-   * Chat-view chats are continued here, one after another; terminal chats continue when their tab is first shown and the CLI is up
-   * (`terminalReady`). A chat that was waiting on an approval or answer is never continued here.
+   * After a launch: chats that were WORKING carry on by themselves (ticket 1382: on unless the person turned it off, in every permission
+   * mode). Chat-view chats of the reopened projects are continued here: the chats on screen first (`first`, in window order), then the most
+   * recently active, `PERF.eagerResumeConcurrency` at a time, each start spaced by `autoContinueSpacingMs`. Claude terminal chats continue
+   * when their tab is shown and the CLI is up (`terminalReady`). A chat that was waiting on an approval or answer is never continued here.
+   * Every chat that is not carried on keeps "Interrupted by restart" with Continue, and says why.
    */
-  async autoContinue(projectIds: ReadonlySet<string>): Promise<string[]> {
-    const settings = this.p.settings();
+  async autoContinue(projectIds: ReadonlySet<string>, opts: { first?: readonly string[] } = {}): Promise<string[]> {
     const sent: string[] = [];
     const sleep = this.p.sleep ?? wait;
-    if (settings.autoContinueInterrupted !== true && !Object.values(settings.autoContinueByProject ?? {}).some(Boolean)) return sent;
-    await sleep(RESTART_RESUME.autoContinueDelayMs);
+    const todo: Session[] = [];
+    await this.p.agentsKnown?.().catch(() => undefined);
     for (const s of this.p.store.listSessions({ includeArchived: false })) {
-      if (!projectIds.has(s.projectId) || !s.restartInterrupt || s.handoff) continue;
-      if (s.kind === 'shell' || this.p.isAntigravity(s) || this.p.meteredQuiet(s)) continue;
-      if (!mayAutoContinue({ settings: this.p.settings(), session: s })) continue;
-      try {
-        const r = await this.continue(s.id, { auto: true });
-        if (r.sent) sent.push(s.id);
-      } catch (err) {
-        this.p.log(`auto-continue of ${s.id} failed`, err);
-      }
-      await sleep(RESTART_RESUME.autoContinueSpacingMs);
+      // A reason kept from an earlier launch is weighed again (the loop may be over, the switch turned back on).
+      if (!s.restartInterrupt || s.restartInterrupt.was !== 'working' || s.kind === 'shell') continue;
+      const ability = restartAbility(s, { antigravity: this.p.isAntigravity(s) });
+      if (ability.held) { this.hold(s, ability.held); continue; }
+      const held = this.p.meteredQuiet(s) ? 'metered' : this.heldFor(s) ?? (this.p.atLimit?.(s) ? 'limit' : null);
+      if (held) { this.hold(s, held); continue; }
+      // Ticket 1384: an agent that is gone is never woken; the window says why from the account's own mark (no new wire value).
+      if (this.p.agentGone?.(s)) { this.p.log(`session ${s.id}: not carried on after the restart (agent not installed)`); continue; }
+      if (s.handoff || !projectIds.has(s.projectId)) continue; // a Claude terminal waits for its tab; a closed project keeps Continue
+      todo.push(s);
     }
+    const front = opts.first ?? [];
+    const rank = (s: Session): number => { const i = front.indexOf(s.id); return i === -1 ? front.length : i; };
+    todo.sort((a, b) => rank(a) - rank(b) || (b.restartInterrupt?.last ?? b.lastEventAt) - (a.restartInterrupt?.last ?? a.lastEventAt));
+    if (todo.length > 0) await sleep(RESTART_RESUME.autoContinueDelayMs);
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      while (next < todo.length) {
+        const s = todo[next++]!;
+        try {
+          await this.p.checkAgentQueue?.(s.id);
+          const r = await this.continue(s.id, { auto: true });
+          if (r.sent) sent.push(s.id);
+        } catch (err) {
+          this.p.log(`auto-continue of ${s.id} failed`, err);
+        }
+        await sleep(RESTART_RESUME.autoContinueSpacingMs);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(PERF.eagerResumeConcurrency, todo.length)) }, worker));
+    // Messages queued before the restart wait behind the note only for a chat that carried on; every other chat gets them back in the box.
+    this.p.returnKeptQueue?.(new Set(sent));
+    if (sent.length > 0) this.p.carriedOn?.(sent);
     return sent;
   }
 }

@@ -20,11 +20,12 @@
 //   9. (ticket 540) "How I use IDX": Off by default (the answer says so, nothing counted); On, opening the Files panel is counted by name
 //      only, the page under Settings > Diagnostics > Time shows the heatmap, the coverage counts and hurdles / wins; Off again stops
 //      counting at once. NOT yet run on a Mac when it was written: run it before the release that ships the Labs switch.
+import * as nav from './nav.mjs';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AUDIT, CATS } from './layout-audit.mjs';
-import { ROOT, hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, TIP_OF, hold, hostRpc, launch, log, rendererFor, results, skipIntro, sleep, until, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-time-'));
 mkdirSync(OUT, { recursive: true });
@@ -126,13 +127,29 @@ try {
 
   // ---------- 5. the view ----------
   // The sidebar clock is gone. Diagnostics is its own Settings section (not a tab under About). The time card there opens the view.
-  await M.eval(`window.__idxTest.actions.openSettings('about')`);
-  await until('about settings', () => M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About'`), 8000);
-  check('5 About has no Diagnostics tab', await M.eval(`document.querySelector('[data-settings-dialog] h1')?.textContent === 'About' && ![...document.querySelectorAll('[data-settings-dialog] [role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
+  // IDX-1433: Settings is reached through the store and recognised by its section (nav.mjs), not by an h1 word; the tab strip is inside [data-settings-layout].
+  await nav.settings(M, 'about');
+  check('5 About has no Diagnostics tab', await M.eval(`![...document.querySelectorAll('[data-settings-layout] [role=tab]')].some((t) => t.innerText.trim() === 'Diagnostics')`));
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"] [data-time-tile=focus]')`), 15000);
   const tiles = await M.eval(`Object.fromEntries([...document.querySelectorAll('[data-time-tile]')].map((t) => [t.dataset.timeTile, Number(t.dataset.ms)]))`);
-  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured stays in the legend', tiles.focus > 0 && tiles.agent > 0 && tiles.wait > 0 && tiles.notMeasured > 0 && await M.eval(`document.querySelector('[data-time-tile=notMeasured]')?.tagName === 'P'`), tiles);
+  // IDX-1235: a tile under a second is not drawn (never "0s") and not-measured is hatched bands with a titled cause (the legend chip needs a minute of it); agent time is read from the host's own totals.
+  const agentMs = (await summary()).totals.agent;
+  if (process.env.IDX_DBG) log('DBG tips', JSON.stringify(await M.eval(`(async () => { ${TIP_OF} return { nm: !!document.querySelector('[data-time-tile=notMeasured]'), tips: await Promise.all([...document.querySelectorAll('[data-time-gap]')].map(async (g) => [g.dataset.timeGap, await __tipOf(g)])) }; })()`)));
+  // IDX-1433: the gap bands use the kit's bare Tooltip, which draws on a real pointer move (not on synthetic pointer events), so each band is hovered with the CDP mouse and its tooltip read.
+  const gapTipsOk = async () => {
+    if (await M.eval(`!!document.querySelector('[data-time-tile=notMeasured]')`)) return false;
+    const n = await M.eval(`document.querySelectorAll('[data-time-gap]').length`);
+    for (let i = 0; i < n; i++) {
+      const at = await M.eval(`(() => { const g = document.querySelectorAll('[data-time-gap]')[${i}]; g.scrollIntoView({ block: 'center' }); const r = g.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+      await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+      await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+      const tip = await until(`gap tooltip ${i}`, () => M.eval(`document.querySelector('[role=tooltip]')?.innerText ?? null`), 2500, 100).catch(() => '');
+      if (!/\d/.test(tip)) { log('gap without a timed tooltip', i, JSON.stringify(tip)); return false; }
+    }
+    return true;
+  };
+  check('5 the view opens from Settings ▸ Diagnostics and shows your time, agent time and the wait; not-measured is the hatched bands (the legend chip appears from a minute of it)', tiles.focus > 0 && tiles.wait > 0 && (tiles.agent === undefined ? agentMs < 1000 : tiles.agent > 0) && agentMs > 0 && await gapTipsOk(), { ...tiles, agentMs });
   const gaps = await M.eval(`[...new Set([...document.querySelectorAll('[data-time-gap]')].map((g) => g.dataset.timeGap))]`);
   check('5 not-measured bands carry their cause (before / idle / locked / asleep)', ['idle', 'locked', 'asleep'].every((c) => gaps.includes(c)), gaps);
   const auditAt = async (w, h) => {
@@ -184,6 +201,10 @@ try {
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
   await M.shot(join(OUT, 'time-view-worklog-3840.png'));
+  // IDX-1433: the layout audits above leave the Time view re-drawn with its folds closed (and no cards while it reloads); open the view and the two folds again, then press the card's button.
+  await M.eval(`window.__idxTest.actions.openSettings('time')`);
+  await until('time view again', () => M.eval(`!!document.querySelector('[data-testid="activity-time"]')`), 8000);
+  await until('worklog card again', async () => { await openFold('activity-time-details'); await openFold('activity-time-worklog'); return M.eval(`!![...document.querySelectorAll('[data-worklog-card="IDX-732"] button')].find((b) => b.innerText.trim() === 'Open ticket')`); }, 20000);
   await M.eval(`[...document.querySelectorAll('[data-worklog-card="IDX-732"] button')].find((b) => b.innerText.trim() === 'Open ticket')?.click()`);
   const prompted = await until('ticket address prompt', () => M.eval(`!!document.querySelector('[data-worklog-prompt]')`), 5000).catch(() => false);
   check('7 Open ticket with no address saved asks where tickets live (and opens nothing)', prompted === true);
@@ -232,6 +253,8 @@ try {
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('time view for how', () => M.eval(`!!document.querySelector('[data-fold="activity-time-details"]')`), 8000);
   await M.eval(`(() => { for (const id of ['activity-time-details', 'activity-time-how']) { const f = document.querySelector('[data-fold="' + id + '"]'); const b = f?.querySelector(':scope > [data-fold-head] button[aria-expanded]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); } })()`);
+  // IDX-1433: open the fold again until its content is drawn (a single click was lost when the view re-rendered).
+  await until('how fold opens', async () => { await openFold('activity-time-how'); return M.eval(`!!document.querySelector('[data-how-i-use]')`); }, 15000).catch(() => undefined);
   await until('how I use page', () => M.eval(`!!document.querySelector('[data-how-i-use] [data-how-heatmap]') && !!document.querySelector('[data-how-coverage]')`), 20000).catch(() => undefined);
   const how = await M.eval(`({ cells: document.querySelectorAll('[data-heat-cell]').length, used: document.querySelector('[data-coverage-count=used]')?.innerText ?? '', never: document.querySelector('[data-coverage-count=never]')?.innerText ?? '', since: document.querySelector('[data-how-since]')?.innerText ?? '' })`);
   check('9 the page draws 7 x 24 heatmap cells, coverage counts and the counting-since line', how.cells === 168 && /\d/.test(how.used) && /\d/.test(how.never) && /Counting since/.test(how.since), how);

@@ -1,4 +1,5 @@
 import { URGENT_ATTENTION_KINDS } from '#config';
+import { isTryLane } from '../compare/tryHide';
 import type { AttentionItem, Permission, Session } from '../host/rpc';
 import type { IdxState } from './store';
 
@@ -41,7 +42,7 @@ const URGENT: ReadonlySet<string> = new Set(URGENT_ATTENTION_KINDS);
 export const isUrgentAttention = (a: Pick<AttentionItem, 'kind'>): boolean => URGENT.has(a.kind);
 
 /** A chat that may be listed at all: the same rule the sidebar uses for its rows. */
-const listed = (x: Session, pendingArchive: NonNullable<WaitFacts['pendingArchive']>): boolean => !x.archived && !pendingArchive[x.id] && x.kind !== 'shell';
+const listed = (x: Session, pendingArchive: NonNullable<WaitFacts['pendingArchive']>): boolean => !x.archived && !pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id);
 
 const causeOf = (p: Permission): WaitCause => (p.isQuestion === true || p.tool === 'AskUserQuestion' || p.elicitation !== undefined ? 'question' : 'permission');
 
@@ -104,4 +105,13 @@ export function nextWaiting(s: WaitFacts, currentSessionId: string | null): Wait
   if (all.length === 0) return null;
   const i = all.findIndex((w) => w.sessionId === currentSessionId);
   return all[(i + 1) % all.length] ?? null;
+}
+
+/** The previous waiting chat. None in front, or the current chat is not waiting: the newest. */
+export function prevWaiting(s: WaitFacts, currentSessionId: string | null): WaitingChat | null {
+  const all = waitingChats(s);
+  if (all.length === 0) return null;
+  const i = all.findIndex((w) => w.sessionId === currentSessionId);
+  if (i < 0) return all.at(-1) ?? null;
+  return all[(i - 1 + all.length) % all.length] ?? null;
 }

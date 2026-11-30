@@ -1,4 +1,4 @@
-import { LAYOUT } from '#config';
+import { LAYOUT, PANES } from '#config';
 
 /** Resizable parts of a window. Values are px; every bound comes from config `LAYOUT`. */
 export type ResizablePart = 'sidebar' | 'panel' | 'composer';
@@ -38,11 +38,23 @@ export function sidebarWidthFor(stored: number, windowWidth: number): number {
 }
 
 /**
+ * Owner issue 13: the stored default (280) also means "never dragged", which a small or very wide window draws at its own width
+ * (`sidebarWidthFor`). A drag that lands exactly on 280 must not snap back to that width mid-drag, so it stores the next pixel over,
+ * on the side the drag came from. Double-click (reset) stores the default itself.
+ */
+export function sidebarDragValue(next: number, shown: number): number {
+  if (next !== DEFAULT_SIZES.sidebar || shown === DEFAULT_SIZES.sidebar) return next;
+  const b = sidebarBounds();
+  return clamp(next + (shown < next ? 1 : -1), b);
+}
+
+/**
  * ticket 1183 (R2-63, R2-64): the panel never covers the chat. From `rightPanel.splitMinWindow` wide the chat and the panel sit side by side (the panel
  * pushes the chat); under it the panel takes the whole column in place of the chat, with a back control in its toolbar. No overlay, no drawer, no scrim.
  */
-export function panelPlacement(windowWidth: number): 'dock' | 'replace' {
-  return windowWidth >= LAYOUT.rightPanel.splitMinWindow ? 'dock' : 'replace';
+export function panelPlacement(windowWidth: number, sidebarWidth = 0): 'dock' | 'replace' {
+  // ticket 1259: and only while the chat beside the smallest panel keeps `mainMin` (520); a wide dragged sidebar on a small window takes the panel's place instead.
+  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - LAYOUT.rightPanel.min >= LAYOUT.mainMin ? 'dock' : 'replace';
 }
 
 /** Composer max height: up to half the viewport. */
@@ -103,4 +115,52 @@ export function dragWeights(weights: readonly number[], startPx: readonly number
   next[i] = left * unit;
   next[i + 1] = (pair - left) * unit;
   return next;
+}
+
+/**
+ * The undragged pane area's width: a share of the room beside the sidebar (`PANES.areaShare`), no wider than leaves the chat's text column
+ * `LAYOUT.rightPanel.chatText` wide (beside Details when it is open), and for Files alone no wider than its tree needs (`filesWant`, null =
+ * not measured or not tree-only). Always inside `bounds`, so the panel minimum and the chat minimum still hold.
+ */
+export function undraggedPaneWidth(room: number, detailsPx: number, filesWant: number | null, bounds: Bounds): number {
+  const { chatText, chatTextInset } = LAYOUT.rightPanel;
+  const share = room * PANES.areaShare;
+  const keepsText = room - detailsPx - (chatText + chatTextInset);
+  const fit = filesWant === null ? Infinity : filesWant;
+  return clamp(Math.min(share, keepsText, fit), bounds);
+}
+
+/**
+ * The pane area's width bounds: at least `LAYOUT.rightPanel.min`, at most 60% of the window, and never so wide that the chat column (with Details
+ * beside it when it is open) drops under `PANES.chatMin`. `besides` = the sidebar plus Details.
+ */
+export function paneAreaBounds(windowWidth: number, besides: number): Bounds {
+  const min = LAYOUT.rightPanel.min;
+  const max = Math.min(Math.floor(windowWidth * LAYOUT.rightPanel.maxFraction), windowWidth - besides - PANES.chatMin);
+  return { min, max: Math.max(min, max) };
+}
+
+/**
+ * ticket 1403: the room Details may take beside the chat: the window minus the sidebar, the chat's minimum and (when panes are open) the
+ * smallest pane area. A drag never goes past it, so widening Details can never hide the chat.
+ */
+export function detailsRoom(windowWidth: number, sidebarWidth: number, groups: boolean): number {
+  return windowWidth - sidebarWidth - PANES.chatMin - (groups ? LAYOUT.rightPanel.min : 0);
+}
+
+/**
+ * The width Details is drawn at: the dragged width while the room allows it, never under the default (or the dragged width when that is
+ * smaller), so a narrow window places the panes exactly as it did when Details was a fixed column.
+ */
+export function detailsFit(dragged: number, room: number): number {
+  return Math.round(Math.max(Math.min(PANES.detailsWidth, dragged), Math.min(dragged, room)));
+}
+
+/**
+ * Where the panes go: beside the chat (`dock`) while the chat keeps `PANES.chatMin` next to Details (when open) and the smallest pane area (when
+ * there are groups), else in the chat's place (`replace`, with a way back). From `LAYOUT.rightPanel.splitMinWindow` wide only.
+ */
+export function panePlacement(windowWidth: number, sidebarWidth: number, details: boolean, groups: boolean, detailsWidth: number = PANES.detailsWidth): 'dock' | 'replace' {
+  const need = (details ? detailsWidth : 0) + (groups ? LAYOUT.rightPanel.min : 0);
+  return windowWidth >= LAYOUT.rightPanel.splitMinWindow && windowWidth - sidebarWidth - need >= PANES.chatMin ? 'dock' : 'replace';
 }

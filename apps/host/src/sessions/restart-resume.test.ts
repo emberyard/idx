@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Message } from '@idx/protocol/schemas';
-import { autoContinueOn, classifyInterrupted, mayAutoContinue, transcriptTail } from './restart-resume.js';
+import { RESTART_RESUME } from '@idx/protocol/config';
+import type { Message, Session } from '@idx/protocol/schemas';
+import { DSH_HARNESS } from '@idx/adapter-dsh';
+import { KIMI_HARNESS } from '@idx/adapter-kimi';
+import { OPENCODE_HARNESS } from '@idx/adapter-opencode';
+import {
+  autoContinueOn, classifyInterrupted, crashLoop, heldReason, mayAutoContinue, noteLaunch, progressSince, restartAbility, stoppedByUser, transcriptTail,
+} from './restart-resume.js';
 
 const NOW = 1_000_000_000;
 const msg = (id: string, role: Message['role'], parts: Message['parts']): Message => ({ id, sessionId: 's', role, parts, ts: NOW });
@@ -47,25 +53,87 @@ describe('IDX-422 classifyInterrupted', () => {
   });
 });
 
-describe('IDX-422 auto-continue rules', () => {
+describe('auto-continue rules (ticket 1382: on by default)', () => {
   const working = { at: 1, was: 'working' as const };
-  it('off by default; a project choice beats the setting', () => {
-    expect(autoContinueOn({}, 'p')).toBe(false);
-    expect(autoContinueOn({ autoContinueInterrupted: true }, 'p')).toBe(true);
+  it('absent everywhere = on; a stored explicit Off stays off; a project choice beats the setting', () => {
+    expect(autoContinueOn({}, 'p')).toBe(true);
+    expect(autoContinueOn({ autoContinueInterrupted: false }, 'p')).toBe(false);
     expect(autoContinueOn({ autoContinueInterrupted: true, autoContinueByProject: { p: false } }, 'p')).toBe(false);
-    expect(autoContinueOn({ autoContinueByProject: { p: true } }, 'p')).toBe(true);
+    expect(autoContinueOn({ autoContinueInterrupted: false, autoContinueByProject: { p: true } }, 'p')).toBe(true);
+    expect(autoContinueOn({ autoContinueByProject: { q: false } }, 'p')).toBe(true);
   });
   it('only a chat that was WORKING; a waiting chat is never continued by the app', () => {
-    expect(mayAutoContinue({ settings: { autoContinueInterrupted: true }, session: { projectId: 'p', restartInterrupt: working } })).toBe(true);
-    expect(mayAutoContinue({ settings: { autoContinueInterrupted: true }, session: { projectId: 'p', restartInterrupt: { at: 1, was: 'waiting' } } })).toBe(false);
-    expect(mayAutoContinue({ settings: { autoContinueInterrupted: true }, session: { projectId: 'p' } })).toBe(false);
-    expect(mayAutoContinue({ settings: {}, session: { projectId: 'p', restartInterrupt: working } })).toBe(false);
+    expect(mayAutoContinue({ settings: {}, session: { projectId: 'p', restartInterrupt: working } })).toBe(true);
+    expect(mayAutoContinue({ settings: {}, session: { projectId: 'p', restartInterrupt: { at: 1, was: 'waiting' } } })).toBe(false);
+    expect(mayAutoContinue({ settings: {}, session: { projectId: 'p' } })).toBe(false);
+    expect(mayAutoContinue({ settings: { autoContinueInterrupted: false }, session: { projectId: 'p', restartInterrupt: working } })).toBe(false);
   });
-  it('a Bypass or Auto chat needs its project explicitly On (the global switch is not enough)', () => {
-    for (const mode of ['bypass', 'auto'] as const) {
-      expect(mayAutoContinue({ settings: { autoContinueInterrupted: true }, session: { projectId: 'p', permissionMode: mode, restartInterrupt: working } })).toBe(false);
-      expect(mayAutoContinue({ settings: { autoContinueByProject: { p: true } }, session: { projectId: 'p', permissionMode: mode, restartInterrupt: working } })).toBe(true);
+  it('Run without asking and Auto follow the same switch: no per-project opt-in; a per-project Off still wins', () => {
+    for (const mode of ['bypass', 'auto', 'ask', 'plan'] as const) {
+      expect(mayAutoContinue({ settings: {}, session: { projectId: 'p', permissionMode: mode, restartInterrupt: working } })).toBe(true);
+      expect(mayAutoContinue({ settings: { autoContinueByProject: { p: false } }, session: { projectId: 'p', permissionMode: mode, restartInterrupt: working } })).toBe(false);
     }
-    expect(mayAutoContinue({ settings: { autoContinueInterrupted: true }, session: { projectId: 'p', permissionMode: 'ask', restartInterrupt: working } })).toBe(true);
+  });
+});
+
+describe('safety limits (ticket 1382)', () => {
+  const NOW = 10 * 86_400_000;
+  const mark = { at: NOW, was: 'working' as const, last: NOW - 60_000 };
+  const base = { on: true, session: { restartInterrupt: mark, lastEventAt: NOW }, now: NOW, stopped: false, appLoop: false, run: undefined, progress: false };
+  it('a fresh working chat carries on; a waiting chat is never a candidate', () => {
+    expect(heldReason(base)).toBeNull();
+    expect(heldReason({ ...base, session: { restartInterrupt: { ...mark, was: 'waiting' }, lastEventAt: NOW } })).toBeNull();
+  });
+  it('switched off, stopped by the person, stale (24 h from the last activity before the restart)', () => {
+    expect(heldReason({ ...base, on: false })).toBe('off');
+    expect(heldReason({ ...base, stopped: true })).toBe('stopped');
+    expect(RESTART_RESUME.autoContinueWindowMs).toBe(24 * 3_600_000);
+    expect(heldReason({ ...base, session: { restartInterrupt: { ...mark, last: NOW - 24 * 3_600_000 }, lastEventAt: NOW } })).toBeNull();
+    expect(heldReason({ ...base, session: { restartInterrupt: { ...mark, last: NOW - 24 * 3_600_000 - 1 }, lastEventAt: NOW } })).toBe('stale');
+  });
+  it('crash loop: more than 3 starts inside 10 minutes; older starts drop out of the window', () => {
+    let l: number[] = [];
+    for (let i = 0; i < 3; i++) l = noteLaunch(l, NOW + i * 60_000);
+    expect(crashLoop(l)).toBe(false);
+    l = noteLaunch(l, NOW + 3 * 60_000);
+    expect(l).toHaveLength(4);
+    expect(crashLoop(l)).toBe(true);
+    expect(heldReason({ ...base, appLoop: true })).toBe('app-loop');
+    expect(noteLaunch(l, NOW + 20 * 60_000)).toEqual([NOW + 20 * 60_000]);
+  });
+  it('the same chat carried on twice with no new reply is not carried on a third time; a new reply resets it', () => {
+    expect(heldReason({ ...base, run: { n: 1, since: NOW - 5_000 } })).toBeNull();
+    expect(heldReason({ ...base, run: { n: 2, since: NOW - 5_000 } })).toBe('chat-loop');
+    expect(heldReason({ ...base, run: { n: 2, since: NOW - 5_000 }, progress: true })).toBeNull();
+    const reply = { id: 'a', sessionId: 's', role: 'assistant' as const, ts: NOW - 1_000, parts: [{ type: 'text' as const, text: 'done' }] };
+    expect(progressSince([reply], NOW - 5_000)).toBe(true);
+    expect(progressSince([reply], NOW)).toBe(false);
+  });
+  it('"Stopped by you" as the last real row counts; the restart line after it does not hide it', () => {
+    const stopped = { id: 'x', sessionId: 's', role: 'system' as const, ts: 1, parts: [{ type: 'notice' as const, kind: 'stopped' as const, title: 'Stopped by you' }] };
+    const restarted = { id: 'r', sessionId: 's', role: 'system' as const, ts: 2, parts: [{ type: 'notice' as const, kind: 'restarted' as const, title: 'Interrupted by restart' }] };
+    const user = { id: 'u', sessionId: 's', role: 'user' as const, ts: 3, parts: [{ type: 'text' as const, text: 'go' }] };
+    expect(stoppedByUser([stopped, restarted])).toBe(true);
+    expect(stoppedByUser([stopped, user, restarted])).toBe(false);
+    expect(stoppedByUser([])).toBe(false);
+  });
+});
+
+describe('per agent: what a restart allows (ticket 1382)', () => {
+  const ab = (kind: Session['kind'], o: { terminal?: boolean; agy?: boolean } = {}) =>
+    restartAbility({ kind, ...(o.terminal ? { handoff: { terminalId: 't', since: 1 } } : {}) }, { antigravity: o.agy === true });
+  it('chat view: every agent that reopens a saved chat is resumed and carried on; DeepSeek Harness cannot be reopened', () => {
+    for (const k of ['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'acp'] as const) expect(ab(k)).toEqual({ resume: true, type: true });
+    expect(ab('dsh')).toEqual({ resume: false, type: false, held: 'no-resume' });
+    expect(ab('gemini', { agy: true })).toEqual({ resume: true, type: false, held: 'antigravity' });
+  });
+  it('terminal: Claude is typed into after SessionStart; the hook-less agents re-run their resume and nothing is typed', () => {
+    expect(ab('claude', { terminal: true })).toEqual({ resume: true, type: true });
+    for (const k of ['gemini', 'grok', 'cursor', 'codex', 'kimi', 'opencode'] as const) expect(ab(k, { terminal: true })).toEqual({ resume: true, type: false, held: 'terminal' });
+  });
+  it('the table matches what each adapter declares (resume capability)', () => {
+    expect(DSH_HARNESS.capabilities.resume).toBe('none');
+    expect(KIMI_HARNESS.capabilities.resume).toBe('session/load');
+    expect(OPENCODE_HARNESS.capabilities.resume).toBe('session/load');
   });
 });

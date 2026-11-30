@@ -1,12 +1,13 @@
-import { ACCOUNTS, UNITS, usageLimitLabel, type AccountKindId } from '#config';
+import { limitBar, limitFigureText, limitReached, limitUsed } from '@idx/protocol/limit-view';
+import { ACCOUNTS, ANTIGRAVITY, UNITS, type AccountKindId } from '#config';
 import { brandIconForAccountKind, type BrandIconId } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
-import { CircleAlert, DollarSign } from 'lucide-react';
+import { DollarSign } from 'lucide-react';
 import { useRef } from 'react';
 import type { AccountStatus, AccountUsage, Profile } from '../host/rpc';
 import { asOfText, resetText, windowInfo } from './meta';
 import { cn } from '../lib/cn';
-import { Badge, Button, Dialog, Meter } from '../ui';
+import { Badge, Button, Dialog, LimitMeter, limitTextTone, Tooltip } from '../ui';
 import { kindInfo } from '../store/profiles';
 
 /** Company mark for the account (ticket 813). A kind with no company keeps a generic mark. */
@@ -14,10 +15,16 @@ const GENERIC: Partial<Record<AccountKindId, BrandIconId>> = {
   'claude-api-key': 'api-key',
   'gemini-api-key': 'api-key',
   'claude-subscription': 'subscription',
+  'claude-keychain': 'subscription',
 };
-export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : 'claude-default');
-export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider'>; className?: string }) => {
+export const accountKind = (p: Pick<Profile, 'kind' | 'provider'>): AccountKindId => p.kind ?? (p.provider === 'gemini' ? 'gemini-default' : p.provider === 'cursor' ? 'cursor-default' : p.provider === 'acp' ? 'acp' : 'claude-default');
+export const AccountIcon = ({ account, className }: { account: Pick<Profile, 'kind' | 'provider' | 'config'>; className?: string }) => {
   const kind = accountKind(account);
+  if (kind === 'acp' || kind === 'acp-home') {
+    const mark = account.config?.acpMark;
+    const letters = mark && mark.length <= 3 ? mark : 'Aa';
+    return <span aria-hidden data-agent-mark={letters} className={cn('inline-flex size-4 shrink-0 items-center justify-center type-caption', className)}>{letters}</span>;
+  }
   const id = GENERIC[kind] ?? brandIconForAccountKind(kind) ?? 'claude';
   return <BrandIcon id={id} size="icon" className={cn('text-muted-foreground', className)} />;
 };
@@ -26,7 +33,6 @@ export const MeteredBadge = () => <Badge tone="neutral"><DollarSign aria-hidden 
 /** ticket 78: a custom endpoint the user marked "Local (free)" on a local address. */
 export const LocalBadge = () => <Badge>{ACCOUNTS.copy.localBadge}</Badge>;
 
-export const meterTone = (p: number): string => (p >= ACCOUNTS.usage.criticalAtPercent ? 'bg-danger' : p >= ACCOUNTS.usage.warnAtPercent ? 'bg-attn' : 'bg-foreground/70');
 
 /**
  * ticket 78: an account's usage, as Claude last reported it (5-hour window, weekly…): one small bar per window with its
@@ -36,11 +42,15 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
   const now = Date.now();
   const rows = (usage?.windows ?? []).filter((w) => (w.percent !== undefined || w.left !== undefined) && (w.resetsAt === undefined || w.resetsAt > now));
   const rank = (id: string, resetsAt?: number): number => {
-    const role = usageLimitLabel(id, resetsAt).role;
+    const role = windowInfo(id, resetsAt).role;
     return role === 'weekly' ? 0 : role === 'session' ? 1 : 2;
   };
   rows.sort((a, b) => rank(a.id, a.resetsAt) - rank(b.id, b.resetsAt));
-  if (rows.length === 0) return null;
+  if (rows.length === 0) {
+    const message = usage?.check?.ok === false ? usage.check.failure?.message : undefined;
+    if (!message) return null;
+    return <p data-testid="usage-failure" className={cn('text-xs text-muted-foreground', className)}>{message}</p>;
+  }
   const plan = rows.filter((w) => rank(w.id, w.resetsAt) < 2);
   const pots = rows.filter((w) => rank(w.id, w.resetsAt) === 2);
   return (
@@ -48,23 +58,24 @@ export function UsageMeter({ usage, className, asOf = false }: { usage: AccountU
     // the reset text says. Each row is `display: contents` and keeps its data attribute for tests.
     <div data-testid="usage-meter" className={cn('grid grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)] items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:grid-cols-[var(--idx-size-meter-label)_minmax(var(--idx-size-meter-bar-min),1fr)_var(--idx-size-meter-pct)_var(--idx-size-meter-reset)]', className)}>
       {plan.map((w) => {
-        const p = Math.min(100, w.percent ?? 0);
+        // The one bar rule (fill = what is left; ink, amber when low, red when reached), one state word, then the reset.
+        const bar = limitBar({ percent: w.percent, reached: limitReached(w, now), warning: w.status === 'allowed_warning' });
         const reset = resetText(w.resetsAt, now);
         const info = windowInfo(w.id, w.resetsAt);
         const name = info.label;
         return (
-          <div key={w.id} data-usage-window={w.id} className="contents">
-            <span className="truncate" title={info.tooltip}>{name}</span>
-            <Meter value={p} label={`${name} usage`} valueText={`${w.percent ?? 0}% used`} />
-            <span className="text-right tabular-nums" title={(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : (w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? ACCOUNTS.copy.meterNear : undefined}>{w.percent}%{(w.percent ?? 0) >= 100 ? <CircleAlert aria-hidden className="ml-0.5 inline size-icon-sm text-danger" /> : null}{(w.percent ?? 0) >= ACCOUNTS.usage.warnAtPercent ? <span className="sr-only"> {(w.percent ?? 0) >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}</span> : null}</span>
-            <span className={cn('hidden truncate sm:inline', p >= ACCOUNTS.usage.warnAtPercent && 'font-medium', p >= 100 ? 'text-danger-text' : p >= ACCOUNTS.usage.warnAtPercent ? 'text-attn-text' : undefined)}>{p >= ACCOUNTS.usage.warnAtPercent ? `${p >= 100 ? ACCOUNTS.copy.meterFull : ACCOUNTS.copy.meterNear}${reset ? ' \u00b7 ' : ''}` : ''}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
+          <div key={w.id} data-usage-window={w.id} data-state={bar.state} className="contents">
+            <Tooltip bare label={info.tooltip}><span className="truncate">{name}</span></Tooltip>
+            <LimitMeter bar={bar} label={`${name} usage`} />
+            <span data-limit-figure className={cn('text-right tabular-nums font-medium', limitTextTone(bar.state))}>{bar.figure}</span>
+            <span className="hidden truncate sm:inline">{bar.word ? <span className={cn('font-medium', limitTextTone(bar.state))}>{`${bar.word}${reset ? ' \u00b7 ' : ''}`}</span> : null}{reset ? <span className="font-normal text-muted-foreground">{`${ACCOUNTS.copy.usageResets} ${reset}`}</span> : null}</span>
           </div>
         );
       })}
       {pots.map((w) => {
         const info = windowInfo(w.id, w.resetsAt);
         const reset = resetText(w.resetsAt, now);
-        const money = w.left !== undefined ? `$${w.left.toFixed(2)}${w.cap !== undefined ? ` of $${w.cap.toFixed(2)}` : ''}` : `${w.percent}% used`;
+        const money = w.left !== undefined ? `$${w.left.toFixed(2)}${w.cap !== undefined ? ` of $${w.cap.toFixed(2)}` : ''}` : limitFigureText({ used: limitUsed(w.percent), reached: false });
         return (
           <p key={w.id} data-usage-pot={w.id} title={info.tooltip} className="col-span-full text-xs text-muted-foreground">
             {info.label} · {money}{reset ? ` · ${ACCOUNTS.copy.usageResets} ${reset}` : ''}{info.applies ? ` · ${info.applies}` : ''}
@@ -103,7 +114,7 @@ export function detailWithout(detail: string | undefined, omit: string | undefin
 }
 /** Ticket 274: what a check that could not say signed in / signed out is called. */
 const PROBLEM_LABEL: Record<NonNullable<AccountStatus['problem']>, string> = {
-  'timed-out': 'Timed out', 'cli-missing': 'Claude Code not found', error: 'Check failed', 'no-answer': 'No answer',
+  'timed-out': 'Timed out', 'cli-missing': 'Claude not found', error: 'Check failed', 'no-answer': 'No answer',
 };
 export const stateLabel = (s: AccountStatus): string => (s.problem ? PROBLEM_LABEL[s.problem] : STATE_LABEL[s.state]);
 /** "12:03" today, "Mon 12:03" before, from epoch ms. */
@@ -118,13 +129,14 @@ export function StatusLine({ status, pending = false, omit, compact = false, hid
   // ticket 274: a check in progress always says so, even when an older answer is on screen.
   if (pending) return <span role="status" data-testid="account-checking" className="text-xs text-muted-foreground">Checking…{status ? ` (last: ${stateLabel(status).toLowerCase()}, ${clockText(status.checkedAt)})` : ''}</span>;
   if (!status) return <span className="text-xs text-muted-foreground">{ACCOUNTS.copy.unknown}</span>;
-  const label = stateLabel(status);
-  const detail = hideDetail ? '' : detailWithout(status.detail, omit);
+  const usageUnknown = status.detail === ANTIGRAVITY.copy.unknownCheck;
+  const label = usageUnknown ? ANTIGRAVITY.copy.unknownCheck : stateLabel(status);
+  const detail = usageUnknown || hideDetail ? '' : detailWithout(status.detail, omit);
   const when = `checked ${clockText(status.checkedAt)}${status.elapsedMs !== undefined ? ` in ${tookText(status.elapsedMs)}` : ''}`;
   return (
     <span data-account-state={status.state} data-account-problem={status.problem} className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
       <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', status.problem ? 'bg-muted-foreground' : STATE_TONE[status.state])} />
-      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''} · ${when}`}>{label}{detail ? ` · ${detail}` : ''}{compact ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
+      <span className="min-w-0 truncate" title={`${label}${status.detail ? ` · ${status.detail}` : ''}${usageUnknown ? '' : ` · ${when}`}`}>{label}{detail ? ` · ${detail}` : ''}{compact || usageUnknown ? null : <> · <span data-testid="account-checked-at">{when}</span></>}</span>
     </span>
   );
 }

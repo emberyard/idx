@@ -1,20 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadThemeChoice } from './theme';
+import { loadVoicePrefs } from './chat/voice';
 import { PhoneNav } from './nav';
-import { AppState, Linking } from 'react-native';
+import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import type { Connection } from '@idx/phone-core';
+import { originOfSocketUrl, type Connection } from '@idx/phone-core';
 import { loadHosts, type PairedHost } from './hosts';
+import { wayOf } from '@idx/protocol/phone-ways';
 import { restoreLists, saveLists } from './cache';
-import { connect, loadHome, loadLabs } from './net';
+import { connect, learnAddresses, loadHome, loadLabs, type PhoneConnection } from './net';
 import { onProject, onProjectRemoved, onSessionEvent, useApp } from './store';
 import { useTheme } from './theme';
 import { PairScreen } from './screens/Pair';
 import { UpdateNeededScreen } from './screens/UpdateNeeded';
 import { featureSince } from '@idx/protocol/config-compat';
 import { putPr } from './ship';
-import { applyLink, clearAutoSkip, openSingleWait } from './links';
+import { applyLink, clearAutoSkip, openSingleWait, subscribeLinks, updateKind } from './links';
+import { useNightlyUpdates } from './nightly/updates';
+import { useRefind } from './find/refind';
 
 /**
  * IDX-674 P1: the native iPhone app. Not paired: the pairing screen. Paired: one socket to the Mac (bearer token from the
@@ -23,7 +27,7 @@ import { applyLink, clearAutoSkip, openSingleWait } from './links';
 export function App() {
   const hosts = useApp((x) => x.hosts);
   const { name } = useTheme();
-  useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); void loadThemeChoice(); }, []);
+  useEffect(() => { void loadHosts().then((h) => useApp.setState({ hosts: h })); void loadThemeChoice(); void loadVoicePrefs(); }, []);
   const host = hosts?.[0] ?? null;
   return (
     <SafeAreaProvider>
@@ -34,16 +38,21 @@ export function App() {
 }
 
 function Paired({ host }: { host: PairedHost }) {
-  const conn = useMemo(() => connect(host), [host]);
-  useLive(conn);
+  // IDX-1344: one connection per pairing. A changed address list updates it in place (a new host object must not reconnect).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const conn = useMemo(() => connect(host), [host.origin, host.token]);
+  useLive(conn, host);
   useSavedLists(host.origin);
   useOpenWaiting();
+  useNightlyUpdates(host);
+  // IDX-1356: a Mac paired by finding it on this Wi-Fi is found again while the app is in front (a changed IP or port heals itself).
+  useRefind(conn, host);
   const compat = useApp((x) => x.compat);
   // A Mac that is too old can still be read. The phone app being too old stays a wall.
   const [readOnly, setReadOnly] = useState(false);
   const macTooOld = compat?.verdict === 'mac-too-old';
   if (compat && compat.verdict !== 'ok' && !(macTooOld && readOnly)) {
-    return <UpdateNeededScreen kind={macTooOld ? 'macOld' : 'appOld'} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
+    return <UpdateNeededScreen kind={updateKind(compat.verdict, compat.hostVersion)} hostVersion={compat.hostVersion} minVersion={featureSince('pair.native')} origin={host.origin}
       onTryAgain={() => { useApp.setState({ compat: null }); conn.stop(); conn.start(); }}
       {...(macTooOld ? { onReadOnly: () => setReadOnly(true) } : {})} />;
   }
@@ -56,9 +65,7 @@ function useOpenWaiting(): void {
   const homeLoaded = useApp((s) => s.homeLoaded);
   useEffect(() => {
     const open = (url: string | null | undefined) => { if (url) applyLink(url); };
-    void Linking.getInitialURL().then(open);
-    const sub = Linking.addEventListener('url', (e) => open(e.url));
-    return () => sub.remove();
+    return subscribeLinks(open);
   }, []);
   useEffect(() => { if (homeLoaded) openSingleWait(); }, [attention, homeLoaded]);
   useEffect(() => {
@@ -89,11 +96,14 @@ function useSavedLists(origin: string): void {
 /** Waits for the Labs read after the lists, so the saved copy knows which screens to show. */
 const SAVE_DELAY_MS = 1500;
 
-function useLive(conn: Connection): void {
+function useLive(conn: PhoneConnection, host: PairedHost): void {
   useEffect(() => {
+    const setWay = (): void => useApp.setState({ way: wayOf(originOfSocketUrl(conn.activeUrl)) });
+    setWay();
     const offs = [
+      conn.onAddress(setWay),
       conn.onState((st) => useApp.setState((x) => ({ conn: st, offlineSince: st === 'online' ? null : x.offlineSince ?? Date.now() }))),
-      conn.onCompat((n) => useApp.setState({ compat: n })),
+      conn.onCompat((n) => { useApp.setState({ compat: n }); void learnAddresses(conn, host.origin, n.addresses); }),
       conn.onOnline(() => { void loadHome(conn).catch(() => undefined); void loadLabs(conn); }),
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => useApp.setState({ attention: p.items })),
@@ -111,5 +121,6 @@ function useLive(conn: Connection): void {
       sub.remove();
       conn.stop();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn]);
 }

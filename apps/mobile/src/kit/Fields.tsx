@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Switch as NativeSwitch, TextInput, View, type St
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { CHROME_SCALE, HAIRLINE, HIT, MAX_SCALE, MEDIUM, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { Button } from './Button';
-import { Icon, T } from './base';
+import { Icon, IconTile, T, type IconName } from './base';
 import { ROW_SIZES } from './Row';
 
 /**
@@ -74,7 +74,7 @@ export function SearchField({ value, onChange, placeholder, testID, onCancel }: 
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} testID={testID} />
         {value.length > 0 ? (
           <Pressable accessibilityRole="button" accessibilityLabel={PHONE_V2.copy.search.cancel} onPress={() => onChange('')} testID={`${testID}-clear`} hitSlop={SPACE.md}
-            style={[st.clear, { backgroundColor: c['subtle-foreground'] }]}>
+            style={({ pressed }) => [st.clear, { backgroundColor: c['subtle-foreground'] }, pressed ? { opacity: 0.6 } : null]}>
             <Icon name="close" color={c.background} size={SPACE.md} />
           </Pressable>
         ) : null}
@@ -85,13 +85,18 @@ export function SearchField({ value, onChange, placeholder, testID, onCancel }: 
 }
 
 /** A settings switch row. The track and thumb use surface tokens; the on state uses the ink accent, never a second colour. */
-export function Switch({ label, hint, value, onChange, disabled, testID, first }: {
+export function Switch({ label, hint, value, onChange, disabled, testID, first, icon, showHint }: {
   label: string; hint?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean; testID: string; first?: boolean;
+  /** A leading symbol tile (Settings rows). */ icon?: IconName; /** Show the hint as a line under the label (Settings), not only to VoiceOver. */ showHint?: boolean;
 }) {
   const { c } = useTheme();
   return (
     <View testID={testID} style={[st.switchRow, { borderTopWidth: first ? 0 : HAIRLINE, borderTopColor: c.separator, opacity: disabled ? 0.38 : 1 }]}>
-      <T style={[TYPE.body, st.grow, { color: c['foreground-strong'] }]}>{label}</T>
+      {icon ? <IconTile name={icon} color={c.foreground} fill={c.muted} /> : null}
+      <View style={st.grow}>
+        <T style={[TYPE.body, { color: c['foreground-strong'] }]}>{label}</T>
+        {hint && showHint ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]}>{hint}</T> : null}
+      </View>
       <NativeSwitch style={st.noShrink} accessibilityLabel={label} accessibilityHint={hint} value={value} onValueChange={onChange} disabled={disabled} trackColor={{ false: c.muted, true: c.accent }} thumbColor={c.card} ios_backgroundColor={c.muted} />
     </View>
   );
@@ -106,7 +111,7 @@ export function Segmented<V extends string>({ value, options, onChange, testID }
         const on = o.id === value;
         return (
           <Pressable key={o.id} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={o.label} onPress={() => onChange(o.id)} testID={`${testID}-${o.id}`}
-            style={[st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null]}>
+            style={({ pressed }) => [st.segmentPart, on ? { backgroundColor: c.card, borderColor: c.accent, borderWidth: HAIRLINE } : null, pressed ? { opacity: 0.6 } : null]}>
             <T style={[TYPE.subhead, MEDIUM, { color: on ? c['foreground-strong'] : c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{o.label}</T>
           </Pressable>
         );

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
 import { HEADLESS, SECRETS, fallbackShellFor, hostUrl } from '@idx/protocol/config';
+import { REMOTE_HOST } from '@idx/protocol/config-remote-host';
+import { headlessTokenPath } from '@idx/protocol/remote-host';
 import { readLock, startHost, type RunningHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
 import { bindAllowed, defaultHeadlessDataDir, parseHostArgs } from '../src/headless/options.js';
@@ -20,7 +22,7 @@ describe('IDX-701 parseHostArgs', () => {
 
   it('defaults to loopback, the fixed port, auto secrets and the XDG data folder on Linux', () => {
     expect(parseHostArgs(['--headless'], {}, HOME, 'linux')).toEqual({
-      kind: 'headless', options: { dataDir: '/home/me/.local/share/idx', bind: '127.0.0.1', port: HEADLESS.defaultPort, secrets: 'auto' },
+      kind: 'headless', options: { dataDir: '/home/me/.local/share/idx', bind: '127.0.0.1', port: HEADLESS.defaultPort, secrets: 'auto', detach: false },
     });
     expect(defaultHeadlessDataDir({ XDG_DATA_HOME: '/srv/data' }, HOME, 'linux')).toBe('/srv/data/idx');
     expect(defaultHeadlessDataDir({ IDX_DATA_DIR: '/d' }, HOME, 'linux')).toBe('/d');
@@ -29,7 +31,7 @@ describe('IDX-701 parseHostArgs', () => {
 
   it('reads --data, --bind, --port and --secrets in both spellings', () => {
     expect(parseHostArgs(['--headless', '--data=/srv/idx', '--bind', '100.101.102.103', '--port=0', '--secrets', 'keyfile'], {}, HOME, 'linux')).toEqual({
-      kind: 'headless', options: { dataDir: '/srv/idx', bind: '100.101.102.103', port: 0, secrets: 'keyfile' },
+      kind: 'headless', options: { dataDir: '/srv/idx', bind: '100.101.102.103', port: 0, secrets: 'keyfile', detach: false },
     });
   });
 
@@ -48,6 +50,25 @@ describe('IDX-701 parseHostArgs', () => {
     expect(parseHostArgs(['--headless', '--secrets', 'plaintext'], {}, HOME, 'linux').kind).toBe('error');
     expect(parseHostArgs(['--headless', '--public'], {}, HOME, 'linux')).toEqual({ kind: 'error', message: 'Unknown argument: --public' });
     expect(parseHostArgs(['--help'], {}, HOME, 'linux')).toEqual({ kind: 'help' });
+  });
+
+  it('treats a leading start like --headless and keeps a later start word as desktop', () => {
+    expect(parseHostArgs(['start', '--data', '/srv/idx', '--port', '47111'], {}, HOME, 'linux')).toEqual({
+      kind: 'headless', options: { dataDir: '/srv/idx', bind: '127.0.0.1', port: 47111, secrets: 'auto', detach: false },
+    });
+    expect(parseHostArgs(['start', '--detach', '--token', 'abcdEFGH-0123456789'], {}, HOME, 'linux')).toMatchObject({
+      kind: 'headless', options: { detach: true, token: 'abcdEFGH-0123456789' },
+    });
+    expect(parseHostArgs(['--data', '/x', 'start'], {}, HOME, 'linux')).toEqual({ kind: 'desktop' });
+  });
+
+  it('parses health without touching a data folder, and refuses a short token', () => {
+    expect(REMOTE_HOST.defaultPort).toBe(HEADLESS.defaultPort);
+    expect(parseHostArgs(['health'], {}, HOME, 'linux')).toEqual({ kind: 'health', address: '127.0.0.1', port: REMOTE_HOST.defaultPort });
+    expect(parseHostArgs(['health', '--address', 'localhost', '--port', '9'], {}, HOME, 'linux')).toEqual({ kind: 'health', address: '127.0.0.1', port: 9 });
+    expect(parseHostArgs(['health', '--data', '/x'], {}, HOME, 'linux').kind).toBe('error');
+    expect(parseHostArgs(['start', '--token', 'short'], {}, HOME, 'linux')).toMatchObject({ kind: 'error', message: REMOTE_HOST.copy.badToken });
+    expect(parseHostArgs(['start', '--detach', '--port', '0'], {}, HOME, 'linux')).toMatchObject({ kind: 'headless', options: { detach: true, port: 0 } });
   });
 
   it('brackets IPv6 in the host URL and uses POSIX sh off macOS', () => {
@@ -153,6 +174,24 @@ describe('IDX-701 headless host', () => {
     await c.ready;
     return c;
   };
+
+  it('IDX-1334: a self-made token goes to its own owner-only file outside the data folder, never to host.json', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'idx-headless-home-')));
+    const file = headlessTokenPath(home, dataDir);
+    const host = await startHost({
+      dataDir, eagerResume: 0, log: () => undefined, headless: true, bind: '127.0.0.1', insecureSecrets: false, tokenFile: file,
+      drivers: { claude: (id) => new FakeDriver(id, { autoReply: true }) },
+      secretsSelfProvide: () => headlessSecretsKey({ root: dataDir, mode: 'keyfile', warn: () => undefined }),
+    });
+    hosts.push(host);
+    expect(file.startsWith(`${home}/${REMOTE_HOST.tokenDir}/`)).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ token: host.token, port: host.port });
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(statSync(join(home, REMOTE_HOST.tokenDir)).mode & 0o777).toBe(0o700);
+    expect(readFileSync(host.paths.lockfile, 'utf8')).not.toContain(host.token);
+    expect(readLock(host.paths.lockfile)?.token).toBe(readLock(host.paths.lockfile)?.bridgeToken);
+    rmSync(home, { recursive: true, force: true });
+  });
 
   it('unlocks itself, says how the key is kept, and keeps its host id and saved keys across a restart', async () => {
     const h1 = await boot();

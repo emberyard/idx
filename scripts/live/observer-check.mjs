@@ -55,7 +55,7 @@ try {
   const state = () => M.eval(`(() => ({
     list: [...document.querySelectorAll('[data-needs-row]')].map((b) => ({ id: b.dataset.needsRow, rule: b.dataset.needsReason, text: b.innerText.replace(/\\s+/g, ' '), label: b.getAttribute('aria-label') })),
     watch: !!document.querySelector('[data-watch-list]'),
-    marks: [...document.querySelectorAll('[data-observer-mark]')].map((m) => ({ rule: m.dataset.observerMark, text: m.innerText.replace(/\\s+/g, ' '), bg: getComputedStyle(m).backgroundColor, title: m.getAttribute('title') })),
+    marks: [...document.querySelectorAll('[data-observer-mark]')].map((m) => ({ rule: m.dataset.observerMark, text: m.innerText.replace(/\\s+/g, ' '), bg: getComputedStyle(m).backgroundColor, title: m.getAttribute('aria-description') || m.getAttribute('title') })),
   }))()`);
   const reloadWith = async (patch) => {
     await M.eval(`(() => { const p = JSON.parse(localStorage.getItem('idx.prefs') || '{}'); localStorage.setItem('idx.prefs', JSON.stringify({ ...p, ...${JSON.stringify(patch)} })); location.reload(); })()`);

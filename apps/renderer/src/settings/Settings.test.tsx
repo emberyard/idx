@@ -7,10 +7,10 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { SettingsNav } from './SettingsNav';
-import { SettingsView } from './SettingsView';
+import { SettingsShell } from './SettingsView';
 
-const ui = <><SettingsNav /><SettingsView /></>;
+// ticket 1259: the whole Settings dialog (header with the way back, page list, page).
+const ui = <SettingsShell />;
 const openAdvanced = async (user: { click: (el: Element) => Promise<void> }, id = 'general') => {
   const toggle = document.querySelector(`[data-advanced-toggle="${id}"]`);
   if (toggle && toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
@@ -21,24 +21,41 @@ describe('Settings', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const h1 = screen.getAllByRole('heading', { level: 1 });
     expect(h1).toHaveLength(1);
-    expect(h1[0]).toHaveTextContent('General');
+    expect(h1[0]).toHaveTextContent('Chats');
   });
   it('navigates sections and goes back', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings' } });
-    expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Chats' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
-    expect(screen.getByRole('heading', { name: 'Keyboard' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+    // ticket 1327: the shortcut list is one row, closed at rest; it opens in place.
+    expect(screen.queryByText('⌘K')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shortcut-list-toggle')).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByTestId('shortcut-list-toggle'));
     expect(screen.getByText('⌘K')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
+  });
+  it('ticket 1327: Diagnostics is one closed row under About and updates; a click or a link to it opens it in place', async () => {
+    const { user, unmount } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
+    const toggle = () => document.querySelector('[data-also-toggle="diagnostics"]') as HTMLElement;
+    expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle()).toHaveTextContent('Diagnostics');
+    expect(document.querySelector('[data-settings-section="Health"]')).toBeNull();
+    expect(document.querySelector('[data-settings-section="Version and updates"]')).not.toBeNull();
+    await user.click(toggle());
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(document.querySelector('[data-settings-section="Health"]')).not.toBeNull();
+    unmount();
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   });
   it('IDX-498: Shortcuts lists the muted hints and "Remind me again" undoes one', async () => {
     const { useLearn } = await import('../keys/learnStore');
     const { EMPTY_LEARN } = await import('../keys/hintEngine');
     useLearn.setState({ state: { ...EMPTY_LEARN, muted: { 'sidebar.toggle': true } } });
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
     const list = screen.getByTestId('muted-hints');
     expect(list).toHaveTextContent('Toggle sidebar');
     await user.click(within(list).getByRole('button', { name: 'Remind me again' }));
@@ -49,7 +66,8 @@ describe('Settings', () => {
   it('Shortcuts lists every row of the shared table, grouped: app, composer, permission cards, ⌘K', async () => {
     const { SHORTCUTS } = await import('#config');
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Keyboard' }));
+    await user.click(screen.getByRole('button', { name: 'Appearance' }));
+    await user.click(screen.getByTestId('shortcut-list-toggle'));
     for (const g of ['Everywhere', 'Composer', 'Permission cards', 'In the ⌘K palette']) expect(screen.getByRole('heading', { name: g })).toBeInTheDocument();
     for (const s of SHORTCUTS) expect(screen.getByRole('group', { name: s.label })).toBeInTheDocument();
     for (const l of ['Redirect: stop the reply, even a running tool, and send', 'New line', 'Previous / next prompt', 'Allow once', 'Stop the running reply']) expect(screen.getByText(l)).toBeInTheDocument();
@@ -69,28 +87,29 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Reset to default: New chats open as' }));
     expect(usePrefs.getState()).toMatchObject({ chatSurface: 'last', chatSurfaceChosen: false });
   });
-  it('Open files in lists the installed editors plus System default; the first installed is the default (audit D4)', async () => {
-    vi.mocked(pm().listEditors).mockResolvedValue(['vscode', 'zed', 'xcode']);
+  it('IDX-1247: the editor setting starts at System default with the installed editors after it; only a pick sets an editor', async () => {
+    vi.mocked(pm().listEditors).mockResolvedValue(['cursor', 'vscode', 'zed']);
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(document.querySelector<HTMLButtonElement>('[data-advanced-toggle="general"]')!);
-    await user.click(await screen.findByRole('button', { name: 'Open files in: VS Code' }));
-    expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['VS Code', 'Zed', 'Xcode', 'System default']);
+    await user.click(await screen.findByRole('button', { name: 'Editor for “Open in editor”: System default' }));
+    expect(screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent)).toEqual(['System default', 'Cursor', 'VS Code', 'Zed']);
+    expect(usePrefs.getState().editor).toBeNull();
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Zed/ }));
     expect(usePrefs.getState().editor).toBe('zed');
     expect(JSON.parse(localStorage.getItem('idx.prefs') ?? '{}').editor).toBe('zed');
-    expect(screen.getByRole('button', { name: 'Open files in: Zed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editor for “Open in editor”: Zed' })).toBeInTheDocument();
   });
   it('general prefs persist', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Appearance' }));
     await user.click(screen.getByRole('button', { name: `${CHAT_WIDTH.copy.section}: Auto` }));
-    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['Auto', 'Narrow', 'Medium', 'Wide', 'Full']);
+    expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['Auto', 'Standard', 'Wide', 'Full']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: 'Wide' }));
     expect(usePrefs.getState().chatWidth).toBe('wide');
   });
   it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Trust' }));
+    await user.click(screen.getByRole('button', { name: 'Trust and permissions' }));
     expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
@@ -119,26 +138,27 @@ describe('Settings', () => {
     expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ sandboxCleanupDays: 30 });
     await screen.findByRole('button', { name: 'Archive idle sandboxes after: 30 days' });
   });
-  it('tidy up empty chats (IDX-192): off by default, can be turned on', async () => {
+  it('tidy up empty chats: on when unset, and an explicit off is saved', async () => {
     let on: boolean | undefined;
     const client = createFakeHost({ 'settings.get': () => ({ sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }), 'settings.set': (p) => { on = p.tidyEmptyChats ?? on; return { sandboxCleanupDays: 0, ...(on === undefined ? {} : { tidyEmptyChats: on }) }; } });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data' } });
     const box = await screen.findByRole('switch', { name: 'Archive empty chats' });
     await waitFor(() => expect(box).toBeEnabled());
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
     await user.click(box);
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: true });
-    await waitFor(() => expect(box).toBeChecked());
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ tidyEmptyChats: false });
+    await waitFor(() => expect(box).not.toBeChecked());
   });
-  it('auto-continue after restart (ticket 422): off by default; the per-project choice is in the project menu, not here', async () => {
+  it('carry on after a restart (ticket 1382): on by default with one honest line; turning it off stores an explicit Off; per project stays in the project menu', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; } } as never);
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', projects: { p1: makeProject({ id: 'p1', name: 'Alpha' }) } } });
-    const box = await screen.findByRole('switch', { name: 'Auto-continue interrupted work after restart' });
+    const box = await screen.findByRole('switch', { name: 'Carry on working chats after a restart' });
     await waitFor(() => expect(box).toBeEnabled());
-    expect(box).not.toBeChecked();
+    expect(box).toBeChecked();
+    expect(screen.getAllByText('Chats that were working carry on by themselves. Chats waiting for you ask again.').length).toBeGreaterThan(0);
     await user.click(box);
-    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: true });
+    expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ autoContinueInterrupted: false });
     expect(screen.queryByTestId('auto-continue-projects')).toBeNull();
   });
   it('sub-agent progress lines (IDX-342): on by default, says the cost in plain words, can be turned off', async () => {
@@ -174,7 +194,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Accounts & agents' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agents and accounts' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

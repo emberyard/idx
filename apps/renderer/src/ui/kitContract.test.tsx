@@ -31,6 +31,7 @@ import { Radio, RadioGroup } from './Radio';
 import { ResizeHandle } from './ResizeHandle';
 import { Row } from './Row';
 import { DateRange } from './DateRange';
+import { DateTime } from './DateTime';
 import { SearchField } from './SearchField';
 import { Segmented } from './Segmented';
 import { Select } from './Select';
@@ -46,6 +47,7 @@ import { Tooltip } from './Tooltip';
 import { TextLink } from './TextLink';
 import { Truncate } from './Truncate';
 import { VirtualList } from './VirtualList';
+import { tipOf } from '../test/tooltip';
 
 // ticket 1164 (wave 3, lane K0): the desktop kit equals the shared contract in @idx/tokens (`KIT`), and every component draws what the contract says:
 // its `data-kit` / `data-variant` / `data-size` marks, the height token of each size, and the shared 2 px focus ring.
@@ -111,6 +113,7 @@ const SCENES: Record<KitName, (variant: string, sz?: string) => ReactElement | n
   ResizeHandle: (v) => <ResizeHandle orientation={v as 'vertical'} label="Resize" value={5} min={0} max={9} defaultValue={5} direction={1} onChange={noop} />,
   StopConfirm: (v) => <StopConfirm question="Stop?" onConfirm={noop} onCancel={noop} destructive={v === 'destructive'} />,
   DateRange: () => <DateRange label="Range" from="2026-10-31" to="2026-11-07" triggerLabel="31 Oct – 7 Nov" onChange={noop} />,
+  DateTime: (v, s) => <DateTime label="When" mode={v === 'date' ? 'date' : 'datetime'} value={v === 'date' ? '2026-11-13' : '2026-11-13T14:41'} onValueChange={noop} size={(s as 'md') ?? 'md'} />,
 };
 
 afterEach(() => { cleanup(); act(() => { useToasts.setState({ items: [] }); }); });
@@ -139,7 +142,7 @@ for (const name of kitFor('desktop')) {
           if (name === 'Tooltip') await user.tab();
           const el = document.querySelector<HTMLElement>(`[data-kit="${kebab(name)}"][data-variant="${variant}"]`);
           expect(el, `[data-kit="${kebab(name)}"][data-variant="${variant}"]`).not.toBeNull();
-          if (sz && ['Button', 'IconButton', 'Input', 'SearchField', 'Select', 'Segmented', 'Chip', 'Row', 'Table', 'Card', 'Dialog', 'Kbd'].includes(name)) {
+          if (sz && ['Button', 'IconButton', 'Input', 'SearchField', 'Select', 'Segmented', 'Chip', 'Row', 'Table', 'Card', 'Dialog', 'Kbd', 'DateTime'].includes(name)) {
             expect(el, 'data-size').toHaveAttribute('data-size', sz);
           }
           expect(container).toBeTruthy();
@@ -150,7 +153,7 @@ for (const name of kitFor('desktop')) {
 }
 
 describe('heights are the contract px', () => {
-  const HEIGHTED: Array<[KitName, string]> = [['Button', ''], ['IconButton', ''], ['Input', ''], ['SearchField', ''], ['Select', ''], ['Chip', ''], ['Row', ' > div, [data-kit="row"] > button'], ['Kbd', ''], ['Badge', '']];
+  const HEIGHTED: Array<[KitName, string]> = [['Button', ''], ['IconButton', ''], ['Input', ''], ['SearchField', ''], ['Select', ''], ['Chip', ''], ['Row', ' > div, [data-kit="row"] > button'], ['Kbd', ''], ['Badge', ''], ['DateTime', '']];
   for (const [name, inner] of HEIGHTED) {
     const impl = KIT_IMPL[name]!;
     for (const [sz, want] of Object.entries(impl.sizes)) {
@@ -193,7 +196,7 @@ describe('focus by keyboard is the one 2 px steel-blue ring', () => {
 });
 
 describe('every kit file paints with tokens only', () => {
-  const UI = ['Card', 'Row', 'Notice', 'Chip', 'Meter', 'Table', 'Field', 'Textarea', 'Select', 'SearchField', 'Popover', 'Button'];
+  const UI = ['Card', 'Row', 'Notice', 'Chip', 'Meter', 'Table', 'Field', 'Textarea', 'Select', 'SearchField', 'Popover', 'Button', 'DateTime'];
   for (const f of UI) {
     it(f, () => {
       const src = readFileSync(join(here, `${f}.tsx`), 'utf8');
@@ -229,7 +232,7 @@ describe('the contract props (IDX-1164 K6): every prop the contract names is exp
     expect(root.querySelector('button [data-row-below]')).toBeNull();
     const title = root.querySelector<HTMLElement>('[data-row-title]')!;
     expect(title).toHaveAttribute('data-chat-title', 'x');
-    expect(title).toHaveAttribute('title', 'Release notes for November');
+    expect(tipOf(title)).toBe('Release notes for November');
   });
   it('Chip: ariaLabel names the chip, removeLabel names its x button', () => {
     render(<><Chip variant="value" label="All tabs 5" ariaLabel="All browser tabs" /><Chip variant="removable" label="src/app" removeLabel="Remove folder src/app" onRemove={noop} /></>);

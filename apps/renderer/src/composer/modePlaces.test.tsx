@@ -1,4 +1,4 @@
-import { GLOSSARY, MENU_DANGER, MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
+import { GLOSSARY, MODE_MENU, MODELS, PERMISSION_MODES, type PermissionModeId } from '#config';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,9 +13,11 @@ import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { ModeGlyph } from '../ui/ModeGlyph';
 import { ProjectName } from '../sidebar/ProjectRow';
 import { SessionRow } from '../sidebar/SessionRow';
-import { BypassConfirm, BypassNotice } from './BypassConfirm';
+import { BypassConfirm } from './BypassConfirm';
 import { Composer } from './Composer';
 import { ModePicker } from './Pickers';
+import { openChatOptions } from '../test/composerMenus';
+import { tipOf } from '../test/tooltip';
 
 /**
  * Ticket 1171 (colour lane M): ONE mode scale, drawn the same in every place a mode is shown. This renders every mode in every place and
@@ -78,20 +80,18 @@ describe('every mode in every place (ticket 1171)', () => {
       // The chip.
       const chip = await screen.findByRole('button', { name: `Mode: ${info(id).label}` });
       expectTone(chip, id, 'composer chip');
-      expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / the disclosure is a chevron, not a mode icon').not.toBeNull();
-      expect(chip.querySelector(`svg[class*="lucide-${info(id).icon}"]`), 'composer chip / the word stands alone').toBeNull();
+      // v5: a shield and the word, no chevron. Run without asking wears the alert shield (ink, the colour rule), every other mode the plain shield.
+      expect(chip.querySelector('svg.lucide-chevron-down'), 'composer chip / no chevron').toBeNull();
+      expect(chip.querySelector(id === 'bypass' ? 'svg.lucide-shield-alert' : 'svg.lucide-shield'), 'composer chip / the shield').not.toBeNull();
       expect(chip).toHaveTextContent(info(id).label);
       expect(chip.className).not.toMatch(/danger/);
       expect(chip).not.toHaveClass('bg-danger-surface');
       expect(chip.querySelector('[data-mode-bars]'), 'composer chip does not repeat the bars beside the word').toBeNull();
-      const line = document.querySelector('[data-bypass-notice]');
-      if (id === 'bypass') {
-        expect(line).not.toBeNull();
-        expect(line!.className).not.toMatch(/bg-danger/);
-        expect(line).toHaveTextContent(MENU_DANGER.bypass);
-      } else expect(line).toBeNull();
+      expect(document.querySelector('[data-bypass-notice]')).toBeNull();
+      if (id === 'bypass') expect(chip.querySelector('[data-mode-caution-glyph]')).not.toBeNull();
+      else expect(chip.querySelector('[data-mode-caution-glyph]')).toBeNull();
       // Chat settings: the row, then its options.
-      await user.click(await screen.findByTestId('chat-settings-chip'));
+      await openChatOptions(user);
       const popover = screen.getByTestId('chat-settings-popover');
       const row = within(popover).getByTestId('chat-setting-mode');
       expectTone(row.querySelector('button, [role="group"]')!, id, 'chat settings row');
@@ -104,15 +104,13 @@ describe('every mode in every place (ticket 1171)', () => {
         expectTone(opt, oid, 'chat settings option');
         expectBars(opt, oid, 'chat settings option');
       }
-      // The sliders icon on the chip itself follows the worst row, and nothing else on this screen is red for a quiet mode.
-      expect(screen.getByTestId('chat-settings-chip').querySelector('svg')!.getAttribute('class')).not.toMatch(/danger|attn/);
     });
 
     it(`${id}: its row in the mode menu`, async () => {
       const { user } = renderWithIdx(<ModePicker />, { state: chat(id) });
       await user.click(await screen.findByRole('button', { name: `Mode: ${info(id).label}` }));
-      const inMore = (MODE_MENU.extra as readonly string[]).includes(id);
-      if (inMore) await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+      // ticket 1406: a chat on Auto or Don't ask shows its row in the main list (checked, with where it is set); no More modes by default.
+      expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
       const item = screen.getAllByRole('menuitemcheckbox').find((i) => i.textContent?.startsWith(info(id).label))!;
       expect(item).toBeDefined();
       // IDX-1183 R3-34: the mode menu is one line. Bars and the red Bypass label left this menu; the icon and the word stay.
@@ -144,7 +142,8 @@ describe('every mode in every place (ticket 1171)', () => {
       else {
         expectTone(pbadge!, id, 'sidebar project row');
         expectIcon(pbadge!, id, 'sidebar project row');
-        expect(pbadge).toHaveAttribute('title', GLOSSARY.chip.mode(info(id).label, id));
+        expect(pbadge).not.toHaveAttribute('title');
+        expect(tipOf(pbadge!)).toBe(GLOSSARY.chip.mode(info(id).label, id));
         expect(pbadge).toHaveAttribute('aria-label', `Permission mode: ${info(id).label}. ${info(id).description}`);
         expect(pbadge!.querySelector('[data-mode-bars]')).toBeNull();
       }
@@ -162,24 +161,12 @@ describe('every mode in every place (ticket 1171)', () => {
     });
   }
 
-  it('IDX-1190: Bypass is a once-only notice, not a red band, and the box keeps a neutral edge', async () => {
-    const { user, unmount } = renderWithIdx(<BypassNotice onDismiss={() => usePrefs.getState().update({ bypassNoticeDismissed: true })} />);
-    const line = document.querySelector('[data-bypass-notice]')!;
-    expect(line.querySelector('[data-kit=notice]')).toHaveAttribute('data-variant', 'info');
-    expect(line.className).not.toMatch(/bg-danger/);
-    expect(line).toHaveTextContent(MENU_DANGER.bypass);
-    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
-    expect(screen.getByTestId('bypass-notice-off')).toHaveTextContent("Don't show again");
-    await user.click(screen.getByTestId('bypass-notice-off'));
-    expect(usePrefs.getState().bypassNoticeDismissed).toBe(true);
-    unmount();
+  it('a chat in Run without asking shows the caution on the chip and no notice above the box', async () => {
+    usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
     renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
     expect(await screen.findByRole('form', { name: 'Composer' })).not.toHaveAttribute('data-mode', 'bypass');
     expect(document.querySelector('[data-bypass-notice]')).toBeNull();
-    document.body.innerHTML = '';
-    usePrefs.setState({ ...DEFAULT_PREFS, bypassNoticeDismissed: false });
-    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
-    expect(document.querySelector('[data-bypass-notice]')).not.toBeNull();
+    expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();
   });
   it('Bypass confirmation names the mode with its icon and word, not the bars', () => {
     renderWithIdx(<BypassConfirm open scope="thisProject" onCancel={() => {}} onConfirm={() => {}} />);
@@ -212,8 +199,10 @@ const sourceFiles = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
 /** Source files that DRAW a mode's name, icon or colour, and where each is tested. Files that only read the mode (to send it, remember it, cycle it) are not places. */
 const MODE_PLACES: Record<string, string> = {
   'composer/Pickers.tsx': 'composer chip + mode menu rows (this file)',
+  'composer/switcher/ModelSwitcher.tsx': 'model tray footer names the mode; the carry confirm names the mode the new chat starts in (plain words, no colour)',
+  'composer/switcher/switcherModel.ts': 'the modes an agent offers and the safe start mode of a carried chat (no drawing)',
   'composer/ChatSettings.tsx': 'chat settings row + options (this file)',
-  'composer/BypassConfirm.tsx': 'once-only notice + confirmation (this file)',
+  'composer/BypassConfirm.tsx': 'confirmation dialog for Settings and project Trust (this file)',
   'sidebar/marks.tsx': 'sidebar chat + project badge (this file)',
   'sidebar/rowDetail.ts': 'badge rule (this file, sidebar/previewLine.test.ts)',
   'chat/ModeChip.tsx': 'header chip (this file)',
@@ -223,12 +212,13 @@ const MODE_PLACES: Record<string, string> = {
   'ui/DropdownMenu.tsx': 'caution row = danger (this file)',
   'composer/modeIcons.ts': 'mode icon table (this file)',
   // These read a mode to do something else; they paint no mode colour of their own.
-  'composer/Composer.tsx': 'mounts BypassNotice once; Shift+Tab note is text',
+  'composer/Composer.tsx': 'Shift+Tab note is text; the box draws no notice',
   'store/cliSwitch.ts': 'a text note about a mode change',
   'store/modes.ts': 'mode memory (no drawing)',
   'sidebar/ProjectRow.tsx': 'mounts ModeBadge',
   'sidebar/SessionRow.tsx': 'mounts ModeBadge',
   'shell/placeMenu.ts': 'a text label of the trust level',
+  'schedules/ScheduledPage.tsx': 'the schedule form picks a mode by name (schedules/ScheduledPage.test.tsx)',
 };
 describe('drift guard: every source that draws a mode is a known place', () => {
   const needle = /\bpermissionModeInfo\(|\bPERMISSION_MODES\b|\bModeGlyph\b|\bModeBadge\b|\bTRUST_LEVELS\[/;
@@ -245,5 +235,15 @@ describe('drift guard: every source that draws a mode is a known place', () => {
       // Pickers.tsx keeps one `warning-foreground`: the metered-account chip (lane S moves it), which is not a mode.
       expect(hits.filter((h) => !(f === 'composer/Pickers.tsx' && h === 'text-warning-foreground')), f).toEqual([]);
     }
+  });
+});
+
+describe('Run without asking lives on the chip', () => {
+  it('a chat opened in that mode shows the chip and no notice', async () => {
+    usePrefs.setState({ ...DEFAULT_PREFS, runWithoutAskingSeen: true });
+    renderWithIdx(<Composer />, { client: host(), state: chat('bypass') });
+    await screen.findByRole('form', { name: 'Composer' });
+    expect(document.querySelector('[data-bypass-notice]')).toBeNull();
+    expect(document.querySelector('[data-picker="mode"] [data-mode-caution-glyph]')).not.toBeNull();
   });
 });

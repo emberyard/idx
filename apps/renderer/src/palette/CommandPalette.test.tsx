@@ -17,11 +17,18 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   const { user, client, store } = renderWithIdx(<CommandPalette />, { state });
   expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
   const input = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
-  // IDX-1150: the search field is a 24px target. The type stays text-base.
-  expect(input).toHaveClass('h-control-xs');
+  // The search field keeps the control-xs floor and can grow with text zoom. The type stays text-base.
+  expect(input).toHaveClass('min-h-control-xs');
+  expect(input).not.toHaveClass('h-control-xs');
   expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
-  expect(within(screen.getByRole('group', { name: 'Chats' })).getByRole('img', { name: 'Working' })).toBeInTheDocument();
-  expect(screen.getAllByRole('option')[0]).toHaveTextContent('blog');
+  // an empty box starts with recent chats (each naming its project), then projects, then the top commands.
+  const recent = screen.getByRole('group', { name: 'Recent chats' });
+  expect(within(recent).getByRole('img', { name: 'Working' })).toBeInTheDocument();
+  expect(within(recent).getByRole('option')).toHaveTextContent('Write launch post');
+  // the fixture's projects are chats with no project (no folder of yours), so the column says so
+  expect(within(recent).getByRole('option').querySelector('[data-palette-project]')).toHaveTextContent('No project');
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Write launch post');
+  expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Recent chats', 'Projects', 'Commands']);
   await user.type(input, 'launch');
   expect(screen.getAllByRole('option')).toHaveLength(1);
   await user.keyboard('{Enter}');
@@ -43,7 +50,7 @@ it('shows an empty state', async () => {
   const { user } = renderWithIdx(<CommandPalette />, { state });
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'qqqqqq');
   // ticket 935: it says what was searched and where; Enter on nothing flashes that note instead of doing nothing.
-  expect(screen.getByTestId('palette-empty')).toHaveTextContent('Nothing matches \u201cqqqqqq\u201d.');
+  expect(screen.getByTestId('palette-empty')).toHaveTextContent('No results match \u201cqqqqqq\u201d.'); // ACTION_COPY.noMatch
   expect(screen.getByTestId('palette-empty')).toHaveTextContent('Searched projects, chats, commands, settings and messages.');
   await user.keyboard('{Enter}');
   expect(screen.getByTestId('palette-empty')).toHaveAttribute('data-nudge', 'true');
@@ -120,13 +127,17 @@ it('searches message text across sessions after a pause and opens the matching s
   await user.type(input, 'b');
   expect(client.calls.some((c) => c.method === 'session.search')).toBe(false);
   await user.type(input, 'ackoff');
-  const group = await screen.findByRole('group', { name: 'Messages' });
-  expect(group).toHaveTextContent('…use exponential backoff here…');
-  expect(group).toHaveTextContent('Write launch post');
-  expect(group).toHaveTextContent('blog');
+  // a hit in a chat is a row of the one Chats group: the chat's title, its project, then the matched line under it.
+  const group = await screen.findByRole('group', { name: 'Chats' });
+  const row = await within(group).findByRole('option', { name: /Write launch post/ });
+  expect(row.querySelector('[data-option-title]')).toHaveTextContent('Write launch post');
+  expect(row.querySelector('[data-option-second]')).toHaveTextContent('…use exponential backoff here…');
+  expect(row.querySelector('[data-option-second] mark')).toHaveTextContent('backoff');
+  expect(row.querySelector('[data-palette-project]')).toHaveTextContent('No project');
+  expect(screen.queryByRole('group', { name: 'Messages' })).toBeNull();
   expect(screen.queryByTestId('palette-searching')).toBeNull();
   expect(client.calls.filter((c) => c.method === 'session.search')).toHaveLength(1);
-  await user.click(screen.getByRole('option', { name: /use exponential backoff/ }));
+  await user.click(row);
   expect(store.getState().activeSessionByProject.p2).toBe('s1');
   expect(store.getState().paletteOpen).toBe(false);
 });
@@ -145,7 +156,7 @@ it('says it is searching message text only when the host is slow, then lists the
   expect(screen.queryByTestId('palette-searching')).toBeNull();
   expect(await screen.findByTestId('palette-searching', {}, { timeout: 2000 })).toHaveTextContent('Searching messages');
   await act(async () => { release([hit]); });
-  expect(await screen.findByRole('group', { name: 'Messages' })).toHaveTextContent('blog');
+  expect((await screen.findByRole('option', { name: /Write launch post/ })).querySelector('[data-option-second]')).toHaveTextContent('…use exponential backoff here…');
   expect(screen.queryByTestId('palette-searching')).toBeNull();
 });
 
@@ -174,18 +185,29 @@ it('ticket 76: 500 projects and 300 "hi" chats stay bounded per group, still off
   expect(options.length).toBeLessThan(120);
   expect(screen.getByRole('group', { name: 'Commands' })).toBeInTheDocument();
   expect(screen.queryByTestId('palette-more')).toBeNull(); // IDX-1178 P5: the footer counts results once, with no "type to search" line
-  expect(screen.getByTestId('palette-count')).toHaveTextContent(/\d+ results/);
-  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('60vh');
+  // the count says what it counts, and the list has a height cap that does not need the whole screen.
+  expect(screen.getByTestId('palette-count')).toHaveTextContent(/^6 chats · 4 projects · 6 commands$/);
+  expect(screen.getByTestId('palette-list').getAttribute('style')).toContain('min(60vh');
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).toMatch(/flex-nowrap/);
   expect(screen.getByTestId('palette-list').nextElementSibling?.className).not.toMatch(/overflow-hidden/);
-  // ticket 935: the chats are drawn under their place (here all chats with no project).
-  const chats = screen.getByRole('group', { name: 'Chats with no project' });
+  // one Recent chats group, capped, ending in Show N more (it opens the Chats filter).
+  const chats = screen.getByRole('group', { name: 'Recent chats' });
+  const chatRows = within(chats).getAllByRole('option');
+  expect(chatRows).toHaveLength(7);
+  expect(chatRows[6]).toHaveTextContent('Show 294 more');
   // same-titled chats carry a time: each row's age, in the sidebar's form (no second, absolute time beside it)
-  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(within(chats).getAllByRole('option').length);
+  expect([...chats.querySelectorAll('[data-option-meta]')].length).toBe(6);
   expect(chats).not.toHaveTextContent('Today');
+  await user.click(chatRows[6]!);
+  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveFocus();
+  expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
+  await user.click(screen.getByTestId('palette-kind-all'));
   await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), 'billing');
   const hit = screen.getAllByRole('option')[0]!;
-  expect(hit).toHaveTextContent('refactor the billing page');
+  // the words were in the first message, not the title: that line shows under the title, the word marked.
+  expect(hit.querySelector('[data-option-second]')).toHaveTextContent('hi, refactor the billing page');
+  expect(hit.querySelector('[data-option-second] mark')).toHaveTextContent('billing');
   await user.keyboard('{Enter}');
   expect(store.getState().activeSessionByProject.p7).toBe('s7');
 });
@@ -264,4 +286,22 @@ it('UX-26: the switcher is titled "Switch project or chat" and lists the front p
 it('UX-26: ⌘K keeps the title "Command palette" (commands live there)', () => {
   renderWithIdx(<CommandPalette />, { state });
   expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeInTheDocument();
+});
+
+it('a filter lasts while the palette is open; closed any way, it opens next time on All', async () => {
+  const { user, store } = renderWithIdx(<CommandPalette />, { state });
+  const box = screen.getByRole('textbox', { name: 'Search projects, chats and commands' });
+  await user.keyboard('{Tab}');
+  expect(screen.getByTestId('palette-kind-chats')).toHaveAttribute('aria-selected', 'true');
+  expect(box).toHaveFocus();
+  await user.keyboard('{Shift>}{Tab}{/Shift}');
+  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
+  await user.click(screen.getByTestId('palette-kind-projects'));
+  expect(screen.queryByRole('group', { name: 'Commands' })).toBeNull();
+  expect(screen.getByRole('group', { name: 'Projects' })).toBeInTheDocument();
+  await user.type(box, 'blog');
+  act(() => store.setState({ paletteOpen: false }));
+  act(() => store.setState({ paletteOpen: true }));
+  expect(screen.getByTestId('palette-kind-all')).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('textbox', { name: 'Search projects, chats and commands' })).toHaveValue('');
 });

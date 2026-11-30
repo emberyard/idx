@@ -14,7 +14,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
 /**
  * IDX-63: what a terminal `claude` would start with, from the user's settings file. Read at every chat start (cheap,
  * and a change in the terminal applies to the next chat). Never throws: a missing or broken file gives the defaults.
- * Only these three keys are read; nothing else in the file (which may hold env values) leaves this function.
+ * Only these keys are read (and only the number of allow rules, never the rules); nothing else in the file (which may hold env values) leaves this function.
  */
 export function readClaudeDefaults(
   opts: { home?: string | undefined; read?: ((path: string) => string) | undefined } = {},
@@ -33,5 +33,6 @@ export function readClaudeDefaults(
     permissionMode: mode ?? null,
     remoteControlAtStartup: s.remoteControlAtStartup === true,
     showThinkingSummaries: s.showThinkingSummaries !== false,
+    allowRuleCount: Array.isArray(perms.allow) ? perms.allow.filter((r) => typeof r === 'string').length : 0,
   };
 }

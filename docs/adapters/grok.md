@@ -66,7 +66,7 @@ The July whole-repo upload (0.2.93) was stopped by a **server** flag; the code s
 
 ## Plan usage (IDX-747, 31 Oct 2026)
 
-`grok usage` prints tokens for one session. The plan window is the billing view the CLI itself uses: `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` with the `key` already in `~/.grok/auth.json` (ticket 795). A captured credits body (grok 1.0.70) is `apps/host/src/usage-readers/fixtures/grok-1.0.70-billing.json`. The weekly percent is `creditUsagePercent`. Settings ▸ Usage ▸ **Read Grok usage** is on until turned off. The token is not logged.
+`grok usage` prints tokens for one session. The plan window is the billing view the CLI itself uses: `GET https://cli-chat-proxy.grok.com/v1/billing?format=credits` with the `key` already in `~/.grok/auth.json` (ticket 795). A captured credits body (grok 1.0.70) is `apps/host/src/usage-readers/fixtures/grok-1.0.70-billing.json`. The weekly percent is `creditUsagePercent`. Settings ▸ Agents and accounts ▸ Grok ▸ **Read plan usage** is on until turned off. The token is not logged.
 
 ## Still unverified
 
@@ -84,7 +84,7 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 | Model switch | When `configOptions` has a `model` option the driver switches with `set_config_option` (documented); otherwise it falls back to `session/set_model` (still unverified against the real Grok; covered by the fake). The fast tier is a model row of its own ("Grok 4.7 Fast", description "Fast variant. 2x the price."); there is no separate fast-mode switch, so the Fast mode row stays dimmed. Whether it draws on the same plan pool as the standard model: **unmeasured** (the docs are silent) | R, S |
 | Context window | 1.0.67: advertised `contextWindows` [256000, 500000], `totalContextTokens` 256000, not a `configOptions` id. 1.0.70 (`grok --help`): still no flag. Binary (`parse_context_window_meta`, string "meta.contextWindow: expected a positive integer, ignoring"): `session/new` and `session/load` `_meta.contextWindow` is a positive integer. TUI: `/context-window <size>` (session only; `/model` can take a size too). `[model.<id>].context_window` in config.toml is the auto-compact size for a custom model, not this picker (`grok inspect` does not list a window). IDX Settings sends 256000 or 500000 on new and reloaded chats. Not confirmed by a live ACP call (that would write a session under `~/.grok`). Public API (docs.x.ai grok-4.7): prompts of 200k tokens or more are billed at 2× for the whole request. grok.com / Grok Build subscription metering of 500k: not stated in the CLI help or the settings reference | S (binary, docs), U (live ACP, subscription bill) |
 | Terminal start | A fresh `grok --session-id <id>` adds `-m <model>` and `--reasoning-effort <level>` (`grok --help` 1.0.67; `--effort` is an alias) when the chat chose them, before `--permission-mode`. A reopened one (`--resume <id>`) adds neither: Grok keeps its stored session settings (unverified) | R (flags), U (resume) |
-| Start defaults | Settings ▸ General: default Grok model and effort for new chats; project menu: "New Grok chats use…" pins its own. Order: project pin, then the project's last pick, then the Settings default, then Grok's own. The lists are the models Grok reported on its last run in this app (account cache); before it has run nothing is offered | - |
+| Start defaults | Settings ▸ Agents and accounts ▸ Grok: default Grok model and effort for new chats; project menu: "New Grok chats use…" pins its own. Order: project pin, then the project's last pick, then the Settings default, then Grok's own. The lists are the models Grok reported on its last run in this app (account cache); before it has run nothing is offered | - |
 | Not verified | Whether a model switch to a model lacking the current effort resets it (a switch to the Fast row kept `low`) (IDX re-applies the chat's choice either way); what the fast tier costs against a plan | U |
 
 ## Chat | Terminal (IDX-468)
@@ -126,7 +126,7 @@ Sources: real capture `grok-acp-capture1.json` (grok 1.0.67, `session/new` only;
 
 ## IDX-532: model list before the first message (promptless probe)
 
-A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog` (`packages/adapter-grok/src/grok-probe.ts`) starts `grok agent --no-leader stdio`, sends `initialize` and `session/new` in an empty folder under the data root (`grok-probe`), reads `models.availableModels` with each model's effort levels (R, 1.0.67, `captures/grok-acp-capture1.json`), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model or effort switch, never touches a project folder, never signs in.
+A brand-new Grok chat shows the real model list at once. How: `probeGrokCatalog` (`packages/adapter-grok/src/grok-probe.ts`) starts `grok agent --no-leader stdio`, sends `initialize` and `session/new` in an empty folder under the data root (`grok-probe`), reads `models.availableModels` with each model's effort levels (R, 1.0.67, `captures/grok-acp-capture1.json`), then kills the process group by its own handle. It never sends `session/prompt`, `authenticate`, a model or effort switch, never touches a project folder, never signs in. Grok saves a session for every probe (88 measured on 26 Nov 2026), so Past chats and the recall index give a probe folder no rows; nothing in Grok's store is written or deleted (IDX-1508).
 
 | Part | Behaviour |
 |---|---|
@@ -160,3 +160,15 @@ What the code did: the driver ended a turn only from the answer to its `session/
 - The host (`WORKING_WATCHDOG`): Stop on a Working chat with no process ends it as idle (not while a terminal holds the chat); a Grok / Gemini / Cursor chat still Working `stopGraceMs` after Stop gets its process stopped (conversation kept, next message resumes); returning from a terminal clears the terminal's Working; a sweep every `sweepIntervalMs` sets a Working chat idle when its process is gone, paused or idle itself for `idleGraceMs`.
 
 Fake: `scripts/live/fake-grok.mjs` with `FAKE_GROK_LOSE_ANSWER=1` (a `!lose` prompt finishes and sends both notices but never the answer) or `FAKE_GROK_LOSE_ALL=1` (nothing, and `session/cancel` ignored).
+
+## Mode always sent (IDX-1272, 21 Nov 2026)
+
+Real runs on grok 1.0.77 and 1.0.92 with the person's own `~/.grok/config.toml` holding `[ui] permission_mode = "always-approve"`:
+
+| What the app sent | `rm -f probe-target.txt` in a scratch folder |
+|---|---|
+| `session/new` `_meta {}` (before) | ran, no `session/request_permission`; `_x.ai/sessions/changed` reported `yolo: true` |
+| `_meta {yoloMode: false, autoMode: false}` only | a `printf > file` still ran with no request |
+| `_meta` above plus `_x.ai/yolo_mode_changed {permission_mode: "ask"}` right after session/new | `session/request_permission` came; file kept |
+
+So the driver sends both flags in `_meta` and the live switch at every start, load and mode change, and reads `yolo` back from `_x.ai/sessions/changed`: a report of always-approve resends the mode once, and during a reply stops it with the `unsafe_config` failure. The person's config is never read or changed. The read-back is a backstop: a very fast command can finish before the report arrives.

@@ -1,6 +1,7 @@
-import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, DANGER_DIALOGS, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_JUDGE, MODE_MENU, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
+import { AGY_MODES, AGY_MODE_COPY, AGY_UNAVAILABLE_MODES, CURSOR_CLI, GEMINI_UNAVAILABLE_MODES, GROK_CLI, MODE_JUDGE, MODE_MENU, MODE_RISK, PERMISSION_MODES, TRUST } from '#config';
+import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createActions } from '../store/actions';
 import { createIdxStore } from '../store/store';
 import { createFakeHost } from '../test/fakeHost';
@@ -19,53 +20,97 @@ const state = (sessionMode?: 'ask' | 'bypass') => ({
 });
 
 describe('permission mode picker (IDX-12)', () => {
-  it('lists Ask first, Accept edits, Plan only and Run without asking; Auto and Don\'t ask sit under More modes', async () => {
-    const { user } = renderWithIdx(<ModePicker />, { state: state() });
-    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+  it('ticket 1406: four modes, one short line each; no More modes, no "Choose what to hold", no allow-rules footer outside Ask first / Edits only', async () => {
+    const { user } = renderWithIdx(<ModePicker />, { state: state('bypass') });
+    await user.click(screen.getByRole('button', { name: 'Mode: Run without asking' }));
     const items = screen.getAllByRole('menuitemcheckbox');
-    const primary = PERMISSION_MODES.filter((m) => (MODE_MENU.primary as readonly string[]).includes(m.id));
-    expect(items.map((i) => within(i).getByText(primary[items.indexOf(i)]!.label).textContent)).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Run without asking']);
+    expect(items.map((i) => i.querySelector('[data-menu-label], span')?.textContent ?? '')).toHaveLength(4);
+    expect(items.map((i) => (i.textContent ?? ''))).toEqual(MODE_MENU.primary.map((id) => `${PERMISSION_MODES.find((m) => m.id === id)!.label}${MODE_MENU.lines[id]}`));
+    expect(items.map((i) => within(i).getByText(PERMISSION_MODES.find((m) => i.textContent?.startsWith(m.label))!.label).textContent)).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
     const bypass = items[3]!;
-    expect(within(bypass).getByText(/publishing/)).not.toHaveClass('sr-only');
-    // IDX-1183 R3-34: the row is one line. Bypass is not a red label; the shield stays.
+    expect(within(bypass).getByText(MODE_MENU.lines.bypass)).not.toHaveClass('sr-only');
+    // IDX-1183 R3-34: Bypass is not a red label; the shield stays.
     expect(bypass).not.toHaveClass('text-danger-text');
     expect(bypass.className).not.toMatch(/warning|attn/);
     expect(bypass.querySelector('svg')).toHaveClass('lucide-shield-alert');
     expect(items.every((i) => i.querySelector('svg'))).toBe(true);
-    expect(items[0]).toHaveAttribute('aria-checked', 'true');
+    expect(items[3]).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
+    expect(screen.queryByTestId('bypass-choose-hold')).toBeNull();
+    expect(screen.queryByText(/allow rule/)).toBeNull();
     expect(screen.queryByRole('menuitem', { name: new RegExp(MODE_JUDGE.label) })).toBeNull();
     expect(screen.queryByText(TRUST.rememberChoice)).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
-    const more = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
-    expect(more[0]).toContain('Auto');
-    expect(more[0]).toContain(MODE_RISK.cautionTag);
-    expect(more[1]).toContain("Don't ask");
-    expect(more.some((t) => /⌘|⇧|⌥/.test(t))).toBe(false);
+    expect(screen.queryByText(/Auto|Don't ask/)).toBeNull();
+  });
+
+  it('ticket 1406: with Settings ▸ Advanced on, Auto and Don\'t ask are back under More modes', async () => {
+    usePrefs.setState({ moreModesInMenu: true });
+    try {
+      const { user } = renderWithIdx(<ModePicker />, { state: state() });
+      await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+      await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
+      const more = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
+      expect(more.find((t) => t.startsWith('Auto'))).toContain(MODE_RISK.cautionTag);
+      expect(more.some((t) => t.startsWith("Don't ask"))).toBe(true);
+      expect(more.some((t) => /⌘|⇧|⌥/.test(t))).toBe(false);
+    } finally { usePrefs.setState({ moreModesInMenu: false }); }
+  });
+
+  it('ticket 1406: a chat already on Auto keeps it; the menu shows that row checked with where it is set, and nothing is written', async () => {
+    const st = { ...state(), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', permissionMode: 'auto' }) } };
+    const { user, client } = renderWithIdx(<ModePicker />, { state: st });
+    await user.click(screen.getByRole('button', { name: 'Mode: Auto' }));
+    const auto = screen.getByRole('menuitemcheckbox', { name: /Auto/ });
+    expect(auto).toHaveAttribute('aria-checked', 'true');
+    expect(within(auto).getByText(MODE_MENU.advancedNote)).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Don't ask/ })).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
+  });
+
+  it('ticket 1406: a chat on Don\'t ask keeps it, says what it does, and its link opens the Advanced switch', async () => {
+    const st = { ...state(), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', permissionMode: 'dont-ask' }) } };
+    const { user, client, store } = renderWithIdx(<ModePicker />, { state: st });
+    await user.click(screen.getByRole('button', { name: "Mode: Don't ask" }));
+    const row = screen.getByRole('menuitemcheckbox', { name: /Don't ask/ });
+    expect(row).toHaveAttribute('aria-checked', 'true');
+    expect(row).toHaveTextContent(MODE_MENU.lines['dont-ask']);
+    expect(screen.queryByRole('menuitemcheckbox', { name: /^Auto/ })).toBeNull();
+    await user.click(screen.getByTestId('mode-advanced-link'));
+    expect(store.getState().view).toBe('settings');
+    expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
+  });
+
+  it('ticket 1406: the Advanced switch is off unless stored true (sanitize)', () => {
+    expect(sanitizePrefs({}).moreModesInMenu).toBe(false);
+    expect(sanitizePrefs({ moreModesInMenu: 'yes' }).moreModesInMenu).toBe(false);
+    expect(sanitizePrefs({ moreModesInMenu: true }).moreModesInMenu).toBe(true);
+    expect(DEFAULT_PREFS.moreModesInMenu).toBe(false);
   });
 
   it('a non-dangerous mode switches the live session at once and is remembered for the project', async () => {
     const { user, client } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /Accept edits/ }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: /Edits only/ }));
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'accept-edits' } });
     expect(usePrefs.getState().modeByProject).toEqual({ p1: 'accept-edits' });
   });
 
-  it('Run without asking asks once per project: cancel does nothing, confirm switches; the next time it switches straight away', async () => {
+  it('Run without asking confirms once on this install, inside the menu; after that it switches straight away', async () => {
     const { user, client, store } = renderWithIdx(<ModePicker />, { state: state() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Run without asking/ }));
-    const dialog = screen.getByRole('dialog', { name: DANGER_DIALOGS.bypass.title(DANGER_DIALOGS.bypass.scope.thisProject) });
-    expect(dialog).toHaveTextContent(DANGER_DIALOGS.bypass.body);
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('menuitem', { name: CHAT_SURFACE.bypass.confirm })).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: CHAT_SURFACE.bypass.cancel }));
     expect(client.calls.some((c) => c.method === 'session.setMode')).toBe(false);
+    expect(usePrefs.getState().runWithoutAskingSeen).toBe(false);
     expect(usePrefs.getState().bypassConfirmed).toEqual({});
 
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Run without asking/ }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: DANGER_DIALOGS.bypass.confirm }));
-    expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
+    await user.click(screen.getByRole('menuitem', { name: CHAT_SURFACE.bypass.turnOn }));
+    expect(client.calls.filter((c) => c.method === 'session.setMode').at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'bypass' } });
+    expect(usePrefs.getState().runWithoutAskingSeen).toBe(true);
     expect(usePrefs.getState().bypassConfirmed).toEqual({ p1: true });
 
     // The host echoes the new mode; the chip stays the same ink as every other mode (the bypass colour rule).
@@ -87,9 +132,9 @@ describe('permission mode picker (IDX-12)', () => {
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     await user.keyboard('{ArrowDown}{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.setMode', params: { sessionId: 's1', mode: 'accept-edits' } });
-    await user.click(screen.getByRole('button', { name: 'Mode: Accept edits' }));
+    await user.click(screen.getByRole('button', { name: 'Mode: Edits only' }));
     expect(screen.queryByRole('menuitem', { name: /Approve for me/ })).toBeNull();
-    expect(screen.getAllByRole('menuitem').some((row) => row.textContent?.includes('Approve for me'))).toBe(false);
+    expect(screen.queryAllByRole('menuitem').some((row) => row.textContent?.includes('Approve for me'))).toBe(false);
     expect(store.getState().view).not.toBe('settings');
   });
 });
@@ -117,18 +162,30 @@ describe('per-project mode memory', () => {
 });
 
 describe('Cursor permission mode picker (IDX-562)', () => {
+  // ticket 1406: the six-mode view is Settings ▸ Data and privacy ▸ Advanced ▸ Auto and Don't ask in the mode menu.
+  beforeEach(() => usePrefs.setState({ moreModesInMenu: true }));
+  afterEach(() => usePrefs.setState({ moreModesInMenu: false }));
   const cursorState = () => ({
     ...state(),
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'cur', kind: 'cursor' }) },
     profiles: [makeProfile({ id: 'cur', provider: 'cursor' })],
     agentModes: ['agent', 'plan', 'ask'],
   });
-  it('offers Run without asking, Accept edits and Auto (Smart Auto, ticket 711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
+  it('ticket 1406: by default a Cursor chat lists the same four modes and no Auto or Don\'t ask row, live or dimmed', async () => {
+    usePrefs.setState({ moreModesInMenu: false });
+    const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
+    await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
+    const texts = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent ?? '');
+    expect(texts.map((t) => t.split(/(?=[A-Z][a-z]+s )/)[0])).toHaveLength(4);
+    expect(texts.some((t) => /^Auto|^Don't ask/.test(t))).toBe(false);
+    expect(screen.queryByRole('menuitem', { name: MODE_MENU.more })).toBeNull();
+  });
+  it('offers Run without asking, Edits only and Auto (Smart Auto, ticket 711) next to Ask and Plan, and shows Don\'t ask dimmed with the reason', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: cursorState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const items = screen.getAllByRole('menuitemcheckbox');
     const live = items.filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    for (const label of ['Ask first', 'Accept edits', 'Plan only', 'Run without asking']) expect(live.some((t) => t.startsWith(label))).toBe(true);
+    for (const label of ['Ask first', 'Edits only', 'Plan only', 'Run without asking']) expect(live.some((t) => t.startsWith(label))).toBe(true);
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true');
     expect(dimmed.map((i) => i.textContent ?? '')).toEqual([expect.stringMatching(/^Don't ask.*no deny-unless-allowed/)]);
     await user.click(screen.getByRole('menuitem', { name: MODE_MENU.more }));
@@ -137,6 +194,9 @@ describe('Cursor permission mode picker (IDX-562)', () => {
 });
 
 describe('ticket 711: every agent lists all six modes, a missing one dimmed with its reason', () => {
+  // ticket 1406: the six-mode view is Settings ▸ Data and privacy ▸ Advanced ▸ Auto and Don't ask in the mode menu.
+  beforeEach(() => usePrefs.setState({ moreModesInMenu: true }));
+  afterEach(() => usePrefs.setState({ moreModesInMenu: false }));
   const agentState = (kind: 'gemini' | 'grok', agentModes: string[] | null) => ({
     ...state(),
     sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: kind, kind }) },
@@ -147,7 +207,7 @@ describe('ticket 711: every agent lists all six modes, a missing one dimmed with
     const { user } = renderWithIdx(<ModePicker />, { state: agentState('gemini', ['default', 'autoEdit', 'yolo', 'plan']) });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const live = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    expect(live.map((t) => ['Ask first', 'Accept edits', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Run without asking']);
+    expect(live.map((t) => ['Ask first', 'Edits only', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
     expect(live[0]).toContain("Gemini's default mode");
     const dimmed = screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? '');
     expect(dimmed).toEqual([`Auto${GEMINI_UNAVAILABLE_MODES.auto}`, `Don't ask${GEMINI_UNAVAILABLE_MODES['dont-ask']}`]);
@@ -165,6 +225,9 @@ describe('ticket 711: every agent lists all six modes, a missing one dimmed with
 });
 
 describe('IDX-734: Antigravity (agy) terminal chats have a Mode menu', () => {
+  // ticket 1406: the six-mode view is Settings ▸ Data and privacy ▸ Advanced ▸ Auto and Don't ask in the mode menu.
+  beforeEach(() => usePrefs.setState({ moreModesInMenu: true }));
+  afterEach(() => usePrefs.setState({ moreModesInMenu: false }));
   const agyProfile = makeProfile({ id: 'agy', provider: 'gemini', kind: 'antigravity-default' });
   const agyState = (over: Record<string, unknown> = {}) => ({
     ...state(),
@@ -172,11 +235,11 @@ describe('IDX-734: Antigravity (agy) terminal chats have a Mode menu', () => {
     profiles: [agyProfile],
     ...over,
   });
-  it('lists Ask first, Accept edits, Auto (Caution, Preview), Plan, Run without asking with agy words; Don\'t ask dimmed with the reason; says a change waits for the next start', async () => {
+  it('lists Ask first, Edits only, Auto (Caution, Preview), Plan, Run without asking with agy words; Don\'t ask dimmed with the reason; says a change waits for the next start', async () => {
     const { user } = renderWithIdx(<ModePicker />, { state: agyState() });
     await user.click(screen.getByRole('button', { name: 'Mode: Ask first' }));
     const top = screen.getAllByRole('menuitemcheckbox').filter((i) => i.getAttribute('aria-disabled') !== 'true').map((i) => i.textContent ?? '');
-    expect(top.map((t) => ['Ask first', 'Accept edits', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Accept edits', 'Plan only', 'Run without asking']);
+    expect(top.map((t) => ['Ask first', 'Edits only', 'Plan only', 'Run without asking'].find((l) => t.startsWith(l)))).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);
     expect(top[0]).toContain(AGY_MODE_COPY.ask);
     expect(screen.getAllByRole('menuitem').filter((i) => i.getAttribute('aria-disabled') === 'true').map((i) => i.textContent ?? ''))
       .toEqual([`Don't ask${AGY_UNAVAILABLE_MODES['dont-ask']}`]);

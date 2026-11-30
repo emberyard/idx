@@ -6,8 +6,10 @@ import type { Connection } from '@idx/phone-core';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
-import { InboxV2 } from '../src/screens/InboxV2';
-import { TabBar } from '../src/tabs';
+import { InboxV2, safeBatchOf } from '../src/screens/InboxV2';
+import { filterGroups, moreGroups } from '../src/shell';
+import { runChoice } from '../src/kit';
+import { NO_FILTER } from '../src/store';
 import { allowFromInbox, laterFromInbox, loadLabs } from '../src/net';
 import { useApp } from '../src/store';
 import { clock } from '../src/ui';
@@ -32,17 +34,20 @@ beforeEach(() => {
 });
 afterEach(() => { jest.useRealTimers(); });
 
+const layoutLines = async (id: string, n: number) => {
+  await act(async () => { fireEvent(screen.getByTestId(`needs-measure-${id}`, { includeHiddenElements: true }), 'textLayout', { nativeEvent: { lines: Array.from({ length: n }, () => ({ text: 'x' })) } }); });
+};
 describe('v2 Inbox', () => {
   it('lists Needs you, Working and Done with the old testIDs', async () => {
     await render(wrap(<InboxV2 />));
     expect(screen.getByTestId('needs-a')).toBeTruthy();
     expect(screen.getByTestId('chat-r')).toBeTruthy();
     expect(screen.getByTestId('chat-d')).toBeTruthy();
-    expect(screen.getByTestId('open-new-chat')).toBeTruthy();
+    expect(screen.getByTestId('new-chat')).toBeTruthy();
     expect(screen.getByTestId('open-results')).toBeTruthy();
     expect(screen.getByTestId('inbox-running')).toBeTruthy();
     expect(within(screen.getByTestId('inbox-running')).queryAllByText(PHONE_WORDS.groups.working, { exact: false }).length + screen.getAllByText(new RegExp(PHONE_WORDS.groups.working)).length).toBeGreaterThan(0);
-    expect(screen.getByText(new RegExp(PHONE_V2.copy.done))).toBeTruthy();
+    expect(screen.getByTestId('inbox-done')).toBeTruthy();
     // Round 2: the builder's rule line ("Nothing is approved by accident") is gone from the screen.
     expect(screen.queryByTestId('inbox-safety-rule')).toBeNull();
     // Connected: the Mac card is hidden. It shows when the Mac is offline or this phone was removed.
@@ -65,11 +70,31 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('mac-card-lists')).toHaveTextContent(PHONE_NATIVE.mac.listsFrom(clock(at)));
     view.unmount();
   });
-  it('offline: Allow, Deny and Later are off on a needs-you card', async () => {
-    useApp.setState({ conn: 'offline', homeAt: Date.now(), waiting: { a: perm() } });
+  // IDX-1113 look pass: a request that needs you is a plain row (mark, title, one amber line, the dot). Allow and Deny live on the card in the chat; nothing here can allow.
+  it('a needs-you request is a plain row: one amber line, no Allow or Deny, a tap opens the chat', async () => {
+    useApp.setState({ waiting: { a: perm({ tool: 'Bash', input: { command: 'pnpm test' } }) } });
     await render(wrap(<InboxV2 />));
-    for (const id of ['allow-a', 'deny-a']) expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.queryByTestId('later-a')).toBeNull();
+    expect(screen.getByTestId('needs-a')).toBeTruthy();
+    for (const id of ['allow-a', 'deny-a', 'review-a', 'risk-stripe']) expect(screen.queryByTestId(id, { includeHiddenElements: true })).toBeNull();
+    await fireEvent.press(screen.getByTestId('needs-a'));
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+  });
+  it('a swipe right on a needs-you row opens the chat and never sends an answer', async () => {
+    const created = jest.spyOn(PanResponder, 'create');
+    const { conn, calls } = answerFake(only());
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    expect(useApp.getState().route).toEqual({ name: 'chat', id: 'a' });
+    created.mockRestore();
+  });
+  it('offline: a needs-you row cannot be swiped to Deny', async () => {
+    useApp.setState({ conn: 'offline', homeAt: Date.now(), waiting: { a: perm() } });
+    const created = jest.spyOn(PanResponder, 'create');
+    await render(wrap(<InboxV2 />));
+    expect(created.mock.calls.length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('deny-a')).toBeNull();
+    created.mockRestore();
   });
   it('unpaired: the Mac card offers Pair again', async () => {
     useApp.setState({ conn: 'unpaired' });
@@ -77,92 +102,74 @@ describe('v2 Inbox', () => {
     expect(screen.getByTestId('pair-again')).toBeTruthy();
     expect(screen.getByTestId('mac-card-unpaired')).toHaveTextContent(PHONE_NATIVE.mac.removed, { exact: false });
   });
-  it('a serious request gets Review (opens the hold sheet), never Allow, and shows its whole command line', async () => {
-    const waitingPerm = perm({ input: { command: 'git reset --hard && rm -rf ./build' }, risk: { level: 'serious', reason: 'x' } });
-    const { conn } = fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [waitingPerm] }) });
-    useApp.setState({ waiting: { a: waitingPerm } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    expect(screen.queryByTestId('allow-a')).toBeNull();
-    expect(screen.getByTestId('review-a')).toHaveTextContent(PHONE_NATIVE.needs.review);
-    expect(screen.getByTestId('needs-command-a')).toHaveTextContent('git reset --hard && rm -rf ./build');
-    await fireEvent.press(screen.getByTestId('review-a'));
-    expect(useApp.getState().route).toEqual({ name: 'inbox' });
-    expect(screen.getByTestId('allow-serious')).toBeTruthy();
-  });
-  it('shows the risk and Allow for a low risk request, and no Allow for a high one', async () => {
-    useApp.setState({ waiting: { a: perm() } });
-    await render(wrap(<InboxV2 />));
-    expect(screen.getByTestId('allow-a')).toBeTruthy();
-    expect(screen.getByText(PHONE_V2.copy.risk.low)).toBeTruthy();
-    await act(async () => { useApp.setState({ waiting: { a: perm({ risk: { level: 'serious', reason: 'x' } }) } }); });
-    await waitFor(() => expect(screen.queryByTestId('allow-a')).toBeNull());
-    expect(screen.queryByText(PHONE_NATIVE.needs.seriousHint)).toBeNull();
-    expect(screen.getByText(PHONE_V2.copy.risk.high)).toBeTruthy();
-    expect(screen.getByTestId('review-a')).toBeTruthy();
-  });
-  it('Allow on a low risk row waits for Undo, then answers', async () => {
-    jest.useFakeTimers();
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
-      'session.answerPermission': (p) => { expect(p).toEqual({ id: 'a', permissionId: 'perm1', decision: 'allow' }); return {}; },
+  /** The card's swipe, driven through the responder config its Swipe created (the only chat on screen). */
+  const swipeOf = (created: jest.SpiedFunction<typeof PanResponder.create>) => created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
+  const only = (over: Partial<Permission> = {}) => {
+    const asked = perm(over);
+    useApp.setState({ sessions: { a: session('a', { status: 'needs_you' }) }, waiting: { a: asked } });
+    return asked;
+  };
+  const answerFake = (asked: Permission) => fakeConn({ 'session.messages': () => ({ messages: [], pendingPermissions: [asked] }), 'session.answerPermission': () => ({}), 'snooze.set': () => [] });
+  for (const [name, over] of [['held', { held: { reason: 'r', label: 'l', key: 'k' } }], ['question', { isQuestion: true }]] as const) {
+    it(`a ${name} request gets no allow swipe`, async () => {
+      jest.useFakeTimers();
+      const created = jest.spyOn(PanResponder, 'create');
+      const asked = only(over as Partial<Permission>);
+      const { conn, calls } = answerFake(asked);
+      await render(wrap(<InboxV2 conn={conn} />));
+      const cfg = created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void } | undefined;
+      await act(async () => { cfg?.onPanResponderRelease?.({}, { dx: 240 }); });
+      await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs * 3); });
+      expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+      created.mockRestore();
     });
-    useApp.setState({ waiting: { a: perm() } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(screen.getByTestId('allow-undo')).toBeTruthy();
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
-    expect(calls.map((c) => c[0])).toContain('session.answerPermission');
-  });
-  it('Undo on a low risk Allow sends nothing', async () => {
-    jest.useFakeTimers();
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
-      'session.answerPermission': () => ({}),
-    });
-    useApp.setState({ waiting: { a: perm() } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-undo-btn')); });
-    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-  });
-  it('a medium risk Allow opens a sheet with the command and sends only from that sheet', async () => {
-    const command = 'rm build';
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm({ input: { command }, risk: { level: 'caution', reason: 'x' } })] }),
-      'session.answerPermission': () => ({}),
-    });
-    useApp.setState({ waiting: { a: perm({ input: { command }, risk: { level: 'caution', reason: 'x' } }) } });
-    await render(wrap(<InboxV2 conn={conn} />));
-    await act(async () => { fireEvent.press(screen.getByTestId('allow-a')); });
-    expect(screen.getByTestId('inbox-confirm-command-text')).toHaveTextContent(command);
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    await act(async () => { fireEvent.press(screen.getByTestId('inbox-confirm-send')); });
-    await waitFor(() => expect(calls.map((c) => c[0])).toContain('session.answerPermission'));
-  });
-  it('a swipe left never approves and a swipe right only snoozes after Undo', async () => {
+  }
+  it('a swipe left denies after the Undo time, and Undo keeps it waiting', async () => {
     jest.useFakeTimers();
     const created = jest.spyOn(PanResponder, 'create');
-    const { conn, calls } = fakeConn({
-      'session.messages': () => ({ messages: [], pendingPermissions: [perm()] }),
-      'session.answerPermission': () => ({}),
-      'snooze.set': () => [],
-    });
-    useApp.setState({ waiting: { a: perm() } });
+    const asked = only();
+    const { conn, calls } = answerFake(asked);
     await render(wrap(<InboxV2 conn={conn} />));
-    // The Sheet (IDX-808) also creates a PanResponder; the row swipe is the one with onPanResponderTerminate.
-    const cfg = created.mock.calls.map((c) => c[0]).filter((c) => !!c.onPanResponderTerminate).at(-1) as { onPanResponderRelease?: (e: unknown, g: { dx: number }) => void };
-    await act(async () => { cfg.onPanResponderRelease?.({}, { dx: -240 }); });
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
+    expect(screen.getByTestId('inbox-undo')).toHaveTextContent(PHONE_V2.copy.undoDeny, { exact: false });
+    await act(async () => { fireEvent.press(screen.getByTestId('inbox-undo-undo')); });
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
-    expect(calls.map((c) => c[0])).not.toContain('snooze.set');
-    await act(async () => { cfg.onPanResponderRelease?.({}, { dx: 240 }); });
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: -240 }); });
+    await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs - 1000); });
+    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
+    await act(async () => { jest.advanceTimersByTime(1500); });
+    expect(calls.filter((c) => c[0] === 'session.answerPermission').map((c) => (c[1] as { decision: string }).decision)).toEqual(['deny']);
+    created.mockRestore();
+  });
+  it('a working row swipes right to Later after Undo', async () => {
+    jest.useFakeTimers();
+    const created = jest.spyOn(PanResponder, 'create');
+    useApp.setState({ sessions: { r: session('r', { status: 'working' }) }, attention: [], waiting: {} });
+    const { conn, calls } = fakeConn({ 'snooze.set': () => [] });
+    await render(wrap(<InboxV2 conn={conn} />));
+    await act(async () => { swipeOf(created).onPanResponderRelease?.({}, { dx: 240 }); });
     expect(calls.map((c) => c[0])).not.toContain('snooze.set');
     await act(async () => { jest.advanceTimersByTime(PHONE_V2.undoMs); });
     expect(calls.map((c) => c[0])).toContain('snooze.set');
-    expect(calls.map((c) => c[0])).not.toContain('session.answerPermission');
     created.mockRestore();
+  });
+});
+
+describe('Working rows', () => {
+  it('say what the chat is doing in present tense with the time ticking; an older Mac says Working with the time since the turn began', async () => {
+    jest.useFakeTimers();
+    const now = Date.now();
+    useApp.setState({ attention: [], waiting: {}, sessions: {
+      r: session('r', { status: 'working', activity: { step: 'Running pnpm test', since: now - 72_000 } } as Partial<Session>),
+      o: session('o', { status: 'working', lastEventAt: now - 5_000 }),
+    } });
+    await render(wrap(<InboxV2 />));
+    expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 12s', { exact: false });
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    expect(screen.getByTestId('chat-r')).toHaveTextContent('Running pnpm test · 1m 15s', { exact: false });
+    expect(screen.getByTestId('chat-o')).toHaveTextContent(/Working · \d+s/);
+    expect(screen.queryAllByTestId('state-rail', { includeHiddenElements: true }).length).toBe(0); // IDX-1113: list rows have no rail
   });
 });
 
@@ -186,7 +193,7 @@ describe('Later on a Needs-you row', () => {
     useApp.setState({ waiting: { a: perm() } });
     await render(wrap(<InboxV2 conn={conn} />));
     expect(screen.queryByTestId('later-a')).toBeNull();
-    expect(screen.getByText(PHONE_WORDS.buttons.later)).toBeTruthy();
+    expect(screen.getAllByText(PHONE_WORDS.buttons.later).length).toBeGreaterThan(0); // IDX-1256: quiet rows swipe to Later too
   });
 });
 
@@ -223,15 +230,38 @@ describe('the switch', () => {
   });
 });
 
-describe('tabs', () => {
-  it('shows Inbox and Projects, the same pair as the phone web', async () => {
-    await render(wrap(<TabBar />));
-    expect(screen.getByTestId('tab-inbox')).toBeTruthy();
-    expect(screen.getByTestId('tab-projects')).toBeTruthy();
-    expect(screen.queryByTestId('tab-search')).toBeNull();
-    expect(screen.queryByTestId('tab-activity')).toBeNull();
-    await act(async () => { fireEvent.press(screen.getByTestId('tab-projects')); });
-    expect(useApp.getState().tab).toBe('projects');
-    expect(screen.getByTestId('tab-inbox-count')).toBeTruthy();
+describe('header menus', () => {
+  it('there is no tab bar; the More menu reaches Projects, Usage and Settings', () => {
+    const ids = moreGroups().flatMap((g) => g.items.map((i) => i.id));
+    expect(ids).toEqual(['projects', 'usage', 'settings']);
+    runChoice(moreGroups(), 'projects');
+    expect(useApp.getState().route).toEqual({ name: 'projects' });
+  });
+  it('the filter menu narrows by project and by CLI, and All clears it', async () => {
+    const set = (next: ReturnType<typeof useApp.getState>['inboxFilter']) => useApp.setState({ inboxFilter: next });
+    const projects = [{ id: 'p', name: 'Alpha' }, { id: 'q', name: 'Beta' }];
+    set(NO_FILTER);
+    await act(async () => { runChoice(filterGroups(NO_FILTER, projects, ['claude'], set), 'project:q'); });
+    expect(useApp.getState().inboxFilter).toEqual({ projectId: 'q', kind: null });
+    useApp.setState({ sessions: { a: session('a', { status: 'needs_you' }), d: session('d', { projectId: 'q' }) }, attention: [attn('a', 'permission', 1)] });
+    await render(wrap(<InboxV2 />));
+    expect(screen.queryByTestId('needs-a')).toBeNull();
+    expect(screen.getByTestId('chat-d')).toBeTruthy();
+    await act(async () => { runChoice(filterGroups(useApp.getState().inboxFilter, projects, ['claude'], set), 'all'); });
+    expect(useApp.getState().inboxFilter).toEqual(NO_FILTER);
+  });
+});
+
+describe('Allow all safe', () => {
+  it('never carries anything the phone rates above Low: medium, high, held, a risky command the Mac called safe, a question', () => {
+    const low = perm({ id: 'l', input: { command: 'ls' } });
+    const medium = perm({ id: 'm', risk: { level: 'caution', reason: 'x' } });
+    const high = perm({ id: 'h', risk: { level: 'serious', reason: 'x' } });
+    const held = perm({ id: 'k', held: { reason: 'r', label: 'l', key: 'k' } } as never);
+    const raised = perm({ id: 'r', input: { command: 'rm -rf /' }, risk: { level: 'safe', reason: 'x' } });
+    const question = perm({ id: 'q', isQuestion: true });
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const batch = safeBatchOf(ids, { a: low, b: medium, c: high, d: held, e: raised, f: question });
+    expect(batch.map((x) => x.requestId)).toEqual(['l']);
   });
 });

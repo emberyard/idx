@@ -61,4 +61,16 @@ describe('FilesService.tree on a huge folder (IDX-512)', () => {
     const r = await new FilesService().tree({ root, dir: '', depth: 1 })
     expect(r.limit).toBeUndefined()
   })
+  it('an unreadable directory does not hide a sibling file', async () => {
+    const dir = mkTmp('idx-tree-lock-')
+    const locked = join(dir, 'locked')
+    mkdirSync(locked)
+    writeFileSync(join(dir, 'ok.txt'), 'ok')
+    chmodSync(locked, 0o000)
+    try {
+      const r = await new FilesService().tree({ root: dir, dir: '', depth: 2 })
+      expect(r.entries.map((e) => e.path)).toContain('ok.txt')
+      expect(r.entries.map((e) => e.path)).toContain('locked')
+    } finally { chmodSync(locked, 0o755) }
+  })
 })

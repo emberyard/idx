@@ -121,6 +121,28 @@ describe('IDX-227 Rewind panel', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 
+  it('an agent that cannot rewind offers Start a new chat from here: a pack of the turns before, then the prompt, in a new chat on the same account', async () => {
+    const { client, user, store } = renderWithIdx(<Harness />, { state: state('gemini') });
+    handlers(client)['session.rewindPlan'] = () => ok({ provider: 'gemini', terminalFallback: true, code: { available: false, reason: C.geminiUnavailable, ...none }, conversation: { available: false, reason: C.geminiUnavailable } });
+    handlers(client)['context.pack'] = () => ({ text: 'PACK BEFORE' });
+    open();
+    expect(await screen.findByTestId('rewind-restart')).toHaveTextContent(C.restartHereHelp('Gemini'));
+    await user.click(screen.getByRole('button', { name: C.restartHere }));
+    await vi.waitFor(() => expect(store.getState().forkPending).toMatchObject({ parentId: 's1' }));
+    expect(client.calls).toContainEqual({ method: 'context.pack', params: { chatId: 's1', before: 'u2' } });
+    // The box takes it (the put is consumed by the message box): nothing is sent.
+    await vi.waitFor(() => expect(box().value).toBe('PACK BEFORE\n\nrefactor the parser'));
+    expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'session.send')).toBe(false);
+  });
+
+  it('Claude keeps its own rewind (no Start a new chat from here)', async () => {
+    const { client } = renderWithIdx(<Harness />, { state: state('claude') });
+    handlers(client)['session.rewindPlan'] = () => ok();
+    open();
+    await screen.findByTestId('rewind-prompt');
+    expect(screen.queryByTestId('rewind-restart')).toBeNull();
+  });
+
   it('without a chosen prompt it lists the latest prompts, newest first, and Enter picks one', async () => {
     const { user, client } = renderWithIdx(<Harness />, { state: state() });
     handlers(client)['session.rewindPlan'] = () => ok();

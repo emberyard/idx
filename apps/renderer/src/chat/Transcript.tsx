@@ -1,23 +1,27 @@
 import { Sparkles } from 'lucide-react';
 import { HISTORY, LONG_CHAT, SEARCH, resolveEndOfTurnLimits } from '#config';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, memo } from 'react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
 import { BackgroundWork } from './BackgroundWork';
+import { tailNotes } from './backgroundCount';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
-import { LiveStatusLine } from './LiveStatusLine';
+import { itemsSig, LiveStatusLine } from './LiveStatusLine';
+import { ModelSubstitutedNote } from './ModelSubstitutedNote';
 import { LiveItemsContext } from './liveItems';
 import { PermissionCard } from './PermissionCard';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
+import { MemorySuggestions } from '../memory/Suggestions';
 import { ChatLinksProvider } from './ChatLinks';
 import { ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
-import { EmptyThreadTitle } from './EmptyThreadTitle';
+import { NoMessagesYet } from './EmptyThreadTitle';
+import { EarlierParts, useHasEarlier } from './EarlierParts';
 import { AsyncBoundary, Button, EmptyState, SkeletonList } from '../ui';
 import { paintMatches } from './find';
 import { buildTimeline } from './timeline';
@@ -30,11 +34,12 @@ import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
 import { useChatFocused } from '../store/chatScope';
 import { latestSummary, RecapCard } from './RecapCard';
+import { ContinuedLinks } from './ContinuedLinks';
 import { ReplyCard } from './ReplyCard';
 import { FollowContext, followTarget } from './follow';
 import { useLab } from '../store/labs';
-import { FinishedAgentsRow } from './FinishedAgents';
-import { foldFinishedAgents, itemOwnsMessage, leaveMemory } from './longChat';
+import { AgentsBlock } from '../agentruns/AgentsBlock';
+import { groupAgents, itemOwnsMessage, leaveMemory } from './longChat';
 import { tailForIndex, tailStart } from './transcriptWindow';
 import { scrollParent } from './useHistoryPaging';
 
@@ -42,10 +47,17 @@ import { scrollParent } from './useHistoryPaging';
  * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
  * A user message, a divider or a shell run starts a new turn.
  */
-const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'summary', 'notice']);
+const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
 const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ']);
+
+/** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
+const OutgoingRowsMemo = memo(OutgoingRows);
+const BackgroundWorkMemo = memo(BackgroundWork);
+const WorkflowRowsMemo = memo(WorkflowRows);
+const ScheduledWorkMemo = memo(ScheduledWork);
+const TranscriptStopErrorMemo = memo(TranscriptStopError);
 
 export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
@@ -57,6 +69,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const sendingOut = useHasOutgoing(sessionId ?? '');
   const working = useIdx((s) => (sessionId ? s.sessions[sessionId]?.status === 'working' : false));
   const width = useReadingWidth();
+  const hasEarlier = useHasEarlier(sessionId);
   const { level } = useChatDetailLevel(sessionId);
   // ticket 217: a pending card takes keyboard focus and the 1/2/3 keys only in the focused column.
   const focused = useChatFocused();
@@ -66,7 +79,10 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const rawView = useRawTranscript((s) => (sessionId ? s.raw[sessionId] === true : false));
   const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), [messages, working, endSeconds, endSteps, rawView]);
-  const shown = useMemo(() => foldFinishedAgents(items), [items]);
+  // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
+  const sig = itemsSig(items);
+  const stableItems = useMemo(() => items, [sig]);
+  const shown = useMemo(() => groupAgents(items), [items]);
   // ticket 802: a chat you were not looking at (another chat, or this window unfocused) keeps a watermark.
   const [winFocus, setWinFocus] = useState(() => typeof document !== 'undefined' && document.hasFocus() && document.visibilityState === 'visible');
   useEffect(() => {
@@ -99,7 +115,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const followLab = useLab('chats.follow-mode').allows({ projectId: project?.id ?? null });
   const [paused, setPaused] = useState<{ sessionId: string | null; openId: string | null } | null>(null);
   const pausedHere = paused !== null && paused.sessionId === sessionId;
-  const follow = useMemo(() => (followLab && working ? followTarget(items, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, items, pausedHere, paused]);
+  const follow = useMemo(() => (followLab && working ? followTarget(stableItems, pausedHere ? { openId: paused!.openId } : null) : null), [followLab, working, stableItems, pausedHere, paused]);
   const followNow = useRef(follow);
   followNow.current = follow;
   useEffect(() => { if (!working) setPaused(null); }, [working, sessionId]);
@@ -122,6 +138,9 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const [tail, setTail] = useState<number>(LONG_CHAT.tailRows);
   const start = tailStart(shown.length, tail);
   const windowed = start === 0 ? shown : shown.slice(start);
+  // Notes under the last answer about work behind the chat (helpers' own commands, jobs that ended) live in the Background work block, not here.
+  const notes = useMemo(() => tailNotes(items, working), [items, working]);
+  const noteIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
   const shownLen = useRef(shown.length);
   shownLen.current = shown.length;
   const prevStart = useRef(start);
@@ -239,11 +258,13 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       errorTitle="This chat didn't load"
       compact={false}
       skeleton={slowFirstPage ? <div className={cn('mx-auto w-full px-gutter py-6', width)}><SkeletonList rows={3} rowClassName="h-control" label="Loading transcript" /></div> : null}
-      empty={<EmptyThreadTitle status />}
+      empty={hasEarlier ? (
+        <div role="log" aria-label="Transcript" className={cn('mx-auto flex min-h-full w-full flex-col justify-end gap-transcript px-gutter pb-6 pt-6', width)}><EarlierParts sessionId={sessionId} /></div>
+      ) : <NoMessagesYet />}
     >
       {history.loadingOlder ? (
         // Overlaid at the top edge, outside the row flow, so it never shifts the rows being read.
-        <div className="pointer-events-none sticky top-0 z-10 h-0">
+        <div className="pointer-events-none sticky top-0 layer-sticky h-0">
           <p role="status" className="absolute inset-x-0 top-2 text-center text-xs text-muted-foreground">Loading earlier…</p>
         </div>
       ) : null}
@@ -258,36 +279,56 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
           </Button>
         </div>
       ) : null}
-      <div ref={logRef} role="log" aria-label="Transcript" aria-live="polite" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+      <div ref={logRef} role="log" aria-label="Transcript" aria-relevant="additions" aria-atomic="false" className={cn('mx-auto flex min-h-full w-full flex-col justify-start gap-transcript px-gutter pb-6 pt-6 [overflow-anchor:none] [&>:empty]:hidden', width)}>
+        <div aria-hidden className="pointer-events-none sticky top-0 layer-sticky -mb-4 h-4 shrink-0 bg-linear-to-b from-background to-transparent" />
         <h2 className="sr-only">Transcript</h2>
-        <LiveItemsContext.Provider value={items}>
+        {/* ticket 1266: the earlier part of a chat that went on in another agent, as it was, above this chat's own messages. */}
+        {/* ticket 1497: the chat this one continues, one link away. */}
+        {start === 0 ? <ContinuedLinks sessionId={sessionId} where="top" /> : null}
+        {start === 0 ? <EarlierParts sessionId={sessionId} /> : null}
+        <LiveItemsContext.Provider value={stableItems}>
           <FollowContext.Provider value={follow}>
-          {windowed.map((item, i) => (
-            <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
-              {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
-              {item.kind === 'finished-agents'
-                ? <FinishedAgentsRow group={item} sessionId={sessionId} />
-                : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
-            </div>
-          ))}
-          {/* ticket 1161: the live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
-          <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />
+          {(() => {
+            // Queued messages are always the trailing items; the live line sits between the steps and them.
+            const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
+            const split = firstQueued < 0 ? windowed.length : firstQueued;
+            const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
+                {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
+                {item.kind === 'agents-block'
+                  ? <AgentsBlock items={item.items} sessionId={sessionId} />
+                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
+              </div>
+            );
+            return (
+              <>
+                {windowed.slice(0, split).map((item, i) => row(item, i))}
+                {/* The live line sits directly under the turn while a reply runs: step, its elapsed time, last output age. */}
+                <LiveStatusLine sessionId={sessionId} items={items} slot="turn" />
+                {windowed.slice(split).map((item, i) => row(item, split + i))}
+              </>
+            );
+          })()}
           </FollowContext.Provider>
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
-        <OutgoingRows outKey={sessionId} sessionId={sessionId} />
-        <BackgroundWork sessionId={sessionId} />
-        <WorkflowRows sessionId={sessionId} />
-        <ScheduledWork sessionId={sessionId} />
+        <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
+        <BackgroundWorkMemo sessionId={sessionId} notes={notes} />
+        <WorkflowRowsMemo sessionId={sessionId} />
+        <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}
         {/* ticket 926: a chat that stopped with an error ends with what went wrong and Retry, where the reader's eye already is. */}
-        <TranscriptStopError sessionId={sessionId} />
+        <TranscriptStopErrorMemo sessionId={sessionId} />
         <LiveStatusLine sessionId={sessionId} items={items} slot="after" />
+        <ModelSubstitutedNote sessionId={sessionId} />
+        {/* ticket 1497: the chats that continue this one. */}
+        <ContinuedLinks sessionId={sessionId} where="end" />
         <RecapCard key={`recap-${sessionId}`} sessionId={sessionId} summary={latestSummary(items)} />
         {sessionId ? <ReplyCard key={`reply-${sessionId}`} sessionId={sessionId} /> : null}
         {pending.filter((p) => p.sessionId === sessionId).map((p, i) => <PermissionCard key={p.id} permission={p} active={i === 0 && focused} enter={seen !== null && !seen.has(p.id)} />)}
         {/* ticket 1163: once the last request of this chat is answered, one row offers the next chat that needs you. */}
         {sessionId ? <NextWaitingRow key={`next-${sessionId}`} sessionId={sessionId} /> : null}
+        {sessionId ? <MemorySuggestions key={`memory-${sessionId}`} sessionId={sessionId} /> : null}
       </div>
       </ChatLinksProvider>
       </DetailLevelContext.Provider>

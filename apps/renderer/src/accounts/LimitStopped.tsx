@@ -34,12 +34,15 @@ export function LimitStoppedRow({ part, sessionId }: { part: NoticePart; session
     const l = latestLimit(s.messages[sessionId] ?? []);
     return l !== null && l.title === part.title && l.resetsAt === part.resetsAt && l.limitStatus === part.limitStatus;
   });
-  const { now } = useChatLimit(sessionId ?? null);
-  const stillOn = part.resetsAt === undefined || part.resetsAt > now;
+  const { now, reach } = useChatLimit(sessionId ?? null);
+  // ticket 1340: the newest line shows the reset the app knows for the account (its usage report) when the agent's sentence named none.
+  const at = part.resetsAt ?? (newest ? reach?.resetsAt : undefined);
+  const stillOn = at === undefined || at > now;
   return (
     <div data-notice="limit" data-limit-stopped className="flex min-h-control-xs flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
       <CircleStop aria-hidden className="size-icon-sm shrink-0" />
-      <span className="font-medium text-foreground">{C.stopped(nameFromText(part.title))}</span>
+      {/* ticket 1328: the one line a limit leaves in the chat: what stopped it and, while it is still ahead, when it resets. */}
+      <span data-testid="limit-stopped-line" className="font-medium text-foreground">{C.stoppedLine(nameFromText(part.title), stillOn && at !== undefined ? whenText(at, now) : null)}</span>
       {newest && sessionId && !stillOn ? <LimitResume sessionId={sessionId} /> : null}
     </div>
   );

@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { keepAliveCode } from '../../../scripts/live/fake-lifeline.mjs'
 import { NotSignedInError } from './grok-driver.js'
 import { probeGrokCatalog } from './grok-probe.js'
 
@@ -46,7 +47,7 @@ describe('probeGrokCatalog (IDX-532)', () => {
   it('a CLI that never answers is abandoned at the timeout and killed', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'grok-probe-'))
     const script = join(dir, 'hang.mjs')
-    writeFileSync(script, '#!/usr/bin/env node\nsetInterval(() => {}, 1000)\n', { mode: 0o755 })
+    writeFileSync(script, `#!/usr/bin/env node\n${keepAliveCode()}\n`, { mode: 0o755 }) // ticket 1377: ends with its parent even if the probe's kill misses
     await expect(probeGrokCatalog({ grokPath: () => script, cwd: dir, baseEnv: { PATH: process.env.PATH }, timeoutMs: 300 })).rejects.toThrow(/did not answer/)
   })
 })

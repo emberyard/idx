@@ -59,7 +59,7 @@ export function composePack(input: ResolveInput = {}): { text: string; ruleIds: 
 /** The shipped markdown default file: every built-in rule with its default state, rendered from the table. */
 export function renderDefaultMarkdown(): string {
   const parts = WORKING_RULES.rules.map((r) => `## ${r.title}\n\n<!-- id: ${r.id}; default: ${r.defaultOn ? 'on' : 'off'} -->\n${r.text}`);
-  return `# Working rules (default)\n\nThe built-in text IDX sends to every chat. Edit rules in Settings > Working rules; this file is the reset target.\n\n${parts.join('\n\n')}\n`;
+  return `# Working rules (default)\n\nThe built-in text IDX sends to every chat. Edit rules in Settings > Memory and instructions > Working rules; this file is the reset target.\n\n${parts.join('\n\n')}\n`;
 }
 
 export type RulesChannel = 'system-prompt' | 'first-turn' | 'none';

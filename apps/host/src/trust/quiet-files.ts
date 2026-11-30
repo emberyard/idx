@@ -212,7 +212,7 @@ export class QuietFiles {
         }
       }
       // Undo also forgets nothing else: "Don't" stays, and a new question is asked again only if the line is missing.
-    } else {
+    } else if (e.cli !== 'codex') {
       const backup = this.#backupPath(`undo-${basename(e.file)}`);
       const prior = e.prior ?? {};
       if (e.cli === 'claude') revertClaudeTrust(e.file, prior, backup);

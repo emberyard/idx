@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { LIMIT_SIM, LIMIT_SIM_LINES } from '@idx/protocol/config-limit-continue';
 import type {
   CommandInfo, DriverEvents, McpServerInfo, DriverPermission, IdxPermissionMode, ModelOption, Part, PermissionAnswer, ResumeOptions, SendInput, SessionDriver,
   SessionStatus, StartOptions, StatusEvent,
@@ -15,6 +16,13 @@ export interface FakeDriverOptions {
   permissionPrefix?: string | undefined;
   /** IDX-221: a prompt starting with this does a tool call and keeps running until interrupt() (live/unit checks of Stop and Esc). */
   holdPrefix?: string | undefined;
+  /**
+   * When set (2 or more), a hold prompt emits that many step rows (Bash, Read, Edit, Thinking) and stays on the last Bash
+   * until interrupt. Unset keeps the single sleep. Capture sets it through IDX_FAKE_HOLD_STEPS; live checks leave it unset.
+   */
+  holdSteps?: number | undefined;
+  /** A prompt that contains this text also holds, so a capture can send a plain sentence instead of the hold prefix. */
+  holdMatch?: string | undefined;
   now?: (() => number) | undefined;
   /** IDX-227: every sent prompt is a file checkpoint (its id = the message id) and `edit <path>` snapshots the old bytes, so `rewindFiles` really restores them (hidden harness, tests). */
   checkpoints?: boolean | undefined;
@@ -63,6 +71,8 @@ export class FakeDriver implements SessionDriver {
   autoReply: boolean;
   private readonly permissionPrefix: string | undefined;
   private readonly holdPrefix: string | undefined;
+  private readonly holdSteps: number | undefined;
+  private readonly holdMatch: string | undefined;
   /** IDX-221: a held turn is running; messages sent meanwhile wait here (queued) until it is stopped. */
   private held = false;
   private readonly heldQueue: Array<{ id: string; parts: Part[]; now: boolean }> = [];
@@ -95,6 +105,8 @@ export class FakeDriver implements SessionDriver {
     this.autoReply = opts.autoReply ?? false;
     this.permissionPrefix = opts.permissionPrefix;
     this.holdPrefix = opts.holdPrefix;
+    this.holdMatch = opts.holdMatch !== undefined && opts.holdMatch !== '' ? opts.holdMatch : undefined;
+    this.holdSteps = opts.holdSteps !== undefined && Number.isInteger(opts.holdSteps) && opts.holdSteps >= 2 ? opts.holdSteps : undefined;
     this.now = opts.now ?? Date.now;
     this.checkpointsOn = opts.checkpoints === true;
     this.midTurnInput = opts.midTurn ?? this.kind === 'claude';
@@ -114,6 +126,8 @@ export class FakeDriver implements SessionDriver {
     this.record('start', opts);
     if (this.failStart) throw this.failStart;
     this.started = opts;
+    // A start is a new process. The crash belonged to the one that exited, and it must not stick.
+    this.current = { status: 'idle' };
     this.adopt(`fake-${this.sessionId}`);
   }
 
@@ -124,6 +138,7 @@ export class FakeDriver implements SessionDriver {
     const { providerSessionId, fork: _fork, ...start } = opts;
     this.started = start;
     this.resumedFrom = { providerSessionId, fork };
+    this.current = { status: 'idle' };
     this.adopt(fork ? `fake-fork-${this.sessionId}` : providerSessionId);
   }
 
@@ -172,20 +187,16 @@ export class FakeDriver implements SessionDriver {
       this.snapshots.set(id, new Map());
       this.events.emit('checkpoint', { messageId: id, checkpointId: id });
     }
-    if (this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) {
-      this.held = true;
-      this.heldToolId = `hold-${randomUUID()}`;
-      this.setStatus({ status: 'working' });
-      this.events.emit('message', {
-        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
-        parts: [{ type: 'text', text: 'Working on it.' }, { type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600' } }],
-      });
+    if ((this.holdPrefix !== undefined && input.text.trim().startsWith(this.holdPrefix)) || (this.holdMatch !== undefined && input.text.includes(this.holdMatch))) {
+      this.#beginHold();
       return { messageId: id };
     }
     // A real child turn outlives the delegate call. `!pace` (live orchestration only) stays working, then finishes on its own.
-    if (input.text.trim().startsWith('!pace')) {
+    // A worker's first message is the lead brief, then `Task:` and the task: the marker counts at the start of the task too.
+    const paced = pacedTask(input.text);
+    if (paced !== null) {
       this.setStatus({ status: 'working' });
-      const reply = input.text.trim().slice('!pace'.length).trim() || 'paced';
+      const reply = paced.slice('!pace'.length).trim() || 'paced';
       this.events.emit('message', {
         id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant',
         parts: [{ type: 'text', text: `echo: ${reply}` }], ts: this.now(),
@@ -199,6 +210,34 @@ export class FakeDriver implements SessionDriver {
       this.crash(message);
       return { messageId: id };
     }
+    // A simulated usage limit: the sentence the agent would print, then the turn ends in error. No second echo.
+    const trimmed = input.text.trim();
+    if (trimmed === LIMIT_SIM.prefix || trimmed.startsWith(`${LIMIT_SIM.prefix} `)) {
+      const key = trimmed.slice(LIMIT_SIM.prefix.length).trim().toLowerCase();
+      const line = LIMIT_SIM_LINES[key];
+      if (!line) {
+        this.crash(`Unknown limit fixture: ${key}`);
+        return { messageId: id };
+      }
+      this.setStatus({ status: 'working' });
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: LIMIT_SIM.working }],
+      });
+      if (line.tool) {
+        const toolId = `lim-${randomUUID()}`;
+        this.events.emit('message', {
+          id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+          parts: [{ type: 'tool_use', id: toolId, name: 'Bash', input: { command: 'sleep 30' } }],
+        });
+      }
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: line.text }],
+      });
+      this.crash(line.text, line.code);
+      return { messageId: id };
+    }
     if (this.permissionPrefix !== undefined && input.text.trim().startsWith(this.permissionPrefix)) {
       this.setStatus({ status: 'working' });
       const pid = randomUUID();
@@ -207,6 +246,9 @@ export class FakeDriver implements SessionDriver {
       return { messageId: id };
     }
     if (input.text.trim() === '!ctx' || input.text.trim() === '!ctx2') this.#contextProbe(input.text.trim() === '!ctx2');
+    // `!ctx=NN`: one context reading at NN% of a 600k window (live captures of the context meter's steps).
+    const ctxAt = /^!ctx=(\d{1,3})$/.exec(input.text.trim());
+    if (ctxAt) this.#contextAt(Number(ctxAt[1]));
     if (this.autoReply) {
       this.setStatus({ status: 'working' });
       this.events.emit('message', {
@@ -218,6 +260,56 @@ export class FakeDriver implements SessionDriver {
       this.setStatus({ status: 'done', attention: 'done' });
     }
     return { messageId: id };
+  }
+
+  /** One running Bash (the default), or `holdSteps` finished rows plus one Bash that stays open. */
+  #beginHold(): void {
+    this.held = true;
+    this.setStatus({ status: 'working' });
+    const steps = this.holdSteps;
+    if (steps === undefined) {
+      this.heldToolId = `hold-${randomUUID()}`;
+      this.events.emit('message', {
+        id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts: this.now(),
+        parts: [{ type: 'text', text: 'Working on it.' }, { type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600' } }],
+      });
+      return;
+    }
+    // The last row stays open and is a described Bash. Its description is what an agent writes for a command, never the person's message.
+    const task = 'Run the layout checks';
+    const cycle = ['Bash', 'Read', 'Edit', 'Thinking'] as const;
+    const parts: Part[] = [{ type: 'text', text: 'Starting with the quiet column.' }];
+    const done: string[] = [];
+    for (let i = 0; i < steps - 1; i++) {
+      const kind = cycle[i % cycle.length]!;
+      if (kind === 'Thinking') {
+        parts.push({ type: 'thinking', text: `Thinking about step ${i + 1}.` });
+        continue;
+      }
+      const toolId = `hold-${i}-${randomUUID()}`;
+      done.push(toolId);
+      parts.push({ type: 'tool_use', id: toolId, name: kind, input: kind === 'Bash' ? { command: `echo step ${i + 1}` } : { file_path: 'apps/renderer/src/chat/ToolStep.tsx', ...(kind === 'Edit' ? { old_string: 'badge', new_string: 'title' } : {}) } });
+    }
+    this.heldToolId = `hold-${randomUUID()}`;
+    parts.push({ type: 'tool_use', id: this.heldToolId, name: 'Bash', input: { command: 'sleep 600', description: task } });
+    const ts = this.now();
+    this.events.emit('message', { id: `a-${randomUUID()}`, sessionId: this.sessionId, role: 'assistant', ts, parts });
+    for (const toolId of done) {
+      this.events.emit('message', {
+        id: `tool:${toolId}`, sessionId: this.sessionId, role: 'tool', ts,
+        parts: [{ type: 'tool_result', id: toolId, output: 'ok', isError: false }],
+      });
+    }
+    // The live line's "600.9k in context · 4.1k written so far" (capture only). Absent on the one-step hold.
+    this.events.emit('turnUsage', { inputTokens: 600_900, outputTokens: 4_100 });
+  }
+
+  #contextAt(pct: number): void {
+    const max = 600_000;
+    const used = Math.round((max * pct) / 100);
+    this.contextFixture = { sessionId: this.sessionId, cli: 'claude', level: 'breakdown', takenAt: this.now(), usedTokens: used, maxTokens: max,
+      slices: [{ key: 'messages', tokens: Math.round(used * 0.6) }, { key: 'rules', tokens: Math.round(used * 0.1) }, { key: 'tools', tokens: used - Math.round(used * 0.6) - Math.round(used * 0.1) }] };
+    this.events.emit('message', { id: `context:${randomUUID()}`, sessionId: this.sessionId, role: 'system', ts: this.now(), parts: [{ type: 'context', usedTokens: used, maxTokens: max, percentage: pct }] });
   }
 
   /** Ticket 757 live check: two readings. The second adds the skill "review" and a compaction whose summary stays off the transcript. */
@@ -495,4 +587,12 @@ export class FakeDriver implements SessionDriver {
   private record(method: string, ...args: unknown[]): void {
     this.calls.push({ method, args });
   }
+}
+
+/** The text from `!pace` on, when it opens the message or the task after a lead brief (`…\n\nTask:\n!pace …`); else null. */
+export function pacedTask(text: string): string | null {
+  const t = text.trim();
+  if (t.startsWith('!pace')) return t;
+  const task = /(?:^|\n)Task:\n([\s\S]*)$/.exec(t)?.[1]?.trim();
+  return task?.startsWith('!pace') ? task : null;
 }

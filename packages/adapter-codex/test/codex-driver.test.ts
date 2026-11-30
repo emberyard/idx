@@ -89,6 +89,21 @@ describe('start and a plain turn', () => {
     expect(ev.usage).toEqual([])
   })
 
+  it('ticket 1383: a token update that still equals the starting total stamps no 0 in / 0 out line; a real one does', async () => {
+    const { server, d } = make()
+    const live: { inputTokens?: number | undefined; outputTokens?: number | undefined }[] = []
+    d.events.on('turnUsage', (u) => live.push(u))
+    await start(d)
+    await turn(d, server, (id) => {
+      server.turnStarted(id)
+      server.tokenUsage(id, { totalTokens: 0, inputTokens: 0, outputTokens: 0 }, { totalTokens: 0, inputTokens: 0, outputTokens: 0 })
+      server.tokenUsage(id, { totalTokens: 30, inputTokens: 20, outputTokens: 10 }, { totalTokens: 30, inputTokens: 20, outputTokens: 10 })
+      server.turnCompleted(id)
+    })
+    await until('done', () => d.status === 'done')
+    expect(live).toEqual([{ inputTokens: 20, outputTokens: 10 }])
+  })
+
   it('a window size Codex did not report (null) gives no context row, and a resumed thread (unknown starting total) gives no per-turn tokens', async () => {
     const { server, d, ev } = make()
     await d.resume({ cwd: CWD, mode: 'ask', profileEnv: {}, providerSessionId: 'thread-old' })
@@ -230,6 +245,12 @@ describe('approvals: no write without an IDX approval', () => {
     await turn(d, server, async (id) => { server.turnStarted(id); server.itemStarted(id, item); void server.fileApproval('f1', { reason: 'edit a.ts' }) })
     await until('card', () => ev.permissions.length === 1)
     expect(ev.fileWill).toEqual([{ path: '/proj/src/a.ts', toolUseId: 'f1' }]) // the host snapshots before the write
+    const renamed = server.fileItem('f2', [{ path: 'src/./a.ts', kind: 'update', diff: '@@\n-a\n+b\n' }])
+    const changes = renamed.changes as Array<{ kind: { move_path: string | null } }>
+    changes[0]!.kind.move_path = 'src/b.ts'
+    server.itemStarted('turn-1', renamed)
+    await until('rename snap', () => ev.fileWill.length >= 3)
+    expect(ev.fileWill.map((f) => f.path).sort()).toEqual(['/proj/src/a.ts', '/proj/src/a.ts', '/proj/src/b.ts'])
     expect(ev.permissions[0]).toMatchObject({ tool: 'Edit', blockedPath: '/proj/src/a.ts', description: 'edit a.ts', toolUseId: 'f1' })
     expect((ev.permissions[0]!.input.changes as Array<{ path: string; kind: string }>)[0]).toMatchObject({ path: '/proj/src/a.ts', kind: 'update' })
     d.answerPermission(ev.permissions[0]!.id, { decision: 'deny' })
@@ -307,6 +328,7 @@ describe('approvals: no write without an IDX approval', () => {
       server.itemCompleted(id, { ...item, status: 'completed' })
     })
     await until('flagged', () => ev.failures.some((f) => f.code === 'unapproved_write'))
+    expect(ev.failures.filter((f) => f.code === 'unapproved_write')).toHaveLength(1)
     await server.until((f) => f.method === 'turn/interrupt')
     expect(partsOf(ev.messages, 'notice').some((n) => (n as { title: string }).title.includes('without an approval'))).toBe(true)
     await until('error', () => d.status === 'error')
@@ -612,6 +634,13 @@ describe('models, effort, images, mode, perf', () => {
     await turn(d, server, (id) => { server.turnStarted(id); server.turnCompleted(id) })
     expect(server.sent('turn/start')[0]!.params).toMatchObject({ model: 'm2', effort: 'high' })
     expect((await d.supportedModels())[0]).toMatchObject({ value: 'm1', supportsEffort: true, effortLevels: ['low', 'high'], cliDefault: true })
+  })
+
+  it('IDX-1269: an effort chosen before the chat ran (on the chat) rides on the first turn', async () => {
+    const { server, d } = make({ models: [MODEL('m1', { isDefault: true })] })
+    await d.start({ cwd: CWD, mode: 'ask', profileEnv: {}, model: 'm1', chatOptions: { effort: 'low' } })
+    await turn(d, server, (id) => { server.turnStarted(id); server.turnCompleted(id) })
+    expect(server.sent('turn/start')[0]!.params).toMatchObject({ model: 'm1', effort: 'low' })
   })
 
   it('a model that reports no efforts offers none (the effort control is dimmed)', async () => {

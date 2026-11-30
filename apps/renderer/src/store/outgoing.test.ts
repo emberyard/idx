@@ -35,6 +35,12 @@ describe('ticket 663: the window\'s own copy of a sent message', () => {
   it('an old row with the same words is not the echo (sent again later)', () => {
     expect(visibleOutgoing([out()], [user('u0', 'hello', 1_000_000 - SEND_LATENCY.echoSkewMs - 1)]).map((o) => o.id)).toEqual(['o1']);
   });
+
+  it('a longer row is not the same text; only trailing whitespace counts as the echo', () => {
+    expect(visibleOutgoing([out({ text: 'hi' })], [user('u1', 'hi there', 1_000_050)]).map((o) => o.id)).toEqual(['o1']);
+    expect(visibleOutgoing([out({ text: 'hi' })], [user('u1', 'hi\n', 1_000_050)]).map((o) => o.id)).toEqual([]);
+    expect(visibleOutgoing([out({ text: 'hi' })], [user('u1', 'hi ', 1_000_050)]).map((o) => o.id)).toEqual([]);
+  });
 });
 
 const deferred = <T,>() => { let resolve!: (v: T) => void; let reject!: (e: unknown) => void; const promise = new Promise<T>((r, j) => { resolve = r; reject = j; }); return { promise, resolve, reject }; };
@@ -48,6 +54,21 @@ describe('ticket 663: Enter shows the bubble before the host answers', () => {
     const host = createFakeHost();
     return { store, host, actions: createActions(host, store) };
   };
+
+  it('an Antigravity chat (a Gemini-kind chat on an Antigravity account) says Antigravity is starting, not Gemini', async () => {
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', activeSessionByProject: { p1: 's1' }, liveKnown: true, live: {},
+      profiles: [makeProfile({ id: 'agy', provider: 'gemini', kind: 'antigravity-default' } as never)],
+      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', kind: 'gemini', profileId: 'agy' }) },
+    });
+    const host = createFakeHost();
+    const gate = deferred<void>();
+    host.handlers['session.send'] = () => gate.promise;
+    const sending = createActions(host, store).send({ text: 'hi??', attachments: [], mode: 'send' });
+    expect(store.getState().outgoing['s1']![0]).toMatchObject({ starting: true, cli: 'Antigravity' });
+    gate.resolve();
+    await sending;
+  });
 
   it('the copy is in the store synchronously, says the CLI starts when its process is not running, and goes once the host took it', async () => {
     const { store, host, actions } = setup(false);

@@ -1,14 +1,16 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer, type AddressInfo, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { CLI_BRIDGE, PROTOCOL_VERSION } from '@idx/protocol/config';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
+import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
 import { startRpcServer } from '@idx/protocol/rpc/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { dataRoot, hostCall, readHost } from '../src/host-client.js';
+import { dataRoot, hostCall, hostCallTimeoutMs, readHost } from '../src/host-client.js';
 import { createBridgeServer, type BridgeCall } from '../src/server.js';
 
 type Calls = Array<{ tool: string; args: Record<string, unknown> }>;
@@ -27,8 +29,10 @@ const MIN: Record<string, Record<string, unknown>> = {
   idx_chat_create: { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' }, idx_chat_send: { chatId: 'c1', text: 'hi' }, idx_chat_interrupt: { chatId: 'c1' },
   idx_chat_archive: { chatId: 'c1' }, idx_chat_rename: { chatId: 'c1', title: 't' }, idx_chat_set: { chatId: 'c1', mode: 'plan' }, idx_job_stop: { chatId: 'c1' },
   idx_approval_answer: { chatId: 'c1', approvalId: 'p1', decision: 'allow' },
+  idx_browser: { op: 'read' },
   idx_chats_search: { query: 'rotis' }, idx_chats_read: { id: '12' },
   idx_search: { query: 'certificate' }, idx_read_chat: { chatId: 'c1' },
+  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'gemini', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_review: { chatId: 'c1' },
 };
 
 describe('IDX-932 CLI server (fake transport)', () => {
@@ -104,22 +108,72 @@ describe('ticket 831 CLI server (real loopback to an app stand-in)', () => {
   const closers: Array<() => Promise<void>> = [];
   afterEach(async () => { for (const c of closers.splice(0)) await c(); for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-  it('reads the lockfile, connects with its token, calls mcp.call with the caller, and reports a missing app or a wrong token plainly', async () => {
+  it('reads the lockfile for the port, connects with a scoped credential (never a full token), and reports a missing app or a wrong token plainly', async () => {
     const root = mkdtempSync(join(tmpdir(), 'idx-mcp-'));
     dirs.push(root);
     expect(() => readHost(root)).toThrow(CLI_BRIDGE.copy.notRunning);
-    const token = 'tokentokentokentoken1234567890';
-    const seen: Array<{ tool: string; args: unknown; caller?: string | undefined }> = [];
-    const server = await startRpcServer({ host: '127.0.0.1', port: 0, token });
+    // IDX-1334: the full token is not in the lockfile; the server presents its chat's caller token, or the bridge-only token.
+    const full = 'fullfullfullfullfull1234567890';
+    const bridgeToken = 'bridgebridgebridge1234567890';
+    const seen: Array<{ tool: string; args: unknown; caller?: string | undefined; role?: string | undefined }> = [];
+    const server = await startRpcServer({ host: '127.0.0.1', port: 0, token: full, scoped: { chat: (id, t) => id === 'chat-9' && t === 'chat9token0123456789', bridgeToken: () => bridgeToken } });
     closers.push(() => server.close());
-    server.handle('mcp.call', (p) => { seen.push({ tool: p.tool, args: p.args, caller: p.caller }); return { ok: true, data: { hi: 1 } }; });
-    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port: server.port, token, version: '7.7.7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    server.handle('mcp.call', (p, c) => { seen.push({ tool: p.tool, args: p.args, caller: p.caller, role: c.role }); return { ok: true, data: { hi: 1 } }; });
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port: server.port, bridgeToken, version: '7.7.7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     expect(readHost(root).version).toBe('7.7.7');
     expect(await hostCall(root)('idx_status', { a: 1 })).toEqual({ ok: true, data: { hi: 1 } });
-    expect(await hostCall(root, 'chat-9')('idx_about', {})).toEqual({ ok: true, data: { hi: 1 } });
-    expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 }, caller: undefined }, { tool: 'idx_about', args: {}, caller: 'chat-9' }]);
-    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, token: 'wrongwrongwrongwrong', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    expect(await hostCall(root, 'chat-9', 'chat9token0123456789')('idx_about', {})).toEqual({ ok: true, data: { hi: 1 } });
+    expect(seen).toEqual([{ tool: 'idx_status', args: { a: 1 }, caller: undefined, role: 'bridge' }, { tool: 'idx_about', args: {}, caller: 'chat-9', role: 'chat' }]);
+    await expect(hostCall(root, 'chat-9', 'wrongwrongwrongwrong')('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, bridgeToken: 'wrongwrongwrongwrong', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
     await expect(hostCall(root)('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
+    // An older lockfile that still holds a full token: the server never uses it (it has no bridge token, so it is simply not let in).
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: 1, port: server.port, token: full, version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    await expect(hostCall(root)('idx_about', {})).rejects.toThrow(CLI_BRIDGE.copy.notRunning);
+  });
+
+  it('gives idx_chat_wait longer than the 30s RPC default', () => {
+    expect(hostCallTimeoutMs('idx_chat_wait', { timeoutSec: 120 })).toBeGreaterThan(30_000);
+    expect(hostCallTimeoutMs('idx_about', {})).toBeUndefined();
+    // IDX-1477: the secret tools wait for the person's Allow (and a command), so they outlive the 30 s default.
+    expect(hostCallTimeoutMs(TOOLBOX_COMPAT.secretTool, {})).toBeGreaterThan(TOOLBOX_COMPAT.secretWaitMs);
+    expect(hostCallTimeoutMs(TOOLBOX_COMPAT.runSecretTool, {})).toBeGreaterThan(TOOLBOX_COMPAT.secretWaitMs + TOOLBOX_COMPAT.runSecret.timeoutMs);
+  });
+
+  it('IDX-1477: tb_secret takes only a name, tb_run_with_secret a command and names; other shapes are refused before the app is asked', async () => {
+    const calls: Calls = [];
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await createBridgeServer(async (tool, args) => { calls.push({ tool, args }); return { ok: true, data: { text: 'ok' } }; }, '1.2.3', [
+      { name: TOOLBOX_COMPAT.secretTool, title: 't', description: 'd', readOnly: true, args: 'secret' },
+      { name: TOOLBOX_COMPAT.runSecretTool, title: 't', description: 'd', readOnly: false, args: 'runSecret' },
+    ], { control: false }).connect(b);
+    const c = new Client({ name: 'test', version: '0' });
+    await c.connect(a);
+    const tools = (await c.listTools()).tools;
+    expect(Object.keys(tools.find((t) => t.name === TOOLBOX_COMPAT.runSecretTool)!.inputSchema.properties ?? {}).sort()).toEqual(['command', 'names']);
+    await c.callTool({ name: TOOLBOX_COMPAT.secretTool, arguments: { name: 'GITHUB' } });
+    await c.callTool({ name: TOOLBOX_COMPAT.runSecretTool, arguments: { command: 'true', names: ['GITHUB'] } });
+    const bad = await c.callTool({ name: TOOLBOX_COMPAT.runSecretTool, arguments: { command: 'true', names: [], extra: 1 } });
+    expect(bad.isError).toBe(true);
+    expect(calls.map((x) => x.tool)).toEqual([TOOLBOX_COMPAT.secretTool, TOOLBOX_COMPAT.runSecretTool]);
+  });
+
+  it('a socket that accepts and never speaks fails inside the connect budget', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'idx-mcp-blackhole-'));
+    dirs.push(root);
+    const sockets: Socket[] = [];
+    const server = createServer((s) => { sockets.push(s); });
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', () => resolve()); });
+    const port = (server.address() as AddressInfo).port;
+    writeFileSync(join(root, 'host.json'), JSON.stringify({ pid: process.pid, port, bridgeToken: 'tokentokentokentoken1234567890', version: '7', protocol: PROTOCOL_VERSION, startedAt: 1 }));
+    const winner = await Promise.race([
+      hostCall(root, undefined, undefined, 80)('idx_about', {}).then(() => 'ok', (e: unknown) => e),
+      new Promise<string>((resolve) => { setTimeout(() => resolve('hung'), 400); }),
+    ]);
+    expect(winner).toBeInstanceOf(Error);
+    expect((winner as Error).message).toBe(CLI_BRIDGE.copy.notRunning);
+    for (const s of sockets) s.destroy();
+    await new Promise<void>((resolve) => { server.close(() => resolve()); });
   });
 
   it('picks the data folder from the flag, then the env, then the default', () => {

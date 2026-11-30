@@ -25,6 +25,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-attach-'));
@@ -110,10 +111,9 @@ try {
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
+  // IDX-1433: chats open through the window's store (nav.mjs), not by clicking a sidebar row by its words (rows sit under a collapsed project now).
   const openChat = async (re) => {
-    await until(`chat row ${re}`, () => M.eval(`!![...document.querySelectorAll('[data-chat-row] button')].find((b) => /${re}/i.test(b.innerText))`));
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /${re}/i.test(b.innerText))?.click()`);
+    await nav.chat(M, re === 'old pictures' ? 'chat-old' : 'chat-new', { projectId: proj.id });
     await sleep(700);
   };
   const pastePaths = (paths) => M.eval(`(() => {
@@ -127,7 +127,7 @@ try {
       const img = li.querySelector('img[data-image-chip]');
       const err = li.querySelector('[data-image-error]');
       return { loaded: !!img && img.complete && img.naturalWidth > 0, w: img?.naturalWidth ?? 0, h: img?.naturalHeight ?? 0, src: img ? decodeURIComponent(img.src) : null,
-        title: li.querySelector('button[aria-label^=Preview]')?.title ?? null, error: err ? { name: err.getAttribute('aria-label'), text: err.innerText } : null,
+        title: (() => { const b = li.querySelector('button[aria-label^=Preview]'); return b?.getAttribute('aria-description') || b?.getAttribute('title') || null; })(), error: err ? { name: err.getAttribute('aria-label'), text: err.innerText } : null,
         boxH: img ? Math.round(img.getBoundingClientRect().height) : 0, boxW: img ? Math.round(img.getBoundingClientRect().width) : 0 };
     });
   })()`);

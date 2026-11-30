@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { CHANGELOG, nextPatchVersion, presentChangelog } from '../src/changelog.js';
+import { CHANGELOG, changelogProblems, entryFromFragments, nextPatchVersion, presentChangelog } from '../src/changelog.js';
 import { CHANGELOG_LIMITS } from '../src/config.js';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
@@ -18,6 +18,15 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(lib.compareVersions('0.1.9', '0.1.10')).toBeLessThan(0);
     expect(lib.compareVersions('0.2.0', '0.1.99')).toBeGreaterThan(0);
     expect(lib.compareVersions('1.0.0', '1.0.0')).toBe(0);
+    expect(lib.compareVersions('1.2', '1.2.3')).toBeLessThan(0);
+    expect(lib.compareVersions('1.2.3', '1.2')).toBeGreaterThan(0);
+    expect(lib.compareVersions('1.2', '1.2.0')).toBe(0);
+    expect(Number.isNaN(lib.compareVersions('1.2.0', '1.2.3-beta'))).toBe(true);
+    expect(lib.releaseIsNewer('1.2.4', '1.2.3')).toBe(true);
+    expect(lib.releaseIsNewer('1.2.0', '1.2.3-beta')).toBe(false);
+    expect(lib.releaseIsNewer('1.2.3', '1.2.3')).toBe(false);
+    expect(lib.isReleaseVersion('1.2.3')).toBe(true);
+    expect(lib.isReleaseVersion('1.2.3\n')).toBe(false);
   });
 
   it('bumps only the package version and keeps every other byte', () => {
@@ -109,6 +118,20 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(frozen.improved).toEqual(['Also seen.']);
   });
 
+  it('a behind-only fragment freezes an empty headline list and stays a valid release', () => {
+    const fragments = [{ key: 'IDX-1', fragment: { behind: ['Only the runner changed.'] } }];
+    const out = lib.rewriteChangelogNext(bare, '0.1.70', '2026-11-13', fragments);
+    expect(out).toContain('headlines: [],');
+    expect(out).toContain("'Only the runner changed.'");
+    const frozen = firstWrittenEntry(out);
+    const runtime = entryFromFragments(fragments, '0.1.70', '2026-11-13');
+    expect(changelogProblems([runtime])).toEqual([]);
+    expect(frozen.headlines).toEqual([]);
+    expect(frozen.headlines).toEqual(runtime.headlines);
+    expect(frozen.behind).toEqual(runtime.behind);
+    expect(frozen.new).toEqual(runtime.new);
+  });
+
   it('IDX-752: fragments without behind keep the previous entry bytes', () => {
     const fragments = [
       { key: 'IDX-3', fragment: { headline: 'Earlier', fixed: ['patched'] } },
@@ -149,12 +172,20 @@ describe('release.mjs pure parts (IDX-544)', () => {
     }
   });
 
+  it('no NEXT marker and no fragments still releases: one behind-the-scenes line', () => {
+    const out = lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08');
+    expect(out).toContain("version: '0.1.60', date: '2026-11-08'");
+    expect(out).toContain("'Internal changes only.'");
+    expect(out.indexOf("'0.1.60'")).toBeLessThan(out.indexOf("'0.1.59'"));
+    expect(lib.releaseChangelog(log(''), '0.1.60', '2026-11-08', []).delete).toEqual([]);
+  });
+
   it('refuses a changelog it cannot rewrite safely', () => {
-    expect(() => lib.rewriteChangelogNext(log(''), '0.1.60', '2026-11-08')).toThrow(/no "\/\/ NEXT/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry + nextEntry), '0.1.60', '2026-11-08')).toThrow(/more than one/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry), '0.1.59', '2026-11-08')).toThrow(/already has an entry/);
     expect(() => lib.rewriteChangelogNext(log("  // NEXT (not yet released)\n  { version: '0.1.60' },\n"), '0.1.60', '2026-11-08')).toThrow(/"\{" line/);
     expect(() => lib.rewriteChangelogNext(log(nextEntry), '0.1.60', '8 Nov')).toThrow(/bad date/);
+    expect(() => lib.rewriteChangelogNext(log(nextEntry), '1.2.3\n', '2026-11-08')).toThrow(/bad version/);
   });
 
   const cfg = "  knownSchemas: {\n    '0.1.50': 28, '0.1.55': 28,\n    '0.1.56': 30, '0.1.58': 38,\n  } as Readonly<Record<string, number>>,\n";
@@ -164,6 +195,11 @@ describe('release.mjs pure parts (IDX-544)', () => {
     expect(lib.addKnownSchema(out, '0.1.59', 40)).toBe(out);
     expect(() => lib.addKnownSchema(out, '0.1.59', 41)).toThrow(/already says/);
     expect(() => lib.addKnownSchema('nothing', '0.1.59', 40)).toThrow(/not found/);
+    const commented = "  knownSchemas: {\n    // note }\n    '0.1.58': 38,\n  } as const,\n";
+    const kept = lib.addKnownSchema(commented, '0.1.59', 40);
+    expect(kept).toContain('// note }');
+    expect(kept).toContain("'0.1.58': 38, '0.1.59': 40,");
+    expect(kept).toContain('} as const');
   });
 
   it('works on the real files: every bumped package.json is at the root version, README and config rewrite', () => {

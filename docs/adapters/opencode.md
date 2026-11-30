@@ -14,7 +14,7 @@ OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`pa
 | ACP | `opencode acp` over stdio; `--login` flag runs auth instead | H |
 | `initialize` | `loadSession: true`; `promptCapabilities` image + embeddedContext; `sessionCapabilities` list, resume, fork, close, delete, additionalDirectories; `authMethods` = "Login with opencode" (terminal) | C |
 | Models | `configOptions` select `model`, ids like `opencode/big-pickle` (`provider/model`). `session/new` lists 8 cached rows; a **`config_option_update` about 1.5 s later carries the full list** (every provider the user has set up, including local ones). The base driver and the probe both take the late list | C |
-| Effort | `configOptions` select `effort` (minimal..max, default) appears with the late update | C; IDX does not set it yet (dimmed with the reason) |
+| Effort | `configOptions` select `effort` appears with the late update (opencode 1.19.5, 21 Nov 2026: low, medium, high, max, default for the default model) | C; IDX-1269: the composer offers Low, Medium, High, Max and sends `session/set_config_option {configId: effort}` (answered with `currentValue` set, live) |
 | Modes | `configOptions` select `mode` = agents `build` (default) and `plan` (read-only) | C |
 | Free models | `opencode/*-free` and `big-pickle` answer with no key and no login | C |
 | Permissions | In the default config the shell tool ran **without asking**. With `OPENCODE_CONFIG_CONTENT={"permission":{"bash":"ask","edit":"ask"}}` OpenCode sends `session/request_permission` (options `once` / `always` / `reject`, kinds allow_once / allow_always / reject_once); an edit request carries a diff (oldText null for a new file) | C |
@@ -31,7 +31,7 @@ OpenCode (`opencode`, MIT, opencode.ai) runs on the shared ACP harness base (`pa
 - **Context meter and usage row** from `usage_update` and the prompt result. No plan limit: "No plan limit from this CLI".
 - **Capabilities, honest:** stop yes, resume `session/load`, images yes, fork no (dimmed), mid-turn messages held by IDX, MCP/skills: OpenCode's own.
 - **Past chats (recall), read-only.** `<XDG data>/opencode/opencode.db`, tables `session_v2` (directory, title, parent_id, times) and `session_message` (type user / assistant, JSON data with text / reasoning / tool parts). Opened `readonly`; sub-agent sessions (parent_id set) and unused sessions are skipped.
-- **Settings.** Off until switched on (Settings > CLIs > OpenCode), then the path field. Defaults and reset like the other CLIs.
+- **Settings.** Off until switched on (Settings > Agents and accounts > OpenCode), then the path field. Defaults and reset like the other CLIs.
 - **Marks.** A plain frame mark drawn by IDX in the foreground ink; no vendor colour.
 
 - **Known gap:** the diff of an edit arrives only in the permission request, not in the completed tool update, so the end-of-turn summary lists no changed files for OpenCode (the approval card shows the diff).

@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, hold, hostRpc, launch, log, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { FIND } from './fake-copy-output.mjs';
+import { FILE_OPEN, SYSTEM_EDITOR_LABEL } from '../../packages/protocol/src/config.ts';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-termfind-'));
 mkdirSync(OUT, { recursive: true });
@@ -113,6 +114,9 @@ try {
   await W.eval(`window.getSelection()?.removeAllRanges()`);
   await key(W, 'Escape', 'Escape', 27);
 
+  // IDX-1433: the "New things are on" notice (top right, over the terminal) catches the pointer; close it before the pointer checks.
+  await W.eval(`(() => { for (const b of document.querySelectorAll('[role=status] button')) if (/^(close|dismiss)/i.test(b.getAttribute('aria-label') || '') && /New things are on/.test(b.closest('[role=status]')?.innerText ?? '')) b.click(); })()`);
+  await sleep(400);
   // FILE PATHS (IDX-317): src/hello.ts:12:5 in output is a link that opens the Files panel on that line; a path that does not exist is not.
   mkdirSync(join(path, 'src'), { recursive: true });
   writeFileSync(join(path, 'src', 'hello.ts'), Array.from({ length: 40 }, (_, i) => `export const line${i + 1} = ${i + 1};`).join('\n') + '\n');
@@ -154,7 +158,9 @@ try {
   await sleep(500);
   const items = await W.eval(`[...document.querySelectorAll('[role=menuitem]')].map((m) => m.textContent.trim())`);
   // IDX-365: the shared file menu (one opener everywhere): Open in IDX (click), Open in System default (⌘-click), Reveal in Finder, Copy path, Copy path:line.
-  check('right-click on a path offers the shared file menu: Open in IDX, Open in System default, Reveal in Finder, Copy path', ['Open in IDX', 'Open in System default', 'Reveal in Finder', 'Copy path'].every((l) => items.some((i) => i.startsWith(l))), items);
+  // IDX-1142: the words come from the shared list; with no editor chosen the second entry is "Open with default app".
+  const FM = FILE_OPEN.copy;
+  check('right-click on a path offers the shared file menu: Open in IDX, Open with default app, Reveal in Finder, Copy path', [FM.openIn, FM.openInEditor(SYSTEM_EDITOR_LABEL), FM.reveal, FM.copyPath].every((l) => items.some((i) => i.startsWith(l))), items);
   // The menu closes on a click outside it (Esc with focus in the terminal goes to the terminal, the same as in v0.1.30).
   await mouse('mousePressed', { x: 3, y: 3 }, { button: 'left', clickCount: 1 });
   await mouse('mouseReleased', { x: 3, y: 3 }, { button: 'left', clickCount: 1 });

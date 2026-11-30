@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { DB_RECOVERY, type BackupInfo, type RecoveryAction, type RecoveryReport } from '@idx/protocol/config-db-safety';
 import { copyText } from '../lib/clipboard';
-import { formatBytes } from '../lib/format';
+import { formatBytes, plainWhen } from '../lib/format';
 import { preload } from '../host/preload';
 import { Button, Card, Fold, Row, Tooltip } from '../ui';
 
@@ -25,10 +25,11 @@ export function exitsFor(r: RecoveryReport): RecoveryAction[] {
     case 'locked': case 'unreadable': case 'host-silent': return ['retry', ...tail];
     case 'backup-failed': return ['retry', 'openAnyway', ...tail];
     case 'restore-failed': return ['openAnyway', ...(some.length > 1 ? ['chooseBackup' as const] : []), ...tail];
+    case 'synced-folder': return ['openAnyway', ...tail];
   }
 }
 
-const when = (ms: number): string => new Date(ms).toLocaleString();
+const when = (ms: number): string => plainWhen(ms);
 
 /** Copies this build can open come first. The rest stay listed, under Leave these. */
 export function orderedBackups(r: RecoveryReport): BackupInfo[] {
@@ -36,7 +37,11 @@ export function orderedBackups(r: RecoveryReport): BackupInfo[] {
   return [...r.backups].sort((a, b) => Number(open(b)) - Number(open(a)) || b.createdAt - a.createdAt);
 }
 
-export const detailsText = (r: RecoveryReport): string => r.kind === 'host-silent' ? [C.kinds[r.kind].title, C.kinds[r.kind].reason, `Reported: ${r.detail}`, `Data folder: ${r.dataDir}`].join('\n') : [
+/** Ticket 1444: the steps that move a synced data folder back to this Mac. */
+export const syncedSteps = (r: RecoveryReport): string[] => !r.synced ? [] : r.synced.linked ? C.synced.linkedSteps(r.dataDir, r.synced.realPath) : C.synced.plainSteps(r.synced.realPath);
+const titleOf = (r: RecoveryReport): string => (r.kind === 'synced-folder' && r.synced ? C.synced.title(r.synced.service) : C.kinds[r.kind].title);
+
+export const detailsText = (r: RecoveryReport): string => r.kind === 'synced-folder' ? [titleOf(r), C.kinds[r.kind].reason, `Check: ${r.detail}`, `${C.synced.stepsTitle}:`, ...syncedSteps(r).map((s, i) => `${i + 1}. ${s}`), `Data folder: ${r.dataDir}`].join('\n') : r.kind === 'host-silent' ? [C.kinds[r.kind].title, C.kinds[r.kind].reason, `Reported: ${r.detail}`, `Data folder: ${r.dataDir}`].join('\n') : [
   C.kinds[r.kind].title, C.kinds[r.kind].reason, `Check: ${r.detail}`, `File: ${r.file} (${r.bytes} bytes, schema ${r.schema ?? 'unknown'}, this build knows ${r.appSchema})`,
   `Backups: ${r.backups.length === 0 ? 'none' : r.backups.map((b) => `${b.name} (${b.bytes} bytes, ${b.schema == null ? 'version unknown' : C.settings.schemaOf(b.schema)}${b.usable ? '' : ', not readable'})`).join('; ')}`,
 ].join('\n');
@@ -101,7 +106,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
     setBusy(false);
     if (!r.ok) setMessage(C.screen.failed(r.message));
   };
-  const label = (a: RecoveryAction): string => (a === 'openAnyway' ? (report.kind === 'backup-failed' ? C.openAnywayBackup : report.kind === 'restore-failed' ? C.openAnywayRestore : C.exits.openAnyway.label) : C.exits[a].label);
+  const label = (a: RecoveryAction): string => (a === 'openAnyway' ? (report.kind === 'backup-failed' ? C.openAnywayBackup : report.kind === 'restore-failed' ? C.openAnywayRestore : report.kind === 'synced-folder' ? C.synced.openAnyway : C.exits.openAnyway.label) : C.exits[a].label);
   const onExit = (a: RecoveryAction): void => {
     if (a === 'restoreLatest') void run('restoreLatest');
     else if (a === 'chooseBackup') setStep('choose');
@@ -126,13 +131,15 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       e.preventDefault();
       const name = restoreName();
       if (name) void run('restoreBackup', name);
-      else if (!(showList && first === 'restoreLatest')) onExit(exits[0]!);
+      // A synced-folder warning is never passed by a stray Enter: Open it anyway takes a click.
+      else if (!(showList && first === 'restoreLatest') && report.kind !== 'synced-folder') onExit(exits[0]!);
     }
   };
   const newest = some[0];
   const first = exits[0]!;
   const rest = exits.slice(1).filter((a) => a !== 'copy' && a !== 'chooseBackup');
-  const showList = report.kind !== 'host-silent' && report.backups.length > 0;
+  const quietBackups = report.kind === 'host-silent' || report.kind === 'synced-folder';
+  const showList = !quietBackups && report.backups.length > 0;
   const openableName = (name: string | null): boolean => some.some((b) => b.name === name);
   const restoreName = (): string | undefined => {
     if (!showList || first !== 'restoreLatest') return undefined;
@@ -145,18 +152,27 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
       <div className="app-drag h-topbar shrink-0 border-b border-border" />
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)]">
         <aside className="flex w-sidebar flex-col gap-4 border-r border-border bg-card px-8 py-10">
-          <p data-testid="recovery-title" className="section-title">{info.title}</p>
+          <p data-testid="recovery-title" className="section-title">{titleOf(report)}</p>
           <p data-testid="recovery-reason" className="text-sm text-muted-foreground">{info.reason}</p>
-          <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>
-          <p className="mt-auto text-2xs text-muted-foreground">{C.screen.foldersLine(report.dataDir)}</p>
+          {report.kind === 'synced-folder' ? null : <p data-testid="recovery-promise" className="text-sm text-foreground">{C.screen.kept}</p>}
+          <p data-testid="recovery-folder" className="mt-auto text-2xs text-muted-foreground [overflow-wrap:anywhere]">{C.screen.foldersLine(report.dataDir)}</p>
         </aside>
         <div className="flex min-h-0 flex-1 items-center overflow-auto px-8 py-10">
         <div data-testid="recovery-start" data-start-failure data-kind={report.kind} className="flex w-full flex-col items-start gap-4 text-left">
-          {report.kind === 'host-silent' || showList ? null : (
+          {quietBackups || showList ? null : (
             <p data-testid="recovery-backup" className="text-xs text-muted-foreground">
               {newest ? `${C.screen.latest(when(newest.createdAt), formatBytes(newest.bytes))}${newest.schema != null ? ` · ${C.settings.schemaOf(newest.schema)}` : ''}` : C.screen.noBackups}
             </p>
           )}
+          {report.kind === 'synced-folder' && report.synced ? (
+            <Card size="sm" data-testid="recovery-synced" className="flex w-full max-w-prose flex-col items-start gap-2">
+              <p className="text-sm font-medium text-foreground">{C.synced.stepsTitle}</p>
+              <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+                {syncedSteps(report).map((s) => <li key={s}>{s}</li>)}
+              </ol>
+              <p className="text-xs text-muted-foreground">{C.synced.each}</p>
+            </Card>
+          ) : null}
           {message ? <p data-testid="recovery-error" role="status" className="text-xs text-error-foreground">{message}</p> : null}
           {step === 'confirmFresh' ? (
             <Card size="sm" data-testid="recovery-confirm" className="flex w-full flex-col items-start gap-2 type-meta">

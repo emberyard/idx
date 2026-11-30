@@ -5,7 +5,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, revealChatRow, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, revealChatRow, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-limits-scratch-')));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -56,17 +56,24 @@ try {
     try { await leaveSettings(); await fn(); } catch (e) { check(`${name}: section ran to the end`, false, String(e.stack ?? e).slice(0, 500)); }
   };
   const strip = () => q('[data-testid=limit-banner]');
-  // The usage strip never renders. The usage bar is the readout (usage.bar is finished and on).
-  const chip = () => M.eval(`(() => {
-    const c = document.querySelector('[data-testid=plan-usage]');
-    if (c) return { tone: c.dataset.tone, text: c.innerText.trim(), name: c.getAttribute('aria-label') };
-    const s = document.querySelector('[data-testid=thin-usage-bar]');
-    if (!s) return null;
-    const text = s.innerText.replace(/\\s+/g, ' ').trim();
-    const name = s.querySelector('button')?.getAttribute('aria-label') ?? text;
-    const tone = /\\blimit\\b/i.test(text) ? 'reached' : /\\d+%/.test(text) ? 'approaching' : 'ok';
-    return { tone, text, name };
-  })()`);
+  // IDX-1518: the dot and its hover text sits on the Activity icon in the sidebar foot; the hover text is the icon's tooltip.
+  // IDX-1348: the plan readout was the sidebar footer's usage icon (IDX-1259 #1207 took the account/bar/percent out of the footer, #1226 removed
+  // the status strip: "the usage icon shows an amber dot when any account has under 30% left and its tooltip names the lowest account").
+  // So: no dot = every window healthy; dot = approaching; dot with "· 0% left" = reached. The tooltip is read by keyboard focus (it opens at once).
+  // A real hover (CDP mouse) opens the tooltip; a hidden window gets no focus events, so focus() alone would not.
+  const chip = async () => {
+    const at = await M.eval(`(() => { const b = document.querySelector('[data-testid=nav-activity]'); if (!b) return null; const d = b.querySelector('[data-limit-dot]'); const r = (d ?? b).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, dot: !!d }; })()`);
+    if (!at) return null;
+    await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
+    const tip = await until('usage tooltip', () => M.eval(`[...document.querySelectorAll('[data-kit=tooltip]')].map((t) => t.innerText).join(' ').replace(/\\s+/g, ' ').trim() || null`), 3000).catch(() => '');
+    await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await sleep(200);
+    // "empty" = the dot with nothing left on the lowest account's headline window (reached, or reported at 100%).
+    const tone = !at.dot ? 'ok' : /· 0% left/.test(tip) ? 'empty' : 'approaching';
+    return { tone, dot: at.dot, text: tip, name: tip };
+  };
+  // IDX-1328 (#1285): the chat header pill is the one in-chat state: "limit" in the amber needs-you tone, its description names the window.
+  const pill = () => M.eval(`(() => { const p = document.querySelector('[data-testid=chat-status-pill]'); return p ? { state: p.dataset.state ?? null, name: p.getAttribute('aria-description'), cls: p.className } : null; })()`);
   const placeholder = () => M.eval(`document.querySelector('form[aria-label=Composer] textarea')?.placeholder ?? ''`);
   const ev = async (s, info) => { await send(s, `!rl ${JSON.stringify(info)}`); await calm(s); await sleep(700); };
   const stripGone = async () => (await strip()) === null;
@@ -76,7 +83,7 @@ try {
     const a = await chat();
     await openChat(a.id);
     check('364: a stale rejected weekly window (reset two days ago, persisted by an older build) shows no strip on launch', await stripGone(), await strip());
-    check('364: ...and no red chip, and the message box has no limit hint', (await chip())?.tone !== 'reached' && !/Limit reached/.test(await placeholder()), await chip());
+    check('364: ...and no red chip, and the message box has no limit hint', (await chip())?.dot === false && (await pill())?.state !== 'limit' && !/Limit reached/.test(await placeholder()), await chip());
     const u = (await diag())[0];
     check('364: the host drops the ended window\'s verdict when it hands usage out', !u || !u.windows.some((w) => w.status === 'rejected'), u);
   });
@@ -86,53 +93,98 @@ try {
     await openChat(a.id);
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.85, resetsAt: 2 * 86400 });
     const c1 = await chip();
-    check('364: a warning is the calm chip, not a limit', c1?.tone === 'approaching' && (await stripGone()) && !/Limit reached/.test(await placeholder()), c1);
-    check('364: ...with the hint "85% of this week\'s limit · resets <time>"', /85%/.test(`${c1?.name ?? ''} ${c1?.text ?? ''}`) && /week/i.test(`${c1?.name ?? ''} ${c1?.text ?? ''}`), c1?.name);
+    check('364: a warning is the calm usage dot, not a limit (no banner, no limit pill, no limit hint)', c1?.tone === 'approaching' && (await stripGone()) && (await pill())?.state !== 'limit' && !/Limit reached/.test(await placeholder()), c1);
+    // IDX-1348: since #1226 the warning's words are the usage icon's tooltip: the account and what is left (85% used = 15% left).
+    check('364: ...its tooltip names the account, the window and what is left ("Personal · weekly · 15% left")', /Personal · weekly · 15% left/.test(c1?.name ?? ''), c1?.name);
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.996, resetsAt: 2 * 86400 });
-    check('364: 99.6% (shown 100%) with status allowed is NOT reached', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
+    check('364: 99.6% (shown 100%) with status allowed is NOT reached (no banner, no limit pill)', (await stripGone()) && (await pill())?.state !== 'limit', [await pill(), await chip()]);
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day_opus', resetsAt: 2 * 86400 });
-    check('364: an Opus-only rejection does not block a chat on another model', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
+    check('364: an Opus-only rejection does not block a chat on another model', (await stripGone()) && (await pill())?.state !== 'limit', await pill());
     await ev(a, { status: 'rejected', rateLimitType: 'overage', overageStatus: 'rejected', resetsAt: 2 * 86400 });
-    check('364: a rejected extra-usage budget alone is not a limit', (await stripGone()) && (await chip())?.tone !== 'reached', await chip());
+    check('364: a rejected extra-usage budget alone is not a limit', (await stripGone()) && (await pill())?.state !== 'limit', await pill());
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', isUsingOverage: true, overageStatus: 'allowed', resetsAt: 2 * 86400 });
-    const covered = (await diag()).some((u) => u.windows?.some((w) => w.covered === true));
-    check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && (covered || /extra usage is covering/.test(`${(await chip())?.name ?? ''} ${await M.eval('document.body.innerText')}`)), await chip());
+    // IDX-1348: a covered rejection does not stop the turn (the CLI answers), so the host's covered verdict is cleared by that answer (IDX-370
+    // clearAnswered). What stays is the chat's own record: the stored limit notice says extra usage is covering it (a warning is never drawn
+    // inline, ticket 222), and the host's raw last event keeps isUsingOverage. No banner, no limit pill.
+    const coverNote = await M.eval(`(() => { const ms = window.__idxTest.getState().messages[${JSON.stringify(a.id)}] ?? []; for (let i = ms.length - 1; i >= 0; i--) { const n = ms[i].parts.find((p) => p.type === 'notice' && p.kind === 'limit'); if (n) return { title: n.title, status: n.limitStatus }; } return null; })()`);
+    const lastCov = (await diag())[0]?.last;
+    check('364: a rejection that extra usage covers is not a limit (and says so)', (await stripGone()) && (await pill())?.state !== 'limit' && /extra usage is covering/.test(coverNote?.title ?? '') && coverNote?.status !== 'rejected' && lastCov?.isUsingOverage === true, { coverNote, pill: await pill(), last: lastCov });
     // a genuine rejection
+    // IDX-1433 (IDX-1286, #1262): the default of `limitContinueMode` is now Automatic (config-control.ts), so the Ask-me-first behaviour below is a stored choice; set it first.
+    await host.call('settings.set', { limitContinueMode: 'ask' });
     await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
     const s1 = await until('strip', strip, 6000).catch(() => null);
     const hint = await placeholder();
-    check('364: a genuine weekly rejection shows the strip, the hint and the red chip together', /^Weekly limit reached · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`) && (await chip())?.tone === 'reached', [s1, hint, await chip()]);
+    // IDX-1348: since IDX-1328 (#1285) the banner says who and when ("Claude Personal hit its limit · resets …"), the header pill is "limit"
+    // (amber needs-you tone, never red) and names the window, and the footer usage icon carries the dot with "0% left".
+    const p1 = await pill();
+    const u1 = await chip();
+    check('364: a genuine weekly rejection shows the banner, the wait hint, the limit pill naming the weekly window and the usage dot together',
+      /^Claude Personal hit its limit · resets .+/.test(s1 ?? '') && /This chat waits until .+|Waits until /.test(`${s1 ?? ''}\n${hint}`) && !/You can still send/.test(`${s1 ?? ''} ${hint}`)
+      && p1?.state === 'limit' && /^Weekly limit reached/.test(p1?.name ?? '') && !/danger|error/.test(p1?.cls ?? '') && u1?.tone === 'empty' && /Personal · weekly · 0% left/.test(u1?.name ?? ''), [p1?.name, u1?.name, hint, s1?.slice(0, 60)]);
     const beforePrompts = clog().length;
-    const tick0 = await M.eval(`(() => { const e = document.querySelector('[data-testid=limit-resume-tick]'); return e ? { checked: e.checked, disabled: e.disabled } : null })()`);
-    check('800: the box starts unticked', tick0?.checked === false && tick0?.disabled === false, tick0);
-    await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.click()`);
-    const armedLine = await until('armed', () => q('[data-testid=limit-resume-armed]'), 8000).catch(() => null);
-    const armed = await host.call('limitResume.list', {});
-    check('800: a tick schedules one continue at the reset and sends nothing yet', /Will continue at /.test(armedLine ?? '') && armed.length === 1 && armed[0].sessionId === a.id && armed[0].at > Date.now() && clog().length === beforePrompts, { armedLine, armed, prompts: clog().length });
-    await M.eval(`document.querySelector('[data-testid=limit-resume-undo]')?.click()`);
-    await sleep(400);
-    const after = await host.call('limitResume.list', {});
-    check('800: Undo leaves nothing scheduled and the box unticked', after.length === 0 && (await M.eval(`document.querySelector('[data-testid=limit-resume-tick]')?.checked === false`)) === true, after);
+    // IDX-897 / IDX-1286 (#1262): what the host does at a rejection is Settings ▸ Usage limits. "Ask me first" is set above, so the host
+    // schedules nothing by itself; "Automatic" with no other account waits for the reset and continues once (source 'auto').
+    // IDX-1341: since IDX-1328 the banner's tick / armed line / Undo are one "At the reset" choice (`limit-when`, kit Segmented): the
+    // "Continue by itself" option is picked while a continue is armed (its hint names when), pressing it again cancels, pressing it arms again.
+    // IDX-1348: every step waits until the host's list AND the choice on screen agree, then holds, so a choice that shows armed while the
+    // host has nothing (or the other way round) fails instead of being read mid-flight.
+    const when = () => M.eval(`(() => { const w = document.querySelector('[data-testid=limit-when]'); if (!w) return null; const o = w.querySelector('[role=radio]'); return { value: w.dataset.value ?? '', checked: o?.getAttribute('aria-checked') === 'true', disabled: o?.getAttribute('aria-disabled') === 'true', hint: o?.getAttribute('aria-description') || o?.title || '' }; })()`);
+    const pressContinue = () => M.eval(`document.querySelector('[data-testid=limit-when] [role=radio]')?.click()`);
+    const agree = async (want) => {
+      const read = async () => ({ ui: await when(), host: (await host.call('limitResume.list', {})).filter((r) => r.sessionId === a.id) });
+      const ok = (r) => (want === 'armed' ? r.ui?.value === 'continue' && r.ui.checked && r.host.length === 1 && r.host[0].state === 'waiting' : r.ui?.value === '' && !r.ui?.checked && r.host.length === 0);
+      const got = await until(`ui and host ${want}`, async () => { const r = await read(); return ok(r) ? r : null; }, 8000).catch(() => null);
+      if (!got) return { ok: false, ...(await read()) };
+      await hold(`ui and host stay ${want}`, async () => ok(await read()), 1500, 200);
+      const held = await read();
+      return { ok: ok(held), ...held };
+    };
+    const ask0 = await agree('cleared');
+    check('897: with Ask me first (a stored choice) the rejection schedules nothing by itself and the choice is empty, nothing sent', ask0.ok && clog().length === beforePrompts, { ...ask0, prompts: clog().length });
+    await pressContinue();
+    const armed = await agree('armed');
+    check('800: picking Continue by itself schedules one continue at the reset (host and choice agree) and sends nothing yet', armed.ok && /^Waiting for Claude limit · resumes /.test(armed.ui?.hint ?? '') && armed.host[0]?.at > Date.now() && armed.host[0]?.source === 'you' && clog().length === beforePrompts, { ...armed, prompts: clog().length });
+    await pressContinue();
+    const cancelled = await agree('cleared');
+    check('800: pressing it again cancels: nothing scheduled and the choice cleared', cancelled.ok && cancelled.ui?.disabled === false, cancelled);
+    await pressContinue();
+    const again = await agree('armed');
+    check('800: pressing it a third time arms it again', again.ok && again.host[0]?.source === 'you', again);
+    await pressContinue();
+    const cleared2 = await agree('cleared');
+    check('800: ...and a fourth press cancels again', cleared2.ok, cleared2);
+    // Automatic: the host arms the continue by itself at the next genuine rejection.
+    await host.call('settings.set', { limitContinueMode: 'auto' });
+    await ev(a, { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: 2 * 86400 });
+    const auto = await agree('armed');
+    check('897: with Automatic, a rejection arms one continue by itself, kept by the host, nothing sent yet', auto.ok && auto.host[0]?.source === 'auto' && /^Waiting for Claude limit · resumes /.test(auto.ui?.hint ?? ''), auto);
+    await pressContinue();
+    const autoOff = await agree('cleared');
+    check('800: Cancel clears the host\'s own continue too', autoOff.ok, autoOff);
+    await host.call('settings.set', { limitContinueMode: 'ask' });
     const last = (await diag())[0]?.last;
     check('364: Diagnostics has the raw last event for the account', last?.status === 'rejected' && last?.type === 'seven_day' && last?.percent === 100 && last?.resetsAt > Date.now(), last);
     // sending stays possible and a newer allowed event clears the strip at once
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
-    check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached|Waits until/.test(await placeholder()) && (await chip())?.tone !== 'reached', [await strip(), await placeholder(), await chip()]);
-    // IDX-632 (C2): healthy windows earn no chip in the toolbar; approaching and reached do.
+    check('364: a newer allowed event clears the strip, the hint and the chip colour immediately', (await stripGone()) && !/Limit reached|Waits until/.test(await placeholder()) && (await pill())?.state !== 'limit', [await strip(), await placeholder(), await pill()]);
+    // IDX-632 (C2): healthy windows earn no mark; approaching and reached do. IDX-1348: the toolbar chip is gone (IDX-1183 took the meter off the
+    // header); since #1226 the mark is the footer usage icon's dot, amber (`attn`) by design, never the red danger tone.
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
-    check('632: every window healthy -> the toolbar has no plan-usage chip', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`), await chip());
+    check('632: every window healthy -> no toolbar chip and no dot on the usage icon', await M.eval(`!document.querySelector('[data-testid=plan-usage]')`) && (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed_warning', rateLimitType: 'seven_day', utilization: 0.9, resetsAt: 2 * 86400 });
-    check('632: ...an approaching window brings it back, in neutral text (never amber)', (await chip())?.tone === 'approaching' && (await M.eval(`!/warning|error/.test(document.querySelector('[data-testid=plan-usage]')?.className ?? '')`)), await chip());
+    check('632: ...an approaching window brings the dot back (amber attention, never red), tooltip "weekly · 10% left"', (await chip())?.tone === 'approaching' && /· weekly · 10% left/.test((await chip())?.name ?? '') && (await M.eval(`(() => { const d = document.querySelector('[data-testid=nav-activity] [data-limit-dot]'); return !!d && /attn/.test(d.className) && !/danger|error/.test(d.className); })()`)), await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.2, resetsAt: 2 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1, resetsAt: 3600 });
     // Diagnostics row
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
     await sleep(500);
     await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
-    await until('Diagnostics page', () => M.eval(`document.querySelector('h1')?.textContent === 'Diagnostics'`), 10000);
+    // IDX-1327 (#1286): Diagnostics is one closed row under About and updates; a link to it opens that row in place.
+    await until('Diagnostics open in place', () => M.eval(`document.querySelector('[data-also-toggle="diagnostics"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-settings-section="Health"]')`), 10000);
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    const d = await until('activity shows the 10% window', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/10%/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /10%/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
-    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /10%/.test(d ?? ''), d);
+    const d = await until('activity shows the 5-hour window (90% left)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/90% left/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /90% left/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
+    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /90% left/.test(d ?? ''), d);
   });
 
   await section('364 account + reset', async () => {
@@ -141,9 +193,12 @@ try {
     const c = await chat(w.id);
     await openChat(b.id);
     await ev(b, { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4 });
-    check('364: a rejection shows on the account that reported it', /^5-hour limit reached · resets /.test((await until('strip', strip, 6000).catch(() => null)) ?? ''), await strip());
+    // IDX-1348: since #1285 the banner names the account and the reset; the header pill names the window.
+    const sb = await until('strip', strip, 6000).catch(() => null);
+    const pb = await pill();
+    check('364: a rejection shows on the account that reported it (banner names Personal, pill names the 5-hour window)', /^Claude Personal hit its limit · resets /.test(sb ?? '') && pb?.state === 'limit' && /^5-hour limit reached/.test(pb?.name ?? ''), [sb, pb]);
     await openChat(c.id);
-    check('364: ...and not in a chat on another account', await stripGone() && !/Limit reached/.test((await chip())?.text ?? ''), [await strip(), await chip()]);
+    check('364: ...and not in a chat on another account', await stripGone() && (await pill())?.state !== 'limit', [await strip(), await pill()]);
     await openChat(b.id);
     const gone = await until('cleared by the reset passing', stripGone, 50000, 1000).catch(() => false);
     check('364: the strip clears itself when the reset time passes (no event needed)', !!gone, await strip());
@@ -195,7 +250,7 @@ try {
     await section('370 stale on launch', async () => {
       const c = await homeChip();
       await shot('after-home-stale-seed');
-      check('370: Home (no chat): a rejection older than the account\'s last reply shows NO red chip', c?.tone !== 'reached', c);
+      check('370: Home (no chat): a rejection older than the account\'s last reply leaves no dot on the usage icon', c?.dot === false, c);
       check('370: ...and no "limit reached" text anywhere on Home', !/limit reached/i.test(await M.eval(`document.body.innerText`)), null);
       const u = (await diag())[0];
       check('370: the host hands usage out with the verdict already expired', !u || !u.windows.some((w) => w.status === 'rejected') && u.status !== 'rejected', u);
@@ -203,7 +258,7 @@ try {
       const r = list.find((x) => x.title && /hello/.test(x.title)) ?? list.at(-1);
       await openChat(r.id);
       await shot('after-chat-stale-seed');
-      check('370: a chat opened after launch (resumed history): no strip, no red chip', (await stripGone()) && (await chip())?.tone !== 'reached', [await strip(), await chip()]);
+      check('370: a chat opened after launch (resumed history): no banner, no limit pill, no dot', (await stripGone()) && (await pill())?.state !== 'limit' && (await chip())?.dot === false, [await strip(), await pill(), await chip()]);
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true, bubbles: true }))`);
       await sleep(500);
       await M.eval(`window.__idxTest.actions.openActivity()`);
@@ -216,30 +271,52 @@ try {
     await section('370 genuine on launch', async () => {
       const c = await homeChip();
       await shot('control-home-genuine');
-      check('370: control: a rejection NEWER than the last reply still shows on Home (red chip)', c?.tone === 'reached', c);
-      check('370: ...and its tooltip says why (source, event time, reset)', /Why: Claude reported seven_day rejected at .+, resets /.test(c?.name ?? '') || /100%/.test(`${c?.name ?? ''} ${c?.text ?? ''}`), c?.name);
+      // IDX-1348: since #1226 Home's mark is the footer usage icon: the dot, and its tooltip names the account with nothing left.
+      check('370: control: a rejection NEWER than the last reply still shows on Home (the usage dot)', c?.tone === 'empty', c);
+      check('370: ...and its tooltip says the account and window have nothing left ("Personal · weekly · 0% left")', /Personal · weekly · 0% left/.test(c?.name ?? ''), c?.name);
     });
   }
 
-  // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the footer usage bar and its panel.
+  // IDX-1541: the Details status block ("Limit reached" at the top) must end with the refusal: a real reply after it, or a newer reading with
+  // room, clears it; a refusal still standing keeps showing. The account's own pages and Details read the one limit rule.
+  await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
+  await section('1541 stale refusal', async () => {
+    const a = await chat();
+    await openChat(a.id);
+    await M.eval(`__idxTest.actions.openPanel('info'); 0`);
+    const word = () => M.eval(`document.querySelector('[data-info-status-word]')?.textContent ?? null`);
+    await send(a, '!usage:reached');
+    await calm(a);
+    await sleep(700);
+    const standing = await until('Limit reached shows while the refusal stands', async () => ((await word()) === 'Limit reached' ? true : null), 8000).catch(() => false);
+    check('1541: a refusal that still stands (reset ahead, no reply since) says Limit reached in Details', !!standing, await word());
+    await shot('1541-standing');
+    await send(a, 'hello again');
+    await calm(a);
+    await sleep(700);
+    const cleared = await until('status clears after a real reply', async () => ((await word()) !== 'Limit reached' ? true : null), 8000).catch(() => false);
+    check('1541: after a real reply the status block no longer says Limit reached (the reset is still ahead)', !!cleared, await word());
+    check('1541: ...and the message box and pill agree (no wait hint, no limit pill)', !/Limit reached|Waits until/.test(await placeholder()) && (await pill())?.state !== 'limit', [await placeholder(), await pill()]);
+    await shot('1541-cleared');
+  });
+
+  // Ticket 1183 took the plan meter off the header (title, CLI, one status pill). The same two windows are the status strip meter and its panel.
   // The 370 sections leave a reported plan window, so the "hidden until reported" check needs an account with no window.
   await reboot({ accountId: 'personal', status: 'allowed', windows: [], updatedAt: Date.now() });
-  await section('798 footer usage', async () => {
+  await section('798 usage readout', async () => {
     await leaveSettings();
     const a = await chat();
     await openChat(a.id);
-    check('798: the usage bar stays hidden until a plan window is reported', await M.eval(`!document.querySelector('[data-testid=thin-usage-bar]')`));
+    // IDX-1348: IDX-1259 (#1207) took the account name/bar/percent out of the sidebar footer and #1226 removed the status strip. The footer keeps
+    // one usage icon (amber dot under 30% left, tooltip = lowest account); the windows themselves are listed on Usage and activity (the icon opens it).
+    check('798: no plan window reported -> the usage icon has no dot', (await chip())?.dot === false, await chip());
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
-    const bar = await until('usage bar', () => q('[data-testid=thin-usage-bar]'), 8000).catch(() => null);
-    check('798: the footer names the weekly window once it is reported, and not a credit', /42%/.test(bar ?? '') && /Weekly|This week/i.test(bar ?? '') && !/credit/i.test(bar ?? ''), bar);
-    await M.eval(`document.querySelector('[data-testid=thin-usage-bar] button')?.click()`);
-    const panel = await until('usage panel', () => q('[data-testid=usage-bar-panel]'), 8000).catch(() => null);
-    const leadName = await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); return row?.querySelector('[role=meter]')?.getAttribute('aria-label') ?? ''; })()`);
-    await M.eval(`(() => { const p = document.querySelector('[data-testid=usage-bar-panel]'); const row = [...(p?.querySelectorAll('button[aria-expanded="false"]') ?? [])].find((b) => b.querySelector('[role=meter]')); row?.click(); })()`);
-    await sleep(200);
-    const expanded = await M.eval(`document.querySelector('[data-testid=usage-bar-panel]')?.innerText ?? ''`);
-    check('798: the panel leads with the tighter weekly window, hides the 5-hour line until the row expands, and never shows a credit', panel !== null && /Usage/.test(panel ?? '') && /42%/.test(panel ?? '') && !/credit/i.test(panel ?? '') && !/5-hour/.test(panel ?? '') && !/18%/.test(panel ?? '') && /week/i.test(leadName) && /5-hour/.test(expanded) && /18%/.test(expanded) && !/credit/i.test(expanded), { panel, leadName, expanded });
+    check('798: at weekly 42% and 5-hour 18% used (58% left) the Activity icon stays calm: no dot, no limit words', (await chip())?.dot === false && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
+    await M.eval(`document.querySelector('[data-testid=nav-activity]')?.click()`);
+    const win = (id) => `document.querySelector('[data-testid=activity-limits] [data-usage-window=${id}]')`;
+    const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '') && el.getAttribute('aria-expanded') !== 'true'); if (more) more.click(); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: w.innerText.replace(/\\s+/g, ' '), fiveHour: f.innerText.replace(/\\s+/g, ' '), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
+    check('798: Usage and activity lists the weekly 58% left and the 5-hour 82% left, and never shows a credit', /58% left/.test(panel?.weekly ?? '') && /82% left/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
   });
 
 } catch (e) {

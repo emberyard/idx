@@ -1,6 +1,8 @@
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
 import type { KeepAwakeWork } from '@idx/protocol/config';
+import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
 import type { SecretsHost } from '../secrets/secret-key';
 import type { SavedWindow, ViewKind, ViewRecord, ViewSpec } from '../windows/types';
@@ -18,6 +20,27 @@ export interface ProjectSummary {
   kind?: 'repo' | 'sandbox'; quick?: boolean; pinned?: boolean; pinRank?: number; lastOpenedAt?: number;
 }
 export interface PendingPermission { id: string; tool: string; input: unknown }
+
+/** A usage limit or a waiting worker, for a banner and the menu bar. */
+export interface InboxNotice {
+  id: string;
+  projectId: string;
+  sessionId: string;
+  kind: 'limit' | 'worker';
+  title: string;
+  body: string;
+}
+
+/** A worker the menu can list. A queued worker has no chat of its own yet. */
+export interface WaitingWorker {
+  childId: string;
+  mainId: string;
+  sessionId?: string;
+  projectId: string;
+  task: string;
+  state: 'queued' | 'needs_you';
+  createdAt: number;
+}
 
 /** The slice of the protocol RPC client the desktop uses. Adapted from @idx/protocol/rpc in protocol-client.ts. */
 export interface RpcLike {
@@ -46,8 +69,12 @@ export interface HostApi {
   viewClose(id: string): Promise<void>;
   viewLocate(q: { sessionId?: string; terminalId?: string }): Promise<ViewRecord | null>;
   attentionList(): Promise<AttentionItem[]>;
-  /** IDX-416: Settings ▸ General notification choices (absent = on / off). */
-  notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean }>;
+  /** Notification choices. A missing kind means on. Quiet hours are off until both hours are set. */
+  notifyPrefs(): Promise<{
+    enabled: boolean; sound: boolean; finished: boolean;
+    approval: boolean; question: boolean; failure: boolean; limit: boolean; worker: boolean;
+    quietStart: number | null; quietEnd: number | null;
+  }>;
   projectList(): Promise<ProjectSummary[]>;
   /** IDX-390: adds a folder as a project (the host reuses an existing one for the same folder). */
   projectCreate(path: string): Promise<ProjectSummary | null>;
@@ -62,8 +89,17 @@ export interface HostApi {
   readonly hostDown: boolean;
   /** The session's oldest unresolved permission (notification Allow once), or null. */
   pendingPermission(sessionId: string): Promise<PendingPermission | null>;
-  /** Answers exactly that permission with "allow"; false when the host refuses. */
+  /** Answers exactly that permission with allow or deny; false when the host refuses. */
   allowOnce(sessionId: string, permissionId: string): Promise<boolean>;
+  denyOnce(sessionId: string, permissionId: string): Promise<boolean>;
+  /** Chats that are working right now. */
+  workingCount(): Promise<number>;
+  /** Chats put away for a while. A failure is an empty list. */
+  snoozedIds(): Promise<string[]>;
+  /** Queued workers and workers that already need you. A failure is an empty list. */
+  waitingWorkers(): Promise<WaitingWorker[]>;
+  /** Limits waiting to reset, and waiting workers, as banner rows. */
+  inboxNotices(): Promise<InboxNotice[]>;
   onEvent(event: HostEvent, cb: () => void): () => void;
   /** Runs after every (re)connect, e.g. to hand a restarted host the secrets key again (IDX-34). */
   onConnected(cb: () => void): () => void;
@@ -73,6 +109,13 @@ export interface HostApi {
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** ticket 1356: who waits on the find prompt, read from a `phone.status` / `phone.changed` payload. */
+export interface PhoneFindAsk { id: string; name: string; expiresAt: number }
+export function toPhoneFindAsk(raw: unknown): PhoneFindAsk | null {
+  const r = isObj(raw) ? raw['findRequest'] : undefined;
+  if (!isObj(r) || typeof r['id'] !== 'string' || !r['id'] || typeof r['name'] !== 'string' || typeof r['expiresAt'] !== 'number') return null;
+  return { id: r['id'], name: r['name'], expiresAt: r['expiresAt'] };
+}
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const isRect = (v: unknown): v is SavedWindow['bounds'] =>
   isObj(v) && ['x', 'y', 'width', 'height'].every((k) => Number.isFinite(v[k]));
@@ -165,6 +208,8 @@ export class HostConnection implements HostApi {
   private readonly keepAwakeListeners = new Set<(w: KeepAwakeWork) => void>();
   private readonly disconnectListeners = new Set<() => void>();
   private readonly openChatListeners = new Set<(p: { projectId: string; sessionId?: string | undefined }) => void>();
+  private readonly browserDriveListeners = new Set<(req: BrowserDriveEvent) => void>();
+  private readonly phoneFindListeners = new Set<(r: PhoneFindAsk | null) => void>();
   readonly secrets: SecretsHost = {
     status: async () => SecretsStatus.parse(await this.call('secrets.status', {})),
     provide: async (p) => SecretsStatus.parse(await this.call('secrets.provide', p)),
@@ -203,6 +248,20 @@ export class HostConnection implements HostApi {
         try { cb(out); } catch { /* a listener must not break the others */ }
       }
     }));
+    // ticket 1356: a phone on this Wi-Fi waiting for the owner's click (main posts the one system notification for it).
+    this.unsubs.push(client.on('phone.changed', (raw) => {
+      const r = toPhoneFindAsk(raw);
+      for (const cb of this.phoneFindListeners) {
+        try { cb(r); } catch { /* a listener must not break the others */ }
+      }
+    }));
+    this.unsubs.push(client.on('browser.drive', (raw) => {
+      const parsed = BrowserDriveEvent.safeParse(raw);
+      if (!parsed.success) return;
+      for (const cb of this.browserDriveListeners) {
+        try { cb(parsed.data); } catch { /* a listener must not break the others */ }
+      }
+    }));
     client.onClose(() => this.onClientClosed(client));
     for (const ev of HOST_EVENTS) this.fire(ev); // consumers resync after (re)connect
     for (const cb of this.connectedListeners) {
@@ -219,6 +278,26 @@ export class HostConnection implements HostApi {
   onOpenChat(cb: (p: { projectId: string; sessionId?: string | undefined }) => void): () => void {
     this.openChatListeners.add(cb);
     return () => { this.openChatListeners.delete(cb); };
+  }
+
+  /** ticket 1356: the pending find request on every `phone.changed` (null = none waits). */
+  onPhoneFind(cb: (r: PhoneFindAsk | null) => void): () => void {
+    this.phoneFindListeners.add(cb);
+    return () => { this.phoneFindListeners.delete(cb); };
+  }
+
+  /** ticket 1356: the pending find request now (after a reconnect); null when none waits or the host cannot say. */
+  async phoneFindNow(): Promise<PhoneFindAsk | null> {
+    return toPhoneFindAsk(await this.call('phone.status', {}));
+  }
+
+  onBrowserDrive(cb: (req: BrowserDriveEvent) => void): () => void {
+    this.browserDriveListeners.add(cb);
+    return () => { this.browserDriveListeners.delete(cb); };
+  }
+
+  async browserDriveResult(p: BrowserDriveResult): Promise<void> {
+    await this.call('browser.driveResult', p);
   }
 
   /** IDX-699: the host's keep-awake answer, on every change and every few seconds while work runs. */
@@ -301,9 +380,15 @@ export class HostConnection implements HostApi {
   async attentionList(): Promise<AttentionItem[]> {
     return listFrom(await this.call('attention.list', {}), 'items').map(toAttention).filter(notNull);
   }
-  async notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean }> {
+  async notifyPrefs(): Promise<{ enabled: boolean; sound: boolean; finished: boolean; approval: boolean; question: boolean; failure: boolean; limit: boolean; worker: boolean; quietStart: number | null; quietEnd: number | null }> {
     const r = await this.call('settings.get', {});
-    return { enabled: !isObj(r) || r['notifyAttention'] !== false, sound: isObj(r) && r['notifySound'] === true, finished: isObj(r) && r['notifyFinished'] === true };
+    const on = (key: string): boolean => !isObj(r) || r[key] !== false;
+    const hour = (key: string): number | null => (isObj(r) && typeof r[key] === 'number' ? r[key] as number : null);
+    return {
+      enabled: on('notifyAttention'), sound: isObj(r) && r['notifySound'] === true, finished: isObj(r) && r['notifyFinished'] === true,
+      approval: on('notifyKindApproval'), question: on('notifyKindQuestion'), failure: on('notifyKindFailure'), limit: on('notifyKindLimit'), worker: on('notifyKindWorker'),
+      quietStart: hour('notifyQuietStart'), quietEnd: hour('notifyQuietEnd'),
+    };
   }
   async projectList(): Promise<ProjectSummary[]> {
     return listFrom(await this.call('project.list', {}), 'projects').map(toProject).filter(notNull);
@@ -336,8 +421,12 @@ export class HostConnection implements HostApi {
     const r = await this.call('runstate.snapshot', {});
     return isObj(r) && typeof r['marked'] === 'number' ? r['marked'] : 0;
   }
-  /** True when there is no host connection: nothing is then running that a quit could cut off. */
-  get hostDown(): boolean { return this.client === null; }
+  /**
+   * True only when nothing is connected and nothing is about to be. A dropped socket keeps its endpoint and arms
+   * `reconnectTimer` (the host process may still be running chats). Ticket 385: that is "could not check", not "nothing running".
+   * `close()` clears the endpoint and the timer, so a real shutdown still reports down.
+   */
+  get hostDown(): boolean { return this.client === null && this.endpoint === null && this.reconnectTimer === null; }
   async pendingPermission(sessionId: string): Promise<PendingPermission | null> {
     const r = await this.call('session.messages', { id: sessionId, limit: 1 });
     const first = isObj(r) && Array.isArray(r['pendingPermissions']) ? (r['pendingPermissions'] as unknown[])[0] : undefined;
@@ -345,12 +434,57 @@ export class HostConnection implements HostApi {
     return { id: first['id'], tool: first['tool'], input: first['input'] };
   }
   async allowOnce(sessionId: string, permissionId: string): Promise<boolean> {
+    return this.answerPermission(sessionId, permissionId, 'allow');
+  }
+  async denyOnce(sessionId: string, permissionId: string): Promise<boolean> {
+    return this.answerPermission(sessionId, permissionId, 'deny');
+  }
+  private async answerPermission(sessionId: string, permissionId: string, decision: 'allow' | 'deny'): Promise<boolean> {
     try {
-      await this.call('session.answerPermission', { id: sessionId, permissionId, decision: 'allow' });
+      await this.call('session.answerPermission', { id: sessionId, permissionId, decision });
       return true;
     } catch {
       return false;
     }
+  }
+  async workingCount(): Promise<number> {
+    const rows = listFrom(await this.call('session.list', {}), 'sessions');
+    return rows.filter((r) => isObj(r) && r['archived'] !== true && r['status'] === 'working').length;
+  }
+  async snoozedIds(): Promise<string[]> {
+    try {
+      return listFrom(await this.call('snooze.list', {}), 'items').flatMap((r) => (isObj(r) && typeof r['sessionId'] === 'string' ? [r['sessionId']] : []));
+    } catch {
+      return [];
+    }
+  }
+  async waitingWorkers(): Promise<WaitingWorker[]> {
+    try {
+      return listFrom(await this.call('orchestration.waiting', {}), 'rows').flatMap((r): WaitingWorker[] => {
+        if (!isObj(r) || typeof r['childId'] !== 'string' || typeof r['mainId'] !== 'string' || typeof r['projectId'] !== 'string' || typeof r['task'] !== 'string') return [];
+        if (r['state'] !== 'queued' && r['state'] !== 'needs_you') return [];
+        const createdAt = typeof r['createdAt'] === 'number' ? r['createdAt'] : 0;
+        return [{ childId: r['childId'], mainId: r['mainId'], ...(typeof r['sessionId'] === 'string' ? { sessionId: r['sessionId'] } : {}), projectId: r['projectId'], task: r['task'], state: r['state'], createdAt }];
+      });
+    } catch {
+      return [];
+    }
+  }
+  async inboxNotices(): Promise<InboxNotice[]> {
+    const out: InboxNotice[] = [];
+    try {
+      for (const r of listFrom(await this.call('limitResume.list', {}), 'items')) {
+        if (!isObj(r) || r['state'] !== 'waiting' || typeof r['sessionId'] !== 'string') continue;
+        out.push({ id: `limit:${r['sessionId']}`, projectId: typeof r['projectId'] === 'string' ? r['projectId'] : '', sessionId: r['sessionId'], kind: 'limit', title: ATTENTION_INBOX.copy.limit, body: ATTENTION_INBOX.copy.limit });
+      }
+    } catch { /* a missing method is an empty list */ }
+    for (const w of await this.waitingWorkers()) {
+      out.push({
+        id: `worker:${w.childId}`, projectId: w.projectId, sessionId: w.sessionId ?? w.mainId, kind: 'worker',
+        title: w.state === 'queued' ? ATTENTION_INBOX.copy.workerQueued : ATTENTION_INBOX.copy.workerNeeds, body: w.task,
+      });
+    }
+    return out;
   }
 
   private onClientClosed(client: RpcLike): void {

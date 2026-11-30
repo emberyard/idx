@@ -90,11 +90,16 @@ export class ContextChanges {
         memoryIds: this.d.memoryIds(sessionId),
         compactionSummary: summary,
       });
-      const seq = this.d.now();
-      this.d.db.prepare('INSERT OR REPLACE INTO context_snapshots (session_id, seq, json) VALUES (?, ?, ?)').run(sessionId, seq, JSON.stringify(snap));
-      this.d.db.prepare(`DELETE FROM context_snapshots WHERE session_id = ? AND seq NOT IN (
-        SELECT seq FROM context_snapshots WHERE session_id = ? ORDER BY seq DESC LIMIT ?
-      )`).run(sessionId, sessionId, CONTEXT_CHANGES.keep);
+      const json = JSON.stringify(snap);
+      // `seq` is the primary key. Two snapshots in the same millisecond used to share it, and INSERT OR REPLACE dropped the earlier one.
+      this.d.db.transaction(() => {
+        const prev = this.d.db.prepare('SELECT MAX(seq) AS n FROM context_snapshots WHERE session_id = ?').get(sessionId) as { n: number | null };
+        const seq = Math.max(snap.at, (prev.n ?? 0) + 1);
+        this.d.db.prepare('INSERT OR REPLACE INTO context_snapshots (session_id, seq, json) VALUES (?, ?, ?)').run(sessionId, seq, json);
+        this.d.db.prepare(`DELETE FROM context_snapshots WHERE session_id = ? AND seq NOT IN (
+          SELECT seq FROM context_snapshots WHERE session_id = ? ORDER BY seq DESC LIMIT ?
+        )`).run(sessionId, sessionId, CONTEXT_CHANGES.keep);
+      })();
       return true;
     } catch (err) {
       this.drop(`the context snapshot of ${sessionId}`, err);

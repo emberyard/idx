@@ -41,3 +41,33 @@ describe('readKimiTurnUsage', () => {
     expect(await kimiContextWindow('other', h)).toBe(5)
   })
 })
+
+describe('IDX-1269: the usage line arrives after the turn ends', () => {
+  it('reads again until the line is there, and gives up quietly', async () => {
+    const { readKimiTurnUsageSoon } = await import('./kimi-config.js')
+    let calls = 0
+    const late = await readKimiTurnUsageSoon(async () => (++calls >= 3 ? { contextTokens: 5 } : undefined), [0, 1, 1, 1])
+    expect(late).toEqual({ contextTokens: 5 })
+    expect(calls).toBe(3)
+    expect(await readKimiTurnUsageSoon(async () => { throw new Error('no log') }, [0, 1])).toBeUndefined()
+  })
+})
+
+describe('IDX-1366 findKimiWire keeps the session id inside the sessions folder', () => {
+  it('refuses `..`, absolute, encoded, NUL and overlong ids that would reach a wire log elsewhere', async () => {
+    const h = mkdtempSync(join(tmpdir(), 'IDX-1366-kimi-'))
+    dirs.push(h)
+    mkdirSync(join(h, 'sessions', 'wd_proj_1'), { recursive: true })
+    const planted = join(h, 'escape', 'agents', 'main')
+    mkdirSync(planted, { recursive: true })
+    writeFileSync(join(planted, 'wire.jsonl'), rec(10, { inputOther: 1, output: 1 }) + '\n')
+    for (const bad of ['../../escape', join(h, 'escape'), '..%2F..%2Fescape', 'a\0b', 'x'.repeat(300), '.', '..']) {
+      expect(await findKimiWire(bad, h), JSON.stringify(bad)).toBeUndefined()
+    }
+    expect(await readKimiTurnUsage({ sessionId: '../../escape', startedAt: 0, home: h })).toBeUndefined()
+  })
+  it('still finds a real session', async () => {
+    const h = home([rec(10, { inputOther: 1, output: 1 })], 'session_abc')
+    expect(await findKimiWire('session_abc', h)).toBe(join(h, 'sessions', 'wd_proj_1234', 'session_abc', 'agents', 'main', 'wire.jsonl'))
+  })
+})

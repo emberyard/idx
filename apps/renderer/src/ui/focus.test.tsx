@@ -1,11 +1,13 @@
-// ticket 1175 (polish R12): the ONE keyboard focus ring. A look check (listed in scripts/ci/appearance-checks.json, does not block `pnpm test`).
+// ticket 1175 (polish R12): the ONE keyboard focus ring. A look check: runs per change only when its files change, and in the daily run.
 // jsdom cannot compute an outline, so this checks the class on every interactive element of each primitive and the CSS text of the three
 // utilities; the real computed outline is asserted in scripts/live/hover-shift.mjs.
 import { COLOR_ROLES, size } from '@idx/tokens';
 import { render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { useRef } from 'react';
 import { describe, expect, it } from 'vitest';
+import { useFocusTrap } from './focus';
 import { Button, type ButtonVariant, IconButton } from './Button';
 import { Check } from './Check';
 import { Dialog } from './Dialog';
@@ -19,6 +21,24 @@ const RING = /(?:^|\s)(focus-ring|focus-ring-inset|focus-ring-within)(?=\s|$)/;
 const SWITCH_RING = 'peer-focus-visible:outline-(length:--idx-size-focus-ring)';
 const noOldRing = (el: Element) => expect(el.className, `${el.tagName} must not use focus-visible:ring-2`).not.toMatch(/focus(?:-visible)?:ring-2/);
 const hasRing = (el: Element) => { noOldRing(el); expect(el.className, `${el.tagName}.${el.className}`).toMatch(RING); };
+
+function Trap() {
+  const ref = useRef<HTMLDivElement>(null);
+  useFocusTrap(ref, true);
+  return (
+    <div ref={ref}>
+      <input type="hidden" />
+      <div hidden><button type="button">Hidden</button></div>
+      <div aria-hidden="true"><button type="button">Ignored</button></div>
+      <button type="button">Visible</button>
+    </div>
+  );
+}
+
+it('a focus trap skips a hidden input and anything inside a hidden subtree', () => {
+  render(<Trap />);
+  expect(screen.getByRole('button', { name: 'Visible' })).toHaveFocus();
+});
 
 describe('every primitive uses the shared focus ring (ticket 1175 R12)', () => {
   const variants: ButtonVariant[] = ['primary', 'outline', 'ghost', 'ghost-muted', 'secondary', 'destructive'];

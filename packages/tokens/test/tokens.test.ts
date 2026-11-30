@@ -2,12 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { contrast, oklchToSrgb, parseColor, srgbToOklch, toHex } from '../src/color.ts';
 import { paint, resolveToken } from '../src/contrast.ts';
 import { cie76 } from './cie76.ts';
-import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, titles, TYPE_ALIASES, typeRoles, windowBackground } from '../src/tokens.ts';
+import { ansi, ANSI_NAMES, CLI_MARK_HUES, COLOR_ROLES, CONTEXT_HUES, colors, ease, FOCUS_HUE, motion, NO_PURPLE, PROJECT_ACCENT_HUES, radius, size, text, titles, TYPE_ALIASES, typeRoles, windowBackground } from '../src/tokens.ts';
 
 describe('colour conversion', () => {
   it('reproduces the reference primary hex (validates the math)', () => {
     expect(toHex(oklchToSrgb(0.488, 0.217, 264))).toBe('#1b4ed8');
     expect(toHex(oklchToSrgb(0.571, 0.21, 264))).toBe('#346bf1');
+  });
+});
+
+describe('context bar colours (IDX-1541): a kind of content never looks like a warning', () => {
+  const roles = ['context-messages', 'context-memory', 'context-servers', 'context-tools'] as const;
+  const hueOf = (v: string) => srgbToOklch(parseColor(v)).h;
+  it('no kind sits in the red or amber band, in either theme, and the kinds stay apart', () => {
+    for (const theme of ['light', 'dark'] as const) {
+      for (const r of roles) {
+        const h = hueOf(colors[theme][r]);
+        expect(h < 8 || h > 100, `${theme} ${r} hue ${h.toFixed(0)}`).toBe(true);
+      }
+    }
+    const hues = Object.values(CONTEXT_HUES).sort((a, b) => a - b);
+    for (let i = 1; i < hues.length; i++) expect(hues[i]! - hues[i - 1]!).toBeGreaterThanOrEqual(30);
   });
 });
 
@@ -78,14 +93,17 @@ describe('themes', () => {
       for (const role of COLOR_ROLES) expect(colors[t][role], `${t}.${role}`).toBeTruthy();
     }
   });
-  it('dark is warm charcoal, stepped: well < background < sidebar < card < popover < message', () => {
+  it('dark is near-neutral charcoal, stepped (design v5): sidebar (desk) < well < background (sheet) < card < message < popover', () => {
     const L = (role: keyof typeof colors.dark) => Number(/^oklch\(([\d.]+)/.exec(colors.dark[role])![1]);
-    const ladder = (['well', 'background', 'sidebar', 'card', 'popover', 'message'] as const).map(L);
+    const ladder = (['sidebar', 'well', 'background', 'card', 'message', 'popover'] as const).map(L);
     expect(ladder).toEqual([...ladder].sort((a, b) => a - b));
-    expect(colors.dark.background).toMatch(/ 85\)$/);
+    // The well is recessed below the sheet but stays above the desk (never a black hole: >= .17).
+    expect(L('well')).toBeGreaterThanOrEqual(0.16);
+    // Design v5: the mock's greys carry a hair of cool chroma (under .006), so the family is neutral charcoal, no longer hue 85.
+    expect(colors.dark.background).toMatch(/^oklch\(0\.\d+ 0\.00[0-5]\d* \d+\)$/);
   });
   it('IDX-1191 gap B: the composer placeholder is the faintest ink that still clears 4.5 on the message slab', () => {
-    expect(colors.dark['composer-placeholder']).toBe('oklch(0.7 0.011 85)');
+    expect(colors.dark['composer-placeholder']).toBe('oklch(0.69 0.0015 85)');
     expect(colors.light['composer-placeholder']).toBe('oklch(0.505 0.012 85)');
   });
   it('light is ivory (warm hue 85), not neutral zinc', () => {
@@ -111,13 +129,13 @@ describe('themes', () => {
 });
 
 describe('scales', () => {
-  it('IDX-1170: the title ladder is page 22/600, section 17/600, card 14/500, all from the type roles', () => {
+  it('IDX-1259: the title ladder is page 28/600, section 20/600, card 17/600, all from the type roles', () => {
     expect(titles.page).toEqual({ text: 'title-page', weight: '600' });
     expect(titles.section).toEqual({ text: 'title-section', weight: '600' });
-    expect(titles.card).toEqual({ text: 'ui', weight: '500' }); // ticket 1183: card titles 14/500
-    expect(text[titles.page.text]).toEqual(['22px', '28px']);
-    expect(text[titles.section.text]).toEqual(['17px', '24px']);
-    expect(text[titles.card.text]).toEqual(['14px', '20px']); // IDX-1183: card titles are 14/500 (direction 1.5)
+    expect(titles.card).toEqual({ text: 'title-card', weight: '600' }); // IDX-1259 (DESIGN-V3): card titles 17/600
+    expect(text[titles.page.text]).toEqual(['28px', '34px']);
+    expect(text[titles.section.text]).toEqual(['20px', '28px']);
+    expect(text[titles.card.text]).toEqual(['17px', '24px']); // IDX-1259: card titles lead at 17/600
     expect(text[titles.page.text][0]).not.toBe(text.sm[0]);
   });
   it('IDX-1170: the old text keys are aliases of the roles that replace them (same size and line where the role did not move)', () => {
@@ -140,9 +158,9 @@ describe('scales', () => {
     for (const k of ['caption', 'meta', 'ui', 'code', 'stat'] as const) expect(typeRoles[k].numerals, k).toBe('tabular');
     for (const k of ['read', 'title-page', 'title-section', 'title-card'] as const) expect(typeRoles[k].numerals, k).toBe('proportional');
   });
-  it('IDX-1173: answer headings step down 22 > 20 > 17 > 15, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
+  it('IDX-1173 / IDX-1259: answer headings step down 28 > 22 > 20 > 16, h3 and h4 differ by weight, and the phone roles name real iOS steps', () => {
     const px = (k: keyof typeof text) => Number.parseFloat(text[k][0]);
-    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([22, 20, 17, 15]);
+    expect([px('title-page'), px('md-h1'), px('title-section'), px('read')]).toEqual([28, 22, 20, 16]);
     expect([typeRoles['md-h1'].weight, typeRoles['md-h2'].weight, typeRoles['md-h3'].weight, typeRoles['md-h4'].weight]).toEqual(['600', '600', '600', '500']);
     expect(typeRoles['md-h2'].text).toBe('read');
     expect(typeRoles.button).toMatchObject({ text: 'ui', weight: '500' });
@@ -159,10 +177,10 @@ describe('scales', () => {
     expect(size.control).toBe('32px');
     expect(radius.md).toBe('8px');
     expect(size.topbar).toBe('44px');
-    expect(size.sidebar).toBe('280px');
+    expect(size.sidebar).toBe('268px');
     expect(size.toast).toBe('400px');
     expect(size['model-menu']).toBe('200px');
-    expect(size['model-menu-max']).toBe('320px');
+    expect(size['model-menu-max']).toBe('720px');
     expect(size['page-gutter']).toBe('clamp(20px, 2.2cqw, 48px)');
     expect(size['page-wide']).toBe('100%');
     expect(size['page-side']).toBe('480px');
@@ -185,6 +203,24 @@ describe('motion (IDX-61: calm and quick, never bouncy)', () => {
     expect(ms(motion.base)).toBeLessThan(ms(motion.slow));
     expect(ms(motion.exit)).toBeLessThanOrEqual(ms(motion.fast));
     for (const k of ['fast', 'base', 'slow', 'exit', 'panel', 'stream-fade'] as const) expect(ms(motion[k]), k).toBeLessThanOrEqual(300);
+  });
+  it('instant is a cut, quick sits in 100–150 and matches fast, base stays 180 and slow stays 240', () => {
+    expect(motion.instant).toBe('0ms');
+    expect(ms(motion.quick)).toBeGreaterThanOrEqual(100);
+    expect(ms(motion.quick)).toBeLessThanOrEqual(150);
+    expect(motion.quick).toBe(motion.fast);
+    // design direction v3 §1.9
+    expect(motion.base).toBe('160ms');
+    expect(motion.list).toBe('180ms');
+    expect(motion.slow).toBe('220ms');
+    expect(motion.panel).toBe('220ms');
+    expect(ease.enter).toBe('cubic-bezier(0.2, 0.8, 0.2, 1)');
+    expect(ms(motion.attention)).toBe(1200);
+  });
+  it('enter is the arrive curve and exit is the leave curve', () => {
+    expect(ease.enter).toBe(ease.out);
+    expect(ease.exit).toBe(ease.in);
+    expect(ease.enter).not.toBe(ease.exit);
   });
   it('no curve overshoots (every y control point in 0..1)', () => {
     for (const [name, curve] of Object.entries(ease)) {
@@ -252,6 +288,16 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
     expect([...roles].sort()).toEqual(['cli-antigravity', 'cli-claude', 'cli-cursor', 'cli-gemini', 'cli-grok', 'cli-kimi']);
     for (const r of roles) expect(COLOR_ROLES).toContain(r);
   });
+  it('Codex, OpenCode and DeepSeek have their own roles (ink, ink, DeepSeek blue), none a copy of another CLI', () => {
+    for (const t of ['light', 'dark'] as const) {
+      const own = ['cli-codex', 'cli-opencode', 'cli-dsh'] as const;
+      for (const r of own) expect(COLOR_ROLES).toContain(r);
+      for (const r of own) for (const other of roles) expect(colors[t][r], `${t} ${r} vs ${other}`).not.toBe(colors[t][other]);
+      const blue = lch(colors[t]['cli-dsh']);
+      expect(blue.h).toBeGreaterThan(255);
+      expect(blue.h).toBeLessThan(270);
+    }
+  });
   for (const t of ['light', 'dark'] as const) {
     it(`${t}: each is a real colour at 3:1 on the window and the sidebar, its own hue, and clear of error, warning and Needs you`, () => {
       const hues: number[] = [];
@@ -260,9 +306,13 @@ describe('CLI mark colours (IDX-712: optional, calm, never amber, red or purple)
         const c = lch(v);
         expect(c.c, `${t} ${role} chroma`).toBeGreaterThanOrEqual(0.09);
         for (const bg of [paint(t, ['background']), paint(t, ['sidebar', 'grain'])]) expect(contrast(paint(t, [role]), bg), `${t} ${role} contrast`).toBeGreaterThanOrEqual(3);
-        expect((c.h >= 90 && c.h <= 270) || (c.h >= 330 && c.h < 345), `${t} ${role} hue ${c.h.toFixed(0)}`).toBe(true);
+        // ticket 1259: Claude is read as its warm coral (the burst it draws), so its mark and chart hue sit at 30-48, between error (22) and warning (62),
+        // and must still keep the 0.1 distance from both below. Every other CLI stays in the cool band.
+        const coral = role === 'cli-claude' && c.h >= 30 && c.h <= 48;
+        expect(coral || (c.h >= 90 && c.h <= 270) || (c.h >= 330 && c.h < 345), `${t} ${role} hue ${c.h.toFixed(0)}`).toBe(true);
         for (const other of ['error', 'error-foreground', 'warning', 'warning-foreground', 'status-approval', 'attn-needs', 'attn-needs-foreground', 'attn-error'] as const) {
-          expect(dist(v, colors[t][other]), `${t} ${role} vs ${other}`).toBeGreaterThanOrEqual(0.1);
+          // Claude's coral sits between error and warning by design: it never marks a status (only the CLI mark and its chart series), so its floor is 0.045 (lightness, the burst beside it and the CLI name tell it apart).
+          expect(dist(v, colors[t][other]), `${t} ${role} vs ${other}`).toBeGreaterThanOrEqual(coral ? 0.045 : 0.1);
         }
         hues.push(c.h);
       }

@@ -13,10 +13,7 @@ import { createIdxStore } from '../store/store';
 import { NEW_CHAT_TITLE } from './HomeHero';
 import { PROJECTS_PAGE } from '#config';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { usePrefs } from '../theme/prefs';
 
-// ticket 879: these tests drive the tab strip (on by default again, ticket 964) and set it explicitly.
-beforeEach(() => usePrefs.setState({ showProjectTabs: true, projectTabsChosen: true }));
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('../app/App');
@@ -85,7 +82,7 @@ describe('restore (IDX-25)', () => {
 });
 
 describe('Home holds through the host round trip (IDX-25)', () => {
-  it('⌘⇧H with projects open: the saved window comes back as window.changed with activeProjectId null and Home stays', async () => {
+  it('⌘0 with projects open: the saved window comes back as window.changed with activeProjectId null and Home stays', async () => {
     mockMatchMedia(() => true);
     const client = host(win(['p1', 'p2'], 'p1'));
     // Like main + host: every persisted window record is echoed back to the renderer as window.changed.
@@ -101,17 +98,18 @@ describe('Home holds through the host round trip (IDX-25)', () => {
     });
     const store = createIdxStore('w1');
     render(<App client={client} store={store} />);
-    await screen.findAllByRole('tab', { name: /idx/ });
+    // ticket 1259: the open projects are the sidebar's project rows (the header no longer repeats them as tabs).
+    await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     // Let boot-time saves echo back first (on a loaded machine they can land after the key press and win).
     await waitFor(() => expect(pm().persistWindow).toHaveBeenCalled(), { timeout: 5000 });
     await echoesLanded();
-    act(() => { fireEvent.keyDown(window, { key: 'h', metaKey: true, shiftKey: true }); });
+    act(() => { fireEvent.keyDown(window, { key: '0', metaKey: true }); });
     await waitFor(() => expect(pm().persistWindow).toHaveBeenLastCalledWith(expect.objectContaining({ activeProjectId: null, projectIds: ['p1', 'p2'] })));
     await echoesLanded(); // the Home save's echo has come back; Home must hold
     await act(async () => { await Promise.resolve(); });
     expect(store.getState().activeProjectId).toBeNull();
     expect(screen.getByRole('heading', { name: PROJECTS_PAGE.title })).toBeInTheDocument();
-    expect(screen.getAllByRole('tab', { name: /idx|site/ })).toHaveLength(2);
+    expect(store.getState().windowProjectIds).toEqual(['p1', 'p2']); // both projects stay open in this window
     vi.mocked(pm().persistWindow).mockReset();
   });
 });

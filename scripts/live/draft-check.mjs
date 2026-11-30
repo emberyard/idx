@@ -16,7 +16,7 @@
 //   5b/6b. (IDX-176) a started Gemini chat shows Auto, never another agent's remembered model; blank legacy chats are archived
 //      with reason "empty" while chats with messages stay.
 //   6a. (IDX-187) every reply has a visible footer (brief when the model repeats), the header summary lists models used,
-//      and several chip changes between messages write one net "Switched to" line (none when they end where they began).
+//      and several chip changes between messages write one net "Model changed to" line (none when they end where they began).
 //   7. Quit: zero fake-CLI processes remain.
 // Exit 0 only when every check passes. Results (JSON) go to outDir.
 import { execFileSync } from 'node:child_process';
@@ -24,6 +24,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, clickButton, hold, hostRpc, killLeftovers, launch, log, rendererFor, results, settled, sleep, until, openProject, livePorts } from './lib.mjs';
+import { pickInTray } from './picker-dom.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-draft-'));
 mkdirSync(OUT, { recursive: true });
@@ -58,16 +59,25 @@ const cliProcs = () => execFileSync('ps', ['-axo', 'pid=,command='], { encoding:
 const chatStarts = () => [...readLog(CLAUDE_LOG).filter((e) => e.event === 'start' && !(e.args ?? []).includes('--version')), ...readLog(GEMINI_LOG).filter((e) => e.event === 'start')];
 
 // ---------- UI helpers ----------
-const chip = (M, kind) => M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
-const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelector('[data-picker=${kind}]'); return !!b && !b.disabled; })()`);
-/** Opens a chip's menu and clicks the first row whose text matches `re`. */
+// ticket 1266: the agent chip is gone from the message box row; the model chip carries the agent in data-cli, and a rail account in the model tray picks another one.
+// The account name is read from the draft's chosen account (the chip no longer names it).
+const chip = (M, kind) => kind === 'profile'
+  ? M.eval(`(() => { const s = window.__idxTest.getState(); const p = (s.profiles ?? []).find((x) => x.id === s.draft.profileId); return p ? p.label : (document.querySelector('[data-picker=model]')?.getAttribute('data-cli') ?? null); })()`)
+  : M.eval(`document.querySelector('[data-picker=${kind}]')?.getAttribute('aria-label') ?? null`);
+const chipEnabled = (M, kind) => M.eval(`(() => { const b = document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]'); return !!b && !b.disabled; })()`);
+/**
+ * Opens a chip's menu and clicks the first row whose text matches `re`. For 'profile', `re` is the account (a profile.list row): ticket 1379
+ * (#1335) removed the account rail, so its agent's mark narrows the model tray and that account's first model row picks it.
+ */
 async function pick(M, kind, re) {
-  await M.eval(`document.querySelector('[data-picker=${kind}]').click()`);
-  const ok = await until(`${kind} menu row ${re}`, () => M.eval(`(() => { const r = [...document.querySelectorAll('[role^=menuitem]')].find((e) => new RegExp(${JSON.stringify(re)}).test(e.innerText)); if (r) { r.click(); return true; } return false; })()`), 6000);
+  await M.eval(`document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click()`);
+  const account = kind === 'profile' ? { id: re.id, agent: re.provider } : null;
+  // IDX-1433: the tray lists "Recent" models first; a row that is not recent (the Default model) shows after "All models", so open that list when the row is not there yet.
+  const ok = await until(`${kind} menu row ${account ? re.label : re}`, async () => (await M.eval(`(${pickInTray})(${JSON.stringify(account ? null : re)}, ${JSON.stringify(account)})`)) || (await M.eval(`(() => { document.querySelector('[data-model-tray] [data-switch-all]')?.click(); return false; })()`)), 6000);
   await sleep(250);
   return ok;
 }
-const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
+const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
 async function sendText(M, text) {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text });
@@ -77,7 +87,8 @@ async function sendText(M, text) {
 // ticket 790: the "New chat" text row exists only while the project has no chats. After that, the same action is the header +.
 const newChatIn = (M, projectId) => M.eval(`(() => {
   const empty = document.querySelector('[data-new-chat-in="${projectId}"]');
-  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]');
+  // IDX-1221 (#1100) / IDX-1259 (#1137): the project-in-front header lost its +; the sidebar's one New chat button starts a chat there.
+  const plus = document.querySelector('[data-this-project-row] [data-row-new-chat]') ?? document.querySelector('[data-testid=sidebar-new-chat]');
   const b = empty ?? plus;
   if (b) b.click();
   return !!b;
@@ -115,7 +126,7 @@ try {
 
   // ---------- 1. New chat = a draft ----------
   check('New chat: the sidebar button exists', await newChatIn(M, alpha.id));
-  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=profile]')`));
+  await until('draft composer', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]') && !!document.querySelector('[data-picker=model]')`));
   check('draft: no session on the host', await hold('draft creates nothing', async () => (await allSessions()).length === 0, 1500), await allSessions());
   check('draft: no chat CLI process and no fake-CLI start', cliProcs().length === 0 && chatStarts().length === baseStarts, { procs: cliProcs(), starts: chatStarts().length - baseStarts });
   check('draft: account, model and mode chips are all editable', (await chipEnabled(M, 'profile')) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), await Promise.all(['profile', 'model', 'mode'].map((k) => chip(M, k))));
@@ -124,17 +135,17 @@ try {
   const labels = [];
   const note = async (what) => labels.push({ what, profile: await chip(M, 'profile'), model: await chip(M, 'model'), mode: await chip(M, 'mode') });
   await note('start');
-  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'profile', geminiAcct);
   await note('→ Gemini');
   const geminiRows = await rows(M, 'model');
   check('draft → Gemini: the model list is Gemini\'s (Default model + early), none of Claude\'s, and the old Auto row is gone', geminiRows.some((r) => /^Default model/.test(r)) && !geminiRows.some((r) => /^Auto\b/.test(r)) && !geminiRows.some((r) => /Fake Large/.test(r)), geminiRows);
   await pick(M, 'mode', 'Plan');
   await note('→ Plan');
-  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'profile', claudeAcct);
   await note('→ Claude');
   const claudeRows = await rows(M, 'model');
   check('draft → Claude: the model list is Claude\'s, none of Gemini\'s', claudeRows.length > 0 && !claudeRows.some((r) => /gemini/i.test(r)), claudeRows);
-  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'profile', geminiAcct);
   await pick(M, 'mode', 'Ask');
   await note('→ Gemini again');
   check('draft: chips follow every switch (no blank or stale chip)', labels.every((l) => l.profile && l.model && l.mode) && labels[2].mode !== labels[0].mode, labels);
@@ -184,22 +195,23 @@ try {
   // ---------- 5b. ticket 176: a started Gemini chat never shows the other agent's remembered model ----------
   check('New chat (Claude pick remembered, then Gemini without picking a model)', await newChatIn(M, alpha.id));
   await sleep(700);
-  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'profile', claudeAcct);
   await pick(M, 'model', 'Fake Large'); // Claude's remembered model in this project
-  await pick(M, 'profile', geminiAcct.label);
+  await pick(M, 'profile', geminiAcct);
   const draftChip = await chip(M, 'model');
   await sendText(M, 'hello gemini no model');
   const s2b = await until('session without a model', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id) && s.kind === 'gemini'), 15000);
   await sleep(800);
   const startedChip = await chip(M, 'model');
-  check('draft switched to Gemini shows Default model, started chat shows Default model (never Auto, "Fake Large" or a raw alias)', /^Model: Default model$/.test(draftChip ?? '') && startedChip === 'Model: Default model' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
+  // IDX-1433: each CLI remembers its own last model (IDX-468..475): Gemini was last picked on "Gemini 4 Neon" (section 5), so the draft starts there; the intent (ticket 176) is that Claude's "Fake Large" never leaks across.
+  check('draft switched to Gemini shows Gemini\'s own remembered model, started chat shows the same (never Auto, Claude\'s "Fake Large" or a raw alias)', draftChip === 'Model: Gemini 4 Neon' && startedChip === 'Model: Gemini 4 Neon' && s2b.model === 'gemini-4-neon' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
   const fixedCli = await M.eval(`(() => { const chip = document.querySelector('[data-picker=profile]'); const mark = document.querySelector('[data-cli-mark]'); return { chip: chip ? chip.getAttribute('aria-label') : null, mark: mark ? (mark.getAttribute('aria-label') || mark.textContent || '') : '' }; })()`);
   check('started chat: the CLI is fixed (no composer CLI chip; the header names Gemini), model and mode chips stay editable', fixedCli.chip === null && /Gemini/.test(fixedCli.mark) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), fixedCli);
 
   // ---------- 6. Claude with a picked model ----------
   check('New chat (Claude)', await newChatIn(M, alpha.id));
   await sleep(700);
-  await pick(M, 'profile', claudeAcct.label);
+  await pick(M, 'profile', claudeAcct);
   await pick(M, 'model', 'Fake Large');
   await pick(M, 'mode', 'Plan'); // IDX-330: a new chat starts in the mode last used with THAT agent; Claude's Plan is picked here, not carried over from Gemini
   const claudeChip = await chip(M, 'model');
@@ -215,24 +227,25 @@ try {
   check('Claude: kind is what the chips said', s3.kind === 'claude' && s3.model === 'fake-large', s3);
   check('exactly four sessions in the end (nothing from the abandoned drafts)', (await allSessions()).length === 4, (await allSessions()).map((s) => s.title));
 
-  // ---------- 6a. ticket 187: footers on every reply, models-used summary, ONE net "Switched to" line ----------
+  // ---------- 6a. ticket 187: footers on every reply, models-used summary, ONE net "Model changed to" line ----------
   await M.eval(`(() => { const b = document.querySelector('[data-chat-row="${s2.id}"] > button'); if (b) b.click(); return !!b; })()`);
   // Token line under answers is gone. A text-only turn has no Worked row; the usage stays on the stored turn and in the Model menu.
   await until('auto chat open', async () => /hello auto/i.test(await M.eval('document.body.innerText')), 8000);
   check('footer: no token line under the answer; the stored turn still has in and out', (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)) && (usage2?.inputTokens ?? 0) > 0 && (usage2?.outputTokens ?? 0) > 0, { in: usage2?.inputTokens, out: usage2?.outputTokens });
   await M.eval(`document.querySelector('[data-picker=model]').click()`); // IDX-230 (#123): the header chip is gone; "Used in this chat" is the end of the composer's Model menu
-  const summary = await until('models summary', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
-  check('Model menu lists the models used in this chat with replies, time and tokens', /Used in this chat/i.test(summary) && /fake-gemini-flash · 1 reply/i.test(summary), summary);
+  // IDX-1433: the one model picker (a tray, `[data-model-tray]`) lists the models used in the chat in its `[data-used-models]` block (IDX-1388) once the list is expanded (All models), not a [role=menu].
+  const summary = await until('models summary', () => M.eval(`(() => { document.querySelector('[data-model-tray] [data-switch-all]')?.click(); const m = document.querySelector('[data-model-tray] [data-used-models]'); return m ? m.innerText.replace(/\\s+/g, ' ') : null; })()`), 4000);
+  check('Model menu lists the models used in this chat with replies, time and tokens', /fake-gemini-flash · 1 reply/i.test(summary), summary);
   await M.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await M.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); // IDX-311: a real Esc key (the menu listens for keys on itself), as a person would press it
-  await until('model menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000);
+  await until('model menu closed', () => M.eval(`!document.querySelector('[data-model-tray]')`), 4000);
   await sleep(300);
-  const switched = () => M.eval(`(document.body.innerText.match(/Switched to /g) || []).length`);
+  const switched = () => M.eval(`(document.body.innerText.match(/Model changed to /g) || []).length`);
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', '^Default model'); // ends where it began
   const turns = () => readLog(GEMINI_LOG).filter((e) => e.event === 'turn').length;
   const beforeSecond = turns();
   await sendText(M, 'second message');
   await until('second reply', async () => turns() > beforeSecond && /second message/i.test(await M.eval('document.body.innerText')), 15000);
-  check('three chip changes that end on Auto: no "Switched to" line at all', (await switched()) === 0, await switched());
+  check('three chip changes that end on Auto: no "Model changed to" line at all', (await switched()) === 0, await switched());
   const usageSecond = (await host.call('session.messages', { id: s2.id })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'usage');
   check('same model twice: the second turn still stores its usage (no token line under the answer)', usageSecond.length >= 2 && (usageSecond[1]?.outputTokens ?? 0) > 0 && (await M.eval(`document.querySelectorAll('[data-testid=answer-usage]').length === 0`)), usageSecond.map((u) => u.outputTokens));
   await pick(M, 'model', 'fake-gemini-pro'); await pick(M, 'model', 'fake-gemini-flash'); await pick(M, 'model', 'fake-gemini-pro');
@@ -240,7 +253,7 @@ try {
   const beforeThird = turns();
   await sendText(M, 'third message');
   await until('third reply', async () => turns() > beforeThird && /third message/i.test(await M.eval('document.body.innerText')), 15000);
-  check('then exactly ONE "Switched to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Switched to [^\\n]*/g)`));
+  check('then exactly ONE "Model changed to" line, with the next message', (await switched()) === 1, await M.eval(`document.body.innerText.match(/Model changed to [^\\n]*/g)`));
 
   // ---------- 6b. ticket 176: legacy blank chats are archived, reversibly, with the reason; talked-in chats stay ----------
   await host.call('settings.set', { tidyEmptyChats: true }); // IDX-192: the ongoing sweep is off by default; this check needs it ON

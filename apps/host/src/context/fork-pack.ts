@@ -9,6 +9,7 @@ import { cut } from './context-extract.js';
  */
 
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+const PICS = CHAT_FORK.copy.pack.pictures;
 const len = (s: string): number => Array.from(s).length;
 
 const SOURCE: Record<string, string> = { user: 'your message', assistant: 'a reply', tool: 'a tool result', system: 'a system row' };
@@ -30,12 +31,28 @@ function detailWords(e: ContextEntry): string {
   return '';
 }
 
+const HEAD_LEAD = CHAT_FORK.copy.pack.heading('\u0000', '', '').split('\u0000')[0]!;
+const NEXT_LINE = `\n${CHAT_FORK.copy.pack.next}\n`;
+/**
+ * IDX-1266: a message that carried an earlier conversation counts only for what the person asked after it. A pack never carries a pack:
+ * repeated hand-offs (A → B → C) quote each chat's own words, not the conversation it was handed.
+ */
+export function askOf(text: string): string {
+  if (!text.startsWith(HEAD_LEAD) && !LEGACY_LEAD.test(text)) return text;
+  const at = text.lastIndexOf(NEXT_LINE);
+  return at < 0 ? '' : text.slice(at + NEXT_LINE.length).trim();
+}
+/** The first wording of the heading (before 21 Nov 08:00): chats that already carry one are read the same way. */
+const LEGACY_LEAD = /^Hand-off from an? .+? chat \u201C/;
+
 /** The newest turns: each is the person's message and the replies with text after it, main thread only. */
-export function turnsOf(messages: readonly Message[]): Array<{ ask: string; replies: string[] }> {
+export function turnsOf(messages: readonly Message[], handledPictures?: ReadonlySet<string>): Array<{ ask: string; replies: string[] }> {
   const out: Array<{ ask: string; replies: string[] }> = [];
   for (const m of messages) {
     if (m.parentToolUseId !== undefined) continue;
-    const t = textOf(m);
+    const images = m.parts.filter((p) => p.type === 'image' && !handledPictures?.has(p.path)).length;
+    const pictured = images > 0 ? `${PICS(images)}` : '';
+    const t = m.role === 'user' ? [askOf(textOf(m)), pictured].filter(Boolean).join(' ') : textOf(m);
     if (m.role === 'user' && t !== '') out.push({ ask: t, replies: [] });
     else if (m.role === 'assistant' && t !== '' && out.length > 0) out[out.length - 1]!.replies.push(t);
   }
@@ -48,12 +65,29 @@ export interface PackInput {
   messages: readonly Message[];
   transcriptPath: string | null;
   budget?: number;
+  /** IDX-1266: files the chat changed (its recap), listed when the record has no file lines of its own. */
+  files?: readonly string[];
+  /** IDX-1266: the model the chat ran on, named in the pack so the new chat's marker can say from what to what. */
+  model?: string | null;
+  /** A sentence above the quotes: the earlier session was resumed, or a fresh one was started instead. */
+  preface?: string;
+  /** Picture and file lines, placed before the quoted turns. Paths of pictures that travel are not also called "not copied". */
+  beforeNext?: readonly string[];
+  handledPictures?: ReadonlySet<string>;
 }
 
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/**
+ * IDX-1266: as many of the newest turns as fit, newest first (shown oldest first). The newest ask is never cut; older asks and every
+ * reply are cut at `turnChars`. The turns left out are listed by number and first words (up to `omittedListMax`) so the new agent
+ * knows what exists and can read it in the transcript or ask. The heading, the record and the closing line always fit.
+ */
 export function buildForkPack(p: PackInput): ForkPack {
   const budget = p.budget ?? CHAT_FORK.budgetChars;
   const P = CHAT_FORK.copy.pack;
-  const head: string[] = [P.heading(p.cli, p.title, p.chatId), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, ''];
+  const notes = p.beforeNext ?? [];
+  const head: string[] = [P.heading(p.cli, p.title, p.chatId), ...(p.preface ? [p.preface] : []), ...(p.model ? [P.modelThere(p.model)] : []), p.transcriptPath ? P.transcript(p.transcriptPath) : P.noTranscript, '', ...notes, ...(notes.length > 0 ? [''] : [])];
   const lines: string[] = [];
   let entries = 0;
   for (const kind of CHAT_MEMORY.kinds) {
@@ -65,23 +99,56 @@ export function buildForkPack(p: PackInput): ForkPack {
       entries += 1;
     }
   }
-  let text = [...head, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : [])].join('\n');
+  const files = p.entries.some((e) => e.kind === 'file') ? [] : (p.files ?? []);
+  const fileLine = files.length > 0 ? [P.files(files.slice(0, CHAT_FORK.filesMax), Math.max(0, files.length - CHAT_FORK.filesMax)), ''] : [];
+  let text = [...head, ...(lines.length ? [`## ${P.recorded}`, ...lines, ''] : []), ...fileLine].join('\n');
   if (len(text) > budget) text = cut(text, budget);
-  const all = turnsOf(p.messages);
+  const all = turnsOf(p.messages, p.handledPictures);
+  // Room kept for the turns heading, the left-out count and "and N more" lines and the closing line, so the tail always fits once turns
+  // are picked. The listed left-out exchanges then take whatever room is left (newest first).
+  // A tenth of the budget at most is kept for that list, so a small budget still carries turns word for word.
+  const listRoom = Math.min(Math.min(all.length, CHAT_FORK.omittedListMax) * (len(P.omittedItem(all.length, '')) + CHAT_FORK.omittedAskChars + 1), Math.floor(budget * CHAT_FORK.omittedListShare));
+  let used = len(text) + len(`## ${P.turns}\n`) + len(`${P.omitted(all.length)}\n`) + len(`${P.omittedMore(all.length)}\n`) + 2 + len(`\n${P.next}`) + listRoom;
   const picked: string[] = [];
-  // Room kept for the turns heading, the "left out" line (longest form) and the closing line, so the tail always fits once turns are picked.
-  let used = len(text) + len(`## ${P.turns}\n`) + len(`${P.omitted(all.length)}\n`) + len(`\n${P.next}`);
   for (let i = all.length - 1; i >= 0 && picked.length < CHAT_FORK.turns; i--) {
     const t = all[i]!;
-    const one = [`${P.me}: ${cut(t.ask, CHAT_FORK.turnChars)}`, ...t.replies.map((r) => `${P.reply}: ${cut(r, CHAT_FORK.turnChars)}`)].join('\n') + '\n';
-    if (used + len(one) > budget) break;
+    const newest = i === all.length - 1;
+    const one = [`${P.me}: ${newest ? t.ask : cut(t.ask, CHAT_FORK.turnChars)}`, ...t.replies.map((r) => `${P.reply}: ${cut(r, CHAT_FORK.turnChars)}`)].join('\n') + '\n';
+    if (used + len(one) > budget) {
+      // The newest exchange is the one the new agent needs most: when it does not fit whole, its replies are cut, never the ask.
+      if (!newest) break;
+      const askOnly = `${P.me}: ${t.ask}\n`;
+      const room = budget - used - len(askOnly);
+      if (room <= 0) break;
+      const replies = t.replies.length > 0 ? `${P.reply}: ${cut(t.replies.join('\n'), Math.max(1, room - len(`${P.reply}: \n`)))}\n` : '';
+      const fitted = `${askOnly}${replies}`;
+      if (used + len(fitted) > budget) break;
+      used += len(fitted);
+      picked.unshift(fitted);
+      continue;
+    }
     used += len(one);
     picked.unshift(one);
   }
   const omitted = all.length - picked.length;
-  const omitLine = omitted > 0 ? `${P.omitted(omitted)}\n` : '';
+  const omitLines: string[] = [];
+  if (omitted > 0) {
+    omitLines.push(P.omitted(omitted));
+    // The newest left-out exchanges are listed (they are closest to what was carried), as many as fit; numbers count from the chat's start.
+    const items: string[] = [];
+    let room = budget - used + listRoom;
+    for (let i = omitted - 1; i >= 0 && items.length < CHAT_FORK.omittedListMax; i--) {
+      const line = P.omittedItem(i + 1, cut(oneLine(all[i]!.ask), CHAT_FORK.omittedAskChars));
+      if (len(line) + 1 > room) break;
+      room -= len(line) + 1;
+      items.unshift(line);
+    }
+    omitLines.push(...items);
+    if (omitted - items.length > 0 && items.length > 0) omitLines.push(P.omittedMore(omitted - items.length));
+  }
+  const omitBlock = omitLines.length > 0 ? `${omitLines.join('\n')}\n` : '';
   if (picked.length > 0 || omitted > 0) {
-    const tail = `## ${P.turns}\n${picked.join('\n')}${omitLine}\n${P.next}`;
+    const tail = `## ${P.turns}\n${omitBlock}${omitBlock && picked.length > 0 ? '\n' : ''}${picked.join('\n')}\n${P.next}`;
     text = len(text) + len(tail) <= budget ? `${text}${tail}` : text;
   } else text = `${text}${P.next}`;
   return { chatId: p.chatId, text, chars: len(text), budget, entries, turns: picked.length, omittedTurns: omitted, transcriptPath: p.transcriptPath };

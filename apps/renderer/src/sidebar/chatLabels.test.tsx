@@ -8,7 +8,7 @@ import { makeMessage, makeProject, makeSession, textPart } from '../test/fixture
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
-import { labelsMeta, withLabelTicket } from './aboutLine';
+import { labelsMeta } from './aboutLine';
 import { Sidebar } from './Sidebar';
 
 /* IDX-702 (C1): rule-read labels on the sidebar row, the header chips and the ⌘K filters. */
@@ -21,12 +21,6 @@ describe('pure helpers', () => {
     expect(labelsMeta({ labels: LABELS }, 'IDX-123 · Tidy')).toBe('7 files · +210 −40 · PR #9');
     expect(labelsMeta({ labels: { cli: 'claude' } }, 'x')).toBe('');
     expect(labelsMeta({}, 'x')).toBe('');
-  });
-  it('only an automatic line 1 takes the ticket', () => {
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'auto-local' }, 'Tidy')).toBe('IDX-123 · Tidy');
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'user' }, 'Tidy')).toBe('Tidy');
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'cli' }, 'Tidy')).toBe('Tidy');
-    expect(withLabelTicket({ labels: LABELS, titleSource: 'auto-local' }, '')).toBe('');
   });
   it('label: and ticket: words split off the query and match', () => {
     const f = splitLabelFilters('fix ticket:idx-12 label:"apps/host" label:claude sidebar');
@@ -85,7 +79,7 @@ describe('header chips', () => {
     expect(within(group).getByText('feat/IDX-123-sidebar')).toBeInTheDocument();
     expect(within(group).getByText('apps/host')).toBeInTheDocument();
     expect(within(group).queryByText('PR #9')).toBeNull();
-    expect(group.getAttribute('title')).toContain('7 files · +210 −40 · PR #9');
+    expect(group.getAttribute('aria-description')).toContain('7 files · +210 −40 · PR #9');
     unmount();
     renderWithIdx(<LabelChips sessionId="a" />, { state: { sessions: { a: makeSession({ id: 'a', labels: { cli: 'claude' } }) } } });
     expect(screen.queryByTestId('label-chips')).toBeNull();
@@ -98,8 +92,8 @@ describe('header chips', () => {
     expect(within(group).queryByText('Users')).toBeNull();
     const buttons = within(group).getAllByRole('button');
     expect(buttons.map((b) => b.getAttribute('data-label'))).toEqual(['branch', 'area', 'pr']);
-    for (const b of buttons) expect(b.getAttribute('title')).toMatch(/Click to/);
-    expect(buttons[2]!.getAttribute('title')).toBe(CHAT_LABELS.copy.prOpenTip(9));
+    for (const b of buttons) expect(b.getAttribute('aria-label')).toMatch(/Click to/);
+    expect(buttons[2]!.getAttribute('aria-label')).toBe(`PR #9. ${CHAT_LABELS.copy.prOpenTip(9)}`);
     await user.click(buttons[0]!);
     expect(await navigator.clipboard.readText()).toBe('feat/IDX-123-sidebar');
   });

@@ -1,4 +1,5 @@
 import { ACCOUNTS } from '#config';
+import { plainError } from '../lib/plainError';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AccountFolderState, Profile, RetiredFolder } from '../host/rpc';
 import { formatBytes, relativeAge } from '../lib/format';
@@ -6,7 +7,8 @@ import { useClient } from '../store/context';
 import { Button, Check, Dialog, Input, TextLink, toast } from '../ui';
 
 const C = ACCOUNTS.folder.copy;
-const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+/** ticket 1350: never raw error text on screen (a stack, a code, JSON). */
+const errText = (e: unknown): string => plainError(e);
 const dayText = (at: number): string => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 /** Copies text and says so (or says why not); never silent. */
@@ -136,7 +138,7 @@ function DeleteFilesDialog({ target, onClose, onDone }: { target: RetiredFolder 
         {error ? <p role="alert" className="text-xs text-danger-text">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button ref={cancel} variant="secondary" onClick={onClose}>Cancel</Button>
-          <Button variant="danger" disabled={!ready} onClick={go}>{C.deleteConfirm}</Button>
+          <Button variant="danger" solid disabled={!ready} onClick={go}>{C.deleteConfirm}</Button>
         </div>
       </div>
     </Dialog>

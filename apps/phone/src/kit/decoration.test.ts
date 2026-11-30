@@ -16,7 +16,8 @@ describe('phone decoration guard', () => {
   });
   it('has no inset rail and no coloured card border', () => {
     expect(css).not.toMatch(/box-shadow:\s*inset/);
-    expect(css).not.toMatch(/\.card-(?:medium|high|serious)[^{]*\{[^}]*(?:idx-danger|idx-attn)/);
+    // IDX-1256 (DESIGN-V3): a request card carries a 3 px risk stripe at its left edge (a ::before), never a coloured border or outline.
+    expect(css).not.toMatch(/\.card-(?:medium|high|serious)[^{:]*\{[^}]*(?:border|outline)[^;]*(?:idx-danger|idx-attn)/);
     expect(css).not.toMatch(/\.needs-card \{[^}]*idx-attn/);
     expect(css).not.toMatch(/\.needs-danger \{[^}]*border-left/);
     expect(css).not.toMatch(/\.sheet-(?:high|medium) \{[^}]*inset/);
@@ -35,6 +36,15 @@ describe('phone decoration guard', () => {
   it('drops the status halo', () => {
     expect(css).not.toMatch(/\.dot-needs \{[^}]*box-shadow/);
     expect(css).not.toMatch(/\.dot-danger \{[^}]*box-shadow/);
+  });
+  it('fades a scrolling list with a mask, and paints old line numbers in well ink unless the line was removed', () => {
+    expect(css).not.toMatch(/linear-gradient\(to bottom, var\(--idx-background\)/);
+    expect(css).toMatch(/mask-image: linear-gradient\(to bottom, transparent, var\(--idx-foreground\)/);
+    expect(css).toMatch(/\.diff \.ln-old \{ color: var\(--idx-well-muted\); \}/);
+    expect(css).toMatch(/\.diff \.diff-del \.ln-old \{ color: var\(--idx-danger-text\); \}/);
+    expect(css).toMatch(/\.bar-title \.pr-chip \{[^}]*min-height: var\(--touch\)/);
+    expect(css).toMatch(/\.bar-title \.pr-chip \{[^}]*font-size: var\(--idx-ios-footnote\)/);
+    expect(css).not.toMatch(/font-size:\s*inherit/);
   });
   it('holds with an ink button, not a red one', () => {
     expect(css).toMatch(/\.btn-hold \{[^}]*background: var\(--idx-primary\)/);

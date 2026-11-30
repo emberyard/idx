@@ -7,6 +7,7 @@ import { preload, type PermissionState } from '../host/preload';
 import { errorMessage } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
+import { nightlyFlavor } from '../lib/devMarker';
 import { Badge, type BadgeTone, Button, Dialog, Notice, toast, Card as KitCard } from '../ui';
 import { SwitchRow, useHomeValue, type HomeValue } from './row';
 import { canGrant, defsIn, fixFor, reconcile, sameKeys, setupSteps, statusOf, type States } from './permissionsModel';
@@ -23,6 +24,26 @@ interface PermissionStore {
   openPane(id: string): Promise<void>;
 }
 
+/**
+ * ticket 1113: macOS keeps a permission per code-signing identity. When a Nightly build is signed by a different identity than the build
+ * that saw a permission granted (an ad hoc build, then the Developer ID one), the grant is gone for a reason that is not the person's:
+ * forget the old "seen granted" memory once, so no "A permission was turned off" banner fires for permissions this signer never had.
+ */
+const SIGNER_KEY = 'idx.nightly.permissionSigner';
+let signerChecked: Promise<void> | null = null;
+function forgetGrantsOfAnotherSigner(): Promise<void> {
+  if (!nightlyFlavor()) return Promise.resolve();
+  signerChecked ??= preload().nightly.info().then((info) => {
+    const signer = info?.build?.signing ?? 'adhoc';
+    let before: string | null = null;
+    try { before = localStorage.getItem(SIGNER_KEY); } catch { /* storage blocked: compare as unknown */ }
+    if (before === signer) return;
+    usePrefs.getState().update({ permissionsSeenGranted: {}, permissionsDriftHidden: {} });
+    try { localStorage.setItem(SIGNER_KEY, signer); } catch { /* next start checks again */ }
+  }, () => undefined);
+  return signerChecked;
+}
+
 export const usePermissions = create<PermissionStore>((set, get) => ({
   states: {}, loaded: false,
   async refresh() {
@@ -30,6 +51,7 @@ export const usePermissions = create<PermissionStore>((set, get) => ({
     try { list = await preload().permissions.list(); } catch { return; }
     const states: States = Object.fromEntries(list.map((s) => [s.id, { status: s.status, detail: s.detail }]));
     set({ states, loaded: true });
+    await forgetGrantsOfAnotherSigner();
     const p = usePrefs.getState();
     const r = reconcile(states, p.permissionsSeenGranted, p.permissionsDriftHidden);
     if (!sameKeys(r.seen, p.permissionsSeenGranted) || !sameKeys(r.hidden, p.permissionsDriftHidden)) usePrefs.getState().update({ permissionsSeenGranted: r.seen, permissionsDriftHidden: r.hidden });
@@ -208,31 +230,48 @@ export function SetupFlow({ open, onClose }: { open: boolean; onClose(): void })
   );
 }
 
+/** Whether the walk is open: the offer (on the New chat page) starts it, the dialog (mounted once in the app) shows it. */
+const useIntroWalk = create<{ walking: boolean }>(() => ({ walking: false }));
+/** Tests: put the walk back to closed. */
+export const resetPermissionsWalk = (): void => useIntroWalk.setState({ walking: false });
+
 /**
- * First run: an offer for the walk, once. ticket 1183 (UX-01): not a modal over the new chat (it took the focus off the message box the moment a first folder was opened):
- * a calm notice at the top that waits until a first chat exists, so the person types first and is asked after. Skipping, finishing or stopping is remembered; it never returns unless asked.
+ * First run: an offer for the walk, once. ticket 1183 (UX-01): not a modal over the new chat; it waits until a first chat exists, so the person types
+ * first and is asked after. ticket 1259 round 2: it is a card in the New chat page's Needs you area, not a notice floating over the top of the page.
+ * Skipping, finishing or stopping is remembered; it never returns unless asked.
  */
-export function PermissionsIntro() {
+export function usePermissionsOffer(): { show: boolean; start(): void; dismiss(): void } {
   const seen = usePrefs((p) => p.permissionsIntroSeen);
   const firstRun = useFirstRunPending();
   const hasChat = useIdx((s) => Object.keys(s.sessions).length > 0);
   const loaded = usePermissions((s) => s.loaded);
   const states = usePermissions((s) => s.states);
+  const walking = useIntroWalk((s) => s.walking);
   const steps = useMemo(() => setupSteps(states), [states]);
-  const [walking, setWalking] = useState(false);
+  const show = !seen && !firstRun && loaded && hasChat && steps.length > 0 && !walking;
+  return { show, start: () => useIntroWalk.setState({ walking: true }), dismiss: () => usePrefs.getState().update({ permissionsIntroSeen: true }) };
+}
+
+/** The offer itself: the same words and the same two choices as before (Start, Not now). */
+export function PermissionsOffer({ offer }: { offer: ReturnType<typeof usePermissionsOffer> }) {
   const S = PERMISSIONS.setup;
-  const hasMac = useMemo(() => steps.length > 0, [steps]);
-  if (seen || firstRun || !loaded || (!hasChat && !walking) || (!hasMac && !walking)) return null;
-  if (walking) return <SetupFlow open onClose={() => setWalking(false)} />;
-  const dismiss = (): void => usePrefs.getState().update({ permissionsIntroSeen: true });
+  if (!offer.show) return null;
   return (
-    <div data-perm-intro className="pointer-events-none fixed inset-x-0 top-12 z-40 flex justify-center px-4">
-      <Notice variant="info" title={S.title} onDismiss={dismiss} dismissLabel={S.notNow} className="pointer-events-auto w-full max-w-xl shadow-menu"
-        action={<Button size="sm" variant="secondary" onClick={() => setWalking(true)}>{S.start}</Button>}>
-        {S.intro}
-      </Notice>
+    <div role="status" data-perm-intro className="flex min-w-0 flex-col gap-1 rounded-lg bg-well px-4 py-3">
+      <p className="type-ui font-medium text-foreground">{S.title}</p>
+      <p className="text-pretty type-meta text-muted-foreground">{S.intro}</p>
+      <div className="flex justify-end gap-1.5 pt-1">
+        <Button size="sm" variant="quiet" onClick={offer.dismiss}>{S.notNow}</Button>
+        <Button size="sm" variant="secondary" onClick={offer.start}>{S.start}</Button>
+      </div>
     </div>
   );
+}
+
+/** Mounted once in the app: the walk's dialog while it runs. */
+export function PermissionsIntro() {
+  const walking = useIntroWalk((s) => s.walking);
+  return walking ? <SetupFlow open onClose={() => useIntroWalk.setState({ walking: false })} /> : null;
 }
 
 // ---- Drift ----
@@ -249,7 +288,7 @@ export function DriftBanner() {
   if (drift.length === 0) return null;
   const dismiss = (): void => usePrefs.getState().update({ permissionsDriftHidden: { ...hidden, ...Object.fromEntries(drift.map((d) => [d.id, true as const])) } });
   return (
-    <div role="status" data-perm-drift className="fixed right-3 bottom-14 z-50 flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
+    <div role="status" data-perm-drift className="fixed right-3 bottom-14 layer-toast flex max-w-sm flex-col gap-2 rounded-lg border border-border bg-overlay-hover p-3 text-xs text-foreground shadow-lg">
       <p className="text-sm font-medium"><TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{D.title(drift.length)}</p>
       <p>{D.body}</p>
       <ul className="flex flex-col gap-1">

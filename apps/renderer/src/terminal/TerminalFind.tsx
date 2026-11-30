@@ -48,8 +48,8 @@ export function TerminalFind({ terminalId, seq, onClose }: { terminalId: string;
     : `${res!.index >= 0 ? `${res!.index + 1} of ` : ''}${count >= TERMINAL_FIND.highlightLimit ? C.more(count) : count}`
   return (
     <div role="search" aria-label={C.label} data-testid="terminal-find"
-      className="absolute right-3 top-control-xs z-20 mt-1 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-menu">
-      <Input ref={box} type="search" aria-label={C.label} placeholder={C.placeholder} value={query} className="h-control-sm w-find-input text-sm"
+      className="absolute right-3 top-control-xs layer-float mt-1 flex items-center gap-1 rounded-lg border border-border bg-popover p-1 shadow-menu">
+      <Input ref={box} type="search" size="sm" aria-label={C.label} placeholder={C.placeholder} value={query} className="w-find-input text-sm"
         data-testid="terminal-find-input"
         onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => {

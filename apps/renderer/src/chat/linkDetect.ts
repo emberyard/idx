@@ -1,4 +1,5 @@
 import { CHAT_LINKS } from '#config';
+import { GITHUB_REF, githubRefUrl } from '../links/smartLink';
 
 /*
  * ticket 634: the one detector for links in an assistant message. It finds every web URL, file:// URL and path-shaped run in a
@@ -27,7 +28,8 @@ const SEG = String.raw`\.?[\w@+,=%-][\w@+.,=~%-]*`;
 const LINE = String.raw`(?::\d{1,7}(?::\d{1,7})?)?`;
 const BEFORE = String.raw`(?<![\w/.~@%:\\-])`;
 // Absolute or ~ paths: folder names may hold single spaces ("Application Support"); the last name may not (prose would run on).
-const ABS_RE = new RegExp(`${BEFORE}(~?/(?:${SEG}(?: ${SEG})*/)*${SEG}/?|~/?)(${LINE})(?![\\w/])`, 'g');
+// ticket 1331: a name that ends a clause ("shot.png, src/sync.ts") is not joined to the next word as one folder name with a space in it.
+const ABS_RE = new RegExp(`${BEFORE}(~?/(?:${SEG}(?:(?<![,;]) ${SEG})*/)*${SEG}/?|~/?)(${LINE})(?![\\w/])`, 'g');
 const REL_RE = new RegExp(`${BEFORE}((?:\\.{1,2}/)*${SEG}(?:/${SEG})*/?)(${LINE})(?![\\w/])`, 'g');
 
 const safeDecode = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -91,6 +93,13 @@ export function findLinksInText(text: string, mode: DetectMode = 'prose'): LinkH
       if (path) hits.push({ start, end: start + url.length, kind: 'file', value: path });
     } else {
       try { new URL(url); hits.push({ start, end: start + url.length, kind: 'web', value: url }); } catch { /* not a URL */ }
+    }
+  }
+  // owner/repo#N in prose is a GitHub issue or pull request (a lone #N is not: it needs the repository).
+  if (mode === 'prose') {
+    for (const m of text.matchAll(GITHUB_REF)) {
+      const start = m.index; const end = start + m[0].length;
+      if (!overlaps(hits, start, end)) hits.push({ start, end, kind: 'web', value: githubRefUrl(m[1]!, m[2]!, m[3]!) });
     }
   }
   const add = (re: RegExp, ok: (p: string) => boolean) => {

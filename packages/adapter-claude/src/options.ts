@@ -4,8 +4,9 @@ import { isAbsolute, resolve } from 'node:path';
 import { bypassVerdict, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import type { HeldCategory } from '@idx/protocol/config-bypass';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
+import { REVIEW } from '@idx/protocol/config-review';
 import { createSdkMcpServer, tool, type HookCallback, type Options, type PermissionMode } from '@anthropic-ai/claude-agent-sdk';
-import type { ChatOptions, IdxPermissionMode, PastChatTools } from '@idx/protocol/driver';
+import type { ChatOptions, IdxPermissionMode, IdxServerSpec, PastChatTools } from '@idx/protocol/driver';
 import { RECALL, RECALL_CLIS } from '@idx/protocol/config-recall';
 import { z } from 'zod';
 import { CLAUDE_PARITY, PERMISSIONS, PHONE_ACCESS, CLAUDE_SESSION_ENV, isClaudeSessionEnv } from '@idx/protocol/config';
@@ -50,6 +51,8 @@ export interface BuildOptionsInput {
   cwd: string;
   /** IDX-920: the read-only past-chat tools (an in-process MCP server; the host answers). */
   pastChats?: PastChatTools | undefined;
+  /** IDX-1271: the app's own server for this chat (stdio, with the chat's id and token). */
+  idxServer?: IdxServerSpec | undefined;
   claudeExecutable: string;
   baseEnv: Record<string, string | undefined>;
   profileEnv: Record<string, string>;
@@ -166,7 +169,16 @@ export function realOrSelf(p: string): string {
  */
 export function bypassHoldHook(cwd: string, policy?: BuildOptionsInput['bypassPolicy'], home: string = homedir(), resolvePath: (p: string) => string = realOrSelf, onRan?: BuildOptionsInput['onBypassRan']): HookCallback {
   return async (input) => {
-    if (input.hook_event_name !== 'PreToolUse' || input.permission_mode !== 'bypassPermissions') return { continue: true };
+    if (input.hook_event_name !== 'PreToolUse') return { continue: true };
+    // IDX-1411: the ship hold applies in EVERY mode. Outside Bypass a settings allow rule approves the call before `canUseTool` is asked
+    // (Agent SDK "How permissions are evaluated": hooks run first, allow rules resolve at step 5, and hooks also run for allow-rule calls),
+    // so the host's own check on the permission request never sees it.
+    if (input.permission_mode !== 'bypassPermissions') {
+      let held: string | null = null;
+      try { held = policy?.().shipHold?.(input.tool_name, input.tool_input) ?? null; } catch { held = REVIEW.shipHoldReason; /* a failing lookup holds: it must never let a push run */ }
+      if (held === null) return { continue: true };
+      return { continue: true, hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'ask', permissionDecisionReason: held } };
+    }
     // IDX-916: the defaults (no kind held: Bypass never asks) also when the host's settings cannot be read.
     let p: NonNullable<ReturnType<NonNullable<BuildOptionsInput['bypassPolicy']>>> = { askSecrets: true, alwaysAsk: [], heldCategories: BYPASS_HELD.defaultHeld };
     try { if (policy) p = policy(); } catch { /* the defaults */ }
@@ -237,6 +249,14 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     options.mcpServers = { [RECALL.tools.serverName]: pastChatsServer(i.pastChats) };
     // Reading past chats is never asked about (each read already shows as its own line in the chat).
     options.allowedTools = [RECALL.tools.search, RECALL.tools.read].map((t) => `mcp__${RECALL.tools.serverName}__${t}`);
+  }
+  // IDX-1271: added beside the user's own servers (same name as the line Settings offers, so this chat's copy, with its identity, wins).
+  // Only its read tools are pre-allowed (each call is still in the app's audit); a tool that starts, sends or stops goes through the chat's
+  // permission mode and the approval card like any other tool.
+  if (i.idxServer !== undefined) {
+    const x = i.idxServer;
+    options.mcpServers = { ...(options.mcpServers ?? {}), [x.name]: { type: 'stdio', command: x.command, args: [...x.args], env: { ...x.env } } };
+    options.allowedTools = [...(options.allowedTools ?? []), ...x.readTools.map((t) => `mcp__${x.name}__${t}`)];
   }
   if (i.model !== undefined && i.model !== 'default') options.model = i.model;
   if (i.resume !== undefined) options.resume = i.resume;

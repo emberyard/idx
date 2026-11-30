@@ -1,3 +1,4 @@
+import { CHANGED_FILES } from '#config';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -6,6 +7,9 @@ import { renderWithIdx } from '../test/render';
 import { buildTimeline, type ToolCall, type TimelineItem } from './timeline';
 import { ProjectRootContext, ToolStep } from './ToolStep';
 import { WorkRow } from './WorkRow';
+
+/** The turn's one work line (its header button): it reads as verbs ("Ran 2 commands · 1m 34s"), so it is found by place, not by a word. */
+const workLine = (): HTMLElement => { const b = document.querySelector<HTMLElement>('[data-work-head] button'); if (!b) throw new Error('no work line'); return b; };
 
 const call = (o: Partial<ToolCall>): ToolCall => ({ id: 't', name: 'Bash', input: {}, output: null, isError: false, ...o });
 const step = (c: Partial<ToolCall>, opts: { live?: boolean; now?: number; root?: string } = {}) =>
@@ -21,17 +25,21 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     const output = Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n');
     const { container } = step({ input: { command: 'seq 30', description: 'Count to 30' }, output, startedAt: 1000, endedAt: 3500 });
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('Count to 30'); // IDX-392: the description is the title
+    // One line: "Ran" and the command in mono; the description is the row's hover title and the well's first line.
+    expect(container.querySelector('[data-step-label]')).toHaveTextContent('Ran');
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('seq 30');
+    expect(container.querySelector('[data-tool-summary]')?.className).toContain('type-code');
     expect(container.querySelector('[data-exit]')).toBeNull();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
-    await user.click(header('Bash'));
-    expect(screen.getAllByText('Count to 30')).toHaveLength(1); // never printed twice
-    expect(screen.queryByText('$ seq 30')).toBeNull(); // the command is behind "Command"
-    await user.click(screen.getByRole('button', { name: 'Command' }));
-    expect(screen.getByText('$ seq 30')).toBeInTheDocument();
-    expect(screen.getByText(/row 12$/m)).toBeInTheDocument();
+    await user.click(header('Ran'));
+    // The command and its output in ONE well, no second fold inside the open step.
+    expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
+    const well = container.querySelector('[data-step-output] pre') as HTMLElement;
+    expect(well.textContent).toMatch(/^# Count to 30\n\$ seq 30\nrow 1/);
+    expect(screen.getByText(/row 6$/m)).toBeInTheDocument();
+    expect(screen.queryByText(/row 7$/m)).toBeNull();
     expect(screen.queryByText(/row 30/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Show 18 more lines/ }));
+    await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
     expect(screen.getByText(/row 30/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Show fewer' }));
     expect(screen.queryByText(/row 30/)).toBeNull();
@@ -62,6 +70,10 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const rows = [...container.querySelectorAll('[data-testid="diff-row"]')].map((r) => `${r.getAttribute('data-kind')}:${r.textContent}`);
     expect(rows).toEqual(['ctx: const a = 1', 'del:−const b = 2', 'add:+const b = 3']);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+1−1');
+    // One honest count: the step's own size shows on hover only, and says it is this edit's, so it never sits beside the turn total.
+    expect(container.querySelector('[data-counts]')).toHaveAttribute('title', CHANGED_FILES.thisEdit);
+    expect(container.querySelector('[data-counts]')).toHaveAttribute('data-reveal-in'); // ticket 1339: joins the step's row on hover or focus
+    expect(container.querySelector('[data-count-scope]')).toBeNull();
   });
   it('MultiEdit and Write diffs; a long Write shows more on demand', async () => {
     const user = userEvent.setup();
@@ -69,7 +81,7 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const { container } = step({ name: 'Write', input: { file_path: '/repo/new.txt', content }, output: 'File created' });
     expect(container.querySelectorAll('[data-testid="diff-row"]')).toHaveLength(0);
     expect(container.querySelector('[data-counts]')).toHaveTextContent('+40');
-    await user.click(header('Write'));
+    await user.click(header('Wrote'));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(16);
     await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
     expect(container.querySelectorAll('[data-testid="diff-row"][data-kind="add"]')).toHaveLength(40);
@@ -77,22 +89,22 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
   it('Grep and Glob: pattern plus match count; results open on click', async () => {
     const user = userEvent.setup();
     step({ name: 'Grep', input: { pattern: 'TODO', path: '/repo/src' }, output: 'Found 2 files\nsrc/a.ts\nsrc/b.ts' });
-    expect(screen.getByText('TODO in src')).toBeInTheDocument();
+    expect(screen.getByText('TODO src')).toBeInTheDocument();
     expect(screen.getByText('2 files')).toBeInTheDocument();
-    await user.click(header('Grep'));
+    await user.click(header('Searched'));
     expect(screen.getByText(/src\/b\.ts/)).toBeInTheDocument();
   });
   it('WebFetch: URL and the result summary; WebSearch: query, result count and links', async () => {
     const user = userEvent.setup();
     const { unmount } = step({ name: 'WebFetch', input: { url: 'https://example.com/docs', prompt: 'What is new?' }, output: 'Version 2 adds X.' });
-    expect(screen.getByText('https://example.com/docs')).toBeInTheDocument();
-    await user.click(header('WebFetch'));
+    expect(screen.getByText('example.com/docs')).toHaveAttribute('title', 'https://example.com/docs');
+    await user.click(header('Fetched'));
     expect(screen.getByText('What is new?')).toBeInTheDocument();
     expect(screen.getByText('Version 2 adds X.')).toBeInTheDocument();
     unmount();
     step({ name: 'WebSearch', input: { query: 'vite 8' }, output: 'Links: [{"title":"Vite 8 is out","url":"https://vite.dev/blog"}]\n\nSummary' });
     expect(screen.getByText('1 result')).toBeInTheDocument();
-    await user.click(header('WebSearch'));
+    await user.click(header('Searched the web'));
     expect(screen.getByText('Vite 8 is out')).toBeInTheDocument();
     expect(screen.getByText('vite.dev')).toBeInTheDocument();
   });
@@ -122,10 +134,14 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     expect(screen.getByRole('img', { name: 'Running' })).toBeInTheDocument();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('3.2s');
   });
+  it('a running step shows how long it has run when the row has no clock of its own', () => {
+    const { container } = step({ input: { command: 'npm test' }, output: null, startedAt: Date.now() - 5000 }, { live: true, now: 0 });
+    expect(container.querySelector('[data-elapsed]')?.textContent).toMatch(/5\.0s|4\.\ds|5\.\ds/);
+  });
   it('very long output is capped even after Show more', async () => {
     const user = userEvent.setup();
     step({ input: { command: 'yes' }, output: `${'y'.repeat(100_050)}\nlast` });
-    await user.click(header('Bash'));
+    await user.click(header('Ran'));
     await user.click(screen.getByRole('button', { name: /^Show (\d|more)/ }));
     expect(screen.getByText(/more characters not shown/)).toBeInTheDocument();
   });
@@ -143,7 +159,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     // between them, the sentence the agent wrote is a row of its own, in the flow (not inside a fold)
     expect(all.some((i) => i.kind === 'text' && i.interim === true && /Appended "there"/.test(i.text))).toBe(true);
     const { container } = renderWithIdx(<ProjectRootContext.Provider value="/repo">{works.map((w) => <WorkRow key={w.id} item={w} now={0} />)}</ProjectRootContext.Provider>);
-    const heads = screen.getAllByRole('button', { name: /^(Worked|Thought)\b/ });
+    const heads = [...container.querySelectorAll<HTMLElement>('[data-work-head] button')];
     expect(heads).toHaveLength(works.length);
     for (const h of heads) await user.click(h);
     const names = [...container.querySelectorAll('[data-tool-step]')].map((s) => s.getAttribute('data-tool-step'));
@@ -167,7 +183,7 @@ describe('recorded parity transcripts render as readable steps', () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityB, false));
     const { container } = renderWithIdx(<WorkRow item={work!} now={0} />);
-    await user.click(screen.getByRole('button', { name: /Worked/ }));
+    await user.click(workLine());
     const plan = container.querySelector('[data-tool-step="ExitPlanMode"]')!;
     expect(plan).toHaveAttribute('data-status', 'error');
     expect(await within(plan as HTMLElement).findByRole('heading', { name: 'Context' }, { timeout: 5000 })).toBeInTheDocument();
@@ -177,9 +193,9 @@ describe('recorded parity transcripts render as readable steps', () => {
     const user = userEvent.setup();
     const [work] = workItems(buildTimeline(parityC, false));
     renderWithIdx(<WorkRow item={work!} now={0} />);
-    await user.click(screen.getByRole('button', { name: /Worked/ }));
+    await user.click(workLine());
     expect(screen.queryByText('exit 0')).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^Bash/ }));
+    await user.click(within(document.querySelector('[data-steps]') as HTMLElement).getByRole('button', { name: /Ran/ }));
     expect(screen.getByText(/\?\? perm-test\.txt/)).toBeInTheDocument();
   });
 });

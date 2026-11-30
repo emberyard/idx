@@ -2,7 +2,6 @@ import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_L
 import { preload } from '../../host/preload';
 import { CliMark } from '../../ui/CliMark';
 import { formatShortcut } from '../../lib/format';
-import { isDefaultLayout, resetSidebarLayout } from '../../sidebar/layout';
 import { usePrefs } from '../../theme/prefs';
 import { Segmented } from '../../ui';
 import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, NumberRow, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
@@ -41,22 +40,15 @@ function CliMarkColour() {
   const C = CLI_MARK.copy;
   return (
     <SettingRow k="cliMarkColour" changed={m.changed} defaultLabel={C.colour} onReset={() => m.reset()}>
-      <span data-cli-mark-preview className="flex items-center gap-1">
-        {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => <CliMark key={a} agent={a} always surface="panel" />)}
+      <span data-cli-mark-preview className="flex items-center gap-2.5">
+        {(Object.keys(CLI_MARK.marks) as AgentChoice[]).map((a) => <CliMark key={a} agent={a} always surface="panel" className="[&>svg]:size-4" />)}
       </span>
       <Segmented label={C.section} value={m.value} onValueChange={(v) => m.set(v)} options={[{ value: 'mono', label: C.mono }, { value: 'colour', label: C.colour }]} />
     </SettingRow>
   );
 }
 
-function useSidebarMenu() {
-  const atDefault = usePrefs((p) => isDefaultLayout(p));
-  const label = SETTING_HOMES['action:resetSidebar'] && SETTING_HOMES['action:resetSidebar'].kind === 'setting' ? SETTING_HOMES['action:resetSidebar'].label : 'Reset sidebar';
-  return [{ kind: 'item' as const, id: 'reset-sidebar', label, disabled: atDefault, onSelect: resetSidebarLayout }];
-}
-
 export function Appearance() {
-  const sidebarMenu = useSidebarMenu();
   return (
     <Sections>
       <Section name="Colour scheme" heading={false}>
@@ -66,7 +58,7 @@ export function Appearance() {
         <SelectRow<DisplaySizeId> k="displaySize" options={SIZES} />
         <WindowSize />
       </Section>
-      <Section name="agent marks">
+      <Section name="Agent marks">
         <CliMarkColour />
       </Section>
       <Section name="Chat">
@@ -77,23 +69,20 @@ export function Appearance() {
       <Section name="Chat list">
         <SwitchRow k="rowLine" enc={NULL_IS_ON} />
         <SwitchRow k="showRowModel" enc={NULL_IS_ON} />
+        <SwitchRow k="sidebarItems.rowAge" />
         <SwitchRow k="sidebarItems.modeBadge" />
         <SwitchRow k="sidebarItems.cliMark" />
+        <SwitchRow k="sidebarItems.emptyChats" />
         <NumberRow k="chatListPerProject" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.perProject.min} max={CHAT_LIST.limits.perProject.max} placeholder={String(CHAT_LIST.perProject)} />
         <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
       </Section>
       <Section name="Window">
         <SwitchRow k="chatColumns" />
-        <SwitchRow k="showProjectTabs" />
       </Section>
       <AdvancedFold count={advancedCount('appearance')}>
         <Section name="Replies">
           <SwitchRow k="openBackgroundReplies" />
           <SwitchRow k="showLongAnswersInFull" />
-        </Section>
-        <Section name="Sidebar sections" menu={sidebarMenu} menuKey="action:resetSidebar">
-          <SwitchRow k="sidebarItems.chats" />
-          <SwitchRow k="sidebarItems.openProjects" />
         </Section>
       </AdvancedFold>
     </Sections>

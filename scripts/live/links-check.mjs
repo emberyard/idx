@@ -22,7 +22,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, livePorts } from './lib.mjs';
+import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, openProject, livePorts } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-links-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,10 +72,11 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:960})`);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
+  await openProject(M, proj.id); // IDX-1331: the project is opened first (its chats are listed only then); the row is found by its id
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /links chat/i.test(b.innerText))?.click()`);
+  await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="chat-links"] button')`));
+  await M.eval(`document.querySelector('[data-chat-row="chat-links"] button').click()`);
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 3`));
   const link = (re) => `[...document.querySelectorAll('[data-web-link]')].find((a) => ${re}.test(a.innerText))`;
   const PAGE = link('/the page/'); const GOOGLE = link('/Google sign-in/'); const LOCAL = link('/local login/');
@@ -83,17 +84,18 @@ try {
   const body = () => M.eval('document.body.innerText');
   const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
 
-  // 1. a click follows the setting. The default is the Mac browser (the built-in panel is a choice, not the default).
+  // 1. a click follows the setting. IDX-1331: the default is now the built-in browser, so this run picks Default browser first (the choice this step is about).
+  await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'browser' })`);
   await click(PAGE);
   await until('default browser got the page', async () => (await ext()).some((u) => u.startsWith(`${FIX}/page`)), 8000).catch(() => null);
-  check('1 default: a click opens the default browser with that page', (await ext()).some((u) => u.startsWith(`${FIX}/page`)), await ext());
-  check('1 default: the built-in panel did not load it', !(await address())?.startsWith(FIX), await address());
+  check('1 Default browser chosen: a click opens the default browser with that page', (await ext()).some((u) => u.startsWith(`${FIX}/page`)), await ext());
+  check('1 Default browser chosen: the built-in panel did not load it', !(await address())?.startsWith(FIX), await address());
   // The rest of this suite is about the panel. Switch the setting, then the same click must open it and really fetch the page.
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await click(PAGE);
   await until('panel opens the page', async () => (await address())?.startsWith(FIX) || (await address())?.startsWith(FIX.replace('http://', '')), 10000).catch(() => null);
   const panelAddr = await address();
-  const panelTitle = await M.eval(`document.querySelector('[aria-label=Address]')?.title ?? ''`);
+  const panelTitle = await M.eval(`(document.querySelector('[aria-label=Address]')?.getAttribute('aria-description') || document.querySelector('[aria-label=Address]')?.title) ?? ''`);
   check('1 the built-in setting opens the Browser panel with that page', panelAddr?.includes('/page') || panelTitle.startsWith(FIX), { panelAddr, panelTitle });
   check('1 the fixture page was really fetched by the panel', await until('fixture hit', () => hits.some((h) => h.startsWith('/page')), 8000).catch(() => false));
   await M.shot(join(OUT, 'links-panel.png'));
@@ -101,7 +103,7 @@ try {
   // 1b. reorder the Browser panel's tabs (ticket 341): only on request, kept by main per project
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.id)`);
   const tabsDom = () => M.eval(`[...document.querySelectorAll('[data-browser-tab]')].map((e) => e.dataset.browserTab)`);
-  // IDX-659 added a side-tabs button to the tab row (24 px): at the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
+  // At the default 503 px panel three tabs no longer fit and the strip shows "N more" by design. Widen the window for this block so the three tabs sit in the strip.
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1800,height:960})`);
   await sleep(600);
   await M.eval(`window.idx.browser.open(${JSON.stringify(proj.id)}, ${JSON.stringify(`${FIX}/page?b=2`)})`);
@@ -141,7 +143,7 @@ try {
   await sleep(800);
   const strip = await M.eval(`(() => {
     const tabs = [...document.querySelectorAll('[data-browser-tab]')].map((e) => { const r = e.getBoundingClientRect(); const x = e.querySelector('[data-tab-close]'); const xr = x?.getBoundingClientRect(); return { w: r.width, left: r.left, right: r.right, xRight: xr?.right ?? null, xVisible: x ? getComputedStyle(x).visibility === 'visible' : null, active: !!e.querySelector('[aria-selected=true]') }; });
-    const more = (document.querySelector('[data-all-tabs]')?.innerText || [...document.querySelectorAll('button')].find((b) => /^All tabs/.test((b.innerText || '').trim()))?.innerText || '').trim() || null;
+    const more = (document.querySelector('[data-testid=all-tabs]')?.innerText || document.querySelector('[data-all-tabs]')?.innerText || [...document.querySelectorAll('button')].find((b) => /^All tabs/.test((b.innerText || '').trim()))?.innerText || '').trim() || null;
     return { tabs, more };
   })()`);
   check('1c tabs: with 10 tabs each tab in the strip keeps at least 96 px (the rest are in "All tabs N")', strip.tabs.length >= 1 && strip.tabs.length < 10 && strip.tabs.every((t) => t.w >= 95.5) && !!strip.more, strip);
@@ -152,14 +154,20 @@ try {
   await until('one tab again (1c)', async () => (await tabsMain()).length === 1, 6000);
   await M.eval(`window.__idxTest.prefs.getState().update({ showShortcutHints: true })`);
   await until('page in the panel', () => M.eval(`!!document.querySelector('[data-testid=native-view-host]')`), 8000).catch(() => null);
-  let tipShown = false;
-  for (let i = 0; i < 12 && !tipShown; i++) {
-    await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`); await sleep(500);
-    tipShown = await M.eval(`!!document.querySelector('[data-toast-region="bottom"] [role=status]')`);
+  // IDX-1207: a shortcut tip is passive: it is drawn in the sidebar's footer slot (data-hint-slot), and not at all while the sidebar is hidden.
+  const TIP_SEL = '[data-hint-slot] [role=status], [data-hint-slot] [data-toast]';
+  const toggle = `(() => { const b = [...document.querySelectorAll('button[aria-label="Toggle sidebar"], button[aria-label="Open sidebar"]')].find((e) => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4; }); b?.click(); })()`;
+  for (let i = 0; i < 8; i++) {
+    await M.eval(toggle);
+    if (await until('tip drawn', () => M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`), 500).then(() => true, () => false)) break;
   }
-  await sleep(400);
+  // The clicks have all counted; if the sidebar is hidden now the tip is waiting, so bring the sidebar back once to read it.
+  if (!(await M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`))) {
+    await M.eval(toggle);
+    await until('tip in the sidebar', () => M.eval(`!!document.querySelector(${JSON.stringify(TIP_SEL)})`), 3000).catch(() => null);
+  }
   const tip = await M.eval(`(() => {
-    const t = document.querySelector('[data-toast-region="bottom"] [role=status]'); if (!t) return { shown: false };
+    const t = document.querySelector(${JSON.stringify(TIP_SEL)}); if (!t) return { shown: false };
     const b = t.getBoundingClientRect(); const hit = [];
     for (const e of document.querySelectorAll('[data-testid=composer-slot] :is(button, textarea, input, [role=tab], [contenteditable=true])')) {
       const r = e.getBoundingClientRect(); const s = getComputedStyle(e);
@@ -193,7 +201,12 @@ try {
   await click(PAGE, true);
   await until('cmd-click opened', async () => (await ext()).length === n3 + 1, 5000);
   check('3 ⌘-click opens the other way (the default browser)', (await ext()).length === n3 + 1 && (await ext()).at(-1) === PLAIN, await ext());
-  await M.eval(`${PAGE}.parentElement.querySelector('button[data-other-way]').click()`);
+  // IDX-1433: the "open the other way" button lives in a hover bar (`[data-link-bar]`, a portal shown after the pointer rests on the link), not inside the link's own group.
+  const pc = await M.eval(`(() => { const r = ${PAGE}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pc.x - 20, y: pc.y - 30 });
+  await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pc.x, y: pc.y });
+  await until('hover bar', () => M.eval(`!!document.querySelector('[data-link-bar] button[data-other-way]')`), 8000);
+  await M.eval(`document.querySelector('[data-link-bar] button[data-other-way]').click()`);
   await until('hover button opened', async () => (await ext()).length === n3 + 2, 5000);
   check('3 the hover "open the other way" button does the same', (await ext()).length === n3 + 2 && (await ext()).at(-1) === PLAIN, await ext());
   await M.eval(`(() => { const a = ${PAGE}; a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })); })()`);
@@ -221,7 +234,7 @@ try {
   await M.eval(`${PAGE}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
   await until('menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
   const menu = await M.eval(`document.querySelector('[role=menu]').innerText`);
-  check('6 the right-click menu offers both ways, Always for the site, and Copy link', ['Open in panel', 'Open in browser', 'Always open 127.0.0.1 in my browser', 'Always open 127.0.0.1 in the built-in browser', 'Copy link'].every((s) => menu.includes(s)), menu);
+  check('6 the right-click menu offers both ways, Always for the site, and Copy link', ['Open in IDX', 'Open outside', 'Always open 127.0.0.1 in my browser', 'Always open 127.0.0.1 in the built-in browser', 'Copy link'].every((s) => menu.includes(s)), menu);
   await M.eval(`[...document.querySelectorAll('[role^=menuitem]')].find((e) => e.innerText.trim() === 'Always open 127.0.0.1 in my browser').click()`);
   const n6 = (await ext()).length;
   await click(PAGE);
@@ -231,8 +244,10 @@ try {
   // 7. Settings: Open links in, and the remembered site listed and removable
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('[data-setting-key=linkMode]')`), 8000);
-  await M.eval(`document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]')?.click()`);
-  await until('link choices', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000);
+  await sleep(800); // IDX-1433: let Settings finish opening (a menu pressed during its focus move closes at once)
+  // IDX-1433: a real pointer press (CDP), not a synthetic .click(): the menu opens on pointerdown and the Settings dialog moves focus while it opens.
+  const openLinkMenu = async () => { const c = await M.eval(`(() => { const b = document.querySelector('[data-setting-key=linkMode] button[aria-label^="Open links in"]'); b?.scrollIntoView({ block: 'center' }); const r = b?.getBoundingClientRect(); return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null; })()`); if (!c) return false; await M.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: c.x, y: c.y, button: 'left', clickCount: 1 }); await M.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: c.x, y: c.y, button: 'left', clickCount: 1 }); return true; };
+  await until('link choices', async () => { const open = () => M.eval(`!!document.querySelector('[role=menu] [role^=menuitem]')`); if (!(await open())) await openLinkMenu(); await sleep(700); return open(); }, 12000);
   const st = await M.eval(`(document.querySelector('[data-setting-key=linkMode]')?.innerText ?? '') + '\\n' + (document.querySelector('[role=menu]')?.innerText ?? '')`);
   check('7 Settings > General shows "Open links in" with its three choices', ['Built-in browser', 'Default browser', 'Ask each time'].every((s) => st.includes(s)), st);
   await M.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

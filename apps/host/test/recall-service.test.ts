@@ -1,4 +1,5 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -10,7 +11,7 @@ import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { openDatabase } from '../src/db/database.js';
 import { RecallService } from '../src/recall/recall-service.js';
 import { recallHomes } from '../src/recall/sources.js';
-import { buildCorpus, FAKE_KEY } from './fixtures/recall-corpus.js';
+import { buildCorpus, claudeChat, FAKE_KEY } from './fixtures/recall-corpus.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 const dirs: string[] = [];
@@ -60,6 +61,18 @@ describe('IDX-920 past chats service', () => {
     expect(existsSync(svc.file)).toBe(false);
     expect(svc.search({ query: 'goa' })).toEqual([]);
     expect(svc.toolSearch({ query: 'goa' })).toEqual({ text: RECALL.copy.indexOff, isError: true });
+  });
+
+  it('IDX-1497 search tool: a past chat an IDX chat holds carries that chat id and a link that opens it; others carry none', async () => {
+    const { svc } = await setup();
+    const s = json(svc.toolSearch({ query: 'goa villa' }));
+    const results = s.results as Array<{ title: string; chatId?: string; link?: string }>;
+    const goa = results.find((x) => x.chatId === 's-goa');
+    expect(goa?.link).toBe(chatLinkMarkdown(goa!.title, 's-goa'));
+    expect(goa?.link).toMatch(/^\[Plan the trip to Goa[^\]]*\]\(idx:\/\/chat\/s-goa\)$/);
+    const food = (json(svc.toolSearch({ query: 'rotis' })).results as Array<{ chatId?: string; link?: string }>);
+    expect(food.length).toBeGreaterThan(0);
+    expect(food.every((x) => x.chatId === undefined && x.link === undefined)).toBe(true);
   });
 
   it('search tool: excerpts with ids, the calling chat left out, quoted reads, secrets removed', async () => {
@@ -191,5 +204,51 @@ describe('IDX-1165 past chats list', () => {
     expect(rows.filter((r) => r.held)).toHaveLength(1);
     const off = await setup({ recallIndex: false });
     expect(off.svc.recent({})).toEqual([]);
+  });
+});
+
+describe('IDX-1405 chats under the other Claude accounts', () => {
+  it("lists the chats in each Claude account's own folder with the account's name; a folder that is the default one (linked) is read once", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-recall-acct-')));
+    dirs.push(root);
+    const home = join(root, 'home');
+    claudeChat(home, { id: 'c-main', cwd: '/work/idx', day: 1, turns: [['Main account question', 'Main answer']] });
+    const second = join(root, 'accounts', 'a2', '.claude'); // the account's CLAUDE_CONFIG_DIR
+    claudeChat(join(root, 'accounts', 'a2'), { id: 'c-second', cwd: '/work/stenograph', day: 2, turns: [['Second account question', 'Second answer']] });
+    const linked = join(root, 'accounts', 'a3', 'claude');
+    mkdirSync(join(root, 'accounts', 'a3'), { recursive: true });
+    symlinkSync(join(home, '.claude'), linked);
+    const svc = new RecallService({
+      dataDir: root, log: () => {}, now: () => Date.now(), settings: { get: () => ({ sandboxCleanupDays: 14 }) as HostSettings },
+      homes: () => recallHomes(home, {}),
+      claudeFolders: () => [{ folder: second, label: 'Second Claude Sub' }, { folder: linked, label: 'Claude Dubmate' }],
+    });
+    await svc.passNow();
+    const all = svc.recent({ limit: 50 });
+    expect(all.map((h) => h.nativeId).sort()).toEqual(['c-main', 'c-second']); // the linked folder adds no copy of c-main
+    expect(all.find((h) => h.nativeId === 'c-second')?.account).toBe('Second Claude Sub');
+    expect(all.find((h) => h.nativeId === 'c-main')?.account).toBeUndefined();
+    expect(svc.read({ id: all.find((h) => h.nativeId === 'c-second')!.id }).account).toBe('Second Claude Sub');
+    expect(svc.folders({}).map((f) => f.folder).sort()).toEqual(['/work/idx', '/work/stenograph']);
+    svc.stop();
+  });
+
+  it("an account whose folder is the default one itself (spelled with ~ or a trailing slash) labels nothing; a ~/ folder of its own is read", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'idx-recall-acct2-')));
+    dirs.push(root);
+    const home = join(root, 'home');
+    claudeChat(home, { id: 'c-main', cwd: '/work/idx', day: 1, turns: [['Main account question', 'Main answer']] });
+    claudeChat(join(home, 'other'), { id: 'c-tilde', cwd: '/work/x', day: 2, turns: [['Tilde account question', 'Answer']] });
+    const svc = new RecallService({
+      dataDir: root, log: () => {}, now: () => Date.now(), settings: { get: () => ({ sandboxCleanupDays: 14 }) as HostSettings },
+      homes: () => recallHomes(home, {}),
+      claudeFolders: () => [{ folder: '~/.claude/', label: 'Main again' }, { folder: `${home}/.claude`, label: 'Main twice' }, { folder: '~/other/.claude', label: 'Tilde account' }],
+    });
+    await svc.passNow();
+    const all = svc.recent({ limit: 50 });
+    expect(all.map((h) => h.nativeId).sort()).toEqual(['c-main', 'c-tilde']);
+    expect(all.find((h) => h.nativeId === 'c-main')?.account).toBeUndefined();
+    expect(all.find((h) => h.nativeId === 'c-tilde')?.account).toBe('Tilde account');
+    svc.stop();
   });
 });

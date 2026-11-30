@@ -14,6 +14,8 @@ describe('ticket 217 sidebar preview line', () => {
     const msgs = [makeMessage({ id: 'a', role: 'assistant', parts: [textPart('## Result\n\nThe cache was **stale**, see `merge()`.')] })];
     expect(previewLine(s, msgs, undefined, 80)).toBe('Result The cache was stale, see merge().');
     expect(previewLine(s, undefined, undefined, 80)).toBe('first prompt here');
+    expect(previewLine(makeSession({ id: 's', status: 'idle', preview: 'Directory: /work/app\nFix the login.' }), undefined, undefined, 80)).toBe('Fix the login.');
+    expect(previewLine(makeSession({ id: 's', status: 'idle', preview: '/work/app\nThe cache was stale.' }), undefined, undefined, 80)).toBe('The cache was stale.');
     expect(previewLine(makeSession({ id: 's', status: 'idle' }), undefined, undefined, 80)).toBe('');
   });
   it('plainLine drops code fences and cuts long text with an ellipsis', () => {

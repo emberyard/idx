@@ -196,8 +196,9 @@ export function ProjectStrip() {
           const p = projects[id];
           if (!p) return null;
           // ticket 631: the hover text is the name and the folder (two lines); what project tabs are lives in the Shortcuts guide.
+          // ticket 1264 (sweep D36): the tooltip wrapper keeps the tab's own floor (min-w-0 there let 18 tabs shrink to one letter); past it the strip scrolls and the rest go to "N more".
           const tabEl = (
-            <Tooltip label={`${projectLabel(p)}\n${shortPath(p.path)}`} className="min-w-0">
+            <Tooltip label={`${projectLabel(p)}\n${shortPath(p.path)}`} className="flex min-w-fit">
             <button
             ref={(el) => { tabs.current[id] = el; }}
             type="button"
@@ -226,7 +227,7 @@ export function ProjectStrip() {
             }}
             className={cn(
               // Tabs ellipsize down to `strip-tab-min`, then the strip scrolls; never a mid-word cut.
-              'inline-flex h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-2 rounded-md pl-2 text-sm font-medium transition-quick',
+              'inline-flex min-h-control-sm min-w-(--tab-min) max-w-sidebar shrink items-center gap-2 rounded-md pl-2 text-sm font-medium transition-quick',
               // ticket 611: every tab has the same box. The menu button and the close button live in a reserved end slot (the item's right padding),
               // positioned over it, so a tab never changes width or moves its neighbours when it takes or loses focus.
               id === activeId ? 'pr-2 text-foreground-strong' : 'pr-2 text-muted-foreground hover:text-foreground',
@@ -262,13 +263,13 @@ export function ProjectStrip() {
             <div role="presentation" data-strip-item={id} style={{ paddingRight: PROJECT_CLOSE.endSlot }}
               onMouseEnter={() => warm.current?.hover(orderedRef.current, i)}
               onMouseLeave={() => warm.current?.leave()}
-              className={cn('group/tab relative flex shrink items-center rounded-md transition-quick', hidden.includes(id) && id !== activeId && 'invisible', id === activeId ? 'bg-overlay-selected shadow-none' : 'hover:bg-overlay-hover')}>
+              data-reveal-group="" className={cn('group/tab relative flex shrink items-center rounded-md transition-quick', hidden.includes(id) && id !== activeId && 'invisible', id === activeId ? 'bg-overlay-selected shadow-none' : 'hover:bg-overlay-hover')}>
             {tabEl}
             {id === activeId ? (
               // The tab in front carries a menu (ticket 61): Open in new window, Rename, Reveal… (right-click still works). ticket 1160: shown on hover, focus or while open.
               <IconButton label={`${projectLabel(p)}: project actions`} size="xs" variant="quiet" aria-haspopup="menu" aria-expanded={menuFor === id}
                 data-strip-menu={id} style={{ right: PROJECT_CLOSE.hit + PROJECT_CLOSE.gap }}
-                className={cn('absolute top-1/2 -translate-y-1/2 shrink-0 bg-overlay-selected', menuFor === id ? 'visible' : 'invisible group-hover/tab:visible group-focus-within/tab:visible')} onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
+                data-reveal="" data-shown={menuFor === id ? '' : undefined} className="absolute top-1/2 -translate-y-1/2 shrink-0 bg-overlay-selected" onClick={(e) => void openMenu(id, e.currentTarget.closest<HTMLElement>('[data-strip-item]') ?? e.currentTarget)}>
                 <ChevronDown />
               </IconButton>
             ) : null}
@@ -279,7 +280,7 @@ export function ProjectStrip() {
               <IconButton label={`Close ${projectLabel(p)}`} size="xs" variant="quiet" tabIndex={-1} data-strip-close={id}
                 style={{ width: PROJECT_CLOSE.hit, height: PROJECT_CLOSE.hit }}
                 onClick={(e) => { e.stopPropagation(); actions.closeProject(id); }}
-                className="invisible group-hover/tab:visible group-focus-within/tab:visible focus-visible:visible">
+                data-reveal="" className="">
                 <X aria-hidden />
               </IconButton>
             </Tooltip>

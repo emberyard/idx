@@ -57,6 +57,22 @@ describe('lockfile', () => {
     expect(() => reserveLock(file)).not.toThrow();
   });
 
+  it('IDX-1420: a host.json from a lock-taking build whose pid is alive but whose OS lock is free is stale (pid reused): start goes on', () => {
+    // pid 1 (launchd) is always alive and is never an IDX host.
+    writeFileSync(file, JSON.stringify({ ...lock(1), bridgeToken: 'b'.repeat(64) }));
+    expect(() => reserveLock(file)).not.toThrow();
+    releaseLock(file);
+  });
+
+  it('IDX-1420: an older build\'s host.json (no bridgeToken, never took the OS lock) with a live pid still blocks', () => {
+    writeFileSync(file, JSON.stringify(lock(1)));
+    expect(() => reserveLock(file)).toThrow(HostAlreadyRunningError);
+    // the refused start leaves the OS lock free
+    rmSync(file, { force: true });
+    expect(() => reserveLock(file)).not.toThrow();
+    releaseLock(file);
+  });
+
   it('release does not delete a lock someone else rewrote', () => {
     writeLock(file, lock(process.pid));
     writeFileSync(file, JSON.stringify({ ...lock(process.pid), token: 'y'.repeat(64) }));

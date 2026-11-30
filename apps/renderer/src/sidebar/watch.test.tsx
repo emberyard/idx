@@ -11,6 +11,7 @@ import { useObserverStore } from '../store/observerStore';
 import { resetObserverAlerts } from './ObserverEngine';
 import { Sidebar } from './Sidebar';
 import { useTurnFilter } from './turnFilterStore';
+import { tipOf } from '../test/tooltip';
 
 /*
  * ticket 514: the Observer in the real sidebar. The Watch list is gone (Stuck and Failing stay as a mark on the row and as Needs you).
@@ -49,7 +50,8 @@ describe('Watch list and row mark (ticket 514)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
     expect(screen.queryByRole('region', { name: OBSERVER.copy.aria })).toBeNull();
     const row = screen.getAllByRole('button', { name: /Silent build/ }).map((b) => b.closest('[data-chat-row]')!).find((r) => r.querySelector('[data-observer-mark]'))!;
-    expect(row.querySelector('[data-observer-mark="stuck"]')).toHaveAttribute('title', expect.stringContaining('not why'));
+    expect(row.querySelector('[data-observer-mark="stuck"]')).toHaveAttribute('aria-description', expect.stringContaining('not why')); // ticket 1191: the kit tooltip; the sentence stays the description
+    expect(tipOf(row.querySelector('[data-observer-mark="stuck"]')!)).toContain('not why');
     expect(screen.getAllByRole('button', { name: /Fresh work/ })[0]!.closest('[data-chat-row]')!.querySelector('[data-observer-mark]')).toBeNull();
   });
 
@@ -107,6 +109,18 @@ describe('OS alerts (ticket 514)', () => {
     await settle();
     expect(pm().setReminder).not.toHaveBeenCalled();
     vi.restoreAllMocks();
+  });
+
+  it('IDX-1196: a stuck chat you are looking at still alerts once you leave it', async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const { store } = renderWithIdx(<Sidebar />, { state: { ...state(), activeSessionByProject: { p1: 'silent' } } });
+    await settle();
+    expect(pm().setReminder).not.toHaveBeenCalled();
+    act(() => { store.setState({ activeSessionByProject: { p1: 'front' } }); });
+    await act(async () => { await new Promise((r) => setTimeout(r, OBSERVER.settleMs + 40)); });
+    expect(pm().setReminder).toHaveBeenCalledTimes(1);
+    expect(pm().setReminder).toHaveBeenCalledWith(expect.objectContaining({ key: 'observer:silent', sessionId: 'silent' }));
+    focus.mockRestore();
   });
 
   it('with "Notify when a chat finishes or needs me" off, nothing is sent', async () => {

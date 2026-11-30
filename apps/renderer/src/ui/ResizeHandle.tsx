@@ -1,5 +1,5 @@
 import { LAYOUT } from '#config';
-import { type KeyboardEvent, type PointerEvent, useRef } from 'react';
+import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 
 export interface ResizeHandleProps {
@@ -11,6 +11,8 @@ export interface ResizeHandleProps {
   max: number;
   /** Double-click resets to this. */
   defaultValue: number;
+  /** Double-click calls this instead of `onChange(defaultValue)` when the caller stores "not dragged" differently from the default number (the sidebar). */
+  onReset?(): void;
   /** +1 when moving right/down grows the value (a left sidebar); -1 when it shrinks it (a right panel, a top edge). */
   direction: 1 | -1;
   /** Every change, clamped to [min, max]. */
@@ -29,14 +31,24 @@ const clampTo = (v: number, min: number, max: number) => Math.round(Math.min(max
  * keyboard focus, arrow keys nudge by `LAYOUT.handleNudge`, Home/End jump to the bounds, double-click resets.
  */
 export const RESIZE_HANDLE_VARIANTS = ['horizontal', 'vertical'] as const;
-export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onDragChange, className, stretch = true }: ResizeHandleProps) {
+export function ResizeHandle({ orientation, label, value, min, max, defaultValue, direction, onChange, onReset, onDragChange, className, stretch = true }: ResizeHandleProps) {
   const drag = useRef<{ start: number; value: number; pointerId: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const onDragChangeRef = useRef(onDragChange);
+  onDragChangeRef.current = onDragChange;
   const vertical = orientation === 'vertical';
   const pos = (e: PointerEvent) => (vertical ? e.clientX : e.clientY);
+  useEffect(() => () => {
+    if (!drag.current) return;
+    drag.current = null;
+    delete document.documentElement.dataset.resizing;
+    onDragChangeRef.current?.(false);
+  }, []);
 
   const end = (e: PointerEvent<HTMLDivElement>) => {
     if (!drag.current || drag.current.pointerId !== e.pointerId) return;
     drag.current = null;
+    setDragging(false);
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     delete document.documentElement.dataset.resizing;
     onDragChange?.(false);
@@ -58,7 +70,7 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
   return (
     <div
       role="separator"
-      data-kit="resize-handle" data-variant={orientation}
+      data-kit="resize-handle" data-variant={orientation} data-dragging={dragging || undefined}
       aria-label={label}
       aria-orientation={orientation}
       aria-valuenow={clampTo(value, min, max)}
@@ -69,8 +81,10 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.preventDefault();
+        e.currentTarget.focus();
         e.currentTarget.setPointerCapture?.(e.pointerId);
         drag.current = { start: pos(e), value: clampTo(value, min, max), pointerId: e.pointerId };
+        setDragging(true);
         document.documentElement.dataset.resizing = vertical ? 'col' : 'row';
         onDragChange?.(true);
       }}
@@ -82,10 +96,10 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={end}
-      onDoubleClick={() => onChange(clampTo(defaultValue, min, max))}
+      onDoubleClick={() => (onReset ? onReset() : onChange(clampTo(defaultValue, min, max)))}
       onKeyDown={onKeyDown}
       className={cn(
-        'group/resize z-20 flex shrink-0 touch-none select-none items-center justify-center outline-none',
+        'group/resize layer-float flex shrink-0 touch-none select-none items-center justify-center outline-none',
         vertical ? cn('w-resize-handle cursor-col-resize', stretch && 'h-full') : cn('h-resize-handle cursor-row-resize', stretch && 'w-full'),
         className,
       )}
@@ -94,8 +108,9 @@ export function ResizeHandle({ orientation, label, value, min, max, defaultValue
         aria-hidden
         className={cn(
           'pointer-events-none bg-transparent transition-quick',
-          'group-hover/resize:bg-ring/50 group-active/resize:bg-ring group-focus-visible/resize:bg-ring',
-          vertical ? 'h-full w-hairline group-focus-visible/resize:w-focus-ring' : 'h-hairline w-full group-focus-visible/resize:h-focus-ring',
+          // Owner issue 13: the edge has to read as grabbable. Hover lights it in the ring colour at the focus-ring width; a drag or focus keeps it lit.
+          'group-hover/resize:bg-ring/70 group-active/resize:bg-ring group-focus-visible/resize:bg-ring group-data-[dragging]/resize:bg-ring',
+          vertical ? 'h-full w-hairline group-hover/resize:w-focus-ring group-focus-visible/resize:w-focus-ring group-data-[dragging]/resize:w-focus-ring' : 'h-hairline w-full group-hover/resize:h-focus-ring group-focus-visible/resize:h-focus-ring group-data-[dragging]/resize:h-focus-ring',
         )}
       />
     </div>

@@ -83,9 +83,11 @@ describe('HostConnection', () => {
     host.connect(EP);
     expect(await host.pendingPermission('s1')).toEqual({ id: 'perm1', tool: 'Bash', input: { command: 'ls' } });
     expect(await host.allowOnce('s1', 'perm1')).toBe(true);
+    expect(await host.denyOnce('s1', 'perm1')).toBe(true);
     expect(c.calls).toEqual([
       ['session.messages', { id: 's1', limit: 1 }],
       ['session.answerPermission', { id: 's1', permissionId: 'perm1', decision: 'allow' }],
+      ['session.answerPermission', { id: 's1', permissionId: 'perm1', decision: 'deny' }],
     ]);
     const titled = new HostConnection(() => fakeClient({ 'session.list': [{ id: 's1', title: 'Fix login' }, { id: 7 }] }), 1000);
     titled.connect(EP);
@@ -105,6 +107,38 @@ describe('HostConnection', () => {
     const refused = new HostConnection(() => ({ ...fakeClient({}), call: async () => { throw new Error('Conflict: already answered'); } }), 1000);
     refused.connect(EP);
     expect(await refused.allowOnce('s1', 'perm1')).toBe(false);
+    expect(await refused.denyOnce('s1', 'perm1')).toBe(false);
+  });
+
+  it('IDX-1501: "Notify when a chat finishes" is off unless the person turned it on', async () => {
+    const read = async (stored: Record<string, unknown>) => { const h = new HostConnection(() => fakeClient({ 'settings.get': stored }), 1000); h.connect(EP); return (await h.notifyPrefs()).finished; };
+    expect(await read({})).toBe(false);
+    expect(await read({ notifyFinished: false })).toBe(false);
+    expect(await read({ notifyFinished: true })).toBe(true);
+    expect(await read({ notifyAttention: true })).toBe(false);
+  });
+
+  it('notification kinds default on, quiet hours read as hours, and a failed snooze list is empty', async () => {
+    const c = fakeClient({
+      'settings.get': { notifyAttention: true, notifyKindQuestion: false, notifyQuietStart: 22, notifyQuietEnd: 7 },
+      'session.list': [{ id: 's1', status: 'working' }, { id: 's2', status: 'working', archived: true }, { id: 's3', status: 'idle' }],
+      'snooze.list': [{ sessionId: 's9' }],
+      'orchestration.waiting': { rows: [{ childId: 'c1', mainId: 'm', projectId: 'p', task: 'Write tests', state: 'queued', createdAt: 5 }] },
+      'limitResume.list': [{ sessionId: 's1', projectId: 'p', state: 'waiting', since: 1 }, { sessionId: 's2', state: 'sent' }],
+    });
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(await host.notifyPrefs()).toMatchObject({ enabled: true, question: false, approval: true, quietStart: 22, quietEnd: 7, finished: false, sound: false });
+    expect(await host.workingCount()).toBe(1);
+    expect(await host.snoozedIds()).toEqual(['s9']);
+    expect(await host.waitingWorkers()).toEqual([{ childId: 'c1', mainId: 'm', projectId: 'p', task: 'Write tests', state: 'queued', createdAt: 5 }]);
+    const notices = await host.inboxNotices();
+    expect(notices.map((n) => n.id)).toEqual(['limit:s1', 'worker:c1']);
+    const down = new HostConnection(() => ({ ...fakeClient({}), call: async () => { throw new Error('down'); } }), 1000);
+    down.connect(EP);
+    expect(await down.snoozedIds()).toEqual([]);
+    expect(await down.waitingWorkers()).toEqual([]);
+    expect(await down.inboxNotices()).toEqual([]);
   });
 
   it('reconnect closes the old client and resyncs subscribers', () => {
@@ -132,6 +166,22 @@ describe('HostConnection', () => {
     expect(n).toBe(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(n).toBe(2);
+  });
+
+  it('a dropped socket is not host-down while it is reconnecting (ticket 385)', async () => {
+    const clients = [fakeClient({}), fakeClient({})];
+    let n = 0;
+    const host = new HostConnection(() => clients[n++]!, 1000);
+    expect(host.hostDown).toBe(true);
+    host.connect(EP);
+    expect(host.hostDown).toBe(false);
+    clients[0]!.drop();
+    expect(host.hostDown).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(n).toBe(2);
+    expect(host.hostDown).toBe(false);
+    host.close();
+    expect(host.hostDown).toBe(true);
   });
 
   it('does not reconnect after close()', async () => {

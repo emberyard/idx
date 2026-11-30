@@ -14,7 +14,7 @@
 //   5 a decoy process in the same folder that is not listed is never touched by Stop; Stop (confirmed) on the leaked server
 //     ends exactly that pid: the port stops answering, the row goes away, the decoy and the app are still alive
 // Pictures go to outDir. Every wait is bounded; the run is capped by the stall watch. Exit 0 only when all pass.
-import { spawn } from 'node:child_process';
+import { spawnKeepAlive } from './fake-lifeline.mjs';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,7 +60,7 @@ try {
   const portFile = join(path, 'devserver.port');
   const port = Number(await until('server port file', () => (existsSync(portFile) ? readFileSync(portFile, 'utf8') : false), WAIT));
   // A second process in the same folder that listens on nothing: Stop on the server must never touch it.
-  decoy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { cwd: path, stdio: 'ignore' });
+  decoy = spawnKeepAlive('', { cwd: path, stdio: 'ignore' }); // ticket 1377: ends with this check even if it is killed
   const servers = () => run.main.eval(`__idxWindows.devServers(${JSON.stringify(project.id)})`);
   const mine = async () => (await servers()).find((s) => s.port === port) ?? null;
   const s1 = await until('server listed with its chat', async () => { const s = await mine(); return s?.chatId ? s : false; }, WAIT);

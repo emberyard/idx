@@ -1,4 +1,4 @@
-import { CLI_FEATURES } from '#config';
+import { CLI_FEATURES, EFFORT_CLIS } from '#config';
 import type { MenuEntry } from '../ui';
 
 /**
@@ -22,8 +22,10 @@ const isClaudeOnly = (c: FeatureControl): c is (typeof CLI_FEATURES.claudeOnly)[
 export function featureState(cli: ChatCli, control: FeatureControl): FeatureState {
   const name = CLI_FEATURES.names[cli];
   // ticket 499: Grok takes an effort level over ACP (session/set_config_option); the per-model levels are checked by the caller.
-  if (control === 'effort') return cli === 'claude' || cli === 'grok' || cli === 'antigravity' ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
+  // Codex reads its levels from the model list; OpenCode and DeepSeek Harness from a fixed select (CLI_FEATURES.fixedEffortLevels).
+  if (control === 'effort') return EFFORT_CLIS.includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.effort[cli] ?? '' };
   if (control === 'context') return (CLI_FEATURES.contextFrom as readonly string[]).includes(cli) ? { supported: true } : { supported: false, reason: CLI_FEATURES.contextNotReportedHelp(name) };
+  if (cli === 'codex' && (CLI_FEATURES.codexAlso as readonly string[]).includes(control)) return { supported: true };
   if (isClaudeOnly(control) && cli !== 'claude') return { supported: false, reason: CLI_FEATURES.claudeOnlyReason[control](name) };
   return { supported: true };
 }

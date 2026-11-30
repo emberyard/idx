@@ -22,6 +22,8 @@ const NOT_A_COUNT: Record<string, string> = {
   'chat/TerminalAttention.tsx': 'one terminal chat\'s own attention glyph',
   'palette/CommandPalette.tsx': 'the palette\'s "running" mark, not a Needs-you count',
   'store/actions.ts': 'a mid-turn guard for one chat (midTurn)',
+  'compare/TryPage.tsx': 'ticket 1330: the status word and tab dot of one try lane, not a count',
+  'compare/tryHide.ts': 'ticket 1330: whether one try has a lane that waits; lanes are hidden from the chat list, and this module must not import the store (import cycle), so it reads the lane status it is given',
   'sidebar/rowDot.ts': 'ticket 885: picks the dot style for one chat row; it does not count chats',
 };
 
@@ -49,8 +51,8 @@ describe('IDX-410: one definition of waiting for you', () => {
     for (const rel of Object.keys(NOT_A_COUNT)) expect(() => statSync(join(ROOT, rel))).not.toThrow();
   });
   // IDX-1163: the surfaces that SHOW the number or the list read the one hook, never a count of their own.
-  it('the sidebar group, Inbox row, header pill and palette section read useNeedsYouList / useNeedsYouCount only', () => {
-    const SHOWS = ['sidebar/Sidebar.tsx', 'sidebar/NeedsYouRail.tsx', 'shell/TopBar.tsx', 'palette/CommandPalette.tsx'];
+  it('the sidebar Inbox row and the palette section read useNeedsYouList / useNeedsYouCount only', () => {
+    const SHOWS = ['sidebar/Sidebar.tsx', 'palette/CommandPalette.tsx'];
     for (const rel of SHOWS) {
       const text = readFileSync(join(ROOT, rel), 'utf8').split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
       expect(text, `${rel} must read the one Needs you list`).toMatch(/useNeedsYou(List|Count)/);

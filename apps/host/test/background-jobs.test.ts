@@ -62,6 +62,17 @@ describe('IDX-398 detached shell jobs', () => {
     expect(r.ended).toEqual([{ sessionId: 's1', taskId: 'detached-tu1-0', outcome: 'ended' }]);
   });
 
+  it('IDX-1404: the call\'s own sentence is kept on the job (it names the row and the ended line, not "python3 pull2.py")', async () => {
+    const r = rig({ alive: new Set([4243]) });
+    r.bash('tu7', 'nohup python3 pull2.py > upload.log 2>&1 & echo $!', { description: 'Upload the raw files' });
+    r.result('tu7', '4243\n');
+    await r.flush();
+    expect(r.task('detached-tu7-0')).toMatchObject({ purpose: 'Upload the raw files', description: expect.stringContaining('pull2.py') });
+    r.alive.delete(4243);
+    r.jobs.tick();
+    const notice = r.stored.get('job-ended:job:tu7:0')?.parts[0] as { title?: string } | undefined;
+    expect(notice?.title).toContain('Upload the raw files');
+  });
   it('IDX-758: the liveness poll samples that pid and, when it leads the group, the group; a busy job is not quiet', async () => {
     const r = rig({ alive: new Set([4242]), psCpu: [
       { pid: 4242, pgid: 4242, cpu: 0 },
@@ -255,5 +266,49 @@ describe('IDX-699 running count (keeps the Mac awake)', () => {
     expect(jobs.runningCount()).toBe(0);
     jobs.observe('s1', part('completed'));
     expect(changes).toHaveLength(2);
+  });
+});
+
+describe('IDX-1410 the full log for Details', () => {
+  it('`full` reads the same job file under the same rules: blank lines kept, \\r progress shown as its last state, and says when only the end was read', async () => {
+    const out = '/private/tmp/claude-501/x/tasks/b85740z0m.output';
+    const r = rig({ files: { [out]: 'start\n\nstep 1\r step 2\nend\n' } });
+    r.stored.set('task:b8', r.msg({ id: 'task:b8', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'b8', toolUseId: 'toolu_b8', taskType: 'local_bash', description: 'x', status: 'running', background: true, startedAt: 1, outputFile: out }] }));
+    expect(r.jobs.tail('s1', 'b8', true)).toEqual({ lines: ['start', '', ' step 2', 'end'] });
+    // The 3-line row tail is unchanged.
+    expect(r.jobs.tail('s1', 'b8')).toEqual({ lines: ['start', ' step 2', 'end'] });
+  });
+
+  it('a log longer than one view is cut to its end and marked truncated; a read that filled the byte window drops its cut first line', async () => {
+    const out = '/work/proj/big.log';
+    const many = Array.from({ length: 2500 }, (_, i) => `line ${i}`).join('\n');
+    const r = rig({ files: { [out]: many } });
+    r.stored.set('task:big', r.msg({ id: 'task:big', role: 'system', ts: 1, parts: [{ type: 'task', taskId: 'big', taskType: 'local_bash', description: 'x', status: 'completed', background: true, startedAt: 1, outputFile: out }] }));
+    const full = r.jobs.tail('s1', 'big', true);
+    expect(full.truncated).toBe(true);
+    expect(full.lines).toHaveLength(2000);
+    expect(full.lines[full.lines.length - 1]).toBe('line 2499');
+  });
+
+  it('refuses a credential or outside path with `full` exactly as the row tail does (no wider access)', async () => {
+    const r = rig({ alive: new Set([51]), files: { '/Users/me/.ssh/out.log': 'secret' } });
+    r.bash('tu51', 'nohup x > ~/.ssh/out.log & echo $!');
+    r.result('tu51', '51');
+    await r.flush();
+    expect(r.jobs.tail('s1', 'detached-tu51-0', true)).toEqual({ lines: [], reason: 'refused' });
+    expect(r.reads).toEqual([]);
+    expect(r.jobs.tail('s1', 'nope', true)).toEqual({ lines: [], reason: 'no_file' });
+  });
+
+  it('a detached job that has ended keeps a viewable log (found from its row in the chat)', async () => {
+    const r = rig({ alive: new Set([61]), files: { '/work/proj/up.log': 'one\ntwo\n' } });
+    r.bash('tu61', 'nohup ./up.sh > up.log 2>&1 & echo $!');
+    r.result('tu61', '61');
+    await r.flush();
+    r.alive.delete(61);
+    r.advance(5000);
+    r.jobs.tick();
+    expect(r.task('detached-tu61-0')?.status).toBe('completed');
+    expect(r.jobs.tail('s1', 'detached-tu61-0', true)).toEqual({ lines: ['one', 'two'] });
   });
 });

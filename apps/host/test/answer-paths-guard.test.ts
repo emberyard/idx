@@ -12,12 +12,12 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   // A press by the person
   'apps/renderer/src/approval/useAnswerFlow.ts': { n: 1, why: 'press on an approval card (Low: after the 5 s Undo window of that card)' },
   'apps/renderer/src/approval/AllowAllSafeButton.tsx': { n: 1, why: 'Allow all safe: press, list, Undo window' },
-  'apps/renderer/src/store/actions.ts': { n: 1, why: 'the store action every renderer press goes through' },
+  'apps/renderer/src/store/actions.ts': { n: 2, why: 'the store action every renderer press goes through; IDX-1407 Use as the answer: a press on a message queued behind a one-question card answers it with that message (text only, taken back from the queue first)' },
   'apps/renderer/src/chat/PermissionCard.tsx': { n: 1, why: 'press (question / plan cards)' },
   'apps/renderer/src/chat/ElicitationCard.tsx': { n: 1, why: 'press (MCP form)' },
   'apps/renderer/src/composer/Composer.tsx': { n: 1, why: 'the person typed the answer to a question' },
   'apps/renderer/src/inbox/NeedsRow.tsx': { n: 1, why: 'press on a question option in the Inbox' },
-  'apps/desktop/src/main/host/host-api.ts': { n: 1, why: 'press on "Allow" in a macOS notification' },
+  'apps/desktop/src/main/host/host-api.ts': { n: 3, why: 'press on Allow or Deny in a macOS notification; both go through one private sender' },
   'apps/host/src/phone/desktop-page.ts': { n: 1, why: 'press on the paired desktop browser page' },
   'apps/phone/src/parts/Approve.tsx': { n: 4, why: 'phone press (Deny, medium confirm, hold, and Deny on the Undo toast for the Allow just pressed); low-risk Allow sends only after that press, when the shared Undo window ends (two bindings of the same sender: the page host and the card)' },
   'apps/phone/src/parts/PermissionCard.tsx': { n: 1, why: 'phone press' },
@@ -27,7 +27,9 @@ const ALLOWED: Record<string, { n: number; why: string }> = {
   // Plumbing
   'apps/host/src/router.ts': { n: 1, why: 'the RPC handler' },
   'packages/adapter-gemini/src/gemini-session.ts': { n: 1, why: 'driver delegating to its inner driver' },
-  'apps/host/src/sessions/session-service.ts': { n: 4, why: 'the driver call (2, the answer itself); past chats tool (reading only, Settings switch, decision line); Bypass (the mode the person chose, held list waits)' },
+  'apps/host/src/sessions/session-service.ts': { n: 8, why: 'the driver call (2, the answer itself); the app’s own reading tools: past chats (Settings switch) and, IDX-1271, the agent server’s read tools for chats the app handed it (one call, decision line names the rule); Run without asking (the mode the person chose, held list waits); one approval for a batch of workers (a later start in that reply is allowed with the first; a denial denies the folded ones too); an answers-only run (the person asked for answers only, two calls, before Run without asking): a command the app rates read-only and low risk is allowed, a write is denied, and the decision line names that rule (the answer also says the run did not change files)' },
+  // Checks that never ship
+  'apps/host/src/smoke/real-smoke.ts': { n: 1, why: 'real-agent check only: refuses every approval request in the Ask-first probe; never ships in the app’s answer path' },
   // Rules the person chose
   'apps/host/src/start-host.ts': { n: 2, why: '"If I don’t answer" timeout (default Never; decision line names it); Answer for me when away (questions and plans only, default off, its own note)' },
   'apps/host/src/cli-bridge/cli-bridge-service.ts': { n: 1, why: 'Act for me (another chat answers; off by default; decision line names it)' },

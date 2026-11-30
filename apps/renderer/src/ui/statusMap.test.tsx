@@ -193,7 +193,7 @@ const world: Partial<IdxState> = {
 };
 const ui = (
   <>
-    <AppShell topBar={<TopBar strip={null} />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
+    <AppShell topBar={<TopBar />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
     <CommandPalette />
   </>
 );
@@ -212,19 +212,16 @@ beforeEach(() => {
   mockMatchMedia(() => true);
 });
 
-describe('IDX-1172: a waiting chat wears ONE mark and ONE colour in the pinned group, the sidebar row and the palette', () => {
-  it('the same shape and hue in all three places, for every reason (approval of each risk, question, failure)', () => {
+describe('IDX-1172 / design v5: a waiting chat wears ONE colour on its sidebar row and in the palette', () => {
+  it('the same hue in both places, for every reason (approval of each risk, question, failure): amber for waiting, red for failed', () => {
     renderWithIdx(ui, { state: world });
-    const group = screen.getByTestId('needs-you-group');
+    expect(screen.queryByTestId('needs-you-group')).toBeNull();
     const palette = screen.getByRole('group', { name: 'Needs you' });
     for (const [id, want] of Object.entries(WAITING)) {
-      const pinned = group.querySelector(`[data-needs-row="${id}"]`)!;
-      expect(markOf(pinned), `pinned group: ${id}`).toMatchObject(want);
+      const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector(`[data-chat-row="${id}"]`)!;
+      expect(row.querySelector('[data-row-mark-kind]'), `sidebar row: ${id}`).toHaveAttribute('data-row-mark-kind', want.hue === 'danger' ? 'failed' : 'needs');
       const paletteRow = palette.querySelector(`[data-testid="palette-needs-you"][data-session="${id}"]`)!.closest('[role=option]')!;
       expect(markOf(paletteRow), `palette: ${id}`).toMatchObject(want); // IDX-1183 (R2A2): the palette reads the same list mark, so low risk is the filled triangle there too
-      const rows = [...screen.getByRole('navigation', { name: 'Sidebar' }).querySelectorAll('[data-row-title]')]
-        .filter((t) => t.textContent === sessions[id as keyof typeof sessions].title && !group.contains(t));
-      expect(rows.length, `sidebar row of ${id}: listed once, in the group only`).toBe(0); // IDX-1183
     }
   });
   it('Needs you is amber in no more than one shape per risk and never blue, teal or a second amber token', () => {
@@ -235,10 +232,10 @@ describe('IDX-1172: a waiting chat wears ONE mark and ONE colour in the pinned g
   });
   it('the failed chat is not also Needs-you amber: its row carries no attn class at all', () => {
     renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
-    const row = within(screen.getByTestId('needs-you-group')).getByRole('button', { name: /^Failed chat\./ });
+    const row = screen.getByRole('navigation', { name: 'Sidebar' }).querySelector('[data-chat-row="fail"]')!;
     const classes = [row, ...row.querySelectorAll('[class]')].map((n) => n.getAttribute('class') ?? '').join(' ');
     expect(classes).not.toMatch(/(?:bg|text|border)-attn/);
-    expect(markOf(row)).toMatchObject({ shape: 'cross', hue: 'danger' });
+    expect(row.querySelector('[data-row-mark-kind]')).toHaveAttribute('data-row-mark-kind', 'failed');
   });
   it('the project row shows the waiting count with the same mark and the attn badge', () => {
     renderWithIdx(ui, { state: { ...world, paletteOpen: false } });

@@ -1,4 +1,6 @@
 import { SEND_LATENCY } from '#config';
+import { redactCliOutput } from '@idx/protocol/observability';
+import { plainSendFailure, plainStop } from '../lib/plainError';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -33,17 +35,23 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
     const t = window.setTimeout(() => setSlow(true), Math.max(0, SEND_LATENCY.startingAfterMs - (Date.now() - out.at)));
     return () => window.clearTimeout(t);
   }, [failed, out.at]);
+  // ticket 1434: the reason is shown in plain words; the hover keeps the detail, with the CLI's launch line and secrets removed.
+  const error = out.error ? redactCliOutput(plainSendFailure(out.error)) : '';
   const images = out.attachments.filter((a) => a.kind === 'image').map((a) => a.path);
   return (
     <div data-outgoing={out.state} data-outgoing-id={out.id} className="flex items-center justify-end [[data-user-row]+&]:-mt-3 animate-message-in">
       <div className="flex min-w-0 max-w-bubble-max flex-col items-end gap-1">
-        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words rounded-xl border border-border px-3 py-2 text-read', failed && 'border-error')}>
+        <div data-bubble data-testid="user-message" className={cn('relative flex min-w-0 max-w-full flex-col gap-2 break-words text-pretty rounded-xl bg-message px-3.5 py-2.5 text-read', failed && 'border border-error')}>
           <BubbleAttachments paths={images} />
           <SentText text={out.text} />
         </div>
         {failed ? (
           <div role="status" className="flex flex-wrap items-center justify-end gap-1 px-1 text-xs text-error-foreground">
-            <span data-outgoing-error className="min-w-0" title={out.error}>{SEND_LATENCY.copy.failed}{out.error ? ` · ${out.error}` : ''}</span>
+            {error ? (
+              <Tooltip label={error} className="min-w-0">
+                <span data-outgoing-error aria-description={error}>{`${SEND_LATENCY.copy.failed} · ${plainStop(error)}`}</span>
+              </Tooltip>
+            ) : <span data-outgoing-error className="min-w-0">{SEND_LATENCY.copy.failed}</span>}
             {retry ? <Tooltip label={SEND_LATENCY.copy.retryHint}>
               <Button data-outgoing-retry size="sm" variant="secondary" onClick={() => void actions.retryOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.retry}</Button>
             </Tooltip> : null}

@@ -5,7 +5,7 @@ import type { ChatOptions, EffortId, ModelInfo } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravityAgent } from '../store/profiles';
 import { useChatSessionId } from '../store/chatScope';
-import { Button, type MenuEntry, DropdownMenu } from '../ui';
+import { Button, type MenuEntry, DropdownMenu, Tooltip } from '../ui';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { chipModel, isDefaultModel, useChatAgent, useChatModels } from './models';
 import { DimmedChip } from './DimmedChip';
@@ -43,21 +43,21 @@ export function effortControl(cli: ChatCli | null, model: ModelInfo | undefined,
   if (cli === null) return { kind: 'none' };
   const s = featureState(cli, 'effort');
   if (!s.supported) return { kind: 'dimmed', reason: s.reason };
-  if (cli === 'antigravity') {
-    const levels = CHAT_OPTIONS.effortLevels.filter((l) => l.id === 'low' || l.id === 'medium' || l.id === 'high');
-    return { kind: 'menu', levels };
-  }
+  const fixed = CLI_FEATURES.fixedEffortLevels[cli];
+  if (fixed !== undefined) return { kind: 'menu', levels: CHAT_OPTIONS.effortLevels.filter((l) => fixed.includes(l.id)) };
   if (model === undefined) return { kind: 'dimmed', reason: !loaded ? CLI_FEATURES.effortLoading : cli === 'grok' ? CLI_FEATURES.effortGrokNotListed : CLI_FEATURES.effortNoLevels };
-  const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => model.effortLevels === undefined || model.effortLevels.includes(l.id)) : [];
+  const out = CLI_FEATURES.effortLeftOut[cli] ?? [];
+  const levels = model.supportsEffort === true ? CHAT_OPTIONS.effortLevels.filter((l) => (model.effortLevels === undefined || model.effortLevels.includes(l.id)) && !out.includes(l.id)) : [];
   // ticket 793: a model with no effort setting hides the chip. A CLI that cannot do effort at all stays dimmed (ticket 473).
   return levels.length === 0 ? { kind: 'none' } : { kind: 'menu', levels };
 }
 
-export function EffortPicker({ compact = false, className }: { compact?: boolean; className?: string }) {
+export function EffortPicker({ compact = false, className, hideDimmed = false }: { compact?: boolean; className?: string; /** ticket 1259: the status row leaves out an effort the agent does not offer (Chat options still lists it, dimmed with the reason). */ hideDimmed?: boolean }) {
   const actions = useActions();
   const { cli, model, options, loaded } = useChatOptionsState();
   const control = effortControl(cli, model, loaded);
   if (control.kind === 'none') return null;
+  if (control.kind === 'dimmed' && hideDimmed) return null;
   if (control.kind === 'dimmed') {
     // ticket 473 (D2): the chip keeps its place on every CLI.
     return (
@@ -77,9 +77,11 @@ export function EffortPicker({ compact = false, className }: { compact?: boolean
   return (
     <DropdownMenu label={CHAT_OPTIONS.effortTitle} side="top" entries={entries}
       trigger={(p) => (
-        <Button {...p} aria-label={name} title={name} variant="ghost" data-picker="effort" className={`h-control-sm shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
-          <Brain />{compact || shown === undefined ? null : <span data-picker-label className="truncate">{effortLabel(shown)}</span>}<ChevronDown />
+        <Tooltip label={name} className="min-w-0 max-w-full shrink-1000000!">
+        <Button {...p} aria-label={name} variant="ghost" size="sm" look="text" data-picker="effort" className={`shrink-1000000! gap-1 px-2 text-muted-foreground min-w-(--picker-min) ${className ?? ''}`}>
+          <Brain />{compact ? null : <span data-picker-label className="truncate">{effortLabel(shown)}</span>}<ChevronDown />
         </Button>
+        </Tooltip>
       )} />
   );
 }
@@ -130,7 +132,7 @@ export function useChatOptionControls(live: boolean): ChatOptionControls {
     fast: { on, blocked, description: blocked ?? (info.fast.state === 'cooldown' ? CHAT_OPTIONS.fastCooldown : fastCell.cell.billing ?? CHAT_OPTIONS.fastHelpUnknown), toggle: () => void actions.setChatOptions({ fastMode: !on }) },
     style: {
       styled, now, styles: info.styles,
-      description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : CLI_FEATURES.needsRunning,
+      description: styled ? CHAT_OPTIONS.styleLabel(now) : live ? CLI_FEATURES.styleOneOnly : sessionId ? CLI_FEATURES.startsNextReply : CLI_FEATURES.needsRunning,
       set: (style) => void actions.setChatOptions({ outputStyle: style === CHAT_OPTIONS.styleDefault ? null : style }),
     },
   };

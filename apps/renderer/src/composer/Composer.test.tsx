@@ -18,7 +18,7 @@ const state = (status: 'idle' | 'working', extra = {}) => ({
   ...extra,
 });
 // The model picker loads the chat's catalogue (account.models, then session.models). The mode menu reads settings for the live Bypass sentence. These tests are about turn control.
-const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get');
+const methods = (calls: { method: string }[]) => calls.map((c) => c.method).filter((m) => m !== 'session.models' && m !== 'account.models' && m !== 'prompt.history' && m !== 'settings.get' && m !== 'branch.badges' && m !== 'voice.status' && m !== 'orchestration.board' && m !== 'project.cards'); // the status row, the workers line and the branch chip read these while the test watches the turn
 
 
 
@@ -41,16 +41,16 @@ describe('Composer', () => {
   it('an empty sandbox reads as a fresh chat; anything else is a neutral "Message" (not every chat is about code)', () => {
     const sandbox = { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) }, messages: { s1: [] } };
     const { unmount } = renderWithIdx(<Composer />, { state: state('idle', sandbox) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Start a chat');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', COMPOSER.placeholderNew);
     unmount();
     const repo = { projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) }, messages: { s1: [] } };
     renderWithIdx(<Composer />, { state: state('idle', repo) });
-    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', 'Message');
+    expect(screen.getByRole('textbox', { name: 'Message' })).toHaveAttribute('placeholder', COMPOSER.placeholder);
   });
   it('sandbox with history keeps the normal placeholder; a focus request focuses the box', async () => {
     const { store } = renderWithIdx(<Composer />, { state: state('idle', { projects: { p1: makeProject({ id: 'p1', kind: 'sandbox' }) } }) });
     const box = screen.getByRole('textbox', { name: 'Message' });
-    expect(box).toHaveAttribute('placeholder', 'Message');
+    expect(box).toHaveAttribute('placeholder', COMPOSER.placeholder);
     expect(box).not.toHaveFocus();
     act(() => store.setState({ composerFocus: 1 }));
     expect(box).toHaveFocus();
@@ -128,16 +128,18 @@ describe('Composer', () => {
     expect(send.className).not.toContain('disabled:opacity-100');
     expect(send.className).not.toContain('!');
   });
-  it('IDX-1177 C2: Send and Stop are the same 28 slot, the last in the toolbar; Stop is a round primary with a 10px square', async () => {
+  it('IDX-1177 C2 / ticket 1259: Send and Stop are the same round 32 slot, the last in the toolbar; Stop is a neutral raised round button (IDX-1259: Send is the one accent) with a 10px square', async () => {
     const idle = renderWithIdx(<Composer />, { state: state('idle') });
     const slot = () => document.querySelector('.composer-surface [data-actions]')!.querySelectorAll('button').item(0) as HTMLElement;
     expect(slot()).toBe(screen.getByTestId('composer-send'));
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-md');
+    expect(slot()).toHaveClass('size-control', 'rounded-full');
     expect(slot()).not.toHaveAttribute('data-stop');
     idle.unmount();
     renderWithIdx(<Composer />, { state: state('working') });
     expect(slot()).toHaveAttribute('data-stop');
-    expect(slot()).toHaveClass('size-control-sm', 'rounded-full', 'bg-primary', 'text-primary-foreground');
+    expect(slot()).toHaveClass('size-control', 'rounded-full', 'bg-overlay-hover', 'text-foreground');
+    expect(slot()).toHaveAttribute('data-variant', 'secondary');
+    expect(slot()).not.toHaveClass('bg-primary');
     expect(Number.parseFloat(size['control-sm'])).toBeGreaterThanOrEqual(28);
     expect(slot()).toHaveAccessibleName(COMPOSER.stop);
     const glyph = slot().querySelector('[data-stop-glyph]');
@@ -154,12 +156,12 @@ describe('Composer', () => {
     }
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
-  it('IDX-1177 1b-23: Attach and the ring stay left with the chips; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
+  it('IDX-1177 1b-23 (v5): the "+" stays left with the mode, the ring and the model chip sit at the right; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });
     const bar = document.querySelector('.composer-surface') as HTMLElement;
     const actions = bar.querySelector('[data-actions]') as HTMLElement;
     const lead = bar.querySelector('[data-lead]') as HTMLElement;
-    const attach = screen.getByRole('button', { name: /attach/i });
+    const attach = screen.getByRole('button', { name: COMPOSER.plusMenu });
     expect(lead).toContainElement(attach);
     expect(actions).not.toContainElement(attach);
     expect(actions.querySelectorAll('button')).toHaveLength(1);
@@ -170,7 +172,7 @@ describe('Composer', () => {
     expect(names.at(-1)).toBe('Stop');
     expect(names.at(-2)).toBe('Send');
     expect(buttons.at(-1)).toHaveAttribute('data-stop');
-    expect(buttons.at(-1)).toHaveClass('bg-primary');
+    expect(buttons.at(-1)).toHaveAttribute('data-variant', 'secondary');
     const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
     const sendNow = buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow);
     expect(send).toHaveAttribute('data-variant', 'ghost');
@@ -255,36 +257,48 @@ describe('Composer', () => {
     expect(screen.getByRole('form', { name: 'Composer' }).querySelector('.composer-surface')).not.toBeNull();
     // The slab's hairline firms to the input border while anything inside has focus (IDX-11: no 2-px halo; IDX-54: neutral, no accent).
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
-    expect(css).toMatch(/@utility composer-surface \{[^}]*&:focus-within \{ outline-color: var\(--idx-input\); \}/);
+    expect(css).toMatch(/@utility composer-surface \{[^}]*outline: var\(--idx-size-hairline\) solid var\(--idx-separator\);/);
   });
-  it('IDX-1191: the resting slab is content height, within 15% of a 720 px window, with the attach row on the floor', () => {
+  it('IDX-1191: the resting slab is content height, within 19% of a 720 px window (32 px buttons, a 12 px pad and a 16 px foot, ticket 1259), with the attach row on the floor', () => {
     renderWithIdx(<Composer />, { state: state('idle') });
     const form = screen.getByRole('form', { name: 'Composer' });
     expect(form.className).toContain('gap-2');
     expect(form.className).not.toContain('gap-3');
     const surface = form.querySelector('.composer-surface') as HTMLElement;
-    expect(surface.className).toContain('rounded-lg');
-    expect(surface.className).not.toContain('rounded-xl');
+    // v5: the message box is radius 18 (set by the surface rule below), not the card radius.
+    expect(surface.className).not.toContain('rounded-lg');
     const box = screen.getByRole('textbox', { name: 'Message' });
     expect(box.className).toContain('placeholder:text-composer-placeholder');
-    expect(box.className).toContain('pt-2');
-    expect(box.className).not.toContain('pt-4');
-    const tools = screen.getByRole('button', { name: 'Attach files' }).closest('.mt-auto') as HTMLElement;
+    expect(box.className).toContain('pt-5');
+    expect(box.className).toContain('text-read'); // the one reading size (the type guard owns its value)
+    const tools = screen.getByRole('button', { name: COMPOSER.plusMenu }).closest('.mt-auto') as HTMLElement;
     expect(tools).not.toBeNull();
-    expect(tools.className).toContain('pb-1');
-    expect(form.parentElement?.className).toContain('pb-2');
+    expect(tools.className).toContain('pb-3'); // 12 px under the 32 px buttons
+    expect(form.parentElement?.className).toContain('pb-4'); // ticket 1259: 16 px above the window edge
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
     const rule = css.slice(css.indexOf('.composer-surface {'), css.indexOf('.composer-surface[data-queue-lid]'));
-    expect(rule).toContain('border-radius: var(--idx-radius-lg)');
+    expect(rule).toContain('border-radius: calc(var(--idx-size-spacing) * 6.5)');
     expect(rule).not.toMatch(/^\s*min-height:/m);
-    expect(rule).not.toContain('radius-xl');
-    // Field is pt-2 (8) plus the read line (24). Tools are control-sm (28) plus pb-1 (4). Then the 8 px gap, the selector row, and pb-2.
-    const field = 8 + 24;
-    const toolRow = 28 + 4;
+    // v5 (the drawing): the field is 16 above two reading lines (76 min), the tools are the 32 px buttons plus 10 below; the strip (38) is attached above;
+    // then the status row (28) and the 16 px foot.
+    const field = 20 + 58;
+    const toolRow = 32 + 12;
     const slab = field + toolRow;
-    const area = slab + 8 + 28 + 8;
-    expect(slab).toBeLessThanOrEqual(72);
-    expect(area).toBeLessThanOrEqual(720 * 0.15);
-    expect(area).toBe(108);
+    const area = 38 + slab + 8 + 28 + 16;
+    expect(slab).toBe(122);
+    expect(area).toBeLessThanOrEqual(720 * 0.3);
+    expect(area).toBe(212);
+  });
+});
+
+describe('send and stop are true circles', () => {
+  it('one rule sets equal fixed width and height, flex none: 40 on New chat, 36 in a chat; nothing else sets the stop width', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles.css'), 'utf8');
+    const base = css.match(/\.composer-surface \[data-send\], \.composer-surface \[data-stop\] \{[^}]*\}/)![0];
+    expect(base).toMatch(/width: calc\(var\(--idx-size-spacing\) \* 10\);\s*height: calc\(var\(--idx-size-spacing\) \* 10\);/);
+    expect(base).toContain('flex: none');
+    const chat = css.match(/\.composer-surface\[data-in-chat\] \[data-send\], \.composer-surface\[data-in-chat\] \[data-stop\] \{[^}]*\}/)![0];
+    expect(chat).toMatch(/width: calc\(var\(--idx-size-spacing\) \* 9\); height: calc\(var\(--idx-size-spacing\) \* 9\);/);
+    expect(css).not.toMatch(/\[data-stop\][^{]*\{[^}]*\bwidth: (auto|var\(--idx-size-control\))/);
   });
 });

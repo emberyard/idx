@@ -3,7 +3,8 @@ import { firstPending } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { Connection } from './connection';
 import { listenForAlertTaps, registerServiceWorker, setBadge } from './alerts';
-import { catchUpSince, needsYou, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, setChat, setHome, usePhone } from './store';
+import { useAttentionLoad } from './attention';
+import { applyChatPage, applyHomePage, beginChatLoad, beginHomeLoad, catchUpSince, keepLists, onProject, onProjectRemoved, onSessionEvent, restoreLists, usePhone } from './store';
 import { putPr } from './ship';
 import { PendingAllowHost } from './parts/Approve';
 import { ScreenBoundary } from './parts/ScreenBoundary';
@@ -12,6 +13,7 @@ import { ProjectsScreen } from './screens/Projects';
 import { AlertsScreen } from './screens/Alerts';
 import { ChangesScreen } from './screens/Changes';
 import { Home } from './screens/Home';
+import { SplitEmpty } from './screens/SplitEmpty';
 import { ProjectScreen } from './screens/Project';
 import { ChatScreen } from './screens/Chat';
 import { NewChat } from './screens/NewChat';
@@ -22,6 +24,8 @@ import { captureShare } from './share';
 import { applyTheme, loadV2, useV2 } from './v2';
 import { ButtonLink, Notice } from './kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
+import { PHONE_WEB } from '@idx/protocol/config-phone-web';
+import { tabletSplits, useViewportWidth } from './tablet';
 
 export const ConnContext = createContext<Connection | null>(null);
 export function useConn(): Connection {
@@ -42,12 +46,31 @@ export type Route =
   | { name: 'usage' }
   | { name: 'settings' };
 
+/** `decodeURIComponent` throws on a stray `%`. Alert links can carry one; a bad hash is Home, not a crash outside ScreenBoundary. */
+function decodeRoutePart(part: string): string | null {
+  try { return decodeURIComponent(part); } catch { return null; }
+}
+
 export function parseRoute(hash: string): Route {
   const [, a, b, c, d] = hash.replace(/^#/, '').split('/');
-  if (a === 'c' && b && c === 'changes' && d) return { name: 'changes', id: decodeURIComponent(b), summaryId: decodeURIComponent(d) };
-  if (a === 'p' && b) return { name: 'project', id: decodeURIComponent(b) };
-  if (a === 'c' && b) return { name: 'chat', id: decodeURIComponent(b) };
-  if (a === 'new-chat') return { name: 'new-chat', projectId: b ? decodeURIComponent(b) : '' };
+  if (a === 'c' && b && c === 'changes' && d) {
+    const id = decodeRoutePart(b);
+    const summaryId = decodeRoutePart(d);
+    return id !== null && summaryId !== null ? { name: 'changes', id, summaryId } : { name: 'home' };
+  }
+  if (a === 'p' && b) {
+    const id = decodeRoutePart(b);
+    return id !== null ? { name: 'project', id } : { name: 'home' };
+  }
+  if (a === 'c' && b) {
+    const id = decodeRoutePart(b);
+    return id !== null ? { name: 'chat', id } : { name: 'home' };
+  }
+  if (a === 'new-chat') {
+    if (!b) return { name: 'new-chat', projectId: '' };
+    const projectId = decodeRoutePart(b);
+    return projectId !== null ? { name: 'new-chat', projectId } : { name: 'home' };
+  }
   if (a === 'projects') return { name: 'projects' };
   if (a === 'usage') return { name: 'usage' };
   if (a === 'settings') return { name: 'settings' };
@@ -83,15 +106,23 @@ const subscribeHash = (cb: () => void): (() => void) => {
 };
 export const useRoute = (): Route => parseRoute(useSyncExternalStore(subscribeHash, () => window.location.hash));
 
+/** IDX-1256: on a tablet or a computer (IDX-1219's `tabletSplits`, 768 px) the list stays on the left and the chosen screen opens on the right. */
+export const useSplit = (): boolean => tabletSplits(useViewportWidth());
+
 export async function loadHome(conn: Connection): Promise<void> {
   usePhone.setState({ loadFailed: null });
+  const gen = beginHomeLoad();
   const [projects, sessions, attention, profiles, snoozes] = await Promise.all([
     conn.call('project.list', {}), conn.call('session.list', {}), conn.call('attention.list', {}), conn.call('profile.list', {}),
     // IDX-698: an older Mac does not know snoozes; the phone then shows none.
     conn.call('snooze.list', {}).catch(() => []),
   ]);
-  setHome({ projects, sessions, attention, profiles });
+  if (!applyHomePage({ projects, sessions, attention, profiles }, gen)) return;
+  const info = await conn.call('host.info', {}).catch(() => null);
+  if (info && typeof info.name === 'string' && info.name) usePhone.setState({ macName: info.name });
   usePhone.setState({ snoozes });
+  // ticket 897: an older Mac does not list this; the phone then shows no waiting line.
+  void conn.call('limitResume.list', {}).then((items) => usePhone.setState({ limitWaits: Array.isArray(items) ? items : [] }), () => usePhone.setState({ limitWaits: [] }));
   await Promise.all([loadSafety(conn), loadCatchUp(conn), loadV2(conn).catch(() => undefined)]);
 }
 
@@ -140,8 +171,9 @@ export async function loadSafety(conn: Connection): Promise<void> {
 }
 
 export async function loadChat(conn: Connection, id: string): Promise<void> {
+  const gen = beginChatLoad(id);
   const { messages, pendingPermissions } = await conn.call('session.messages', { id, limit: PHONE_REMOTE.app.pageSize });
-  setChat(id, messages, pendingPermissions);
+  applyChatPage(id, messages, pendingPermissions, gen);
 }
 
 /** IDX-922: the screens a tab opens; they show the Mac card themselves (unpaired included), so the slim line is for the other screens only. */
@@ -183,6 +215,7 @@ export function App({ conn }: { conn: Connection }) {
       conn.on('session.event', (p) => onSessionEvent(p.sessionId, p.event)),
       conn.on('attention.changed', (p) => usePhone.setState({ attention: p.items })),
       conn.on('snooze.changed', (p) => usePhone.setState({ snoozes: p.items })),
+      conn.on('limitResume.changed', (p) => usePhone.setState({ limitWaits: p.items })),
       conn.on('project.changed', (p) => onProject(p.project)),
       conn.on('project.removed', (p) => onProjectRemoved(p.id)),
       // IDX-1166: the Mac pushes a chat's pull request and checks when they change; the phone never polls.
@@ -205,8 +238,8 @@ export function App({ conn }: { conn: Connection }) {
       conn.stop();
     };
   }, [conn]);
-  // The Home Screen icon's number and the tab title follow only what needs you, like the Inbox tab.
-  const badge = usePhone((s) => needsYou(s).length);
+  // The Home Screen icon's number follows what needs you and the unread replies.
+  const badge = useAttentionLoad().count;
   useEffect(() => { setBadge(badge); }, [badge]);
 
   // Usage and Settings open on a current Mac: the finished phone-screens row is omitted, which means On.
@@ -240,6 +273,29 @@ export function App({ conn }: { conn: Connection }) {
   // Until the Mac says which screens it has, Usage and Settings stay (they read what they can, and Settings works offline).
   const more = v2On || !v2Checked;
   const tab = route.name === 'home' || route.name === 'projects' ? route.name : null;
+  const split = useSplit();
+  if (split) {
+    // IDX-1256 (with IDX-1219's tablet rule): the list pane keeps its place (Inbox, or Projects while a project is open); the right pane
+    // shows the chosen screen. A tab is current only while its own list or one of its chats is open (not on Settings or Usage).
+    const paneTab = route.name === 'projects' || route.name === 'project' ? 'projects' : 'home';
+    const tabNow = route.name === 'projects' || route.name === 'project' ? 'projects' : route.name === 'home' || route.name === 'chat' || route.name === 'changes' ? 'home' : null;
+    const main = route.name === 'home' || route.name === 'projects' ? <SplitEmpty /> : screen;
+    return (
+      <ConnContext.Provider value={conn}>
+        <PendingAllowHost />
+        <div className="split" data-testid="phone-shell" data-tablet-split>
+          <aside className="split-list tablet-list" aria-label={paneTab === 'home' ? PHONE_WEB.copy.tabs.inbox : PHONE_WEB.copy.tabs.projects} data-testid="split-list">
+            <ScreenBoundary key={paneTab}>{paneTab === 'home' ? <Home /> : <ProjectsScreen />}</ScreenBoundary>
+            <TabBar current={tabNow} more={more} />
+          </aside>
+          <section className="split-main" data-testid="split-main">
+            <Banner route={route} />
+            <ScreenBoundary key={hrefOf(route)}>{main}</ScreenBoundary>
+          </section>
+        </div>
+      </ConnContext.Provider>
+    );
+  }
   return (
     <ConnContext.Provider value={conn}>
       <PendingAllowHost />

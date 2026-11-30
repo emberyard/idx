@@ -1,6 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CLI_BRIDGE, PRODUCT_NAME } from '@idx/protocol/config';
 import { CONTROL_TOOLS, type ControlTool } from '@idx/protocol/control-tools';
+import { TOOLBOX_COMPAT } from '@idx/protocol/config-toolbox-compat';
+import { z } from 'zod';
 
 /** A refusal from the app: plain words, plus a stable code an agent can branch on (IDX-932). */
 export type BridgeRefusal = { ok: false; error: string; code?: string | undefined; retryAfterMs?: number | undefined };
@@ -16,7 +18,20 @@ const asObject = (v: unknown): Record<string, unknown> => (v && typeof v === 'ob
  * text (for clients that read only text). A refusal is `isError` with `{ error: { code, message } }`.
  * A tool another feature registers itself goes below the loop (see CLI_BRIDGE.tools).
  */
-export function createBridgeServer(call: BridgeCall, version: string): McpServer {
+/** A tool the app adds beside the control catalogue (Toolbox). `args: skill` takes `{ name }`; `any` takes the upstream arguments. */
+export interface BridgeExtra { name: string; title: string; description: string; readOnly: boolean; args: 'skill' | 'any' | 'secret' | 'runSecret' }
+
+const skillArgs = z.object({ name: z.string().min(1).max(80) }).strict();
+const anyArgs = z.looseObject({});
+/** IDX-1477: tb_secret takes one name; tb_run_with_secret a command and the secret names it needs. The host checks both again. */
+const secretArgs = z.object({ name: z.string().min(1).max(120).describe('The secret name') }).strict();
+const runSecretArgs = z.object({
+  command: z.string().min(1).max(TOOLBOX_COMPAT.runSecret.commandMax).describe('One shell command'),
+  names: z.array(z.string().min(1).max(120)).min(1).max(TOOLBOX_COMPAT.runSecret.maxNames).describe('Secret names to put in its environment'),
+}).strict();
+const argsFor = (kind: BridgeExtra['args']) => (kind === 'skill' ? skillArgs : kind === 'secret' ? secretArgs : kind === 'runSecret' ? runSecretArgs : anyArgs);
+
+export function createBridgeServer(call: BridgeCall, version: string, extra: readonly BridgeExtra[] = [], opts?: { control?: boolean | undefined }): McpServer {
   const server = new McpServer({ name: CLI_BRIDGE.serverName, version, title: PRODUCT_NAME });
   const run = async (tool: string, args: Record<string, unknown>): Promise<Content> => {
     try {
@@ -32,7 +47,15 @@ export function createBridgeServer(call: BridgeCall, version: string): McpServer
       return { isError: true, content: [{ type: 'text', text: message }], structuredContent: { error: { code: 'not_running', message } } };
     }
   };
-  for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
+  if (opts?.control !== false) for (const t of CONTROL_TOOLS) registerControlTool(server, t, run);
+  for (const t of extra) {
+    server.registerTool(t.name, {
+      title: t.title,
+      description: t.description,
+      inputSchema: argsFor(t.args),
+      annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: t.args === 'runSecret' },
+    }, async (args: Record<string, unknown>) => run(t.name, args));
+  }
   return server;
 }
 

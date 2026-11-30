@@ -20,7 +20,7 @@ export type KitName =
   | 'Button' | 'IconButton' | 'Input' | 'SearchField' | 'Textarea' | 'Select' | 'Field' | 'Switch' | 'Check' | 'Segmented' | 'Tabs'
   | 'Row' | 'Card' | 'Notice' | 'Badge' | 'Chip' | 'Meter' | 'Table' | 'DropdownMenu' | 'Listbox' | 'Popover' | 'Dialog' | 'DialogFooter'
   | 'Sheet' | 'Toast' | 'Tooltip' | 'EmptyState' | 'Loader' | 'Skeleton' | 'Kbd' | 'Fold' | 'StatusGlyph' | 'Truncate' | 'VirtualList'
-  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange';
+  | 'ResizeHandle' | 'StopConfirm' | 'TextLink' | 'Radio' | 'RadioGroup' | 'FoldToggle' | 'FoldHeader' | 'DateRange' | 'DateTime';
 
 export interface KitSpec {
   variants: readonly string[];
@@ -59,18 +59,19 @@ const control: readonly ColorRole[] = ['popover', 'field-border', 'foreground', 
 
 /** The five Button variants. Old names (`outline`, `ghost-muted`, `destructive`) are aliases for one release and are not part of the contract. */
 const BUTTON_ROLES = {
-  primary: { rest: 'primary', hover: 'primary-hover', pressed: 'primary-pressed', selected: 'primary-pressed', disabled: 'overlay-hover' },
-  secondary: { rest: 'popover', hover: 'overlay-hover', pressed: 'overlay-pressed', selected: 'overlay-selected', disabled: 'popover' },
+  // One button system: primary is the ink fill (hover and pressed are the same fill at 92% and 84%); secondary and danger sit on the faint fill; no border; no blue fill.
+  primary: { rest: 'primary', hover: 'primary', pressed: 'primary', selected: 'primary', disabled: 'overlay-selected' },
+  secondary: { rest: 'overlay-hover', hover: 'overlay-pressed', pressed: 'overlay-selected', selected: 'overlay-selected', disabled: 'overlay-hover' },
   ghost: { hover: 'overlay-hover', pressed: 'overlay-pressed', selected: 'overlay-selected' },
   quiet: { hover: 'overlay-hover', pressed: 'overlay-pressed', selected: 'overlay-selected' },
-  danger: { rest: 'danger-solid', hover: 'danger-solid', pressed: 'danger-solid', disabled: 'overlay-hover' },
+  danger: { rest: 'overlay-hover', hover: 'overlay-pressed', pressed: 'overlay-selected', disabled: 'overlay-selected' },
 } as const satisfies KitSpec['roles'];
 const BUTTON_INK = {
-  primary: { rest: 'primary-foreground', disabled: 'subtle-foreground' },
-  secondary: { rest: 'foreground', disabled: 'subtle-foreground' },
+  primary: { rest: 'primary-foreground', disabled: 'muted-foreground' },
+  secondary: { rest: 'foreground', disabled: 'muted-foreground' },
   ghost: { rest: 'foreground', selected: 'foreground-strong' },
   quiet: { rest: 'muted-foreground', hover: 'foreground', selected: 'foreground-strong' },
-  danger: { rest: 'on-danger', disabled: 'subtle-foreground' },
+  danger: { rest: 'danger-text', disabled: 'muted-foreground' },
 } as const satisfies KitSpec['ink'];
 const BUTTON_TOKENS: readonly ColorRole[] = ['input', 'primary', 'primary-foreground', 'primary-hover', 'primary-pressed', 'popover', 'field-border', 'foreground', 'foreground-strong', 'muted-foreground', ...overlay, 'danger-surface', 'danger-text', 'danger-solid', 'on-danger', 'subtle-foreground', 'focus'];
 
@@ -175,7 +176,7 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     variants: CHIP_VARIANTS, sizes: { desktop: { sm: 20, md: 28 }, phone: { md: 32 } }, states: hoverStates, roles: CHIP_ROLES, ink: CHIP_INK,
     tokens: [...overlay, 'field-border', 'muted-foreground', 'foreground', 'foreground-strong', 'focus'], radius: 'full', motion: 'fast', role: null, minTarget: T(24), surfaces: ALL,
   }),
-  Meter: spec({ props: ['testId', 'tone'],
+  Meter: spec({ props: ['testId', 'tone', 'size'],
     variants: ['bar', 'ring', 'segmented'], sizes: { desktop: { bar: 4, ring: 16 }, phone: { bar: 6 } }, states: ['ok', 'near', 'reached', 'unknown', 'neutral'],
     roles: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'foreground', near: 'attn', reached: 'danger', unknown: 'overlay-hover', neutral: 'foreground' }])) as KitSpec['roles'],
     ink: Object.fromEntries(['bar', 'ring', 'segmented'].map((v) => [v, { ok: 'muted-foreground', near: 'attn-text', reached: 'danger-text', unknown: 'muted-foreground', neutral: 'muted-foreground' }])) as KitSpec['ink'],
@@ -186,8 +187,8 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
     roles: { plain: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' }, sortable: { rest: 'background', hover: 'overlay-hover', selected: 'overlay-selected' } },
     ink: { plain: { rest: 'foreground' }, sortable: { rest: 'foreground', sorted: 'foreground-strong' } }, tokens: ['border', 'background', 'muted-foreground', 'foreground', 'foreground-strong', ...overlay, 'focus'], radius: 'md', motion: null, role: null, minTarget: T(28), surfaces: D,
   }),
-  DropdownMenu: spec({ variants: ['menu', 'sections'], sizes: { desktop: { md: 28 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: MENU_ROLES, ink: MENU_INK, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'menu', minTarget: T(28), surfaces: D }),
-  Listbox: spec({ variants: ['picker'], sizes: { desktop: { md: 28 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: { picker: MENU_ROLES.menu }, ink: { picker: MENU_INK.menu }, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'listbox', minTarget: T(28), surfaces: D }),
+  DropdownMenu: spec({ variants: ['menu', 'sections'], sizes: { desktop: { md: 32 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: MENU_ROLES, ink: MENU_INK, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'menu', minTarget: T(32), surfaces: D }),
+  Listbox: spec({ variants: ['picker'], sizes: { desktop: { md: 32 } }, states: ['rest', 'hover', 'selected', 'disabled', 'open'], roles: { picker: MENU_ROLES.menu }, ink: { picker: MENU_INK.menu }, tokens: ['popover', 'overlay-selected', 'foreground', 'foreground-strong', 'muted-foreground'], radius: 'lg', motion: 'base', role: 'listbox', minTarget: T(32), surfaces: D }),
   Popover: spec({ variants: ['anchored'], states: ['open'], roles: { anchored: { open: 'popover' } }, ink: { anchored: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border'], radius: 'lg', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
   Dialog: spec({ variants: ['confirm', 'form', 'danger'], sizes: { desktop: { md: 480, wide: 720 } }, states: ['open'], roles: { confirm: { open: 'popover' }, form: { open: 'popover' }, danger: { open: 'popover' } }, ink: { confirm: { open: 'foreground' }, form: { open: 'foreground' }, danger: { open: 'foreground' } }, tokens: ['popover', 'foreground', 'muted-foreground', 'border', 'backdrop'], radius: 'xl', motion: 'base', role: 'dialog', minTarget: T(24), surfaces: D }),
   DialogFooter: spec({ variants: ['default'], states: ['rest'], tokens: ['border'], radius: 'md', motion: null, minTarget: T(24), surfaces: D }),
@@ -206,6 +207,20 @@ export const KIT: Readonly<Record<KitName, KitSpec>> = {
   ResizeHandle: spec({ variants: ['horizontal', 'vertical'], states: ['rest', 'hover', 'pressed', 'focus'], tokens: [...overlay, 'focus', 'border'], radius: 'sm', motion: 'fast', role: 'separator', minTarget: T(8), surfaces: D }),
   StopConfirm: spec({ variants: ['confirm', 'destructive'], states: ['rest', 'focus'], tokens: ['foreground', 'danger-solid', 'on-danger', 'focus'], radius: 'md', motion: null, role: 'alertdialog', minTarget: T(24), surfaces: D }),
   DateRange: spec({ variants: ['range'], states: ['rest', 'open'], roles: { range: { rest: 'background', open: 'popover' } }, ink: { range: { rest: 'muted-foreground', open: 'foreground' } }, tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'field-border', ...overlay, 'focus'], radius: 'md', motion: 'base', role: 'button', minTarget: T(28), surfaces: D }),
+  DateTime: spec({
+    variants: ['datetime', 'date'], sizes: { desktop: { md: 32, sm: 28 } },
+    states: ['rest', 'hover', 'focus', 'disabled', 'invalid', 'open'],
+    roles: {
+      datetime: { rest: 'background', hover: 'background', focus: 'background', disabled: 'background', invalid: 'background', open: 'popover' },
+      date: { rest: 'background', hover: 'background', focus: 'background', disabled: 'background', invalid: 'background', open: 'popover' },
+    },
+    ink: {
+      datetime: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text', open: 'foreground' },
+      date: { rest: 'foreground', disabled: 'subtle-foreground', invalid: 'danger-text', open: 'foreground' },
+    },
+    tokens: ['background', 'popover', 'foreground', 'foreground-strong', 'muted-foreground', 'subtle-foreground', 'danger-text', 'field-border', ...overlay, 'focus', 'border'],
+    radius: 'md', motion: 'base', role: 'combobox', minTarget: T(28), surfaces: D,
+  }),
 };
 
 export const KIT_NAMES = Object.keys(KIT) as readonly KitName[];

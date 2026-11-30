@@ -14,8 +14,9 @@
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SIMPLER, PUT_AWAY } from '../../packages/protocol/src/config.ts';
+import { SIMPLER } from '../../packages/protocol/src/config.ts';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { protocolModule } from './protocol-import.mjs';
 
 const args = process.argv.slice(2);
 const SHOTS = args.includes('--shots');
@@ -47,8 +48,12 @@ try {
   const chats = {};
   for (const name of ['a', 'b', 'c']) { chats[name] = await host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' }); await sleep(30); }
   // Ticket 1160: one open project has no tab strip. The sidebar checks below read This project.
-  await until('project in front', () => M.eval(`!!document.querySelector('[data-this-project="${project.id}"]')`), 15000);
-  await until('chat rows', () => M.eval(`document.querySelectorAll('[data-this-project] [data-chat-row]').length === 3`), 20000);
+  // IDX-1433: v5 (IDX-1259, b075d04261) lists a main window's chats under each project row of the projects tree; "This project" is drawn only in a
+  // project's own window. The rows below are read under this project's row, unfolded once.
+  const P = `[data-project-row="${project.id}"]`;
+  await until('project in front', () => M.eval(`!!document.querySelector('${P}')`), 15000);
+  await M.eval(`(() => { const r = document.querySelector('${P}'); if (r && !r.hasAttribute('data-expanded')) r.querySelector('[data-fold-chevron]')?.closest('button, a')?.click(); })()`);
+  await until('chat rows', () => M.eval(`document.querySelectorAll('${P} [data-chat-row]').length === 3`), 20000);
   const shot = async (tag) => {
     if (!SHOTS) return;
     for (const [w, h] of [[1440, 900], [3840, 2160]]) {
@@ -62,7 +67,7 @@ try {
   // 1. The sidebar: no Watch list, no Your turn filter, no clock (even with their old switches on).
   await M.eval(`window.__idxTest.prefs.getState().update({ sidebarItems: { watch: true, turnFilter: true } })`);
   await sleep(400);
-  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]'), strip: !!document.querySelector('[data-testid=usage-strip]') })`);
+  facts.sidebar = await M.eval(`({ watch: !!document.querySelector('[data-watch-list]'), filter: !!document.querySelector('[data-turn-filter]'), clock: !!document.querySelector('[data-testid="time-button"]'), strip: !!document.querySelector('[aria-label=Sidebar] [data-testid=usage-strip]') })`); // IDX-1259: the topbar placement of the usage strip may exist; the sidebar has none
   await shot('1-sidebar');
   check('1 no Watch list, no Your turn filter, no sidebar clock, no usage strip', !facts.sidebar.watch && !facts.sidebar.filter && !facts.sidebar.clock && !facts.sidebar.strip, facts.sidebar);
 
@@ -76,45 +81,23 @@ try {
   await rowMenu(chats.b.id);
   facts.menuTop = await menuItems();
   check(`2 at most ${SIMPLER.maxMenuRows} rows at the top of the chat menu`, facts.menuTop.length > 0 && facts.menuTop.length <= SIMPLER.maxMenuRows, facts.menuTop);
-  // The plain Archive action is a top row; the put-away entry (same word) sits under More and opens choices (a chevron).
-  const putAwayItem = `[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => !!x.querySelector('.lucide-chevron-right') && x.innerText.trim().startsWith(${JSON.stringify(PUT_AWAY.copy.menu)}))`;
-  await clickItem('^More$');
-  await until('Put away under More', () => M.eval(`!!(${putAwayItem})`), 5000);
-  facts.menu = await menuItems();
-  check('2 the row menu has Put away and none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect',
-    facts.menu.some((t) => t.startsWith(PUT_AWAY.copy.menu)) && !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this)/.test(t)), facts.menu);
-  await shot('2-menu');
-  await M.eval(`(${putAwayItem}).click()`);
-  await until('put away choices', async () => (await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.trim())`)).includes(PUT_AWAY.copy.untilReply), 5000);
-  await clickItem(`^${PUT_AWAY.copy.untilReply}`);
-  await until('snoozed on host', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.b.id && z.wakeAt === null), 10000);
-  await sleep(500);
-  facts.fold = await M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
-  facts.oldFolds = await M.eval(`document.querySelectorAll('[data-this-project] [data-snoozed-chats], [data-this-project] [data-parked-chats]').length`);
-  check('3 Put away > Until it replies: the host keeps it with no time; ONE "1 put away" row, no snoozed or parked rows', facts.fold === PUT_AWAY.copy.row(1) && facts.oldFolds === 0, facts);
-  await M.eval(`document.querySelector('[data-this-project] [data-put-away-chats]').click()`);
+  // IDX-1433: the Put away entry (and its "N put away" fold, Bring back and the parked-flag copy, sections 3 and 4) was removed on purpose by IDX-1221 (#1100,
+  // navigation consolidation: Archive only), so those checks are retired. What still holds: the menu carries none of the older lifecycle words.
+  await clickItem('^More$').catch(() => undefined);
   await sleep(300);
-  await shot('3-fold-open');
-  await M.eval(`document.querySelector('[data-put-away-back="${chats.b.id}"]').click()`);
-  await until('brought back', async () => (await host.call('snooze.list', {})).length === 0, 10000);
-  await sleep(400);
-  facts.back = await M.eval(`({ rows: document.querySelectorAll('[data-this-project] [data-chat-row]').length, fold: !!document.querySelector('[data-this-project] [data-put-away-chats]') })`);
-  check('3 Bring back: listed again, no fold', facts.back.rows === 3 && !facts.back.fold, facts.back);
-
-  // 4. A chat parked by the old layout is copied into Put away once (the old flag kept).
-  await M.eval(`window.__idxTest.prefs.getState().update({ parked: { ${JSON.stringify(chats.c.id)}: Date.now() }, putAwayMigrated: null })`);
-  const moved = await until('migrated', async () => (await host.call('snooze.list', {})).some((z) => z.sessionId === chats.c.id), 15000).catch(() => false);
-  await until('migration flag written', () => M.eval(`window.__idxTest.prefs.getState().putAwayMigrated !== null`), 5000).catch(() => undefined); // the flag is set just after the last snooze.set returns
-  facts.migrated = await M.eval(`({ done: window.__idxTest.prefs.getState().putAwayMigrated !== null, kept: Object.keys(window.__idxTest.prefs.getState().parked) })`);
-  check('4 a parked chat becomes Put away once; the old flag is kept', !!moved && facts.migrated.done && facts.migrated.kept.includes(chats.c.id), facts.migrated);
+  facts.menu = [...facts.menuTop, ...(await menuItems())];
+  check('2 the row menu has none of Snooze, Done with this, Come back to this, Mark as handled, Snooze Watch alerts, Expect, Put away',
+    !facts.menu.some((t) => /^(Snooze|Done with this|Come back to this|Mark as handled|Expect this|Put away)/.test(t)), facts.menu);
+  await shot('2-menu');
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
 
   // 5. Settings sections (Labs is its own section, ticket 763), General + Chats within the row budget before Advanced.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);
   await until('settings', () => M.eval(`!!document.querySelector('nav[aria-label=Settings]')`), 10000);
   facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t && !/^Back to /.test(t) && t !== 'Advanced')`);
-  const { SETTINGS_NAV } = await import('../../packages/protocol/src/config.ts');
+  const { SETTINGS_LOOK } = await protocolModule('config-settings-look'); // IDX-1433: plain import() cannot resolve its ./x.js neighbours
   facts.settingsChrome = await M.eval(`(() => { const b = document.querySelector('[data-testid=settings-back]'); const name = (b?.getAttribute('aria-label') || '').trim(); return { search: !!document.querySelector('[role=combobox][aria-label="Search settings"], [data-settings-search]'), back: name }; })()`);
-  check('5 Settings lists the ten entries, with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_NAV.entries.map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
+  check('5 Settings lists the one list (SETTINGS_LOOK), with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_LOOK.items.filter((g) => !g.devOnly).map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
   facts.rowsGeneral = await visible();
   await shot('5-settings-general');
@@ -129,9 +112,11 @@ try {
     return M.eval(`[...document.querySelectorAll('[data-settings-layout] [role=tablist][aria-label] [role=tab]')].map((t) => t.innerText.trim())`);
   };
   facts.dataTabs = await tabLabels('data');
-  check('5 Keyboard is one of the ten Settings entries', facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
+  // IDX-1433: IDX-1441 settings look folded Keyboard into Appearance (`also: ['shortcuts']`), so it is no longer its own entry.
+  check('5 Keyboard shortcuts are inside Appearance, not an entry of their own', facts.nav.includes('Appearance') && !facts.nav.includes('Keyboard') && !facts.nav.includes('Shortcuts'), facts.nav);
   facts.archiveCopy = await M.eval(`(document.querySelector('[data-settings-layout]')?.innerText ?? '').replace(/\\s+/g, ' ')`);
-  check('5 Archive is not a Settings tab or a top-level entry; Data points at Projects > Archived', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Projects > Archived/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
+  // IDX-1433: the Projects > Archived pointer is retired with the Archived entry (IDX-1221); Data keeps only its Archive rules.
+  check('5 Archive is not a Settings tab or a top-level entry; Data shows Archive rules only', !facts.dataTabs.includes('Archive') && !facts.nav.includes('Archive') && /Archive rules/.test(facts.archiveCopy), { tabs: facts.dataTabs, copy: facts.archiveCopy.slice(0, 400) });
 
   // 6. No way back. labs.set off does not restore the old controls.
   await M.eval(`window.__idxTest.actions.openSettings('general')`);

@@ -2,7 +2,7 @@ import type { ABOUT, CHAT_STOP, PanelMenuCommand, ProjectMenuCommand, WHATS_NEW,
 import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
 import type { GUIDE } from '@idx/protocol/config-guide';
 import type { TILES } from '@idx/protocol/config-tiles';
-import type { PermissionStatus } from '@idx/protocol/config';
+import type { NightlyAction, NightlyInfo, PermissionStatus } from '@idx/protocol/config';
 import type { OBSERVABILITY } from '@idx/protocol/config';
 import type { ErrorRecord } from '@idx/protocol/observability';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
@@ -44,8 +44,36 @@ export interface ViewSpec { kind: ViewKind; projectId: string; ref: ViewRef }
 export interface DockedView extends ViewSpec { id: string; windowId: string; homeWindowId: string | null }
 export type PopOutOutcome = { ok: true; windowId: string; existing: boolean } | { ok: false; reason: string };
 
+export interface HostSummary { id: string; name: string; kind: 'address' | 'ssh'; address: string; port: number }
+export interface HostChoice {
+  port: number;
+  token: string;
+  address?: string;
+  label: string;
+  remote: boolean;
+  hostId: string | null;
+}
+export interface HostsApi {
+  list(): Promise<HostSummary[]>;
+  current(): Promise<{ hostId: string | null; label: string; remote: boolean }>;
+  addAddress(input: { name: string; address: string; port: number; token: string }): Promise<HostSummary>;
+  addSsh(input: { name: string; target: string; sshPort?: number; identity?: string; dataDir: string; remotePort: number }): Promise<HostSummary>;
+  remove(id: string): Promise<void>;
+  use(id: string | null): Promise<HostChoice>;
+  preview(port: number): Promise<{ url: string }>;
+}
+
 /** Host WebSocket endpoint. `url` already carries the token; never log it or put it in a visible URL. */
-export interface HostInfo { url: string; port: number; token: string }
+export interface HostInfo {
+  url: string;
+  port: number;
+  token: string;
+  /** Set when this window should open a socket somewhere other than loopback. */
+  address?: string;
+  label?: string;
+  remote?: boolean;
+  hostId?: string | null;
+}
 
 /**
  * What the preload fetches synchronously from main once, before exposing the bridge. `host` is null while the
@@ -140,7 +168,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
 export type TileMenuCommand = (typeof TILES.commands)[keyof typeof TILES.commands];
-export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | 'select-all' | `select-project-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | `select-project-${ProjectSlot}` | `select-session-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {
@@ -172,6 +200,17 @@ export interface ObsIpc {
   bundlePreview(note: string): Promise<BundlePreview>;
   bundleSave(note: string): Promise<BundleSaveResult>;
   revealLogs(): void;
+  /** IDX-1419: one log file for the in-app log view (redacted; only names from the logs folder). */
+  readLog(name: string): LogRead | Promise<LogRead>;
+}
+
+/** IDX-1419: a log file as main read it. `found` false: not a log in the logs folder (nothing was read). */
+export interface LogRead {
+  name: string; text: string; bytes: number; found: boolean;
+  /** Only the newest `OBSERVABILITY.viewer.tailBytes` were read. */
+  cut: boolean;
+  /** Every log in the folder now (so the picker needs no other call, and a new or rotated file shows on Refresh). */
+  files: string[];
 }
 
 /** IDX-51: what "Remove all IDX data…" deletes, exactly (main computes it; the renderer only shows it). */
@@ -195,7 +234,8 @@ export type UpdateStatus =
    * check the user asked for is running; `error`: that check failed (the downloaded update is still ready).
    */
   /** `notes`: the update's one or two headline changes (from its release notes), shown before restarting. */
-  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[] }
+  /** `applyError` (IDX-1363, Nightly): Restart was clicked but the update did not install; plain-words reason, offer "Try again". */
+  | { phase: 'ready'; version: string; skipped?: boolean; checking?: boolean; checkedAt?: number; error?: string; failedAt?: number; notes?: string[]; applyError?: string }
   | { phase: 'installing'; version: string }
   /** `version`: the update whose download failed (Retry checks again). */
   | { phase: 'error'; message: string; version?: string; failedAt?: number };
@@ -246,6 +286,8 @@ export interface IdxBridge {
   readonly platform: string;
   /** Fires when the host restarted on a new port/token; reconnect with the new info. */
   onHost(cb: (host: HostInfo) => void): Unsubscribe;
+  /** A host on another machine. Absent in builds that only talk to this Mac. */
+  readonly hosts?: HostsApi;
   /** IDX-211: Display size. Sets this window's page zoom (clamped by main); resolves to the factor applied. */
   readonly display: {
     setZoom(factor: number): Promise<number>;
@@ -290,6 +332,9 @@ export interface IdxBridge {
     /** Pops the native project-tab context menu ("Move to Window ›"). */
     showProjectMenu(projectId: string): Promise<void>;
     onState(cb: (state: WindowState) => void): Unsubscribe;
+    /** IDX-1259: are the native window buttons on screen (a Mac window outside native full screen)? */
+    buttons(): Promise<boolean>;
+    onButtons(cb: (shown: boolean) => void): Unsubscribe;
   };
   /** IDX-7: pop a view out into its own window, dock it back, find it. One window per view, always. */
   readonly views: {
@@ -383,6 +428,8 @@ export interface IdxBridge {
     pathInfo?(paths: string[]): Promise<(PathInfo | null)[]>;
     /** IDX-917: the text of a markdown note outside every project. Optional: an older main has none. */
     readMarkdown?(absPath: string): Promise<MarkdownRead | null>;
+    /** ticket 1247 r2: a PDF's first page as a data URL, or null. Optional: an older main has none. */
+    fileThumbnail?(absPath: string): Promise<string | null>;
     /** Installed editors (EDITORS order), detected once per launch. */
     listEditors(): Promise<EditorId[]>;
     /** Opens Electron's Chromium + Node.js notices (ABOUT.runtimeLicencesFile) in the default app; false when this build has none. */
@@ -420,6 +467,11 @@ export interface IdxBridge {
     onChange(cb: (report: RecoveryReport | null) => void): Unsubscribe;
     run(action: RecoveryRun, name?: string): Promise<RecoveryResult>;
   };
+  /** IDX-1113: the Nightly channel. Optional: only the Nightly app answers (others reject). */
+  readonly nightly?: {
+    info(): Promise<NightlyInfo>;
+    run(action: NightlyAction): Promise<{ ok: true } | { ok: false; cancelled?: true; message: string }>;
+  };
   /** IDX-708: Settings ▸ About ▸ Install previous version. */
   readonly rollback: {
     info(): Promise<RollbackInfo>;
@@ -448,6 +500,7 @@ export interface IdxBridge {
     bundlePreview(note: string): Promise<BundlePreview>;
     bundleSave(note: string): Promise<BundleSaveResult>;
     revealLogs(): Promise<void>;
+    readLog(name: string): Promise<LogRead>;
     report(r: ObsReport): void;
     onNotice(cb: (n: ObsNotice) => void): Unsubscribe;
   };
@@ -457,6 +510,8 @@ export interface IdxBridge {
   onKeepAwake(cb: (note: { holding: boolean; chats: number; jobs: number }) => void): Unsubscribe;
   /** IDX-104: another window asked for a new chat in this window's project (held until the app subscribes). */
   onNewChatIn(cb: (target: { projectId: string }) => void): Unsubscribe;
+  /** The agent opened or drove a page in this project (held until the app subscribes). */
+  onBrowserShow(cb: (target: { projectId: string }) => void): Unsubscribe;
 }
 
 declare global {

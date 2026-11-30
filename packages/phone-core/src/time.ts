@@ -28,3 +28,16 @@ export function clockDay(ms: number, now = Date.now()): string {
   if (diff === 1) return `${time} ${T.yesterday}`;
   return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${time}`;
 }
+
+/** The time a working chat has run, ticking: "42s", "4m 07s", then minutes only ("16m"), "1h 05m". */
+export function elapsedText(ms: number): string {
+  const perMin = UNITS.secondsPerMinute;
+  const s = Math.max(0, Math.floor(ms / UNITS.secondMs));
+  if (s < perMin) return `${s}s`;
+  const m = Math.floor(s / perMin);
+  if (m < UNITS.elapsedSecondsUnderMinutes) return `${m}m ${String(s % perMin).padStart(2, '0')}s`;
+  if (m < UNITS.minutesPerHour) return `${m}m`;
+  const h = Math.floor(m / UNITS.minutesPerHour);
+  if (h < UNITS.hoursBeforeDays) return `${h}h ${String(m % UNITS.minutesPerHour).padStart(2, '0')}m`;
+  return `${Math.floor(h / UNITS.hoursPerDay)}d ${h % UNITS.hoursPerDay}h`;
+}

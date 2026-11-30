@@ -6,7 +6,7 @@
     "version": "0.1.60",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "icon": "../desktop/build/icon-master.png",
+    "icon": "./assets/icon.png",
     "platforms": [
       "ios",
       "android"
@@ -18,7 +18,11 @@
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
-        "NSLocalNetworkUsageDescription": "Used only when you pair through home Wi-Fi, to reach your Mac on this network.",
+        "NSLocalNetworkUsageDescription": "Finds your Mac on this Wi-Fi and connects to it.",
+        "NSBonjourServices": [
+          "_idx-phone._tcp"
+        ],
+        "NSPhotoLibraryUsageDescription": "Used only if you attach a picture to a message. Nothing is read until you choose one.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -66,12 +70,33 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "The camera scans the pairing code shown on your Mac. Nothing is recorded or sent.",
-          "microphonePermission": false,
+          "cameraPermission": "The camera scans the pairing code shown on your Mac, and takes a photo when you choose Take photo in a chat. Nothing is recorded or sent until you send the message.",
+          "microphonePermission": "The microphone records a voice note you start in a chat. It is turned into text on this iPhone, or on your Mac if the iPhone cannot.",
           "recordAudioAndroid": false
         }
       ],
-      "expo-secure-store"
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Used only if you attach a picture to a message. Nothing is read until you choose one.",
+          "cameraPermission": "The camera scans the pairing code shown on your Mac, and takes a photo when you choose Take photo in a chat. Nothing is recorded or sent until you send the message.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Face ID confirms Run without asking, which lets an agent run commands on your Mac without asking you first."
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "The microphone records a voice note you start in a chat. It is turned into text on this iPhone, or on your Mac if the iPhone cannot.",
+          "speechRecognitionPermission": "Speech recognition turns your voice note into text on this iPhone. The text goes into the message box for you to check."
+        }
+      ]
     ]
   }
 }

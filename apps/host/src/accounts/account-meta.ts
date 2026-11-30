@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { ACCOUNTS, DATA_PERMISSIONS, UNITS, usagePercent } from '@idx/protocol/config';
+import { ACCOUNTS, DATA_PERMISSIONS, UNITS, usagePercent , modelScopeOf } from '@idx/protocol/config';
 import type { AccountDetails, AccountStatus, AccountUsage, ModelInfo, UsageWindow } from '@idx/protocol/schemas';
 
 /** IDX-78: what is remembered per account (no secrets: plan / email / org as the CLI reports them, usage, model list). */
@@ -48,13 +48,15 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       ...(w.status !== undefined ? { status: w.status } : before.status !== undefined ? { status: before.status } : {}),
       ...(w.status !== undefined ? (w.covered ? { covered: true } : {}) : before.covered ? { covered: true } : {}),
       ...(w.status !== undefined ? (w.statusAt !== undefined ? { statusAt: w.statusAt } : {}) : before.statusAt !== undefined ? { statusAt: before.statusAt } : {}),
+      // The window's own reading time: moved only by a report that carries this window's figure or verdict.
+      ...(w.percent !== undefined || w.left !== undefined || w.status !== undefined ? { at: now } : before.at !== undefined ? { at: before.at } : {}),
     });
   };
   const typed = typeof info.rateLimitType === 'string' && WINDOW_ID.test(info.rateLimitType) ? info.rateLimitType : undefined;
   const st = status(info.status);
   // IDX-364: a rejection with no named window is still a rejection, but it belongs to no plan window we can name.
   const current = typed ?? (st === 'rejected' ? 'usage' : undefined);
-  const generalWindow = (id: string): boolean => !(id in ACCOUNTS.usage.modelScoped) && !ACCOUNTS.usage.infoOnly.includes(id);
+  const generalWindow = (id: string): boolean => modelScopeOf(id) === undefined && !ACCOUNTS.usage.infoOnly.includes(id);
   const using = info.isUsingOverage === true || info.overageInUse === true;
   const overageOk = info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning';
   if (isObj(info.unifiedWindows)) {

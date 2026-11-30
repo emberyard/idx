@@ -1,8 +1,8 @@
 import { BROWSER_LOAD } from '#config';
 import { create } from 'zustand';
 
-/** ticket 659: how a project's Browser was last laid out: site tabs down the side, the panel at full width. */
-export interface BrowserLayout { sideTabs?: boolean; full?: boolean }
+/** ticket 659: how a project's Browser was last laid out: the panel at full width. A stored side-tabs value from an older build is ignored. */
+export interface BrowserLayout { full?: boolean }
 
 function read(): Record<string, BrowserLayout> {
   try {

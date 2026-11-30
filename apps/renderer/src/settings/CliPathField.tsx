@@ -1,10 +1,10 @@
 import { CLI_PATH, SETTING_HOMES } from '#config';
 import { TriangleAlert } from 'lucide-react';
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useRef, useState } from 'react';
 import type { HostClient } from '../host/rpc';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
-import { Fold, Input, toast } from '../ui';
+import { Fold, Input, toast, Tooltip } from '../ui';
 import { SettingRow, useHomeValue, useHostSettings } from './row';
 
 /** The part of every CLI check the path line needs. */
@@ -39,10 +39,11 @@ export const CliRefreshContext = createContext<number>(0);
 
 type Patch = ReturnType<typeof useHostSettings>['patch'];
 
-/** Saves one path the way the old rows did: trimmed, only when it changed, one `settings.set { <key>: path }`. */
-export async function savePath(patch: Patch, spec: CliSpec, saved: string, path: string): Promise<void> {
+/** Saves one path the way the old rows did: trimmed, only when it changed, one `settings.set { <key>: path }`. False when that write failed (the host already toasted why). */
+export async function savePath(patch: Patch, spec: CliSpec, saved: string, path: string): Promise<boolean> {
   const next = path.trim();
-  if (next !== saved) await patch({ [spec.pathKey]: next });
+  if (next === saved) return true;
+  return patch({ [spec.pathKey]: next });
 }
 
 export interface CliPathHandle<C extends CheckLike = CheckLike> {
@@ -72,11 +73,16 @@ export function useCliPath<C extends CheckLike>(spec: CliSpec<C>): CliPathHandle
   const [draft, setDraft] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const saveSeq = useRef(0);
   const saved = typeof m.value === 'string' ? m.value : '';
   const value = draft ?? saved;
   const save = async (path: string) => {
+    const mine = ++saveSeq.current;
+    const next = path.trim();
     await savePath(host.patch, spec as CliSpec, saved, path);
-    setDraft(null);
+    if (mine !== saveSeq.current) return;
+    // A path typed while this save was in flight stays in the field.
+    setDraft((d) => (d !== null && d.trim() === next ? null : d));
     setNonce((n) => n + 1);
   };
   const detect = async () => {
@@ -96,7 +102,7 @@ export function useCliPath<C extends CheckLike>(spec: CliSpec<C>): CliPathHandle
 
 /** The words under a path field: what will run, or why it cannot. */
 export function pathStatus<C extends CheckLike>(h: CliPathHandle<C>): string {
-  return h.checking ? 'Checking…' : h.check ? h.spec.statusLine(h.check) : h.checkError ?? '';
+  return h.checking ? 'Checking…' : h.check ? h.spec.statusLine(h.check) : h.checkError ? CLI_PATH.checkFailed : '';
 }
 
 /** One "Details" disclosure holding developer text. */
@@ -123,14 +129,16 @@ export function CliPathLine<C extends CheckLike>({ cli }: { cli: CliPathHandle<C
       below={shown ? (
         <Details id={`cli-path-${spec.id}`}>
           <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)}
-            title={status} className="w-full break-all text-left type-meta text-muted-foreground">{status}</p>
+            className="w-full break-all text-left type-meta text-muted-foreground">{status}</p>
         </Details>
       ) : (
         // A CLI that is not found says so in one quiet line; the full status (with the path and where it came from) is behind Details.
-        <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)} title={status}
+        <Tooltip bare label={status}>
+        <p role="status" data-testid={spec.statusTestId} data-found={found === undefined ? undefined : String(found)}
           className="w-full truncate text-left type-meta text-muted-foreground">
           {warnLine && status !== CLI_PATH.missingHere ? <TriangleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" /> : null}{status}
         </p>
+        </Tooltip>
       )}>
       {quiet ? null : (
         <Input size="sm" aria-label={label} placeholder="Automatic" spellCheck={false} maxLength={spec.maxLength} className="w-100"
@@ -154,7 +162,9 @@ export async function detectAllClis(client: HostClient, host: Pick<ReturnType<ty
     if (r === null) { out.failed.push(s.id); continue; }
     if (!r.found || !r.path) { out.missing.push(s.id); continue; }
     const saved = typeof current?.[s.pathKey] === 'string' ? (current[s.pathKey] as string) : '';
-    await savePath(host.patch, s as CliSpec, saved, r.path);
+    // A failed write returns false (it does not throw). Continuing would save the next path on top of a failed one and then report every CLI as found.
+    const ok = await savePath(host.patch, s as CliSpec, saved, r.path);
+    if (!ok) throw new Error("A path wasn't saved");
     current = { ...current, [s.pathKey]: r.path };
     out.found.push(s.id);
   }

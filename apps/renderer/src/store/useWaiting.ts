@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useTryHideRev } from '../compare/tryHide';
 import { useIdx } from './context';
 import { type WaitingChat, waitingChats } from './needsYou';
 
@@ -9,6 +10,7 @@ export function useWaitingChats(projectIds?: readonly string[]): WaitingChat[] {
   const permissions = useIdx((s) => s.permissions);
   const pendingArchive = useIdx((s) => s.pendingArchive);
   const key = projectIds?.join('\n');
+  const hideRev = useTryHideRev();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is `projectIds` by value
-  return useMemo(() => waitingChats({ sessions, attention, permissions, pendingArchive }, projectIds), [sessions, attention, permissions, pendingArchive, key]);
+  return useMemo(() => waitingChats({ sessions, attention, permissions, pendingArchive }, projectIds), [sessions, attention, permissions, pendingArchive, key, hideRev]);
 }

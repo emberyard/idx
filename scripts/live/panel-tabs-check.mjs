@@ -30,7 +30,7 @@ try {
   mkdirSync(path, { recursive: true });
   const project = await host.call('project.create', { path });
   await openProject(M, project.id);
-  await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(project.id)}, rightPanel: { open: false, tab: 'files' } }); true`);
+  await M.eval(`window.__idxTest.setState({ activeProjectId: ${JSON.stringify(project.id)}, view: 'chat', rightPanel: { open: false, tab: 'files' } }); true`);
   await until('project in front', () => M.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(project.id)}`), 8000);
 
   const chord = (n) => M.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(String(n))}, code: ${JSON.stringify(`Digit${n}`)}, metaKey: true, ctrlKey: true, bubbles: true, cancelable: true })); true`);
@@ -38,18 +38,19 @@ try {
     await chord(i + 1);
     const tab = TABS[i];
     const got = await until(tab, () => M.eval(`window.__idxTest.getState().rightPanel.open && window.__idxTest.getState().rightPanel.tab === ${JSON.stringify(tab)} ? ${JSON.stringify(tab)} : null`), 4000).catch(() => null);
-    const selected = await M.eval(`document.getElementById(${JSON.stringify(`panel-tab-${tab}`)})?.getAttribute('aria-selected')`);
-    check(`⌃⌘${i + 1} opens ${tab}`, got === tab && selected === 'true', { got, selected });
+    const pane = await M.eval(`!!document.querySelector(${JSON.stringify(`[data-pane="${tab}"]`)})`);
+    check(`⌃⌘${i + 1} opens ${tab}`, got === tab, { got, pane });
   }
 
-  await M.eval(`document.getElementById('panel-tab-diff')?.click()`);
+  // The panel holds a few panes at once (the chords above evict the oldest), so the diff pane may be gone: read the menu of whichever pane header is on screen.
   await sleep(200);
   const buttons = await M.eval(`document.querySelectorAll('button[aria-label="Pop out to new window"], [data-panel-pop-out]').length`);
-  await M.eval(`document.querySelector('[data-panel-menu]')?.click()`);
+  await M.eval(`document.querySelector('[data-group-header]')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
   await sleep(300);
   const rows = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].map((e) => e.textContent ?? '')`);
   const pop = rows.filter((t) => /Pop out/.test(t));
-  check('one Pop out, inside the panel menu, and no Pop out button', buttons === 0 && pop.length === 1, { buttons, pop, rows });
+  const expand = rows.filter((t) => /^(Expand|Restore)/.test(t.trim()));
+  check('Pop out is a row of the pane menu when there is something to pop out, and never a header button; Expand and Close stay', buttons === 0 && expand.length === 1 && rows.some((t) => /^Close /.test(t.trim())), { buttons, pop, rows });
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

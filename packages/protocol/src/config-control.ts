@@ -4,30 +4,37 @@
  * Browser-safe: no node built-ins.
  */
 import { BYPASS_HELD } from './config-bypass.js';
+import { LEAD } from './config-lead.js';
 import { CHAT_PROCESSES, KEEP_AWAKE, PHONE_ACCESS, PRODUCT_NAME, QUIET_FILES, SANDBOX_CLEANUP_DEFAULT_DAYS, SMART_TITLES } from './config.js';
 
 /**
- * Who may do what. Each group is one switch in Settings > Connections (a host setting); the Labs switch for the whole server sits above them.
+ * Who may do what. Each group is one switch in Settings > Toolbox (a host setting); the Labs switch for the whole server sits above them.
  * `read` and `chatText` decide what a CLI may see, `settings` and `chats` what it may change, `dangerous` what could cost money, leak work or
  * act for the person. A group never turns another on. Nothing here ever asks the person: a switch that is off is a plain refusal that names it.
  */
 export const CONTROL_GROUPS = {
   read: { setting: 'mcpReadTools', default: true, label: 'Read', help: `Status, settings, projects, chats (no titles), jobs, approvals waiting, alerts and accounts (never keys).` },
-  chatText: { setting: 'mcpReadChats', default: false, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what an agent reads.' },
-  settings: { setting: 'mcpWriteSettings', default: false, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
+  chatText: { setting: 'mcpReadChats', default: true, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what an agent reads.' },
+  settings: { setting: 'mcpWriteSettings', default: true, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
   chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
   dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Run without asking, and change approval, trust and program-path settings.' },
+  // IDX-1271: suggestions only; nothing is remembered until the person keeps it, so it can ship on.
+  memory: { setting: 'mcpProposeMemory', default: true, label: 'Suggest memories', help: 'An agent may suggest something for the app to remember. Nothing is kept until you keep it below.' },
+  // A lead chat may hand tasks to worker chats through the orchestration queue (its caps, quota check and mode ceiling). On when unset.
+  orchestrate: { setting: 'mcpOrchestrate', default: true, label: 'Let a lead agent start workers', help: 'A chat inside the app may start worker chats on any agent, message and stop its own workers. Workers never get more permission than the lead, and their requests still come to you.' },
 } as const;
 export type ControlGroup = keyof typeof CONTROL_GROUPS;
 export const CONTROL_GROUP_IDS = Object.keys(CONTROL_GROUPS) as ControlGroup[];
 
 /** The chat a CLI server runs for, when the app started that CLI and set it (sent as `caller`; a claim used for the log and the "not on itself" rule). */
 export const ENV_CONTROL_CALLER = 'IDX_CHAT_ID';
+/** IDX-1271: the proof that goes with it. The app sets both when it starts an agent program; a chat id without a matching token is an unknown caller. */
+export const ENV_CONTROL_TOKEN = 'IDX_CHAT_TOKEN';
 
 /**
  * IDX-1127: a chat can search and read its own project's chats and text files.
  * Keyword search over the existing chat full-text index, plus a live file scan. On by default.
- * Vectors stay behind a Labs switch that ships off.
+ * Vectors ship on (a local hash). A stored off stays off.
  */
 export const PROJECT_MEMORY = {
   setting: 'projectMemory',
@@ -53,7 +60,7 @@ export const PROJECT_MEMORY = {
   copy: {
     label: 'Project memory for agents',
     help: 'A chat can search and read this project’s chats and text files. Read-only, and it stays on this Mac.',
-    off: 'Project memory is off in Settings > Connections.',
+    off: 'Project memory is off in Settings > Toolbox.',
     noCaller: 'This tool only runs inside a chat, so it stays in that chat’s project.',
     otherProject: 'That chat is in another project.',
     noProject: 'This chat has no project folder to read.',
@@ -62,12 +69,12 @@ export const PROJECT_MEMORY = {
 } as const;
 
 /** Error codes every tool may return (the `code` of a refusal). Stable words an agent can branch on. */
-export const CONTROL_ERROR_CODES = ['off', 'switch_off', 'not_allowed', 'bad_input', 'not_found', 'conflict', 'rate_limited', 'too_big', 'needs_person', 'not_running', 'failed'] as const;
+export const CONTROL_ERROR_CODES = ['off', 'switch_off', 'not_allowed', 'bad_input', 'not_found', 'conflict', 'rate_limited', 'too_big', 'needs_person', 'not_running', 'not_verified', 'failed'] as const;
 export type ControlErrorCode = (typeof CONTROL_ERROR_CODES)[number];
 
 export const CONTROL_LIMITS = {
   /** Calls per rolling minute, per group of the tool (a busy agent loop is slowed, never the app). */
-  perMinute: { read: 240, chatText: 240, settings: 30, chats: 30, dangerous: 20 } as Readonly<Record<ControlGroup, number>>,
+  perMinute: { read: 240, chatText: 240, settings: 30, chats: 30, dangerous: 20, memory: 20, orchestrate: 30 } as Readonly<Record<ControlGroup, number>>,
   /** Messages sent and chats started per rolling minute, across every caller (a runaway loop cannot start fifty chats). */
   sendsPerMinute: 12,
   createsPerMinute: 6,
@@ -89,7 +96,7 @@ export const CONTROL_LIMITS = {
   idempotencyMs: 10 * 60 * 1000,
   idempotencyMax: 500,
   idempotencyKeyChars: 128,
-  /** Rows kept in the change log (Settings > Connections > Recent changes). */
+  /** Rows kept in the change log (Settings > Toolbox > Recent changes). */
   auditMax: 200,
   /** idx_chat_wait: longest and default wait, and how often it looks. */
   waitMaxSec: 120,
@@ -105,6 +112,111 @@ export const CONTROL_LIMITS = {
   optionsMax: 10,
   /** The chat a CLI says it is speaking from. */
   callerChars: 64,
+  /** IDX-1271: the token that proves it (hex). */
+  tokenChars: 64,
+  /** IDX-1271: worker starts per rolling minute for one lead (on top of createsPerMinute for everyone). */
+  workerStartsPerMinute: 4,
+  /** IDX-1271: memory proposals per rolling hour for one caller, and their sizes. */
+  proposalsPerHour: 10,
+  memoryTextChars: 1_000,
+  memoryWhyChars: 300,
+  memoryExpiryMaxDays: 365,
+  /** IDX-1271: rows kept in the audit table; reads are logged once per tool and caller per window (busy loops would flood it). */
+  auditKeep: 5_000,
+  auditShown: 100,
+  auditReadSampleMs: 60 * 1000,
+  /** IDX-1271: idx_swarm reads this many newest rows of each working chat to say what it is doing. */
+  swarmScanRows: 12,
+  swarmLineChars: 160,
+  /** Phase 2: idx_worker_review steps per page, text per step, files listed; idx_brief size (characters, about 4 per token). */
+  reviewStepsDefault: 20,
+  reviewStepsMax: 80,
+  reviewScanRows: 200,
+  reviewStepChars: 240,
+  reviewFilesMax: 50,
+  briefMinChars: 1_000,
+  briefDefaultChars: 6_000,
+  briefMaxChars: 24_000,
+  /** IDX-1271: bytes of the identity secret; lessons quoted by idx_memory_search; suggestions listed in Settings; load shown to one decimal. */
+  secretBytes: 32,
+  memoryLessonsMax: 10,
+  memoryPendingShown: 50,
+  loadDecimals: 10,
+  hourMs: 60 * 60 * 1000,
+  dayMs: 24 * 60 * 60 * 1000,
+} as const;
+
+/**
+ * Phase 2: the idx read tool an agent's approval request is about, whatever naming the agent uses, or null. Seen 21 Nov: Claude and Kimi
+ * `mcp__idx__x`, Cursor `idx-x:` (its title is `idx-x: x`); Gemini `mcp_idx_x` and Grok `idx__x` per their docs.
+ */
+export function idxReadToolOf(tool: string, server: string, readTools: readonly string[]): string | null {
+  const t = tool.trim().replace(/:$/, '');
+  for (const pre of [`mcp__${server}__`, `mcp_${server}_`, `${server}__`, `${server}-`]) {
+    if (t.startsWith(pre)) { const name = t.slice(pre.length); return readTools.includes(name) ? name : null; }
+  }
+  return null;
+}
+
+/** IDX-1271: permission modes from strictest to most permissive. A mode an agent asks for is clamped to the strictest of its limits. */
+export const MODE_STRICTNESS = ['plan', 'ask', 'accept-edits', 'auto', 'dont-ask', 'bypass'] as const;
+export type ModeId = (typeof MODE_STRICTNESS)[number];
+/** The stricter of two modes (unknown modes count as `ask`). */
+export function stricterMode(a: string, b: string): ModeId {
+  const r = (m: string): number => { const i = (MODE_STRICTNESS as readonly string[]).indexOf(m); return i < 0 ? 1 : i; };
+  return MODE_STRICTNESS[Math.min(r(a), r(b))]!;
+}
+
+/** IDX-1271: words for the orchestration tools, the audit list and memory proposals. */
+export const ORCH_MCP = {
+  startTool: 'idx_worker_start',
+  /**
+   * Agents handed the app's own server when a chat starts (Claude through its SDK, the rest in ACP `session/new`). Not Codex
+   * (attaching the server makes Codex refuse its write modes) and not Antigravity (it runs in its own window).
+   */
+  serverAgents: ['claude', 'gemini', 'cursor', 'kimi', 'opencode', 'dsh', 'grok'] as readonly string[],
+  /** Phase 2: a worker only on an agent whose approvals the app controls (config-approval-control.ts). */
+  uncontrolledCaution: 'This agent may run commands without asking.',
+  notControlled: (agent: string, state: string) => state === 'not_controlled'
+    ? `Workers cannot run on ${agent}: it runs commands without the app's approval card.`
+    : `Workers cannot run on ${agent} yet: the app has not checked that its commands come to the person for approval. Pick another agent.`,
+  notVerified: 'This tool works only from a chat the app started (its id and token come from the app). Run it from a chat in the app.',
+  notYourWorker: 'That worker belongs to another lead chat.',
+  giveOne: 'Give chatId or workerId.',
+  otherProject: 'That chat is in another project.',
+  briefCut: 'Cut to fit maxChars: ask for more with a bigger maxChars or fetch detail by id.',
+  workerCannotLead: 'A worker chat cannot start workers of its own.',
+  ownApproval: 'A lead cannot answer requests of its own workers. They come to the person.',
+  orchestrationOff: 'Orchestration is off in Labs. Ask the person to turn it on.',
+  quotaAsk: (msg: string) => `${msg} The person decides this in the app.`,
+  memorySecret: 'Not saved: the text looks like it holds a key or password.',
+  memoryProposed: 'Saved as a suggestion. The person keeps or dismisses it in Settings > Toolbox.',
+  auditTitle: 'Agent activity',
+  auditNone: 'No agent calls yet.',
+  auditHelp: 'Every call an agent made to the app, newest first. Reads are listed once a minute per tool.',
+  auditUnverified: 'Unknown caller',
+  auditShownFirst: 12,
+  callerTitleChars: 60,
+  auditShowAll: (n: number) => `Show all ${n}`,
+  auditShowFewer: 'Show fewer',
+  auditTimes: (n: number) => `${n} times`,
+  /** What a refusal or failure code means, in the person's words (ok shows nothing). */
+  outcome: {
+    off: 'Refused: agent connection off', switch_off: 'Refused: switch off', not_allowed: 'Refused', not_verified: 'Refused: unknown caller',
+    bad_input: 'Wrong input', not_found: 'Not found', conflict: 'Already changed', rate_limited: 'Slowed down', too_big: 'Answer too big',
+    needs_person: 'Waiting for you', not_running: 'App not running', failed: 'Failed',
+  } as Record<string, string>,
+  memoryTitle: 'Memory waiting for you',
+  memoryNone: 'No suggestions.',
+  memoryHelp: 'What agents asked the app to remember. Nothing is used until you keep it.',
+  suggestedBy: 'from',
+  memoryKeep: 'Keep', memoryDismiss: 'Dismiss', memoryKept: 'Kept', memoryDismissed: 'Dismissed',
+  scope: { user: 'For you', project: 'For this project' } as Record<string, string>,
+  activity: {
+    approve: 'waiting for you to approve', answer: 'waiting for your answer', error: 'stopped with an error', limit: 'waiting for a usage limit to reset',
+    queued: 'waiting for a free worker slot', idle: 'idle', writing: 'writing an answer', thinking: 'thinking', command: 'running a command',
+    editing: 'editing files', reading: 'reading files', searching: 'searching', web: 'looking something up on the web', agent: 'running a helper agent', tool: 'using a tool',
+  },
 } as const;
 
 /** One state per chat, the same four words everywhere (phone, sidebar filter, tools): needs you > working > stopped (ended with an error) > idle. */
@@ -132,10 +244,12 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   codexPath: { access: 'dangerous', default: '', help: 'The codex program to run. Empty = find it automatically.' },
   codexEnabled: { access: 'hidden', default: false, help: '' },
   kimiPath: { access: 'dangerous', default: '', help: 'The kimi program to run. Empty = find it automatically.' },
-  kimiEnabled: { access: 'hidden', default: false, help: '' },
+  kimiEnabled: { access: 'hidden', default: true, help: '' },
+  agentsOff: { access: 'change', default: [], help: 'Agents switched off: never looked for, never offered, never run. Their chats stay readable.' },
+  agentsOffMigrated: { access: 'hidden', default: false, help: '' },
   cursorPath: { access: 'dangerous', default: '', help: 'The cursor-agent program to run. Empty = find it automatically.' },
   opencodePath: { access: 'dangerous', default: '', help: 'The opencode program to run. Empty = find it automatically.' },
-  opencodeEnabled: { access: 'change', default: false, help: 'Offer OpenCode as an agent in the agent picker. Off until turned on.' },
+  opencodeEnabled: { access: 'change', default: true, help: 'Offer OpenCode as an agent in the agent picker.' },
   dshPath: { access: 'dangerous', default: '', help: 'The dsh program (DeepSeek Harness, preview) to run. Empty = find it automatically.' },
   dshEnabled: { access: 'change', default: false, help: 'Offer DeepSeek Harness (preview) as an agent for new chats. Needs a DeepSeek API key that you add yourself.' },
   mcpReadTools: { access: 'hidden', default: CONTROL_GROUPS.read.default, help: '' },
@@ -143,6 +257,10 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   mcpReadChats: { access: 'hidden', default: CONTROL_GROUPS.chatText.default, help: '' },
   mcpControlChats: { access: 'hidden', default: CONTROL_GROUPS.chats.default, help: '' },
   mcpDangerous: { access: 'hidden', default: CONTROL_GROUPS.dangerous.default, help: '' },
+  mcpProposeMemory: { access: 'hidden', default: CONTROL_GROUPS.memory.default, help: '' },
+  mcpOrchestrate: { access: 'hidden', default: CONTROL_GROUPS.orchestrate.default, help: '' },
+  /** How many workers one chat runs at once. Hidden from agents so a chat cannot raise its own cap. */
+  workersAtOnce: { access: 'hidden', default: LEAD.capDefault, help: '' },
   // IDX-920: Past chats. A CLI never turns its own access to past chats on or off.
   recallIndex: { access: 'hidden', default: true, help: '' },
   recallTools: { access: 'hidden', default: true, help: '' },
@@ -150,15 +268,17 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   smartTitles: { access: 'change', default: SMART_TITLES.defaultEngine, help: SMART_TITLES.copy.settingsHelp },
   grokUseClaudeSetup: { access: 'change', default: false, help: 'Grok chats also load your Claude Code MCP servers, skills and hooks.' },
   readAgyUsage: { access: 'change', default: true, help: 'Read Antigravity plan usage.' },
+  showLocalModels: { access: 'change', default: true, help: 'When Ollama is running on this Mac, list its installed models in the model picker.' },
   readGrokUsage: { access: 'change', default: true, help: 'Read Grok plan usage from its saved sign-in.' },
   readCursorUsage: { access: 'change', default: true, help: 'Read Cursor plan usage from its saved sign-in.' },
+  readKimiUsage: { access: 'change', default: true, help: 'Read Kimi plan usage, or the API key balance, from what kimi saved.' },
   phoneAccessDefault: { access: 'change', default: PHONE_ACCESS.defaultChoice, help: 'Whether new chats can be reached from the phone.' },
   chatIdleStopMinutes: { access: 'change', default: CHAT_PROCESSES.idleStopAutomatic, help: 'A chat\'s agent stops after this many idle minutes. 0 = never, -1 = automatic.' },
   approvalTimeoutSec: { access: 'dangerous', default: null, help: 'Seconds before a safe request is allowed for you (0 = never).' },
   approvalCautionWhenAway: { access: 'dangerous', default: false, help: 'Also allow caution requests on timeout while no window is in front.' },
   autonomousStart: { access: 'dangerous', default: false, help: 'New chats start in Autonomous (Run without asking with the held list).' },
   autonomousOffer: { access: 'hidden', default: null, help: '' },
-  approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a question or plan waits while you are away before it is answered for you. 0 = wait for you.' },
+  approvalAwayMinutes: { access: 'dangerous', default: 0, help: 'Minutes a simple question waits while you are away before it is answered for you with its first option. Plans always wait. 0 = wait for you.' },
   quietFilesAskFirst: { access: 'dangerous', default: QUIET_FILES.askFirstDefault, help: 'Ask before letting an agent skip its "trust this folder" question.' },
   approvalBypassAskSecrets: { access: 'hidden', default: null, help: '' },
   approvalBypassHeld: { access: 'dangerous', default: [...BYPASS_HELD.defaultHeld], help: 'The kinds of risky action set to "Hold and ask" in Run without asking; every other kind runs and you are told.' },
@@ -172,7 +292,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   emailChatFailed: { access: 'change', default: true, help: 'Email when a chat you left running stops with an error.' },
   emailUsageLimit: { access: 'change', default: true, help: 'Email when an account reaches a usage limit.' },
   emailRelease: { access: 'change', default: true, help: 'Email what is new the first time this Mac runs a new version.' },
-  tidyEmptyChats: { access: 'change', default: false, help: 'Archive chats that never got a message after they sat idle.' },
+  tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each reply\'s usage on this Mac.' },
   spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
@@ -181,7 +301,14 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyFinished: { access: 'change', /** IDX-1501: off, so a Needs you banner is not lost among finished-reply banners. Only a hand-set true turns it on. */ default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
+  notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
+  notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
+  notifyKindLimit: { access: 'change', default: true, help: 'A banner when an account hits a limit.' },
+  notifyKindWorker: { access: 'change', default: true, help: 'A banner when a worker is waiting to start or waiting on you.' },
+  notifyQuietStart: { access: 'change', default: null, help: 'The local hour banners go quiet. Off until an end hour is set too.' },
+  notifyQuietEnd: { access: 'change', default: null, help: 'The local hour banners start again. The same hour as the start means off.' },
   keepAwake: { access: 'change', default: KEEP_AWAKE.defaultMode, help: 'Keep the Mac awake while chats work: always, ac (on power adapter only) or never.' },
   approvalAlwaysAsk: { access: 'dangerous', default: [], help: 'Kinds of request you are always asked about.' },
   approvalBypassAllowed: { access: 'dangerous', default: null, help: 'Per project, the held kinds Run without asking stopped asking about.' },
@@ -191,8 +318,12 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   shellMode: { access: 'change', default: true, help: '! shell mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
-  autoContinueInterrupted: { access: 'change', default: false, help: 'After a restart, chats that were working carry on by themselves.' },
+  autoContinueInterrupted: { access: 'change', default: true, help: 'After a restart, chats that were working carry on by themselves. Chats waiting for you ask again.' },
   autoContinueByProject: { access: 'change', default: null, help: 'Per project (id), override of autoContinueInterrupted.' },
+  limitAutoContinue: { access: 'change', default: true, help: 'A chat that hits a usage limit continues once by itself at the reset (not in Run without asking or Auto).' },
+  limitContinueMode: { access: 'change', default: 'auto', help: 'Automatic: waits for the reset and carries on (the fallback order, if you set one, comes first). Ask me first is a choice.' },
+  limitOnHitByProject: { access: 'change', default: null, help: 'Per project, ask or automatic when a usage limit hits. Absent follows the setting.' },
+  limitFallbackByProject: { access: 'change', default: null, help: 'Per project, the order of waits, accounts and agents after a usage limit.' },
   workingRulesEnabled: { access: 'change', default: true, help: 'Send the working rules pack to chats.' },
   workingRules: { access: 'dangerous', default: null, help: 'Your edits to the working rules (rule id -> on, text). Sent to every chat.' },
   workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },
@@ -202,14 +333,43 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   intelFiles: { access: 'hidden', default: null, help: '' },
 };
 
+/**
+ * IDX-1334: tools an agent's tool server (a scoped connection) may never run, whatever the switches say: they approve something, change a
+ * setting or alert choice, or undo one. `idx_chat_set` is refused only when it asks for a mode (a model change is fine). A new chat or worker
+ * never gets more than the default mode from a scoped caller (`Act for me` counts as off for it). Only the person, in the app, does these.
+ */
+export const SCOPED_REFUSED_TOOLS: readonly string[] = ['idx_approval_answer', 'idx_settings_set', 'idx_settings_reset', 'idx_alerts_set', 'idx_undo'];
+/**
+ * IDX-1334: the switches an agent's tool server can never use (its calls are scoped), so Settings does not show them as working switches. The
+ * settings themselves stay (a full-token caller of the app's own still reads them).
+ */
+export const SCOPED_DEAD_GROUPS: readonly string[] = ['settings', 'dangerous'];
+export const SCOPED_COPY = {
+  /** Settings ▸ What agents may do: said once in place of the two switches. */
+  onlyYou: 'Agents cannot change settings or answer approvals. Only you can, in the app.',
+  refused: 'Only the person can do this, in the app. An agent cannot approve, change settings or change a chat\'s mode.',
+  mode: 'Only the person can change a chat\'s mode, in the app. The model can be changed without a mode.',
+} as const;
+
 export const CONTROL_COPY = {
-  switchOff: (label: string) => `"${label}" is off in Settings > Connections > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
+  switchOff: (label: string) => `"${label}" is off in Settings > Toolbox > Let agents talk to ${PRODUCT_NAME}. Ask the person to turn it on.`,
   hiddenSetting: (key: string) => `"${key}" is not a setting an agent may use. Call idx_settings_list for the ones it may.`,
   badValue: (key: string, why: string) => `"${key}" was not changed: ${why}`,
   notFound: (what: string, id: string) => `No ${what} with id "${id}". List them first.`,
   rateLimited: (seconds: number) => `Too many calls. Try again in ${seconds} s.`,
   tooBig: 'The answer is too big. Ask for fewer rows (limit) or one item.',
   selfTarget: 'A chat cannot do this to itself.',
+  /** IDX-1411: the account list could not be read, or the account cannot be used. */
+  accountsUnknown: 'The app could not read its accounts, so it cannot check this one. Try again.',
+  accountUnusable: 'That account is switched off or not available on this Mac.',
+  /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
+  targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
+  targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
+  /** IDX-1420: Antigravity runs in its own terminal and its terms forbid typed prompts from another app. */
+  antigravityNoSend: 'Antigravity chats run in their own terminal, and the app never types into them. Open the chat and type there.',
+  /** IDX-1420: an agent may allow another chat's request only when its own mode would run it without asking. */
+  approvalAboveCaller: 'This chat may not allow that: it would let the other chat do more than this chat may do without asking. Deny it, or leave it for the person.',
+  approvalHeld: 'That request is on the held list. Only the person can allow it.',
   needsMetered: 'That account is billed per token and this project has not been confirmed for it. The person confirms it once in the app.',
   bypassNeedsDangerous: `Starting or switching a chat to Run without asking needs "${CONTROL_GROUPS.dangerous.label}".`,
   replayed: 'Same key as an earlier call: the first answer is returned and nothing ran again.',

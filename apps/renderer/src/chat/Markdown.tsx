@@ -1,15 +1,16 @@
-import { createElement, isValidElement, memo, useContext, useMemo, type ReactNode } from 'react';
+import { createElement, isValidElement, memo, useContext, useMemo, useRef, type ReactElement, type ReactNode } from 'react';
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { preload } from '../host/preload';
 import { splitTarget } from '../files/openFile';
-import { FileLink, KnownPathsContext, useChatLinks, WebLink } from './ChatLinks';
+import { FileLink, KnownPathsContext, MESSAGE_LINK, useChatLinks, WebLink } from './ChatLinks';
 import { CodeBlock } from './CodeBlock';
 import { findLinksInText, wholeSpanPath, type LinkHit } from './linkDetect';
 import { linkTarget } from './links';
+import { ChatRefLink } from './ChatRefLink';
 import { remarkFilePaths } from './remarkFilePaths';
 import { localImageUrl, MarkdownBaseContext } from './markdownBase';
-import { ANSWER_MARKUP } from '#config';
+import { ANSWER_MARKUP, PERF, chatIdFromHref } from '#config';
 import { MermaidBlock } from './MermaidBlock';
 import { isShellBlock } from './shellRun';
 import { INLINE_CODE } from '../ui/InlineCode';
@@ -18,9 +19,9 @@ import { INLINE_CODE } from '../ui/InlineCode';
 /** ticket 917: in a markdown page a relative picture is looked up beside the file; anything not local shows its alt text. In a chat (no folder) it stays as is. */
 function Img({ src, alt, title }: { src?: string | undefined; alt?: string | undefined; title?: string | undefined }) {
   const dir = useContext(MarkdownBaseContext);
-  if (dir === null) return <img src={src} alt={alt} title={title} />;
+  if (dir === null) return <img src={src} alt={alt} title={title} className="max-w-full h-auto" />;
   const url = localImageUrl(dir, src);
-  return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full" />;
+  return url === null ? <span data-blocked-image>{alt}</span> : <img src={url} alt={alt} title={title} loading="lazy" className="max-w-full h-auto" />;
 }
 
 /** ticket 926: every block of text picks its own direction (an Arabic or Hebrew line reads right to left inside an English reply). */
@@ -33,7 +34,7 @@ const components: Components = {
   // ticket 222: a markdown table is a real, aligned table that scrolls sideways when it is wider than the transcript (never squeezed
   // into broken text, never widening the page).
   table: ({ children }) => (
-    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-border focus-ring">
+    <div data-block data-table data-wide-block tabIndex={0} role="region" aria-label={ANSWER_MARKUP.copy.table} className="max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-ring">
       <table>{children}</table>
     </div>
   ),
@@ -67,11 +68,13 @@ const components: Components = {
     if (typeof marked === 'string') return <FileLink path={marked}>{children}</FileLink>;
     // ticket 634: [Grok](file:///Users/…/Application%20Support/…/grok.html) and [spec](docs/spec.md): any local target, checked on disk.
     const t = linkTarget(href);
-    if (t.kind === 'web') return <WebLink url={t.url}>{children}</WebLink>;
+    if (t.kind === 'web') return <WebLink url={t.url} smart>{children}</WebLink>;
     if (t.kind === 'file') return <FileLink path={t.path}>{children}</FileLink>;
+    // ticket 1497: [title](idx://chat/<id>) opens that chat.
+    if (t.kind === 'chat') return <ChatRefLink id={t.id}>{children}</ChatRefLink>;
     if (t.kind === 'mail') {
       return (
-        <a href={t.url} className="rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 transition-quick [box-decoration-break:clone] hover:text-foreground-strong hover:decoration-foreground active:bg-overlay-pressed focus-ring"
+        <a href={t.url} className={MESSAGE_LINK}
           onClick={(e) => { e.preventDefault(); void preload().openExternal(t.url); }}>
           {children}
         </a>
@@ -84,15 +87,16 @@ const components: Components = {
 
 /**
  * ticket 634: react-markdown's default drops `file:` hrefs (so `[Grok](file:///…/grok.html)` became plain text). A local file:
- * URL is kept and checked on disk like any path; every other href keeps the default (javascript: and the like are dropped).
+ * URL is kept and checked on disk like any path; ticket 1497: an exact chat link (`idx://chat/<id>`) is kept; every other href keeps the
+ * default (javascript: and the like are dropped).
  */
-export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) ? url : defaultUrlTransform(url));
+export const urlTransform = (url: string): string => (/^file:\/\//i.test(url) || chatIdFromHref(url) !== null ? url : defaultUrlTransform(url));
 
 const PLAIN = [remarkGfm];
 const WITH_PATHS = [remarkGfm, remarkFilePaths];
 
 /** ticket 1177: table numbers: a number, with an optional sign, currency, thousands separators, decimals and a unit or percent ("1,204", "−13%", "$0.76", "42 ms"). */
-const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb)?$/i;
+const NUMERIC_CELL = /^[+\-\u2212]?[$\u20ac\u00a3]?\d[\d,.\s]*(?:%|ms|s|k|m|b|x|kb|mb|gb|h|min|d)?$/i;
 interface HastNode { type: string; tagName?: string; properties?: Record<string, unknown>; children?: HastNode[]; value?: string }
 const hastText = (n: HastNode): string => (n.type === 'text' ? n.value ?? '' : (n.children ?? []).map(hastText).join(''));
 const cellsOf = (row: HastNode): HastNode[] => (row.children ?? []).filter((c) => c.tagName === 'td' || c.tagName === 'th');
@@ -156,18 +160,34 @@ function plainProse(text: string): boolean {
   return text.length > 0 && !/[#*_`[\]|>~\-]/.test(text) && !/(^|\n)\s*\d+\. /.test(text);
 }
 
+/**
+ * ticket 1352: a message's parsed markdown (the element tree react-markdown builds, and the full paths it names), kept by its text, newest last.
+ * React elements are plain descriptions, so the same tree mounts again as it did the first time: a chat opened again skips the parser.
+ */
+const parsed = new Map<string, { tree: ReactElement; known: string[] }>();
+export function parseMarkdown(text: string, links: boolean): { tree: ReactElement; known: string[] } {
+  const key = `${links ? 1 : 0}\n${text}`;
+  const hit = parsed.get(key);
+  if (hit) { parsed.delete(key); parsed.set(key, hit); return hit; }
+  const tree = ReactMarkdown({ children: fixImagePaths(text), remarkPlugins: links ? WITH_PATHS : PLAIN, rehypePlugins: REHYPE, components, urlTransform });
+  const entry = { tree, known: links ? knownPaths(text) : [] };
+  parsed.set(key, entry);
+  while (parsed.size > PERF.markdownCache) parsed.delete(parsed.keys().next().value!);
+  return entry;
+}
+
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   const links = useChatLinks();
   // Hooks stay above the plain-prose return: a token can flip a sentence into a path or a list.
-  const known = useMemo(() => (links && !(plainProse(text) && !text.includes('/')) ? knownPaths(text) : []), [links, text]);
-  if (plainProse(text) && !text.includes('/')) {
+  const plain = plainProse(text) && !text.includes('/');
+  const withLinks = !!links;
+  const md = useMemo(() => (plain ? null : parseMarkdown(text, withLinks)), [plain, withLinks, text]);
+  if (!md) {
     return <div className="prose-idx text-foreground"><p dir="auto" className="whitespace-pre-wrap">{text}</p></div>;
   }
   return (
     <div className="prose-idx text-foreground">
-      <KnownPathsContext.Provider value={known}>
-        <ReactMarkdown remarkPlugins={links ? WITH_PATHS : PLAIN} rehypePlugins={REHYPE} components={components} urlTransform={urlTransform}>{fixImagePaths(text)}</ReactMarkdown>
-      </KnownPathsContext.Provider>
+      <KnownPathsContext.Provider value={md.known}>{md.tree}</KnownPathsContext.Provider>
     </div>
   );
 });

@@ -80,7 +80,7 @@ describe('ticket 636 attention surfaces read the one Needs you list', () => {
     expect(result.current.map((e) => e.sessionId)).toEqual(['ask']);
   });
 
-  it('Settings: "Notify when a chat needs me" on, "Notify when a chat finishes" off by default; turning it on saves, the row reset turns it off', async () => {
+  it('Settings: "Notify when a chat needs me" is on and "Notify when a chat finishes" is off when unset (IDX-1501); turning finished on saves, the row reset puts it back', async () => {
     let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
     const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { stored = { ...stored, ...p }; return stored; }, 'settings.reset': (p: { keys: string[] }) => { for (const k of p.keys) delete stored[k]; return stored; } } as never);
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings', settingsSection: 'notifications' } });

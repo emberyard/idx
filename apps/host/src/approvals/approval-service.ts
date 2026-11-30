@@ -1,12 +1,12 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { APPROVALS, DATA_PERMISSIONS, type ApprovalLevel } from '@idx/protocol/config';
-import { type Judgement, judgeTool, summarizeTool } from '@idx/protocol/approvals';
+import { type Judgement, approvalForCommand, judgeTool, summarizeTool, worseLevel } from '@idx/protocol/approvals';
 import { bypassVerdict, type BypassNotice, type BypassVerdict } from '@idx/protocol/bypass-policy';
 import { BYPASS_HELD, heldKeyLabel } from '@idx/protocol/config-bypass';
 import { REVIEW } from '@idx/protocol/config-review';
 import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
-import { AWAY_ANSWER, awayAnswers, awayPlanMode, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
+import { AWAY_ANSWER, awayAnswers, classifyWaiting, isAway, type AwayKind, type AwayPresence } from '@idx/protocol/config-away';
 import type { HostSettings, PermissionRisk } from '@idx/protocol/schemas';
 import { SHIP_HOLD_RULE, shipHoldReason } from '../git/ship-hold.js';
 
@@ -89,25 +89,28 @@ export class ApprovalService {
   watchAway(sessionId: string, permission: { id: string; tool: string; input: unknown; isQuestion?: boolean | undefined; elicitation?: unknown }): AwayKind {
     const info = this.d.session(sessionId);
     const kind = classifyWaiting({ ...permission, tool: APPROVALS.toolAlias[permission.tool] ?? permission.tool });
-    if (!info || (kind !== 'choice' && kind !== 'plan') || !(this.d.awayAllowed?.(info.projectId) ?? false)) return kind;
+    // Security review 22 Nov, finding 24: a plan is never approved for the person (approving moves the chat to Accept edits). Only a
+    // simple question with options is answered, and with its first option, never the one the agent labelled Recommended.
+    if (!info || kind !== 'choice' || !(this.d.awayAllowed?.(info.projectId) ?? false)) return kind;
     const minutes = this.d.settings.get().approvalAwayMinutes ?? AWAY_ANSWER.defaultMinutes;
     if (minutes <= AWAY_ANSWER.offMinutes) return kind;
     this.#awayTimer(sessionId, permission, kind, minutes * AWAY_ANSWER.minuteMs);
     return kind;
   }
 
-  #awayTimer(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice' | 'plan', ms: number): void {
+  #awayTimer(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice', ms: number): void {
     const old = this.#awayTimers.get(permission.id);
     if (old !== undefined) this.#t.clear(old);
     this.#awayTimers.set(permission.id, this.#t.set(() => this.#awayDue(sessionId, permission, kind), ms));
   }
 
-  #awayDue(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice' | 'plan'): void {
+  #awayDue(sessionId: string, permission: { id: string; tool: string; input: unknown }, kind: 'choice'): void {
     this.#awayTimers.delete(permission.id);
     const info = this.d.session(sessionId);
     if (!info || !(this.d.awayAllowed?.(info.projectId) ?? false)) return; // switched off (or the chat is gone) while it waited
     if (!this.away()) { this.#awayTimer(sessionId, permission, kind, AWAY_ANSWER.recheckMs); return; }
-    const pick = kind === 'plan' ? (() => { const m = awayPlanMode(info.mode); return { extra: { mode: m.mode }, what: m.what }; })() : (() => { const a = awayAnswers(permission.input); return a ? { extra: { answers: a.answers }, what: a.what } : null; })();
+    const a = awayAnswers(permission.input);
+    const pick = a ? { extra: { answers: a.answers }, what: a.what } : null;
     if (!pick || !this.d.answerAway) return;
     const prior = this.#entries.get(permission.id);
     this.d.answerAway(sessionId, permission.id, pick.extra).then(() => {
@@ -138,6 +141,9 @@ export class ApprovalService {
     const held = this.#shipHold(sessionId, permission.tool, permission.input);
     if (held !== null) return { level: 'serious', reason: held, ruleId: SHIP_HOLD_RULE };
     const j = this.judge(permission.tool, permission.input, info.cwd);
+    const command = typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
+    const raised = permission.tool === 'Bash' && command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
+    if (raised && worseLevel(j.level, raised.level) !== j.level) return { level: raised.level, reason: raised.reason, ruleId: j.ruleId };
     return { level: j.level, reason: j.reason, ruleId: j.ruleId };
   }
 
@@ -206,8 +212,14 @@ export class ApprovalService {
     if (!e || (e.outcome !== 'asked' && e.outcome !== 'held')) return;
     const info = this.d.session(sessionId);
     if (!info) return;
-    const j = this.judge(tool, input, info.cwd);
-    this.#record({ ...e, tool, summary: summarizeTool(tool, input), level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked' });
+    const shipHeld = this.#shipHold(sessionId, tool, input);
+    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(tool, input, info.cwd);
+    const next: ApprovalEntry = {
+      ...e, tool, summary: summarizeTool(tool, input), level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked',
+    };
+    if (shipHeld !== null) next.shipHold = true; else delete next.shipHold;
+    this.#record(next);
+    if (j.level !== 'safe') this.#dropTimer(id); // the countdown belonged to the previous command
   }
 
   /** IDX-916: the kinds a request did in Bypass without a card (for its chat line), or undefined. */
@@ -292,7 +304,10 @@ export class ApprovalService {
     const info = this.d.session(sessionId);
     if (!info || info.mode === 'bypass') return {};
     const shipHeld = this.#shipHold(sessionId, permission.tool, permission.input);
-    const j = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(permission.tool, permission.input, info.cwd);
+    const judged = shipHeld !== null ? { level: 'serious' as const, ruleId: SHIP_HOLD_RULE, reason: shipHeld } : this.judge(permission.tool, permission.input, info.cwd);
+    const command = permission.tool === 'Bash' && typeof (permission.input as { command?: unknown } | null)?.command === 'string' ? (permission.input as { command: string }).command : null;
+    const raised = command ? approvalForCommand(command, { cwd: info.cwd, home: this.d.home }) : null;
+    const j = raised && worseLevel(judged.level, raised.level) !== judged.level ? { ...judged, level: raised.level, reason: raised.reason } : judged;
     const entry: ApprovalEntry = {
       id: permission.id, ts: this.d.now(), sessionId, tool: permission.tool, summary: summarizeTool(permission.tool, permission.input),
       level: j.level, ruleId: j.ruleId, reason: j.reason, outcome: j.level === 'serious' ? 'held' : 'asked', ...(shipHeld !== null ? { shipHold: true } : {}),
@@ -303,12 +318,13 @@ export class ApprovalService {
     // IDX-1183 (R3-04): nothing is answered for the person unless they chose it. "If I don't answer" is the only rule here and it does what it
     // says: Never = never, N s = after N s, whether or not anyone is looking. (Was: a safe request in a chat nobody had in focus, the Inbox
     // included, was allowed at once, whatever this setting said.)
-    if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') return {};
+    if (timeoutSec === APPROVALS.timeout.never || j.level === 'serious') { this.#dropTimer(permission.id); return {}; }
     if (j.level === 'safe') {
       this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#fire(sessionId, permission.id, timeoutSec));
       return { autoAllowAt: this.d.now() + timeoutSec * APPROVALS.secondMs };
     }
     if (s.approvalCautionWhenAway ?? APPROVALS.cautionWhenAway) this.#timer(permission.id, timeoutSec * APPROVALS.secondMs, () => this.#cautionDue(sessionId, permission.id, timeoutSec));
+    else this.#dropTimer(permission.id); // a safe countdown must not allow this cautious command
     return {};
   }
 
@@ -360,9 +376,13 @@ export class ApprovalService {
     return { projectId, key, label: heldKeyLabel(key) };
   }
 
+  #dropTimer(id: string): void {
+    const t = this.#timers.get(id);
+    if (t !== undefined) { this.#t.clear(t); this.#timers.delete(id); }
+  }
+
   #timer(id: string, ms: number, fn: () => void): void {
-    const old = this.#timers.get(id);
-    if (old !== undefined) this.#t.clear(old);
+    this.#dropTimer(id);
     this.#timers.set(id, this.#t.set(fn, ms));
   }
 

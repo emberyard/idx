@@ -1,16 +1,19 @@
 import { MCP } from '#config';
+import { LEAD } from '@idx/protocol/config-lead';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Button, Card as KitCard } from '../ui';
+import { Button } from '../ui';
 import { CliBridge } from './CliBridge';
+import { PlacedLabs } from './LabsSettings';
 import { ConnectionsOverview } from './ConnectionsOverview';
 import { JiraCard } from './JiraCard';
 import { McpServers } from './McpServers';
 import { PageActions } from './pages/headSlot';
 import { PastChatsToolsCard } from './RecallToolsRow';
-import { Section, Sections } from './row';
+import { NumberRow, Section, Sections } from './row';
+import { ToolboxCard } from './Toolbox';
 
 /**
  * Settings ▸ Connections (audit Later, ticket 201; rows, ticket 1165): the MCP servers a running Claude chat sees (a switch and ⋯ Reconnect per server),
@@ -24,15 +27,19 @@ export function Connections() {
   return (
     <Sections>
       <PageActions><Button size="sm" variant="secondary" onClick={() => setReload((n) => n + 1)}><RefreshCw aria-hidden />Refresh</Button></PageActions>
-      <Section name={MCP.copy.title} title={MCP.copy.title} bare
-        more={<>From your Claude Code settings, as the open chat sees them. Add or remove them with <code className="type-code">claude mcp</code> or a project&apos;s <code className="type-code">.mcp.json</code>.</>}>
+      {/* ticket 1259 (pages): one group, one card: the running chat's servers, then a hairline, then what each project saved. */}
+      <Section name={MCP.copy.title} title={MCP.copy.title} more={MCP.copy.howBody}>
         {/* a Gemini or Antigravity chat has no MCP list here: the host picks the most recent running Claude chat instead */}
-        <KitCard padded={false}><McpServers variant="rows" sessionId={kind === 'claude' ? sessionId : null} reload={reload} /></KitCard>
-        {/* ticket 1183 r2: the per-project list sits under the card, not inside the empty message's card */}
-        <KitCard padded={false}><ConnectionsOverview reload={reload} /></KitCard>
+        <div className="border-b border-border"><McpServers variant="rows" sessionId={kind === 'claude' ? sessionId : null} reload={reload} /></div>
+        <ConnectionsOverview reload={reload} />
       </Section>
       <JiraCard />
       <CliBridge />
+      <ToolboxCard />
+      <Section name={LEAD.workersTitle} title={LEAD.workersTitle}>
+        <NumberRow k="workersAtOnce" min={LEAD.capMin} max={LEAD.capMax} />
+      </Section>
+      <PlacedLabs home="connections" name="Project search" />
       <PastChatsToolsCard />
     </Sections>
   );

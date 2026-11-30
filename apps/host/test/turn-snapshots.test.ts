@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DIFFS } from '@idx/protocol/config';
+import { appendFileSync } from 'node:fs';
 import { TurnSnapshots } from '../src/sessions/turn-snapshots.js';
 
 let root: string;
@@ -41,6 +42,37 @@ describe('TurnSnapshots', () => {
     expect(diffs?.map((d) => [d.path, d.add, d.del])).toEqual([['a.txt', 1, 1], ['new.md', 2, 0]]);
     expect(diffs?.[0]?.patch).toContain('--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,3 @@\n one\n-two\n+TWO\n three');
     expect(diffs?.[1]?.patch).toContain('--- /dev/null\n+++ b/new.md\n');
+  });
+
+  it('IDX-1411: a guard that cannot check at the end of a turn never turns a tracked file into "did not exist" (Undo must not delete it)', async () => {
+    initRepo();
+    writeFileSync(join(work, 'tracked.txt'), 'base\n');
+    git('add', '.');
+    git('commit', '-qm', 'init');
+    snaps.beginTurn('s1', work);
+    await (snaps as unknown as { pending: Map<string, { git: Promise<unknown> }> }).pending.get('s1')!.git;
+    writeFileSync(join(work, 'tracked.txt'), 'edited by the agent\n'); // no pre-edit hook saw it
+    // After the git state was read, the folder's config grows past what the guard will list: git is not started any more.
+    appendFileSync(join(work, '.git', 'config'), Array.from({ length: 2600 }, (_, i) => `[filter "d${i}"]\n\tclean = cat\n`).join(''));
+    snaps.fileWillChange('s1', join(work, 'new.txt'));
+    writeFileSync(join(work, 'new.txt'), 'x\n');
+    await snaps.finishTurn('s1', 'turn:r1', [join(work, 'tracked.txt')]);
+    const diffs = await snaps.diff('s1', 'turn:r1', work);
+    // Unknown before-state: the file is not recorded as "absent", so no undo can delete it.
+    expect((diffs ?? []).map((d) => d.path)).not.toContain('tracked.txt');
+    expect(readFileSync(join(work, 'tracked.txt'), 'utf8')).toBe('edited by the agent\n');
+  }, 30_000);
+
+  it('IDX-1411: only exit 1 from rev-parse HEAD means no HEAD; a refused start or a kill makes the git state unknown', async () => {
+    initRepo();
+    type Probe = { git: (args: string[], cwd: string, max: number) => Promise<{ code: number; stdout: Buffer }>; probeGit: (cwd: string) => Promise<{ head: boolean } | null> };
+    const probe = snaps as unknown as Probe;
+    const real = probe.git.bind(snaps);
+    expect((await probe.probeGit(work))?.head).toBe(false); // no commit yet: exit 1, a true "no HEAD"
+    for (const code of [-1, -2, 128]) {
+      probe.git = async (args, cwd, max) => (args.includes('--verify') ? { code, stdout: Buffer.from('') } : real(args, cwd, max));
+      expect(await probe.probeGit(work), `code ${code}`).toBeNull();
+    }
   });
 
   it('falls back to git HEAD for a clean tracked file the hook did not see', async () => {

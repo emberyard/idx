@@ -19,7 +19,7 @@ describe('IDX-1218 risk chip and hold', () => {
     expect(screen.getByTestId('approval-risk').className).toContain(`text-${RISK_RULE.high.ink}`);
   });
 
-  it('Hold to allow is the neutral primary', () => {
+  it('Hold to allow is the one primary (the ink fill), never red', () => {
     render(<HoldAllow armed={() => true} onDone={() => undefined} />);
     const btn = screen.getByTestId('approval-hold');
     expect(HOLD_ALLOW.variant).toBe('primary');

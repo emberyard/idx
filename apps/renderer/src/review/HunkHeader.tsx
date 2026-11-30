@@ -1,7 +1,10 @@
+import { PANES_ASK } from '@idx/protocol/config-panes';
 import { REVIEW } from '@idx/protocol/config-review';
-import { Check, ChevronDown, ChevronRight, Code, TriangleAlert, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, Code, MessageSquare, TriangleAlert, Undo2 } from 'lucide-react';
+import type { ReactElement } from 'react';
+import { tildePath } from '../chat/paths';
 import { cn } from '../lib/cn';
-import { Button, IconButton, Tooltip } from '../ui';
+import { Button, IconButton, Tooltip, Truncate } from '../ui';
 import { useBody } from './ctx';
 import { VIEW } from './config';
 import { type FileModel, type HunkModel, revertKeyOf } from './flatten';
@@ -12,39 +15,49 @@ const C = REVIEW.copy;
 export function StatusLetter({ status }: { status: FileModel['status'] }) {
   const s = C.status[status];
   return (
-    <span title={s.word} aria-label={s.word} data-status={status}
+    <Tooltip bare label={s.word}>
+    <span aria-label={s.word} data-status={status}
       className={cn('type-caption inline-grid size-icon shrink-0 place-items-center', status === 'added' ? 'text-success-foreground' : status === 'deleted' ? 'text-diff-del' : 'text-muted-foreground')}>
       {s.letter}
     </span>
+    </Tooltip>
   );
 }
 
 /** +a −b, tabular. A side that is zero is left out, so a row never reads "−0". */
 export function Counts({ add, del }: { add: number; del: number }) {
   return (
-    <span data-testid="diff-counts" className="type-caption inline-flex shrink-0 gap-1.5 tabular-nums">
+    <span data-testid="diff-counts" className="type-meta inline-flex shrink-0 gap-1.5 font-medium tabular-nums">
       {add > 0 ? <span className="text-success-foreground">+{add}</span> : null}
       {del > 0 ? <span className="text-diff-del">−{del}</span> : null}
     </span>
   );
 }
 
-/** The path as the transcript writes it: the name first and whole, the folder after it, dim. A renamed file reads `old → new`. */
+/**
+ * The path as the transcript writes it: the name first and whole, the folder after it, dim. A renamed file reads `old → new`.
+ * ticket 1247: the folder is relative to the project (a file outside it reads from `~`), and a long folder is cut at its start, so the part next to
+ * the name stays readable; the whole path is the hover title.
+ */
 export function FileName({ fm }: { fm: FileModel }) {
   const name = fm.path.slice(fm.path.lastIndexOf('/') + 1);
-  const dir = fm.path.slice(0, fm.path.lastIndexOf('/') + 1);
-  if (fm.file.oldPath) return <span data-path className="min-w-0 truncate type-code-inline" title={C.renamedFrom(fm.file.oldPath, fm.path)}>{C.renamedFrom(fm.file.oldPath, fm.path)}</span>;
+  const dir = tildePath(fm.path.slice(0, fm.path.lastIndexOf('/') + 1).replace(/\/$/, ''));
+  if (fm.file.oldPath) return <Truncate data-path="" text={C.renamedFrom(fm.file.oldPath, fm.path)} className="type-code-inline" />;
   return (
-    <span data-path className="flex min-w-0 items-baseline gap-2" title={fm.path}>
-      <span className="shrink-0 type-code-inline text-foreground">{name}</span>
-      {dir ? <span className="min-w-0 truncate type-meta text-subtle-foreground">{dir.replace(/\/$/, '')}</span> : null}
+    <Tooltip bare label={tildePath(fm.path)}>
+    <span data-path className="flex min-w-0 items-baseline gap-2" aria-description={tildePath(fm.path)}>
+      <span className="min-w-0 truncate type-code-inline text-foreground">{name}</span>
+      {dir ? <span data-path-dir className="min-w-0 shrink-[2] truncate text-left type-meta text-subtle-foreground [direction:rtl]"><bdi>{dir}</bdi></span> : null}
     </span>
+    </Tooltip>
   );
 }
 
 /** One slot of a header's action row. Fixed width, so labels change in place and nothing around them moves. */
 const slotFor = (compact: boolean): string => (compact ? '' : 'min-w-24 justify-start');
-const reveal = 'transition-quick opacity-0 group-hover/head:opacity-100 group-focus-within/head:opacity-100 data-[cursor]:opacity-100';
+// ticket 1339: the kit reveal (styles.css): shown on hover or focus in the header, and on the keyboard cursor's hunk (`data-shown`).
+const reveal = 'transition-quick';
+const shownAt = (cursor: boolean | undefined) => ({ 'data-reveal': '', 'data-shown': cursor ? '' : undefined });
 
 export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: FileModel; collapsed: boolean; cursor: boolean; pinned?: boolean }) {
   const b = useBody();
@@ -62,7 +75,7 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
   const deleteOnly = b.scope === 'commit' && fm.status === 'added';
   return (
     <div data-testid="file-header" data-path-id={fm.path} data-cursor={cursor || undefined} data-accepted={accepted || undefined} data-pinned={pinned || undefined} data-target={b.targetPath === fm.path || undefined}
-      className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
+      data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 border-b border-border bg-card pl-3 pr-2', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || rev) && 'text-muted-foreground')}>
       <button type="button" data-diff-header aria-expanded={!collapsed} aria-label={`${collapsed ? 'Open' : 'Fold'} ${fm.path}`} onClick={() => b.act.toggleFile(fm.path)}
         className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-sm text-left focus-ring-inset">
         {collapsed ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : <ChevronDown aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />}
@@ -86,13 +99,16 @@ export function FileHeader({ fm, collapsed, cursor, pinned = false }: { fm: File
           {rev ? (
             rev.undoToken ? <Button size="sm" variant="quiet" className={slot} data-testid="file-undo-revert" onClick={() => b.act.undoRevert(fm.path)}><Undo2 />{lbl(C.undoRevert)}</Button> : <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
           ) : (
-            <Button size="sm" variant="quiet" className={cn(slot, reveal)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
+            <Button size="sm" variant="quiet" className={cn(slot, reveal)} {...shownAt(cursor)} data-cursor={cursor || undefined} data-testid="file-revert" aria-label={`${deleteOnly ? C.deleteFile : C.revertFile} ${fm.path}`} onClick={() => b.act.revertFile(fm)}><Undo2 />{lbl(deleteOnly ? C.deleteFile : C.revertFile)}</Button>
           )}
-          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
+          <Button size="sm" variant="quiet" aria-pressed={accepted} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="file-accept" aria-label={`${accepted ? C.accepted : C.acceptFile} ${fm.path}`} onClick={() => b.act.acceptFile(fm)}>
             <Check />{lbl(accepted ? C.accepted : C.acceptFile)}
           </Button>
         </>
       ) : null}
+      <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm)}>
+        <MessageSquare />{lbl(PANES_ASK.label)}
+      </Button>
       <Tooltip label={REVIEW.copy.openInEditor}>
         <IconButton label={`Open ${fm.path} in editor`} size="xs" variant="quiet" onClick={() => b.act.openEditor(fm.path)}><Code /></IconButton>
       </Tooltip>
@@ -106,7 +122,7 @@ function RefusedNote() {
   return (
     <span role="alert" data-testid="revert-refused" className="flex min-w-0 items-center gap-2 type-meta text-foreground">
       <TriangleAlert aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate" title={C.revertRefused}>{C.revertRefused}</span>
+      <Truncate text={C.revertRefused} />
       {b.scope === 'turn' ? <Button size="sm" variant="secondary" data-testid="show-in-commit" className="shrink-0" onClick={b.act.showInCommit}>{C.showInSinceLastCommit}</Button> : null}
     </span>
   );
@@ -119,6 +135,8 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const off = b.readOnly || fm.kind !== 'text';
   const needWs = b.whitespaceHidden;
   const disabledHint = needWs ? C.needWhitespace : undefined;
+  // ticket 1191: the hint is for a disabled button, so the kit tooltip sits on a wrapper (a disabled button takes no pointer).
+  const hinted = (button: ReactElement<Record<string, unknown>>) => (disabledHint ? <Tooltip label={disabledHint}>{button}</Tooltip> : button);
   const label = `change ${hunk.index + 1} of ${fm.hunks.length}`;
   const compact = b.viewportW < VIEW.compactBelow;
   const slot = slotFor(compact);
@@ -127,7 +145,7 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
   const wholeFileOnly = b.scope === 'commit' && fm.status === 'added';
   return (
     <div data-testid="hunk-header" data-hunk={hunk.hash} data-accepted={accepted || undefined} data-reverted={reverted || undefined} data-cursor={cursor || undefined}
-      className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
+      data-reveal-group="" className={cn('group/head flex h-full min-w-0 items-center gap-2 bg-well-raised pl-3 pr-2 type-meta text-well-muted', cursor && 'outline-2 -outline-offset-2 outline-focus', (accepted || reverted) && 'opacity-(--idx-effect-disabled-opacity)')}>
       <div style={{ width: b.viewportW }} className="sticky left-0 flex min-w-0 items-center gap-2 pr-2">
         {refused ? <RefusedNote /> : (
           <>
@@ -144,17 +162,20 @@ export function HunkHeader({ fm, hunk, accepted, reverted, cursor }: { fm: FileM
             ) : accepted || wholeFileOnly ? (
               <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden />
             ) : (
-              <Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} title={disabledHint}
-                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>
+              hinted(<Button size="sm" variant="quiet" disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, reveal)} {...shownAt(cursor)} data-testid="hunk-revert" aria-label={`${C.revert} ${label} in ${fm.path}`} aria-description={disabledHint}
+                onClick={() => b.act.revertHunk(fm, hunk)}><Undo2 />{lbl(C.revert)}</Button>)
             )}
-            {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : (
-              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} data-testid="hunk-accept"
-                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} title={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
+            {reverted ? <span className={cn(slot, 'inline-flex h-control-xs')} aria-hidden /> : hinted(
+              <Button size="sm" variant="quiet" aria-pressed={accepted} disabled={needWs} data-cursor={cursor || undefined} className={cn(slot, !accepted && reveal)} {...(!accepted ? shownAt(cursor) : {})} data-testid="hunk-accept"
+                aria-label={`${accepted ? C.unaccept : C.accept} ${label} in ${fm.path}`} aria-description={disabledHint} onClick={() => b.act.acceptHunk(fm, hunk)}>
                 <Check />{lbl(accepted ? C.accepted : C.accept)}
               </Button>
             )}
           </>
         )}
+        <Button size="sm" variant="quiet" className={reveal} {...shownAt(cursor)} data-testid="ask-agent" aria-label={PANES_ASK.about} onClick={() => b.act.askAbout(fm, hunk)}>
+          <MessageSquare />{lbl(PANES_ASK.label)}
+        </Button>
       </div>
     </div>
   );

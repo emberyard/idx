@@ -97,6 +97,32 @@ describe('smart titles', () => {
     expect(rollingInput('old', []).length).toBeLessThan(SMART_TITLES.maxInputChars);
   });
 
+  // Ticket 1384: no Ollama, a server with no suitable model, or a model that fails or runs past its time: the engine answers null (or throws).
+  it('an engine that gives nothing is asked once, then rests: not once per reply, never blocking; asking by hand still runs', async () => {
+    for (const reply of [null, new Error('timed out')] as const) {
+      const h = harness('local', reply);
+      h.store.upsertMessage(msg('u1', 'user', 'ask about the sidebar labels', 11));
+      for (let i = 0; i < SMART_TITLES.turnsBeforeUpdate; i++) h.store.upsertMessage(msg(`a${i}`, 'assistant', `reply ${i}`, 12 + i));
+      h.smart.note('s1');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(h.seen).toHaveLength(1);
+      // More replies arrive in the same active chat: each would have asked the engine again.
+      for (let i = 0; i < 5; i++) { h.store.upsertMessage(msg(`b${i}`, 'assistant', `more ${i}`, 30 + i)); h.smart.note('s1'); }
+      await new Promise((r) => setTimeout(r, 20));
+      expect(h.seen).toHaveLength(1);
+      expect(h.store.getSession('s1')?.smart).toBeUndefined();
+      expect((await h.smart.summarise('s1')).status).toBe('failed');
+      expect(h.seen).toHaveLength(2);
+      // After the rest the next reply asks once more.
+      h.setNow(20_000 + SMART_TITLES.failureRestMs + 1);
+      h.store.upsertMessage(msg('c0', 'assistant', 'later', 40));
+      h.smart.note('s1');
+      await new Promise((r) => setTimeout(r, 20));
+      expect(h.seen).toHaveLength(3);
+      h.smart.dispose();
+    }
+  });
+
   it('stops at the daily cap and writes nothing when the engine fails', async () => {
     expect(decideUpdate({ engine: 'local', onDemand: true, active: false, assistantTurns: 0, sinceLastMs: 0, dailyCount: SMART_TITLES.dailyCap, busy: false })).toBe('capped');
     const h = harness('local', new Error('down'));
@@ -130,5 +156,14 @@ describe('smart titles', () => {
     expect(original.pragma('user_version', { simple: true })).toBe(migrations.length - 1);
     original.close();
     rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('ticket 1383: the unset engine', () => {
+  it('is the local one in the app, and off in test runs and the hidden live scripts', async () => {
+    const { smartTitleDefault } = await import('../src/sessions/session-service.js');
+    expect(smartTitleDefault({})).toBe('local');
+    expect(smartTitleDefault({ VITEST: 'true' })).toBe('off');
+    expect(smartTitleDefault({ IDX_PHONE_DEFAULT_OFF: '1' })).toBe('off');
   });
 });

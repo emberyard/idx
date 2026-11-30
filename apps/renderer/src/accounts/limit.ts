@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_ACTIVITY, LIMIT_REACHED } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
@@ -7,9 +7,10 @@ import { useNow } from '../lib/useNow';
 import { preload } from '../host/preload';
 import { useIdx, useIdxStore } from '../store/context';
 import { kindInfo } from '../store/profiles';
+import { isLimitText, limitTextReset } from './limitText';
 import { isReached, useAccountMeta, whenText, windowApplies } from './meta';
 
-export { whenText };
+export { isLimitText, limitTextReset, whenText };
 
 /**
  * ticket 314: "is this account's plan limit reached right now, which one, and when does it reset": from the usage the CLI last
@@ -29,13 +30,6 @@ export function nameFromText(text: string): string {
   if (/extra usage|overage/.test(t)) return LIMIT_REACHED.windowName.overage!;
   return LIMIT_REACHED.fallbackName;
 }
-/** A failure text that is really "the plan limit was reached". */
-/**
- * ticket 364: Claude's own wording only ("You've hit your limit", "5-hour limit reached", "Claude usage limit reached", "out of extra
- * usage"). A bare "rate limit" (an HTTP 429, a tool's output, code that mentions one) is NOT a plan limit.
- */
-export const isLimitText = (text: string | null | undefined): boolean => !!text && ACCOUNTS.usage.limitText.test(text);
-
 /** The reached window that stays blocked longest (a weekly beats a session), from an account's last usage report. */
 export function reachFromUsage(u: AccountUsage | undefined, now = Date.now(), model?: string | null): LimitReach | null {
   if (!u) return null;
@@ -138,9 +132,12 @@ export function useChatLimit(sessionId: string | null): { reach: LimitReach | nu
 }
 
 /** The quiet sidebar tooltip for a chat's dot when its account has reached a limit; undefined otherwise. */
-export function useLimitTip(profileId: string | null | undefined, model?: string | null): string | undefined {
+export function useLimitTip(profileId: string | null | undefined, model?: string | null, sessionId?: string | null): string | undefined {
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
+  // ticket 897: a chat the host will continue at the reset says so ("Waiting for Claude limit · resumes 3:30 PM").
+  const wait = useIdx((s) => (sessionId ? s.resumeAt[sessionId] : undefined));
+  if (wait?.state === 'waiting') return LIMIT_CARD.copy.waiting(CLI_MARK.names[wait.kind as keyof typeof CLI_MARK.names] ?? wait.kind, whenText(wait.at, now));
   const reach = reachFromUsage(usage, now, model);
   return reach ? LIMIT_REACHED.copy.dotTip(reach.name, reach.resetsAt !== undefined ? whenText(reach.resetsAt, now) : null) : undefined;
 }
@@ -149,7 +146,7 @@ export function useLimitTip(profileId: string | null | undefined, model?: string
 export function switchTargets(profiles: readonly Profile[], current: Profile | undefined, signInOnly = false): Profile[] {
   if (!current) return [];
   const agent = kindInfo(current).agent;
-  return profiles.filter((p) => p.id !== current.id && kindInfo(p).agent === agent && (!signInOnly || kindInfo(p).signIn));
+  return profiles.filter((p) => p.id !== current.id && p.available !== false && kindInfo(p).agent === agent && (!signInOnly || kindInfo(p).signIn));
 }
 
 /** "Notify me when it resets" choices made this run: key -> the reset time the reminder was set for. */

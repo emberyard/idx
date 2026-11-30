@@ -4,7 +4,6 @@ import react from '@vitejs/plugin-react';
 import { build, defaultClientConditions, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { PRODUCT_NAME } from '../../packages/protocol/src/config.ts';
-import { appearanceTestConfig } from '../../scripts/ci/appearance-checks.mjs';
 
 /**
  * IDX-624: the Home Screen bits made at build time (nothing generated is committed): the web app manifest (name from
@@ -62,6 +61,5 @@ export default defineConfig({
     setupFiles: ['./src/test-setup.ts'],
     css: false,
     restoreMocks: true,
-    ...appearanceTestConfig('apps/phone'), // IDX-1154: look-and-wording checks run in their own non-blocking job
   },
 });

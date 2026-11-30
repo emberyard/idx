@@ -1,17 +1,22 @@
-import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, shortcutInfo, TOP_BAR } from '#config';
+import { keysFor, LAYOUT, NEEDS_YOU, SIDEBAR_NAV, TOP_BAR } from '#config';
+import { TrafficInset } from '../lib/useTrafficInset';
+import { usePaneStore } from '../panes/paneStore';
+import { attentionBadge } from '@idx/protocol/chat-facts';
 import { cn } from '../lib/cn';
 import { useNarrowerThan } from '../lib/useElementWidth';
 import { TILES } from '@idx/protocol/config-tiles';
-import { ChevronRight, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, PanelRight, Plus, Search } from 'lucide-react';
+import { CircleAlert, Coffee, Ellipsis, LayoutGrid, MessageSquarePlus, PanelLeft, Plus, Search, SquareTerminal } from 'lucide-react';
+import { HostChip } from './HostsDialog';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useNeedsYouList } from '../store/attention';
 import { useActions, useIdx, useIdxStore } from '../store/context';
-import { focusedProjectId, isQuickChat, projectLabel } from '../store/selectors';
-import { Button, DropdownMenu, IconButton, type MenuEntry, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { focusedProjectId, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
+import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
 import { useHeaderSlot } from './headerSlot';
+import { crumbProjectOf } from './headerCrumb';
 import { useKeepAwake } from './KeepAwakeNote';
-import { PlaceIcon } from './PlaceIcon';
+import { PanelToggles } from './PanelToggles';
 import { UsageStrip } from '../usage/UsageStrip';
 import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
@@ -23,22 +28,30 @@ import { useWindowMenuEntries } from './WindowControls';
  */
 export function SidebarToggle() {
   const actions = useActions();
-  const { wide, overlayOpen, setOverlayOpen } = useShell();
+  const { wide, rail, overlayOpen, setOverlayOpen } = useShell();
+  // Needs you has one home: the sidebar (or its rail). While neither is on screen, this button stands in for it with the count.
+  const docked = useIdx((s) => wide && s.sidebarOpen);
+  const items = useNeedsYouList();
+  const badge = attentionBadge(items.length, items.filter((i) => i.waiting.cause === 'error').length);
+  const n = docked || rail ? 0 : badge.count;
+  const label = n > 0 ? `${TOP_BAR.copy.toggleSidebar}. ${badge.title}` : TOP_BAR.copy.toggleSidebar;
   return (
-    <Tooltip label="Toggle sidebar" keys={keysFor('sidebar.toggle')}>
-      <IconButton label="Toggle sidebar" size="sm" variant="quiet" className="app-no-drag"
+    <Tooltip label={label} keys={keysFor('sidebar.toggle')}>
+      <IconButton label={label} size="sm" variant="quiet" className="app-no-drag relative" data-badge-count={n}
         onClick={() => (wide ? actions.toggleSidebar() : setOverlayOpen(!overlayOpen))}>
         <PanelLeft />
+        {/* When every waiting item is a failure, the count reads as an error (red, with the alert glyph), not as a request. */}
+        {n > 0 ? <span data-testid="sidebar-toggle-badge" data-tone={badge.allFailed ? 'danger' : 'attn'} aria-hidden className={`pointer-events-none absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center gap-0.5 rounded-full border px-1 text-2xs tabular-nums ${badge.allFailed ? 'border-danger-text/40 bg-danger-surface text-danger-text' : 'border-attn-text/40 bg-attn-surface text-attn-text'}`}>{badge.allFailed ? <CircleAlert aria-hidden className="size-icon-status" /> : null}{n}</span> : null}
       </IconButton>
     </Tooltip>
   );
 }
 
-/** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). */
+/** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). What waits on you is the Inbox row in the sidebar. */
 export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
   return (
-    <div className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
-      <div aria-hidden className="w-traffic-inset shrink-0" />
+    <div data-testid="sidebar-band" className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
+      <TrafficInset />
       <SidebarToggle />
       {/* A band that is sliding out must not own the Back / Forward slot: the header's own slot has taken it. */}
       <span ref={exiting ? undefined : useHeaderSlot.getState().setNavEl} data-testid={exiting ? undefined : 'topbar-nav'} className="flex shrink-0 items-center" />
@@ -52,7 +65,7 @@ export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
  * the more menu and the panel toggle. Search, "open a project", the tiles view, the window menu and the keep-awake note live in the
  * more menu; ⌘K and the other shortcuts are unchanged.
  */
-export function TopBar({ strip }: { strip: ReactNode }) {
+export function TopBar() {
   const actions = useActions();
   const { wide, rail } = useShell();
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
@@ -62,12 +75,14 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
   // A quick chat's sandbox is named after its first prompt: no project name to show.
-  const crumb = useIdx((s) => { const p = s.activeProjectId ? s.projects[s.activeProjectId] : undefined; return p && !p.archived && !isQuickChat(p) && s.view === 'chat' ? p : null; });
+  // ticket 1259: on New chat (a draft, no chat yet) the project shows once, in the status row under the box; the header stays quiet.
+  const crumb = useIdx(crumbProjectOf);
   const view = useIdx((s) => s.view);
   const tilesOn = view === 'tiles';
   const projectCount = useIdx((s) => s.windowProjectIds.length);
-  // ticket 1181 (1b-10): the toggle shows when the panel is open (the selected fill), not only in its tooltip.
-  const panelShown = useIdx((s) => s.rightPanel.open);
+  // The panel buttons belong to a chat: a new chat (no chat yet) shows none, unless a panel is already open there (so it can be closed the same way).
+  const chatView = useIdx((s) => s.activeProjectId !== null && s.view === 'chat' && (selectActiveSessionId(s) !== null || selectPanelOpen(s)));
+  const groupsOn = usePaneStore((s) => s.groupsOn);
   const bar = useRef<HTMLElement>(null);
   // A very narrow bar keeps every control: the labelled New chat button drops its label first.
   const compact = useNarrowerThan(bar, LAYOUT.topBarCompactMaxWidth);
@@ -89,8 +104,9 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   useEffect(() => { setScrolled(false); }, [view, focusedId]);
 
   const buildEntries = (): MenuEntry[] => [
-    ...(sidebarHere ? [] : [{ kind: 'item' as const, id: 'app-new-chat', label: ownName ? SIDEBAR_NAV.copy.newChatNamed(ownName) : 'New chat', icon: MessageSquarePlus, keys: keysFor('chat.new'), onSelect: () => void actions.newChat() } satisfies MenuEntry]),
     { kind: 'item', id: 'app-search', label: TOP_BAR.copy.search, icon: Search, keys: keysFor('palette'), onSelect: () => actions.setPaletteOpen(true) },
+    // ticket 1207: with a project in front, the ⋯ menu also starts a Claude chat in a terminal (the Start card, the same as ⌥⌘T).
+    ...(store.getState().activeProjectId !== null ? [{ kind: 'item', id: 'app-new-terminal-chat', label: TOP_BAR.copy.newTerminalChat, icon: SquareTerminal, keys: keysFor('claude.terminal'), onSelect: () => void actions.newTerminalChat() } satisfies MenuEntry] : []),
     { kind: 'item', id: 'app-open-project', label: TOP_BAR.copy.openProject, icon: Plus, keys: keysFor('project.quickSwitch'), onSelect: () => actions.setPaletteOpen(true, 'projects') },
     ...(projectCount > 1 || tilesOn ? [{ kind: 'item', id: 'app-tiles', label: tilesOn ? TILES.copy.toggleBack : TILES.copy.toggle, icon: LayoutGrid,
       onSelect: () => void (tilesOn ? (focusedId ? actions.openProject(focusedId) : store.setState({ view: 'chat' })) : store.setState({ view: 'tiles' })) } satisfies MenuEntry] : []),
@@ -99,72 +115,53 @@ export function TopBar({ strip }: { strip: ReactNode }) {
   ];
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
-      className={cn('app-drag flex h-topbar shrink-0 items-center gap-1 border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
+      className={cn('app-drag flex h-chat-header min-w-0 shrink-0 items-center gap-1 overflow-x-clip border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
       {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
-      {sidebarHere ? null : <div aria-hidden className="w-traffic-inset shrink-0" />}
+      {sidebarHere ? null : <TrafficInset />}
       {sidebarHere ? null : <SidebarToggle />}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
       {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Ticket 1183 (R3-27): with the sidebar hidden the bar is toggle, title, CLI, one status, … and the panel. New chat is in the … menu (⌘N still works). Project tabs stay so a window with several projects can switch. */}
-      {strip && sidebarHere ? <div className="min-w-0 max-w-1/2 shrink">{strip}</div> : !sidebarHere ? null : crumb ? (
+      {/* ticket 1259 (owner issue 5): the sidebar already lists the open projects, so with it (or its rail) on screen the header names only the
+          project in front, as one switcher button (⌘1–9 and the project palette switch too). The tabs show only while the sidebar is closed. */}
+      {/* ticket 1207: the strip never shrinks below its "N more" button (it overflowed under the chat title when the header was full). */}
+      {/* Owner (21 Nov, reference: the sidebar hidden): the header keeps the toggle, Back / Forward and the title; no project tabs squeezed into it. Projects stay one key away (⌘1–9, the palette). */}
+      {!sidebarHere ? null : crumb ? (
         <Tooltip label={crumb.path} className="min-w-0 max-w-1/3 shrink">
+          {/* The project is plain tertiary words, a slash and then the chat title: no icon, no box (it still opens the project switcher). */}
           <Button variant="quiet" size="sm" data-testid="topbar-project" aria-label={TOP_BAR.copy.projectCrumb(projectLabel(crumb))}
-            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full">
-            <PlaceIcon project={crumb} className="size-icon-sm shrink-0" />
+            onClick={() => actions.setPaletteOpen(true, 'projects')} className="app-no-drag min-w-0 max-w-full text-subtle-foreground hover:text-foreground">
             <Truncate text={projectLabel(crumb)} />
           </Button>
         </Tooltip>
       ) : null}
-      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows an 8 px gap and a hairline. */}
-      {sidebarHere && claimed && crumb ? (strip ? <span aria-hidden data-testid="topbar-divider" className="mx-2 h-4 w-px shrink-0 bg-border" /> : <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />) : null}
+      {/* ticket 1183 (R2-04): tabs or the one-project name, never both. After either, the chat title follows. */}
+      {sidebarHere && claimed && crumb ? <span aria-hidden className="type-ui shrink-0 text-subtle-foreground">/</span> : null}
       {/* Pages without a chat name themselves here; a chat draws its own header into the slot. */}
       {!claimed && TOP_BAR.viewTitle[view] ? <span data-testid="topbar-title" className="min-w-0 shrink truncate pl-1 card-title">{TOP_BAR.viewTitle[view]}</span> : null}
-      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-40 flex-1 items-center" />
+      <div ref={useHeaderSlot.getState().setEl} data-testid="topbar-chat" className="flex min-w-0 flex-1 items-center overflow-hidden" />
       {/* ticket 626: the usage strip when the person put it in the top bar (Settings ▸ General ▸ Usage strip). */}
       <UsageStrip place="topbar" />
       <LockToggle />
       {/* R3-27: search stays on ⌘K and in the page menu. A second icon in the bar pushed the header past 7 items. */}
-      {/* ticket 1163: how many chats need you, from the one Needs you list; hidden at 0; a click opens the Inbox. ticket 1183 (RM-23): only while the sidebar is hidden (its Inbox row carries the count). */}
-      {sidebarHere ? null : <NeedsYouCount />}
+      {/* Needs you lives in the sidebar group and the Inbox only; the Dock badge and the window title carry the count. */}
       {/* The sidebar footer carries the update state; with the sidebar hidden this pill keeps a ready update visible. */}
       {sidebarHere ? null : <span className="mx-1 flex"><UpdatePill compact={compact} /></span>}
+      {/* ticket 1259 (header): the right zone is the four panel buttons (the one in front selected), then ⋯. They open beside a chat,
+          so a page (Inbox, Projects, Activity, Settings) has none. The generic panel toggle left the bar: each button toggles its own tab,
+          and ⌘J and View ▸ Toggle Right Panel still toggle the panel. */}
+      {/* ticket 1273: with chats side by side each chat has its own pane buttons in its header. */}
+      {chatView && !groupsOn ? <PanelToggles /> : null}
+      {/* The chat's ⋯ menu draws here (SessionHeader portals into this slot), so ⋯ is always the last control. */}
+      <HostChip compact={compact} />
+      <span ref={useHeaderSlot.getState().setMoreEl} data-testid="topbar-more-slot" className="flex shrink-0 items-center empty:hidden" />
       {claimed ? null : (
         <DropdownMenu label="More" align="end" entries={menuOpen ? buildEntries() : []} anchorRef={menuAnchor} open={menuOpen}
           onOpenChange={(o) => { if (o) void actions.refreshWindowLocks().catch(() => {}); setMenuOpen(o); }}
           trigger={(p) => (
-            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="sm" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
+            <Tooltip label={TOP_BAR.copy.moreMenu}><IconButton {...p} label={TOP_BAR.copy.moreMenu} data-testid="topbar-more" size="md" variant="quiet" className="app-no-drag"><Ellipsis /></IconButton></Tooltip>
           )} />
       )}
-      <Tooltip label="Toggle right panel" keys={keysFor('panel.toggle')}>
-        <IconButton label="Toggle right panel" size="sm" variant="quiet" className="app-no-drag" aria-pressed={panelShown} onClick={() => actions.togglePanel()}>
-          <PanelRight />
-        </IconButton>
-      </Tooltip>
     </header>
   );
 }
-
-/** ticket 1163: the header's Needs you count ("3 need you"), left of the More menu. Same list as the sidebar group and the palette section. */
-function NeedsYouCount() {
-  const actions = useActions();
-  const items = useNeedsYouList();
-  const failed = items.filter((i) => i.waiting.cause === 'error').length;
-  const n = items.length - failed;
-  if (n === 0 && failed === 0) return null;
-  const inbox = shortcutInfo('inbox.go');
-  return (
-    <Tooltip label={inbox.label} keys={keysFor('inbox.go')}>
-      <Button size="sm" variant="ghost" data-testid="needs-you-count" data-count={n} aria-label={n > 0 ? `${NEEDS_YOU.count(n)}. ${inbox.label}` : `${failed} failed. ${inbox.label}`}
-        className="app-no-drag mx-1 shrink-0 gap-1.5 text-attn-text" onClick={() => actions.openHome()}>
-        <StatusGlyph kind={n > 0 ? 'approval' : 'error'} label={n > 0 ? NEEDS_YOU.label : 'Failed'} />
-        <span className="inline-grid tabular-nums">
-          <span aria-hidden className="invisible col-start-1 row-start-1">{NEEDS_YOU.count(9)}</span>
-          <span key={n} className={cn('col-start-1 row-start-1 animate-fade-fast text-left', n === 0 && 'text-danger-text')}>{n > 0 ? NEEDS_YOU.count(n) : `${failed} Failed`}</span>
-        </span>
-        {n > 0 && failed > 0 ? <span data-failed-count={failed} className="text-danger-text">{failed}<span className="sr-only"> Failed</span></span> : null}
-      </Button>
-    </Tooltip>
-  );
-}
-
-

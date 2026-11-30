@@ -4,10 +4,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RecallRead } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
+import { useTryHideRev } from '../compare/tryHide';
 import { isListedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { Button, Dialog, DropdownMenu, toast, Tooltip, type MenuEntry } from '../ui';
 import { Marked } from '../ui/Listbox';
-import { closePastChat, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
+import { closePastChat, continueHere, folderName, OUTSIDE_OPENABLE, quoteExcerpt, sourceLine, usePastChat, wordMarks } from './pastChat';
 
 /**
  * ticket 920: the read-only reader of a past chat (from ⌘K). Shows the messages around the hit with the words that found it marked; a message can
@@ -55,13 +56,14 @@ export function PastChatViewer() {
   const excerpt = chosen && data ? quoteExcerpt(chosen.text.slice(0, RECALL.read.maxChars), source, data.title) : '';
 
   // Chats to quote into: the one in front first, then the newest others (never more than a short menu).
+  const hideRev = useTryHideRev();
   const targets = useMemo(() => {
     const st = store.getState();
     const front = selectActiveSessionId(st);
     const listed = Object.values(sessions).filter((x) => isListedSession(x, projects, st.pendingArchive) && x.kind !== 'shell');
     listed.sort((a, b) => Number(b.id === front) - Number(a.id === front) || b.lastEventAt - a.lastEventAt);
     return listed.slice(0, RECALL.read.around + 2);
-  }, [sessions, projects, store]);
+  }, [sessions, projects, store, hideRev]);
   const quoteInto = (sessionId: string, projectId: string, title: string) => {
     if (!excerpt) return;
     // A draft only: the excerpt lands in that chat's message box (before anything typed there); the person sends it, or not.
@@ -75,8 +77,8 @@ export function PastChatViewer() {
 
   const openHere = data?.heldBy
     ? () => { closePastChat(); void actions.openChat(data.heldBy!.projectId, data.heldBy!.sessionId); }
-    : data?.projectId && OUTSIDE_OPENABLE.has(data.cli) && data.cli !== 'codex'
-      ? () => { closePastChat(); actions.openImport(data.projectId!, { cli: data.cli as 'claude', nativeId: data.nativeId }); }
+    : data?.projectId && OUTSIDE_OPENABLE.has(data.cli) && !data.account
+      ? () => { closePastChat(); void continueHere(actions, data.projectId!, data.cli, data.nativeId); }
       : null;
   const first = data?.messages[0]?.seq ?? 0;
   const last = data?.messages.at(-1)?.seq ?? 0;
@@ -86,7 +88,7 @@ export function PastChatViewer() {
         {data ? (
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1 text-sm text-muted-foreground">
             <span className="text-xs font-medium text-foreground">{source.split(' · ')[0]}</span>
-            {data.folder ? <span title={data.folder} className="min-w-0 truncate">{folderName(data.folder)}</span> : null}
+            {data.folder ? <Tooltip bare label={data.folder}><span aria-description={data.folder} className="min-w-0 truncate">{folderName(data.folder)}</span></Tooltip> : null}
             <span aria-hidden>·</span>
             <span>{sourceLine(data.cli, '', data.updatedAt).split(' · ').slice(1).join(' · ')}</span>
             {data.agent ? <span className="text-xs text-muted-foreground">{C.agentTag}</span> : null}

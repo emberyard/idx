@@ -1,5 +1,7 @@
-import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT } from '#config';
-import { ChevronLeft, File, FileText, FolderTree, Search } from 'lucide-react';
+import { ACTION_COPY, FILES_PANEL, FOLDS, LAYOUT, PANES } from '#config';
+import { useChatScope } from '../store/chatScope';
+import { withTimeout } from '../lib/withTimeout';
+import { ChevronRight, File, FileText, FolderTree, Search } from 'lucide-react';
 import { useRegisterPopOut } from './panelPopOut';
 import { poppedElsewhere } from '../store/selectors';
 import { PoppedOutStub } from '../views/PoppedOutStub';
@@ -16,20 +18,35 @@ import { fuzzyScore } from '../lib/fuzzy';
 import { useActions, useClient, useIdx } from '../store/context';
 import { foldMemory } from '../store/foldMemory';
 import { useFoldRegion } from '../store/foldRegions';
-import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, SkeletonList, TruncatePath, useScopeFolds } from '../ui';
+import { AsyncBoundary, Button, DropdownMenu, EmptyState, FoldAllIconButton, IconButton, Input, MiddleText, SkeletonList, TruncatePath, Tooltip, useScopeFolds } from '../ui';
 import { FileView } from '../details/FileView';
+import { GroupTabs } from './GroupSlot';
 import { useChatTimeline } from '../details/useChatItems';
-import { FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
+import { ChangedInChat, changedSets, FileTree, filesFoldScope, SlowLoadNote, type RowMenu } from './FileTree';
+import { projectRelative } from '../chat/paths';
+import { EMPTY_MESSAGES } from '../store/store';
 import { applyRootChanges, splitChanges } from './filesRefresh';
 import type { FileList, FsChange } from '../host/rpc';
+import { usePaneStore } from '../panes/paneStore';
+import { treeWant } from './filesFit';
 
 export function FilesView({ projectId }: { projectId: string }) {
   useEditor(); // loads the installed editors, so the file menu names the right one the first time it opens
   const client = useClient();
   const root = useIdx((s) => s.projects[projectId]?.path ?? '');
   // The Files tab is where a click opens a file now. The chat's writes still belong on that file (the Changes tab).
-  const sessionId = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
+  // ticket 1273: inside a chat group, that group's chat (its changed files are marked); else the chat in front.
+  const scope = useChatScope();
+  const frontChat = useIdx((s) => s.activeSessionByProject[projectId] ?? null);
+  const sessionId = scope && scope.columns > 1 ? scope.sessionId : frontChat;
   const timeline = useChatTimeline(sessionId);
+  // ticket 1247 r2: the files this chat changed, marked in the tree (from the chat's own "files changed" cards; nothing is asked of the host).
+  const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
+  const changed = useMemo(() => {
+    const out: string[] = [];
+    for (const m of messages) for (const p of m.parts) if (p.type === 'files_changed') for (const f of p.files) out.push(projectRelative(root, f.path));
+    return changedSets(out.filter((x) => !x.startsWith('/')));
+  }, [messages, root]);
   const [version, setVersion] = useState(0);
   const [dirTicks, setDirTicks] = useState<Record<string, number>>({});
   const [overlay, setOverlay] = useState<FileList | null>(null);
@@ -39,7 +56,7 @@ export function FilesView({ projectId }: { projectId: string }) {
   const selectedRef = useRef<string | null>(null);
   selectedRef.current = selected;
   const [scanGen, setScanGen] = useState(0);
-  const tree = useAsync(() => (root ? client.call('files.tree', { root }) : Promise.resolve([])), [root, version]);
+  const tree = useAsync(() => (root ? withTimeout(client.call('files.tree', { root }), PANES.loadTimeoutMs, PANES.copy.tooSlow) : Promise.resolve([])), [root, version]);
   const listed = useRef<FileList | null>(null);
   listed.current = overlay ?? tree.data;
   const listing = useRef(false);
@@ -74,11 +91,19 @@ export function FilesView({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!root) return;
     let live = true;
+    // `on: false` before the host has registered the root is a no-op, and the late `on: true` then leaks the watcher.
+    // Turn it off once, only after that start has settled. A second off would drop a root another view still holds.
+    let settled = false;
     const note = (r: unknown) => { const f = (r as { fallback?: 'budget' | 'emfile' | null } | null | undefined)?.fallback; if (live && f !== undefined) setFallback(f); };
-    void (async () => {
-      note(await client.call('files.watch', { root, on: true, owner }));
-      if (openDirsRef.current.length > 0) note(await client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }));
-    })().catch(() => {});
+    const started = client.call('files.watch', { root, on: true, owner });
+    void started.then((r) => {
+      settled = true;
+      if (!live) return;
+      note(r);
+      if (openDirsRef.current.length === 0) return;
+      void client.call('files.watchDirs', { root, owner, dirs: openDirsRef.current }).then((d) => { if (live) note(d); }).catch(() => {});
+    }).catch(() => { settled = true; });
+    const release = () => { void client.call('files.watch', { root, on: false, owner }).catch(() => {}); };
     const off = client.on('files.changed', (e) => {
       if (e.root !== root) return;
       if (e.fallback) setFallback(e.fallback);
@@ -100,7 +125,8 @@ export function FilesView({ projectId }: { projectId: string }) {
     return () => {
       live = false;
       off();
-      void client.call('files.watch', { root, on: false, owner }).catch(() => {});
+      if (settled) release();
+      else void started.finally(release);
     };
   }, [client, root, owner]);
   const openKey = openDirs.join('\n');
@@ -160,7 +186,15 @@ export function FilesView({ projectId }: { projectId: string }) {
   // ticket 639: the panel header's Pop out acts on the file shown (the one-row ⋯ "File actions" is gone).
   useRegisterPopOut('files', selected && filePopped === null ? () => void actions.popOut({ kind: 'file', projectId, ref: { path: selected } }) : null);
   const fileTarget = useIdx((s) => (s.fileTarget?.projectId === projectId ? s.fileTarget : null));
-  useEffect(() => { if (fileTarget) { setSelected(fileTarget.path); setShowPreview(true); } }, [fileTarget]);
+  useEffect(() => {
+    if (!fileTarget) return undefined;
+    if (!fileTarget.dir) { setSelected(fileTarget.path); setShowPreview(true); return undefined; }
+    // ticket 1331: a folder a chat names: the tree, opened down to it, with its row brought into view (a narrow pane leaves the preview for the tree).
+    if (fileTarget.path !== '') foldMemory.setMany(filesFoldScope(projectId), ancestorsOf(fileTarget.path), true);
+    setShowPreview(false);
+    const t = window.setTimeout(() => { treeBox.current?.querySelector<HTMLElement>(`[role=treeitem][data-path="${CSS.escape(fileTarget.path)}"]`)?.scrollIntoView({ block: 'nearest' }); }, FILES_PANEL.revealFolderMs);
+    return () => window.clearTimeout(t);
+  }, [fileTarget, projectId]);
   const frame = useRef<HTMLDivElement>(null);
   // Wide: tree left, preview right. Narrow: the tree fills the panel; a picked file replaces it, with a way back.
   const narrow = useNarrowerThan(frame, LAYOUT.filesSplitMinWidth);
@@ -195,6 +229,27 @@ export function FilesView({ projectId }: { projectId: string }) {
     mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
     return () => mo.disconnect();
   }, [filtering, tree.data, previewOnly]);
+  // While the tree is all Files shows, the panel needs only the tree's width: report it (it only grows while shown, so opening a folder
+  // never makes the chat jump back and forth). A file open, the split layout or leaving the panel hands the width back to the default.
+  useEffect(() => {
+    const store = usePaneStore.getState();
+    const el = treeBox.current;
+    const panel = el?.closest('aside');
+    if (!treeOnly || !el || !panel) { store.setFilesWant(null); return undefined; }
+    if (filtering) return undefined;
+    let most = 0;
+    const measure = () => {
+      const want = treeWant(el, panel);
+      if (want === null || want <= most) return;
+      most = want;
+      store.setFilesWant(want);
+    };
+    measure();
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-expanded'] });
+    return () => mo.disconnect();
+  }, [treeOnly, filtering, tree.data]);
+  useEffect(() => () => usePaneStore.getState().setFilesWant(null), []);
   const expandFolders = () => {
     const el = treeBox.current;
     if (el) foldMemory.setMany(foldScope, [...el.querySelectorAll<HTMLElement>('[role=treeitem][aria-expanded=false]')].map((d) => d.dataset.path ?? '').filter(Boolean), true);
@@ -209,11 +264,13 @@ export function FilesView({ projectId }: { projectId: string }) {
   useFoldRegion('files', { expand: expandFolders, collapse: collapseFolders });
   return (
     <div ref={frame} data-fold-region="files" className="flex min-h-0 flex-1">
+      {/* The Files group's tab is the folder it shows. */}
+      {root ? <GroupTabs><span data-group-tab="files" className="inline-flex h-7 min-w-0 items-center rounded-md bg-overlay-selected px-2.5 text-sm text-foreground"><span className="truncate">{root.split('/').filter(Boolean).at(-1) ?? root}</span></span></GroupTabs> : null}
       <div hidden={previewOnly} className={cn('flex flex-col', treeOnly ? 'min-w-0 flex-1' : 'w-file-tree shrink-0 border-r border-border')}>
         <div className="flex shrink-0 items-center gap-1 px-3 py-2">
           <div className="relative min-w-0 flex-1">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-icon -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Filter files" placeholder="Filter files" value={query} className="h-control-sm pl-8 text-xs"
+            <Input type="search" size="sm" aria-label="Filter files" placeholder="Filter files" value={query} className="pl-8 text-sm"
               onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); e.stopPropagation(); setQuery(''); } }} />
           </div>
           {!filtering && folders.any ? (
@@ -244,7 +301,7 @@ export function FilesView({ projectId }: { projectId: string }) {
                   <button type="button" aria-label={path} aria-current={path === selected || undefined} tabIndex={path === (matches.includes(filterStop ?? '') ? filterStop : matches[0]) ? 0 : -1} onFocus={() => setFilterStop(path)} onClick={(e) => pick(path, e.metaKey)}
                     onContextMenu={(e) => { e.preventDefault(); openMenu(path, e.currentTarget); }}
                     onKeyDown={(e) => { if (isContextMenuKey(e)) { e.preventDefault(); openMenu(path, e.currentTarget); } }}
-                    className={cn('flex h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
+                    className={cn('flex min-h-control-xs w-full items-center gap-1.5 rounded-sm px-1.5 text-left text-xs transition-quick hover:bg-overlay-hover focus-ring-inset', path === selected && 'bg-overlay-selected text-foreground-strong')}>
                     <File aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" />
                     <TruncatePath path={path} className="flex-1" />
                   </button>
@@ -257,7 +314,7 @@ export function FilesView({ projectId }: { projectId: string }) {
           skeleton={<div className="p-2"><SkeletonList rows={8} rowClassName="h-control-xs" label="Loading files" /><SlowLoadNote className="px-1.5 pt-2" /></div>}
           empty={<EmptyState compact icon={FolderTree} title={FILES_PANEL.copy.emptyFolder} />}>
           {/* ticket 1181 (1b-29): the list fades in where the skeleton rows were (same row height), so nothing pops in or shifts. */}
-          <div className="animate-reveal"><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} /></div>
+          <div className="animate-reveal"><ChangedInChat.Provider value={changed}><FileTree root={root} projectId={projectId} version={version} dirTicks={dirTicks} nodes={overlay ?? tree.data ?? []} selected={selected} onSelect={pick} onMenu={openMenu} /></ChangedInChat.Provider></div>
         </AsyncBoundary>
         )}
         </div>
@@ -268,13 +325,9 @@ export function FilesView({ projectId }: { projectId: string }) {
         <section aria-label="Preview" className="flex min-w-0 flex-1 flex-col">
           {selected && abs ? (
             <>
-              {previewOnly ? (
-                <div className="flex h-control items-center gap-1 border-b border-border px-2">
-                  <IconButton label="Back to files" size="xs" variant="quiet" onClick={() => setShowPreview(false)}><ChevronLeft /></IconButton>
-                  <TruncatePath path={selected} className="flex-1 type-code text-muted-foreground" />
-                </div>
-              ) : null}
-              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} timeline={timeline} /></div>}
+              <Breadcrumb path={selected} onRoot={() => (previewOnly ? setShowPreview(false) : setSelected(null))}
+                onFolder={(dir) => { foldMemory.setMany(foldScope, ancestorsOf(dir), true); if (previewOnly) setShowPreview(false); }} />
+              {filePopped ? <PoppedOutStub view={filePopped} /> : <div className="flex min-h-0 flex-1 flex-col overflow-auto"><FileView key={`${abs}:${previewGen}`} root={root} path={abs} timeline={timeline} showPath={false} /></div>}
             </>
           ) : (
             <div className="flex min-h-0 flex-1 overflow-auto">
@@ -285,5 +338,42 @@ export function FilesView({ projectId }: { projectId: string }) {
         </section>
       )}
     </div>
+  );
+}
+
+/** `a/b/c` → `a`, `a/b`, `a/b/c`: the folders to open so `c` shows in the tree. */
+const ancestorsOf = (dir: string): string[] => dir.split('/').map((_, i, parts) => parts.slice(0, i + 1).join('/'));
+
+/**
+ * ticket 1247 r2: where the open file sits, as steps back: Files (the whole tree), each folder (opens it in the tree), then the file. A deep
+ * path keeps its first and last two folders; the middle is one "…". ticket 1345: a folder step keeps a readable width (never a 2 px sliver); in a
+ * narrow pane the folders fold into the "…" by the bar's own width (container query), the last folder last, and the file name is cut in the
+ * middle so its end (the extension) stays.
+ */
+function Breadcrumb({ path, onRoot, onFolder }: { path: string; onRoot: () => void; onFolder: (dir: string) => void }) {
+  const parts = path.split('/');
+  const name = parts.pop() ?? path;
+  const dirs = parts.map((p, i) => ({ label: p, dir: parts.slice(0, i + 1).join('/') }));
+  // Folders before the last one ("lead"; a deep path keeps its first and next-to-last), then one "…" gap, then the last folder.
+  // Below 28rem the lead folders fold away (the gap stands for them); below 18rem the last folder does too.
+  const lead = dirs.length > 3 ? [dirs[0]!, dirs.at(-2)!] : dirs.slice(0, -1);
+  const last = dirs.at(-1);
+  const gapAt = dirs.length > 3 ? 'flex' : lead.length > 0 ? 'hidden @max-md/crumb:flex' : last ? 'hidden @max-2xs/crumb:flex' : null;
+  const sep = <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-subtle-foreground" />;
+  const step = (d: (typeof dirs)[number], fold: string) => (
+    <span key={d.dir} className={cn('flex shrink-0 items-center gap-0.5', fold)}>
+      {sep}
+      <Button size="sm" variant="quiet" data-crumb={d.dir} aria-label={d.dir} onClick={() => onFolder(d.dir)} className="max-w-[16ch]"><span className="truncate">{d.label}</span></Button>
+    </span>
+  );
+  const gap = gapAt ? <span key="gap" aria-hidden className={cn('shrink-0 items-center gap-0.5', gapAt)}>{sep}<span className="px-1 text-subtle-foreground">…</span></span> : null;
+  return (
+    <nav aria-label={FILES_PANEL.copy.crumbLabel} data-testid="files-breadcrumb" className="@container/crumb flex h-control shrink-0 items-center gap-0.5 overflow-hidden border-b border-border px-2 type-meta">
+      <Button size="sm" variant="quiet" data-crumb="root" onClick={onRoot} className="shrink-0">{FILES_PANEL.copy.crumbRoot}</Button>
+      {dirs.length > 3 ? [step(lead[0]!, '@max-md/crumb:hidden'), gap, step(lead[1]!, '@max-md/crumb:hidden')] : [...lead.map((d) => step(d, '@max-md/crumb:hidden')), gap]}
+      {last ? step(last, '@max-2xs/crumb:hidden') : null}
+      {sep}
+      <Tooltip bare label={path}><span aria-current="page" aria-description={path} className="flex min-w-16 flex-1 px-1 font-medium text-foreground"><MiddleText text={name} tip={false} className="flex-1" /></span></Tooltip>
+    </nav>
   );
 }

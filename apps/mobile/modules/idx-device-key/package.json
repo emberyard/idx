@@ -1,0 +1,6 @@
+{
+  "name": "idx-device-key",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IDX-1347: local Expo module. A P-256 device key in the Secure Enclave (Keychain on the Simulator) that signs without a prompt."
+}

@@ -1,3 +1,5 @@
+import { orderByProjectNewest } from '@idx/protocol/attention-inbox';
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import { APPROVALS, keysFor, RENDERER } from '#config';
 import { type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -6,6 +8,7 @@ import { focusIsIdle } from '../chat/cardFocus';
 import { cn } from '../lib/cn';
 import { isEditableTarget } from '../lib/dom';
 import { useElementWidth } from '../lib/useElementWidth';
+import { usePageColumn } from '../shell/pageFrame';
 import { useNow } from '../lib/useNow';
 import { useProjectCardsSync } from '../projects/cards';
 import { SidebarHold, useSidebarHold, useStableOrder } from '../sidebar/stableOrder';
@@ -13,16 +16,21 @@ import { type NeedsYouEntry, useNeedsYouList } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { loadAllSessions } from '../store/hydrate';
 import { isListedProject, sessionLabel } from '../store/selectors';
-import { Check, CircleCheck, MessageSquarePlus, X } from 'lucide-react';
+import { usePrefs } from '../theme/prefs';
+import { Check, CheckCheck, CircleCheck, Loader2, MessageSquarePlus, TriangleAlert, X } from 'lucide-react';
 import { Button, Card, EmptyState, Kbd, Row } from '../ui';
 import { formatAge } from '../lib/format';
 import { AllowAllSafeButton, useAllowAllSafe } from '../approval/AllowAllSafeButton';
+import { isLimitText } from '../accounts/limitText';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
-import { doneRows, listed, needsKind, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
+import { type FeedItem, feedOf, isLongRun, type WorkerStamp } from './inboxFeed';
+import { doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
 import { usePendingRequests } from './usePendingRequests';
@@ -42,7 +50,7 @@ function useHeld<T>(rows: readonly T[], key: (r: T) => string): T[] {
 /** One head for each group: the same height and the same left edge. */
 function ColumnHead({ label, count, tone = 'muted', children }: { label: string; count: number; tone?: 'muted' | 'danger'; children?: ReactNode }) {
   return (
-    <div className="sticky top-0 z-10 flex h-8 shrink-0 items-center gap-2 bg-background">
+    <div className="sticky top-0 layer-sticky flex h-8 shrink-0 items-center gap-2 bg-background">
       <h2 className="flex items-baseline gap-2 card-title text-foreground">
         {label}{count > 0 ? <span data-count-tone={tone} className={cn('tabular-nums type-caption font-normal', tone === 'danger' ? 'text-danger-text' : 'text-muted-foreground')}>{count}</span> : null}
       </h2>
@@ -51,7 +59,9 @@ function ColumnHead({ label, count, tone = 'muted', children }: { label: string;
   );
 }
 
-const Empty = ({ id, text }: { id: string; text: string }) => <p data-testid={`inbox-empty-${id}`} className="pt-2 type-meta text-muted-foreground">{text}</p>;
+/** ticket 1350: a column with nothing in it is the kit's compact empty state (one mark, one line), the same look as every other list. */
+const EMPTY_ICON = { needs: CircleCheck, working: Loader2, done: CheckCheck } as const;
+const Empty = ({ id, text }: { id: keyof typeof EMPTY_ICON; text: string }) => <EmptyState compact testId={`inbox-empty-${id}`} icon={EMPTY_ICON[id]} title={text} />;
 
 /** Working and Done today: plain lists on the window (ticket 1183: no card, no divider; the row fill on hover is the only edge). */
 const GROUP = 'flex flex-col';
@@ -136,7 +146,7 @@ function GhostRow({ g, active }: { g: Ghost; active: boolean }) {
       className={cn('row-leave flex flex-col', active && 'row-current')}>
       <Card className="flex flex-1 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2 type-meta text-muted-foreground">
-        <span className="card-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
+        <span className="header-title min-w-0 flex-1 truncate">{sessionLabel(g.entry.session)}</span>
       </div>
       <p role="status" className={cn('flex items-center gap-2 text-sm font-medium', allowed ? 'text-ok-text' : 'text-muted-foreground')}>
         <Mark aria-hidden className="size-icon-sm shrink-0" /><span>{allowed ? C.allowed : C.denied}</span>
@@ -157,13 +167,14 @@ function CalmColumn({ lastAnswered }: { lastAnswered: number | null }) {
   );
 }
 
-function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
-  list: readonly NeedsYouEntry[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; keysLive: boolean; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
+function NeedsColumn({ list, extras, fetched, now, activeKey, keysLive, narrow, onCopied, stacked, copied, otherRows, label = C.columns.needs, countTone = 'muted', testId = 'inbox-col-needs' }: {
+  list: readonly NeedsYouEntry[]; extras: readonly FeedItem[]; fetched: ReadonlySet<string>; now: number; activeKey: string | null; keysLive: boolean; narrow: boolean; onCopied(ok: boolean): void; stacked: boolean;
   /** The "Copied" / "Could not copy" note of Copy handoff (true / false; null = nothing to say). */ copied: boolean | null;
   /** Working or Done has rows: with nothing waiting this column shrinks to a calm block and they take the room. */ otherRows: boolean;
   label?: string; countTone?: 'muted' | 'danger'; testId?: string;
 }) {
-  const entries = useHeld(list, (e) => e.sessionId);
+  const sorted = useMemo(() => orderByProjectNewest(list.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [list]);
+  const entries = useHeld(sorted, (e) => e.sessionId);
   const column = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const ghosts = useGhosts(entries, column);
@@ -188,11 +199,39 @@ function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied
   const showProject = new Set(entries.map((e) => e.projectId)).size > 1;
   const answerable = (e: NeedsYouEntry): boolean => { const r = e.waiting.requests[0]; const k = needsKind(e.waiting, fetched); return !(r && (k === 'tool' || k === 'edit') && riskTier(r) === 'high'); };
   const focusId = activeKey?.startsWith('n:') ? activeKey.slice(2) : activeKey === null ? (entries.find(answerable) ?? entries[0])?.sessionId : undefined;
-  const items: ReactNode[] = entries.map((e) => (
+  const stable = ghosts.length === 0 && entries.length === sorted.length && entries.every((e, i) => e.sessionId === sorted[i]?.sessionId);
+  const projects = useIdx((s) => s.projects);
+  const actions = useActions();
+  const rowOf = (e: NeedsYouEntry) => (
     <NeedsRow key={e.sessionId} entry={e} kind={needsKind(e.waiting, fetched)} now={now} active={activeKey === `n:${e.sessionId}`} listen={keysLive} disarmed={disarmed} arrived={arrivals.has(e.sessionId)} showProject={showProject} primary={e.sessionId === focusId} onCopied={onCopied} />
-  ));
-  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} active={activeKey === `n:${g.entry.sessionId}`} />);
-  const calm = entries.length === 0 && ghosts.length === 0 && otherRows && !stacked;
+  );
+  const items: ReactNode[] = [];
+  if (stable && extras.length > 0) {
+    const merged = orderByProjectNewest([
+      ...entries.map((e) => ({ id: e.sessionId, projectId: e.projectId, at: e.since, kind: 'needs' as const, sessionId: e.sessionId, title: '', body: '', entry: e })),
+      ...extras.map((x) => ({ ...x, entry: undefined as NeedsYouEntry | undefined })),
+    ]);
+    const several = new Set(merged.map((r) => r.projectId)).size > 1;
+    let lastProject = '';
+    for (const row of merged) {
+      if (several && row.projectId !== lastProject) {
+        lastProject = row.projectId;
+        const name = projects[row.projectId]?.name || ATTENTION_INBOX.copy.projectFallback;
+        items.push(<li key={`p:${row.projectId}`} data-testid="inbox-project" className="type-caption text-muted-foreground">{name}</li>);
+      }
+      if (row.entry) items.push(rowOf(row.entry));
+      else items.push(
+        <li key={row.id} data-testid="inbox-extra" data-kind={row.kind} data-session={row.sessionId} className="flex items-center gap-2 border-t border-separator py-2">
+          <span className={cn('min-w-0 flex-1 truncate type-meta', row.kind === 'limit' || row.kind === 'worker' ? 'text-attn-text' : 'text-muted-foreground')}>{row.title}{row.body ? ` · ${row.body}` : ''}</span>
+          <Button size="sm" variant="secondary" data-testid="inbox-extra-open" onClick={() => void actions.openChat(row.projectId, row.sessionId)}>{ATTENTION_INBOX.copy.open}</Button>
+        </li>,
+      );
+    }
+  } else {
+    for (const e of entries) items.push(rowOf(e));
+    for (const g of [...ghosts].sort((a, b) => a.index - b.index)) items.splice(Math.min(g.index, items.length), 0, <GhostRow key={`g:${g.entry.sessionId}`} g={g} active={activeKey === `n:${g.entry.sessionId}`} />);
+  }
+  const calm = entries.length === 0 && ghosts.length === 0 && extras.length === 0 && otherRows && !stacked;
   return (
     <section ref={column} aria-label={label} data-testid={testId} data-calm={calm || undefined} className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')}
       style={stacked ? undefined : calm ? { flex: `0 0 ${HOME_PAGE.calmColumnPx}px` } : { flex: HOME_PAGE.columnFlex.needs }}>
@@ -202,36 +241,62 @@ function NeedsColumn({ list, fetched, now, activeKey, keysLive, narrow, onCopied
           <AllowAllSafeButton />
         </span> : null}
       </ColumnHead>
-      {entries.length === 0 && ghosts.length === 0 ? (calm ? <CalmColumn lastAnswered={lastAnswered} /> : <Empty id="needs" text={C.empty.needs} />) : (
+      {items.length === 0 ? (calm ? <CalmColumn lastAnswered={lastAnswered} /> : <Empty id="needs" text={C.empty.needs} />) : (
         <ul ref={listRef} className={cn('flex flex-col gap-3 pb-4', windowed && '[&>li]:[content-visibility:auto] [&>li]:[contain-intrinsic-size:auto_11rem]')}>{items}</ul>
       )}
     </section>
   );
 }
 
+/** The page's keys, said once under Needs you: the card's own keys (Allow, Deny, 1 2 3) are on its buttons. */
+function KeyHints() {
+  return (
+    <p data-testid="inbox-keys" className="-mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 type-caption text-subtle-foreground">
+      {C.keyHints.map((h) => <span key={h.word} className="flex items-center gap-1.5">{h.keys.map((k) => <Kbd key={k} keys={k} size="sm" />)}<span>{h.word}</span></span>)}
+    </p>
+  );
+}
+
 /* ── Working ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const isStalled = (sessionId: string, now: number): boolean => {
+  const silent = quietMs(lastSignal(sessionId), now);
+  return silent !== null && silent >= HOME_PAGE.quietAmberMs;
+};
 
 function WorkingColumn({ rows, activeKey, narrow, stacked }: { rows: ReturnType<typeof workingRows>; activeKey: string | null; narrow: boolean; stacked: boolean }) {
   // The one clock for every working row: this column redraws once a second, nothing above it does.
   const now = useNow(RENDERER.clockTickMs);
   const stop = useStopChat();
   const held = useHeld(rows, (r) => r.session.id);
+  // N10-81-08: one pass per tick, not two.
+  const stalled: typeof held = [];
+  const live: typeof held = [];
+  // ticket 1478: a chat kept working only by its own agents has no turn whose silence could mean stuck; its agents carry their own state.
+  for (const r of held) (!r.agentsOnly && isStalled(r.session.id, now) ? stalled : live).push(r);
   const [all, setAll] = useState(false);
-  const shown = all ? held : held.slice(0, HOME_PAGE.workingShown);
-  const hidden = held.length - shown.length;
+  const shown = all ? live : live.slice(0, HOME_PAGE.workingShown);
+  const hidden = live.length - shown.length;
   const listRef = useRef<HTMLUListElement>(null);
-  useListFlip(listRef, shown.map((r) => r.session.id).join(','));
-  useWorkingMessages(shown.map((r) => r.session.id));
+  useListFlip(listRef, [...stalled, ...shown].map((r) => r.session.id).join(','));
+  useWorkingMessages([...stalled, ...shown].map((r) => r.session.id));
+  const row = (r: (typeof held)[number], quiet: boolean) => (
+    <WorkingRow key={r.session.id} row={r} now={now} stalled={quiet} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />
+  );
   return (
     <section aria-label={C.columns.working} data-testid="inbox-col-working" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.working }}>
-      <ColumnHead label={C.columns.working} count={rows.length} />
-      {rows.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
-        <Card padded={false} className="mb-4 overflow-hidden">
-          <ul ref={listRef} className={GROUP}>
-            {shown.map((r) => <WorkingRow key={r.session.id} row={r} now={now} active={activeKey === `w:${r.session.id}`} narrow={narrow} onStop={(id) => void stop(id)} />)}
+      {stalled.length > 0 ? (
+        <>
+          <ColumnHead label={C.look} count={stalled.length} />
+          <ul data-testid="inbox-stalled" className={cn(GROUP, '-mx-2 mb-4')}>{stalled.map((r) => row(r, true))}</ul>
+        </>
+      ) : null}
+      <ColumnHead label={C.columns.working} count={live.length} />
+      {live.length === 0 ? <Empty id="working" text={C.empty.working} /> : (
+        <ul ref={listRef} className={cn(GROUP, '-mx-2 mb-4')}>
+            {shown.map((r) => row(r, false))}
             {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-working-more' }} /></li> : null}
-          </ul>
-        </Card>
+        </ul>
       )}
     </section>
   );
@@ -252,16 +317,14 @@ function DoneColumn({ rows, unsaved, tickets, now, activeKey, stacked }: {
     <section aria-label={C.columns.done} data-testid="inbox-col-done" className={cn('flex min-w-0 flex-col', stacked ? '' : 'min-h-0 overflow-y-auto pr-1')} style={stacked ? undefined : { flex: HOME_PAGE.columnFlex.done }}>
       <ColumnHead label={C.columns.done} count={rows.length} />
       {rows.length === 0 ? <Empty id="done" text={C.empty.done} /> : (
-        <Card padded={false} className="overflow-hidden">
-          <ul ref={listRef} className={GROUP}>
+        <ul ref={listRef} className={cn(GROUP, '-mx-2')}>
             {shown.map((r) => <DoneRow key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
             {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
-          </ul>
-        </Card>
+        </ul>
       )}
       <div className="mt-3 flex flex-col pb-4">
-        <Fold id="unsaved" label={C.unsaved} count={unsaved.length}>{unsaved.slice(0, HOME_PAGE.foldRowsMax).map((u) => <UnsavedItem key={u.projectId} u={u} now={now} />)}</Fold>
-        <Fold id="tickets" label={C.tickets} count={tickets.length}>{tickets.slice(0, HOME_PAGE.foldRowsMax).map((t) => <TicketItem key={t.key} t={t} now={now} />)}</Fold>
+        <Fold id="unsaved" label={C.unsaved} hint={C.unsavedHint} count={unsaved.length}>{unsaved.slice(0, HOME_PAGE.foldRowsMax).map((u) => <UnsavedItem key={u.projectId} u={u} now={now} />)}</Fold>
+        <Fold id="tickets" label={C.tickets} hint={C.ticketsHint} count={tickets.length}>{tickets.slice(0, HOME_PAGE.foldRowsMax).map((t) => <TicketItem key={t.key} t={t} now={now} />)}</Fold>
       </div>
     </section>
   );
@@ -278,28 +341,43 @@ function CalmEmpty() {
   const hasProjects = useIdx((st) => Object.values(st.projects).some(isListedProject));
   const front = useIdx((st) => st.windowProjectIds.find((id) => st.projects[id] && !st.projects[id]!.quick) ?? null);
   const kind = !hasProjects ? 'first' : front === null ? 'closed' : 'calm';
+  // ticket 1259 (large display): what the page holds, one next step, and beside them a small Inbox in use (invented rows), not a lone line in a field.
   return (
-    <div data-testid="home-next" data-home-next={kind} className="min-h-0 flex-1">
-      <EmptyState variant="page" size="large" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
-        action={<>
-          {kind === 'first'
-            ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
-            : kind === 'closed'
-              ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
-              : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>}
-          <ul data-testid="home-explain" className="mt-4 flex w-full flex-col gap-3 border-t border-border pt-6 text-left">
-            {C.calm.explain.map((x) => (
-              <li key={x.id} className="flex items-baseline gap-3 type-meta text-muted-foreground">
-                <span className="w-24 shrink-0 font-medium text-foreground">{x.word}</span><span className="min-w-0">{x.line}</span>
-              </li>
-            ))}
-          </ul>
-        </>} />
+    <div data-testid="home-next" data-home-next={kind} className="flex min-h-0 flex-1 flex-col">
+      <EmptyState variant="page" icon={kind === 'first' ? MessageSquarePlus : CircleCheck} title={kind === 'first' ? C.calm.noProjectTitle : C.calm.title} description={kind === 'first' ? C.calm.noProjectMeaning : C.calm.meaning}
+        benefits={C.calm.explain.map((x) => ({ icon: EXPLAIN_ICON[x.id], text: `${x.word}: ${x.line}` }))}
+        action={kind === 'first'
+          ? <Button data-testid="home-start-chat" onClick={() => void actions.newChat()}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>
+          : kind === 'closed'
+            ? <Button data-testid="home-projects" onClick={() => actions.openProjects()}>{C.openProjects}</Button>
+            : <Button data-testid="home-start-chat" onClick={() => void actions.newChatInProject(front!)}>{C.calm.startChat}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }
 
+const EXPLAIN_ICON = { needs: TriangleAlert, working: Loader2, done: CheckCheck } as const;
+
+/** Queued workers and workers that need you. A missing method is an empty list. */
+function useWaitingWorkers(): WorkerStamp[] {
+  const client = useClient();
+  const connection = useIdx((s) => s.connection);
+  const needsKey = useNeedsYouList().map((e) => e.sessionId).join(',');
+  const [rows, setRows] = useState<WorkerStamp[]>([]);
+  useEffect(() => {
+    if (connection !== 'open') return;
+    let alive = true;
+    const run = (): void => {
+      void client.call('orchestration.waiting', {}).then((r) => { if (alive) setRows(r.rows); }).catch(() => { if (alive) setRows([]); });
+    };
+    run();
+    const id = window.setInterval(run, 20_000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, [client, connection, needsKey]);
+  return rows;
+}
+
 function Body({ width }: { width: number | null }) {
+  const { ref: columnRef, max: columnMax, split } = usePageColumn<HTMLDivElement>();
   const store = useIdxStore();
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
@@ -312,19 +390,40 @@ function Body({ width }: { width: number | null }) {
   const fetched = usePendingRequests(needsList);
   const done = useDoneToday();
   const allowAll = useAllowAllSafe();
-  const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error'), [needsList, fetched]);
-  const approvalList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) !== 'error'), [needsList, fetched]);
+  // ticket 1328: a chat stopped at a usage limit needs you, but it did not fail: it is not counted or toned as a failure.
+  const failedList = useMemo(() => needsList.filter((e) => needsKind(e.waiting, fetched) === 'error' && !isLimitText(e.session.lastError)), [needsList, fetched]);
+  const sortedNeeds = useMemo(() => orderByProjectNewest(needsList.map((e) => ({ ...e, id: e.sessionId, at: e.since }))), [needsList]);
+  const workers = useWaitingWorkers();
+  const limits = useIdx((s) => s.resumeAt);
+  const queuedMap = useIdx((s) => s.queued);
+  const messageMap = useIdx((s) => s.messages);
+  const queuedIds = useMemo(() => {
+    const ids = new Set<string>(Object.keys(queuedMap));
+    for (const [id, list] of Object.entries(messageMap)) if (list.some((m) => m.queued)) ids.add(id);
+    return ids;
+  }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
-  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds }), [sessions, projects, pendingArchive, waitingIds]);
+  const chatAgents = useIdx((s) => s.chatAgents);
+  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds, agents: chatAgents }), [sessions, projects, pendingArchive, waitingIds, queuedIds, chatAgents]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
-  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy }), [done.results, sessions, projects, pendingArchive, attention, busy]);
+  const snoozes = useIdx((s) => s.snoozes);
+  const parked = usePrefs((p) => p.parked);
+  const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
+  const longIds = useMemo(() => new Set(done.results.filter(isLongRun).map((r) => r.sessionId)), [done.results]);
+  const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }).filter((r) => !longIds.has(r.session.id)), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away, longIds]);
+  const extras = useMemo(() => feedOf({
+    needs: sortedNeeds,
+    results: done.results,
+    limits: Object.values(limits).filter((l) => l.state === 'waiting'),
+    workers,
+  }).filter((r) => r.kind !== 'needs'), [sortedNeeds, done.results, limits, workers]);
   const unsaved = useMemo(() => unsavedRows({ cards, projects }), [cards, projects]);
   const tickets = useMemo(() => ticketRows(Object.values(sessions).filter((x) => listed(x, { projects, pendingArchive })), { waiting: waitingIds, attention, now }), [sessions, projects, pendingArchive, waitingIds, attention, now]);
 
   const narrow = width !== null && width < HOME_PAGE.narrowPx;
 
   // The keyboard: one row at a time across the columns, top to bottom (Needs you, Working, Done today).
-  const order = useMemo(() => walkOrder([...approvalList, ...failedList].map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [approvalList, failedList, working, doneList]);
+  const order = useMemo(() => walkOrder(sortedNeeds.map((e) => e.sessionId), working.map((w) => w.session.id), doneList.map((d) => d.session.id)), [sortedNeeds, working, doneList]);
   const [activeKey, setActive] = useState<string | null>(null);
   const [keysLive, setKeysLive] = useState(true);
   const lastIndex = useRef(0);
@@ -333,7 +432,12 @@ function Body({ width }: { width: number | null }) {
   const vacated = activeKey !== null && !order.includes(activeKey);
   const holding = vacated && answeredBy[activeKey.slice(2)] !== undefined;
   // While the answered card is still on screen, selection stays on it. The index it left is the next card, and only after the settle.
-  const live = holding ? activeKey : activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : order[Math.min(lastIndex.current, Math.max(0, order.length - 1))] ?? null;
+  // An answered request hands the selection to the next waiting card; when it was the last one, to the card above it (never to a Working row).
+  const after = (key: string): string | null => {
+    const waitingKeys = key.startsWith('n:') ? order.filter((k) => k.startsWith('n:')) : [];
+    return waitingKeys.length > 0 ? waitingKeys[Math.min(lastIndex.current, waitingKeys.length - 1)]! : order[Math.min(lastIndex.current, Math.max(0, order.length - 1))] ?? null;
+  };
+  const live = holding ? activeKey : activeKey !== null && order.includes(activeKey) ? activeKey : activeKey === null ? null : after(activeKey);
   if (holding && activeKey) holdRef.current = activeKey;
   if (live !== null && order.includes(live)) lastIndex.current = order.indexOf(live);
   useEffect(() => {
@@ -343,7 +447,8 @@ function Body({ width }: { width: number | null }) {
     holdRef.current = null;
     // The next card is selected, and it is not armed: a number key does nothing until j / k or an arrow moves the selection.
     setKeysLive(false);
-    setActive(order[lastIndex.current] ?? null);
+    setActive(after(activeKey));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `after` reads this render's order
   }, [activeKey, order, answeredBy]);
   const [copied, setCopied] = useState<boolean | null>(null);
   const markCopied = useCallback((ok: boolean) => setCopied(ok), []);
@@ -378,7 +483,24 @@ function Body({ width }: { width: number | null }) {
       };
       if (e.key === 'j' || e.key === 'ArrowDown') { move(1); return; }
       if (e.key === 'k' || e.key === 'ArrowUp') { move(-1); return; }
-      if (e.key === 'a' || e.key === 'A') { if (!inside && !focusIsIdle()) return; e.preventDefault(); allowAll.open(); return; }
+      if (e.key === 'a' || e.key === 'A') {
+        if (!inside && !focusIsIdle()) return;
+        e.preventDefault();
+        const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
+        const allow = sid && !e.shiftKey && e.key === 'a' ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-allow"]`) : null;
+        if (allow) allow.click();
+        else allowAll.open();
+        return;
+      }
+      if (e.key === 'd' || e.key === 'D') {
+        if (!inside && !focusIsIdle() || e.shiftKey) return;
+        const sid = cur?.startsWith('n:') ? cur.slice(2) : '';
+        const deny = sid ? document.querySelector<HTMLElement>(`[data-testid="inbox-row"][data-session="${CSS.escape(sid)}"] [data-testid="approval-deny"]`) : null;
+        if (!deny) return;
+        e.preventDefault();
+        deny.click();
+        return;
+      }
       if (cur === null) return;
       const id = cur.slice(2);
       const s = ss[id];
@@ -394,21 +516,52 @@ function Body({ width }: { width: number | null }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, allowAll, markCopied, store]);
 
-  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0;
-  if (nothing && done.loaded) return <CalmEmpty />;
+  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
+  if (nothing && done.loaded) {
+    return (
+      <div ref={columnRef} data-page-column style={{ maxWidth: columnMax }} className="mx-auto flex min-h-0 w-full flex-1 flex-col px-page-gutter pb-12 pt-8">
+        <header className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          <h1 className="page-title mr-auto">{C.title}</h1>
+          <InboxLimitsLine inline />
+        </header>
+        <CalmEmpty />
+      </div>
+    );
+  }
 
-  const needs = <NeedsColumn list={approvalList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0 || failedList.length > 0} />;
-  const failed = failedList.length > 0 ? <NeedsColumn list={failedList} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={null} otherRows label={C.columns.failed} countTone="danger" testId="inbox-col-failed" /> : null;
+  const badge = attentionBadge(needsList.length, failedList.length);
+  const needs = <NeedsColumn list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} narrow={narrow} onCopied={markCopied} stacked copied={copied} otherRows={working.length > 0 || doneList.length > 0} />;
   const work = <WorkingColumn rows={working} activeKey={live} narrow={narrow} stacked />;
   const finished = <DoneColumn rows={doneList} unsaved={unsaved} tickets={tickets} now={now} activeKey={live} stacked />;
-  const counts = C.counts(approvalList.length, working.length, doneList.length, failedList.length);
+  const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length);
+  // ticket 1259 (large display): on a big window, Needs you (the cards you answer) sits beside Working and Done today instead of above them,
+  // in a wider frame. Only when both sides have rows: one list alone keeps the one column. The DOM order and the j / k walk stay the same.
+  const twoUp = split !== null && needsList.length > 0 && (working.length > 0 || doneList.length > 0 || unsaved.length > 0 || tickets.length > 0);
   return (
     <>
-      {/* ticket 1183: one 960 px column, Needs you then Working then Done today. Each head carries its count, so the counts line is for screen readers only. */}
-      <h1 className="sr-only">{C.title}</h1>
       <p data-testid="inbox-counts" aria-live="polite" className="sr-only">{counts}</p>
-      <div data-testid="inbox-columns" data-columns={1} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-page-gutter pt-3">
-        <div className="flex w-full max-w-chat-max flex-col gap-6 pb-6">{needs}{failed}{work}{finished}</div>
+      <div data-testid="inbox-columns" data-columns={twoUp ? 2 : 1} className="scrollbar-gutter-stable flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto">
+        <div ref={columnRef} data-page-column style={{ maxWidth: twoUp ? split : columnMax }} className="mx-auto flex w-full min-w-0 flex-col gap-6 px-page-gutter pb-12 pt-3">
+          <header className="flex flex-wrap items-end gap-x-4 gap-y-2 pt-5 pb-1">
+            <div className="mr-auto flex min-w-0 flex-col gap-1">
+              <h1 className="page-title">{C.title}</h1>
+              <p aria-hidden data-testid="inbox-summary" className="type-meta text-muted-foreground">{counts}</p>
+            </div>
+            <InboxLimitsLine inline />
+          </header>
+          {twoUp ? (
+            <div data-inbox-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-stretch">
+              <div className="flex min-w-0 flex-col gap-6 pr-10">{needs}<KeyHints /></div>
+              <div className="flex min-w-0 flex-col gap-8 border-l border-border pl-10">{work}{finished}</div>
+            </div>
+          ) : (
+            <>
+              {needs}
+              {needsList.length > 0 ? <KeyHints /> : null}
+              {work}{finished}
+            </>
+          )}
+        </div>
       </div>
     </>
   );
@@ -429,8 +582,7 @@ export function InboxPage() {
   useProjectCardsSync();
   return (
     <SidebarHold.Provider value={hold}>
-      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 w-full flex-col">
-        <InboxLimitsLine />
+      <section ref={root} aria-label={C.title} data-testid="inbox-page" data-home-page data-width={width ?? undefined} className="@container flex h-full min-h-0 min-w-0 w-full flex-col">
         <Body width={width} />
       </section>
     </SidebarHold.Provider>

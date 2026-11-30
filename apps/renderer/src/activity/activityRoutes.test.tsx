@@ -54,7 +54,7 @@ describe('old routes land on Activity (ticket 1165)', () => {
   it('the footer popover\'s "Open Activity" row (and the old "See tokens used" link) open Activity', async () => {
     useLabsStore.setState({ snapshot: { features: [labRow()] }, load: 'ready' });
     const profiles = [makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' })];
-    const { user, store } = renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles, view: 'chat' } });
+    const { user, store } = renderWithIdx(<UsageBar />, { state: { profiles, view: 'chat' } });
     await user.click(await screen.findByRole('button', { name: new RegExp(USAGE_BAR.copy.open) }));
     await user.click(await screen.findByTestId('usage-bar-open-activity'));
     expect(store.getState().view).toBe('activity');

@@ -1,22 +1,24 @@
-import { Ellipsis, Plus } from 'lucide-react';
+import { Ellipsis, MessagesSquare, Plus } from 'lucide-react';
 import type { DragEvent, MouseEvent, Ref } from 'react';
 import { cn } from '../lib/cn';
 import { CHAT_DRAG_MIME } from '../store/columns';
 import { reorderDrag } from './reorder';
 import { dragSlop } from '../lib/clickSlop';
-import { DropdownMenu, IconButton, type MenuEntry, Tooltip } from '../ui';
+import { DropdownMenu, IconButton, type MenuEntry, Reveal, Tooltip } from '../ui';
 
-export const OPEN_NEW_COLUMN = 'Open in new column';
+export const OPEN_NEW_COLUMN = 'Open beside';
 
 /**
  * ticket 66: a sidebar / home row's hover actions: a project's "+" (new chat) and the ⋯ menu (also the row's right-click menu).
  * ticket 565: no "open in new window / tab" button lives on a row any more (it was clicked by mistake); that action is in the menu
  * (placeMenu for a project, the one chat-actions builder for a chat), ⌘-click, the drag-out and ⌘K. Opacity only (design language §7.0).
  */
-export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
+export function RowActions({ label, newChat, find, menuOpen, onMenuOpenChange, entries, dotsRef, className, inRow = false }: {
   label: string;
   /** ticket 382: a project row's "+": a new chat in it (on hover and focus, so it is not repeated under every project). */
   newChat?: { label: string; keys?: string | undefined; run: () => void } | undefined;
+  /** ticket 1264: an open project group's button: all its chats on the All chats page (search, filters, select many); the same chat-list icon as the All chats page. */
+  find?: { label: string; run: () => void } | undefined;
   menuOpen: boolean;
   onMenuOpenChange(open: boolean): void;
   entries: () => MenuEntry[];
@@ -26,8 +28,14 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
   inRow?: boolean;
 }) {
   return (
-    <div className={inRow ? cn('flex items-center gap-0.5 opacity-0 transition-quick group-hover/row:opacity-100 focus-within:opacity-100', menuOpen && 'opacity-100') : cn('absolute right-1 top-1 flex items-center gap-0.5 opacity-0 transition-quick group-hover:opacity-100 focus-within:opacity-100',
-      menuOpen && 'opacity-100', className)}>
+    // ticket 1339: in a kit Row the Row's trailing slot is the reveal; elsewhere these actions are a kit Reveal inside the header's reveal group.
+    <Reveal as="div" shown={menuOpen} className={inRow ? 'flex items-center gap-0.5' : cn('absolute right-1 top-1 flex items-center gap-0.5', className)}
+      {...(inRow ? { 'data-reveal': undefined } : {})}>
+      {find ? (
+        <Tooltip label={find.label}>
+          <IconButton label={find.label} size="xs" variant="quiet" data-row-find onClick={find.run}><MessagesSquare /></IconButton>
+        </Tooltip>
+      ) : null}
       {newChat ? (
         <Tooltip label={newChat.label} {...(newChat.keys ? { keys: newChat.keys } : {})}>
           <IconButton label={newChat.label} size="xs" variant="quiet" data-row-new-chat onClick={newChat.run}><Plus /></IconButton>
@@ -44,7 +52,7 @@ export function RowActions({ label, newChat, menuOpen, onMenuOpenChange, entries
             <Ellipsis />
           </IconButton>
         )} />
-    </div>
+    </Reveal>
   );
 }
 
@@ -78,7 +86,7 @@ export function dragOutProps(title: string, onOut: () => void, chatId?: string, 
       dragSlop.begin(e);
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', title);
-      // ticket 217: dropped on the chat area of a wide window, the chat opens in a new column.
+      // ticket 217, ticket 1273: dropped on the chat area of a wide window, the chat opens beside the focused one.
       if (chatId) e.dataTransfer.setData(CHAT_DRAG_MIME, chatId);
       if (reorder) reorderDrag.start(reorder.list, reorder.id);
       document.addEventListener('dragleave', onLeave);

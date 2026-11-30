@@ -1,6 +1,7 @@
 import { isIPv4, isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ANTIGRAVITY, AGY_CHAT, parseModelIds, type AccountKindId } from '@idx/protocol/config';
+import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { AccountConfig, Profile } from '@idx/protocol/schemas';
 
 /** What an account does to its CLI's env: inherited `unset` vars are removed first, then `env` is applied. */
@@ -22,6 +23,23 @@ export interface AccountEnvInput {
   dataRoot: string;
 }
 
+/**
+ * Ticket 1389: kinds that may start a list or status process with their own HOME on macOS, each with the reason. Empty on purpose:
+ * a command-line program started under a HOME with no login keychain makes macOS show "Keychain Not Found" on the person's screen.
+ */
+export const PROBE_HOME_ALLOWED: Readonly<Partial<Record<AccountKindId, string>>> = {};
+
+/**
+ * Ticket 1389: why a list or status process must NOT be started with this launch env (never started, so nothing can ask for the keychain),
+ * or undefined when it is safe. macOS only: a HOME other than the host's own hides the login keychain from the child.
+ */
+export function probeHomeBlock(base: Readonly<Record<string, string | undefined>>, launch: Pick<LaunchEnv, 'env'>, platform: string, kind: AccountKindId): string | undefined {
+  if (platform !== 'darwin') return undefined;
+  const home = launch.env.HOME;
+  if (home === undefined || home === base.HOME || PROBE_HOME_ALLOWED[kind] !== undefined) return undefined;
+  return 'This account keeps its own home folder, so its list is read from a chat, not a background check.';
+}
+
 const has = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 const without = (list: readonly string[], keep: Record<string, string>): string[] => list.filter((k) => !(k in keep));
 
@@ -30,6 +48,7 @@ export function accountFolder(dataRoot: string, id: string, kind: AccountKindId)
   if (kind === 'claude-subscription') return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.claudeDirName);
   if (geminiAuthTypeFor(kind) !== undefined) return join(dataRoot, ACCOUNTS.dirName, id, ACCOUNTS.geminiHomeName);
   if (kind === 'antigravity-google') return join(dataRoot, ACCOUNTS.dirName, id, ANTIGRAVITY.homeName);
+  if ((ACP_OWN_FOLDER_KINDS as readonly string[]).includes(kind)) return join(dataRoot, ACCOUNTS.dirName, id);
   return undefined;
 }
 
@@ -102,6 +121,8 @@ export function claudeConfigDirFor(i: Pick<AccountEnvInput, 'id' | 'config' | 'd
 /** What is missing before the account can run, in words; undefined when complete. */
 export function missingConfig(kind: AccountKindId, c: AccountConfig): string | undefined {
   switch (kind) {
+    case 'claude-keychain':
+      return has(c.secureStorageDir) ? undefined : 'Needs its Keychain slot folder';
     case 'claude-api-key':
     case 'gemini-api-key':
       return has(c.apiKey) ? undefined : 'Needs an API key';
@@ -162,6 +183,12 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
       env[E.claudeConfigDir] = claudeConfigDirFor(i);
       if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
       unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.claudeLoginDirEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
+      break;
+    case 'claude-keychain':
+      // IDX-1340: the default Claude folder (shared on purpose), its own Keychain slot. CLAUDE_CONFIG_DIR is left as the default
+      // setup has it; only the credentials that would outrank this login are removed.
+      if (has(c.secureStorageDir)) env[E.claudeSecureStorage] = c.secureStorageDir;
+      unsetFrom = [...ACCOUNTS.claudeCredentialEnv, ...ACCOUNTS.awsCredentialEnv, ...ACCOUNTS.claudeVertexEnv];
       break;
     case 'claude-api-key':
       if (has(c.apiKey)) env[E.anthropicApiKey] = c.apiKey;
@@ -236,6 +263,29 @@ export function buildAccountEnv(i: AccountEnvInput): LaunchEnv {
       if (has(c.gcpCredentialsFile)) env.GOOGLE_APPLICATION_CREDENTIALS = c.gcpCredentialsFile;
       unsetFrom = ACCOUNTS.geminiCredentialEnv;
       break;
+    case 'codex-home':
+      env.CODEX_HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'kimi-home':
+      env.KIMI_CODE_HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'grok-home':
+      env.GROK_HOME = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'cursor-home':
+      env.CURSOR_CONFIG_DIR = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'opencode-config':
+      env.OPENCODE_CONFIG_DIR = accountFolder(i.dataRoot, i.id, i.kind)!;
+      break;
+    case 'acp-home': {
+      const folder = accountFolder(i.dataRoot, i.id, i.kind)!;
+      env.HOME = folder;
+      env.XDG_CONFIG_HOME = join(folder, '.config');
+      env.XDG_DATA_HOME = join(folder, '.local', 'share');
+      if (has(c.acpHomeEnv) && /^[A-Z][A-Z0-9_]*$/.test(c.acpHomeEnv)) env[c.acpHomeEnv] = folder;
+      break;
+    }
   }
   // The user's extra variables apply last, as before (MCP keys etc.).
   Object.assign(env, i.extraEnv ?? {});

@@ -1,30 +1,33 @@
-import { DAY_MS, LAYOUT, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
-import { Ellipsis } from 'lucide-react';
+import { ACTIVITY_TEACH, DAY_MS, keysFor, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
+import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { DateRange, Dialog, DropdownMenu, IconButton, Segmented, toast, type MenuEntry } from '../ui';
+import { Button, DateRange, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, Segmented, toast, type MenuEntry } from '../ui';
+import { activityDay, activityDayRange } from './dates';
 import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
+import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { CostRegion } from './CostRegion';
 import { LimitsRegion } from './LimitsRegion';
+import { StatTiles } from './StatTiles';
 import { ScheduledRegion } from './ScheduledRegion';
 import { TimeRegion } from './TimeRegion';
 
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
 
-/** "Today" · "Yesterday" · "Nov 5 – Nov 11": the period the page shows, in words. */
+/** "Today" · "Yesterday" · a range in the one activity date format. */
 export function periodLabel(f: ActivityFilters, now: number): string {
   const { sinceMs, untilMs } = periodOf(f, now);
   const last = (untilMs ?? now + 1) - 1;
-  const d = (ts: number): string => { const x = new Date(ts); return `${COMPACT_TIME.months[x.getMonth()]} ${x.getDate()}`; };
   if (dayString(sinceMs) === dayString(last)) {
     const diff = Math.round((parseDay(dayString(now)) - parseDay(dayString(sinceMs))) / DAY_MS);
-    return diff === 0 ? COMPACT_TIME.today : diff === 1 ? COMPACT_TIME.yesterday : d(sinceMs);
+    return diff === 0 ? COMPACT_TIME.today : diff === 1 ? COMPACT_TIME.yesterday : activityDay(sinceMs);
   }
-  return `${d(sinceMs)} – ${d(last)}`;
+  return activityDayRange(sinceMs, last);
 }
 
 /**
@@ -44,6 +47,10 @@ export function ActivityPage() {
   const [rangeOpen, setRangeOpen] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const { ref: columnRef, max: single, split } = usePageColumn<HTMLDivElement>();
+  // ticket 1259 (large display): on a big window the page is two columns in a wider frame: Cost (charts and tables) at the left, the live
+  // limits, Time and Scheduled beside it. Below the split width it stays one column in the order Limits, Cost, Time, Scheduled.
+  const column = split ?? single;
   const { busy, run } = useRecheck();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
@@ -58,7 +65,10 @@ export function ActivityPage() {
 
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
-  const status = useAsync(() => client.call('usage.status', {}).then((s) => s.enabled).catch(() => null), [client, nonce]);
+  const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce]);
+  const status = { data: ledger.data === undefined ? undefined : ledger.data?.enabled ?? null };
+  // Nothing ever recorded (a new install): the page first says what it will show; the regions (live limits, schedules) follow as usual.
+  const nothing = ledger.data !== undefined && ledger.data !== null && ledger.data.rows === 0 && ledger.data.since === null;
   const custom = effectiveRange(filters) === 'custom';
   const stepBack = (): void => {
     if (custom) { const n = customDays(filters); set({ from: dayString(parseDay(filters.from) - n * DAY_MS), to: dayString(parseDay(filters.to) - n * DAY_MS) }); } else set({ offset: filters.offset + 1 });
@@ -95,10 +105,14 @@ export function ActivityPage() {
   ];
 
   return (
-    <div ref={scroller} className="@container h-0 min-h-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
-      <div className="sticky top-0 z-10 border-b border-border bg-background py-2">
-       <div style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex min-h-12 px-gutter flex-wrap items-center gap-x-3 gap-y-2">
+    <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
+      <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
+       <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 w-full min-w-0 flex-wrap items-center px-page-gutter gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
+        {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
+        <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
+          <CalendarClock aria-hidden />{SCHEDULES.copy.title}
+        </Button>
         <span className="flex-1" />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         {custom ? (
@@ -108,15 +122,47 @@ export function ActivityPage() {
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
       </div>
-      <div data-testid="activity-column" style={{ maxWidth: LAYOUT.activityColumnWidth }} className="mx-auto flex w-full flex-col gap-6 px-gutter pt-6 pb-12">
-        <LimitsRegion nonce={nonce} />
-        <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
-        <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
-        <ScheduledRegion nonce={nonce} />
+      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
+        <StatTiles query={query} nonce={nonce} />
+        {nothing ? <ActivityTeach /> : null}
+        {split !== null ? (
+          <div data-activity-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-8">
+            <div className="flex min-w-0 flex-col gap-10">
+              <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+            </div>
+            <div className="flex min-w-0 flex-col gap-10">
+              <LimitsRegion nonce={nonce} />
+              <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
+              <ScheduledRegion nonce={nonce} />
+            </div>
+          </div>
+        ) : (
+          <>
+            <LimitsRegion nonce={nonce} />
+            {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
+            <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+            <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
+            <ScheduledRegion nonce={nonce} />
+          </>
+        )}
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
       </Dialog>
+    </div>
+  );
+}
+
+const TEACH_ICONS = [DollarSign, Gauge, Clock, CalendarClock] as const;
+
+/** Activity before anything was recorded: one headline, what the page will show, one step, and beside it a small invented week (inert). */
+function ActivityTeach() {
+  const actions = useActions();
+  const T = ACTIVITY_TEACH;
+  return (
+    <div data-testid="activity-teach">
+      <EmptyState variant="page" icon={Gauge} title={T.title} description={T.meaning} benefits={T.benefits.map((text, i) => ({ icon: TEACH_ICONS[i] ?? Gauge, text }))}
+        action={<Button data-testid="activity-start-chat" onClick={() => void actions.newChat()}><MessageSquarePlus aria-hidden />{T.action}<Kbd keys={keysFor('chat.new')} tone="on-primary" /></Button>} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { PanelTab } from '../host/rpc';
 import type { FocusPane } from './closeFocused';
 import type { IdxState } from './store';
 
@@ -13,13 +14,15 @@ export type NewTarget = 'terminal' | 'browser' | 'chat' | 'none';
 
 type NewState = Pick<IdxState, 'view' | 'activeProjectId' | 'rightPanel' | 'drawer'>;
 
-export function newTarget(s: NewState, pane: FocusPane): NewTarget {
+/** `kind`: the panel group in focus (`focusedKind`); without one the panel's last asked tab decides. */
+export function newTarget(s: NewState, pane: FocusPane, kind?: PanelTab | null): NewTarget {
   if (s.view !== 'chat' || !s.activeProjectId) return 'chat';
   if (pane === 'drawer') return 'terminal';
   if (pane === 'panel') {
-    // The panel's own tab kind, open or just closed with its last tab (the area keeps the key).
-    if (s.rightPanel.tab === 'terminal') return 'terminal';
-    if (s.rightPanel.tab === 'browser') return 'browser';
+    // The focused group's kind, open or just closed with its last tab (the group keeps the key).
+    const t = kind ?? s.rightPanel.tab;
+    if (t === 'terminal') return 'terminal';
+    if (t === 'browser') return 'browser';
     return 'none';
   }
   return 'chat';

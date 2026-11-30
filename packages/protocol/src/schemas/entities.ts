@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AWAY_ANSWER } from '../config-away.js';
+import { LEAD } from '../config-lead.js';
 import { SPEND_ALERTS } from '../config-spend.js';
 import { ACCOUNT_KINDS, ACCOUNTS, CLAUDE_CLI, CONNECTIONS, PERMISSION_MODE_IDS, PHONE_ACCESS, PHONE_REMOTE, SANDBOX_CLEANUP_MAX_DAYS, GEMINI_CLI, GROK_CLI, CURSOR_CLI, CODEX_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_PROCESSES, APPROVALS, WORKING_RULES, KEEP_AWAKE, USAGE_SAMPLES, SMART_TITLES } from '../config.js';
 
@@ -41,7 +42,7 @@ export const Project = z.object({
 });
 export type Project = z.infer<typeof Project>;
 
-export const Provider = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
+export const Provider = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp']);
 export type Provider = z.infer<typeof Provider>;
 /** IDX-68: what kind of sign-in an account is (see ACCOUNT_KIND_INFO). */
 export const AccountKind = z.enum(ACCOUNT_KINDS);
@@ -92,6 +93,14 @@ export const AccountConfig = z.object({
   googleEmail: ConfigText.optional(),
   /** IDX-285 gemini-google: `yes` = the user notes this Google account has a Code Assist Standard / Enterprise licence (never checked). */
   codeAssistLicence: ConfigText.optional(),
+  /** An added agent's id (the row that names its command). */
+  acpAgentId: ConfigText.optional(),
+  /** The name shown for an added agent. */
+  acpName: ConfigText.optional(),
+  /** Two-letter mark for an added agent. */
+  acpMark: ConfigText.optional(),
+  /** Optional variable that points at this account's folder. */
+  acpHomeEnv: ConfigText.optional(),
 });
 export type AccountConfig = z.infer<typeof AccountConfig>;
 
@@ -122,13 +131,17 @@ export const Profile = z.object({
   lastCheckedAt: Timestamp.optional(),
   /** Ticket 279: how an app-made sign-in account uses the user's own setup; absent when sharing does not apply to it. */
   sharingMode: z.enum(['share', 'clean', 'selected']).optional(),
+  /** Ticket 1384: false when this account's agent is not installed or does not work on this Mac. Absent = usable or not known yet. */
+  available: z.boolean().optional(),
+  /** Ticket 1387: the person switched this account's agent off (Settings › Agents and accounts). Also `available: false`. Old phones ignore it. */
+  off: z.boolean().optional(),
 });
 export type Profile = z.infer<typeof Profile>;
 
 /** Ticket 282: what the host can add to the info panel; everything else comes from the account row and the CLI's own check. */
 export const AccountInfo = z.object({
   id: Id,
-  agent: z.enum(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']),
+  agent: z.enum(['claude', 'codex', 'gemini', 'antigravity', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp']),
   version: z.string().optional(),
   usedBy: z.object({ projects: z.number().int().nonnegative(), chats: z.number().int().nonnegative(), lastUsedAt: Timestamp.optional() }),
   models: z.object({ count: z.number().int().nonnegative(), listedAt: Timestamp }).optional(),
@@ -143,6 +156,15 @@ export const FolderValidation = z.object({
   checks: z.array(z.object({ id: z.string(), state: z.enum(['ok', 'warn', 'block']), text: z.string() })),
 });
 export type FolderValidation = z.infer<typeof FolderValidation>;
+
+/** IDX-1340: a Claude sign-in folder in the home folder (`~/.claude-<name>`), found by names only. `usedBy` = the account that already uses it. */
+export const ClaudeSignInCandidate = z.object({
+  path: z.string(),
+  name: z.string(),
+  kind: z.enum(['slot', 'config']),
+  usedBy: z.string().optional(),
+});
+export type ClaudeSignInCandidate = z.infer<typeof ClaudeSignInCandidate>;
 
 /** Ticket 279: "What this account inherits". `target` is the path inside the account's folder (absent for a settings layer). */
 export const AccountSharing = z.object({
@@ -291,6 +313,11 @@ export const UsageWindow = z.object({
   covered: z.boolean().optional(),
   /** IDX-364: when the rejection was reported (epoch ms); a rejection with no reset time expires from here. */
   statusAt: Timestamp.optional(),
+  /**
+   * When THIS window's figure was last reported (epoch ms). A report that names other windows only does not move it, so a window kept
+   * from an older report shows its own age. Absent on figures stored before it was tracked (the account's `updatedAt` stands in).
+   */
+  at: Timestamp.optional(),
 });
 export type UsageWindow = z.infer<typeof UsageWindow>;
 /** IDX-747: the last attempt to read an account's usage (event, poll or Re-check). `reportedAt` = when the figures were measured; a failure keeps the old figures. */
@@ -346,7 +373,7 @@ export const UsageRecheckRow = z.object({ accountId: Id, ok: z.boolean(), check:
 export type UsageRecheckRow = z.infer<typeof UsageRecheckRow>;
 export const AccountLabel = z.string().trim().min(1).max(ACCOUNTS.labelMax);
 
-export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'shell']);
+export const SessionKind = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh', 'acp', 'shell']);
 export type SessionKind = z.infer<typeof SessionKind>;
 export const SessionStatus = z.enum(['idle', 'working', 'needs_you', 'done', 'error']);
 export type SessionStatus = z.infer<typeof SessionStatus>;
@@ -417,6 +444,8 @@ export const Session = z.object({
   lastActivityAt: Timestamp.optional(),
   /** IDX-1163: when the running turn began; set only while the chat is working. Absent = not working, or a host before this field (readers fall back to lastActivityAt). */
   turnStartedAt: Timestamp.optional(),
+  /** The running turn's latest tool step in plain present tense ("Running pnpm test") and when it began. Set only while the chat is working; absent on an older host (readers say "Working" and count from the turn start). */
+  activity: z.object({ step: z.string().max(200), since: Timestamp }).optional(),
   pinned: z.boolean(),
   archived: z.boolean(),
   /** IDX-174: when it was archived and why. Absent = archived before the host recorded it. */
@@ -439,8 +468,13 @@ export const Session = z.object({
    * IDX-422: the chat was working or waiting when IDX restarted (update, quit, crash, host restart): "Interrupted by restart" with
    * a Continue action. `was`: 'working' = a turn was running; 'waiting' = it waited on an approval or an answer (asked again, never
    * answered for the user). Cleared by Continue, Dismiss, or any new message in the chat.
+   * Ticket 1382: `last` = the chat's last activity before the restart (the stale window is measured from it); `held` = why it was not
+   * carried on by itself (absent while it may still be, or once Continue ran). A chat with `held` shows under Needs you on the phone.
    */
-  restartInterrupt: z.object({ at: Timestamp, was: z.enum(['working', 'waiting']) }).optional(),
+  restartInterrupt: z.object({
+    at: Timestamp, was: z.enum(['working', 'waiting']), last: Timestamp.optional(),
+    held: z.enum(['off', 'stale', 'app-loop', 'chat-loop', 'stopped', 'metered', 'antigravity', 'terminal', 'no-resume', 'failed', 'limit']).optional(),
+  }).optional(),
   /** IDX-702: facts the host read from this chat by rules (no model). Absent = not read yet or nothing found. */
   labels: ChatLabels.optional(),
   /** IDX-1132: model title, description and tags. Absent until a smart update succeeds. A user title still wins on screen. */
@@ -528,7 +562,7 @@ export const PhoneDevice = z.object({
   pairedAt: Timestamp,
   lastSeenAt: Timestamp.optional(),
   /** How it last connected: through Tailscale (or another HTTPS proxy on this Mac) or straight over home Wi-Fi. */
-  lastVia: z.enum(['tailscale', 'lan']).optional(),
+  lastVia: z.enum(['tailscale', 'lan', 'away', 'relay']).optional(),
   /** Phone sockets open now. */
   connected: z.number().int().nonnegative(),
   /** IDX-624 S2: this phone's alert settings (defaults filled in) and whether it has a push subscription. */
@@ -536,6 +570,28 @@ export const PhoneDevice = z.object({
   /** IDX-746: the app version this phone last reported (handshake or pairing), and a notice when it and this Mac cannot work together. */
   appVersion: z.string().optional(),
   compat: z.enum(['phone-old', 'mac-old']).optional(),
+  /** IDX-1335: this phone registered a step-up key when it paired (it can confirm Run without asking once the Mac allows it). */
+  stepUp: z.boolean().optional(),
+  /** IDX-1347: paired from a QR inside the seal, and has since opened a sealed session with its secret and the token from that pairing. */
+  sealed: z.boolean().optional(),
+  /** IDX-1347: an iPhone app not paired with the seal: pairing it again from a QR encrypts home Wi-Fi (Settings shows one line). */
+  pairAgain: z.boolean().optional(),
+  /** IDX-1347: when this pairing replaced an earlier pairing of the same phone (Settings shows one dated line). */
+  replacedAt: z.number().optional(),
+  /** IDX-1365: this phone connected (or paired) since this Mac app started. The sheet keeps the QR up until one has. */
+  seenThisRun: z.boolean().optional(),
+  /** IDX-1365: paired inside the seal, but the phone has not opened its first sealed session yet (undone if it never does). */
+  pending: z.boolean().optional(),
+  /**
+   * IDX-1365: this pairing cannot connect as things are: it was made without encryption (for example copied from the regular IDX app,
+   * or a phone paired before encrypted home Wi-Fi), unencrypted home Wi-Fi is off and Tailscale does not run. Nothing is removed.
+   */
+  cannotConnect: z.literal('plainOff').optional(),
+  /** IDX-1373: what the phone said about itself (model, name, iOS, channel, build); absent for a pairing from before. Cleaned on the Mac. */
+  device: z.object({
+    kind: z.string().max(40).optional(), model: z.string().max(40).optional(), name: z.string().max(40).optional(), os: z.string().max(40).optional(),
+    channel: z.enum(['nightly', 'stable']).optional(), build: z.string().max(40).optional(), js: z.string().max(40).optional(),
+  }).optional(),
 });
 export type PhoneDevice = z.infer<typeof PhoneDevice>;
 
@@ -563,9 +619,54 @@ export const PhoneRemoteStatus = z.object({
   error: z.string().optional(),
   /** Addresses a phone on the same Wi-Fi can open (only while `lan`). */
   lanUrls: z.array(z.string()),
+  /** IDX-1364: the encrypted listener's port, while it listens (only the sealed link and find answer there). */
+  sealedPort: z.number().int().positive().optional(),
+  /** IDX-1364: this Mac's local addresses on the encrypted listener (a QR pairs there with unencrypted home Wi-Fi off and no Tailscale). */
+  sealedUrls: z.array(z.string()).optional(),
+  /** IDX-1364: the stored port, when it was taken and the host listens on another (`port`). */
+  wantedPort: z.number().int().positive().optional(),
+  /** IDX-1113: the away address the person entered (https), if any. */
+  awayAddress: z.string().optional(),
+  /** Relay server base. Absent means the field is empty. */
+  relayAddress: z.string().optional(),
+  /** What the relay link is doing. Present while phone access is on. */
+  relayState: z.enum(['off', 'connecting', 'waiting', 'online', 'unreachable']).optional(),
   tailscale: PhoneTailscale,
   /** Too many wrong pairing codes: pairing is refused until a new code is shown (a new code starts a fresh budget). */
   pairingLocked: z.boolean().optional(),
+  /** IDX-1335 (finding 5): Run without asking from the phone is allowed (Settings ▸ Phone; on by default). */
+  bypassFromPhone: z.boolean().optional(),
+  /** IDX-1347: false = unsealed home Wi-Fi connections are refused (Settings ▸ Phone). Absent = allowed, as before. */
+  plainHome: z.boolean().optional(),
+  /**
+   * IDX-1356: the one Settings switch "Allow unencrypted home Wi-Fi" = `lan && plainHome !== false` (today's stored values; nothing is
+   * rewritten until the owner flips it). Sealed home Wi-Fi and finding the Mac need no switch: they follow phone access.
+   */
+  unencryptedHome: z.boolean().optional(),
+  /** IDX-1356 R4-6: the find listener and advert are on (phones on this Wi-Fi can find this Mac). */
+  findOn: z.boolean().optional(),
+  /** A NEW phone may pair by finding this Mac ("Let a new phone pair by finding this Mac"; default off: pair by QR). */
+  findPair: z.boolean().optional(),
+  /**
+   * IDX-1356: a phone on the same Wi-Fi asks to pair (found by Bonjour, one tap on the phone). At most one at a time. The Mac shows three
+   * 6-digit numbers in random order (the exchange's code and two decoys; which one is real is never sent here); the phone shows its code;
+   * the owner clicks the one his phone shows. Present only while it waits for the click.
+   */
+  findRequest: z.object({ id: z.string().min(1), name: z.string(), choices: z.array(z.string().regex(/^\d{6}$/)).length(3), expiresAt: z.number() }).optional(),
+  /** IDX-1356: phones turned away three times ("Not this phone"); ignored until cleared in Settings ▸ Phone. */
+  findIgnored: z.array(z.object({ id: z.string().min(1), name: z.string(), at: z.number() })).optional(),
+  /** IDX-1356: this Mac's name in its Bonjour advert, while it advertises. */
+  findName: z.string().optional(),
+  /**
+   * IDX-1365: the last pairing attempt that reached this Mac and was refused, in the last 15 minutes, and why. `appOld` = it tried to
+   * pair without encryption on the Wi-Fi while unencrypted home Wi-Fi is off (an iPhone app older than this Mac expects, or a browser).
+   */
+  pairRefusal: z.object({ at: z.number(), reason: z.enum(['appOld', 'wrong', 'expired', 'limited', 'full', 'failed']), /** IDX-1369: attempts with this reason in the window. */ count: z.number().int().positive().optional() }).optional(),
+  /**
+   * IDX-1369 (review 3, F-1): when the live pairing code was last ended because an iPhone app sent it in the clear on the Wi-Fi. A sheet or
+   * Settings page that shows that QR drops it and makes a new one.
+   */
+  pairCodeEndedAt: z.number().optional(),
   devices: z.array(PhoneDevice),
 });
 export type PhoneRemoteStatus = z.infer<typeof PhoneRemoteStatus>;
@@ -575,6 +676,8 @@ export const PhonePairing = z.object({
   url: z.string().min(1),
   expiresAt: Timestamp,
   qr: z.array(z.array(z.boolean())),
+  /** IDX-1347: the exact text inside the QR (it may carry the sealed path's one-time secret, so the desktop never prints it). */
+  scan: z.string().optional(),
 });
 export type PhonePairing = z.infer<typeof PhonePairing>;
 /** IDX-624: a folder a phone may turn into a project (a subfolder of a folder that already holds projects). */
@@ -600,6 +703,8 @@ export const ClaudeDefaults = z.object({
   permissionMode: PermissionMode.nullable(),
   remoteControlAtStartup: z.boolean(),
   showThinkingSummaries: z.boolean(),
+  /** IDX-1269: how many `permissions.allow` rules the user's Claude settings hold (count only; the rules never leave the host). They run without a card in Ask first. */
+  allowRuleCount: z.number().int().nonnegative().optional(),
 });
 export type ClaudeDefaults = z.infer<typeof ClaudeDefaults>;
 
@@ -618,6 +723,11 @@ export const WorkedPart = z.object({
   type: z.literal('worked'),
   durationMs: z.number().int().nonnegative(),
   toolCount: z.number().int().nonnegative(),
+  /**
+   * ticket 1380: the model that ran this turn, stamped by the host when the turn ends (the agent's own report, else the model the
+   * turn was sent with). It names the reply's model for agents that report no usage (Cursor, a zero-token turn). Absent on older turns.
+   */
+  model: z.string().min(1).optional(),
 });
 /**
  * IDX-30: a turn's usage, from the CLI's result message. `inputTokens` / `outputTokens` are this turn's (cache reads
@@ -718,6 +828,11 @@ export const TaskPart = z.object({
   /** Agent type of a subagent, e.g. "Explore". */
   subagentType: z.string().optional(),
   description: z.string(),
+  /**
+   * IDX-1404: the plain sentence the agent wrote on the call that started it (a Bash call's `description`), kept on the task itself so
+   * its row keeps that name when the call is no longer among the loaded messages (only the newest page is loaded).
+   */
+  purpose: z.string().optional(),
   status: TaskStatus,
   /** Runs in the background (the turn did not wait for it). */
   background: z.boolean(),
@@ -792,12 +907,35 @@ export const NoticePart = z.object({
   /** IDX-739: "Stop asking for <label> in this project?" after enough Allows of one held kind in Bypass. `answer` once he chose. */
   /** IDX-742: IDX answered a question or plan for the person while they were away; `chose` is the option it picked (the row offers Change). */
   awayChoice: z.object({ chose: z.string().max(300) }).optional(),
+  /**
+   * IDX-1546: the record of a question, plan, form or approval once it is over: what was asked, what the person did, who and when.
+   * The title carries the one-line version; the fold opens to this. Built by the host from the stored request (`@idx/protocol/decision-record`).
+   */
+  decision: z.object({
+    kind: z.enum(['question', 'plan', 'form', 'approval']),
+    outcome: z.enum(['answered', 'skipped', 'away', 'allowed', 'denied', 'always', 'approved', 'kept_planning']),
+    who: z.enum(['mac', 'phone', 'agent', 'rule', 'away', 'none']),
+    /** The phone's name, or the words of the rule that answered. */
+    by: z.string().max(200).optional(),
+    at: Timestamp,
+    /** What was asked: the question text, the plan, the command, a form's message. */
+    asked: z.string().max(4000),
+    questions: z.array(z.object({
+      header: z.string().max(200).optional(),
+      question: z.string().max(2000),
+      multiSelect: z.boolean(),
+      options: z.array(z.object({ label: z.string().max(300), description: z.string().max(600).optional(), chosen: z.boolean() })).max(20),
+      /** What the person typed instead of an option. */
+      other: z.string().max(2000).optional(),
+    })).max(10).optional(),
+    note: z.string().max(2000).optional(),
+  }).optional(),
   /** ticket 824: what a Bypass chat's request was for: the whole command, the verdict and the rule the app already recorded. */
   approval: z.object({ command: z.string().max(4000), level: z.enum(['safe', 'caution', 'serious']), reason: z.string().max(500), ruleId: z.string().max(100).optional() }).optional(),
   /** IDX-916: the request ran in Bypass with something risky in it (the person was told): its kinds and how to undo it, when that is possible. */
   bypassRan: z.object({ kinds: z.array(z.string().max(40)).max(12), undo: z.string().max(1000).optional() }).optional(),
   /** IDX-729: the summary card of a finished child chat (Labs ▸ Orchestration). `detail` holds the child's own last answer, quoted. */
-  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative() }).optional(),
+  childResult: z.object({ childId: z.string(), outcome: z.enum(['done', 'failed', 'stopped']), cli: z.string(), model: z.string().nullable(), filesChanged: z.number().int().nonnegative(), branch: z.string().optional(), files: z.array(z.string().max(400)).max(30).optional(), broughtIn: z.boolean().optional() }).optional(),
   bypassOffer: z.object({ projectId: z.string(), key: z.string().max(200), label: z.string(), project: z.string(), answer: z.enum(['yes', 'no']).optional() }).optional(),
   /** compact: tokens before and after (after is absent on older CLIs). */
   preTokens: z.number().int().nonnegative().optional(),
@@ -805,6 +943,10 @@ export const NoticePart = z.object({
   /** limit: allowed | allowed_warning | rejected, and when the window resets (epoch ms). */
   limitStatus: z.string().optional(),
   resetsAt: Timestamp.optional(),
+  /** ticket 1380: on a "Model changed to …" notice, the model id the chat changed to, so replies after it can be named. Absent on older notices. */
+  switchedModel: z.string().min(1).optional(),
+  /** ticket 1380: on that notice, the model the last reply before it ran on (so older replies before the change can be named). */
+  switchedFrom: z.string().min(1).optional(),
 });
 export type NoticePart = z.infer<typeof NoticePart>;
 /** IDX-62: context-window use after a turn or a compaction (SDK getContextUsage, summary detail). Not rendered as a row. */
@@ -898,6 +1040,9 @@ export const Permission = z.object({
   autoAllowAt: Timestamp.optional(),
   /** IDX-585: how risky the judge thinks this is, with the reason. Computed by the host when the request is sent or read back; not stored. */
   risk: PermissionRisk.optional(),
+  /** The project folder and home the host judged this request against. Computed, not stored. Cards use these and no stand-in path. */
+  judgeCwd: z.string().min(1).optional(),
+  judgeHome: z.string().min(1).optional(),
   /** IDX-739: the chat is in Bypass and this request is on the held list (why, in plain words). Computed by the host; not stored. */
   held: z.object({ reason: z.string(), label: z.string(), key: z.string() }).optional(),
 });
@@ -910,7 +1055,8 @@ export const Bounds = z.object({
   height: z.number().int().positive(),
 });
 export type Bounds = z.infer<typeof Bounds>;
-export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details']);
+/** IDX-1247: `reports` is the project's HTML reports, its own tab (a browser is a browser). */
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports', 'info', 'agents']);
 export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({
@@ -1024,7 +1170,7 @@ const SafeProviderId = z.string().regex(/^[A-Za-z0-9-]+$/);
 /** What a terminal runs after the login shell starts. */
 export const TerminalLaunch = z.discriminatedUnion('type', [
   z.object({ type: z.literal('shell') }),
-  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional() }),
+  z.object({ type: z.literal('claude'), resumeId: SafeProviderId.optional(), remoteControl: z.boolean().optional(), /** IDX-1540: this conversation started in Claude Code's Code Mode, so a resume must set it too. */ codeMode: z.boolean().optional() }),
   /** Host pauses the chat driver (one-writer rule), then runs `claude --resume <providerSessionId>`. */
   z.object({ type: z.literal('claude-handoff'), sessionId: Id, remoteControl: z.boolean().optional() }),
   z.object({ type: z.literal('command'), file: Id, args: z.array(z.string()) }),
@@ -1077,27 +1223,45 @@ export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { ses
     case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
     case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
     case 'diff': return `diff:${v.projectId}`;
-    case 'file': return v.ref.path ? `file:${v.projectId}:${normalizeViewPath(v.ref.path)}` : null;
+    case 'file': {
+      if (!v.ref.path) return null;
+      const path = normalizeViewPath(v.ref.path);
+      if (path === null) return null;
+      return `file:${v.projectId}:${path}`;
+    }
     case 'browser': return v.ref.tabId ? `browser:${v.ref.tabId}` : null;
   }
 }
 
-/** `./src/a.ts`, `src//a.ts` and `src/x/../a.ts` are the same file view as `src/a.ts`. */
-export function normalizeViewPath(path: string): string {
+/**
+ * `./src/a.ts`, `src//a.ts` and `src/x/../a.ts` are the same file view as `src/a.ts`.
+ * A `..` that would leave the project is not a project file (`null`), so it cannot share the key of an in-project path.
+ */
+export function normalizeViewPath(path: string): string | null {
   const out: string[] = [];
   for (const seg of path.split('/')) {
     if (seg === '' || seg === '.') continue;
-    if (seg === '..') out.pop();
-    else out.push(seg);
+    if (seg === '..') {
+      if (out.length === 0) return null;
+      out.pop();
+      continue;
+    }
+    out.push(seg);
   }
   return out.join('/');
 }
 
-/** Contents of <root>/host.json, read by the desktop app to find the host. */
+/**
+ * Contents of <root>/host.json: how to find the host (pid, port). IDX-1334: the full token is never here. `bridgeToken` is the bridge-only
+ * credential for a tool server outside the app: it reaches `mcp.call` / `toolbox.bridge` and nothing else. A current host also writes it as
+ * `token`, so an older build still parses the lock and sees the host is alive; `token === bridgeToken` means "no full token here". An older
+ * lockfile's `token` (different from `bridgeToken`, or alone) is that host's full token.
+ */
 export const HostLock = z.object({
   pid: z.number().int().positive(),
   port: z.number().int().positive(),
-  token: z.string().min(16),
+  token: z.string().min(16).optional(),
+  bridgeToken: z.string().min(16).optional(),
   version: z.string(),
   protocol: z.number().int(),
   startedAt: Timestamp,
@@ -1106,6 +1270,9 @@ export const HostLock = z.object({
   hostId: z.string().optional(),
 });
 export type HostLock = z.infer<typeof HostLock>;
+/** IDX-1334: the full token a lockfile holds: only an older host's (`token` without a matching `bridgeToken`). */
+export const lockFullToken = (lock: { token?: string | undefined; bridgeToken?: string | undefined }): string | undefined =>
+  lock.token !== undefined && lock.token !== lock.bridgeToken ? lock.token : undefined;
 
 /**
  * IDX-701 ("the machine is just a value"): a path on one host. Today every path a host returns is on that host; a client
@@ -1121,6 +1288,8 @@ export const HostInfo = z.object({
   headless: z.boolean(),
   address: z.string(),
   version: z.string(),
+  /** The Mac's own short name, for "Asked 2 min ago · Studio". Absent on an older host. */
+  name: z.string().min(1).optional(),
 });
 export type HostInfo = z.infer<typeof HostInfo>;
 
@@ -1129,6 +1298,8 @@ export const SlashCommand = z.object({
   name: z.string().min(1), description: z.string(), argumentHint: z.string().optional(),
   /** IDX-45: bound to the CLI's own terminal UI (login, plugin, …); IDX opens a terminal for it. */
   terminalOnly: z.boolean().optional(),
+  /** When set, the message box inserts this text instead of `/name`. */
+  insert: z.string().optional(),
 });
 export type SlashCommand = z.infer<typeof SlashCommand>;
 /** Model picker entry, fed by the SDK's `supportedModels()`; never hardcoded (subsystem D). */
@@ -1258,6 +1429,17 @@ export const ModelInfo = z.object({
   resolvedModel: z.string().min(1).optional(),
   /** The CLI's own default row (`value === MODELS.defaultAlias`). */
   isDefault: z.boolean().optional(),
+  /**
+   * IDX-1370: plain facts the model's own server reported (a local Ollama list: size on disk, parameter count, quantisation, context).
+   * Shown on the picker's quiet second line; never guessed from the name.
+   */
+  facts: z.object({
+    local: z.boolean().optional(),
+    sizeBytes: z.number().nonnegative().optional(),
+    parameterSize: z.string().max(32).optional(),
+    quantization: z.string().max(32).optional(),
+    contextTokens: z.number().int().positive().optional(),
+  }).optional(),
 });
 export type ModelInfo = z.infer<typeof ModelInfo>;
 /** One file's unified patch for a single assistant turn (subsystem D). */
@@ -1320,6 +1502,12 @@ export const HostSettings = z.object({
   /** IDX-932: the "Run chats" and "Act for me" switches (CONTROL_GROUPS, config-control.ts). Absent = off. */
   mcpControlChats: z.boolean().optional(),
   mcpDangerous: z.boolean().optional(),
+  /** Kept so an old value still parses. The per-chat switch replaced it; a missing row there means on. */
+  mcpOrchestrate: z.boolean().optional(),
+  /** How many workers one chat runs at once. Absent = the default. */
+  workersAtOnce: z.number().int().min(LEAD.capMin).max(LEAD.capMax).optional(),
+  /** IDX-1271: Suggest memories (on by default; the person keeps or dismisses each). */
+  mcpProposeMemory: z.boolean().optional(),
   /** IDX-920: Settings > Data, the past-chats index (absent = on), and Settings > Connections, its two read-only tools for chats (absent = on). */
   recallIndex: z.boolean().optional(),
   recallTools: z.boolean().optional(),
@@ -1337,11 +1525,15 @@ export const HostSettings = z.object({
   codexEnabled: z.boolean().optional(),
   /** IDX-969: an explicit `kimi` path. Empty or absent = find it automatically. */
   kimiPath: z.string().max(KIMI_CLI.pathMaxLength).optional(),
-  /** IDX-969: Kimi Code is offered in the CLI picker only when this is on. Absent = off. */
+  /** Kimi is listed unless this is stored false. A missing value means listed. */
   kimiEnabled: z.boolean().optional(),
+  /** Ticket 1387: agents the person switched off (Settings › Agents and accounts). Off = never looked for, never offered, never run. Kept across updates. */
+  agentsOff: z.array(z.string().max(32)).max(24).optional(),
+  /** Ticket 1387: the model picker's old Hide list was moved into `agentsOff` once. */
+  agentsOffMigrated: z.boolean().optional(),
   /** IDX-970: an explicit `opencode` path. Empty or absent = find it automatically. */
   opencodePath: z.string().max(OPENCODE_CLI.pathMaxLength).optional(),
-  /** IDX-970: OpenCode is offered in the CLI picker only when this is on. Absent = off. */
+  /** OpenCode is listed unless this is stored false. A missing value means listed. */
   opencodeEnabled: z.boolean().optional(),
   /** IDX-971: an explicit `dsh` path. Empty or absent = find it automatically. */
   dshPath: z.string().max(DSH_CLI.pathMaxLength).optional(),
@@ -1349,8 +1541,12 @@ export const HostSettings = z.object({
   dshEnabled: z.boolean().optional(),
   /** Ticket 795: run `agy -p /usage`. Absent = on. */
   readAgyUsage: z.boolean().optional(),
+  /** IDX-1371: offer the models of a local Ollama (loopback, default port) in the model picker when no Ollama account exists. Absent = on. */
+  showLocalModels: z.boolean().optional(),
   /** Ticket 795: Grok plan usage from the saved sign-in. Absent = on. */
   readGrokUsage: z.boolean().optional(),
+  /** IDX-1267: read Kimi plan usage (or the API key balance) from what kimi saved. Absent = on. */
+  readKimiUsage: z.boolean().optional(),
   /** Ticket 795: Cursor plan usage from the saved sign-in. Absent = on. */
   readCursorUsage: z.boolean().optional(),
   /** IDX-63: phone access for new chats; absent = follow-claude. */
@@ -1372,7 +1568,7 @@ export const HostSettings = z.object({
   /** IDX-660: retired by IDX-916 (the secret kind's Bypass row decides); kept so an old stored value still parses. Never read. */
   approvalBypassAskSecrets: z.boolean().optional(),
   /** IDX-916 (was ticket 838): the kinds set to "Hold and ask" in Bypass (default: BYPASS_HELD.defaultHeld, none: every kind runs and is reported). */
-  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download'])).max(11).optional(),
+  approvalBypassHeld: z.array(z.enum(['publish', 'secret', 'spend', 'force-push', 'delete-outside', 'remote-delete', 'system', 'guardrail', 'write-outside', 'pipe-to-shell', 'download', 'app-data'])).max(12).optional(),
   /** IDX-916: where Bypass emails what it ran (absent or empty = no email), the sender, and an optional file holding RESEND_API_KEY. */
   bypassNoticeEmail: z.string().max(200).optional(),
   bypassNoticeEmailFrom: z.string().max(200).optional(),
@@ -1388,7 +1584,7 @@ export const HostSettings = z.object({
   emailChatFailed: z.boolean().optional(),
   emailUsageLimit: z.boolean().optional(),
   emailRelease: z.boolean().optional(),
-  /** IDX-191: archive chats that never got a message after they sat idle (Settings > General). Absent = off (IDX-192): a one-time start-up pass already archived the old blank chats. */
+  /** Archive chats that never got a message after they sat idle. A missing value means on (the host default). A stored false stays off. */
   tidyEmptyChats: z.boolean().optional(),
   /** IDX-709: once a day, send one tiny prompt to each installed CLI and record whether it answers (Settings > Diagnostics). Absent = off. */
   dailyRealCliCheck: z.boolean().optional(),
@@ -1411,8 +1607,21 @@ export const HostSettings = z.object({
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */
   notifySound: z.boolean().optional(),
-  /** IDX-636: also notify when a reply finishes in a chat he is not looking at. Absent = off (only Needs you notifies). */
+  /** Also notify when a reply finishes in a chat you are not looking at. A missing value means on. A stored false stays off. */
   notifyFinished: z.boolean().optional(),
+  /** Banners for an approval. Absent = on. The master switch still has to be on. */
+  notifyKindApproval: z.boolean().optional(),
+  /** Banners for a question. Absent = on. */
+  notifyKindQuestion: z.boolean().optional(),
+  /** Banners for a failure. Absent = on. */
+  notifyKindFailure: z.boolean().optional(),
+  /** Banners for a usage limit. Absent = on. */
+  notifyKindLimit: z.boolean().optional(),
+  /** Banners for a worker that is waiting. Absent = on. */
+  notifyKindWorker: z.boolean().optional(),
+  /** Quiet hours, local clock, 0–23. Absent or null = off. The same hour on both sides is off. */
+  notifyQuietStart: z.number().int().min(0).max(23).nullable().optional(),
+  notifyQuietEnd: z.number().int().min(0).max(23).nullable().optional(),
   /** IDX-699: keep the Mac awake while chats work. Absent = KEEP_AWAKE.defaultMode (On power adapter only). */
   keepAwake: z.enum(KEEP_AWAKE.modes).optional(),
   /** ticket 190: rule ids the user wants to be asked about every time ("Always ask for this kind"). */
@@ -1433,7 +1642,19 @@ export const HostSettings = z.object({
   shellModeExplained: z.boolean().optional(),
   /** IDX-422: after a restart, chats that were working carry on by themselves. Absent = off. */
   autoContinueInterrupted: z.boolean().optional(),
-  /** IDX-422: per-project override of the above (true = on, false = off); a project not listed follows the setting. */
+  /** IDX-897: a chat that hits a usage limit continues once at the reset by itself (LIMIT_CARD.resume). Absent = on. Kept so an old value still parses. The continue mode below decides; this switch no longer arms a wait. */
+  limitAutoContinue: z.boolean().optional(),
+  /** When a usage limit hits: ask, or follow the project's fallback order. Absent = ask. */
+  limitContinueMode: z.enum(['ask', 'auto']).optional(),
+  /** Per project, ask or automatic. A project not listed follows limitContinueMode. */
+  limitOnHitByProject: z.record(z.string().max(64), z.enum(['ask', 'auto'])).optional(),
+  /** Per project, the ordered fallback (wait, another account, another agent). At most eight steps. Empty = wait on this account when automatic. */
+  limitFallbackByProject: z.record(z.string().max(64), z.array(z.union([
+    z.object({ kind: z.literal('wait') }),
+    z.object({ kind: z.literal('account'), profileId: z.string().min(1).max(64) }),
+    z.object({ kind: z.literal('agent'), agent: z.string().min(1).max(32), profileId: z.string().min(1).max(64).optional() }),
+  ])).max(8)).optional(),
+  /** IDX-422: per-project override of autoContinueInterrupted (true = on, false = off); a project not listed follows the setting. */
   autoContinueByProject: z.record(z.string().max(64), z.boolean()).optional(),
   /** IDX-547: master switch for the Working rules pack. Absent or true = on; false sends nothing. */
   workingRulesEnabled: z.boolean().optional(),
@@ -1492,6 +1713,8 @@ export const RunningProcesses = z.object({
     perChatBytes: z.number().nonnegative(),
     /** maxLive x perChatBytes: what the limit may use. */
     maxBytes: z.number().nonnegative(),
+    /** IDX-1446: Claude terminal tabs open now; each takes one place of the limit (`maxLive` is what is left for chats). */
+    agentTerminals: z.number().int().nonnegative().optional(),
   }),
 });
 export type RunningProcesses = z.infer<typeof RunningProcesses>;

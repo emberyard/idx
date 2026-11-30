@@ -111,7 +111,7 @@ try {
   check('too many wrong codes lock pairing, and Settings says so', (await host.call('phone.status', {})).pairingLocked === true);
 
   // 2. A headless iPhone-sized Chrome pairs through the QR address.
-  chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${PORTS.chrome}`, `--user-data-dir=${join(DIR, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', detached: true });
+  chrome = spawn(CHROME, ['--headless=new', '--use-mock-keychain', '--password-store=basic', `--remote-debugging-port=${PORTS.chrome}`, `--user-data-dir=${join(DIR, 'chrome')}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', 'about:blank'], { stdio: 'ignore', detached: true });
   const target = await until('chrome page', async () => (await (await fetch(`http://127.0.0.1:${PORTS.chrome}/json/list`)).json()).find((t) => t.type === 'page'), 30000);
   P = await Cdp.open(target.webSocketDebuggerUrl);
   P.ws.addEventListener('message', (m) => {
@@ -171,7 +171,7 @@ try {
   await tap('[data-testid=new-chat]');
   await until('new chat', () => has('[data-testid=first-message]'), 10000);
   await P.eval(`document.querySelector('details.fold')?.setAttribute('open', '')`);
-  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Accept edits/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
+  check('New chat offers the agent and the phone modes (Bypass included, Auto and Don\'t ask stay on the Mac)', await P.eval(`(() => { const t = document.body.innerText; return /Claude/.test(t) && /Ask first/.test(t) && /Edits only/.test(t) && /Plan only/.test(t) && t.includes(${JSON.stringify(GLOSSARY.bypass)}) && !document.querySelector('[data-testid=mode-auto], [data-testid=mode-dont-ask]'); })()`));
   // IDX-679: Bypass asks first (the desktop's wording); Cancel keeps the mode.
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation', () => has('[data-testid=bypass-confirm]'), 5000);
@@ -179,11 +179,12 @@ try {
   await shot('2a-bypass-confirm');
   await tap('[data-testid=bypass-cancel]');
   check('Cancel leaves the mode on Ask first', await P.eval(`document.querySelector('[data-testid=mode-ask]').getAttribute('aria-pressed') === 'true'`));
-  await type('[data-testid=first-message]', '!permission please run the tests');
+  // The fake agent asks to run an ordinary test script (Low risk since #1068's classifier): the check is about answering from the phone, not about risk.
+  await type('[data-testid=first-message]', '!permission pnpm test');
   await shot('2-new-chat');
   await tap('[data-testid=start-chat]');
   await until('chat with approval', () => has('[data-testid=permission]'), 20000);
-  check('the chat opens with the message and the approval card', /please run the tests/.test(await text()));
+  check('the chat opens with the message and the approval card', /pnpm test/.test(await text()));
   await shot('3-approval');
   const chatHash = await P.eval('location.hash');
 
@@ -228,12 +229,12 @@ try {
   await tap('[data-testid=mode-bypass]');
   await until('bypass confirmation (chat)', () => has('[data-testid=bypass-confirm]'), 5000);
   await tap('[data-testid=bypass-ok]');
-  // IDX-1185: Bypass from a phone is refused until Face ID. The confirm still asks; nothing is recorded and the chat stays put.
-  const refused = await until('Bypass refused', () => P.eval(`document.body.innerText.includes(${JSON.stringify(PHONE_REMOTE.copy.bypassOnMac)}) ? true : null`), 8000).catch(() => false);
-  const modeNow = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode;
-  check('switching to Bypass from the phone is refused and the chat stays as it was', !!refused && modeNow !== 'bypass', { refused, modeNow });
-  check('a refused Bypass records nothing for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 0);
-  check('the chat does not show a Bypass badge', !(await P.eval(`/Bypass/.test(document.querySelector('[data-testid=mode-badge]')?.textContent ?? '')`)));
+  // IDX-1113: after the phone's own confirmation the host runs the chat in Bypass, records the project and writes one line naming the phone.
+  const modeNow = await until('chat in Bypass', async () => { const m = (await host.call('session.list', {})).find((x) => x.id === sid)?.permissionMode; return m === 'bypass' ? m : null; }, 8000).catch(() => null);
+  check('switching to Bypass from the phone, after its confirmation, runs the chat in Bypass', modeNow === 'bypass', { modeNow });
+  check('the phone confirmation is recorded for the project', Object.keys((await host.call('safety.get', {})).bypassConfirmed).length === 1);
+  const lines = (await host.call('session.messages', { id: sid })).messages.flatMap((m) => m.parts.filter((p) => p.type === 'notice').map((p) => p.title ?? ''));
+  check('the chat says which phone turned Run without asking on', lines.some((t) => t.startsWith('Run without asking turned on from ')), { lines });
   await shot('6a-bypass-chat');
 
   // S2. Alerts: the service worker, Turn on alerts, a test alert, chat alerts (names and state only), switches, a tap.
@@ -261,7 +262,7 @@ try {
   await host.call('session.send', { id: sA.id, input: { text: `!permission echo ${secret}` } });
   const appr = await until('approval alert', () => pushSvc.pushes.find((x) => x.payload.kind === 'approval' && x.payload.sessionId === sA.id), 15000).catch(() => null);
   check('S2: a chat waiting for approval alerts the phone: "alpha" / "<chat> · Needs you"', !!appr && appr.payload.title === 'alpha' && /Needs you$/.test(appr.payload.body) && appr.headers.urgency === 'high', appr?.payload);
-  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('please run the tests'));
+  check('S2: no alert holds message text', !JSON.stringify(pushSvc.pushes).includes(secret) && !JSON.stringify(pushSvc.pushes).includes('pnpm test'));
   // Answer it on the Mac: the turn finishes -> "Finished".
   const pendA = (await host.call('session.messages', { id: sA.id })).pendingPermissions[0];
   if (pendA) await host.call('session.answerPermission', { id: sA.id, permissionId: pendA.id, decision: 'allow' });
@@ -356,11 +357,12 @@ try {
   check('P0: a finished answer has a spoken-length summary and its files on the Mac (session.result)', !!resR && typeof resR.spokenSummary === 'string' && resR.spokenSummary.length > 0 && resR.spokenSummary.length <= 240 && resR.files.count === 1, resR);
   await P.send('Page.navigate', { url: `${base}/#/c/${encodeURIComponent(sR.id)}` });
   const card = await until('result card', () => P.eval(`(() => { const t = document.querySelector('[data-testid=turn-end-card]')?.innerText ?? ''; return t || null; })()`), 10000).catch(() => null);
-  check('P0: the chat shows the result card for that change (the file, the counts, Review)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && /Review/.test(card), card);
+  // IDX-1227 (landed) named the card's action from the shared word list ("See changes"), so read it from there.
+  check('P0: the chat shows the result card for that change (the file, the counts, See changes)', typeof card === 'string' && /notes\.md/.test(card) && /\+\d/.test(card) && card.includes(PHONE_REMOTE.v2.result.actionReview), card);
   await shot('p0-1-result');
   await tap('[data-testid=see-changes]');
   const diffShown = await until('changes view', () => P.eval(`(() => { const f = document.querySelector('[data-testid=diff-file]'); if (!f) return null; f.open = true; return f.innerText; })()`), 10000).catch(() => null);
-  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /\+fake edit/.test(diffShown), diffShown?.slice(0, 200));
+  check('P0: See changes opens the read-only changes view with the edited file and its added line', !!diffShown && /notes\.md/.test(diffShown) && /fake edit/.test(diffShown) && (await P.eval(`document.querySelector('[data-testid=diff-file] .diff-add, [data-testid=diff-file] [data-kind=add]') !== null || /\\n\\+\\n/.test(document.querySelector('[data-testid=diff-file]')?.innerText ?? '')`)), diffShown?.slice(0, 200));
   check('P0: the changes view offers no revert or undo', await P.eval(`![...document.querySelectorAll('button')].some((b) => /revert|undo/i.test(b.innerText))`));
   await shot('p0-2-changes');
 
@@ -490,7 +492,7 @@ try {
 
   const C = await rendererFor(PORTS, first.id);
   await C.eval(`window.__idxTest?.actions.openSettings('phone')`);
-  await until('settings phone', () => C.eval(`!!document.querySelector('[data-settings-dialog] [data-testid=phone-settings]')`), 10000).catch(() => null);
+  await until('settings phone', () => C.eval(`!!document.querySelector('[data-settings-page] [data-testid=phone-settings]')`), 10000).catch(() => null);
   const deskShot = await C.send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(OUT, 'desktop-settings-phone.png'), Buffer.from(deskShot.data, 'base64'));
   check('Settings > Phone lists the paired phone', await C.eval(`/iPhone/.test(document.querySelector('[data-testid=phone-settings]')?.innerText ?? '')`));

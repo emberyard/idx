@@ -6,7 +6,6 @@ import { PHONE_REMOTE } from '@idx/protocol/config';
 import type { ChatResult, Profile, Project, Session } from '@idx/protocol/schemas';
 import { NewChatScreen } from '../src/screens/NewChat';
 import { ResultDetailScreen } from '../src/screens/ResultDetail';
-import { InboxScreen } from '../src/screens/Inbox';
 import { useApp } from '../src/store';
 
 const frame = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -24,7 +23,7 @@ describe('IDX-746 native gaps', () => {
     await render(wrap(<NewChatScreen conn={conn} />));
     const starter = PHONE_REMOTE.v2.newChat.templatesList[0]!;
     await act(async () => { fireEvent.press(screen.getByTestId(`template-${starter.id}`)); });
-    expect(screen.getByTestId('first-message').props.value).toContain('checks');
+    expect(screen.getByTestId('composer').props.value).toContain('checks');
     expect(conn.call).not.toHaveBeenCalledWith('session.create', expect.anything());
   });
 
@@ -45,11 +44,50 @@ describe('IDX-746 native gaps', () => {
     expect(screen.getByTestId('result-reply')).toBeTruthy();
   });
 
-  it('the inbox shows the usage glance when a CLI reported a number', async () => {
-    useApp.setState({ usage: { enabled: true, accounts: [{ label: 'Claude', provider: 'claude', windows: [{ id: 'five_hour', percent: 42 }] }] } });
-    await render(wrap(<InboxScreen />));
-    expect(screen.getByTestId('usage-glance')).toHaveTextContent(/42%/);
-    fireEvent.press(screen.getByTestId('usage-glance'));
-    await waitFor(() => expect(useApp.getState().route.name).toBe('usage'));
+});
+
+describe('IDX-1113 New chat', () => {
+  const session = { id: 'n1', projectId: 'q', kind: 'claude', title: 'x', status: 'idle', archived: false, lastEventAt: 1, permissionMode: 'ask' } as unknown as Session;
+  const feats = (f: string[]) => ({ source: 'hello', hostVersion: '0.1.90', protocol: { current: 1, min: 1 }, features: new Set(f), phoneMin: null, phoneLatest: null, verdict: 'ok' }) as never;
+  const startWith = async (conn: Connection) => {
+    await render(wrap(<NewChatScreen conn={conn} />));
+    await act(async () => { fireEvent.changeText(screen.getByTestId('composer'), 'hello'); });
+    await act(async () => { fireEvent.press(screen.getByTestId('send')); });
+  };
+
+  it('starts a chat with no project through session.quickStart', async () => {
+    useApp.setState({ compat: feats(['quick.chat']) });
+    const calls: string[] = [];
+    const conn = { call: jest.fn(async (m: string) => { calls.push(m); return m === 'session.quickStart' ? { project: { id: 'q' }, session } : m === 'account.models' ? { models: [] } : { messageId: 'm' }; }) } as unknown as Connection;
+    await startWith(conn);
+    expect(calls).toContain('session.quickStart');
+    expect(calls).toContain('session.send');
+  });
+
+  it('on a Mac without session.quickStart it makes a scratch folder and chats in it', async () => {
+    useApp.setState({ compat: feats(['chat.core']) });
+    const calls: Array<[string, unknown]> = [];
+    const conn = { call: jest.fn(async (m: string, p: unknown) => { calls.push([m, p]); return m === 'project.createSandbox' ? { id: 'scratch' } : m === 'session.create' ? session : m === 'account.models' ? { models: [] } : { messageId: 'm' }; }) } as unknown as Connection;
+    await startWith(conn);
+    expect(calls.map(([m]) => m)).toEqual(expect.arrayContaining(['project.createSandbox', 'session.create', 'session.send']));
+    expect(calls.find(([m]) => m === 'session.create')![1]).toMatchObject({ projectId: 'scratch' });
+  });
+
+  it('shows the Mac\'s own reason when the start fails, not the generic sentence', async () => {
+    useApp.setState({ compat: feats(['quick.chat']) });
+    const conn = { call: jest.fn(async (m: string) => { if (m === 'session.quickStart') throw new Error('This account is billed per token. Start it on the Mac the first time.'); return { models: [] }; }) } as unknown as Connection;
+    await startWith(conn);
+    expect(await screen.findByTestId('new-chat-error')).toHaveTextContent(/^This account is billed per token\. Start it on the Mac the first time\./);
+  });
+
+  it('the mode picker lists all four modes in the desktop words; Run without asking can be picked (after the confirmation on the phone)', async () => {
+    const conn = { call: jest.fn(async () => ({ models: [] })) } as unknown as Connection;
+    await render(wrap(<NewChatScreen conn={conn} />));
+    await act(async () => { fireEvent.press(screen.getByTestId('mode-picker')); });
+    for (const id of ['ask', 'accept-edits', 'plan', 'bypass']) expect(screen.getByTestId(`mode-${id}`)).toBeTruthy();
+    expect(screen.getByTestId('mode-bypass')).toHaveTextContent(/Run without asking/);
+    expect(screen.getByTestId('mode-bypass').props.accessibilityState).toMatchObject({ disabled: false });
+    await act(async () => { fireEvent.press(screen.getByTestId('mode-bypass')); });
+    expect(screen.getByTestId('bypass-confirm')).toBeTruthy();
   });
 });

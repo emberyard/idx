@@ -14,10 +14,11 @@
 // Phase TERMINAL (fake claude TUI = scripts/live/fake-claude-hooks.mjs on PATH; hooks drive the status):
 //   4. CRASH with terminal chat A working and terminal chat B finished: the tabs come back, A shows the banner, B does not; nothing is typed
 //      before Continue; Continue types the note and Enter into A's CLI exactly once (B's CLI gets nothing).
+import { DatabaseSync } from 'node:sqlite';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, revealChatRow, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, TIP_OF, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, revealChatRow, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
 const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
@@ -42,10 +43,13 @@ const shot = async (name) => {
   await M.send('Emulation.clearDeviceMetricsOverride');
 };
 
+let autoOn = false; // phase 3 only
 const boot = async () => {
   run = await launch(DIR, PORTS, ENV);
   host = await hostRpc(DIR);
   await until('host ready', () => host.call('host.ping', {}).then(() => true), 20000);
+  // IDX-1433: Carry on after a restart is ON by default now (config-control autoContinueInterrupted, default true). Phases 1 and 2 test the manual Continue, so the setting is stored Off before the first kill (it persists across relaunches); phase 3 turns it on.
+  if (!autoOn) await host.call('settings.set', { autoContinueInterrupted: false });
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   M = await rendererFor(PORTS, first.id);
   await until('window ready', () => M.eval(`!!window.idx && !!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page], [data-placement]')`));
@@ -85,7 +89,7 @@ const openChat = async (id) => {
   await M.eval(`(document.querySelector('[data-chat-row="${id}"] button') || document.querySelector('[data-needs-row="${id}"] button')).click()`);
   await sleep(900);
 };
-const glyph = (id) => M.eval(`(() => { const row = document.querySelector('[data-chat-row="${id}"]'); if (!row) return null; const g = row.querySelector('[data-glyph]'); const btn = row.querySelector('button'); const desc = btn?.getAttribute('aria-description') ?? ''; return { glyph: g?.getAttribute('data-glyph') ?? null, title: desc || g?.getAttribute('title') || '', label: g?.getAttribute('aria-label') ?? null }; })()`);
+const glyph = (id) => M.eval(`(async () => { ${TIP_OF} const row = document.querySelector('[data-chat-row="${id}"]'); if (!row) return null; const g = row.querySelector('[data-glyph]'); const btn = row.querySelector('button'); const desc = btn?.getAttribute('aria-description') ?? ''; return { glyph: g?.getAttribute('data-glyph') ?? null, title: desc || (g ? await __tipOf(g) : ''), label: g?.getAttribute('aria-label') ?? null }; })()`);
 const windowState = async () => { const w = (await host.call('window.list', {}))[0]; return { projectIds: w.projectIds, activeProjectId: w.activeProjectId, activeSessionByProject: w.layout.activeSessionByProject ?? {} }; };
 
 // ============================== CHAT PHASE ==============================
@@ -126,7 +130,7 @@ async function chatPhase() {
   check('1 mark: the chat that was working is marked Interrupted by restart (working), idle now', a1.restartInterrupt?.was === 'working' && a1.status === 'idle', a1);
   check('1 mark: the chat that was waiting on an approval is marked (waiting)', w1.restartInterrupt?.was === 'waiting', w1);
   check('1 mark: the finished chat is not marked', q1.restartInterrupt === undefined, q1);
-  check('1 nothing was sent by itself (auto-continue is off by default)', (await noteTurns()).length === 0);
+  check('1 nothing was sent by itself (auto-continue stored Off for this phase)', (await noteTurns()).length === 0);
   void startsBefore;
   await openProject(M, P1.id);
   await revealChatRow(M, A.id);
@@ -151,6 +155,7 @@ async function chatPhase() {
   await shot('restart-2-waiting-row');
   await openChat(A.id);
   const startsA0 = (await startsOf(A.id)).length;
+  await until('Continue button on chat A', () => M.eval(`!!document.querySelector('[data-notice=restarted] [data-action=continue-restart]')`), 10000).catch(async () => { throw new Error(`no Continue on chat A: ${JSON.stringify(await M.eval(`document.querySelector('[data-notice=restarted]')?.outerHTML.slice(0, 300) ?? [...document.querySelectorAll('[data-notice]')].map((n) => n.getAttribute('data-notice'))`))}`); });
   await M.eval(`document.querySelector('[data-notice=restarted] [data-action=continue-restart]').click()`);
   await until('note delivered', async () => (await noteTurns(A.id)).length >= 1, 30000);
   check('1 Continue: the restart note was sent exactly once', await hold('one note', async () => (await noteTurns(A.id)).length === 1, 1500));
@@ -195,18 +200,23 @@ async function chatPhase() {
 
   // ---- 3. auto-continue ----
   await host.call('settings.set', { autoContinueInterrupted: true });
+  autoOn = true;
   await host.call('session.send', { id: A.id, input: { text: '!long:600000' } });
   await until('A working (3)', async () => (await sess(A.id))?.status === 'working', 20000);
   const W2 = await mk(P1.id);
   await host.call('session.send', { id: W2.id, input: { text: '!ask' } });
   await until('W2 waiting', async () => (await sess(W2.id))?.status === 'needs_you', 20000);
   await crash();
+  // IDX-1433: more than RESTART_RESUME.loop.maxLaunches (3) starts inside 10 minutes holds auto-continue as "app-loop"; this run has already started the app three times (restore, crash, quit),
+  // so the fourth start is cleared of that history here, to test the switch and not the loop guard (the guard has its own unit test, restart-resume.test.ts).
+  { const db = new DatabaseSync(join(DIR, 'data', 'idx.db')); db.prepare("DELETE FROM settings WHERE key = 'restart.launches'").run(); db.close(); }
   await boot();
   await until('auto-continued A', async () => (await noteTurns(A.id)).length >= 3, 40000).catch(() => null);
-  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', await hold('still three notes', async () => (await noteTurns(A.id)).length === 3, 2500), (await noteTurns(A.id)).length);
+  check('3 auto-continue (setting on): the chat that was working carried on by itself, exactly once', await hold('still three notes', async () => (await noteTurns(A.id)).length === 3, 2500), { notes: (await noteTurns(A.id)).length, mark: (await sess(A.id)).restartInterrupt });
   const w3 = await sess(W2.id);
   check('3 auto-continue: the chat that was waiting on an approval was NOT continued (asked again, never answered for you)', (await noteTurns(W2.id)).length === 0 && w3.restartInterrupt?.was === 'waiting' && w3.status === 'needs_you', { n: (await noteTurns(W2.id)).length, w3 });
   await host.call('settings.set', { autoContinueInterrupted: false });
+  autoOn = false;
   await shot('restart-4-auto-continued');
   host.close();
   await run.close().catch(() => undefined);

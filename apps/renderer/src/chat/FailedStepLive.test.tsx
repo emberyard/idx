@@ -14,34 +14,49 @@ const tool = (c: Partial<ToolCall>) => ({ kind: 'tool' as const, call: call(c) }
 describe('a failed step opens itself, live (IDX-283)', () => {
   it('a step that mounts running and then fails opens by itself', () => {
     const { container, rerender } = render(<ToolStep call={call({})} live now={0} />);
-    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Ran|Running/ })).toHaveAttribute('aria-expanded', 'false');
     rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
-    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Ran|Running/ })).toHaveAttribute('aria-expanded', 'true');
     expect(container.querySelector('[data-output][data-error]')).toHaveTextContent('boom');
   });
   it('a click by the user wins over the default, before and after the failure', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<ToolStep call={call({})} live now={0} />);
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
-    await user.click(screen.getByRole('button', { name: /Bash/ }));
+    await user.click(screen.getByRole('button', { name: /Ran|Running/ }));
+    await user.click(screen.getByRole('button', { name: /Ran|Running/ }));
     rerender(<ToolStep call={call({ output: 'Exit code 1\nboom', isError: true })} live now={0} />);
-    expect(screen.getByRole('button', { name: /Bash/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Ran|Running/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('an open failed step shows its error once (IDX-1499)', () => {
+  it('a long script fills the well\'s first lines, so the reason line stays under the open header', () => {
+    const script = 'set -e\ncd ~/Movies/shoot\nls -la\nfor f in *.mov; do\n  echo "== $f"\n  ffprobe -v error "$f"\ndone';
+    const out = ['Exit code 1', ...Array.from({ length: 12 }, (_, i) => (i === 8 ? 'ffprobe: clip_8.mov: Invalid data found when processing input' : `codec_name=h264 clip_${i}.mov`))].join('\n');
+    const { container } = render(<ToolStep call={call({ input: { command: script, description: 'List videos and probe their specs' }, output: out, isError: true })} live now={0} />);
+    expect(screen.getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('[data-failure-reason]')).toHaveTextContent('Invalid data found');
+  });
+  it('a short failure is in the well itself, so there is no second reason line', () => {
+    const { container } = render(<ToolStep call={call({ output: 'Exit code 1\nboom: file not found', isError: true })} live now={0} />);
+    expect(container.querySelector('[data-output][data-error]')).toHaveTextContent('boom: file not found');
+    expect(container.querySelector('[data-failure-reason]')).toBeNull();
   });
 });
 
 describe('the Worked row says how many failed (IDX-283)', () => {
   it('names the failure count on the closed row', () => {
     renderWithIdx(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: 'Exit code 1\nx', isError: true })] })} now={0} />);
-    const row = screen.getByRole('button', { name: /Worked/ });
-    expect(row).toHaveTextContent('Worked · 2 steps · 1 failed');
+    const row = screen.getByRole('button', { name: /^Ran 2 commands/ });
+    expect(row).toHaveTextContent('Ran 2 commands · 1 failed · 1m 34s');
     expect(row).toHaveAttribute('aria-expanded', 'false');
   });
   it('says nothing when nothing failed, and a never-ran call (tool_use_error) is not a failure', () => {
     renderWithIdx(<WorkRow item={work({ entries: [tool({ output: 'ok' }), tool({ id: 'b', output: '<tool_use_error>nope</tool_use_error>', isError: true })] })} now={0} />);
-    expect(screen.getByRole('button', { name: /Worked/ })).not.toHaveTextContent('failed');
+    expect(document.querySelector<HTMLElement>('[data-work-head] button')!).not.toHaveTextContent('failed');
   });
   it('counts failures while the turn is still working', () => {
     renderWithIdx(<WorkRow item={work({ live: true, durationMs: null, entries: [tool({ isError: true, output: 'Exit code 2\nx' })] })} now={5000} />);
-    expect(screen.getByRole('button', { name: /Working/ })).toHaveTextContent('1 failed');
+    expect(screen.getByRole('button', { name: /steps?/ })).toHaveTextContent('1 failed');
   });
 });

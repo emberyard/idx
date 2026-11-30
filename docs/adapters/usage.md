@@ -1,6 +1,6 @@
 # Usage ledger and what each CLI reports (IDX-496)
 
-Local only. One row per turn in `usage_events` (host database, migration v25), counts, ids and names, never content. Settings > Diagnostics > Usage ledger: switch (`usageTracking`), Export (JSON in Downloads), Reset. Code: `apps/host/src/usage/usage-ledger.ts`; thresholds and copy: `USAGE_LEDGER` in `packages/protocol/src/config.ts`.
+Local only. One row per turn in `usage_events` (host database, migration v25), counts, ids and names, never content. Settings > Data and privacy > Recorded activity: switch (`usageTracking`), Export (JSON in Downloads), Reset. Code: `apps/host/src/usage/usage-ledger.ts`; thresholds and copy: `USAGE_LEDGER` in `packages/protocol/src/config.ts`.
 
 ## What each CLI reports per turn
 

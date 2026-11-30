@@ -149,7 +149,7 @@ test('gate plan: names match check:pr and CI; shards and split are configurable'
     assert.ok(names.includes(n), n);
   }
   const checkPr = readFileSync(join(HERE, '../dev/check-pr.mjs'), 'utf8');
-  for (const n of ['changelog has entry for version', 'README version matches package.json', 'no personal strings in shipped source', 'fake CLIs match captures', 'phone protocol compatible', 'changelog fragments valid', 'changelog fragment for the ticket']) {
+  for (const n of ['changelog has entry for version', 'README version matches package.json', 'no personal strings in shipped source', 'fake CLIs match captures', 'phone protocol compatible', 'changelog fragments valid']) {
     assert.ok(checkPr.includes(`'${n}'`), `check:pr still names "${n}"`);
   }
   assert.equal(p.boxes.length, 6);
@@ -263,6 +263,6 @@ test('parity: the gate runs the same commands as the CI workflow', () => {
     assert.ok(ci.includes(c), `ci.yml still runs: ${c}`);
     assert.ok(cmds.includes(c), `the remote gate runs: ${c}`);
   }
-  assert.ok(ci.includes('pnpm --filter @idx/renderer exec vitest run --shard=${{ matrix.shard }}/4'));
+  assert.ok(ci.includes('pnpm --filter @idx/renderer exec vitest run')); // ticket 1386: one runner, so the whole renderer suite in one step
   assert.ok(cmds.includes('pnpm --filter @idx/renderer exec vitest run --shard=1/4'));
 });

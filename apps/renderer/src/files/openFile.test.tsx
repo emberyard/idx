@@ -158,7 +158,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       expect(await screen.findByRole('heading', { name: 'Findings' })).toBeInTheDocument();
       expect(screen.getByRole('table')).toBeInTheDocument();
       expect(pm().readMarkdown).toHaveBeenCalledWith(abs);
-      expect(screen.getAllByTitle(abs).length).toBeGreaterThan(0); // the file path is shown on top
+      expect(screen.getByTestId('file-path')).toHaveTextContent('notes.md'); // ticket 1338: the path line (full path in its tooltip)
       await user.click(screen.getByRole('tab', { name: 'Raw' }));
       await waitFor(() => expect(screen.getByTestId('file-view').textContent).toContain('# Findings'));
     });
@@ -196,10 +196,10 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
   });
   it('the menu is the same everywhere: app, editor, Reveal, Copy path, and Copy path:line only with a line', () => {
     const ids = (e: ReturnType<typeof fileMenu>) => e.filter((x) => x.kind === 'item').map((x) => x.kind === 'item' ? x.label : '');
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, expect.stringMatching(/^Open in /), 'Reveal in Finder', 'Copy path']);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))).toEqual([FILE_OPEN.copy.openIn, 'Open with default app', 'Reveal in Finder', 'Copy path']); // IDX-1247: no editor until one is chosen
     expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts`, line: 3 }))).toContain('Copy path:line');
     usePrefs.getState().update({ fileOpen: 'editor' });
-    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open in (?!IDX)/);
+    expect(ids(fileMenu(deps(), { abs: `${ROOT}/a.ts` }))[0]).toMatch(/^Open (in|with) (?!IDX)/);
   });
   it('Copy path:line copies the path with its line', async () => {
     userEvent.setup();
@@ -214,7 +214,8 @@ describe('ticket 365: the surfaces use it', () => {
   it('a chat path with :line:col links to the file at that line (Details), ⌘-click goes to the editor, right-click shows the menu', async () => {
     const client = createFakeHost({ 'files.tree': () => [{ name: 'a.ts', path: 'src/a.ts', kind: 'file' }] });
     const { user } = renderWithIdx(<ChatLinksProvider projectId="p1" root={ROOT}><p><FileLink path="src/a.ts:12:5">src/a.ts:12:5</FileLink></p></ChatLinksProvider>, { state: state(), client });
-    const link = await screen.findByTitle(`${ROOT}/src/a.ts`);
+    const link = await screen.findByRole('link', { name: 'src/a.ts:12:5' });
+    expect(link).toHaveAttribute('aria-description', `${ROOT}/src/a.ts`);
     await user.click(link);
     expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: `${ROOT}/src/a.ts` });
     expect(useFileLine.getState().at).toMatchObject({ line: 12 });
@@ -223,7 +224,8 @@ describe('ticket 365: the surfaces use it', () => {
     await user.keyboard('{/Meta}');
     expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/src/a.ts`, expect.anything());
     fireEvent.contextMenu(link);
-    for (const n of [/^Open in IDX/, /^Open in /, /Reveal in Finder/, /^Copy path$/, /Copy path:line/]) expect((await screen.findAllByRole('menuitem', { name: n })).length).toBeGreaterThan(0);
+    // IDX-1331: a link's menu uses the same four names everywhere.
+    for (const n of [/^Open in IDX$/, /^Open outside$/, /^Copy path$/, /^Reveal in Finder$/]) expect((await screen.findAllByRole('menuitem', { name: n })).length).toBeGreaterThan(0);
   });
   it('a terminal path: click opens Details of the chat in front at the line; ⌘-click the editor', () => {
     const ctx = { id: 't1', projectId: 'p1', cwd: ROOT };
@@ -273,5 +275,19 @@ describe('ticket 365: Settings > Clicking a file opens', () => {
     expect(screen.getByText(/A click opens a file in .*⌘-click opens it in Details/)).toBeInTheDocument();
     expect(sanitizePrefs({ fileOpen: 'evil' }).fileOpen).toBe('idx');
     expect(sanitizePrefs({ fileOpen: 'editor' }).fileOpen).toBe('editor');
+  });
+});
+
+describe('IDX-1247: nothing opens in an editor unless the person asked', () => {
+  it('a plain click opens in IDX even with Cursor installed; "Open in editor" with no editor chosen uses the system default app', async () => {
+    const { useInstalledEditors } = await import('../lib/editor');
+    act(() => { useInstalledEditors.setState({ list: ['cursor', 'vscode'], loading: false }); usePrefs.getState().update({ ...DEFAULT_PREFS }); });
+    expect(DEFAULT_PREFS.fileOpen).toBe('idx');
+    expect(DEFAULT_PREFS.editor).toBeNull();
+    expect(openFile(deps(), { abs: `${ROOT}/a.ts` })).toBe('idx');
+    expect(pm().openInEditor).not.toHaveBeenCalled();
+    openFile(deps(), { abs: `${ROOT}/a.ts` }, { way: 'editor' });
+    expect(pm().openInEditor).toHaveBeenCalledWith(`${ROOT}/a.ts`, 'default');
+    expect(pm().openInEditor).not.toHaveBeenCalledWith(expect.anything(), 'cursor');
   });
 });

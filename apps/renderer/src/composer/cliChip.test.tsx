@@ -6,6 +6,7 @@ import { TerminalDraftStart } from '../app/TerminalDraftStart';
 import type { ModelInfo } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { openModelTray, pickAgent, trayRow } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { isMetered } from '../store/profiles';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
@@ -13,6 +14,7 @@ import { billedModelConfirmed, isBilledModel } from './billedModel';
 import { Composer } from './Composer';
 import { CliPicker } from './Pickers';
 import { buildModelMenu, cursorAutoTarget } from './models';
+import { tipOf } from '../test/tooltip';
 
 /** ticket 472: the CLI chip comes first (CLI, Model, Effort, Mode) on every surface, is fixed once a chat starts, and a billed Cursor model asks once per project. */
 const inc = (v: string) => ({ value: v, displayName: v, description: CURSOR_CLI.copy.includedBadge });
@@ -40,13 +42,16 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: agent chip first, named by the agent', () => {
-  it('composer order is agent, Model, Mode (effort stays in the palette)', async () => {
+  it('v5: the message box row is the mode at the left and the one model chip (agent mark, model, effort) at the right; no sliders chip', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
     const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(visible).toEqual(['profile', 'model', 'mode']);
+    // ticket 1266: effort is part of the one model choice (named on the model chip, set in its tray), not a chip of its own.
+    const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
+    expect(shown).toEqual(['mode', 'model']);
+    expect(visible.slice(0, 2)).toEqual(['mode', 'model']);
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
-    expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).not.toBeNull();
+    expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
   });
   it('the Start card keeps the same order (agent, Model, Effort, Mode)', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
@@ -83,8 +88,7 @@ describe('ticket 472: agent chip first, named by the agent', () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     const box = await screen.findByRole('textbox', { name: 'Message' });
     await user.type(box, 'keep this');
-    await user.click(screen.getByRole('button', { name: /^Agent: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: /^Grok/ }));
+    await pickAgent(user, /^Grok/);
     expect(store.getState().draft.profileId).toBe('grok');
     expect(box).toHaveValue('keep this');
   });
@@ -106,7 +110,8 @@ describe('ticket 472: the agent is fixed once the chat has started', () => {
     const chip = screen.getByRole('button', { name: 'Agent: Cursor' });
     expect(chip).toBeDisabled();
     expect(chip).toHaveAttribute('data-locked', 'true');
-    expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Cursor'));
+    expect(chip.getAttribute('aria-description')).toContain(CLI_CHIP.fixed('Cursor'));
+    expect(chip).not.toHaveAttribute('title');
     // IDX-793: a started chat still shows the CLI name. A compact slab is what drops it.
     expect(chip.querySelector('[data-picker-label]')).toHaveTextContent('Cursor');
   });
@@ -114,7 +119,7 @@ describe('ticket 472: the agent is fixed once the chat has started', () => {
     const { user } = started('personal', 'claude', [personal, work, gem]);
     const chip = screen.getByRole('button', { name: 'Agent: Claude · Personal' });
     expect(chip).toBeEnabled();
-    expect(chip.getAttribute('title')).toContain(CLI_CHIP.fixed('Claude'));
+    expect(chip.getAttribute('aria-description')).toContain(CLI_CHIP.fixed('Claude'));
     await user.click(chip);
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     expect(within(menu).getByRole('menuitem', { name: /^Work/ })).toBeInTheDocument();
@@ -122,16 +127,32 @@ describe('ticket 472: the agent is fixed once the chat has started', () => {
   });
 });
 
+describe('IDX-1408: a chip hover never doubles a full stop', () => {
+  for (const [profileId, kind, agent] of [['agy', 'gemini', 'antigravity'], ['personal', 'claude', 'claude'], ['cur', 'cursor', 'cursor']] as const) {
+    it(`a started ${agent} chat: the agent chip's hover reads one sentence after another`, () => {
+      renderWithIdx(<CliPicker />, { client: host([]), state: {
+        activeProjectId: 'p1', projects: { p1: project('p1') }, profiles: ALL, activeSessionByProject: { p1: 's1' },
+        sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind, profileId }) }, draft: { model: null, mode: 'ask', profileId },
+      } as never });
+      const chip = document.querySelector('[data-picker="profile"]')!;
+      const tip = chip.getAttribute('aria-description') ?? '';
+      expect(tip).toContain(CLI_CHIP.fixed(AGENT_CHOICE_LABEL[agent]));
+      expect(tip).not.toMatch(/\.\s*\./);
+    });
+  }
+});
+
 describe('ticket 472 / ticket 476: the Start card only offers agents that can start a terminal chat', () => {
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
-    expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false });
+    expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false, acp: false });
     await user.click(screen.getByRole('button', { name: /^Agent: / }));
     const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
     const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
     expect(row).toHaveAttribute('aria-disabled', 'true');
     expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
-    expect(row).toHaveAttribute('title', expect.stringContaining('Gemini'));
+    expect(row).not.toHaveAttribute('title');
+    expect(tipOf(row)).toContain('Gemini');
     for (const name of ['Antigravity', 'Grok', 'Cursor']) expect(within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) })).not.toHaveAttribute('aria-disabled');
     await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
     expect(store.getState().draft.profileId).toBe('grok');
@@ -146,8 +167,8 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
 
 describe('ticket 472: a Cursor model that bills per token asks once per project', () => {
   const pickBilled = async (user: ReturnType<typeof renderWithIdx>['user'], name = 'gpt-5.3-codex-high') => {
-    await user.click(await screen.findByRole('button', { name: /^Model: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) }));
+    const tray = await openModelTray(user);
+    await user.click(trayRow(tray, name));
   };
   it('first time asks (what it costs per token class; included stays free), Cancel changes nothing, yes applies and is remembered for the project', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
@@ -164,7 +185,7 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
     expect(billedModelConfirmed('p1', 'gpt-5.3-codex-high')).toBe(true);
     // Another billed model in the same project: no second question.
     await pickBilled(user, 'claude-opus-5-thinking-high');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
     await waitFor(() => expect(store.getState().draft.model).toBe('claude-opus-5-thinking-high'));
   });
   it('another project asks again', async () => {
@@ -176,11 +197,10 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
   it('included models and Auto never ask', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
     await pickBilled(user, 'composer-2.5');
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
     await waitFor(() => expect(store.getState().draft.model).toBe('composer-2.5'));
-    await user.click(screen.getByRole('button', { name: /^Model: / }));
-    await user.click(await screen.findByRole('menuitemcheckbox', { name: new RegExp(`^${MODELS.autoLabel}`) }));
-    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(trayRow(await openModelTray(user), new RegExp(`^${MODELS.autoLabel}`)));
+    expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
   });
   it('a billed model that comes back from memory in a project that never said yes is not used silently: back to Auto', async () => {
     const { store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur', { model: 'gpt-5.3-codex-high' }) as never });
@@ -222,7 +242,8 @@ describe('IDX-1183 UX-03: agents the host cannot find are not choices', () => {
     await user.click(screen.getByRole('button', { name: /^Agent: / }));
     expect(await screen.findByText(CLI_READINESS.notInstalledGroup)).toBeInTheDocument();
     const row = screen.getByRole('menuitem', { name: new RegExp(`^${AGENT_CHOICE_LABEL.gemini}`) });
-    expect(row).toHaveAttribute('title', CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
+    expect(row).not.toHaveAttribute('title');
+    expect(tipOf(row)).toBe(CLI_READINESS.notInstalledRowHint(AGENT_CHOICE_LABEL.gemini));
     expect(screen.getByRole('menuitemcheckbox', { name: new RegExp(`^${AGENT_CHOICE_LABEL.grok}`) })).toBeInTheDocument(); // an installed one stays a choice
     await user.click(row);
     expect(store.getState().draft.profileId).toBe('personal');

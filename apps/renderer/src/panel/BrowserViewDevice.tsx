@@ -33,7 +33,7 @@ export function BrowserDeviceBar({ device, onChange }: { device: DeviceMode; onC
     else { setW(String(width)); setH(String(height)); }
   };
   return (
-    <div role="toolbar" aria-label="Device toolbar" className="flex items-center gap-1 border-b border-border px-2 pb-2 text-xs">
+    <div role="toolbar" aria-label="Device toolbar" className="flex min-w-0 flex-wrap items-center gap-1 border-b border-border px-2 pb-2 text-xs">
       <DropdownMenu label="Device" entries={entries} trigger={(p) => <Button {...p} size="xs" variant="secondary">{label}</Button>} />
       <Input aria-label="Width" inputMode="numeric" className="w-device-dim text-center tabular-nums" value={w}
         onChange={(e) => setW(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />

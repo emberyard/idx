@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
-import type { CliId } from '#config';
+import { ACCOUNT_KIND_INFO, type CliId } from '#config';
+import { accountKind } from '../accounts/parts';
+import { useIdx } from '../store/context';
+import { usePrefs } from '../theme/prefs';
 
 /**
  * ticket 638 (panels audit F16): a New chat page pre-flight can be folded. Folded, it still checks, says whether its CLI needs setting up
@@ -13,4 +16,18 @@ export function useReportProblem(cli: CliId, problem: boolean, onProblem: Prefli
     onProblem?.(cli, problem);
   }, [cli, problem, onProblem]);
   useEffect(() => () => onProblem?.(cli, false), [cli, onProblem]);
+}
+
+/**
+ * Ticket 1384: whether a folded New chat page pre-flight should look at its CLI at all. Not when no account of it can run here (the host
+ * already found it missing: looking again only spawns a probe) and not when the person left it out of the model picker. The pre-flight
+ * of the CLI the composer is on (not folded) always looks.
+ */
+export function usePreflightWanted(agent: 'grok' | 'cursor', folded: boolean | undefined): boolean {
+  const usable = useIdx((s) => s.profiles.some((p) => ACCOUNT_KIND_INFO[accountKind(p)].agent === agent && p.available !== false));
+  const any = useIdx((s) => s.profiles.some((p) => ACCOUNT_KIND_INFO[accountKind(p)].agent === agent));
+  const hidden = usePrefs((p) => p.pickerHidden.includes(agent));
+  if (!any) return false;
+  if (!folded) return true;
+  return usable && !hidden;
 }

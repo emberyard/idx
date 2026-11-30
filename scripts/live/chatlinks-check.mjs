@@ -7,14 +7,14 @@
 // relative to the chat's folder (and a shortened one the same message names in full), absolute paths with spaces in prose and code,
 // a ~ path, a folder, a URL in a code block, and a path that is not there. Every click is a real pointer event; each must open the right
 // file in the right place:
-//   HTML / outside files -> the Browser panel as file:// (ticket 510)     project text file -> Details      folder -> Finder (recorded)
+//   HTML / outside files -> the Browser panel as file:// (ticket 510)     project text file -> Details      folder -> revealed in Finder (recorded)
 //   ⌘-click -> the default app (recorded)                                 missing path -> plain text, never a link
 // Exit 0 only when every check passes.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, log, rendererFor, results, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
+import { hostRpc, launch, log, rendererFor, results, step, until, openAllProjects, openProject, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-chatlinks-'));
 mkdirSync(OUT, { recursive: true });
@@ -34,6 +34,7 @@ async function click(sel, { i = 0, modifiers = 0, button = 'left' } = {}) {
 }
 const closeMenu = async () => { await M.eval(`(document.querySelector('[role=menu]') ?? document.activeElement)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await until('menu closed', () => M.eval(`!document.querySelector('[role=menu]')`), 4000).catch(() => null); };
 const editorCalls = () => run.main.eval('globalThis.__idxOpenedPaths.slice()');
+const revealCalls = () => run.main.eval('globalThis.__idxRevealedPaths.slice()');
 const enc = (p) => `file://${p.split('/').map(encodeURIComponent).join('/')}`;
 const sel = (abs, extra = '') => `[role=log] a[data-file-link=${JSON.stringify(abs)}]${extra}`;
 
@@ -97,15 +98,16 @@ try {
   M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
-  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default' })); location.reload()`);
+  await M.eval(`localStorage.setItem('idx.prefs', JSON.stringify({ editor: 'default', linkMode: 'browser', linkModeChosen: true })); location.reload()`);
   // The old page's CDP session dies on reload. rendererFor polls for the new one (IDX-1030: a fixed 2.5 s missed it under load).
   M = await rendererFor(PORTS, first.id, 20000);
   await until('sidebar again', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`));
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1600,height:1000}); __idxWindows.focus(${JSON.stringify(first.id)})`);
   await until('window laid out', () => M.eval(`document.documentElement.clientWidth >= 1400`), 8000);
+  await openProject(M, proj.id); // IDX-1331: the project is opened first (its chats are listed only then); the row is found by its id
   await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await until('links chat row', () => M.eval(`[...document.querySelectorAll('[data-chat-row] button')].some((b) => /Links check/i.test(b.innerText))`), 8000);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Links check/i.test(b.innerText))?.click()`);
+  await until('links chat row', () => M.eval(`!!document.querySelector('[data-chat-row="chat-l"] button')`), 8000);
+  await M.eval(`document.querySelector('[data-chat-row="chat-l"] button').click()`);
   await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('openable urls')`), 15000);
   await until('links resolved', () => M.eval(`document.querySelectorAll('[role=log] a[data-file-link]').length >= 9`), 15000).catch(() => null);
 
@@ -122,15 +124,15 @@ try {
   check('a URL inside a code block is a link', webInCode === 1, webInCode);
   const missing = await M.eval(`({ a: !!document.querySelector('[role=log] a[data-file-link$="missing.html"], [role=log] a[data-file-link$="missing.txt"]'), shown: document.querySelector('[role=log]').innerText.includes('design-bench/missing.html') })`);
   check('paths that are not on disk stay plain text', !missing.a && missing.shown, missing);
-  const hover = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(sel(GROK, '[data-code-link]'))}); const s = getComputedStyle(a); return { cursor: s.cursor, line: s.textDecorationLine, title: a.title }; })()`);
-  check('a code-block link shows the action on hover: pointer cursor, underline, the full path as its title', hover.cursor === 'pointer' && hover.line.includes('underline') && hover.title === GROK, hover);
+  const hover = await M.eval(`(() => { const a = document.querySelector(${JSON.stringify(sel(GROK, '[data-code-link]'))}); const s = getComputedStyle(a); return { cursor: s.cursor, line: s.textDecorationLine, title: a.getAttribute('aria-description') || a.dataset.fileLink || a.getAttribute('title') || '' }; })()`);
+  check('a code-block link has the one link look: pointer cursor, no underline at rest (IDX-1331: only on hover), the full path as its title', hover.cursor === 'pointer' && hover.line === 'none' && hover.title === GROK, hover);
 
   step('each click opens the right file in the right place');
   const tabsMain = () => run.main.eval(`__idxWindows.browserState(${JSON.stringify(proj.id)}).tabs.map((t) => t.url)`);
   const panel = () => M.eval(`__idxTest.getState().rightPanel`);
   const opened = async (url) => until(`browser tab ${url}`, async () => (await tabsMain()).some((u) => u === url), 8000).then(() => true, () => false);
   await click(sel(GROK, ':not([data-code-link])'));
-  check('(a) click: the Grok page opens in the Browser panel', (await opened(enc(GROK))) && (await panel()).tab === 'browser', { tabs: await tabsMain(), panel: await panel() });
+  check('(a) click: the Grok page opens in the built-in browser, in its Reports tab', (await opened(enc(GROK))) && (await panel()).tab === 'reports', { tabs: await tabsMain(), panel: await panel() });
   await M.shot(join(OUT, 'after-a.png'));
   await click(sel(GEMINI, '[data-code-link]'));
   check('(b) click on the code-block line: the Gemini page opens in the Browser panel', await opened(enc(GEMINI)), await tabsMain());
@@ -142,31 +144,34 @@ try {
   const webUrl = 'http://127.0.0.1:9/never.json';
   const extBefore = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
   await click('[role=log] a[data-code-link][data-web-link]');
-  // Settings default is the Mac browser (ticket 294). The click must still open the address; the live stub records it and does not launch a real browser.
+  // This run chose Default browser in Settings (IDX-1331: the default is the built-in browser). The click must still open the address; the live stub records it and does not launch a real browser.
   const extOpened = await until('external web open', async () => {
     const ext = await run.main.eval('globalThis.__idxOpenedExternal.slice()');
     return ext.length === extBefore.length + 1 && ext.at(-1) === webUrl ? true : null;
   }, 8000).catch(() => false);
-  check('click on the URL in the code block: it opens in the default browser (recorded), the Settings default', extOpened, { ext: await run.main.eval('globalThis.__idxOpenedExternal.slice()'), tabs: await tabsMain() });
+  check('click on the URL in the code block: it opens in the default browser (recorded), as chosen in Settings', extOpened, { ext: await run.main.eval('globalThis.__idxOpenedExternal.slice()'), tabs: await tabsMain() });
 
   step('the other ways');
   const before = (await editorCalls()).length;
-  await click(sel(FOLDER));
-  // The open is recorded after the click returns. Under load the record arrives a moment later; the next click used to collect it.
-  const folderOpened = await until('folder opened in the default app', async () => {
-    const calls = await editorCalls();
-    return calls.length >= before + 1 && calls[before] === FOLDER ? calls : null;
-  }, 8000).then((calls) => calls, () => null);
-  check('click on a folder: it opens in Finder (the default app, recorded)', !!folderOpened, (folderOpened ?? await editorCalls()).slice(-2));
+  const revealsBefore = (await revealCalls()).length;
+  // IDX-1331: a plain click on a folder of the project shows it in the Files tab; ⌘-click is the way out to Finder.
+  // IDX-1333: the way out REVEALS the folder in Finder (showItemInFolder); it is never handed to openPath, which runs a bundle.
+  await click(sel(FOLDER), { modifiers: MODS.meta });
+  // The reveal is recorded after the click returns. Under load the record arrives a moment later; the next click used to collect it.
+  const folderShown = await until('folder revealed in Finder', async () => {
+    const shown = await revealCalls();
+    return shown.length >= revealsBefore + 1 && shown[revealsBefore] === FOLDER ? shown : null;
+  }, 8000).then((shown) => shown, () => null);
+  check('⌘-click on a folder: it is revealed in Finder (recorded), never opened with openPath', !!folderShown && (await editorCalls()).length === before, { revealed: (folderShown ?? await revealCalls()).slice(-2), opened: (await editorCalls()).slice(before) });
   await click(sel(TILDE), { modifiers: MODS.meta });
   const calls = await until('tilde path opened in the default app', async () => {
     const next = await editorCalls();
-    return next.length >= before + 2 && next.at(-1) === TILDE ? next : null;
+    return next.length >= before + 1 && next.at(-1) === TILDE ? next : null;
   }, 8000).then((next) => next, async () => editorCalls());
-  check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 2 && calls.at(-1) === TILDE, calls.slice(-2));
+  check('⌘-click on the ~ path: the default app (recorded), with ~ expanded', calls.length === before + 1 && calls.at(-1) === TILDE, calls.slice(-2));
   await click(sel(GROK, '[data-code-link]'), { button: 'right' });
   const menu = await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].map((i) => i.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('right-click on a code-block path: Open in IDX, Open in the editor, Reveal in Finder, Copy path', ['Open in', 'Reveal in Finder', 'Copy path'].every((n) => menu.some((m) => m.startsWith(n))), menu);
+  check('right-click on a code-block path: Open in IDX, Open outside, Copy path, Reveal in Finder', ['Open in IDX', 'Open outside', 'Copy path', 'Reveal in Finder'].every((n) => menu.some((m) => m.startsWith(n))), menu);
   await closeMenu();
   await M.shot(join(OUT, 'final.png'));
 

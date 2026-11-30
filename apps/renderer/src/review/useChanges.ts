@@ -1,4 +1,6 @@
 import { useShipUi } from '../ship/shipStore';
+import { withTimeout } from '../lib/withTimeout';
+import { PANES } from '#config';
 import { REVIEW } from '@idx/protocol/config-review';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangesScope, FileDiff, ReviewComment, ReviewGetResult, ReviewMark, SessionChangesResult } from '../host/rpc';
@@ -42,11 +44,11 @@ export function useChanges(q: ChangesQuery): ChangesState {
     const mine = ++seq.current;
     const k = keyOf(cur);
     setState((s) => ({ key: k, data: s.key === k ? s.data : null, error: null, busy: true }));
-    client.call('session.changes', {
+    withTimeout(client.call('session.changes', {
       sessionId: cur.sessionId, scope: cur.scope,
       ...(cur.scope === 'turn' && cur.messageId ? { messageId: cur.messageId } : {}),
       ...(cur.ignoreWhitespace ? { ignoreWhitespace: true } : {}),
-    }).then(
+    }), PANES.loadTimeoutMs, PANES.copy.tooSlow).then(
       (data) => { if (seq.current === mine) setState({ key: k, data, error: null, busy: false }); },
       (e: unknown) => { if (seq.current === mine) setState({ key: k, data: null, error: errorMessage(e), busy: false }); },
     );
@@ -64,6 +66,17 @@ export function useChanges(q: ChangesQuery): ChangesState {
 }
 
 // ---- patches parsed in slices, off the input path ----------------------------------------------------------------------------------
+
+const sameList = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let n = 0; n < a.length; n++) if (a[n] !== b[n]) return false;
+  return true;
+};
+/** A cached model is only the same file when the fields `buildModel` reads did not change. A new `hunkHashes` list must not keep the cheap hash. */
+const sameParsed = (hit: FileModel, f: FileDiff): boolean => hit.file.patch === f.patch && hit.file.kind === f.kind && hit.file.status === f.status
+  && hit.file.add === f.add && hit.file.del === f.del && hit.file.oldPath === f.oldPath && hit.file.generated === f.generated
+  && sameList(hit.file.hunkHashes, f.hunkHashes);
 
 const idle = (fn: () => void): (() => void) => {
   const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (h: number) => void };
@@ -97,7 +110,7 @@ export function useParsed(files: readonly FileDiff[] | null, rel: (path: string)
         const f = files[i]!;
         const path = rel(f.path);
         const hit = cache.current.get(path);
-        if (hit && hit.file.patch === f.patch && hit.file.kind === f.kind && hit.file.status === f.status) { models.push(hit); next.set(path, hit); i++; continue; }
+        if (hit && sameParsed(hit, f)) { models.push(hit); next.set(path, hit); i++; continue; }
         if (!gen || genFile !== f) { gen = parsePatchSteps(f.patch, VIEW.parseChunkLines) as never; genFile = f; }
         const r = gen!.next();
         spent += VIEW.parseChunkLines / 2;
@@ -134,7 +147,7 @@ export interface ReviewState {
   reload: () => void;
 }
 
-/** `review.get` for the chat, with the marks and comments changed in place (host calls follow; a failed call puts the old state back). */
+/** `review.get` for the chat, with the marks and comments changed in place (host calls follow; a failed call puts the old state back, then reloads so a step that already landed is not left undone). */
 export function useReview(sessionId: string | null): ReviewState {
   const client = useClient();
   const [st, setSt] = useState<{ sessionId: string | null; r: Pick<ReviewGetResult, 'accepted' | 'comments' | 'note'> }>({ sessionId, r: { accepted: [], comments: [], note: null } });
@@ -180,6 +193,7 @@ export function useReview(sessionId: string | null): ReviewState {
       }
     } catch (e) {
       patch((r) => ({ ...r, accepted: before }));
+      load(); // the host may have kept an earlier step of this call; the snapshot alone would hide that
       throw e;
     }
   }, [accepted, client, patch]);

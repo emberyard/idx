@@ -84,13 +84,15 @@ describe('IDX-63 environment like the terminal', () => {
   it('readClaudeDefaults maps defaultMode and the two flags, and never throws', () => {
     const read = (json: string) => () => json;
     expect(readClaudeDefaults({ home: '/h', read: read('{"permissions":{"defaultMode":"auto"},"remoteControlAtStartup":true,"showThinkingSummaries":true}') }))
-      .toEqual({ permissionMode: 'auto', remoteControlAtStartup: true, showThinkingSummaries: true });
+      .toEqual({ permissionMode: 'auto', remoteControlAtStartup: true, showThinkingSummaries: true, allowRuleCount: 0 });
     expect(readClaudeDefaults({ home: '/h', read: read('{"permissions":{"defaultMode":"acceptEdits"},"showThinkingSummaries":false}') }))
-      .toEqual({ permissionMode: 'accept-edits', remoteControlAtStartup: false, showThinkingSummaries: false });
+      .toEqual({ permissionMode: 'accept-edits', remoteControlAtStartup: false, showThinkingSummaries: false, allowRuleCount: 0 });
     expect(readClaudeDefaults({ home: '/h', read: read('{"permissions":{"defaultMode":"weird"}}') }).permissionMode).toBeNull();
     expect(readClaudeDefaults({ home: '/h', read: () => { throw new Error('ENOENT'); } }))
-      .toEqual({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true });
+      .toEqual({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true, allowRuleCount: 0 });
     expect(readClaudeDefaults({ home: '/h', read: read('not json') }).permissionMode).toBeNull();
+    // IDX-1269: only the number of allow rules leaves the file (they run without a card in Ask first; the mode menu says so).
+    expect(readClaudeDefaults({ home: '/h', read: read('{"permissions":{"allow":["Bash(rm *)","Read",3]}}') }).allowRuleCount).toBe(2);
   });
 });
 

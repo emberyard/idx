@@ -1,6 +1,6 @@
 import { FOLDER_DROP, RENDERER } from '#config';
 import { runFoldAllInRegion } from '../store/foldRegions';
-import { JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
+import { countArrivals, JumpToLatest, useFollowLatest } from '../chat/JumpToLatest';
 import { jumpPrompt } from '../chat/promptJump';
 import { PromptRail } from '../chat/PromptRail';
 import { usePrependOnly } from '../chat/useHistoryPaging';
@@ -12,7 +12,7 @@ import { lastAnswerMarkdown, transcriptMarkdown } from '../chat/transcriptMarkdo
 import { runLastShell } from '../chat/RunShell';
 import { copySessionMarkdown, useSessionCopyPrefs } from '../chat/copySession';
 import { useShortcuts } from '../keys/shortcuts';
-import { cycleChatWidth, useReadingWidth } from '../lib/readingWidth';
+import { cycleChatWidth, useChatWidthFrame, useReadingWidth } from '../lib/readingWidth';
 import { cycleChatDetailLevel, setAllFolds } from '../chat/detailLevel';
 import { buildTimeline } from '../chat/timeline';
 import { copyText } from '../lib/clipboard';
@@ -27,12 +27,13 @@ import { HomeHero } from '../home/HomeHero';
 
 import { NewChatHeading } from '../newchat/NewChatHeading';
 import { ChatSuggestions } from '../newchat/ChatSuggestions';
+import { NewChatDeck } from '../newchat/NewChatDeck';
 import { TicketStart } from '../newchat/TicketStart';
 import { poppedSession } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { PoppedOutStub } from '../views/PoppedOutStub';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS } from '../store/store';
-import { type DragEvent, useEffect, useRef, useState } from 'react';
+import { type DragEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { RewindPanel } from '../rewind/RewindPanel';
 import { useRewind } from '../rewind/rewindStore';
 import { FindBar } from '../chat/FindBar';
@@ -49,9 +50,12 @@ import { DockFlip, useExitHold } from './useDockFlip';
 import { ChatTerminal, useChatTerminalTab } from '../chat/ChatTerminal';
 import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
+import { useOpenTryFor } from '../compare/tryHide';
+import { TryPage } from '../compare/TryPage';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
+  const openTryId = useOpenTryFor(projectId);
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
   const sessionId = useChatSessionId();
   // ticket 217: in a chat column only the focused one owns the window keys (else Fork would run once per column).
@@ -62,6 +66,7 @@ export function ChatView() {
   const actions = useActions();
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
+  const widthFrame = useChatWidthFrame();
   // ticket 697: a two-finger sideways swipe on the chat area goes Back / Forward (the same trail as ⌘[ / ⌘]).
   useSwipeHistory(chatRoot);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -72,7 +77,9 @@ export function ChatView() {
   const olderOnly = usePrependOnly(messages);
   // Polish A: each chat reopens where it was left (this run and after a relaunch).
   const firstPageIn = useIdx((s) => (sessionId ? s.messagesLoad[sessionId]?.status === 'ready' : false));
-  const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn });
+  // The jump control counts what arrived since the reader scrolled away: their messages and the agent's replies (not each step).
+  const arrivals = useMemo(() => countArrivals(messages), [messages]);
+  const follow = useFollowLatest(scroller, [messages, pending, empty, firstPageIn], sessionId, working, olderOnly, { store: scrollMemory, ready: firstPageIn }, arrivals);
   // Sending a message (typed, queued, or sent now) from the composer takes the reader to the bottom, like the CLI: it never leaves them reading old output with their own message below the fold.
   useEffect(() => {
     const on = (e: Event) => { if (sessionId && (e as CustomEvent<string>).detail === sessionId) follow.jump(); };
@@ -130,7 +137,8 @@ export function ChatView() {
   // so the header stays a header and the reply is not floating in the middle of the window.
   // ticket 1177: the message on its way keeps the box docked after the chat exists too (its row is still outgoing, under the draft's key or the chat's), so the box docks once, not twice.
   const sendingHere = useIdx((s) => (s.outgoing[sessionId ?? '']?.length ?? 0) > 0 || (s.outgoing[projectId ?? '']?.length ?? 0) > 0);
-  const centred = (home || empty) && !draftSending && !sendingHere;
+  // ticket 1259: only a new chat (no chat yet) centres the box under the greeting; an opened chat with no messages keeps its header and the box on the floor.
+  const centred = (home || (empty && !sessionId)) && !draftSending && !sendingHere;
   // A short exchange sits on the composer. A long one keeps the reading column at the top.
   const hug = useIdx((st) => {
     if (!sessionId || centred) return false;
@@ -148,7 +156,8 @@ export function ChatView() {
   const agyDraft = useIsAntigravityDraft(sessionId);
   const termDraft = useIsTerminalDraft(sessionId) && !home;
   const introBox = useRef<HTMLDivElement>(null);
-  const intro = useExitHold(centred && !sessionId && !termDraft && !agyDraft, introBox);
+  // ticket 1259 (large display): a terminal or Antigravity draft keeps the greeting too, so its start card sits in the same composition as the box.
+  const intro = useExitHold(centred && !sessionId, introBox);
   // ticket 531: a chat that has really answered is the account New chat falls back to after a failed start.
   const answered = useIdx((st) => { const x = sessionId ? st.sessions[sessionId] : undefined; return x !== undefined && x.status !== 'error' && (st.messages[x.id] ?? []).some((m) => m.role === 'assistant'); });
   const answeredProfile = useIdx((st) => (sessionId ? st.sessions[sessionId]?.profileId : undefined));
@@ -171,6 +180,7 @@ export function ChatView() {
   // One tree for the New chat page, an empty chat and a chat, so the Composer keeps its draft, attachments and focus when
   // it docks (Home → the new sandbox's transcript too): centred, the space below it grows as much as the
   // space above; a chat docks it. On Home the space below holds the recents.
+  if (openTryId) return <div data-placement="dock" className="relative flex min-h-0 flex-1 flex-col"><TryPage runId={openTryId} /></div>;
   if (popped) return <div className="flex min-h-0 flex-1 flex-col"><PoppedOutStub view={popped} /></div>;
   if (agyChat && projectId && sessionId) {
     return (
@@ -192,7 +202,7 @@ export function ChatView() {
   }
   return (
     // `@container`: the reading width (`max-w-chat-fluid`) is a share of this column, not of the window.
-    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
+    <div ref={chatRoot} data-placement={centred ? 'center' : 'dock'} data-new-chat-page={(home || (centred && !sessionId)) || undefined} data-chat-width={widthFrame.drawn} style={widthFrame.style} className="@container relative flex min-h-0 flex-1 flex-col" {...{ [FOLDER_DROP.ownerAttr]: 'chat' }}
       onDragEnter={(e) => { if (hasFiles(e)) setDragDepth((d) => d + 1); }}
       onDragLeave={(e) => { if (hasFiles(e)) setDragDepth((d) => Math.max(0, d - 1)); }}
       onDragOver={(e) => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
@@ -200,7 +210,7 @@ export function ChatView() {
       // The composer slab handles its own drops (and stops them); capture still clears this zone.
       onDropCapture={() => setDragDepth(0)} onDragEndCapture={() => setDragDepth(0)}>
       {dragDepth > 0 && !windowFolderish ? (
-        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 z-40 flex items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
+        <div data-testid="chat-drop-zone" aria-hidden className="pointer-events-none absolute inset-2 layer-overlay flex items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/70 text-sm font-medium text-foreground">
           Drop files or images to attach
         </div>
       ) : null}
@@ -211,9 +221,9 @@ export function ChatView() {
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
-          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? null : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
           </div>
-          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} /> : null}
+          {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}
       {!centred && sessionId ? <RewindPanel sessionId={sessionId} boundary={chatRoot} /> : null}
@@ -224,17 +234,19 @@ export function ChatView() {
       {intro.mounted ? (
         // ticket 1177 (1b-25): when the first message goes, the heading and the In row fade out (exit 120, ease in) where they stood, out of the flow, while the box slides down.
         <div ref={introBox} data-new-chat-intro data-leaving={intro.leaving || undefined} style={intro.leaving ? { top: intro.top } : undefined}
-          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-in)_forwards]')}>
+          className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading />
         </div>
       ) : null}
-      <div ref={composerSlot} data-testid="composer-slot">
+      <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}
       </div>
       {/* R2-16: the one-time "Start new chats in Run without asking?" offer is gone from this screen; the choice lives in Settings ▸ Trust ▸ New chats start in. */}
       {/* ticket 705 O2: a draft (New chat, or a new chat in a project) suggests a matching recent chat; never in a chat. */}
       {centred && !sessionId && !termDraft && !agyDraft ? <TicketStart /> : null}
       {centred && !sessionId && !termDraft && !agyDraft ? <ChatSuggestions /> : null}
+      {/* ticket 1259 (large display): under the box (or a terminal CLI's start card), what needs you and the recent chats, on Home too. */}
+      {centred && !sessionId ? <NewChatDeck /> : null}
       <DockFlip target={composerSlot} centred={centred} />
       <div data-testid="chat-below" aria-hidden={home ? undefined : true}
         className={cn('min-h-0 basis-0', centred ? 'grow' : 'grow-0')} />

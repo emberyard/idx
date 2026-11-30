@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makePermission, makeProject, makeSession } from '../test/fixtures';
 import { isProjectBusy, projectInfos, projectSummary, windowTitle } from './selectors';
-import { nextWaiting, waitingByProject, waitingChats, waitingCount } from './needsYou';
+import { nextWaiting, prevWaiting, waitingByProject, waitingChats, waitingCount } from './needsYou';
 
 // IDX-410: these tests pin the ONE definition of "waiting for you"; every surface reads it.
 const base = {
@@ -20,6 +20,14 @@ describe('what waits on you', () => {
   it('an urgent attention item (permission, question, error) on a listed chat', () => {
     const attention = [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'permission', since: 3 }), makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'error', since: 1 }), makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'question', since: 2 })];
     expect(waitingChats({ ...base, attention }).map((w) => [w.sessionId, w.cause])).toEqual([['b', 'error'], ['c', 'question'], ['a', 'permission']]);
+  });
+  it('IDX-1481: a question asked with the question tool waits on you even in Run without asking; the same question as plain reply text does not', () => {
+    // The working rule "Ask with the question tool" relies on this: the card is what Needs you, the Dock badge and banners count.
+    const sessions = { ...base.sessions, r: makeSession({ id: 'r', projectId: 'p1', status: 'working', permissionMode: 'bypassPermissions' } as never), t: makeSession({ id: 't', projectId: 'p1', status: 'done' }) };
+    const permissions = { r: [makePermission({ id: 'q1', sessionId: 'r', ts: 7, tool: 'AskUserQuestion', isQuestion: true, input: { questions: [] } })] };
+    // 't' ended its reply with "Which port should I use?": a finished reply (IDX-101), never parsed.
+    const attention = [makeAttention({ sessionId: 't', projectId: 'p1', kind: 'done', since: 6 })];
+    expect(waitingChats({ ...base, sessions, attention, permissions }).map((w) => [w.sessionId, w.cause])).toEqual([['r', 'question']]);
   });
   it('a pending request counts even before the host reports attention', () => {
     const permissions = { a: [makePermission({ id: 'r1', sessionId: 'a', ts: 5 })] };
@@ -74,6 +82,10 @@ describe('what waits on you', () => {
     expect(nextWaiting({ ...base, attention }, 'c')?.sessionId).toBe('a');
     expect(nextWaiting({ ...base, attention }, 'a')?.sessionId).toBe('c');
     expect(nextWaiting({ ...base, attention: [] }, null)).toBeNull();
+    expect(prevWaiting({ ...base, attention }, null)?.sessionId).toBe('a');
+    expect(prevWaiting({ ...base, attention }, 'c')?.sessionId).toBe('a');
+    expect(prevWaiting({ ...base, attention }, 'a')?.sessionId).toBe('c');
+    expect(prevWaiting({ ...base, attention: [] }, null)).toBeNull();
   });
 });
 

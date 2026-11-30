@@ -39,6 +39,7 @@ const state = (nav: Partial<typeof DEFAULT_NAV> = {}) => ({
   },
 });
 const rowOf = (re: RegExp) => screen.getByRole('button', { name: re });
+const btn = (id: string) => document.querySelector(`[data-chat-row="${id}"] button`) as HTMLElement;
 const ids = () => [...document.querySelectorAll('[data-chat-row]')].map((n) => n.getAttribute('data-chat-row'));
 
 beforeEach(() => {
@@ -49,10 +50,12 @@ beforeEach(() => {
 });
 
 describe('chat identity row (ticket 599)', () => {
-  it('an auto title gives line 1 to what the chat is about; a reply like "ok" does not become the topic', () => {
+  it('the stored name stays on line 1; a reply like "ok" does not become the topic', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(rowOf(/fix the sidebar overflow/)).toBeInTheDocument();
-    expect(within(rowOf(/rename columns in export\.py/)).queryByText(/^ok$/)).toBeNull();
+    const a = btn('a');
+    expect(a.querySelector('[data-row-title]')!.textContent).toBe('Hi');
+    expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
+    expect(within(a).queryByText(/^ok$/)).toBeNull();
   });
   it('a name you gave stays on the one line; the about line is its hover text (ticket 1159: rows are one line)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
@@ -68,27 +71,32 @@ describe('chat identity row (ticket 599)', () => {
     expect(hover).toMatch(/split the invoice export.*now handle refunds.*1 file/);
     expect(hover.indexOf('split the invoice')).toBeLessThan(hover.indexOf('1 file'));
   });
+  it('an auto-titled chat keeps its stored name AND its about line (hover) in the old layout too', () => {
+    renderWithIdx(<Sidebar />, { state: state() });
+    expect(btn('a').querySelector('[data-row-title]')!.textContent).toBe('Hi');
+    expect(btn('a')).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
+  });
   it('a pinned chat keeps its title on line 1', () => {
     const st = state();
     st.sessions.a = { ...st.sessions.a, pinned: true, title: 'Keep me', titleSource: 'auto-local' };
     renderWithIdx(<Sidebar />, { state: st });
     expect(rowOf(/Keep me/)).toHaveAttribute('aria-description', expect.stringContaining('fix the sidebar overflow'));
   });
-  it('ticket 1159: the CLI mark shows only when the chat\'s CLI differs from the default CLI', () => {
+  it('IDX-1259: every chat row shows the mark of its agent at the left, the default agent included', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(within(rowOf(/rerun the corpus dedupe/).parentElement!).getByRole('img', { name: /Grok/ }).querySelector('[data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
-    expect(rowOf(/rename columns in export\.py/).parentElement!.querySelector('[data-cli-mark]')).toBeNull();
+    expect(btn('c').parentElement!.querySelector('[data-row-leading] [data-brand-icon]')).toHaveAttribute('data-brand-icon', 'grok');
+    expect(btn('e').parentElement!.querySelector('[data-row-leading] [data-cli-mark="claude"]')).not.toBeNull();
   });
-  it('IDX-755 / IDX-1183: a chat that waits is listed once, in the Needs you group with one mark (no cause word, no rail), not again in its project', () => {
+  it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(screen.queryByRole('button', { name: /summarise the release notes/ })).toBeNull(); // not in the project list
-    const group = within(screen.getByRole('region', { name: 'Needs you' }));
-    const r = group.getAllByRole('button')[0]!;
+    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    const r = btn('d');
     expect(r.querySelector('[data-turn-tag]')).toBeNull();
-    expect(r.closest('[data-needs-row]')!.querySelector('[data-glyph]')?.getAttribute('data-glyph')).not.toBe('idle');
+    // d failed: its one mark is the red dot (a failure is still a chat that needs you, so the bell lists it too).
+    expect(r.closest('[data-chat-row]')!.querySelector('[data-row-mark-kind]')).toHaveAttribute('data-row-mark-kind', 'failed');
     expect(document.querySelector('[data-turn-rail]')).toBeNull();
     // ticket 617: a finished reply and a working chat say nothing on the row either (the unread dot and the spinner do).
-    expect(within(rowOf(/fix the sidebar overflow/)).queryByRole('img', { name: TURN.label.ai })).toBeNull();
+    expect(within(btn('a')).queryByRole('img', { name: TURN.label.ai })).toBeNull();
   });
   it('IDX-608: a window under the wide threshold keeps one-line rows: no about line, the CLI mark stays', () => {
     mockMatchMedia((q) => !q.includes(`${LAYOUT.wide.minWidth}px`));
@@ -99,38 +107,29 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('IDX-608: the time and the mode key always fit: the cause text truncates (with the full sentence as its title), the trail can shrink, the age never does', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const r = rowOf(/rerun the corpus dedupe/).parentElement!;
+    const r = btn('c').parentElement!;
     const trail = r.querySelector('[data-row-trail]')!;
     // ticket 609: the trail (mark, mode chip, time) never shrinks; the turn tag is its own shrinking item before it.
     expect(trail.className).toMatch(/(^|\s)shrink-0(\s|$)/);
     expect(trail.className).not.toMatch(/(^|\s)min-w-0(\s|$)/);
     expect(trail.querySelector('[data-turn-tag]')).toBeNull();
-    expect(trail.querySelector('[data-cli-mark]')).not.toBeNull();
+    expect(trail.querySelector('[data-cli-mark]')).toBeNull(); // IDX-1259: the agent mark leads the title now
     // IDX-1183: the age is its own element beside the trail, hidden until the row is hovered or focused (a waiting chat keeps its age in the Needs you group).
     const age = r.querySelector('[data-row-age]')!;
-    expect(age.className).toContain('opacity-0');
-    expect(age.className).toContain('group-hover:opacity-100');
+    expect(age.closest('[data-reveal-in]')).not.toBeNull(); // ticket 1339: joins the row on hover or focus (kit reveal)
     const stamp = age.querySelector('[data-age]')!;
     expect(stamp).not.toBeNull();
     expect(stamp.className).toContain('type-caption');
     expect(stamp.className).toContain('text-muted-foreground');
   });
-  it('ticket 614: a mouse press marks the row (no focus ring for the mouse), a key press clears it; the rail is a thin hairline; a finished tag is quiet', () => {
+  it('ticket 614: a mouse press never draws a focus ring, a list key does; the rail is a thin hairline; a finished tag is quiet', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const r = rowOf(/rerun the corpus dedupe/);
+    const r = btn('c');
     fireEvent.pointerDown(r);
-    expect(r).toHaveAttribute('data-pointer');
-    // ticket 925: switching to another app (the window loses focus) keeps the mark, so coming back draws no ring on the clicked row.
-    const has = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-    fireEvent.blur(r);
-    expect(r).toHaveAttribute('data-pointer');
-    has.mockReturnValue(true);
-    fireEvent.blur(r); // leaving the row inside the window clears it
-    expect(r).not.toHaveAttribute('data-pointer');
-    has.mockRestore();
-    fireEvent.pointerDown(r);
+    expect(document.documentElement).not.toHaveAttribute('data-focus-kbd'); // no focus ring for the mouse
     fireEvent.keyDown(r, { key: 'ArrowDown' });
-    expect(r).not.toHaveAttribute('data-pointer');
+    expect(document.documentElement).toHaveAttribute('data-focus-kbd');
+    fireEvent.pointerDown(r);
     const rail = document.querySelector('[data-turn-rail]');
     if (rail) expect(rail.className).toContain('w-px');
     const fin = document.querySelector('[data-turn-cause="finished"] [data-turn-cause-word]');
@@ -138,25 +137,26 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('the row is a real button: keyboard focus works and its name carries the line', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    const r = rowOf(/rerun the corpus dedupe/);
+    const r = btn('c');
     r.focus();
     expect(r).toHaveFocus();
-    expect(r).toHaveAccessibleName(/rerun the corpus dedupe/);
+    expect(r.querySelector('[data-row-title]')!.textContent).toBe('Hi');
   });
   it('Settings: turning the line under each chat off drops it and keeps the CLI mark', async () => {
     const { user } = renderWithIdx(<><Sidebar /><SimplerSidebarRows part="main" /></>, { state: state() });
-    expect(rowOf(/fix the sidebar overflow/)).toBeInTheDocument();
+    expect(btn('a').querySelector('[data-row-title]')!.textContent).toBe('Hi');
     await user.click(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel }));
     expect(usePrefs.getState().rowLine).toBe(false);
-    expect(screen.queryByRole('button', { name: /fix the sidebar overflow/ })).toBeNull();
+    expect(btn('a').querySelector('[data-row-title]')!.textContent).toBe('Hi');
     expect(document.querySelector('[data-cli-mark="grok"]')).not.toBeNull(); // ticket 1159: the default CLI (Claude) has no mark
   });
   it('Recent keeps recency; a stored Your turn first order reads as Latest activity', () => {
     const view = renderWithIdx(<Sidebar />, { state: state() });
-    expect(ids()).toEqual(['a', 'b', 'c', 'e']); // d waits: it is in the Needs you group
+    // No lastActivityAt, so these share one activity time. The tie is the stored title (Billing rewrite, then Hi), then the id.
+    expect(ids()).toEqual(['b', 'a', 'c', 'd', 'e']); // d waits: it keeps its row and wears the amber dot
     view.unmount();
     renderWithIdx(<Sidebar />, { state: state({ chatSort: 'turn' }) });
-    expect(ids()).toEqual(['a', 'b', 'c', 'e']); // d waits: it is in the Needs you group
+    expect(ids()).toEqual(['b', 'a', 'c', 'd', 'e']);
   });
 });
 

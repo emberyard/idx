@@ -5,8 +5,10 @@ import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
 import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { cn } from '../lib/cn';
+import { looksRaw, plainText } from '../lib/plainError';
 import { uid } from '../lib/uid';
 import { Button, IconButton } from './Button';
 import { DropdownMenu } from './DropdownMenu';
@@ -42,33 +44,79 @@ interface ToastItem extends ToastInput { id: string; /** Playing its exit (ticke
 /** ticket 388: toasts being hovered or focused are held; one whose time ran out meanwhile is waiting in `expired`. */
 const held = new Set<string>();
 const expired = new Set<string>();
+/** Lifetime timers, separate from the short resume timer so clearing one does not cancel the other. */
+const lifeTimers = new Map<string, number>();
+const resumeTimers = new Map<string, number>();
+
+function dropTimers(id: string): void {
+  const life = lifeTimers.get(id);
+  if (life !== undefined) window.clearTimeout(life);
+  lifeTimers.delete(id);
+  const resume = resumeTimers.get(id);
+  if (resume !== undefined) window.clearTimeout(resume);
+  resumeTimers.delete(id);
+  held.delete(id);
+  expired.delete(id);
+}
 
 export const useToasts = create<{ items: ToastItem[]; push(t: ToastInput): string; dismiss(id: string): void; hold(id: string, on: boolean): void }>((set, get) => ({
   items: [],
   hold(id, on) {
-    if (on) { held.add(id); return; }
+    if (on) {
+      held.add(id);
+      const resume = resumeTimers.get(id);
+      if (resume !== undefined) {
+        window.clearTimeout(resume);
+        resumeTimers.delete(id);
+        expired.add(id);
+      }
+      return;
+    }
     held.delete(id);
-    if (expired.delete(id)) window.setTimeout(() => get().dismiss(id), RENDERER.toastResumeMs);
+    if (expired.delete(id)) {
+      const timer = window.setTimeout(() => {
+        resumeTimers.delete(id);
+        get().dismiss(id);
+      }, RENDERER.toastResumeMs);
+      resumeTimers.set(id, timer);
+    }
   },
-  push(t) {
+  push(input) {
+    // ticket 1350: a toast never shows raw error text (a stack, an error code, JSON, a path inside the app): its title says what failed, the body the next step.
+    const t = input.description !== undefined && looksRaw(input.description) ? { ...input, description: plainText(input.description) } : input;
     const id = uid('toast');
     const place = t.placement ?? 'top';
+    const dropped = new Set<string>();
     // A repeat of what is already showing replaces it (and restarts its time) instead of stacking another card.
-    const rest = get().items.filter((i) => !(i.title === t.title && i.description === t.description && (i.placement ?? 'top') === place && !i.leaving));
+    const rest = get().items.filter((i) => {
+      const same = i.title === t.title && i.description === t.description && (i.placement ?? 'top') === place && !i.leaving;
+      if (same) dropped.add(i.id);
+      return !same;
+    });
     const same = rest.filter((i) => (i.placement ?? 'top') === place);
     let items = [...rest, { ...t, id }];
     // Over the cap: drop the oldest card, preferring one with no Undo or action to lose.
     for (let n = same.length + 1 - tuned('toastMax'); n > 0; n--) {
       const mine = items.filter((i) => (i.placement ?? 'top') === place && i.id !== id);
       const victim = mine.find((i) => !i.action && !i.secondaryAction) ?? mine[0];
-      if (victim) items = items.filter((i) => i.id !== victim.id);
+      if (victim) {
+        dropped.add(victim.id);
+        items = items.filter((i) => i.id !== victim.id);
+      }
     }
+    for (const gone of dropped) dropTimers(gone);
     set({ items });
-    window.setTimeout(() => { if (held.has(id)) expired.add(id); else get().dismiss(id); }, t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs')));
+    const duration = t.durationMs ?? (t.tone === 'error' ? tuned('toastErrorMs') : tuned('toastMs'));
+    const timer = window.setTimeout(() => {
+      lifeTimers.delete(id);
+      if (held.has(id)) expired.add(id);
+      else get().dismiss(id);
+    }, duration);
+    lifeTimers.set(id, timer);
     return id;
   },
   dismiss(id) {
-    held.delete(id); expired.delete(id);
+    dropTimers(id);
     const ms = exitMs();
     const drop = () => set({ items: get().items.filter((i) => i.id !== id) });
     if (ms <= 0) { drop(); return; }
@@ -147,13 +195,31 @@ function useClearOfComposer(ref: React.RefObject<HTMLElement | null>, count: num
   return max;
 }
 
+/**
+ * The sidebar's passive tip slot (`data-hint-slot`). ticket 1207: the sidebar registers it (ref callback), so a tip that arrived while the
+ * sidebar was hidden shows as soon as the sidebar comes back (looking it up only when the toast list changed left it undrawn).
+ */
+export const useHintSlotStore = create<{ el: HTMLElement | null; set(el: HTMLElement | null): void }>((set) => ({
+  el: null,
+  set: (el) => set((s) => (s.el === el ? s : { el })),
+}));
+function useHintSlot(): HTMLElement | null {
+  return useHintSlotStore((s) => s.el);
+}
+
 export function ToastViewport() {
   // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
   const scope = useToastSession();
   const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
   const dismiss = useToasts((s) => s.dismiss);
   const hold = useToasts((s) => s.hold);
-  const aboveComposer = useAboveComposer(items.some((t) => t.placement === 'bottom'));
+  // A shortcut tip (a one-line bottom toast) is passive: it sits in the sidebar's footer slot, in the flow, and never floats over the composer or the chat.
+  // With the sidebar hidden there is no slot and the tip is simply not drawn; it still counts and expires.
+  const hintSlot = useHintSlot();
+  const isTip = (t: ToastItem): boolean => t.placement === 'bottom' && Boolean(t.line);
+  const tips = items.filter(isTip);
+  const bottomItems = items.filter((t) => t.placement === 'bottom' && !isTip(t));
+  const aboveComposer = useAboveComposer(bottomItems.length > 0);
   // A native browser page draws over any HTML: while one is on screen, toasts sit just left of it.
   const nativeLeft = useOverlayStore((s) => s.nativeLeft);
   const topRef = useRef<HTMLDivElement>(null);
@@ -170,16 +236,18 @@ export function ToastViewport() {
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
-      <div ref={topRef} aria-live={topItems.some((t) => t.tone === 'error') ? 'assertive' : 'polite'} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
-        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] z-50 mt-3 flex w-toast flex-col gap-2 overflow-hidden">
+      {/* Each card is its own live region (role=alert / role=status). A live wrapper would speak the whole stack again whenever one card arrived. */}
+      <div ref={topRef} data-toast-region="top" data-above-composer={defaultAbove ? '' : undefined} style={topStyle}
+        className="pointer-events-none fixed right-3 top-[calc(var(--idx-size-topbar)+var(--idx-size-row-slim))] layer-toast mt-3 flex w-toast flex-col gap-2 overflow-hidden">
         {view([...topItems].reverse())}
       </div>
-      <div aria-live="polite" data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 z-50 flex w-toast flex-col gap-2"
+      <div data-toast-region="bottom" className="pointer-events-none fixed bottom-3 right-3 layer-toast flex w-toast flex-col gap-2"
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
         // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
         style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
-        {view(items.filter((t) => t.placement === 'bottom'))}
+        {view(bottomItems)}
       </div>
+      {hintSlot ? createPortal(tips.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} inline />), hintSlot) : null}
     </>
   );
 }
@@ -191,20 +259,21 @@ function ToastMark({ tone }: { tone: NonNullable<ToastInput['tone']> }) {
   return null;
 }
 
-function ToastCard({ t, onDismiss, onHold }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void }) {
+function ToastCard({ t, onDismiss, onHold, inline = false }: { t: ToastItem; onDismiss: (id: string) => void; onHold: (id: string, on: boolean) => void; inline?: boolean }) {
   const tone = t.tone ?? 'neutral';
   const lead = toastLead(tone, t.title);
   const single = Boolean(t.line) || (!t.description && !t.action && !t.secondaryAction);
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
+    <div role={tone === 'error' ? 'alert' : 'status'} aria-atomic="true" data-kit="toast" data-variant={tone === 'error' ? 'error' : t.undo ? 'undo' : 'info'} data-closing={t.leaving || undefined}
       onMouseEnter={() => onHold(t.id, true)} onMouseLeave={() => onHold(t.id, false)} onFocus={() => onHold(t.id, true)} onBlur={() => onHold(t.id, false)}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDismiss(t.id); } }}
-      className={cn('pointer-events-auto flex animate-toast-in rounded-lg border border-border bg-card shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
+      data-inline={inline || undefined}
+      className={cn('pointer-events-auto flex rounded-lg border border-border bg-card', inline ? 'mb-1' : 'animate-toast-in shadow-menu data-[closing]:pointer-events-none data-[closing]:animate-toast-out', single ? 'items-center gap-2 px-3 py-1.5' : 'items-start gap-2.5 p-3')}>
       {/* Neutral and success stay as words. Needs you keeps its triangle. A warning keeps an ink triangle. An error keeps the alert. */}
       {!t.line ? <ToastMark tone={tone} /> : null}
-      <div className={cn('min-w-0 flex-1', t.line && 'truncate')}>
-        <p className={cn('text-sm', t.line && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
-        {t.description ? <p className="text-xs text-muted-foreground">{t.description}</p> : null}
+      <div className={cn('min-w-0 flex-1', t.line && !inline && 'truncate')}>
+        <p className={cn('wrap-anywhere', inline ? 'text-xs' : 'text-sm', t.line && !inline && 'truncate')}>{lead ? <span className="sr-only">{lead}</span> : null}{t.title}</p>
+        {t.description ? <p className="wrap-anywhere text-xs text-muted-foreground">{t.description}</p> : null}
         {t.action || t.secondaryAction ? (
           // ticket 631: the actions wrap in a narrow card instead of running past its edge (a clipped "Turn off all hints").
           <div data-toast-actions className="mt-2 flex flex-wrap gap-2">

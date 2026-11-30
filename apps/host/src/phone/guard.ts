@@ -1,4 +1,7 @@
-import { PHONE_REMOTE, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
+import type { TakeResult } from './attachments.js';
+import { nameHintOf } from '@idx/protocol/name-hint';
+import type { StepUpTarget } from './step-up.js';
+import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
 
@@ -13,13 +16,16 @@ const refuse = (message: string): GuardResult => ({ ok: false, message });
 export const GUARD_COPY = {
   method: 'This is not available from a phone.',
   kind: 'This kind of chat cannot be started from a phone.',
-  mode: 'From a phone a chat can ask, accept edits, plan or run in Bypass.',
-  bypassConfirm: 'Bypass needs your confirmation on the phone first.',
-  /** IDX-1185: `PHONE_REMOTE.bypassFromPhone === 'mac-only'`. The Face ID lane replaces that constant. */
+  mode: 'From a phone a chat can use Ask first, Edits only, Plan only or Run without asking.',
+  bypassConfirm: 'Run without asking needs your confirmation on this phone.',
+  /** IDX-1185 / IDX-1335: the Mac's "Run without asking from the phone" switch is off (or the constant is 'mac-only'). */
   bypassOnMac: PHONE_REMOTE.copy.bypassOnMac,
+  bypassStepUpFailed: PHONE_REMOTE.copy.bypassStepUpFailed,
   deferStart: 'Terminal chats cannot be started from a phone.',
   metered: 'This account is billed per token. Start it on the Mac the first time.',
-  images: 'Pictures cannot be sent from a phone yet.',
+  /** IDX-1113: a phone sends pictures as ids it got from `phone.attachment.put`, never as paths. */
+  images: 'Add pictures with the picture button, not from a file path.',
+  attachments: 'Pictures could not be added to this message.',
   folder: 'Pick a folder from the list.',
   account: 'This account cannot start this kind of chat from a phone.',
 } as const;
@@ -36,24 +42,40 @@ export interface GuardContext {
    * `projectOf` finds a chat's project. Without them every Bypass needs the phone's own confirmation each time and nothing is recorded.
    */
   bypass?: { facts: () => BypassFacts; confirm: (projectId: string) => void; projectOf: (sessionId: string) => string | null } | undefined;
+  /**
+   * IDX-1335 (finding 5): Run without asking from a phone. `allowed` = the Mac's switch in Settings ▸ Phone (on by default);
+   * `hasKey` = this phone registered a step-up key when it paired; `verify` checks the signed single-use challenge for this action and target.
+   * Absent = the switch is on and no phone has a key (the `confirmBypass: true` rule).
+   */
+  stepUp?: { allowed: () => boolean; hasKey: (deviceId: string) => boolean; verify: (deviceId: string, target: StepUpTarget, proof: unknown) => boolean } | undefined;
   caller?: { deviceId: string; origin: string | undefined } | undefined;
+  /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
+  attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
 }
 
 /**
- * IDX-679: Bypass is allowed from a phone under the desktop's rule: it asks once per project (not at all where the project is
- * already confirmed or Always use Bypass is on). The phone's confirm step sends `confirmBypass: true`; the host records it as the
- * desktop does and strips the flag before forwarding.
+ * IDX-679 / IDX-1335 (security review finding 5): Bypass from a phone. The Mac's "Run without asking from the phone" switch (on unless the
+ * person turned it off) decides whether a phone may at all. A phone that registered a step-up key when it paired must send a step-up proof
+ * (`stepUp: { id, signature }`) for this phone, this action and this target, which the Mac verifies against the challenge it issued; its
+ * `confirmBypass: true` alone is refused. A phone without a key keeps the rule every released phone uses: `confirmBypass: true`, sent after the
+ * person confirmed on the phone. The proof fields are stripped before forwarding. Where the project is not yet confirmed for Bypass, the
+ * phone's confirmation records it as the desktop's does. `needsProject`: the call must name a known project (not so for a quick chat).
  */
-function bypassGate(mode: unknown, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
-  const { confirmBypass, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
+function bypassGate(mode: unknown, target: StepUpTarget | null, projectId: string | null, p: Record<string, unknown>, ctx: GuardContext, needsProject = true): { ok: true; rest: Record<string, unknown> } | { ok: false; message: string } {
+  const { confirmBypass, stepUp: proof, phoneName: _phoneName, phonePath: _phonePath, ...rest } = p;
   if (mode !== 'bypass') return { ok: true, rest };
-  // IDX-1185: one constant. 'mac-only' refuses moving into Bypass and records nothing. 'face-id' is the later lane.
-  if (PHONE_REMOTE.bypassFromPhone === 'mac-only') return { ok: false, message: GUARD_COPY.bypassOnMac };
-  const confirmed = projectId !== null && ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false;
-  if (!confirmed) {
-    if (confirmBypass !== true || projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
-    ctx.bypass?.confirm(projectId);
+  // IDX-1185: the constant 'mac-only' refuses moving into Bypass from any phone; so does the Mac's switch when turned off.
+  if (PHONE_REMOTE.bypassFromPhone === 'mac-only' || (ctx.stepUp && !ctx.stepUp.allowed())) return { ok: false, message: GUARD_COPY.bypassOnMac };
+  if (needsProject && projectId === null) return { ok: false, message: GUARD_COPY.bypassConfirm };
+  const keyed = ctx.stepUp !== undefined && ctx.caller !== undefined && ctx.stepUp.hasKey(ctx.caller.deviceId);
+  if (keyed) {
+    if (target === null || proof === undefined) return { ok: false, message: GUARD_COPY.bypassConfirm };
+    if (!ctx.stepUp!.verify(ctx.caller!.deviceId, target, proof)) return { ok: false, message: GUARD_COPY.bypassStepUpFailed };
+  } else if (confirmBypass !== true) {
+    // The phone's own confirmation is needed every time, even where the Mac already confirmed the project: nobody is at the Mac to see it.
+    return { ok: false, message: GUARD_COPY.bypassConfirm };
   }
+  if (projectId !== null && !(ctx.bypass ? bypassConfirmedFor(ctx.bypass.facts(), projectId) : false)) ctx.bypass?.confirm(projectId);
   return { ok: true, rest };
 }
 
@@ -84,7 +106,8 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         if (!acct || acct.provider !== p.kind || String(acct.kind ?? '').startsWith('antigravity')) return refuse(GUARD_COPY.account);
         if (acct.metered) return refuse(GUARD_COPY.metered);
       }
-      const gate = bypassGate(p.permissionMode, typeof p.projectId === 'string' ? p.projectId : null, p, ctx);
+      const projectId = typeof p.projectId === 'string' ? p.projectId : null;
+      const gate = bypassGate(p.permissionMode, projectId === null ? null : { action: 'create', target: projectId }, projectId, p, ctx);
       if (!gate.ok) return refuse(gate.message);
       // Effort, fast mode (billed as extra usage) and output style stay the CLI's defaults from a phone.
       const { chatOptions: _dropped, ...rest } = gate.rest;
@@ -92,19 +115,32 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     }
     case 'session.send': {
       const input = record(p.input);
-      if (Array.isArray(input.images) && input.images.length > 0) return refuse(GUARD_COPY.images);
-      const { images: _none, ...inputRest } = input;
-      return { ok: true, params: { ...p, input: { ...inputRest, via: 'phone' } } };
+      if (typeof input.text === 'string' && input.text.length > SEND_LATENCY.phoneMaxChars) return refuse(SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars));
+      // A phone never names a file: a raw `images` list is refused, and `attachments` are ids that this phone made.
+      if (input.images !== undefined && !(Array.isArray(input.images) && input.images.length === 0)) return refuse(GUARD_COPY.images);
+      const { images: _none, attachments, ...inputRest } = input;
+      let paths: string[] = [];
+      if (attachments !== undefined) {
+        if (!Array.isArray(attachments) || typeof p.id !== 'string' || !ctx.caller || !ctx.attachments) return refuse(GUARD_COPY.attachments);
+        if (attachments.length > 0) {
+          const got = ctx.attachments.take(ctx.caller.deviceId, p.id, attachments);
+          if (!got.ok) return refuse(got.message);
+          paths = got.paths;
+        }
+      }
+      return { ok: true, params: { ...p, input: { ...inputRest, ...(paths.length > 0 ? { images: paths } : {}), via: 'phone' } } };
     }
     case 'session.answerPermission': {
       if (p.mode !== undefined && (typeof p.mode !== 'string' || !MODES.has(p.mode))) return refuse(GUARD_COPY.mode);
       const { phoneName: _n, phonePath: _path, ...clean } = p;
-      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, clean, ctx);
+      const target: StepUpTarget | null = typeof p.permissionId === 'string' ? { action: 'answer', target: p.permissionId } : null;
+      const gate = bypassGate(p.mode, target, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, clean, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
     case 'session.setMode': {
       if (typeof p.mode !== 'string' || !MODES.has(p.mode)) return refuse(GUARD_COPY.mode);
-      const gate = bypassGate(p.mode, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
+      const target: StepUpTarget | null = typeof p.id === 'string' ? { action: 'setMode', target: p.id } : null;
+      const gate = bypassGate(p.mode, target, typeof p.id === 'string' ? ctx.bypass?.projectOf(p.id) ?? null : null, p, ctx);
       return gate.ok ? { ok: true, params: gate.rest } : refuse(gate.message);
     }
     case 'account.models': {
@@ -126,10 +162,12 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
       return { ok: true, params: rest };
     }
     case 'session.quickStart': {
-      // A chat with no project. Same limits as session.create, with no project id yet, so Bypass stays on the Mac.
+      // A chat with no project. Same limits as session.create. IDX-1335: Run without asking follows the same gate (switch, then the key's proof or `confirmBypass: true`); there is
+      // no project to record it on yet (the new folder is empty and made for this chat), so it is checked and dropped, nothing is stored.
       const kind = typeof p.kind === 'string' ? p.kind : 'claude';
       if (!KINDS.has(kind)) return refuse(GUARD_COPY.kind);
-      if (p.permissionMode === 'bypass') return refuse(GUARD_COPY.bypassOnMac);
+      const gate = bypassGate(p.permissionMode, { action: 'quickStart', target: 'new' }, null, p, ctx, false);
+      if (!gate.ok) return refuse(gate.message);
       if (p.permissionMode !== undefined && (typeof p.permissionMode !== 'string' || !MODES.has(p.permissionMode))) return refuse(GUARD_COPY.mode);
       if (p.meteredConsent !== undefined) return refuse(GUARD_COPY.metered);
       if (ctx.account && typeof p.profileId === 'string') {
@@ -144,7 +182,7 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
           permissionMode: p.permissionMode ?? PHONE_REMOTE.defaultMode,
           ...(typeof p.profileId === 'string' ? { profileId: p.profileId } : {}),
           ...(typeof p.model === 'string' && p.model ? { model: p.model } : {}),
-          ...(typeof p.firstPrompt === 'string' ? { firstPrompt: p.firstPrompt } : {}),
+          ...(typeof p.firstPrompt === 'string' ? { firstPrompt: nameHintOf(p.firstPrompt) } : {}),
         },
       };
     }

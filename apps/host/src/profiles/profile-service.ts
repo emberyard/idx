@@ -4,9 +4,12 @@ import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ACCOUNTS, ACCOUNT_KIND_INFO, ACCOUNT_KINDS, ANTIGRAVITY, GOOGLE_ROUTES, SECRETS, type AccountKindId } from '@idx/protocol/config';
-import type { AccountConfig, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
+import { ACP_COPY, ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
+import { CLAUDE_SIGNINS } from '@idx/protocol/config-claude-signins';
+import type { AccountConfig, ClaudeSignInCandidate, FolderValidation, Profile, Provider, RetiredFolder } from '@idx/protocol/schemas';
 import { pluginSeed, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
+import { scanClaudeSignIns, validateSlot as validateSlotFolder, type SignInFs, type UsedSlot } from '../accounts/claude-signins.js';
 import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
@@ -46,6 +49,7 @@ const CONFIG_KEYS = new Set<string>([
   'configDir', 'secureStorageDir', 'geminiHome', 'apiKey', 'awsProfile', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken',
   'awsBearerToken', 'region', 'gcpProject', 'gcpCredentialsFile', 'googleApiKey', 'model', 'opusModel', 'sonnetModel', 'haikuModel',
   'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode', 'googleAccountType', 'googleEmail', 'codeAssistLicence',
+  'acpAgentId', 'acpName', 'acpMark', 'acpHomeEnv',
 ]);
 /** IDX-78: config fields with a fixed set of values. */
 const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes, googleAccountType: ANTIGRAVITY.googleAccountTypes, codeAssistLicence: [GOOGLE_ROUTES.licenceValue] };
@@ -58,20 +62,27 @@ const plainOf = (c: StoredConfig): { endpointMode?: string; baseUrl?: string } =
   ...(typeof c.endpointMode === 'string' ? { endpointMode: c.endpointMode } : {}),
   ...(typeof c.baseUrl === 'string' ? { baseUrl: c.baseUrl } : {}),
 });
+const ISOLATED = new Set<string>(ACP_OWN_FOLDER_KINDS);
 const kindOf = (r: ProfileRow): AccountKindId =>
-  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'dsh' ? 'dsh-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'codex' ? 'codex-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
+  (ACCOUNT_KINDS as readonly string[]).includes(r.kind) ? (r.kind as AccountKindId) : r.provider === 'acp' ? 'acp' : r.provider === 'gemini' ? 'gemini-default' : r.provider === 'cursor' ? 'cursor-default' : r.provider === 'dsh' ? 'dsh-default' : r.provider === 'grok' ? 'grok-default' : r.provider === 'kimi' ? 'kimi-default' : r.provider === 'codex' ? 'codex-default' : r.provider === 'opencode' ? 'opencode-default' : 'claude-default';
 
 export interface ProfileServiceOptions {
   /** IDX-274: the user's home and environment, to know the folders the built-in accounts use (tests pass their own). */
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   /** IDX-68: makes an account's own CLI folder (and shares the user's Claude chat history into it). */
-  /** Unused. Kimi is listed like Cursor. Kept so older callers still compile. */
+  /** When this returns false, Kimi is hidden. Absent, or true, means listed. */
   kimiEnabled?: (() => boolean) | undefined;
-  /** Unused. OpenCode is listed like Cursor. Kept so older callers still compile. */
+  /** When this returns false, OpenCode is hidden. Absent, or true, means listed. */
   opencodeEnabled?: (() => boolean) | undefined;
   /** IDX-1167: is Codex offered as an agent (Labs > Codex as an agent)? Absent = offered (unit tests of accounts). The host always passes it. */
   codexOffered?: (() => boolean) | undefined;
+  /** Ticket 1384: false when this agent's CLI is known to be missing or broken on this Mac (the host's background look). */
+  agentUsable?: ((agent: string) => boolean) | undefined;
+  /** Ticket 1387: the person switched this agent off. Its accounts stay listed (chats keep their name), marked off and not available. */
+  agentOff?: ((agent: string) => boolean) | undefined;
+  /** IDX-1340: how Claude sign-in folders are listed (tests pass a fake; names only, never contents). */
+  signInFs?: SignInFs | undefined;
   prepareFolder?: ((account: { id: string; kind: AccountKindId; folder: string; sharing?: { mode: ShareMode; selected: string[] } | undefined }) => Promise<void>) | undefined;
 }
 
@@ -155,10 +166,20 @@ export class ProfileService {
     return (this.deps.db.prepare('SELECT * FROM profiles ORDER BY label').all() as ProfileRow[]).map((r) => this.toPublic(r));
   }
 
-  /** What `profile.list` sends to windows. Every built-in tool is listed. */
+  /** What `profile.list` sends to windows. A missing callback keeps the account listed. */
   listPublic(): Profile[] {
-    // IDX-1167: Codex is not offered anywhere while its Labs switch is Off: no picker row, no account card, no phone start.
-    return this.opts.codexOffered && !this.opts.codexOffered() ? this.list().filter((p) => p.provider !== 'codex') : this.list();
+    let rows = this.list();
+    // Codex stays off the picker while its switch is Off.
+    if (this.opts.codexOffered && !this.opts.codexOffered()) rows = rows.filter((p) => p.provider !== 'codex');
+    if (this.opts.kimiEnabled && !this.opts.kimiEnabled()) rows = rows.filter((p) => p.provider !== 'kimi');
+    if (this.opts.opencodeEnabled && !this.opts.opencodeEnabled()) rows = rows.filter((p) => p.provider !== 'opencode');
+    // Ticket 1384: an account of an agent that cannot run here is still listed (its chats keep their name), marked so no window offers it.
+    const usable = this.opts.agentUsable;
+    const off = this.opts.agentOff;
+    const agentOf = (p: Profile): string => ACCOUNT_KIND_INFO[kindOf({ kind: p.kind ?? '', provider: p.provider } as never)].agent;
+    if (off) rows = rows.map((p) => (p.provider !== 'acp' && off(agentOf(p)) ? { ...p, available: false, off: true } : p));
+    if (usable) rows = rows.map((p) => (p.provider !== 'acp' && p.off !== true && !usable(agentOf(p)) ? { ...p, available: false } : p));
+    return rows;
   }
 
   /** The Settings switch for DeepSeek Harness (read on every list). Set once by the host. */
@@ -180,6 +201,7 @@ export class ProfileService {
 
   /** The provider's built-in "your setup" account (never metered): what a chat falls back to, never a metered one. */
   defaultFor(provider: Provider): string {
+    if (provider === 'acp') throw conflict(ACP_COPY.noBuiltIn);
     return ACCOUNTS.defaultIds[provider];
   }
 
@@ -201,7 +223,7 @@ export class ProfileService {
     const kind = kindOf(r);
     const plainConfig = Object.fromEntries(Object.entries(config).map(([k, v]) => [k, open(v)])) as AccountConfig;
     const missing = missingConfig(kind, plainConfig);
-    if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Accounts.`);
+    if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Agents and accounts.`);
     if (opts.prepare !== false) await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows). Diagnose passes false: it only reads.
     const launch = buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,
@@ -222,10 +244,19 @@ export class ProfileService {
   /** IDX-68: Settings ▸ Accounts ▸ Add. Secret fields are sealed first (asks the desktop for the key when needed). */
   async create(kind: AccountKindId, label: string, config: Partial<AccountConfig> = {}, sharing?: ShareMode): Promise<Profile> {
     const info = ACCOUNT_KIND_INFO[kind];
-    if (!info.addable) throw conflict(`${info.label} is built in and cannot be added again`);
+    if (!info.addable && !ISOLATED.has(kind)) throw conflict(`${info.label} is built in and cannot be added again`);
     const cleaned = this.cleanConfig(config);
+    if (kind === 'acp-home') {
+      const agentId = cleaned.acpAgentId;
+      if (!agentId) throw conflict(ACP_COPY.needsAgent);
+      const agent = this.deps.db.prepare('SELECT name, mark FROM acp_agents WHERE id = ?').get(agentId) as { name: string; mark: string } | undefined;
+      if (!agent) throw notFound('agent', agentId);
+      if (!cleaned.acpName) cleaned.acpName = agent.name;
+      if (!cleaned.acpMark) cleaned.acpMark = agent.mark;
+    }
     this.guardLabel(label);
     await this.guardFolder(info.provider, cleaned);
+    if (kind === CLAUDE_SIGNINS.kind) await this.guardSlot(cleaned.secureStorageDir ?? '');
     if (Object.keys(cleaned).some(isSecretField)) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     const id = randomUUID();
     this.deps.db.transaction(() => {
@@ -261,6 +292,7 @@ export class ProfileService {
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
     await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
+    if (kindOf(current) === CLAUDE_SIGNINS.kind && config.secureStorageDir !== undefined) await this.guardSlot(config.secureStorageDir ?? '', id);
     if (Object.entries(config).some(([k, v]) => v !== null && v.trim() !== '' && isSecretField(k))) await this.secrets.whenUnlocked(SECRETS.saveWaitMs);
     this.deps.db.transaction(() => {
       const r = this.row(id);
@@ -287,7 +319,8 @@ export class ProfileService {
   delete(id: string, opts: { retire?: boolean } = {}): void {
     const r = this.row(id);
     const kind = kindOf(r);
-    if (!ACCOUNT_KIND_INFO[kind].addable && ([...Object.values(ACCOUNTS.defaultIds), ACCOUNTS.antigravityDefaultId] as string[]).includes(id)) throw conflict('The built-in accounts cannot be removed');
+    if (kind === 'acp') throw conflict(ACP_COPY.removeAccount);
+    if (!ACCOUNT_KIND_INFO[kind].addable && !ISOLATED.has(kind) && ([...Object.values(ACCOUNTS.defaultIds), ACCOUNTS.antigravityDefaultId] as string[]).includes(id)) throw conflict('The built-in accounts cannot be removed');
     // IDX-277: the folder is never touched. It is remembered on the quiet "Folders IDX no longer uses" list instead.
     const folder = opts.retire === false ? undefined : this.folder(id);
     const lastUsedAt = this.lastUsed(id);
@@ -298,7 +331,14 @@ export class ProfileService {
       }
       for (const v of [...Object.values(parseEnv(r.env)), ...Object.values(parseEnv(r.config))]) if (isRef(v)) this.secrets.remove(v.ref);
       // An Antigravity account's chats go to the Antigravity default, never to the Gemini CLI default (a different agent).
-      const fallback = ACCOUNT_KIND_INFO[kind].agent === 'antigravity' ? ACCOUNTS.antigravityDefaultId : this.defaultFor(r.provider);
+      // An extra account of an added agent goes back to that agent's own first account.
+      let fallback: string;
+      if (kind === 'acp-home') {
+        const agentId = typeof parseEnv(r.config).acpAgentId === 'string' ? parseEnv(r.config).acpAgentId as string : '';
+        const row = this.deps.db.prepare(`SELECT id FROM profiles WHERE kind = 'acp' AND json_extract(config, '$.acpAgentId') = ?`).get(agentId) as { id: string } | undefined;
+        if (!row) throw conflict(ACP_COPY.needsAgent);
+        fallback = row.id;
+      } else fallback = ACCOUNT_KIND_INFO[kind].agent === 'antigravity' ? ACCOUNTS.antigravityDefaultId : this.defaultFor(r.provider);
       this.deps.db.prepare('UPDATE sessions SET profile_id = ? WHERE profile_id = ?').run(fallback, id);
       this.deps.db.prepare('DELETE FROM account_consents WHERE profile_id = ?').run(id);
       this.deps.db.prepare('DELETE FROM profiles WHERE id = ?').run(id);
@@ -400,7 +440,8 @@ export class ProfileService {
     // Only folders IDX owns are made/linked; an "existing folder" the user named is used as it is.
     const ownsFolder = (kind === 'claude-subscription' && config.configDir === undefined)
       || (geminiAuthTypeFor(kind) !== undefined && config.geminiHome === undefined)
-      || kind === 'antigravity-google';
+      || kind === 'antigravity-google'
+      || (ACP_OWN_FOLDER_KINDS as readonly string[]).includes(kind);
     const folder = accountFolder(this.deps.paths.root, id, kind);
     if (ownsFolder && folder && this.opts.prepareFolder) await this.opts.prepareFolder({ id, kind, folder, sharing: this.sharing(id) });
     this.recordFolder(id, this.deps.now());
@@ -590,6 +631,7 @@ export class ProfileService {
     if (provider === 'codex') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Codex accounts do not use a folder.' }] };
     if (provider === 'kimi') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'Kimi accounts do not use a folder.' }] };
     if (provider === 'opencode') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'OpenCode accounts do not use a folder.' }] };
+    if (provider === 'acp') return { path: typed, ok: false, checks: [{ id: 'exists', state: 'block', text: 'An added agent keeps its own folder.' }] };
     const home = this.opts.home ?? homedir();
     const env = this.opts.env ?? process.env;
     const path = samePlace(typed.trim(), home);
@@ -608,9 +650,9 @@ export class ProfileService {
     }
     // Everything already in use, whichever CLI it belongs to: both default setups and every account's folder.
     const owners: Array<{ label: string; place: string; isDefault: boolean; exactOnly?: boolean }> = [];
-    const defaultsOf: Array<{ provider: Provider; place: string }> = [
-      { provider: 'claude', place: env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative) },
-      { provider: 'gemini', place: join(env[ACCOUNTS.env.geminiHome]?.trim() || home, '.gemini') },
+    const defaultsOf = [
+      { provider: 'claude' as const, place: env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(home, ACCOUNTS.claudeDefaultConfigRelative) },
+      { provider: 'gemini' as const, place: join(env[ACCOUNTS.env.geminiHome]?.trim() || home, '.gemini') },
     ];
     for (const d of defaultsOf) {
       const acct = this.list().find((a) => a.id === ACCOUNTS.defaultIds[d.provider]);
@@ -644,6 +686,42 @@ export class ProfileService {
     if (block) throw conflict(block.text);
   }
 
+  /** IDX-1340: the Keychain slot folders and Claude folders accounts here already use, with their labels. */
+  private usedSlots(selfId?: string): UsedSlot[] {
+    const out: UsedSlot[] = [];
+    for (const r of this.deps.db.prepare('SELECT * FROM profiles').all() as ProfileRow[]) {
+      if (r.id === selfId || r.provider !== 'claude') continue;
+      const c = parseEnv(r.config);
+      for (const k of ['secureStorageDir', 'configDir'] as const) {
+        const v = c[k];
+        if (typeof v === 'string' && v.trim() !== '') out.push({ label: r.label, path: v });
+      }
+    }
+    return out;
+  }
+
+  private defaultClaudeConfigDir(): string {
+    const env = this.opts.env ?? process.env;
+    return env[ACCOUNTS.env.claudeConfigDir]?.trim() || join(this.opts.home ?? homedir(), ACCOUNTS.claudeDefaultConfigRelative);
+  }
+
+  /** IDX-1340: Claude sign-ins already on this Mac (names only; never a file's contents). */
+  claudeSignIns(): Promise<ClaudeSignInCandidate[]> {
+    return scanClaudeSignIns({ home: this.opts.home ?? homedir(), used: this.usedSlots(), ...(this.opts.signInFs ? { fs: this.opts.signInFs } : {}) });
+  }
+
+  /** IDX-1340: the checks for a Keychain slot folder typed by hand. */
+  validateSlot(typed: string, selfId?: string): Promise<FolderValidation> {
+    return validateSlotFolder({ typed, home: this.opts.home ?? homedir(), defaultConfigDir: this.defaultClaudeConfigDir(), used: this.usedSlots(selfId), ...(this.opts.signInFs ? { fs: this.opts.signInFs } : {}) });
+  }
+
+  private async guardSlot(path: string, selfId?: string): Promise<void> {
+    if (path.trim() === '') throw conflict('Needs its Keychain slot folder');
+    const r = await this.validateSlot(path, selfId);
+    const block = r.checks.find((c) => c.state === 'block');
+    if (block) throw conflict(block.text);
+  }
+
   private cleanConfig(config: Partial<AccountConfig>): Record<string, string> {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
@@ -658,7 +736,7 @@ export class ProfileService {
    * lexical `..` names another place than the one that was checked). Other settings pass through unchanged.
    */
   private plainFolder(key: string, value: string): string {
-    if (key !== 'configDir' && key !== 'geminiHome') return value;
+    if (key !== 'configDir' && key !== 'geminiHome' && key !== 'secureStorageDir') return value;
     if (value.split(/[\\/]/).includes('..')) throw conflict(ACCOUNTS.copy.folderDotDot);
     const home = this.opts.home ?? homedir();
     return resolve(value === '~' ? home : value.startsWith('~/') ? join(home, value.slice(2)) : value);

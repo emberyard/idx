@@ -54,14 +54,20 @@ try {
   check('the version is marked as told at once', (await seen()) === VERSION, await seen());
   check('the card button opens the list', await clickButton(M, "^See what.s new$"));
   await until('list', () => M.eval(`!!document.querySelector('[data-testid=whats-new]')`), 8000);
+  // IDX-1433 (IDX-1327): About shows WHATS_NEW.shownFirst versions and folds the rest behind "All release notes · N older"; open it to read the whole list.
+  await M.eval(`(() => { const b = [...document.querySelectorAll('[data-testid=whats-new] button')].find((x) => /^All release notes/.test(x.innerText.trim())); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); })()`);
+  await until('older versions listed', () => M.eval(`document.querySelectorAll('[data-testid=whats-new] section[data-version]').length >= 27`), 8000);
   const info = await M.eval(`(() => { const r = document.querySelector('[data-testid=whats-new]'); const v = [...r.querySelectorAll('section[data-version]')].map((s) => s.getAttribute('data-version')); return { v, nested: !!r.querySelector('.overflow-y-auto, .overflow-auto'), text: r.innerText.length }; })()`);
   check('Settings > About lists the running version first and the first release last', info.v[0] === VERSION && info.v[info.v.length - 1] === '0.1.0' && info.v.length >= 27, { first: info.v[0], last: info.v[info.v.length - 1], n: info.v.length });
   check('the list is one list in the Settings page, not a scroller inside a scroller', info.nested === false && info.v.length >= 27, info);
   check('no ticket numbers in the shown text', !(await M.eval(`/\\b[A-Z][A-Z0-9]+-\\d+\\b/.test(document.querySelector('[data-testid=whats-new]').innerText)`)));
-  const groups = await M.eval(`(() => { const secs = [...document.querySelectorAll('[data-testid=whats-new] section[data-version]')]; const bad = secs.filter((s) => !s.querySelector('[data-whats-new-group=see]') || !/You will see this/.test(s.innerText) || s.querySelector('[data-whats-new-group=behind]')); return { n: secs.length, bad: bad.length, first: (secs[0] && secs[0].innerText) || '' }; })()`);
-  // R3-42: each version is one "You will see this" block. Behind the scenes stays in the changelog and out of About, including the fragment sentence.
+  const groups = await M.eval(`(() => { const secs = [...document.querySelectorAll('[data-testid=whats-new] section[data-version]')]; const bad = secs.filter((s) => !s.querySelector('[data-whats-new-group=see]') || [...s.querySelectorAll('h1, h2, h3, h4, h5, [role=heading]')].some((h) => /You will see this|Behind the scenes/.test(h.innerText)) || !/\\d{1,2} [A-Z][a-z]{2}.* · v\\d/.test(s.innerText) || s.querySelector('[data-whats-new-group=behind]')); return { n: secs.length, badVersions: bad.map((s) => s.getAttribute("data-version")).slice(0, 5), bad: bad.length, first: (secs[0] && secs[0].innerText) || '' }; })()`);
+  // Each version is a date plus a summary. Engineering notes stay in the changelog and out of About.
   const listed = await M.eval(`document.querySelector('[data-testid=whats-new]')?.innerText ?? ''`);
-  check('each version shows You will see this, and Behind the scenes stays out of About', groups.bad === 0 && groups.n >= 27 && groups.first.includes('You will see this') && !groups.first.includes('Behind the scenes') && listed.includes('Behind the scenes') && !listed.includes('A changelog fragment can mark a line as behind the scenes'), { ...groups, hint: listed.includes('Behind the scenes'), leaked: listed.includes('A changelog fragment can mark a line as behind the scenes') });
+  // v0.1.68's own notes name the two old groups in a sentence, so the group labels are looked for as headings, not as any text.
+  const headings = await M.eval(`[...document.querySelectorAll('[data-testid=whats-new] h1, [data-testid=whats-new] h2, [data-testid=whats-new] h3, [data-testid=whats-new] h4, [data-testid=whats-new] [role=heading]')].map((h) => h.innerText.trim())`);
+  const hint = await M.eval(`document.querySelector('[data-testid=whats-new]')?.innerText.includes('What changed in each version, newest first.') ?? false`);
+  check('each version leads with its date, and Behind the scenes stays out of About', groups.bad === 0 && groups.n >= 27 && hint === true && headings.every((h) => !/You will see this|Behind the scenes/.test(h)) && !listed.includes('A changelog fragment can mark a line as behind the scenes'), { ...groups, hint, leaked: listed.includes('A changelog fragment can mark a line as behind the scenes') });
   await M.shot(join(OUT, 'whatsnew-about.png'));
   await quit();
   await open();

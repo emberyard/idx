@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { hold, hostRpc, launch, log, rendererFor, results, sleep, stallWatch, step, until, openAllProjects, livePorts } from './lib.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import * as liveNav from './nav.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-browsererrors-'));
 mkdirSync(OUT, { recursive: true });
@@ -72,15 +73,13 @@ try {
   await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
   const M = await rendererFor(PORTS, first.id);
   await openAllProjects(M);
-  await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 1`), WAIT);
-  await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-  await sleep(500);
-  await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /errors chat/i.test(b.innerText))?.click()`);
+  // IDX-1433: no "This project" sidebar section any more; open the chat through the store (nav.mjs).
+  await liveNav.chat(M, 'chat-be', { projectId: proj.id });
   await until('chat open', () => M.eval(`document.querySelectorAll('[data-web-link]').length >= 1`), WAIT);
   await M.eval(`window.__idxTest.prefs.getState().update({ linkMode: 'panel' })`);
   await M.eval(`document.querySelector('[data-web-link]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`);
   // The field's title is always the full address (the visible value of a file:// page is its decoded path until focused, IDX-527).
-  const address = () => M.eval(`document.querySelector('[aria-label=Address]')?.title ?? null`);
+  const address = () => M.eval(`(document.querySelector('[aria-label=Address]')?.getAttribute('aria-description') || document.querySelector('[aria-label=Address]')?.title) ?? null`);
   const shownAddress = () => M.eval(`document.querySelector('[aria-label=Address]')?.value ?? null`);
   await until('panel opens the page', async () => (await address())?.startsWith(FIX), WAIT);
 
@@ -102,13 +101,18 @@ try {
   };
 
   step('control');
-  await until('good page settled', async () => (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1 ? true : null, WAIT);
-  check('0 control: a good page shows no explanation, is tagged localhost, and its native view is attached', (await panel()) === null && (await tag()) === 'localhost' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
+  // A hidden window never places the native view (visibilityState stays hidden). Focus it, still at opacity 0, so the host can attach.
+  await until('good page settled', async () => {
+    if (await M.eval(`document.visibilityState === 'hidden'`)) await run.main.eval(`__idxWindows.focus(${JSON.stringify(first.id)})`);
+    const word = ((await tag()) ?? '').trim();
+    return (await panel()) === null && word === 'localhost' && (await attached()).length === 1 ? true : null;
+  }, WAIT);
+  check('0 control: a good page shows no explanation, is tagged localhost, and its native view is attached', (await panel()) === null && ((await tag()) ?? '').trim() === 'localhost' && (await attached()).length === 1, { err: await errOf(), tag: await tag() });
 
   step('typed path');
   const GOOD_DIR = join(FILES, 'My Reports');
   mkdirSync(GOOD_DIR);
-  const GOOD = join(GOOD_DIR, 'q#1 page.html');
+  const GOOD = join(GOOD_DIR, 'q#1 page.txt');  // IDX-1433 (ticket 1247): a local .html is a report (Reports tab, no address bar); a .txt stays in the Browser tab
   writeFileSync(GOOD, html('<h1>Local report</h1><p>Text on the page.</p>'));
   await nav(GOOD);
   const goodUrl = `file://${GOOD.split('/').map(encodeURIComponent).join('/')}`;
@@ -117,13 +121,13 @@ try {
   check('1 the bar tags it "Local file"', (await tag()) === 'Local file', await tag());
 
   step('missing file');
-  const MISSING = join(GOOD_DIR, 'gone page.html');
+  const MISSING = join(GOOD_DIR, 'gone page.txt');
   await nav(MISSING);
   await until('missing file explained', async () => (await panel())?.kind === 'notFound', WAIT);
   let p = await panel();
-  check('2 a missing file: plain words naming the file', /isn't here/.test(p.text) && p.text.includes('“gone page.html”'), p.text.slice(0, 160));
+  check('2 a missing file: plain words naming the file', /isn't here/.test(p.text) && p.text.includes('“gone page.txt”'), p.text.slice(0, 160));
   check('2 a missing file: Try again, Copy URL and Show the folder, no Open in my browser', JSON.stringify(p.buttons) === JSON.stringify(['Try again', 'Copy URL', 'Show the folder']), p.buttons);
-  check('2 a missing file: the bar and the panel show the real file:// address, tagged Local file', (await address()).startsWith('file:///') && (await address()).endsWith('gone%20page.html') && p.url === (await address()) && (await tag()) === 'Local file', { addr: await address(), url: p.url });
+  check('2 a missing file: the bar and the panel show the real file:// address, tagged Local file', (await address()).startsWith('file:///') && (await address()).endsWith('gone%20page.txt') && p.url === (await address()) && (await tag()) === 'Local file', { addr: await address(), url: p.url });
   check('2 a missing file: no white native page is left over the explanation', (await attached()).length === 0, await attached());
   await shot('error-missing-file');
   const clicked = await button(/Show the folder/);
@@ -182,8 +186,8 @@ try {
   const menuItem = (re) => M.eval(`(() => { const b = [...document.querySelectorAll('[role^=menuitem]')].find((b) => ${re}.test(b.innerText)); if (b) b.click(); return !!b; })()`);
   const row = () => M.eval(`(() => { const f = document.querySelector('[aria-label=Address]').closest('form'); const bs = [...f.querySelectorAll('button')]; const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top)); return { n: bs.length, oneRow: Math.max(...tops) - Math.min(...tops) <= 2, overflow: f.scrollWidth > f.clientWidth + 1, address: Math.round(f.querySelector('[aria-label=Address]').getBoundingClientRect().width), formWidth: Math.round(f.getBoundingClientRect().width) }; })()`);
   await nav(goodUrl);
-  await until('local file labelled', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null && (await tag()) === 'Local file' && (await shownAddress()).endsWith('q#1 page.html') ? true : null, WAIT);
-  check('7 a local file is labelled "Local file" and its address reads decoded (no %20), full URL kept as the title', (await tag()) === 'Local file' && !/%20/.test(await shownAddress()) && (await shownAddress()).endsWith('q#1 page.html') && (await address()) === goodUrl, { tag: await tag(), shown: await shownAddress(), full: await address() });
+  await until('local file labelled', async () => (await pageUrls()).includes(goodUrl) && (await panel()) === null && (await tag()) === 'Local file' && (await shownAddress()).endsWith('q#1 page.txt') ? true : null, WAIT);
+  check('7 a local file is labelled "Local file" and its address reads decoded (no %20), full URL kept as the title', (await tag()) === 'Local file' && !/%20/.test(await shownAddress()) && (await shownAddress()).endsWith('q#1 page.txt') && (await address()) === goodUrl, { tag: await tag(), shown: await shownAddress(), full: await address() });
   await M.eval(`(() => { const i = document.querySelector('[aria-label=Address]'); i.focus(); i.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); })()`); // a hidden window may not deliver a real focus event
   await until('address focused', async () => (await shownAddress()) === goodUrl ? true : null, 4000);
   check('7 focusing the address shows the full file:// URL', (await shownAddress()) === goodUrl, await shownAddress());
@@ -192,20 +196,29 @@ try {
   // Annotate ships On. Open and Attach live in More (ticket 760), so the row is back, forward, reload, annotate, developer, more.
   check('8 the toolbar is one row at the window size', r.oneRow && !r.overflow && r.n === 6, r);
   await M.eval(`(() => { const v = document.querySelector('[data-testid=browser-view]'); v.dataset.prevStyle = v.getAttribute('style') ?? ''; v.style.width = '420px'; v.style.flex = 'none'; })()`);
-  await sleep(300);
-  r = await row();
+  r = await until('toolbar at 420', async () => {
+    const rowNow = await row();
+    return rowNow.oneRow && !rowNow.overflow && rowNow.formWidth <= 421 && rowNow.address >= 60 ? rowNow : null;
+  }, 8000).catch(() => row());
   check('8 the toolbar is one row from a 420 px panel, nothing pushed past the edge, the address keeps room', r.oneRow && !r.overflow && r.formWidth <= 421 && r.address >= 60, r);
   await shot('toolbar-420-local-file');
   await M.eval(`(() => { const v = document.querySelector('[data-testid=browser-view]'); v.setAttribute('style', v.dataset.prevStyle); })()`);
-  for (const [w, h] of [[1440, 900], [2560, 1440]]) {
+  const resizeTo = async (w, h) => {
+    const before = await M.eval('innerWidth');
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`);
-    await sleep(700);
-    r = await row();
+    if (Math.abs(before - w) <= 80) return;
+    await until(`content width ${w}`, async () => (Math.abs(await M.eval('innerWidth') - w) <= 80 ? true : null), 8000);
+  };
+  for (const [w, h] of [[1440, 900], [2560, 1440]]) {
+    await resizeTo(w, h);
+    r = await until(`toolbar at ${w}`, async () => {
+      const rowNow = await row();
+      return rowNow.oneRow && !rowNow.overflow ? rowNow : null;
+    }, 8000).catch(() => row());
     check(`8 the toolbar is one row at ${w}x${h}`, r.oneRow && !r.overflow, r);
     await shot(`toolbar-local-file-${w}x${h}`);
   }
-  await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`);
-  await sleep(500);
+  await resizeTo(1440, 900);
 
   await nav(`${FIX}/slow`);
   await until('loading line', async () => M.eval(`!!document.querySelector('[role=progressbar]')`), WAIT);

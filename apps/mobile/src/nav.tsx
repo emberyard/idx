@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
+import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
+import { NavigationContainer, StackActions, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator, type NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { Connection } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { noteLeftChat } from './links';
-import { setNavDrivers, useApp, type Route } from './store';
+import { go, setNavDrivers, useApp, type Route } from './store';
 import { ChangesScreen } from './screens/Changes';
 import { ChatV2 } from './screens/ChatV2';
 import { InboxV2 } from './screens/InboxV2';
@@ -16,12 +17,12 @@ import { ResultDetailScreen } from './screens/ResultDetail';
 import { ResultsScreen } from './screens/Results';
 import { SettingsScreen } from './screens/Settings';
 import { UsageScreen } from './screens/Usage';
-import { ShellFrame } from './tabs';
 import { useTheme } from './theme';
 
-/** Stack param list. `root` is the tab shell (Inbox or Projects). */
+/** Stack param list. `root` is the Inbox; everything else is pushed on top of it (there is no tab bar). */
 export type PhoneParams = {
   root: undefined;
+  projects: undefined;
   chat: { id: string };
   project: { id: string };
   'new-chat': { projectId?: string };
@@ -44,6 +45,7 @@ function useConn(): Connection {
 function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> | undefined): Route {
   const p = params as { id?: string; projectId?: string; summaryId?: string } | undefined;
   if (name === 'chat' && p?.id) return { name: 'chat', id: p.id };
+  if (name === 'projects') return { name: 'projects' };
   if (name === 'project' && p?.id) return { name: 'project', id: p.id };
   if (name === 'new-chat') return p?.projectId ? { name: 'new-chat', projectId: p.projectId } : { name: 'new-chat' };
   if (name === 'changes' && p?.id && p.summaryId) return { name: 'changes', id: p.id, summaryId: p.summaryId };
@@ -57,6 +59,7 @@ function routeOf(name: string, params: Partial<PhoneParams[keyof PhoneParams]> |
 function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams[keyof PhoneParams] } {
   switch (route.name) {
     case 'chat': return { name: 'chat', params: { id: route.id } };
+    case 'projects': return { name: 'projects' };
     case 'project': return { name: 'project', params: { id: route.id } };
     case 'new-chat': return { name: 'new-chat', params: route.projectId ? { projectId: route.projectId } : {} };
     case 'changes': return { name: 'changes', params: { id: route.id, summaryId: route.summaryId } };
@@ -68,39 +71,29 @@ function paramsOf(route: Route): { name: keyof PhoneParams; params?: PhoneParams
   }
 }
 
-/** IDX-1185 PH-67: the system search bar under the large Inbox title. */
-export function inboxSearchOptions(): NativeStackNavigationOptions {
-  return {
-    headerShown: true,
-    headerLargeTitle: true,
-    title: PHONE_REMOTE.native.copy.inbox,
-    headerBackVisible: false,
-    headerSearchBarOptions: {
-      placeholder: PHONE_V2.copy.search.placeholder,
-      hideWhenScrolling: false,
-      autoCapitalize: 'none',
-      onChangeText: (e) => useApp.setState({ inboxQuery: e.nativeEvent.text }),
-    },
-  };
+/** The pushed Projects list: the system bar with a large title and the back chevron (its own filter field stays in the screen). */
+export function projectsOptions(): NativeStackNavigationOptions {
+  return { headerShown: true, headerLargeTitleEnabled: true, title: PHONE_V2.copy.projects.title, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false };
 }
 
 const Stack = createNativeStackNavigator<PhoneParams>();
 
+/**
+ * The root: the Inbox (ticket 1375, owner 23 Nov: "mobile home page should not be new chat"). What needs you, what is running, what finished;
+ * New chat is pushed on top of it from the bar at its foot. The stack keeps it mounted, so back from a chat returns to the same scroll place.
+ */
 function RootScreen() {
-  const conn = useConn();
-  const tab = useApp((s) => s.tab);
-  return (
-    <ShellFrame>
-      {tab === 'inbox' ? <InboxV2 conn={conn} /> : <ProjectsScreen conn={conn} />}
-    </ShellFrame>
-  );
+  return <InboxV2 conn={useConn()} />;
+}
+function ProjectsNav() {
+  return <ProjectsScreen conn={useConn()} />;
 }
 function ChatScreenNav({ route }: { route: { params: PhoneParams['chat'] } }) {
   return <ChatV2 id={route.params.id} conn={useConn()} />;
 }
+/** A project's page. It opens with its own "New chat in <project>" row, so it has no second floating New chat button. */
 function ProjectScreenNav({ route }: { route: { params: PhoneParams['project'] } }) {
-  const conn = useConn();
-  return <ShellFrame><ProjectDetail id={route.params.id} conn={conn} /></ShellFrame>;
+  return <ProjectDetail id={route.params.id} conn={useConn()} />;
 }
 function NewChatNav({ route }: { route: { params: PhoneParams['new-chat'] } }) {
   return <NewChatScreen conn={useConn()} projectId={route.params.projectId} />;
@@ -153,9 +146,16 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         navigationRef.goBack();
         return true;
       },
+      swap: (route) => {
+        if (!navigationRef.isReady()) return false;
+        const next = paramsOf(route);
+        if (next.name === 'root' || !navigationRef.canGoBack()) return false;
+        navigationRef.dispatch(StackActions.replace(next.name, next.params));
+        return true;
+      },
     });
     return () => {
-      setNavDrivers({ go: null, back: null });
+      setNavDrivers({ go: null, back: null, swap: null });
       useApp.setState({ nativeChrome: false });
     };
   }, []);
@@ -176,8 +176,9 @@ export function PhoneNav({ conn }: { conn: Connection }) {
         }}
       >
         <Stack.Navigator initialRouteName="root" screenOptions={screenOptions}>
-          <Stack.Screen name="root" component={RootScreen} options={inboxSearchOptions()} />
+          <Stack.Screen name="root" component={RootScreen} options={{ headerShown: false }} />
           <Stack.Screen name="chat" component={ChatScreenNav} options={{ gestureEnabled: true, headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Screen name="projects" component={ProjectsNav} options={projectsOptions()} />
           <Stack.Screen name="project" component={ProjectScreenNav} />
           <Stack.Screen name="new-chat" component={NewChatNav} />
           <Stack.Screen name="changes" component={ChangesNav} />

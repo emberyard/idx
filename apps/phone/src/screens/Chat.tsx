@@ -1,25 +1,29 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, bypassConfirmedFor, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
+import { RpcNote } from '../parts/RpcNote';
+import { AGENT_CHOICE_LABEL, GLOSSARY, LIVE_STATUS, PHONE_REMOTE, STOP_ERROR, UNITS, permissionModeDescription, permissionModeInfo, type PermissionModeId } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import { repairReplays } from '@idx/protocol/replay-repair';
 import type { Message } from '@idx/protocol/schemas';
-import { isReachabilityError, phoneShip, queueSend, stepTitleNow } from '@idx/phone-core';
-import { hrefOf, loadChat, loadResult, loadSafety, useConn } from '../app';
-import { enqueue, readOutbox, writeOutbox } from '../outbox';
+import { agentLineFor, bypassAskNeeded, bypassFlag, isReachabilityError, phoneShip, rememberBypass, queueSend, stepTitleNow, voiceStatusWords, phoneTooLong } from '@idx/phone-core';
+import { VOICE_NOTES, joinVoiceText } from '@idx/protocol/config-voice';
+import { featureSince } from '@idx/protocol/config-compat';
+import { VoiceLane, VoiceMic, canRecord, readSendStraightAway, useVoiceNote } from '../parts/VoiceNote';
+import { hrefOf, loadChat, loadResult, loadSafety, useConn, useSplit } from '../app';
+import { clearFailedSend, enqueue, markFailedSend, readOutbox, writeOutbox } from '../outbox';
 import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
-import { useWide } from './Home';
 import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
-import { loadModels, useV2 } from '../v2';
-import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, statusWord, useCliName, when } from '../parts/ui';
+import { useV2 } from '../v2';
+import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
+import { useLeaving } from '../leaving';
 import { stepTitle } from '../steps';
-import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, RowMeta, Sheet, Textarea } from '../kit';
+import { BareButton, Button, Chip, Disclosure, EmptyState, IconButton, Loader, RowButton, Sheet, SheetSub, Textarea } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
@@ -110,6 +114,7 @@ export function ChatScreen({ id }: { id: string }) {
   const chat = usePhone((s) => s.chats[id]);
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
+  const [replyOpen, setReplyOpen] = useState(false);
   const [sending, setSending] = useState(false);
   /** The text of a send that failed, kept so Try again resends exactly that. */
   const [failedText, setFailedText] = useState<string | null>(null);
@@ -127,10 +132,10 @@ export function ChatScreen({ id }: { id: string }) {
   const [more, setMore] = useState(true);
   const safety = usePhone((s) => s.safety);
   const [picking, setPicking] = useState(() => new URLSearchParams(window.location.search).get('preview') === 'mode');
-  const [pickingModel, setPickingModel] = useState(false);
   const accountId = session?.profileId;
-  const models = useV2((s) => (accountId ? s.models[accountId] : undefined));
-  useEffect(() => { if (pickingModel && accountId) void loadModels(conn, accountId); }, [pickingModel, accountId, conn]);
+  // Ticket 1387: a chat whose agent is switched off on the Mac or not installed there: one plain line instead of a failed send.
+  const phoneProfiles = usePhone((s) => s.profiles);
+  const agentLine = useMemo(() => agentLineFor(phoneProfiles, accountId), [phoneProfiles, accountId]);
   useEffect(() => {
     if (!picking) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
@@ -143,11 +148,12 @@ export function ChatScreen({ id }: { id: string }) {
   useEffect(() => { setNoticeOff(bypassNoticeDismissed(projectId)); }, [projectId]);
 
   // IDX-679: switch this chat's mode (the same call the desktop makes). Bypass first asks, once per project, as on the desktop.
-  const setMode = async (mode: string, confirmBypass = false) => {
+  // IDX-1343: every Bypass call carries `confirmBypass` (the Mac checks it on each call), also in a project the Mac already confirmed.
+  const setMode = async (mode: string) => {
     setPicking(false);
     setError(null);
     try {
-      const next = await conn.call('session.setMode', { id, mode: mode as PermissionModeId, ...(confirmBypass ? { confirmBypass: true } : {}) });
+      const next = await conn.call('session.setMode', { id, mode: mode as PermissionModeId, ...bypassFlag(mode) });
       upsertSession(next);
       void loadSafety(conn);
     } catch (e) {
@@ -155,18 +161,8 @@ export function ChatScreen({ id }: { id: string }) {
     }
   };
   const chooseMode = (mode: string) => {
-    if (mode === 'bypass' && session && !bypassConfirmedFor(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
+    if (mode === 'bypass' && session && bypassAskNeeded(safety, session.projectId)) { setPicking(false); setConfirming(true); return; }
     void setMode(mode);
-  };
-  const chooseModel = async (model: string) => {
-    setPickingModel(false);
-    setError(null);
-    try {
-      const next = await conn.call('session.setModel', { id, model });
-      upsertSession(next);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
   };
   const list = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
@@ -206,6 +202,8 @@ export function ChatScreen({ id }: { id: string }) {
   const hideTools = useMemo(() => new Set((session?.status === 'working' ? turnSteps(messages) : []).map((s) => s.id)), [messages, session?.status]);
   const streaming = Object.values(chat?.streaming ?? {}).filter((t) => t.trim());
   const pending = chat?.pending ?? [];
+  // IDX-1256: an answered request fades out of the thread instead of vanishing.
+  const leavingPending = useLeaving(pending, (p) => p.id, 220);
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -237,24 +235,29 @@ export function ChatScreen({ id }: { id: string }) {
     writeOutbox({ ...all, [id]: next });
   };
   const submit = async (t: string, alreadyQueued = false): Promise<'sent' | 'queued' | 'failed'> => {
+    // IDX-1529: too long for the phone is said in words, not as the Mac's schema refusal; the text stays in the box.
+    const tooLong = phoneTooLong(t);
+    if (tooLong) { setError(tooLong); return 'failed'; }
     setSending(true);
     setFailedText(null);
     setError(null);
     try {
       const r = await conn.call('session.send', { id, input: { text: t } }) as { messageId?: string } | undefined;
+      clearFailedSend(id);
       if (r?.messageId) setSentId(r.messageId);
       stick.current = true;
       return 'sent';
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (alreadyQueued) return 'queued';
       if (isReachabilityError(raw)) {
+        if (alreadyQueued) return 'queued';
         const next = queueSend(queued, t);
         if (next === queued) setError(W.composer.queueFull);
         else remember(next);
         return 'queued';
       }
       setError(raw);
+      markFailedSend(id);
       setFailedText(t);
       return 'failed';
     } finally {
@@ -284,7 +287,7 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const send = async () => {
     const t = text.trim();
-    if (!t || sending) return;
+    if (!t || sending || agentLine) return;
     if (!online) {
       const next = enqueue(readOutbox(), id, t);
       if ((next[id]?.length ?? 0) === queued.length) { setError(W.composer.queueFull); return; }
@@ -300,7 +303,12 @@ export function ChatScreen({ id }: { id: string }) {
     const next = queued[0]!;
     flushing.current = true;
     void submit(next, true).then((how) => {
-      if (how === 'sent') remember(queued.slice(1));
+      if (how !== 'sent') return;
+      // The queue may have grown while this send was in flight. Drop this text from the latest list, not the snapshot this effect closed over.
+      const latest = readOutbox()[id] ?? [];
+      const at = latest.indexOf(next);
+      if (at < 0) return;
+      remember([...latest.slice(0, at), ...latest.slice(at + 1)]);
     }).finally(() => { flushing.current = false; });
   }, [online, queued.length, id]);
   const dictate = () => {
@@ -321,13 +329,45 @@ export function ChatScreen({ id }: { id: string }) {
     setHearing(true);
     try { rec.start(); } catch { ear.current = null; setHearing(false); }
   };
+  // IDX-1247: the box grows with its text (up to the CSS max-height, then scrolls), so a dictated note can be read before it is sent.
+  useLayoutEffect(() => {
+    const el = formRef.current?.querySelector('textarea');
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [text]);
+  // IDX-1247: voice notes. The Mac turns the note into text; it lands in the box for review (or is sent, if this phone says so).
+  const voiceOk = useV2((v) => v.voice);
+  // No speech key on the Mac = text only: the mic is hidden (null until the Mac answers; a failed read leaves the mic as it was).
+  const [macVoice, setMacVoice] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (voiceOk !== true) return;
+    let alive = true;
+    conn.call('voice.status', {}).then((r) => { if (alive) setMacVoice(r.ready || r.reason !== 'noEngine'); }, () => undefined);
+    return () => { alive = false; };
+  }, [conn, voiceOk]);
+  const voice = useVoiceNote({
+    call: (m, p, opts) => conn.call(m, p, opts),
+    ask: async () => {
+      if (voiceOk === false) return { ready: false, message: VOICE_NOTES.copy.errors.macOld(featureSince('voice.notes')) };
+      const st = await conn.call('voice.status', {});
+      return st.ready ? { ready: true } : { ready: false, message: voiceStatusWords(st.reason) };
+    },
+    onText: (said) => {
+      if (readSendStraightAway() && !text.trim() && online && !sending) { void submit(said).then((how) => { if (how === 'failed') setText(said); }); return; }
+      setText((cur) => joinVoiceText(cur, said));
+      formRef.current?.querySelector('textarea')?.focus();
+    },
+    lang: typeof navigator !== 'undefined' ? navigator.language : undefined,
+  });
   const stop = () => { void conn.call('session.interrupt', { id }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
 
-  const working = session?.status === 'working';
-  const wide = useWide();
+  // IDX-1529: as on the iPhone (IDX-942): while the Mac is unreachable the chat is not shown as working (no Stop, no live line).
+  const working = online && session?.status === 'working';
+  const split = useSplit();
   const [now, setNow] = useState(() => Date.now());
   const startedAt = turnStart(messages);
-  const tickMs = working ? (startedAt !== null && now - startedAt >= TICK_FAST_UNTIL_MS ? UNITS.secondMs * 15 : UNITS.secondMs) : wide ? 30_000 : 0;
+  const tickMs = working ? (startedAt !== null && now - startedAt >= TICK_FAST_UNTIL_MS ? UNITS.secondMs * 15 : UNITS.secondMs) : 0;
   useEffect(() => {
     if (tickMs === 0) return undefined;
     const t = setInterval(() => setNow(Date.now()), tickMs);
@@ -337,26 +377,33 @@ export function ChatScreen({ id }: { id: string }) {
   const profiles = usePhone((s) => s.profiles);
   const lone = profiles.length === 1 ? AGENT_CHOICE_LABEL[profiles[0]!.provider as keyof typeof AGENT_CHOICE_LABEL] : undefined;
   const who = agent || lone;
-  const sessions = usePhone((s) => s.sessions);
-  const waiting = usePhone((s) => s.waiting);
-  const rail = Object.values(sessions).sort((a, b) => b.lastEventAt - a.lastEventAt).slice(0, 12);
-  const desk = wide && rail.length > 1;
+  const [adding, setAdding] = useState(false);
+  const insert = (t: string) => {
+    setText((cur) => (cur && !/\s$/.test(cur) ? `${cur} ${t}` : `${cur}${t}`));
+    requestAnimationFrame(() => formRef.current?.querySelector('textarea')?.focus());
+  };
   return (
-    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}${desk ? ' is-desk' : ''}`}>
-      <div className="desk-col">
-      <Header back={!desk} title={desk ? W.title : (session?.title || GLOSSARY.newChat)} subtitle={desk ? undefined : [project?.name, who].filter(Boolean).join(' · ')}
-        action={ship && !desk ? <span className="bar-hit"><PrChip ship={ship} short={false} /></span> : undefined} />
-      {desk ? (
-        <ul className="desk-chats" data-testid="chat-rail">
-          {rail.map((s) => {
-            const line = waiting[s.id]?.title || s.preview || statusWord(s.status);
-            return (
-              <li key={s.id}><a href={hrefOf({ name: 'chat', id: s.id })} aria-current={s.id === id ? 'page' : undefined}><span>{s.title || GLOSSARY.newChat}</span><RowMeta>{when(s.lastEventAt, now)}</RowMeta>{line ? <span className="rail-line">{line}</span> : null}</a></li>
-            );
-          })}
-        </ul>
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}>
+      <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
+        <>
+          {[project?.name, who].filter(Boolean).join(' · ')}
+          {ship ? <>{(project?.name || who) ? ' · ' : null}<PrChip ship={ship} short={false} /></> : null}
+        </>
+      )} />
+      {adding ? (
+        <Sheet variant="action" group onClose={() => setAdding(false)} aria-labelledby="add-title" data-testid="add-sheet">
+          <span className="pick-label" id="add-title" data-sheet-title>{W.composer.add}</span>
+          <RowButton variant="selectable" className="choice-mode" data-testid="add-mention" onClick={() => { setAdding(false); insert('@'); }}>
+            <span className="choice-copy"><span>{W.composer.mention}</span><small>{W.composer.mentionHint}</small></span>
+          </RowButton>
+          {typeof navigator !== 'undefined' && navigator.clipboard?.readText ? (
+            <RowButton variant="selectable" className="choice-mode" data-testid="add-paste" onClick={() => { setAdding(false); void navigator.clipboard.readText().then((t) => { if (t.trim()) insert(t); }, () => undefined); }}>
+              <span className="choice-copy"><span>{W.composer.paste}</span><small>{W.composer.pasteHint}</small></span>
+            </RowButton>
+          ) : null}
+          <SheetSub>{W.composer.filesOnMac}</SheetSub>
+        </Sheet>
       ) : null}
-      </div>
       {picking ? (
         <Sheet variant="action" group onClose={() => setPicking(false)} aria-labelledby="mode-pick-title" data-testid="mode-picker">
           <span className="pick-label" id="mode-pick-title" data-sheet-title>{A.mode}</span>
@@ -375,27 +422,10 @@ export function ChatScreen({ id }: { id: string }) {
           })}
         </Sheet>
       ) : null}
-      {pickingModel ? (
-        <Sheet variant="action" group onClose={() => setPickingModel(false)} aria-label={PHONE_REMOTE.v2.newChat.model} data-testid="model-picker">
-          <span className="pick-label" data-sheet-title>{PHONE_REMOTE.v2.newChat.model}</span>
-          {(models?.models ?? []).map((m) => (
-            <RowButton key={m.value} variant="selectable" className="choice-mode" data-testid={`model-${m.value}`} aria-pressed={session?.model === m.value} onClick={() => void chooseModel(m.value)}>
-              <span className="choice-copy"><span>{m.displayName}</span></span>
-              {session?.model === m.value ? <Icon name="check" className="choice-tick" /> : null}
-            </RowButton>
-          ))}
-        </Sheet>
-      ) : null}
-      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); void setMode('bypass', true); }} /> : null}
+      {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(session?.projectId); void setMode('bypass'); }} /> : null}
       <div className="chat-body">
-      {desk ? (
-        <>
-          <h2 className="desk-letter-title" dir="auto">{session?.title || GLOSSARY.newChat}</h2>
-          {project?.name || agent ? <p className="desk-kicker">{[project?.name, agent].filter(Boolean).join(' · ')}</p> : null}
-        </>
-      ) : null}
       <div className="thread" ref={list} data-testid="thread"
-        onScroll={(e) => { const el = e.currentTarget; const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
+        onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
         {!chat?.loaded && messages.length === 0 ? (online ? <Skeleton rows={2} /> : queued.length > 0 ? null : <EmptyState data-testid="chat-unknown">{W.mac.chatUnknown}</EmptyState>) : null}
@@ -443,35 +473,43 @@ export function ChatScreen({ id }: { id: string }) {
           </div>
         ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
+        {leavingPending.length > 0 ? <div className="dock-card dock-flow" data-testid="approval-dock">{leavingPending.map(({ item: p, leaving }) => (leaving ? <div key={`gone-${p.id}`} className="leaving-wrap" data-leaving aria-hidden inert><PermissionCard p={p} sessionId={id} /></div> : <PermissionCard key={p.id} p={p} sessionId={id} />))}</div> : null}
         </div>
       </div>
-      {/* IDX-1180: a waiting request sits above the message box, in the thumb's reach, not in the middle of the thread. */}
-      {pending.length > 0 ? <div className="dock-card" data-testid="approval-dock">{pending.map((p) => <PermissionCard key={p.id} p={p} sessionId={id} />)}</div> : null}
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
+      {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
-      <form className="composer" ref={formRef} onSubmit={(e) => { e.preventDefault(); void send(); }}>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}
+      <form className="composer" ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        {error ? <RpcNote raw={error} testID="chat-error" /> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
-        <div className="composer-row">
+        {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send.
+            Recording a voice note is a state of this box: the lane covers it (Cancel at the left, timer and level, Done where Send is). */}
+        <div className="composer-box" data-testid="composer-box">
+          <VoiceLane v={voice} />
           <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
-          <div className="composer-tools">
+          <div className="composer-bar">
+            <IconButton round="quiet" className="composer-add" data-testid="composer-add" aria-label={W.composer.add} aria-expanded={adding} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
             {session ? (
-              <>
-                <Chip inline variant="value" data-testid="model-button" aria-expanded={pickingModel} aria-label={PHONE_REMOTE.v2.newChat.model} onClick={() => setPickingModel(true)}>
+              <span className="composer-runs">
+                {/* IDX-1529: the model of a started chat is shown, not offered: `session.setModel` is not on the phone's list, so a picker here
+                    was always refused by the Mac. Change it on the Mac. */}
+                <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
                   {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
-                </Chip>
+                </span>
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>
                   <span>{permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}</span>
                 </Chip>
-              </>
-            ) : null}
-            <span className="composer-actions">
-              {canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
-              {working
-                ? <Button type="button" variant="primary" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
-                : <IconButton type="submit" round="primary" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+              </span>
+            ) : <span className="composer-runs" />}
+            {/* The mic slot: a voice note (IDX-1247) where the browser can record, else dictation; left of Send. */}
+            <span className="composer-mic" data-slot="mic">
+              {macVoice === false ? null : canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
             </span>
+            {working
+              ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
+              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
           </div>
         </div>
       </form>

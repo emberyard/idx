@@ -375,6 +375,21 @@ describe('session.changes: since last commit (git)', () => {
     expect(await env.sessions.review.changes({ sessionId: sid, scope: 'commit' })).toMatchObject({ files: [], unavailable: REVIEW.copy.scopeDisabled.notGit, source: 'git' });
   });
 
+  it('lists uncommitted files when the project path is a symlink to the repository', async () => {
+    const { folder } = setup({ git: true });
+    writeFileSync(join(folder, 'notes.md'), 'Ship the button.\n');
+    g(folder, 'add', '.');
+    g(folder, 'commit', '-q', '-m', 'init');
+    writeFileSync(join(folder, 'notes.md'), 'Ship the button in amber.\n');
+    const link = join(env.root, 'via-link');
+    symlinkSync(folder, link);
+    env.projects.create({ path: link, name: 'via' });
+    const { sid } = await chat(link);
+    const r = await env.sessions.review.changes({ sessionId: sid, scope: 'commit' });
+    expect(r.files.map((f) => f.path)).toEqual(['notes.md']);
+    expect(r.files[0]).toMatchObject({ status: 'modified' });
+  });
+
   it('lists modified, deleted, added and renamed files against HEAD, tags what the chat did, reverts by hunk and file, and undoes', async () => {
     const { folder } = setup({ git: true });
     writeFileSync(join(folder, 'a.txt'), NINE);

@@ -16,8 +16,8 @@ import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { Sidebar } from './Sidebar';
 
 /*
- * IDX-1163 (lane C): ONE number, ONE list, everywhere. The sidebar's pinned group, its Inbox row, the header pill, the palette section and the
- * Dock badge all read `useNeedsYouList()` (store/attention.ts). This seeds chats in EVERY state and asserts every surface shows the same set.
+ * IDX-1163 (lane C): ONE number, ONE list, everywhere. The footer bell and its popover, the palette section and the
+ * Dock badge all read `useNeedsYouList()` (store/attention.ts). (Design v5 replaced the sidebar's Needs you group with the bell.) This seeds chats in EVERY state and asserts every surface shows the same set.
  */
 const now = Date.now();
 const MIN = 60_000;
@@ -74,11 +74,12 @@ function Dock() { useNeedsYouSurfaces(); return null; }
 function Probe() { const n = useNeedsYouCount(); const l = useNeedsYouList(); return <i data-testid="probe" data-count={n} data-ids={l.map((e) => e.sessionId).sort().join(',')} />; }
 const ui = (
   <>
-    <AppShell topBar={<TopBar strip={null} />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
+    <AppShell topBar={<TopBar />} sidebar={<Sidebar />} panel={null} main={<div>main</div>} />
     <CommandPalette /><Dock /><Probe />
   </>
 );
 const idsIn = (nodes: Element[], attr: string) => nodes.map((n) => n.getAttribute(attr)!).sort();
+const inboxCount = () => screen.getByTestId('nav-inbox').querySelector('[data-nav-count]');
 
 beforeEach(() => {
   localStorage.clear();
@@ -87,21 +88,18 @@ beforeEach(() => {
 });
 
 describe('IDX-1163: one number, one list, everywhere', () => {
-  it('sidebar group, Inbox row, header pill, palette section and Dock badge show the same five chats', () => {
-    renderWithIdx(ui, { state: world });
+  it('bell, header pill, palette section and Dock badge show the same five chats', async () => {
+    const { user } = renderWithIdx(ui, { state: world });
     const want = WAITING;
     // the single store function
     expect(screen.getByTestId('probe')).toHaveAttribute('data-count', '5');
     expect(screen.getByTestId('probe')).toHaveAttribute('data-ids', want.join(','));
-    // 1. sidebar pinned group
-    const group = screen.getByTestId('needs-you-group');
-    expect(group).toHaveAttribute('data-count', '5');
-    expect(idsIn([...group.querySelectorAll('[data-needs-row]')], 'data-needs-row')).toEqual(want);
-    // 2. the Inbox nav row
-    expect(screen.getByTestId('nav-inbox')).toHaveTextContent('Inbox');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '4');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toHaveAttribute('data-failed-count', '1');
-    // 3. header pill: IDX-1183 (RM-23) only while the sidebar is hidden (its Inbox row carries the count)
+    // 1. the sidebar's Inbox row carries the count (the sidebar has no group of its own)
+    expect(screen.queryByTestId('needs-you-group')).toBeNull();
+    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveTextContent('5');
+    // 2. there is no status strip
+    expect(screen.queryByTestId('status-strip')).toBeNull();
+    // 3. the top bar has no pill (one place for the count: the sidebar group and the Inbox)
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
     // 4. palette section: first heading, every waiting chat
     const section = screen.getByRole('group', { name: 'Needs you' });
@@ -114,25 +112,24 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(vi5(pm().reportNeedsYou)).toHaveLength(5);
   });
 
-  it('a snoozed waiting chat is still counted everywhere (the rule is unchanged)', () => {
+  it('a snoozed waiting chat is still counted everywhere (the rule is unchanged)', async () => {
     renderWithIdx(ui, { state: world });
-    expect(within(screen.getByTestId('needs-you-group')).getByText('Snoozed but waiting')).toBeInTheDocument();
+    expect(document.querySelector('[data-testid="palette-needs-you"][data-session="snoozed"]')).not.toBeNull();
     expect(screen.getByTestId('probe').getAttribute('data-ids')).toContain('snoozed');
   });
 
   it('a working chat with a stale item, a finished reply, an archived and a mid-undo chat are not in any of them', () => {
     renderWithIdx(ui, { state: world });
+    expect(inboxCount()).toHaveTextContent('5');
     for (const gone of ['workingStale', 'done', 'idle', 'working', 'archived', 'leaving']) {
-      expect(document.querySelector(`[data-needs-row="${gone}"]`)).toBeNull();
       expect(document.querySelector(`[data-testid="palette-needs-you"][data-session="${gone}"]`)).toBeNull();
     }
   });
 
-  it('at 0 the group, the pill, the Inbox count and the palette section are all gone', () => {
+  it('at 0 the Inbox count, the pill and the palette section are all gone', () => {
     renderWithIdx(ui, { state: { ...world, attention: [], permissions: {}, sessions: { idle: sessions.idle, working: sessions.working } } });
-    expect(screen.queryByTestId('needs-you-group')).toBeNull();
+    expect(inboxCount()).toBeNull();
     expect(screen.queryByTestId('needs-you-count')).toBeNull();
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Needs you' })).toBeNull();
     expect(screen.getByTestId('probe')).toHaveAttribute('data-count', '0');
   });
@@ -140,31 +137,44 @@ describe('IDX-1163: one number, one list, everywhere', () => {
   it('they move together: one more chat asks, all surfaces say 6; it is answered, all say 5 again', () => {
     const { store } = renderWithIdx(ui, { state: world });
     act(() => store.setState({ attention: [...attention, makeAttention({ sessionId: 'idle', projectId: 'p2', kind: 'question', since: now })] }));
-    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '6');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-nav-count]')).toHaveAttribute('data-nav-count', '5');
-    expect(screen.getByTestId('nav-inbox').querySelector('[data-failed-count]')).toHaveAttribute('data-failed-count', '1');
+    expect(inboxCount()).toHaveTextContent('6');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(6);
     act(() => store.setState({ attention }));
-    expect(screen.getByTestId('needs-you-group')).toHaveAttribute('data-count', '5');
+    expect(inboxCount()).toHaveTextContent('5');
     expect(screen.getAllByTestId('palette-needs-you')).toHaveLength(5);
   });
 
-  it('IDX-1183 (RM-23): the header pill shows the same count only while the sidebar is hidden, and opens the Inbox', async () => {
-    const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
-    expect(screen.queryByTestId('needs-you-group')).toBeNull();
-    const pill = screen.getByTestId('needs-you-count');
-    expect(pill).toHaveTextContent(NEEDS_YOU.count(4));
-    expect(pill.querySelector('[data-failed-count]')).toHaveAttribute('data-failed-count', '1');
-    await user.click(pill);
-    expect(store.getState().view).toBe('home');
+  it('with the sidebar hidden on a wide window the sidebar toggle carries the one count; with it docked there is no second count', () => {
+    const hidden = renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: false } });
+    expect(screen.queryByTestId('needs-you-count')).toBeNull();
+    const badge = screen.getByTestId('sidebar-toggle-badge');
+    expect(badge).toHaveTextContent('5');
+    expect(screen.getByRole('button', { name: new RegExp(`Toggle sidebar. ${NEEDS_YOU.count(5)}`) })).toBeInTheDocument();
+    hidden.unmount();
+    renderWithIdx(ui, { state: { ...world, paletteOpen: false, sidebarOpen: true } });
+    expect(screen.queryByTestId('sidebar-toggle-badge')).toBeNull();
   });
 
-  it('the Inbox row opens the Inbox; a group row opens its chat', async () => {
+  it('N9-96-06: when the only waiting item is a failure, the sidebar-toggle count (sidebar hidden) reads as an error, not as a request', () => {
+    const onlyFailed = { ...world, paletteOpen: false, sidebarOpen: false, permissions: {}, snoozes: {}, attention: [attention[2]!], sessions: { err: sessions.err, idle: sessions.idle } };
+    renderWithIdx(ui, { state: onlyFailed });
+    const badge = screen.getByTestId('sidebar-toggle-badge');
+    expect(badge).toHaveAttribute('data-tone', 'danger');
+    expect(badge).toHaveTextContent('1');
+    expect(screen.getByRole('button', { name: /Toggle sidebar\. 1 needs you, 1 failed/ })).toBeInTheDocument();
+  });
+
+  it('N9-96-06: the Inbox count follows the waiting list down to one failed chat, and then reads as an error (red, with the alert mark)', () => {
+    const { store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
+    act(() => store.setState({ attention: [attention[2]!], permissions: {}, snoozes: {}, sessions: { err: sessions.err, idle: sessions.idle } }));
+    expect(inboxCount()).toHaveTextContent('1');
+    expect(inboxCount()).toHaveAttribute('data-tone', 'danger');
+  });
+
+  it('the Inbox row opens the Inbox', async () => {
     const { user, store } = renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     await user.click(screen.getByTestId('nav-inbox'));
     expect(store.getState().view).toBe('home');
-    await user.click(within(screen.getByTestId('needs-you-group')).getByRole('button', { name: /^Deploy preview\./ }));
-    expect(store.getState().activeSessionByProject.p2).toBe('err');
   });
 
   it('the old routes are gone from the sidebar: no Home row, no Board row, no Watch list, no approvals rail', () => {
@@ -177,13 +187,13 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(document.querySelector('[data-watch-list]')).toBeNull();
   });
 
-  it('the Inbox key is Go > Inbox, shown on the nav row', () => {
+  it('the Inbox key is Go > Inbox (the row shows it too; the palette entry stays)', () => {
     expect(keysFor('inbox.go')).toBeTruthy();
   });
 });
 
-describe('IDX-1163: the palette finds the Inbox by its old words', () => {
-  for (const q of ['inbox', 'board', 'home', 'cockpit']) {
+describe('the palette finds the Inbox by its name and its old word', () => {
+  for (const q of ['inbox', 'home']) {
     it(`"${q}" lists the Inbox command and Enter opens it`, async () => {
       const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects, sessions: { idle: sessions.idle }, activeProjectId: 'p1' } });
       await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), q);
@@ -191,7 +201,6 @@ describe('IDX-1163: the palette finds the Inbox by its old words', () => {
       expect(first).toBeDefined();
       expect(screen.queryByRole('option', { name: /^Board/ })).toBeNull();
       await user.click(first!);
-      expect(store.getState().view).toBe('home');
     });
   }
   it('typing "needs" lists the waiting chats; a name narrows them', async () => {

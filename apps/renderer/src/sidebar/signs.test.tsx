@@ -60,25 +60,25 @@ describe('IDX-1183 (R2A2): the header pill wears the same sign as the row', () =
   });
 });
 
-describe('IDX-1183 (R2A2): a waiting chat wears the amber triangle ONCE in the sidebar: its row in the Needs you group, never a second triangle on its project', () => {
+describe('design v5: a waiting chat wears ONE amber dot in the sidebar, on its own row, and the bell counts it', () => {
   const now = Date.now();
   const state = {
     recentLoad: { status: 'ready' as const, error: null },
     activeProjectId: 'p1', windowProjectIds: ['p1', 'p2'], activeSessionByProject: { p1: 'a' },
-    nav: { ...DEFAULT_NAV, expanded: [] as string[] },
+    nav: { ...DEFAULT_NAV, expanded: ['p2'] as string[] },
     projects: { p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/a' }), p2: makeProject({ id: 'p2', name: 'site', kind: 'repo', path: '/b' }) },
     sessions: { a: makeSession({ id: 'a', projectId: 'p1', title: 'Quiet', lastEventAt: now }), w: makeSession({ id: 'w', projectId: 'p2', title: 'Run the tests', status: 'needs_you', lastEventAt: now - 1000 }) },
     attention: [makeAttention({ sessionId: 'w', projectId: 'p2', kind: 'permission', since: now - 5000 })],
     permissions: { w: [makePermission({ id: 'r', sessionId: 'w', ts: now - 5000, risk: { level: 'safe', reason: 'Reads files' } })] },
   };
-  it('one triangle in the whole sidebar, in the group; the collapsed project row has none; the count lives on the Inbox row only', () => {
+  it('one amber dot in the whole sidebar, on the chat row; the open project row has no glyph; the one count is on the Inbox row', () => {
     renderWithIdx(<Sidebar />, { state });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
-    expect(nav.querySelectorAll('[data-glyph="approval"]')).toHaveLength(1);
-    expect(within(screen.getByTestId('needs-you-group')).getAllByRole('img', { name: /./ }).length).toBeGreaterThan(0);
+    expect(nav.querySelectorAll('[data-row-mark-kind="needs"]')).toHaveLength(1);
+    expect(nav.querySelector('[data-chat-row="w"] [data-row-mark-kind="needs"]')).not.toBeNull();
     const projectRow = nav.querySelector('[data-project-row="p2"]')!;
     expect(projectRow.querySelector('[data-glyph]')).toBeNull();
-    expect(nav.querySelectorAll('[data-nav-count]')).toHaveLength(1); // the Inbox row
-    expect(nav.querySelector('[data-testid="needs-you-group"] [data-section-count]')).toBeNull();
+    expect([...nav.querySelectorAll('[data-nav-count]')].map((e) => e.closest('[data-testid]')?.getAttribute('data-testid'))).toEqual(['nav-inbox']);
+    expect(screen.queryByTestId('needs-you-group')).toBeNull();
   });
 });

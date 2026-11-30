@@ -1,5 +1,8 @@
 #!/usr/bin/env node
-// Ticket 803: hover warms a project tab. Hidden scratch window. Times use the same capture-to-DOM timer as
+// Ticket 803: a project switch paints its chat. Hidden scratch window.
+// IDX-1259: the header no longer draws project tabs, and the hover-to-warm lived only on them (ProjectStrip), so the hover / pass-over steps
+// are gone. What stays is the switch itself through the action ⌘1–9, the palette and the sidebar row call: the first switch to a project
+// never opened before, then a second one, each timed to the moment the chat text is in the DOM. Times use the same capture-to-DOM timer as
 // scripts/live/send-latency-check.mjs (performance.now inside the page; a hidden window does not paint on a schedule,
 // so this is the first moment the chat text is in the DOM).
 //
@@ -11,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hold, hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { hostRpc, launch, log, openAllProjects, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 
 const args = process.argv.slice(2);
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-tabwarm-'));
@@ -72,8 +75,8 @@ const readMs = async (M, what) => {
   } catch { await M.eval('window.__lat?.stop?.()').catch(() => null); return null; }
 };
 
-const boxOf = (C, id) => C.eval(`(() => { const e = document.querySelector('[data-strip-tab="${id}"]'); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
-const move = (C, p) => C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
+// IDX-1433: the switch is an action call (no click event any more), so the clock starts in the same task as the call.
+const switchTo = (C, id) => C.eval(`(() => { if (window.__lat && window.__lat.t0 === null) window.__lat.t0 = performance.now(); window.__idxTest.actions.openProject(${JSON.stringify(id)}); return true; })()`);
 const pageReady = (C, sessionId) => C.eval(`window.__idxTest.getState().messagesLoad[${JSON.stringify(sessionId)}]?.status === 'ready'`);
 
 try {
@@ -88,7 +91,8 @@ try {
   await C.eval(`[...document.querySelectorAll('[role=dialog] button')].find((b) => /^Skip for now/.test(b.innerText))?.click()`);
   await C.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined);
   await openAllProjects(C);
-  await until('four tabs', () => C.eval(`document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length >= 4`), 10000);
+  await until('four open projects', () => C.eval(`window.__idxTest.getState().windowProjectIds.length >= 4`), 10000);
+  check('the header draws no project tab strip (IDX-1259)', await C.eval(`!document.querySelector('header [data-strip-tab]')`));
   const sessions = Object.fromEntries(NAMES.map((n, i) => [ids[n], sid(i + 1)]));
   await C.eval(`window.__idxTest.setState({ activeSessionByProject: ${JSON.stringify(sessions)} })`);
   await sleep(300);
@@ -97,35 +101,21 @@ try {
   const coldSid = sessions[coldId];
   check('cold tab has no page yet', await pageReady(C, coldSid) === false, await pageReady(C, coldSid));
 
-  const away = { x: 8, y: 8 };
-  const deltaBox = await boxOf(C, coldId);
-  await move(C, deltaBox);
-  await sleep(40);
-  await move(C, away);
-  check('a pass-over does not load the chat', await hold('cold stays unloaded', async () => (await pageReady(C, coldSid)) === false, 400));
-
   const paint = (name) => `[...document.querySelectorAll('[data-transcript-scroller]')].some((n) => n.innerText.includes(${JSON.stringify(mark(name))}))`;
   await arm(C, paint('delta'));
-  const coldClicked = await C.eval(`(() => { const e = document.querySelector('[data-strip-tab="${coldId}"]'); e?.click(); return !!e; })()`);
+  const coldClicked = await switchTo(C, coldId);
   const coldMs = await readMs(C, 'cold paint');
   log('time', 'cold', coldMs === null ? 'never' : `${coldMs} ms`);
-  check('cold click paints the chat', coldClicked && coldMs !== null && await C.eval(paint('delta')), { coldMs });
+  check('cold project switch paints the chat', coldClicked && coldMs !== null && await C.eval(paint('delta')), { coldMs });
 
-  await C.eval(`document.querySelector('[data-strip-tab="${ids.alpha}"]')?.click()`);
+  await switchTo(C, ids.alpha);
   await until('back on first', () => C.eval(`window.__idxTest.getState().activeProjectId === ${JSON.stringify(ids.alpha)}`), 8000);
 
-  const bravoSid = sessions[ids.bravo];
-  const charlieSid = sessions[ids.charlie];
-  check('middle tab is still cold before the hover', (await pageReady(C, bravoSid)) === false && (await pageReady(C, charlieSid)) === false);
-  await move(C, await boxOf(C, ids.bravo));
-  const warmed = await until('hover warmed', async () => (await pageReady(C, bravoSid)) && (await pageReady(C, charlieSid)) ? true : null, 8000).catch(() => null);
-  check('hover loads the tab and the neighbour that was not in front', warmed === true, { bravo: await pageReady(C, bravoSid), charlie: await pageReady(C, charlieSid) });
-
   await arm(C, paint('bravo'));
-  await C.eval(`document.querySelector('[data-strip-tab="${ids.bravo}"]')?.click()`);
+  await switchTo(C, ids.bravo);
   const warmMs = await readMs(C, 'warm paint');
   log('time', 'warm', warmMs === null ? 'never' : `${warmMs} ms`);
-  check('warmed click paints the chat', warmMs !== null && await C.eval(paint('bravo')), { warmMs, coldMs });
+  check('a second project switch paints the chat', warmMs !== null && await C.eval(paint('bravo')), { warmMs, coldMs });
   writeFileSync(join(OUT, 'times.json'), JSON.stringify({ coldMs, warmMs, out: OUT }, null, 2));
   log('times', JSON.stringify({ coldMs, warmMs }));
 } catch (err) {

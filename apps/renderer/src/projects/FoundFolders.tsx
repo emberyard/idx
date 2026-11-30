@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FoundFolder, FoundListResult } from '../host/rpc';
 import { preload } from '../host/preload';
 import { cn } from '../lib/cn';
-import { formatAge, uiPlatform } from '../lib/format';
+import { formatAge, uiPlatform, plainWhen } from '../lib/format';
 import { showHereLabel } from '@idx/protocol/config';
 import { useNow } from '../lib/useNow';
 import { useClient } from '../store/context';
@@ -42,6 +42,7 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
   const flags = flagsLine(f);
   const meta = metaLine(f.card);
   const unsaved = f.card.unsaved ? `${PROJECT_CARDS.copy.unsaved}: ${unsavedWhy(f.card).join('; ')}` : '';
+  const aboutHover = [aboutLine(f.card), meta, unsaved, f.path].filter(Boolean).join('\n');
   const [menu, setMenu] = useState(false);
   return (
     <div role="row" data-testid="found-folder-row" data-found-row={f.path} data-found-state={f.state} className="group flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-quick state-fill">
@@ -57,18 +58,22 @@ function Row({ COL, f, now, open, toggle, onAdd, onIgnore, onIgnoreParent }: { C
         </span>
         <Truncate text={flags || shortPath(f.path)} data-found-flags={flags ? '' : undefined} className={cn('block text-xs', flags ? 'text-foreground' : 'text-muted-foreground')} />
       </span>
-      <span className={COL.about} data-found-about title={[aboutLine(f.card), meta, unsaved, f.path].filter(Boolean).join('\n')}>
+      <Tooltip bare label={aboutHover}>
+      <span className={COL.about} data-found-about aria-description={aboutHover}>
         <Truncate text={f.card.computedAt === null ? PROJECT_CARDS.copy.reading : f.card.description ?? ''} className={cn('block text-sm', f.card.description ? 'text-foreground' : 'text-muted-foreground')} />
         {meta ? <Truncate text={meta} className="block text-xs text-muted-foreground" /> : null}
       </span>
+      </Tooltip>
       <span className={COL.clis} data-found-clis={f.clis.map((c) => c.cli).join(',')}>
         {f.clis.length === 0 ? <span className="text-xs text-muted-foreground">-</span> : f.clis.slice(0, 5).map((c) => (
-          <span key={c.cli} title={`${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`}><CliMark agent={c.cli} always size="sm" surface="panel" /></span>
+          <Tooltip key={c.cli} bare label={`${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`}><span className="inline-flex" aria-description={`${FOUND_CLI_NAMES[c.cli as FoundCli]}${c.lastAt ? `: ${formatAge(now - c.lastAt)} ago` : ''}`}><CliMark agent={c.cli} always size="sm" surface="panel" className="pointer-events-none" /></span></Tooltip>
         ))}
       </span>
-      <span className={cn(COL.activity, 'text-xs text-muted-foreground')} title={f.lastActivityAt === null ? undefined : new Date(f.lastActivityAt).toLocaleString()}>
+      <Tooltip bare label={f.lastActivityAt === null ? '' : plainWhen(f.lastActivityAt)}>
+      <span className={cn(COL.activity, 'text-xs text-muted-foreground')} aria-description={f.lastActivityAt === null ? undefined : plainWhen(f.lastActivityAt)}>
         {f.lastActivityAt === null ? PROJECT_CARDS.copy.never : `${PROJECT_CARDS.copy.states[f.state]} · ${formatAge(now - f.lastActivityAt)}`}
       </span>
+      </Tooltip>
       <div className={COL.actions}>
         <Button size="xs" variant="secondary" data-found-add={f.path} aria-label={`${C.addAsProject}: ${name}`} onClick={onAdd}><FolderPlus aria-hidden />{C.add}</Button>
         <Button size="xs" variant="ghost" data-found-ignore={f.path} aria-label={`${C.ignore}: ${name}`} onClick={onIgnore}>{C.ignore}</Button>

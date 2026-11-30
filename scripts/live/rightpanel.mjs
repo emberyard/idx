@@ -15,6 +15,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
+import { FILE_OPEN } from '../../packages/protocol/src/config.ts';
 import { hostRpc, launch, log, rendererFor, results, sleep, step, until, openAllProjects, livePorts, settleTarget } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-rightpanel-'));
@@ -55,7 +57,7 @@ const tabClick = (name) => M.eval(`[...document.querySelectorAll('[role=tab]')].
 
 /** Opens the menu behind `triggerSel`, returns its box, the trigger's box and the window, then closes it. */
 async function menuBox(triggerSel, label) {
-  await M.eval(`document.querySelector(${JSON.stringify(triggerSel)})?.click()`);
+  await M.eval(`(() => { const el = document.querySelector(${JSON.stringify(triggerSel)}); if (!el) return false; if (el.hasAttribute('data-group-header')) el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })); else el.click(); return true; })()`);
   const ok = await until(`${label} open`, () => M.eval(`!!document.querySelector('[role=menu]')`), 4000).then(() => true, () => false);
   if (!ok) return { label, opened: false };
   await sleep(250);
@@ -104,9 +106,7 @@ try {
   await setBounds(1600, 1000);
   await M.eval(`document.documentElement.dataset.theme = 'light'`);
   const openChat = async () => {
-    await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`);
-    await sleep(500);
-    await M.eval(`[...document.querySelectorAll('[data-chat-row] button')].find((b) => /Right panel check/i.test(b.innerText))?.click()`);
+    await nav.chat(M, 'chat-r', { projectId: proj.id }); // IDX-1433: through the store, not sidebar rows
     await until('chat open', () => M.eval(`document.querySelector('[role=log]')?.innerText.includes('Make the files')`));
     await until('files card', () => M.eval(`!!document.querySelector('[data-sent-files]')`), 15000);
     await sleep(400);
@@ -127,7 +127,12 @@ try {
   await until('files viewer', () => M.eval(`!!document.querySelector('[data-testid=file-view]')`), 8000);
   const inFiles = await viewer();
   check('1 the Files tab shows the SAME viewer: same test id, title and facts line', inFiles?.title === 'README.md' && inFiles.facts === inDetails.facts && inFiles.kind === 'markdown', { inFiles, inDetails });
-  check('1 the Files tab has one Copy path, not a header copy plus the viewer\'s', inFiles?.copyButtons === 1, inFiles);
+  // IDX-1142: Files has ONE "Open in…" menu and Copy path lives inside it: no loose Copy path button beside it, and exactly one entry in the menu.
+  await M.eval(`document.querySelector('[data-testid=file-view] [data-testid=file-open-in]')?.click()`);
+  await until('open in menu', () => M.eval(`!!document.querySelector('[role=menu]')`), 4000).catch(() => null);
+  const copyItems = await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].filter((i) => i.innerText.trim() === ${JSON.stringify(FILE_OPEN.copy.copyPath)}).length`);
+  await closeMenu();
+  check('1 the Files tab has one Copy path (inside its one Open in… menu), not a header copy plus the viewer\'s', inFiles?.copyButtons === 0 && copyItems === 1, { inFiles, copyItems });
   await shot('files-one-viewer');
 
   // 2. one rule
@@ -137,7 +142,7 @@ try {
   check('2 after the Files tab was in front, a file click still opens in the file viewer (same place every time)', panel.tab === 'files', panel);
   await click('[data-sent-file$="page.html"]');
   panel = await panelState();
-  check('2 a web page opens in Browser', panel.tab === 'browser', panel);
+  check('2 a web page opens in Browser', ['browser', 'reports'].includes(panel.tab), panel); // IDX-1433: a page.html report opens on the 'reports' tab of the same Browser panel (actions.ts isReportUrl)
 
   await setPrefs({ openPins: { file: 'files', page: 'files' } });
   await openChat();
@@ -147,7 +152,7 @@ try {
   check('2 pinned to Files: the same click opens the file in the Files tab, with the one viewer', panel.tab === 'files' && pinned?.title === 'README.md', { panel, pinned });
   await click('[data-sent-file$="page.html"]');
   panel = await panelState();
-  check('2 a pin moves files only: a web page still opens in Browser (and a pin the table does not allow is ignored)', panel.tab === 'browser', panel);
+  check('2 a pin moves files only: a web page still opens in Browser (and a pin the table does not allow is ignored)', ['browser', 'reports'].includes(panel.tab), panel); // IDX-1433: a page.html report opens on the 'reports' tab of the same Browser panel (actions.ts isReportUrl)
   await setPrefs({ openPins: {} });
   await openChat();
   await click('[data-sent-file$="README.md"]');
@@ -159,13 +164,13 @@ try {
   for (const [wd, ht] of [[1600, 1000], [1440, 900], [900, 520]]) {
     await setBounds(wd, ht);
     for (const maximized of [false, true]) {
-      await M.eval(`__idxTest.getState().panelMaximized !== ${maximized} && document.querySelector('[aria-label="Maximize panel"], [aria-label="Restore panel"]')?.click()`);
+      await M.eval(`__idxTest.getState().panelMaximized !== ${maximized} && document.querySelector('[data-panel-expand]:not([disabled])')?.click()`);
       await sleep(400);
       // Under 1100px Details is a drawer with a scrim. A click on the chat hits that scrim and closes the panel, so the file stays as it is.
       const scrim = await M.eval(`!!document.querySelector('[data-testid=details-scrim]')`);
       if (!scrim) await click('[data-sent-file$="README.md"]');
       const tag = `${wd}x${ht}${maximized ? ' maximized' : ''}`;
-      const boxes = [await menuBox('[data-panel-menu]', `panel ⋯ ${tag}`)];
+      const boxes = [await menuBox('[data-group-header]', `panel menu ${tag}`)];
       for (const b of boxes) check(`3 ${b.label}: inside the window and next to its trigger`, inside(b) && nextTo(b), b);
     }
   }

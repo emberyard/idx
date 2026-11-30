@@ -1,0 +1,85 @@
+import { SEND_LATENCY } from '#config';
+import { START_FAILURE, classifyStartFailure } from '@idx/protocol/config-start-failure';
+/**
+ * ticket 1350: what a person may read about a failure. A message that is a plain sentence is kept; anything that reads like a program talking to a
+ * programmer (a stack line, an error code, JSON, an internal call name, a path inside the app, "undefined") is never shown: the caller's own
+ * title already says what failed, and the fallback says the one thing that helps. The full message stays in the log and Diagnostics.
+ */
+export const PLAIN_ERROR_FALLBACK = 'Try again. If it keeps failing, Settings › About and updates › Diagnostics has the details.';
+
+/** Text that must never reach the screen. Kept in step with the live check (`scripts/live/state-check.mjs`, kind `raw`). */
+export const RAW_ERROR_PATTERNS: readonly RegExp[] = [
+  /\b(?:Type|Reference|Syntax|Range)?Error: /,
+  /\bat (?:file:|node:|async |Object\.|\/|[\w$.]+ \()/, // a stack line
+  /\bE(?:NOENT|ACCES|PERM|CONNREFUSED|CONNRESET|ADDRINUSE|TIMEDOUT|NOTFOUND|PIPE|EXIST|ISDIR|NOTDIR|NOSPC)\b/,
+  /(?:^|\s)-32\d{3}\b/, // a JSON-RPC code
+  /SQLITE_[A-Z]+/,
+  /\[object \w+\]/,
+  /\bundefined\b/,
+  /(?:^|[\s:(=])null(?:$|[\s,.)])/,
+  /\bNaN\b/,
+  /\{\s*"[\w-]+"\s*:/, // JSON
+  /\b(?:session|project|profile|usage|schedule|host|git|files?|account|window|agent|outside|recall|compare|orch|review)\.[a-z][A-Za-z]+(?:\(|\b failed| timed out|: )/,
+  /app\.asar|\/Contents\/(?:Resources|MacOS)\/|\/out\/(?:main|host|renderer)\/|node_modules\/|\/apps\/(?:host|desktop|renderer)\/|\.m?js:\d+(?::\d+)?/,
+  /\bexpected (?:string|number|array|object|boolean)\b.*\b(?:to have|received)\b|-> at [\w.[\]]+|\bInvalid (?:input|option|type)\b/i, // a schema check's own words
+  /Cannot read propert|is not a function|is not defined|Unexpected token|Maximum call stack/,
+];
+
+/**
+ * A failed send's reason for a person: a schema check's own words ("Too big: expected string to have <=4000 characters -> at x") become one
+ * plain sentence from config; the technical text goes to the console only. Anything else is returned as it came.
+ */
+export function plainSendFailure(text: string | null | undefined): string {
+  if (!text) return '';
+  if (!SCHEMA_TEXT.test(text)) return text;
+  console.warn('send refused by the host:', text);
+  return SEND_LATENCY.copy.refused;
+}
+const SCHEMA_TEXT = /\bexpected (?:string|number|array|object|boolean)\b.*\b(?:to have|received)\b|-> at [\w.[\]]+|\bInvalid (?:input|option|type)\b/i;
+
+export const looksRaw = (text: string): boolean => RAW_ERROR_PATTERNS.some((re) => re.test(text));
+
+/** A system error code a person can act on, in plain words (the code itself is never shown). */
+export const ERROR_CODE_WORDS: Readonly<Record<string, string>> = {
+  EACCES: 'That file or folder is not allowed for this app.',
+  EPERM: 'That file or folder is not allowed for this app.',
+  ENOENT: 'That file or folder is not there.',
+  ENOSPC: 'The disk is full.',
+  EEXIST: 'Something with that name is already there.',
+  EISDIR: 'That is a folder, not a file.',
+  ENOTDIR: 'Part of that path is not a folder.',
+  ECONNREFUSED: 'The connection was refused.',
+  ECONNRESET: 'The connection was cut.',
+  ENOTFOUND: 'The network is off, or the address was not found.',
+  ETIMEDOUT: 'It took too long to answer.',
+};
+const codeWords = (t: string): string | null => { const m = t.match(/\b(E[A-Z]{4,12})\b/); return m ? ERROR_CODE_WORDS[m[1]!] ?? null : null; };
+
+/**
+ * The message of `e` a person can read, or `fallback` when there is none. Drops Electron's IPC wrapper (ticket 58), every leading
+ * "SomethingError: " and every line after the first (a stack).
+ */
+export function plainError(e: unknown, fallback: string = PLAIN_ERROR_FALLBACK): string {
+  let t = e instanceof Error ? e.message : typeof e === 'string' ? e : e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : '';
+  t = t.replace(/^Error invoking remote method '[^']*': /, '');
+  t = (t.split('\n')[0] ?? '').trim();
+  for (let i = 0; i < 3; i += 1) t = t.replace(/^(?:[A-Z][A-Za-z]*)?Error: /, '').trim();
+  if (!t) return fallback;
+  if (looksRaw(t)) return codeWords(t) ?? fallback;
+  return t;
+}
+
+/**
+ * ticket 1350: why a chat stopped, as a person reads it in a list, a card or the bell. A host sentence is kept; a CLI's raw output
+ * ("…exited with code 1. stderr: TypeError: … at file:///…") becomes the plain start-failure title and reason it matches. The chat's own
+ * failure card keeps the full text behind Details.
+ */
+export function plainStop(text: string | null | undefined): string {
+  if (!text) return '';
+  if (!looksRaw(text) && !/\bstderr:/.test(text)) return text;
+  const k = START_FAILURE.kinds[classifyStartFailure(text)];
+  return `${k.title}. ${k.reason}`;
+}
+
+/** ticket 1350: a line from the host or a CLI shown as is, unless it reads raw: then the plain next step. Empty stays empty. */
+export const plainText = (t: string | null | undefined, fallback: string = PLAIN_ERROR_FALLBACK): string => (!t ? '' : looksRaw(t) ? codeWords(t) ?? fallback : t);

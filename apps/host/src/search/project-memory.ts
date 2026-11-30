@@ -1,8 +1,11 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { extname, join, relative } from 'node:path';
 import ignore from 'ignore';
 import { smartDisplayTitle } from '@idx/protocol/config';
 import { PROJECT_MEMORY as M } from '@idx/protocol/config-control';
+import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
+import { LINK_SYSTEM_ROOTS, realFolder, safeLinkTarget, within } from '@idx/protocol/safe-path';
 import type { Db } from '../db/database.js';
 import { ControlError } from '../cli-bridge/guard.js';
 import type { ChatSearchIndex } from './chat-search-index.js';
@@ -32,6 +35,10 @@ export class ProjectMemory {
     db: Db;
     search: ChatSearchIndex;
     embeddingsOn: () => boolean;
+    /** IDX-1366: the home folder for the link rule (default: the user's). */
+    home?: string | undefined;
+    /** IDX-1366: system folders a link may never lead to (tests pass their own: the temp folder is under /private). */
+    linkSystemRoots?: readonly string[] | undefined;
   }) {}
 
   enabled(settings: { projectMemory?: boolean | undefined }): boolean {
@@ -130,15 +137,30 @@ export class ProjectMemory {
       const score = use ? keyword * M.keywordWeight + vector * M.vectorWeight : keyword;
       return { score, row: h };
     }).sort((a, b) => b.score - a.score);
+    const titles = this.titlesOf([...new Set(hits.map((h) => h.sessionId))]);
     return ranked.map(({ score, row }) => ({
       chatId: row.sessionId, messageId: row.messageId, role: row.role, cli: row.cli, ts: row.ts,
+      ...(titles.has(row.sessionId) ? { title: titles.get(row.sessionId)! } : {}),
+      ...linkOf(row.sessionId, titles.get(row.sessionId) ?? null),
       snippet: row.snippet.slice(0, M.snippetChars), score: Math.round(score * M.probeBytes) / M.probeBytes,
     }));
   }
 
+  /** IDX-1497: the shown title of each chat a hit names (one query). */
+  private titlesOf(ids: readonly string[]): Map<string, string> {
+    const out = new Map<string, string>();
+    if (ids.length === 0) return out;
+    const rows = this.d.db.prepare(`SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions WHERE id IN (${ids.map(() => '?').join(',')})`).all(...ids) as SessionRow[];
+    for (const r of rows) out.set(r.id, chatRow(r).title as string);
+    return out;
+  }
+
   private scanFiles(root: string, query: string, limit: number): Data[] {
+    // IDX-1366: every entry is judged by its real location; a link that leads out of the project is never read or walked.
+    let rootReal: string;
+    try { rootReal = realpathSync(root); } catch { return []; }
     let rootStat: ReturnType<typeof statSync> | undefined;
-    try { rootStat = statSync(root); } catch { return []; }
+    try { rootStat = statSync(rootReal); } catch { return []; }
     if (!rootStat.isDirectory()) return [];
     const ig = ignore();
     for (const d of M.skipDirs) ig.add(`${d}/`);
@@ -147,6 +169,8 @@ export class ProjectMemory {
     if (words.length === 0) return [];
     const hits: Array<{ score: number; path: string; snippet: string }> = [];
     const stack = [root];
+    const seenReal = new Set<string>([rootReal]);
+    const homeReal = realFolder(this.d.home ?? homedir());
     let seen = 0;
     let dirs = 0;
     while (stack.length > 0 && hits.length < limit && seen < M.fileMaxCount && dirs < M.dirMaxCount) {
@@ -159,14 +183,21 @@ export class ProjectMemory {
         const abs = join(dir, name);
         const rel = relative(root, abs);
         if (!rel || ig.ignores(rel) || ig.ignores(`${rel}/`)) continue;
+        let real: string;
+        try { real = realpathSync(abs); } catch { continue; }
+        if (seenReal.has(real)) continue; // already read through another name: loops end
+        // Review P-4: a link out of the project is followed to other code (an external drive, a synced drive), never to home, a hidden
+        // or app-data home folder, a system folder, or the project's own parents.
+        if (!within(rootReal, real) && !safeLinkTarget(real, [rootReal], homeReal, this.d.linkSystemRoots ?? LINK_SYSTEM_ROOTS)) continue;
+        seenReal.add(real);
         let st: ReturnType<typeof statSync>;
-        try { st = statSync(abs); } catch { continue; }
+        try { st = statSync(real); } catch { continue; }
         if (st.isDirectory()) { stack.push(abs); continue; }
         if (!st.isFile() || st.size > M.fileMaxBytes || st.size === 0) continue;
         if ((M.binaryExt as readonly string[]).includes(extname(name).toLowerCase())) continue;
         seen += 1;
         let raw: Buffer;
-        try { raw = readFileSync(abs); } catch { continue; }
+        try { raw = readFileSync(real); } catch { continue; }
         if (raw.subarray(0, M.probeBytes).includes(0)) continue;
         const text = raw.toString('utf8');
         const lower = text.toLowerCase();
@@ -182,11 +213,17 @@ export class ProjectMemory {
   }
 }
 
+/** IDX-1497: `{ link }`: a Markdown link that opens the chat when the person clicks it. */
+function linkOf(id: string, title: string | null): { link?: string } {
+  const link = chatLinkMarkdown(title, id);
+  return link ? { link } : {};
+}
+
 function chatRow(r: SessionRow): Data {
   const smart = readSmart(r.smart);
   const title = smartDisplayTitle({ title: r.title, titleSource: r.title_source ?? undefined, smart });
   return {
-    chatId: r.id, cli: r.kind, title, status: r.status, lastEventAt: r.last_event_at, archived: r.archived === 1,
+    chatId: r.id, cli: r.kind, title, ...linkOf(r.id, title), status: r.status, lastEventAt: r.last_event_at, archived: r.archived === 1,
     ...(smart?.summary ? { summary: smart.summary } : {}),
     ...(smart?.tags ? { tags: smart.tags } : {}),
   };

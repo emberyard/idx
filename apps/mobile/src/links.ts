@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { pairTargetFromTyped, parsePairingUrl, type PairTarget } from '@idx/phone-core';
 import { compareVersions } from '@idx/protocol/config-compat';
 import type { Attention } from '@idx/protocol/schemas';
@@ -10,12 +11,15 @@ import { go, useApp, type Route } from './store';
  * Android also accepts `idx://pair?origin=<url>&code=<code>` so a link can open this app
  * without putting the device token in the link. The code is the one-time pairing code, not a token.
  */
+/** IDX-1113: the stable app's scheme, and IDX Nightly's (a link to one never opens the other). */
+const OWN_SCHEMES = new Set(['idx:', 'idx-nightly:']);
+
 export function targetFromLink(raw: string): PairTarget | null {
   const scanned = parsePairingUrl(raw);
   if (scanned) return scanned;
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return null; }
-  if (u.protocol !== 'idx:') return null;
+  if (!OWN_SCHEMES.has(u.protocol)) return null;
   if (u.hostname !== 'pair') return null;
   return pairTargetFromTyped(u.searchParams.get('origin') ?? '', u.searchParams.get('code') ?? '');
 }
@@ -24,7 +28,7 @@ export function targetFromLink(raw: string): PairTarget | null {
 export function chatIdFromLink(raw: string): string | null {
   let u: URL;
   try { u = new URL(raw.trim()); } catch { return null; }
-  if (u.protocol !== 'idx:' || u.hostname !== 'chat') return null;
+  if (!OWN_SCHEMES.has(u.protocol) || u.hostname !== 'chat') return null;
   const id = decodeURIComponent(u.pathname.replace(/^\//, '')).trim();
   return id || null;
 }
@@ -33,6 +37,13 @@ export function chatIdFromLink(raw: string): string | null {
 export function routeFromUrl(raw: string): Route | null {
   const id = chatIdFromLink(raw);
   return id ? { name: 'chat', id } : null;
+}
+
+/** The launch URL and later `idx://` links. A rejected initial URL is swallowed (it is not an unhandled rejection). */
+export function subscribeLinks(open: (url: string | null | undefined) => void): () => void {
+  void Linking.getInitialURL().then(open, () => undefined);
+  const sub = Linking.addEventListener('url', (e) => open(e.url));
+  return () => sub.remove();
 }
 
 /** Open the chat a link names. Pairing links stay on the pairing screen. */

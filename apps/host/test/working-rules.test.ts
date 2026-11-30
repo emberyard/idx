@@ -75,3 +75,51 @@ describe('IDX-547 working rules: delivery by CLI', () => {
     expect(env.rules!.sent(g.id)).toBeUndefined();
   });
 });
+
+describe('IDX-1271 every agent program learns which chat it is; the agents that take it get the app\'s server', () => {
+  it('the env goes to every launch; the server spec goes to Claude, Cursor, Gemini and Grok', async () => {
+    const spec = { name: 'idx', command: '/App/IDX', args: ['/b.js'], env: { IDX_CHAT_ID: 'x' }, readTools: [] };
+    env = makeSessionEnv({ rulesSettings: base(), autoReply: true, grok: true, gemini: true, chatLaunch: (s) => ({ env: { IDX_CHAT_ID: s.id, IDX_CHAT_TOKEN: `t-${s.id}` }, idxServer: spec }) });
+    const c = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const g = await env.sessions.create({ projectId: env.projectId, kind: 'grok' });
+    const cu = await env.sessions.create({ projectId: env.projectId, kind: 'cursor' });
+    const ge = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(c.id, { text: 'a' });
+    await env.sessions.send(g.id, { text: 'b' });
+    await env.sessions.send(cu.id, { text: 'c' });
+    await env.sessions.send(ge.id, { text: 'd' });
+    expect(sentOf(env, 'cursor').started?.idxServer).toEqual(spec);
+    expect(sentOf(env, 'gemini').started?.idxServer).toEqual(spec);
+    expect(sentOf(env, 'claude').started?.profileEnv).toMatchObject({ IDX_CHAT_ID: c.id, IDX_CHAT_TOKEN: `t-${c.id}` });
+    expect(sentOf(env, 'claude').started?.idxServer).toEqual(spec);
+    expect(sentOf(env, 'grok').started?.profileEnv).toMatchObject({ IDX_CHAT_ID: g.id, IDX_CHAT_TOKEN: `t-${g.id}` });
+    expect(sentOf(env, 'grok').started?.idxServer).toEqual(spec);
+  });
+  it('off (null) adds nothing', async () => {
+    env = makeSessionEnv({ rulesSettings: base(), autoReply: true, chatLaunch: () => null });
+    const c = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(c.id, { text: 'a' });
+    expect(sentOf(env, 'claude').started?.profileEnv).not.toHaveProperty('IDX_CHAT_ID');
+    expect(sentOf(env, 'claude').started?.idxServer).toBeUndefined();
+  });
+
+  it('a worker does not get the server, so it cannot start workers of its own', async () => {
+    const spec = { name: 'idx', command: '/App/IDX', args: ['/b.js'], env: { IDX_CHAT_ID: 'x' }, readTools: [] };
+    const children = new Set<string>();
+    env = makeSessionEnv({
+      rulesSettings: base(), autoReply: true,
+      chatLaunch: (s) => ({ env: { IDX_CHAT_ID: s.id, IDX_CHAT_TOKEN: `t-${s.id}` }, idxServer: spec }),
+      orchestration: { statusChanged: () => undefined, isChild: (id) => children.has(id) },
+    });
+    const lead = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const worker = await env.sessions.create({ projectId: env.projectId, kind: 'claude', worker: true });
+    const again = await env.sessions.create({ projectId: env.projectId, kind: 'claude', deferStart: true });
+    children.add(again.id);
+    await env.sessions.resume(again.id);
+    const of = (id: string) => env.made.find((d) => d.sessionId === id);
+    expect(of(lead.id)?.started?.idxServer).toEqual(spec);
+    expect(of(worker.id)?.started?.idxServer).toBeUndefined();
+    expect(of(worker.id)?.started?.profileEnv).toMatchObject({ IDX_CHAT_ID: worker.id });
+    expect(of(again.id)?.started?.idxServer).toBeUndefined();
+  });
+});

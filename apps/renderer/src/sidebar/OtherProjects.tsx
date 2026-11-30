@@ -1,22 +1,23 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, CHAT_LIST, keysFor, PROJECT_CLOSE, PUT_AWAY, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { useActions, useIdx } from '../store/context';
-import { isListedProject, projectLabel, stripProjectIds } from '../store/selectors';
-import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, Truncate } from '../ui';
+import { useActions, useIdx, useIdxStore } from '../store/context';
+import { isListedProject, projectLabel, selectActiveSessionId, stripProjectIds } from '../store/selectors';
+import { DropdownMenu, Fold, IconButton, type MenuEntry, menuModel, Row, StatusGlyph, TextLink, Tooltip, Truncate } from '../ui';
 import { ProjectRow } from './ProjectRow';
 import { usePrefs } from '../theme/prefs';
 import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
+import { sectionOps } from './sections';
 import { sharedProjectOrder } from './projectOrder';
-import { SectionLabel } from './marks';
+import { SectionHead } from './marks';
 import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
 
@@ -27,8 +28,9 @@ import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store
  * ⌘K, ⌘P, the strip's + (recent first) or a dropped folder, and join the end of this list. A chat working in a closed project is listed
  * under "Running in closed projects"; one that needs you stays in Needs you. A row opens that project; the chevron opens its chats in place.
  */
-export function OtherProjects({ currentId }: { currentId: string | null }) {
+export function OtherProjects({ currentId, labelled = false }: { currentId: string | null; /** Design v5: the list under its own "Projects" label (a link to the Projects page) and a + that adds a folder; every open project is a row, the one in front included. */ labelled?: boolean }) {
   const actions = useActions();
+  const store = useIdxStore();
   const now = useNow(RENDERER.ageTickMs);
   const projects = useIdx((s) => s.projects);
   const here = useIdx((s) => s.windowProjectIds);
@@ -54,7 +56,14 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
   // "Open projects 0" heading with a how-to note repeated it. The section comes back with the first project.
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
-  const closed = useClosedRunning(here, currentId);
+  const closed = useClosedRunning(here, labelled ? null : currentId);
+  // Design v5: the project holding the chat on screen is open (a deliberate fold of it holds until another chat comes to the front).
+  const frontProject = useIdx((s) => (s.activeProjectId && ordered.includes(s.activeProjectId) ? s.activeProjectId : null));
+  const frontChat = useIdx((s) => (frontProject ? selectActiveSessionId(s) : null));
+  useEffect(() => {
+    if (!labelled || !frontProject) return;
+    if (!store.getState().nav.expanded.includes(frontProject)) actions.toggleExpanded(frontProject, true);
+  }, [labelled, frontProject, frontChat]); // eslint-disable-line react-hooks/exhaustive-deps -- only a change of the chat in front opens its project
   if (!anyProject && !anyWorking) return null;
   const body = (
     <>
@@ -69,28 +78,37 @@ export function OtherProjects({ currentId }: { currentId: string | null }) {
         </ul>
       ) : null}
       {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
-      {ordered.length === 0 && !currentId && closed.length === 0 ? <p data-open-projects-empty className={cn(LABEL_PAD, 'py-1 pr-2 text-xs text-sidebar-subtle-foreground')}>{PROJECT_CLOSE.copy.noneOpen}</p> : null}
-      <ClosedRunning rows={closed} />
+      {/* ticket 1259: the empty note says what will appear and offers the way to make it appear (Projects), not only a how-to sentence. */}
+      {ordered.length === 0 && !currentId && closed.length === 0 ? (
+        <div data-open-projects-empty className={cn(LABEL_PAD, 'flex flex-col items-start gap-1 py-1 pr-2 type-meta text-sidebar-subtle-foreground')}>
+          <p>{PROJECT_CLOSE.copy.noneOpen}</p>
+          <TextLink onClick={() => actions.openProjects()}>{PROJECT_CLOSE.copy.noneOpenAction}</TextLink>
+        </div>
+      ) : null}
+      {labelled ? null : <ClosedRunning rows={closed} />}
     </>
   );
-  // ticket 1183 (R2A2, UX-06): the header earns its place only where it tells two lists apart: under "This project". With no project in front the list is the one list, and its name just repeated the Projects row above;
-  // its menu (sort, Put away, collapse, new sandbox) is then a quiet ⋯ that shows on hover or focus, at the list's corner.
-  if (!currentId) {
+  if (labelled) {
     return (
-      <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
-        <div data-header-actions-corner className="absolute -top-1 right-0 z-10 opacity-0 transition-quick group-hover/other:opacity-100 group-focus-within/other:opacity-100"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
+      <section data-reveal-group="" aria-label={GLOSSARY.projects} data-sidebar-section="other-projects" data-fold-region="sidebar" className="group/other flex flex-col gap-0">
+        {/* The Projects page has its own row at the top of the sidebar, so this label is a plain heading, not a second way there. */}
+        <SectionHead label={GLOSSARY.projects} testId="projects-head"
+          actions={<>
+            <span data-reveal="" className="absolute top-1/2 right-6 -translate-y-1/2 transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
+            <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
+              <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
+            </Tooltip>
+          </>} />
         <div className="flex flex-col gap-0">{body}</div>
       </section>
     );
   }
+  // Design v5: the list is the one list under the project headers; its name would only repeat them. Its menu (sort, Put away, collapse, new sandbox) is a quiet
+  // ⋯ that shows on hover or focus, at the list's corner.
   return (
-    <section aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" className="flex flex-col gap-0">
-      <Fold id="other-projects" defaultOpen className="[&_[data-header-actions]]:opacity-0 [&_[data-fold-head]:hover_[data-header-actions]]:opacity-100 [&_[data-fold-head]:focus-within_[data-header-actions]]:opacity-100" title={SIDEBAR_NAV.copy.otherProjectsHint} memory={{ value: open, set: (v) => actions.setNav({ otherOpen: v }) }}
-        label={<SectionLabel label={label} count={ordered.length === 0 && closed.length > 0 ? undefined : ordered.length > 0 ? SIDEBAR_NAV.copy.sectionCount(ordered.length) : undefined} />}
-        headerClassName={SECTION_HEAD} panelClassName="flex flex-col gap-0"
-        actions={<>{open ? null : <SectionRollup rollup={rollupFor(byProject, ordered)} />}<HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></>}>
-        {body}
-      </Fold>
+    <section data-reveal-group="" aria-label={label} data-sidebar-section="other-projects" data-fold-region="sidebar" data-no-header className="group/other relative flex flex-col gap-0">
+      <div data-reveal="" data-header-actions-corner className="absolute -top-1 right-0 layer-sticky transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></div>
+      <div className="flex flex-col gap-0">{body}</div>
     </section>
   );
 }
@@ -156,10 +174,12 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
     ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },
+    // ticket 1264 (part 2): a section of your own in the chat list (chats move in from their menu).
+    { kind: 'item', id: 'new-section', label: CHAT_SECTIONS.copy.newSection, icon: FolderPlus, onSelect: () => void sectionOps.create() },
     { kind: 'item', id: 'new-sandbox', label: ACTION_COPY.newSandbox, icon: FlaskConical, keys: keysFor('sandbox.new'), onSelect: () => void actions.newSandbox() },
     { kind: 'item', id: 'add-folder', label: ACTION_COPY.addFolderAsProject, icon: FolderPlus, keys: keysFor('project.open'), onSelect: () => void actions.addFolder() },
     // ticket 617: park the chats nobody used for a while (preview, then Undo in the toast).
-    { kind: 'item', id: 'park-old', label: simpler ? PUT_AWAY.copy.bulk : CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
+    { kind: 'item', id: 'park-old', label: CHAT_LIST.copy.parkBulk, icon: CircleCheckBig, onSelect: () => setParkOpen(true) },
     { kind: 'item', id: 'collapse-all', label: SIDEBAR_NAV.copy.collapseAll, icon: ChevronsDownUp, disabled: expandedCount === 0, onSelect: () => actions.setNav({ expanded: [] }) },
     { kind: 'item', id: 'expand-all', label: SIDEBAR_NAV.copy.expandAll, icon: ChevronsUpDown, disabled: ids.length === 0 || expandedCount === ids.length, onSelect: () => actions.setNav({ expanded: ids }) },
   ]);

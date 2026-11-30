@@ -1,4 +1,4 @@
-import { LAYOUT, RENDERER } from '#config';
+import { RENDERER } from '#config';
 import type {
   EventMap, FileContent, FileNode, HostClient, PanelLayout, PanelTab, RendererLayout, RewindMode, RpcMap, SessionEvent, TerminalLaunch, Window, WireWindow,
 } from './rpc';
@@ -51,7 +51,7 @@ import { drawerHeightFromSaved, sizesFromSaved } from '../shell/layout';
  */
 export interface RawRpcClient {
   readonly ready: Promise<void>;
-  call(method: string, params: unknown): Promise<unknown>;
+  call(method: string, params: unknown, options?: { timeoutMs?: number }): Promise<unknown>;
   on(event: string, handler: (payload: unknown) => void): () => void;
   onClose(handler: () => void): () => void;
   close(): void;
@@ -91,6 +91,9 @@ function launchFromWire(v: unknown): TerminalLaunch | undefined {
   if (v.type === 'command' && typeof v.file === 'string' && Array.isArray(v.args) && v.args.every((a) => typeof a === 'string')) {
     return { type: 'command', file: v.file, args: v.args as string[] };
   }
+  if (v.type === 'account-login' && typeof v.accountId === 'string' && v.accountId !== '') {
+    return { type: 'account-login', accountId: v.accountId, ...(v.logout === true ? { logout: true } : {}) };
+  }
   return undefined;
 }
 /** ticket 69: saved terminal tabs, validated (a hand-edited or older record never breaks the window). */
@@ -117,10 +120,8 @@ export function layoutFromWire(w: PanelLayout | undefined): RendererLayout {
   const tab: PanelTab = w?.rightPanel ?? w?.rightPanelTab ?? 'files';
   const pinned = Array.isArray(w?.pinnedChats) ? w.pinnedChats.filter((x): x is string => typeof x === 'string') : undefined;
   const fresh = !w || Object.keys(w).every((k) => k === 'dedicatedProjectId' || k === 'activeSessionByProject' || k === 'windowRole' || k === 'displayId' || k === 'displayOriginX' || k === 'displayOriginY');
-  // ticket 211: a brand-new window on a wide screen opens with the panel docked beside the chat (it never reopens one the user closed).
-  const wideOpen = fresh && typeof window !== 'undefined' && window.outerWidth >= LAYOUT.wide.autoPanelMinWidth;
   return {
-    sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null || wideOpen, tab }, sizes: sizesFromSaved(w ?? {}),
+    sidebarOpen: !(w?.sidebarCollapsed ?? false), rightPanel: { open: w?.rightPanel != null, tab }, sizes: sizesFromSaved(w ?? {}),
     ...(pinned ? { pinnedChats: pinned } : {}),
     drawer: { open: w?.drawerOpen === true, height: drawerHeightFromSaved(w?.drawerHeight) },
     ...(w?.activeSessionByProject ? { activeSessionByProject: { ...w.activeSessionByProject } } : {}),
@@ -181,7 +182,9 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
       const files = p.attachments.filter((a) => a.kind === 'file').map((a) => a.path);
       // Non-image files are referenced by path in the prompt (the CLI reads them with its own tools).
       // One path per line so a name with spaces stays one file (the chat already reads mentions that way).
-      const text = files.length ? `${p.text}\n\n${files.map((f) => `@${f}`).join('\n')}` : p.text;
+      // Strip CR/LF and encode `@` so a path cannot split into a second mention.
+      const mention = (f: string) => `@${f.replace(/[\r\n]/g, '').replace(/@/g, '%40')}`;
+      const text = files.length ? `${p.text}\n\n${files.map(mention).join('\n')}` : p.text;
       return { id: p.sessionId, input: { text, ...(images.length ? { images } : {}), ...(p.delivery ? { delivery: p.delivery } : {}) } };
     },
     result: ok,
@@ -194,6 +197,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.continueAfterRestart': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.dismissRestart': { params: (p: { sessionId: string }) => ({ id: p.sessionId }), result: ok },
   'session.startOver': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
+  'session.startInFolder': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.transcript': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.keepChatBranch': { params: (p: { sessionId: string; messageId: string }) => ({ id: p.sessionId, messageId: p.messageId }) },
   'session.takeReturned': { params: (p: { sessionId?: string }) => (p.sessionId ? { id: p.sessionId } : {}) },
@@ -206,7 +210,7 @@ const T: Partial<Record<keyof RpcMap, Translator>> = {
   'session.measured': { params: (p: { sessionId: string }) => ({ id: p.sessionId }) },
   'session.moveToBackground': { params: (p: { sessionId: string; toolUseId?: string }) => ({ id: p.sessionId, ...(p.toolUseId ? { toolUseId: p.toolUseId } : {}) }) },
   'session.stopTask': { params: (p: { sessionId: string; taskId: string }) => ({ id: p.sessionId, taskId: p.taskId }), result: ok },
-  'session.jobTail': { params: (p: { sessionId: string; taskId: string }) => ({ id: p.sessionId, taskId: p.taskId }) },
+  'session.jobTail': { params: (p: { sessionId: string; taskId: string; full?: boolean }) => ({ id: p.sessionId, taskId: p.taskId, ...(p.full ? { full: true } : {}) }) },
   'session.answerPermission': {
     params: (p: RpcMap['session.answerPermission']['params']) => ({
       id: p.sessionId, permissionId: p.permissionId, decision: p.decision,
@@ -267,16 +271,18 @@ const defaultDeps: HostClientDeps = {
   rpc: (s) => createRpcClient(s) as unknown as RawRpcClient,
 };
 
-export const hostUrl = (port: number, token: string | null): string =>
-  `ws://127.0.0.1:${port}/${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+export const hostUrl = (port: number, token: string | null, address = '127.0.0.1'): string => {
+  const host = address.includes(':') && !address.startsWith('[') ? `[${address}]` : address;
+  return `ws://${host}:${port}/${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+};
 
 export interface ReconnectingHostClient extends HostClient {
-  /** Point at a new endpoint (host restarted) and reconnect now. */
-  setEndpoint(port: number, token: string | null): void;
+  /** Point at a new endpoint (host restarted, or another machine) and reconnect now. */
+  setEndpoint(port: number, token: string | null, address?: string): void;
 }
 
-export function createHostClient(opts: { port: number; token: string | null }, deps: HostClientDeps = defaultDeps): ReconnectingHostClient {
-  let url = hostUrl(opts.port, opts.token);
+export function createHostClient(opts: { port: number; token: string | null; address?: string }, deps: HostClientDeps = defaultDeps): ReconnectingHostClient {
+  let url = hostUrl(opts.port, opts.token, opts.address);
   const handlers = new Map<string, Set<(p: unknown) => void>>();
   const statusHandlers = new Set<(s: 'connecting' | 'open' | 'closed') => void>();
   let raw: RawRpcClient;
@@ -285,6 +291,8 @@ export function createHostClient(opts: { port: number; token: string | null }, d
   let disposed = false;
   let attempt = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Bumped before the current socket is closed so its onClose cannot arm another connect. */
+  let generation = 0;
 
   const setStatus = (s: 'connecting' | 'open' | 'closed') => statusHandlers.forEach((h) => h(s));
   const subscribe = (event: string) => {
@@ -295,25 +303,40 @@ export function createHostClient(opts: { port: number; token: string | null }, d
     }));
   };
   const connect = () => {
+    const mine = generation;
+    rawSubs.forEach((u) => u());
+    rawSubs.clear();
     raw = deps.rpc(deps.socket(url));
     for (const event of handlers.keys()) subscribe(event);
-    raw.ready.then(() => { attempt = 0; setStatus('open'); }, () => undefined);
+    raw.ready.then(() => {
+      if (disposed || mine !== generation) return;
+      attempt = 0;
+      setStatus('open');
+    }, () => undefined);
     raw.onClose(() => {
+      // A replaced socket must not drop the new socket's listeners or arm another timer.
+      if (mine !== generation) return;
       rawSubs.forEach((u) => u());
       rawSubs.clear();
-      if (disposed) return;
       setStatus('closed');
+      if (disposed) return;
+      clearTimeout(timer);
       const delay = Math.min(RENDERER.reconnect.maxMs, RENDERER.reconnect.baseMs * 2 ** attempt++);
-      timer = setTimeout(() => { setStatus('connecting'); connect(); }, delay);
+      timer = setTimeout(() => {
+        if (disposed || mine !== generation) return;
+        setStatus('connecting');
+        if (disposed || mine !== generation) return;
+        connect();
+      }, delay);
     });
   };
   connect();
 
   return {
-    async call(method, params) {
+    async call(method, params, options) {
       const t = T[method];
       const wireParams = t?.params ? t.params(params as never) : params;
-      const result = await raw.call(t?.method ?? method, wireParams);
+      const result = await (options ? raw.call(t?.method ?? method, wireParams, options) : raw.call(t?.method ?? method, wireParams));
       return (t?.result ? t.result(result as never) : result) as never;
     },
     on(event, handler) {
@@ -335,14 +358,19 @@ export function createHostClient(opts: { port: number; token: string | null }, d
       statusHandlers.add(handler);
       return () => { statusHandlers.delete(handler); };
     },
-    setEndpoint(port, token) {
-      url = hostUrl(port, token);
+    setEndpoint(port, token, address) {
+      url = hostUrl(port, token, address);
       attempt = 0;
+      generation += 1;
+      clearTimeout(timer);
       raw.close();
+      if (!disposed) connect();
     },
     close() {
       disposed = true;
+      generation += 1;
       clearTimeout(timer);
+      setStatus('closed');
       raw.close();
     },
   };

@@ -8,7 +8,6 @@ import { CLI_MARK, PHONE_REMOTE } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { CliMark } from '../src/ui';
-import { TabBar } from '../src/tabs';
 import { Sheet } from '../src/chat/Sheet';
 import { PairScreen } from '../src/screens/Pair';
 import { SettingsScreen } from '../src/screens/Settings';
@@ -37,33 +36,6 @@ beforeEach(() => {
   useApp.setState({ conn: 'online', hosts: [{ origin: 'https://mac.example', deviceId: 'd', token: 'a'.repeat(64), label: 'Studio', pairedAt: 1 }], history: [], route: { name: 'inbox' }, tab: 'projects', v2: true, homeLoaded: true, compat: { source: 'hello', hostVersion: '0.1.70', protocol: { current: 4, min: 1 }, features: new Set(), phoneMin: null, phoneLatest: null, verdict: 'ok' } as never });
 });
 
-describe('tab bar', () => {
-  it('is 49 pt and pads for the home indicator', async () => {
-    const view = await render(wrap(<TabBar />));
-    const bar = view.getByTestId('tab-bar');
-    expect(bar.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ paddingBottom: 34 })]));
-    const tabStyle = view.getByTestId('tab-inbox').props.style;
-    const flat = typeof tabStyle === 'function' ? tabStyle({ pressed: false }) : tabStyle;
-    expect(flat).toEqual(expect.arrayContaining([expect.objectContaining({ minHeight: PHONE_V2.tabBarPt })]));
-    // Round 2: commit c5fad2ef dropped the row and the four tabs drew on one spot. The bar must lay its tabs out side by side,
-    // each taking an equal share, with every label shown.
-    expect(StyleSheet.flatten(bar.props.style)).toMatchObject({ flexDirection: 'row' });
-    expect(flat).toEqual(expect.arrayContaining([expect.objectContaining({ flex: 1 })]));
-    expect(view.getByText('Inbox')).toBeTruthy();
-    expect(view.getByText('Projects')).toBeTruthy();
-    expect(view.queryByText('Search')).toBeNull();
-    expect(view.queryByText('Activity')).toBeNull();
-  });
-  it('the needs-you badge uses the one accent, with ink that clears AA', async () => {
-    useApp.setState({ sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'x', status: 'needs_you', archived: false, lastEventAt: 1 } as never }, attention: [{ sessionId: 'a', projectId: 'p', kind: 'permission', since: 1 } as never], projects: [], snoozes: [] });
-    const view = await render(wrap(<TabBar />));
-    const badge = view.getByTestId('tab-inbox-count');
-    expect(StyleSheet.flatten(badge.props.style).backgroundColor).toBe(PALETTES.light.accent);
-    const rgb = (v: string) => parseColor(v.replace(/^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/, 'rgb($1 $2 $3 / $4)'));
-    for (const t of ['light', 'dark'] as const) expect(contrast(rgb(PALETTES[t]['on-accent']), rgb(PALETTES[t].accent))).toBeGreaterThanOrEqual(4.5);
-  });
-});
-
 describe('CLI marks', () => {
   it('uses a different company mark for each CLI, named for VoiceOver', async () => {
     const view = await render(wrap(<>{['claude', 'cursor', 'gemini', 'grok', 'antigravity'].map((kind) => <CliMark key={kind} kind={kind} />)}</>, 0));
@@ -89,11 +61,13 @@ describe('back stack', () => {
 });
 
 describe('large title', () => {
-  it('says Inbox and collapses after a scroll', async () => {
+  it('ticket 1375: the Inbox has its title, search, Usage and Settings at the top and the New chat bar at the foot', async () => {
+    // One chat, so this is not the first-time welcome (which has no bar).
+    useApp.setState({ conn: 'online', homeLoaded: true, attention: [], snoozes: [], projects: [{ id: 'p', name: 'P', path: '/p', lastOpenedAt: 1, archived: false } as never], sessions: { a: { id: 'a', projectId: 'p', kind: 'claude', title: 'A', status: 'idle', archived: false, lastEventAt: 1 } as never } });
     const view = await render(wrap(<InboxV2 />, 0));
-    expect(view.getByTestId('title-large').props.children).toBe(PHONE_REMOTE.native.copy.inbox);
-    await act(async () => { view.getByTestId('inbox-list').props.onScroll({ nativeEvent: { contentOffset: { y: 80 } } }); });
-    expect(view.getByTestId('title-compact')).toBeTruthy();
+    expect(view.getByTestId('inbox-title')).toHaveTextContent('Inbox');
+    for (const id of ['inbox-search', 'home-usage', 'home-settings', 'new-chat']) expect(view.getByTestId(id)).toBeTruthy();
+    expect(view.queryByTestId('inbox-more')).toBeNull();
   });
 });
 
@@ -128,7 +102,9 @@ describe('settings', () => {
 describe('pairing camera', () => {
   it('frames the code and offers a light', async () => {
     const view = await render(wrap(<PairScreen />, 0));
-    expect(view.getByText(PHONE_NATIVE.settings.pairHow)).toBeTruthy();
+    // One job: the three steps from the shared words, with Scan pinned under them.
+    expect(view.getByTestId('pair-steps')).toBeTruthy();
+    for (const step of PHONE_REMOTE.native.copy.pairSteps) expect(view.getByText(step)).toBeTruthy();
     fireEvent.press(view.getByTestId('pair-scan'));
     expect(await view.findByTestId('pair-reticle')).toBeTruthy();
     expect(view.getByTestId('pair-looking')).toHaveTextContent(PHONE_REMOTE.native.copy.lookingForCode);

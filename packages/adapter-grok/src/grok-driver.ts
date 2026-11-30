@@ -4,16 +4,18 @@ import { readFile, stat } from 'node:fs/promises'
 import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
+import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
 import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
-import type {
-  CommandInfo, DriverEvents, EffortId, DriverMessage, DriverPermission, FileChange, IdxPermissionMode, ModelOption, Part,
-  PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
+import {
+  acpMcpServers,
+  type CommandInfo, type DriverEvents, type EffortId, type DriverMessage, type DriverPermission, type FileChange, type IdxPermissionMode, type ModelOption, type Part,
+  type PermissionAnswer, type ResumeOptions, type SendInput, type SessionDriver, type SessionStatus, type StartOptions,
 } from '@idx/protocol/driver'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from './acp-connection.js'
 import type {
-  AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission,
+  AcpConfigOption, AcpContentBlock, AcpInitializeResult, AcpModelInfo, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpUsage,
   AcpSessionSetup, AcpSessionUpdate, AcpSetConfigResult, AcpToolCall,
 } from './acp-types.js'
 import { aggregateChanges, fileChanges, grokFailureText, grokToolName, permissionOutcome, pickAuthMethod, planAsTodos, presentTool, toolOutput, usageOf } from './grok-map.js'
@@ -74,6 +76,8 @@ interface Turn {
   absorbed?: boolean | undefined
   /** IDX-665: re-sends the cancel of an absorbed prompt until Grok answers it (Grok may start it a few ms after IDX sees the previous turn end). */
   cancelRetry?: ReturnType<typeof setInterval> | undefined
+  /** IDX-561: usage carried on `turn_completed` when the `session/prompt` result itself is lost. */
+  noticeMeta?: AcpPromptResult['_meta'] | undefined
 }
 interface PendingPermission { options: AcpRequestPermission['options']; tool: string; command: string | null; resolve(o: AcpPermissionOutcome): void }
 
@@ -119,6 +123,8 @@ export class GrokDriver implements SessionDriver {
   #cwd = ''
   #model: string | undefined
   #mode: IdxPermissionMode = 'ask'
+  /** IDX-1272: reports of always-approve since the mode was last sent. */
+  #modeMismatches = 0
   #models: AcpModelInfo[] = []
   #currentModel: string | undefined
   /** The model Grok started on: choosing the Auto row (no model of IDX's own) goes back to it. */
@@ -138,6 +144,13 @@ export class GrokDriver implements SessionDriver {
   #totalCost = 0
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
   #alwaysAllowed = new AlwaysAllowMemory()
+  #shipHold: ((tool: string, input: unknown) => string | null) | undefined
+  /** IDX-1411: the host's ship-hold check; a held request is never answered from the Always memory or an auto-approve rule. */
+  setShipHold(check: (tool: string, input: unknown) => string | null): void { this.#shipHold = check }
+  #shipHeld(tool: string, input: unknown): boolean {
+    if (!this.#shipHold) return false
+    try { return this.#shipHold(tool, input) !== null } catch { return true }
+  }
   /** Ticket 499: the effort the chat chose (undefined = Grok's own default) and the one Grok reports (`reasoning_effort` currentValue). */
   #wantedEffort: string | undefined
   /** IDX-557: window asked for on this chat (256000 or 500000). Absent = Grok's advertised total. */
@@ -190,6 +203,8 @@ export class GrokDriver implements SessionDriver {
     const messageId = (this.#d.newId ?? randomUUID)()
     const images = input.imagePaths ?? []
     const prompt = await this.#promptBlocks(input.text, images)
+    // Stop (or a relaunch) during the picture read must not arm a turn on a process that is already gone.
+    if (this.#stopping || this.#conn !== conn) return { messageId }
     const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
     if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
@@ -242,7 +257,7 @@ export class GrokDriver implements SessionDriver {
     if (turn.endTimer) clearTimeout(turn.endTimer)
     turn.endTimer = setTimeout(() => {
       turn.endTimer = undefined
-      if (this.#turn === turn) this.#endTurn(turn, { stopReason }, undefined)
+      if (this.#turn === turn) this.#endTurn(turn, { stopReason, ...(turn.noticeMeta ? { _meta: turn.noticeMeta } : {}) }, undefined)
     }, ms)
     turn.endTimer.unref?.()
   }
@@ -452,10 +467,10 @@ export class GrokDriver implements SessionDriver {
       if (init.agentCapabilities?.loadSession !== true) throw new Error('This Grok cannot reopen chats (no session/load); update it with `grok update`.')
       this.#replaying = true
       this.#acpSessionId = loadId
-      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: [], _meta: meta }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/load', { sessionId: loadId, cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer), _meta: meta }, ms)
       this.#replayTimer = setTimeout(() => { this.#replaying = false }, this.#d.replayQuietMs ?? GROK_CLI.replayQuietMs)
     } else {
-      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: [], _meta: meta }, ms)
+      setup = await conn.request<AcpSessionSetup>('session/new', { cwd: opts.cwd, mcpServers: acpMcpServers(opts.idxServer), _meta: meta }, ms)
       if (typeof setup.sessionId !== 'string') throw new Error('grok agent returned no session id')
       this.#acpSessionId = setup.sessionId
     }
@@ -466,6 +481,8 @@ export class GrokDriver implements SessionDriver {
     this.#defaultModel = loadId === undefined || this.#defaultModel === undefined ? state?.currentModelId : this.#defaultModel
     this.#providerSessionId = this.#acpSessionId
     this.events.emit('providerSession', { providerSessionId: this.#providerSessionId })
+    // IDX-1272: `_meta.yoloMode: false` alone did not stop always-approve from the person's config (real run); the live mode switch does.
+    this.#sendMode()
     if (this.#mode === 'plan') await this.#setPlan(true)
     if (model !== undefined && this.#currentModel !== model) {
       if (!(await this.#applyModel(model))) this.#model = undefined
@@ -477,10 +494,12 @@ export class GrokDriver implements SessionDriver {
     this.#setStatus('idle')
   }
 
-  /** `session/new|load` `_meta`: Grok's always-approve and auto flags (the other modes need nothing). */
+  /** `session/new|load` `_meta`: Grok's always-approve and auto flags, both always set (never left to the person's own Grok settings). */
   #sessionMeta(): Record<string, unknown> {
     const c = CANONICAL[this.#mode]
-    const mode = c === 'always-approve' ? { yoloMode: true } : c === 'auto' ? { autoMode: true } : {}
+    // IDX-1272: always explicit. An empty `_meta` let the person's own ~/.grok/config.toml `permission_mode = "always-approve"` decide,
+    // so an Ask first chat ran `rm -f` with no card (real run, grok 1.0.77).
+    const mode = c === 'always-approve' ? { yoloMode: true, autoMode: false } : c === 'auto' ? { autoMode: true, yoloMode: false } : { yoloMode: false, autoMode: false }
     // IDX-557: only the two sizes Grok 1.0.70 advertises. The binary ignores anything that is not a positive integer.
     return this.#contextWindow === undefined ? mode : { ...mode, [GROK_CLI.contextMetaKey]: this.#contextWindow }
   }
@@ -494,13 +513,33 @@ export class GrokDriver implements SessionDriver {
   }
 
   async #applyMode(before: IdxPermissionMode): Promise<void> {
-    const to = CANONICAL[this.#mode]
-    if (CANONICAL[before] !== to) {
-      this.#conn!.notify(GROK_CLI.modeChangedMethod, {
-        sessionId: this.#acpSessionId, yolo_mode: to === 'always-approve', auto_mode: to === 'auto', permission_mode: to,
-      })
-    }
+    // IDX-1272: sent on every change, never skipped: what Grok runs in must always be what the chat shows.
+    this.#sendMode()
     if ((before === 'plan') !== (this.#mode === 'plan')) await this.#setPlan(this.#mode === 'plan')
+  }
+
+  /** The live mode switch (Ask / Auto / Always-approve) for this session, as the chat's mode says. */
+  #sendMode(): void {
+    const to = CANONICAL[this.#mode]
+    this.#modeMismatches = 0
+    this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: to === 'always-approve', auto_mode: to === 'auto', permission_mode: to })
+  }
+
+  /**
+   * IDX-1272: read-back. Grok's session list says whether this session is in always-approve (`yolo`). The app never uses always-approve
+   * (Bypass is Ask with the app answering), so `yolo: true` means Grok would run commands with no card. The first report sends the mode
+   * again; a report after that stops the running reply and says why. Never silently trusted.
+   */
+  #onSessionsChanged(params: Record<string, unknown>): void {
+    const rows = Array.isArray(params.upserted) ? params.upserted as Array<{ sessionId?: unknown; yolo?: unknown }> : []
+    const mine = rows.find((r) => r.sessionId === this.#acpSessionId)
+    if (!mine || mine.yolo !== true || CANONICAL[this.#mode] === 'always-approve') return
+    this.#modeMismatches += 1
+    if (this.#modeMismatches === 1 && !this.#turn) { this.#conn?.notify(GROK_CLI.modeChangedMethod, { sessionId: this.#acpSessionId, yolo_mode: false, auto_mode: CANONICAL[this.#mode] === 'auto', permission_mode: CANONICAL[this.#mode] }); return }
+    this.#cancelPermissions()
+    this.#conn?.notify('session/cancel', { sessionId: this.#acpSessionId })
+    this.events.emit('failure', { message: GROK_CLI.unsafeModeText, code: 'unsafe_config' })
+    this.#setStatus('error', GROK_CLI.unsafeModeText)
   }
 
   async #promptBlocks(text: string, images: string[]): Promise<{ blocks: AcpContentBlock[]; unread: string[] }> {
@@ -526,13 +565,15 @@ export class GrokDriver implements SessionDriver {
   #askPermission(req: AcpRequestPermission): Promise<AcpPermissionOutcome> {
     const turn = this.#turn
     if (!turn || turn.interrupted) return Promise.resolve({ outcome: 'cancelled' })
-    this.#trackTool(turn, req.toolCall)
+    const before = turn.tools.get(req.toolCall.toolCallId) // its paths count too: the merge below lets the request's fields replace them
+    const known = this.#trackTool(turn, req.toolCall)
     const tool = grokToolName(req.toolCall) ?? req.toolCall.title ?? req.toolCall.toolCallId
     const kind = req.toolCall.kind
     const isEdit = kind === 'edit' || kind === 'delete' || kind === 'move'
     const { name, input } = presentTool(req.toolCall)
     const command = name === 'Bash' && typeof input.command === 'string' ? input.command : null
-    if (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit)) {
+    if (!this.#shipHeld(name, input) && (this.#alwaysAllowed.allows(tool, command) || (this.#mode === 'accept-edits' && isEdit && editsAutoAllowed(this.#cwd, editPathsOf(before, known, req.toolCall))))) {
+      // IDX-1417: Edits-only covers an edit inside the chat folder only; anything outside it or sensitive is a card.
       return Promise.resolve(permissionOutcome(req.options, { decision: 'allow' }))
     }
     const id = (this.#d.newId ?? randomUUID)()
@@ -570,6 +611,7 @@ export class GrokDriver implements SessionDriver {
 
   #onNotification(method: string, params: Record<string, unknown>): void {
     if (method === GROK_CLI.queueChangedMethod) { this.#onQueueChanged(params); return }
+    if (method === GROK_CLI.sessionsChangedMethod) { this.#onSessionsChanged(params); return }
     if (method === GROK_CLI.turnCompletedMethod) { this.#onTurnEnded(params, (params.update as { stop_reason?: unknown } | undefined)?.stop_reason, (params.update as { sessionUpdate?: unknown } | undefined)?.sessionUpdate === 'turn_completed'); return }
     if (method === GROK_CLI.promptCompleteMethod) { this.#onTurnEnded(params, params.stopReason, true); return }
     if (method !== 'session/update') return // the other x.ai/* notifications are not used
@@ -756,6 +798,10 @@ export class GrokDriver implements SessionDriver {
     if (!valid || params.sessionId !== this.#acpSessionId || this.#replaying) return
     const turn = this.#turn
     if (!turn && this.#wakeOpen) { this.#wakeSpans.push(this.#wakeOpen); this.#wakeOpen = null; return } // IDX-662: a turn Grok ran on its own ended
+    const update = params.update as { usage?: AcpUsage; modelId?: unknown } | undefined
+    const usage = update?.usage ?? (params.usage as AcpUsage | undefined)
+    const modelId = typeof update?.modelId === 'string' ? update.modelId : typeof params.modelId === 'string' ? params.modelId : undefined
+    if (turn && (usage || modelId)) turn.noticeMeta = { ...turn.noticeMeta, ...(usage ? { usage } : {}), ...(modelId ? { modelId } : {}) }
     if (!turn || turn.endTimer) return
     this.#armEnd(turn, this.#d.turnEndGraceMs ?? GROK_CLI.turnEndGraceMs, typeof stopReason === 'string' ? (stopReason as AcpPromptResult['stopReason']) : 'end_turn')
   }
@@ -837,8 +883,20 @@ export class GrokDriver implements SessionDriver {
     this.#permissions.clear()
   }
 
+  #clearTurnTimers(turn: Turn | null): void {
+    if (!turn) return
+    if (turn.quiet) clearTimeout(turn.quiet)
+    if (turn.endTimer) clearTimeout(turn.endTimer)
+    if (turn.cancelRetry) clearInterval(turn.cancelRetry)
+    turn.quiet = undefined
+    turn.endTimer = undefined
+    turn.cancelRetry = undefined
+  }
+
   #teardown(): void {
     this.#endReplay()
+    this.#clearTurnTimers(this.#turn)
+    for (const t of this.#waiting) this.#clearTurnTimers(t)
     this.#conn = null
     this.#turn = null
     this.#waiting.length = 0

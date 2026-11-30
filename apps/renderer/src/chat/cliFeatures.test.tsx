@@ -1,5 +1,5 @@
-import { CLI_FEATURES, MODELS } from '#config';
-import { screen, within } from '@testing-library/react';
+import { CHAT_ACTIONS, CLI_FEATURES, MODELS } from '#config';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { EffortPicker } from '../composer/ChatOptionsPickers';
 import { createFakeHost } from '../test/fakeHost';
@@ -34,6 +34,7 @@ const MENU_ROWS: Array<[RegExp, (typeof CLI_FEATURES.controls)[number]]> = [
 function render(cli: Cli) {
   const { kind, profile } = SETUP[cli];
   const client = createFakeHost({
+    'context.pack': () => ({ text: 'PACK TEXT' }),
     'account.models': () => ({ models: LIST, source: 'cli' }), 'session.models': () => LIST,
     'session.chatOptionsInfo': () => ({ outputStyle: 'default', availableOutputStyles: ['default', 'Explanatory'], fastModeState: 'off' }),
   } as never);
@@ -55,6 +56,17 @@ describe('ticket 473: featureState (one table for the five CLIs)', () => {
     }
     expect(featureState('claude', 'fork').supported).toBe(true);
     expect(CLI_FEATURES.contextNotReported('Cursor')).toBe('Not reported by Cursor');
+  });
+  it('the gaps closed for every agent: Kimi context, Codex effort and fork, OpenCode and DeepSeek Harness effort', () => {
+    expect(featureState('kimi', 'context').supported).toBe(true);
+    expect(featureState('codex', 'fork').supported).toBe(true);
+    for (const cli of ['codex', 'opencode', 'dsh'] as const) expect(featureState(cli, 'effort').supported, cli).toBe(true);
+    // Phone access is Remote Control, a Claude Code feature: Codex still says why.
+    expect(featureState('codex', 'phone').supported).toBe(false);
+    // Kimi's only switch (Thinking off) sent empty replies when tried: dimmed with that reason, never silently missing.
+    const kimi = featureState('kimi', 'effort');
+    expect(kimi.supported).toBe(false);
+    expect('reason' in kimi ? kimi.reason : '').toMatch(/empty replies/);
   });
 });
 
@@ -101,10 +113,25 @@ describe('ticket 473: every CLI shows the same controls in the same place (matri
         const menu = screen.getByRole('menu', { name: 'Chat' });
         for (const [name, control] of MENU_ROWS) {
           const row = Array.from(menu.querySelectorAll('[role^="menuitem"]')).find((r) => name.test(r.textContent ?? ''));
+          // an agent with no fork of its own still gets Fork: the app's fork from the hand-off summary, which says so.
+          if (control === 'fork' && !featureState(cli, control).supported) { expect(row, `${cli} fork`).toBeDefined(); expect(row!.textContent).toContain(CHAT_ACTIONS.reasons.forkBySummary(CLI_FEATURES.names[cli])); continue; }
           if (!featureState(cli, control).supported) expect(row, `${cli} ${control}`).toBeUndefined();
           if (row) expect(row).not.toHaveAttribute('aria-disabled', 'true');
         }
       });
     });
   }
+});
+
+describe('Fork for an agent with no fork of its own', () => {
+  it('opens a new chat on the same account with the hand-off summary in the box (nothing sent)', async () => {
+    const { user, client, store } = render('grok');
+    await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
+    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Fork/ }));
+    await waitFor(() => expect(store.getState().forkPending).toMatchObject({ parentId: 's1' }));
+    expect(client.calls.some((c) => c.method === 'context.pack')).toBe(true);
+    expect(client.calls.some((c) => c.method === 'session.fork')).toBe(false);
+    expect(store.getState().draft.profileId).toBe('pf');
+    expect(store.getState().composerPut?.text).toBe('PACK TEXT');
+  });
 });

@@ -15,11 +15,11 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 
 | Status | Rows |
 |---|---|
-| ✅ done (file exists; only the 8 New chat rows checked for a production mount) | 604 |
+| ✅ done (file exists; only the 8 New chat rows checked for a production mount) | 611 |
 | 🟡 partial | 120 |
 | ⏳ in PR | 18 |
 | ⬜ not started | 71 |
-| **Total** | **813** |
+| **Total** | **820** |
 
 | Area | ✅ | 🟡 | ⏳ | ⬜ | Total |
 |---|---|---|---|---|---|
@@ -33,16 +33,16 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Chat header & status | 15 | 4 | 2 | 2 | 23 |
 | Composer | 27 | 6 | 1 | 3 | 37 |
 | Tool/step display | 22 | 2 | 0 | 1 | 25 |
-| Approvals | 15 | 1 | 0 | 1 | 17 |
+| Approvals | 16 | 1 | 0 | 1 | 18 |
 | Sub-agents & background work | 9 | 0 | 0 | 3 | 12 |
 | Review/Changes | 14 | 4 | 0 | 2 | 20 |
 | Files | 4 | 2 | 0 | 0 | 6 |
 | Browser panel | 17 | 3 | 0 | 0 | 20 |
 | Terminal | 13 | 2 | 0 | 1 | 16 |
-| Right panel & Details | 12 | 1 | 0 | 2 | 15 |
-| Command palette & search | 16 | 3 | 0 | 0 | 19 |
-| Keyboard | 8 | 2 | 0 | 0 | 10 |
-| Activity & usage | 14 | 7 | 0 | 2 | 23 |
+| Right panel & Details | 13 | 1 | 0 | 2 | 16 |
+| Command palette & search | 17 | 3 | 0 | 0 | 20 |
+| Keyboard | 9 | 2 | 0 | 0 | 11 |
+| Activity & usage | 16 | 7 | 0 | 2 | 25 |
 | Accounts & CLIs | 25 | 12 | 0 | 6 | 43 |
 | Trust & permissions | 14 | 0 | 0 | 1 | 15 |
 | Settings | 30 | 5 | 0 | 1 | 36 |
@@ -50,7 +50,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Memory & rules | 6 | 1 | 0 | 0 | 7 |
 | Data & backups | 11 | 1 | 0 | 4 | 16 |
 | Connections & integrations | 10 | 2 | 2 | 3 | 17 |
-| Labs | 10 | 6 | 0 | 0 | 16 |
+| Labs | 11 | 6 | 0 | 0 | 17 |
 | Diagnostics | 15 | 0 | 0 | 5 | 20 |
 | First run & recovery | 9 | 2 | 0 | 0 | 11 |
 | Release & updates | 14 | 1 | 0 | 2 | 17 |
@@ -77,7 +77,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Duplicate New chat controls | New chat sits in the sidebar nav, the More menu and the project row; reads as repeated. | 🟡 partial | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1083 |
 | Top bar Needs you count | A button like "3 need you" (or "N Failed") that opens the Inbox; shown only while the sidebar is hidden. | ✅ done | apps/renderer/src/shell/TopBar.tsx | IDX-1163 |
 | Toggle sidebar | Cmd+B, a top-bar button and a palette command show or hide the sidebar. | ✅ done | packages/protocol/src/config.ts |  |
-| Toggle and maximize right panel | Cmd+J toggles the panel; Cmd+Shift+J lets it take the chat's width, again restores. | ✅ done | packages/protocol/src/config.ts |  |
+| Toggle and expand right panel | Cmd+J toggles the panel; Expand (the header button or Cmd+Shift+J) covers the chat; the same button (Restore), Esc or Cmd+Shift+J brings the split back. "Enlarge / Back to tiles" is gone (IDX-1518). | ✅ done | packages/protocol/src/config.ts |  |
 | Back and forward through chats | Cmd+[ and Cmd+] (and a two-finger swipe) walk the chats and projects this window opened. | ✅ done | packages/protocol/src/config.ts | IDX-697 |
 | Area walking | F6 and Shift+F6 move focus between sidebar, chat, message box and panel. | ✅ done | apps/renderer/src/app/regions.ts | IDX-1183 |
 | Focus the view after a go-key | Going to Inbox, Projects or Activity by key puts focus in that page, not the sidebar row. | ✅ done | apps/renderer/src/app/regions.ts | IDX-1183 |
@@ -138,7 +138,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Nav rows | New chat, Inbox (with count), Projects and Activity at the top, each with its key. | ✅ done | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1163 |
+| Nav rows | New chat, Search and Projects at the top; Inbox (with count) and Activity (with the limit dot) are the first two foot icons, then Memory, Settings and the phone, each tooltip with its key (IDX-1537). | ✅ done | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1163 |
 | Needs you group | A pinned group of every chat that waits on you across projects, oldest first, with state mark and age. | ✅ done | apps/renderer/src/sidebar/NeedsYouRail.tsx | IDX-1163 |
 | Same chat in two sidebar places | A waiting chat can show in Needs you and under its project; the request is to list it once. | 🟡 partial | apps/renderer/src/sidebar/waitingOnce.ts | IDX-1048 |
 | Answer keys on a waiting row | Opening a waiting chat from the group focuses its card so 1, 2, 3 answer at once. | ✅ done | apps/renderer/src/app/regions.ts | IDX-1183 |
@@ -171,7 +171,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Supervisor flags | In-app engine turns a host flag (loop, failing, stuck, budget) into one notification; ETAs and rules enforcement are not there. | 🟡 partial | apps/renderer/src/sidebar/SupervisorEngine.tsx | IDX-506 |
 | Auto-park old chats | A Labs switch moves chats idle for 7 days to the parked fold; ships Off. | 🟡 partial | packages/protocol/src/config.ts | IDX-705 |
 | Frecency ordering | Habits nudge palette and quick-switch ranking toward what you open often. | ✅ done | apps/renderer/src/sidebar/FrecencyEngine.tsx | IDX-539 |
-| Sidebar footer | Usage strip, update state, and a Settings gear in one 44 px row. | ✅ done | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1176 |
+| Sidebar footer | Memory, Settings and Phone (opens Settings > Phone) buttons and, when one is ready, the update button, in one 44 px row. There is no bell (IDX-1518). | ✅ done | apps/renderer/src/sidebar/Sidebar.tsx | IDX-1176 |
 | Wide sidebar rows wrap | At wide widths rows wrap onto two lines; a very long project name is a full unwrapped row. | 🟡 partial | apps/renderer/src/sidebar/ProjectRow.tsx | IDX-1077 |
 | Sidebar kit tooltips | Browser hover text replaced by the app tooltip on sidebar, inbox, projects and activity. | ⏳ in PR | PR #1050 | IDX-1191 |
 | Sidebar separated from the window | Sidebar drawn as its own surface against the window frame. | ⏳ in PR | PR #1015 | IDX-1191 |
@@ -186,11 +186,11 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Answered row lingers | After an answer the row keeps its height and says Allowed or Denied, then leaves. | ✅ done | apps/renderer/src/inbox/InboxPage.tsx | IDX-1163 |
 | Working rows | One line each: live step, elapsed time, "No output 6m" when quiet, Stop on hover. | ✅ done | apps/renderer/src/inbox/WorkingRow.tsx | IDX-1179 |
 | Done today rows | Two lines: what ran and when, outcome and files changed; Review action at the end. | ✅ done | apps/renderer/src/inbox/DoneRow.tsx | IDX-1179 |
-| Folds under Done today | Unsaved work and My tickets (from chat titles and branches; Jira is not read). | ✅ done | apps/renderer/src/inbox/InboxFolds.tsx | IDX-1163 |
+| Folds under Done today | Unsaved work and My tickets (from each chat's stored ticket label: its branch or a key typed in a title; never message text; Jira is not read). | ✅ done | apps/renderer/src/inbox/InboxFolds.tsx | IDX-1163 |
 | Row menu | Copy command and Copy handoff (a paragraph another CLI can read); key H copies the handoff. | ✅ done | apps/renderer/src/inbox/handoff.ts | IDX-1163 |
 | Inbox keys | J K move, Return opens, 1 allow, 3 deny, H handoff. | ✅ done | packages/protocol/src/config-home.ts | IDX-1163 |
 | Calm empty state | "Nothing needs you" with one next step: start a chat or add a project; first install explains the three columns. | ✅ done | apps/renderer/src/inbox/InboxPage.tsx | IDX-1179 |
-| Near-limit line | A one-line "Near limit · account · weekly 91%" at the Inbox's right edge opens Activity. | ✅ done | apps/renderer/src/activity/InboxLimitsLine.tsx | IDX-1165 |
+| Limit line in the Inbox | One line at the Inbox's right edge, only when an account's headline limit is Low or reached: "Running low · account · week 91% · resets Thu 09:00" or "Limit reached"; opens Activity. | ✅ done | apps/renderer/src/activity/InboxLimitsLine.tsx | IDX-1165 |
 | Inbox row noise | Age says "now" on every row, project name repeats, "You asked" repeats, finished chats show no outcome. | 🟡 partial | apps/renderer/src/inbox/DoneRow.tsx | IDX-1090 |
 | Waiting chat hidden in recent | The recent list can hide the chat that waits; Home says no project is open while a project chat needs you. | 🟡 partial | apps/renderer/src/inbox/InboxPage.tsx | IDX-1050 |
 | One list of chats that need a person | One model feeds sidebar, count, palette, Inbox and Dock; the screens still show it in several places. | 🟡 partial | apps/renderer/src/store/attention.ts | IDX-1108 |
@@ -286,6 +286,8 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Answer a delegated chat's approval from the main chat | Approve a child chat's request without opening it. | ⬜ not started | Jira IDX-918 | IDX-918 |
 | Hand a chat to the phone | Send a chat to the paired phone from its menu. | ⬜ not started | Jira IDX-936 | IDX-936 |
 | Chat links in transcript | Web links open in the Browser panel, file paths open in Files, with link chips. | ✅ done | apps/renderer/src/chat/ChatLinks.tsx; apps/renderer/src/chat/LinkChips.tsx | IDX-151 |
+| Links and paths open inside the app | In answers and in your own messages, a web address and a path that exists are links (a path in backticks takes the link colour). A click opens inside: pages and local .html in the built-in browser, other files beside the chat, a folder of the project in the Files tab. ⌘-click, the hover button and the menu open outside. The default for web links is the built-in browser; a choice made in Settings is kept. | ✅ done | apps/renderer/src/chat/ChatLinks.tsx; apps/renderer/src/chat/LinkedText.tsx; apps/renderer/src/links/LinkParts.tsx; apps/renderer/src/theme/prefs.ts | IDX-1331 |
+| Browser page follows its pane | The built-in browser's page stays exactly on its pane when the pane moves without changing size (a column beside it opens, a slide ends, the window's zoom lands), and a window too narrow for the chat, Details and a pane puts the panel away once instead of blanking the app. | ✅ done | apps/renderer/src/panel/NativeViewHost.tsx; apps/renderer/src/shell/AppShell.tsx; scripts/live/browser-fit-check.mjs | IDX-1331 |
 | Jira ticket and PR chips by the chat name | Chip for the ticket a chat started from and its PR with check state. | 🟡 partial | apps/renderer/src/chat/LinkChips.tsx (Labs: integrations.jira-pr) | IDX-726 |
 | Chat recap card | Where this chat stands: your first and last asks, reply lines, counts, ticket and PR. | ✅ done | apps/renderer/src/chat/RecapCard.tsx | IDX-705 |
 | Turn summary card | Written summary row per turn. | ✅ done | apps/renderer/src/chat/TurnSummaryCard.tsx | IDX-737 |
@@ -315,7 +317,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Chat menu (header ⋯, sidebar, right-click) | One list across surfaces: top rows, Copy, More, Stop, Rewind, Archive. | ✅ done | apps/renderer/src/chat/chatMenu.ts | IDX-632 |
 | Status pill | Header pill shows only Needs you, Failed or Limit. | ✅ done | apps/renderer/src/chat/ChatStatusPill.tsx | IDX-1183 |
 | Mode chip in header | Shows Auto or Bypass only; quiet modes stay in the message box. | ✅ done | apps/renderer/src/chat/ModeChip.tsx | IDX-1171 |
-| Usage meter in header | Weekly, 5-hour and context in one still line; click opens usage panel. | ✅ done | apps/renderer/src/chat/ChatHeaderMeter.tsx | IDX-798 |
+| Usage meter in header | Plan windows named "This week", "5-hour window" and "Fable this week", each as "N% left" from the one `limit-view` function (`limitWindowName`), plus context, in one still line; click opens usage panel. | ✅ done | apps/renderer/src/chat/ChatHeaderMeter.tsx | IDX-798 |
 | Cost bar | Per-chat and per-day cost and turn counts from the usage ledger. | 🟡 partial | apps/renderer/src/chat/CostBar.tsx (Labs: Cost bar) | IDX-626 |
 | Turn tag / come-back flag | Tag on a turn saying whose turn it is, with reminder. | ✅ done | apps/renderer/src/chat/TurnTag.tsx | IDX-502 |
 | Label chips | Facts about the chat as chips beside the name. | ✅ done | apps/renderer/src/chat/LabelChips.tsx |  |
@@ -359,7 +361,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Drafts kept in native chat polish | Polish drafts kept, edits inline, helper and rewind cards. | ⬜ not started | Jira IDX-903 | IDX-903 |
 | Resizable message box | Drag the top edge to set max height; grows with text. | ✅ done | apps/renderer/src/composer/ComposerResize.tsx |  |
 | Next-step chips | CLI-predicted next messages above the box; click puts the text in. | 🟡 partial | apps/renderer/src/composer/NextStepChips.tsx (Labs: Next-step chips) | IDX-401 |
-| Context ring | Small ring beside Send showing how full the context window is; amber near full. | ✅ done | apps/renderer/src/composer/ContextRing.tsx |  |
+| Context ring | Small ring beside Send showing how full the context window is; fills with what is used, amber from 80% and red from 95% (the by-kind hues stay out of that band, `CONTEXT_HUES`); says "updating" after a compaction until the CLI reports a new reading (IDX-1510). | ✅ done | apps/renderer/src/composer/ContextRing.tsx |  |
 | Model picker | One flat searchable list with sort, refresh status and Add custom model. | 🟡 partial | apps/renderer/src/composer/Pickers.tsx | IDX-1125 |
 | Custom model dialog | Add or remove your own model ids with a billing line. | ✅ done | apps/renderer/src/composer/CustomModelDialog.tsx | IDX-97 |
 | Billed-model confirm | Once-per-project question before a Cursor model that bills per token. | ✅ done | apps/renderer/src/composer/BilledModelConfirm.tsx | IDX-472 |
@@ -397,14 +399,15 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Details panel: tool output | Full output with search, Wrap, Errors only, Copy and Save a copy. | ✅ done | apps/renderer/src/details/ItemViews.tsx | IDX-261 |
 | Details panel: file preview | Markdown, image, SVG, PDF, HTML, CSV, JSON, notebook, text and code, with Source and Changes. | ✅ done | apps/renderer/src/details/FileView.tsx | IDX-263 |
 | Details panel: Timeline | Event list in words (tool failed, approval asked, waited for you). | ✅ done | apps/renderer/src/details/TimelineView.tsx |  |
+| Details stays put on a New chat draft | Changing the project on a New chat draft never opens, closes or flickers Details; switching between real chats works as before. | ✅ done | apps/renderer/src/panel/RightPanel.tsx | IDX-1544 |
 | Details panel: Layers and Memory | Shows what fills context, layers for the project and chat memory. | ✅ done | apps/renderer/src/details/LayersView.tsx; apps/renderer/src/details/MemoryView.tsx | IDX-757 |
 | Details panel: what the CLI loaded | Lists commands, skills and more the CLI loaded; Edit in terminal for Claude. | ✅ done | apps/renderer/src/details/CliLoadedView.tsx |  |
 | Context map | Rows of what fills the context window, with tokens and share. | ✅ done | apps/renderer/src/chat/ContextMapView.tsx | IDX-537 |
 | Since last turn section | What changed in context since the last turn. | ✅ done | apps/renderer/src/chat/ContextChangesSection.tsx | IDX-757 |
 | Workflow run rows | The chat's workflow runs, newest first, one row per task. | 🟡 partial | apps/renderer/src/chat/WorkflowRows.tsx (Labs: Workflow rows) | IDX-237 |
 | Elicitation card | An MCP server asks for input; form or URL, Submit / Decline / Cancel. | ✅ done | apps/renderer/src/chat/ElicitationCard.tsx | IDX-234 |
-| Plan card (ExitPlanMode) | Plan shown as a card the person approves. | ✅ done | apps/renderer/src/chat/PermissionCard.tsx | IDX-64 |
-| Questions card (AskUserQuestion) | Question with options; answered in the thread. | ✅ done | apps/renderer/src/chat/PermissionCard.tsx | IDX-64 |
+| Plan card (ExitPlanMode) | Plan shown as a card the person approves; same header, scrolling middle and footer as a question. | ✅ done | apps/renderer/src/chat/PermissionCard.tsx | IDX-64 |
+| Questions card (AskUserQuestion) | Header, a middle that scrolls, and a footer with Skip and Submit always in view; the card never takes more than the larger of 55% of the thread and 300 px, and the thread scrolls so the end of the agent's text stays above it; an option's preview shows in a read-only box for the option you point at or focus. | ✅ done | apps/renderer/src/chat/PermissionCard.tsx | IDX-1543 |
 | Scheduled work rows | Jobs a CLI waits to run (/loop, cron, wakeups) with next fire and Cancel. | 🟡 partial | apps/renderer/src/chat/ScheduledWork.tsx (Labs: Scheduled work) | IDX-235 |
 
 ## Approvals
@@ -412,6 +415,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
 | Approval card (Allow / Always allow / Deny) | One card for a tool request in the chat, one row form in Inbox. | ✅ done | apps/renderer/src/approval/ApprovalCard.tsx | IDX-1163 |
+| Decision record row | Every question, plan, form and approval leaves one quiet row in the chat (answered, skipped, approved, kept planning, Allowed, Denied); the fold shows what was asked, every option with your choice marked, and who answered and when ("You, on this Mac · 14:52"); stored, so it survives a reload. | ✅ done | apps/renderer/src/chat/DecisionRow.tsx | IDX-1546 |
 | Keys 1 / 2 / 3 | Allow once, Always allow, Deny by number key. | ✅ done | packages/protocol/src/config.ts:7813-7815 |  |
 | Deny with a note | Deny and tell the agent why. | ✅ done | apps/renderer/src/chat/PermissionCard.tsx | IDX-64 |
 | Approve and switch mode | Approve a plan and switch to Auto, Accept edits or Ask first. | ✅ done | packages/protocol/src/config.ts:2090-2092 |  |
@@ -437,7 +441,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Sub-agent tree under sidebar row | Quiet fold of a chat's children under its row. | ✅ done | apps/renderer/src/subagents/SubagentTree.tsx | IDX-704 |
 | Sub-agent line | State glyph, name, role, state word, elapsed time and last line. | ✅ done | apps/renderer/src/subagents/SubagentLine.tsx | IDX-704 |
 | Background jobs dialog | Read-only list of sub-agents and jobs of chats in this window, refreshed each minute. | ✅ done | apps/renderer/src/bgagents/BgAgentsDialog.tsx |  |
-| Background work rows | Running shell job with its output tail polled while on screen. | ✅ done | apps/renderer/src/chat/BackgroundWork.tsx | IDX-399 |
+| Background work rows | Running shell job with its output tail polled while on screen. Under a reply one Background work block holds everything behind the chat, with one count shared by the sidebar row and Details (IDX-1517). | ✅ done | apps/renderer/src/chat/BackgroundWork.tsx | IDX-399 |
 | Finished agents row | Idle or finished sub-agents in one quiet row; Open shows the chips. | ✅ done | apps/renderer/src/chat/FinishedAgents.tsx | IDX-802 |
 | Stop a sub-agent | Stop sits beside its chip; asks first. | ✅ done | apps/renderer/src/details/AgentChip.tsx | IDX-258 |
 | Child result row | A finished child chat leaves a summary card with files changed and Open child. | ✅ done | apps/renderer/src/chat/ChildResultRow.tsx | IDX-729 |
@@ -486,7 +490,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Browser tab per project | A testing browser inside the panel: tabs with favicons, start page, history, address bar, zoom, find in page. | ✅ done | apps/renderer/src/panel/BrowserView.tsx | IDX-65 |
+| Browser tab per project | A testing browser inside the panel: tabs always on top like Chrome (no side list), with favicons, start page, history, address bar, zoom, find in page. | ✅ done | apps/renderer/src/panel/BrowserView.tsx | IDX-65 |
 | Start page | A new tab lists running dev servers (with the chat that started each, Stop) and recent URLs. | ✅ done | apps/renderer/src/panel/BrowserViewStart.tsx | IDX-735 |
 | Panel opens blank | The Browser tab can open with nothing useful on screen. | 🟡 partial | apps/renderer/src/panel/BrowserViewStart.tsx | IDX-1103 |
 | Address bar | Cmd+L; URLs, hosts, localhost and paths navigate, anything else is searched; blocked schemes refused. | ✅ done | apps/renderer/src/panel/BrowserView.tsx | IDX-87 |
@@ -498,7 +502,6 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Element picker | The pick carries a selector, tag, trimmed HTML and a cropped screenshot; the ticket is still open. | ✅ done | packages/protocol/src/annotate-page.ts | IDX-39 |
 | Saved page comments | Comments are saved per page address, open ones first; resolved ones fold. | ✅ done | apps/renderer/src/panel/BrowserAnnotate.tsx | IDX-516 |
 | Reports mode | A list beside the page of the project's HTML reports by title, grouped by folder, newest first, changed dot. | ✅ done | apps/renderer/src/panel/BrowserReports.tsx | IDX-658 |
-| Sites side tabs | Site tabs as a vertical list with full titles and hosts instead of a strip. | ✅ done | apps/renderer/src/panel/BrowserSideTabs.tsx | IDX-659 |
 | All tabs picker | Searchable list of every tab, files and sites apart; Cmd+Backspace closes; footer closes many with Undo. | ✅ done | apps/renderer/src/panel/BrowserTabPicker.tsx | IDX-657 |
 | Load error page | A failed or empty page shows plain words with Try again, Open in default browser, Copy URL. | ✅ done | apps/renderer/src/panel/BrowserViewError.tsx |  |
 | Sign-in page warning | Warns once per site about a page that looks like a login, unless already allowed here. | ✅ done | apps/renderer/src/links/loginWarning.ts | IDX-294 |
@@ -533,14 +536,14 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
 | Right panel tabs | Files, Browser, Changes, Terminal, Details with an icon-only fallback; Ctrl+Cmd+1..5 pick a tab. | ✅ done | apps/renderer/src/panel/RightPanel.tsx | IDX-530 |
-| Panel menu | One menu after the tabs: Pop out (for what the tab shows), Maximize or Restore, Close. | ✅ done | packages/protocol/src/config.ts | IDX-565 |
+| Panel menu | One menu after the tabs: Pop out (for what the tab shows), Expand or Restore, Close. | ✅ done | packages/protocol/src/config.ts | IDX-565 |
 | Changes tab | The old Diff tab is now Changes: scopes (turn, commit, chat), per-file and per-hunk accept or revert, line comments. | ✅ done | apps/renderer/src/review/ChangesView.tsx | IDX-1166 |
 | Why did this line change | Pick a line to see the turn, prompt and time that last changed it, with a jump to the chat. | ✅ done | apps/renderer/src/panel/LineWhy.tsx | IDX-684 |
 | Send review comments to the agent | Draft line comments collect in a bar; Send to agent is explicit. | ✅ done | apps/renderer/src/review/PendingComments.tsx | IDX-919 |
 | Ship bar | Commit, branch, push and pull request from the chat, with risk, hold and undo rules. | ✅ done | apps/renderer/src/ship/ShipBar.tsx | IDX-1166 |
 | Pull request and checks on the chat | A PR chip, checks list and fix request sit beside the chat; failures never count as Needs you. | 🟡 partial | apps/renderer/src/ship/PrChip.tsx | IDX-906 |
 | Tickets inside the app | Open, update and write back to Jira tickets from IDX; today Jira is not read. | ⬜ not started |  | IDX-906 |
-| Details tab | Shows what you opened from a chip: files, tool steps, sub-agents, plans, with back, forward, next, close keys. | ✅ done | apps/renderer/src/details/DetailsView.tsx | IDX-1040 |
+| Details tab | Shows what you opened from a chip: files, tool steps, sub-agents, plans, with back, forward, next, close keys. The column leads with this chat (status, limits of its account, context, Background work, outputs) and is not drawn on pages that are not a chat (IDX-1509, IDX-1517). | ✅ done | apps/renderer/src/details/DetailsView.tsx | IDX-1040 |
 | Details timeline | One chat's timeline in words: tool failed, approval asked, waited for you. | ✅ done | apps/renderer/src/details/TimelineView.tsx | IDX-521 |
 | What the CLI loaded | Read-only list of the CLI's loaded commands and files per chat; "Not reported by CLI" when absent. | ✅ done | apps/renderer/src/details/CliLoadedView.tsx | IDX-239 |
 | Memory record | The chat's memory record grouped by kind, with source links; pin, edit or delete a line. | ✅ done | apps/renderer/src/details/MemoryView.tsx | IDX-460 |
@@ -552,8 +555,9 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
-| Command palette | Cmd+K opens one box searching Needs you, projects, chats, commands, messages, settings, archive. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-935 |
-| Palette groups with caps | Projects 8, Chats 12, From terminal 8, Commands 60, Messages 20, Past chats 8, Archive 8 on an empty query. | ✅ done | packages/protocol/src/config.ts | IDX-76 |
+| Command palette | Cmd+K opens one box searching Needs you, projects, chats, commands, messages, settings, archive; closing it clears the box and the filter. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-935 |
+| Palette short start | An empty box shows Needs you, Recent chats (6), Projects (4, open tabs first) and top Commands (6), each with "Show N more"; everything else appears when you type. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-1538 |
+| Palette kind filters | All, Chats, Projects, Commands (and Started elsewhere with its Labs switch on) under the box; Tab and Shift+Tab move through them; "Show N more" opens that kind; one Chats group with project, agent mark and age columns; a second line only for a message-text match; footer counts by kind. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-1538 |
 | Quick switcher | Cmd+P lists projects then chats, front project first, other windows tagged. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-182 |
 | Go to project | A scoped palette listing projects only, recent first, opened as a tab. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-415 |
 | Open in window or column | Enter opens; Cmd+Enter new window; Opt+Enter brings here; Shift+Enter new column. | ✅ done | packages/protocol/src/config.ts | IDX-217 |
@@ -567,7 +571,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Chat actions as palette rows | The chat in front's actions are listed; Snooze and Put away list one row per choice. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-698 |
 | Project rows in the palette | The front project's menu rows (pin, terminal, archive, open now) run from the palette. | ✅ done | apps/renderer/src/shell/placeMenu.ts |  |
 | Ship commands | "Commit" and "Open pull request" open the Changes view's ship sheet; nothing is sent. | ✅ done | apps/renderer/src/palette/CommandPalette.tsx | IDX-1166 |
-| Palette footer and shortcut column | Footer says "type to search more" and most rows have no key column. | 🟡 partial | apps/renderer/src/palette/CommandPalette.tsx | IDX-1073 |
+| Palette footer and shortcut column | Footer counts what is listed by kind ("6 chats · 4 projects · 6 commands"); most rows have no key column. | 🟡 partial | apps/renderer/src/palette/CommandPalette.tsx | IDX-1073 |
 | Search in two places | The window search and Settings search are separate boxes. | 🟡 partial | apps/renderer/src/settings/SettingsView.tsx | IDX-1096 |
 | Search loses its word at 900 px | The Search control drops its label at narrow widths. | 🟡 partial | apps/renderer/src/shell/TopBar.tsx | IDX-1080 |
 | Search all Browser tabs | Cmd+Shift+A lists every Browser tab of the project in one searchable list. | ✅ done | apps/renderer/src/panel/BrowserTabPicker.tsx | IDX-657 |
@@ -577,6 +581,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Feature | What it does | Status | Evidence | Ticket |
 |---|---|---|---|---|
 | Shortcut table | One table (SHORTCUTS) feeds menus, tooltips, the guide, the palette and Settings; each key is checked for collisions. | ✅ done | packages/protocol/src/config.ts | IDX-167 |
+| Focus ring for the keyboard only | The ring shows after Tab or a list key and never after a click or a scripted focus (page mark `data-focus-kbd`, `ui/focus.ts`): sidebar rows, request cards, thread fold rows. The item in front uses the selected fill, never an outline. | ✅ done | apps/renderer/src/ui/focus.ts | IDX-1542 |
 | Keyboard shortcuts guide | Cmd+/ opens every key by area, searchable, listing the focused area first, with a "feels wrong" note. | ✅ done | apps/renderer/src/keys/ShortcutsGuide.tsx | IDX-167 |
 | Shortcut hints that learn | A tip shows the key after mouse use, paced Normal or Relentless, muted per key, quiet when a chat waits. | ✅ done | apps/renderer/src/keys/hintEngine.ts | IDX-183 |
 | Shortcuts settings page | Settings Keyboard lists all keys as a long list with no search of its own. | 🟡 partial | apps/renderer/src/settings/SettingsView.tsx | IDX-1100 |
@@ -593,6 +598,8 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 |---|---|---|---|---|
 | Activity page | One place for limits, cost, scheduled work and time, with a Today, 7 days, 30 days range. | ✅ done | apps/renderer/src/activity/ActivityPage.tsx | IDX-1165 |
 | Limits region | A card per account with plan windows, an even-pace tick, reset time, Re-check, and metered spend. | ✅ done | apps/renderer/src/activity/LimitsRegion.tsx | IDX-1165 |
+| Limit bar rule | One rule for every plan-limit bar on the desktop and both phone apps (`limitBar` in `limit-view.ts`, numbers in `config-limits.ts`): fill = what is left; OK, Low (20% left or less), nothing left, Reached (only on a real refusal), Not reported (no bar); a bar on every window; one state word per row; the even-pace tick only on Activity; window names from `limitWindowName` on every surface. | ✅ done | packages/protocol/src/limit-view.ts | IDX-1534 |
+| Limit refusal ends when it is over | A "Limit reached" ends at its reset time, on a newer reading that shows room, or on a later real reply from the chat (`chatReach`); text over 600 characters is never read as a refusal; a sub-agent's text is not the chat answering. | ✅ done | apps/renderer/src/accounts/limit.ts | IDX-1541 |
 | Cost region | CLI-reported dollars, by CLI, daily stacked bars, and a breakdown by chat, project, CLI or model; "Not reported" shown. | ✅ done | apps/renderer/src/activity/CostRegion.tsx | IDX-1165 |
 | Breakdown filters | A popover holds the filters; active filters show as chips under the headline. | 🟡 partial | apps/renderer/src/activity/FilterPopover.tsx | IDX-1072 |
 | Time region | Your time, agents', waits and review as lanes per day; unmeasured stretches hatched, never zero. | ✅ done | apps/renderer/src/activity/TimeRegion.tsx | IDX-732 |
@@ -786,7 +793,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | CLI bridge tools | 30 tools: status, settings, chats, jobs, approvals, alerts, past-chat search | ✅ done | packages/protocol/src/control-tools.ts | IDX-932 |
 | Past chats tools | Gives a chat two read-only tools to search and read past chats | ✅ done | apps/renderer/src/settings/RecallToolsRow.tsx | IDX-920 |
 | Connections overview | One list of what is connected and how | ✅ done | apps/renderer/src/settings/ConnectionsOverview.tsx |  |
-| Phone access | Turn on phone access, LAN switch, pairing code and QR, listening line | ✅ done | apps/renderer/src/settings/PhoneSettings.tsx | IDX-1099 |
+| Phone access | Settings > Phone is the one home for devices: paired list with Remove, Add a device (pairing code and QR), how devices connect; phone access, alerts and the LAN switch sit in one fold below (IDX-1518) | ✅ done | apps/renderer/src/settings/PhoneSettings.tsx | IDX-1099 |
 | Paired phones | List, last seen, version compatibility notice, per-phone alerts, revoke | ✅ done | apps/renderer/src/settings/PhoneSettings.tsx |  |
 | Phone access for new chats | Off by default; turn it on per chat from its header | ✅ done | apps/renderer/src/settings/PhoneAccessDefault.tsx |  |
 | Tailscale setup | Install link and serve command with steps, in Advanced | ✅ done | apps/renderer/src/settings/PhoneSettings.tsx | IDX-1001 |
@@ -810,6 +817,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Chat memory record | Records goal, decisions, open items, files, tickets and PRs per chat; ships On | ✅ done | packages/protocol/src/config.ts (LABS) |  |
 | Turn snapshots | Saves the folder before and after each turn so you can restore files; ships On | ✅ done | packages/protocol/src/config.ts (LABS) | IDX-625 |
 | Guide | Help and palette open a short in-app guide; ships On | ✅ done | packages/protocol/src/config.ts (LABS) | IDX-205 |
+| Code Mode | A new Claude terminal starts in Claude Code's experimental Code Mode; a chat that began in it keeps it on resume; Claude terminal chats only (chat view cannot use it today); ships Off | ✅ done | packages/protocol/src/config.ts (LABS) | IDX-1540 |
 | A copy per chat | New chat in a git project works in its own worktree and branch; ships On | ✅ done | packages/protocol/src/config.ts (LABS) | IDX-625 |
 | Project memory vectors | Re-ranks project-memory search with a small local hash; ships Off | 🟡 partial | packages/protocol/src/config.ts (LABS) |  |
 | Let CLIs talk to IDX | Local tool server for CLIs to read and run IDX; same switch as Connections; ships Off | 🟡 partial | packages/protocol/src/config.ts (LABS) |  |

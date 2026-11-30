@@ -1,4 +1,4 @@
-import { USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES } from '#config';
+import { USAGE_ABSENT, USAGE_BAR, USAGE_SAMPLES, usagePercent } from '#config';
 import type { LabRow } from '@idx/protocol/schemas';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -35,6 +35,19 @@ const setLab = (state: LabRow['state']) => useLabsStore.setState({ snapshot: { f
 beforeEach(() => { usePrefs.setState(sanitizePrefs({})); setUsagePanelOpen(false); });
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); useLabsStore.setState({ snapshot: null, load: 'loading' }); setUsagePanelOpen(false); });
 
+// Ticket 1384: a Mac that has only Claude and Gemini. Codex and Grok are listed by the host but not installed: no empty card for them.
+describe('usage strip on a Mac without some agents', () => {
+  it('leaves out an agent that is not installed and has no reading; one that still has a reading keeps its card', () => {
+    const list = [
+      makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' }),
+      makeProfile({ id: 'cx', label: 'Codex', provider: 'codex' as never, kind: 'codex-default' as never, available: false } as never),
+      makeProfile({ id: 'gk', label: 'Grok', provider: 'grok', kind: 'grok-default', available: false } as never),
+    ];
+    expect(stripAccounts(list, {}, {}, NOW).map((a) => a.id)).toEqual(['personal']);
+    expect(stripAccounts(list, { cx: usage('cx', 10, 20) }, {}, NOW).map((a) => a.id)).toContain('cx');
+  });
+});
+
 describe('IDX-780: cloud credit stays off the headline', () => {
   it('weekly 6% is the headline; the dated 98% credit is named Cloud chat credit and ignored for headroom', () => {
     const thu = NOW + 2 * 24 * HOUR;
@@ -55,6 +68,12 @@ describe('IDX-780: cloud credit stays off the headline', () => {
     expect(headerMeterWindows(row!).map((w) => w.short)).toEqual(['Weekly']);
     const withHour = stripAccounts(profiles, { personal: usage('personal', 40, 6, { windows: [...u.windows, { id: 'five_hour', percent: 40, resetsAt: NOW + 2 * HOUR }] }) }, {}, NOW)[0]!;
     expect(headerMeterWindows(withHour).map((w) => w.short)).toEqual(['Weekly', '5-hour']);
+    // ticket 1267: a model's own weekly window is listed with the model's name and never takes the headline from the account-wide week.
+    const model = stripAccounts(profiles, { personal: usage('personal', 40, 6, { windows: [{ id: 'seven_day_model_fable', percent: 90, resetsAt: NOW + 2 * HOUR }, ...u.windows] }) }, {}, NOW)[0]!;
+    expect(model.windows.find((w) => w.id === 'seven_day_model_fable')).toMatchObject({ role: 'weekly', short: 'Fable' });
+    expect(model.windows.find((w) => w.id === 'seven_day_model_fable')!.label).toMatch(/Fable/);
+    expect(headlineWindow(model)!.id).toBe('seven_day');
+    expect(headerMeterWindows(model).map((w) => w.id)).toEqual(['seven_day']);
     expect(headerMeterWindows(withHour).some((w) => w.role === 'cloud' || w.role === 'usage')).toBe(false);
     expect(headroomOf(row!)).toMatchObject({ free: 94, window: { role: 'weekly', percent: 6 } });
   });
@@ -92,19 +111,40 @@ describe('IDX-747: the usage bar', () => {
     expect(screen.getByTestId('thin-usage-bar')).toBeTruthy();
     expect(screen.queryByTestId('usage-strip')).toBeNull();
   });
-  it('one line: each reported account with its weekly limit, percent, reset, the even-pace mark, "Checked N min ago" and Re-check all', () => {
+  it('one line: each reported account with its weekly limit, percent, reset, "Checked N min ago" and Re-check all; the small bar fills with what is left and carries no pace mark', () => {
     seed(); setLab('on');
     renderWithIdx(<UsageBar />, { state: { profiles } });
     const bar = screen.getByTestId('thin-usage-bar');
     const personal = within(bar).getByText('Personal').closest('[data-bar-account]') as HTMLElement;
-    expect(personal).toHaveTextContent('Weekly');
-    expect(personal).toHaveTextContent('61%');
-    expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace', '57');
+    expect(personal).toHaveTextContent('39% left');
+    // The one limit bar: fill = what is LEFT (39%); the even-pace mark lives only on Activity, where its hover words fit.
+    expect(within(personal).getByTestId('usage-bar-meter')).toHaveAttribute('data-left', '39');
+    expect(within(personal).queryByTestId('usage-bar-even-pace')).toBeNull();
     // ticket 925: a CLI with no plan window to report is not on the bar (the panel says how to check it).
     expect(bar).not.toHaveTextContent('Gemini');
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull();
     expect(within(bar).getByTestId('usage-bar-checked')).toHaveTextContent('Checked 2 min ago');
     expect(within(bar).queryByRole('button', { name: 'Re-check all' })).toBeNull();
+  });
+  it('allowed 0.996 renders no Limit word; a rejected window does', () => {
+    const shown = usagePercent(0.996);
+    expect(shown).toBe(100);
+    const week = (status: 'allowed' | 'rejected'): AccountUsage => ({
+      accountId: 'personal', updatedAt: NOW,
+      windows: [{ id: 'seven_day', percent: shown, status, statusAt: NOW, resetsAt: NOW + 2 * 24 * HOUR }],
+    });
+    useAccountMeta.setState({ usage: { personal: week('allowed') } });
+    setLab('on');
+    renderWithIdx(<UsageBar />, { state: { profiles: [profiles[0]!] } });
+    const bar = () => screen.getByTestId('thin-usage-bar');
+    expect(bar().textContent ?? '').not.toMatch(/\bLimit\b/);
+    // Nothing is left, so it LOOKS reached (red, empty) but with no refusal it never says "Limit".
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('data-state', 'reached');
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuetext', '0% left');
+    act(() => { useAccountMeta.setState({ usage: { personal: week('rejected') } }); });
+    expect(within(bar()).getByText('Limit reached')).toBeInTheDocument();
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('data-state', 'reached');
+    expect(within(bar()).getByRole('meter', { name: 'This week usage' })).toHaveAttribute('aria-valuetext', expect.stringMatching(/limit reached/i));
   });
   it('the panel lists every window, Best now, "Not reported by <agent>", and a failed check says why while the old figure stays (never 0)', async () => {
     useAccountMeta.setState({
@@ -120,10 +160,10 @@ describe('IDX-747: the usage bar', () => {
     const panel = await screen.findByTestId('usage-bar-panel');
     expect(within(panel).getByTestId('usage-bar-best')).toHaveTextContent('Best now: Company');
     const personal = within(panel).getByText('Personal').closest('section') as HTMLElement;
-    expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '93');
-    expect(within(personal).getByTestId('usage-bar-even-pace')).toHaveAttribute('data-pace');
+    expect(within(personal).getByRole('meter', { name: '5-hour window usage' })).toHaveAttribute('aria-valuenow', '7');
     expect(within(personal).queryByRole('meter', { name: 'This week usage' })).toBeNull();
-    expect(personal).not.toHaveTextContent('0% used');
+    expect(personal.querySelector('[data-usage-window-name]')?.textContent).toMatch(/5-hour|5h|5 h/i); // N10-81-05: the row names its window
+    expect(personal).not.toHaveTextContent('100% left');
     expect(personal).not.toHaveTextContent('Window length not known');
     expect(within(panel).getByTestId('usage-bar-quiet')).toHaveTextContent('1 without limits');
     expect(panel).not.toHaveTextContent(USAGE_ABSENT.noFiveHour);
@@ -144,8 +184,7 @@ describe('IDX-747: the usage bar', () => {
     expect(bar).not.toHaveTextContent(USAGE_BAR.copy.checkFailed);
     expect(bar).toHaveTextContent(USAGE_ABSENT.noFiveHour);
     const grokLine = within(bar).getByText('Grok work').closest('[data-bar-account]') as HTMLElement;
-    expect(grokLine).toHaveTextContent('79%');
-    expect(grokLine).toHaveTextContent('Weekly');
+    expect(grokLine).toHaveTextContent('21% left');
     expect(within(bar).queryByTestId('usage-bar-absent')).toBeNull(); // Gemini was never read here: off the bar
     await user.click(screen.getByRole('button', { name: /Show usage for every account/ }));
     const panel = await screen.findByTestId('usage-bar-panel');
@@ -168,7 +207,7 @@ describe('IDX-747: the usage bar', () => {
     await act(async () => { await user.click(within(panel).getByRole('button', { name: 'Refresh' })); });
     expect(calls).toEqual([{}]);
     const work = (await screen.findAllByText('Company'))[0]!.closest('[data-bar-account]') as HTMLElement;
-    expect(work).toHaveTextContent('33%');
+    expect(work).toHaveTextContent('67% left');
     expect(panel).not.toHaveTextContent('Refreshes when a chat sends');
     expect(panel).not.toHaveTextContent('next check');
   });
@@ -187,52 +226,14 @@ describe('IDX-747: the usage bar', () => {
     expect(item).toHaveTextContent(`Personal${USAGE_BAR.copy.unavailableShort}`);
     expect(item).not.toHaveTextContent(USAGE_BAR.copy.unavailable('Personal'));
   });
-  it('IDX-1183 (R2A2, UX-05): the sidebar footer shows an account only when there is a figure; a failed or unread check shows nothing there ("Personal unavailable" said nothing anyone could act on)', () => {
-    useAccountMeta.setState({ usage: { personal: { accountId: 'personal', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: false, failure: { kind: 'rate_limited', message: USAGE_SAMPLES.copy.failure.rate_limited! } } } }, details: {} });
-    setLab('on');
-    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    expect(screen.queryByTestId('thin-usage-bar')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/unavailable/i);
-  });
-  it('IDX-1191: the sidebar footer names the assistant and the window, with a 16px ring, not a bare percent', () => {
-    useAccountMeta.setState({
-      usage: { personal: usage('personal', 42, 88) },
-      details: { personal: { plan: 'Pro' } as never },
-    });
-    setLab('on');
-    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    const bar = screen.getByTestId('thin-usage-bar');
-    const line = within(bar).getByTestId('usage-measure');
-    expect(line).toHaveTextContent('Personal · 88% of this week');
-    expect(line).toHaveAttribute('title', 'Personal · 88% of this week · Pro');
-    expect(line.textContent).not.toBe('88%');
-    const meter = within(bar).getByRole('meter');
-    expect(meter).toHaveAttribute('aria-label', 'Personal · 88% of this week · Pro');
-    expect(meter).toHaveAttribute('data-variant', 'ring');
-    expect(meter).toHaveClass('size-icon');
-    expect(meter).toHaveAttribute('data-state', 'near');
-    expect(meter).not.toHaveClass('h-1');
-    expect(bar.querySelector('.h-1')).toBeNull();
-    expect(within(bar).queryByTestId('usage-bar-even-pace')).toBeNull();
-    expect(within(bar).queryByText('Weekly')).toBeNull();
-  });
-  it('IDX-1191: a 5-hour headline says the 5-hour window, not a bare percent', () => {
-    useAccountMeta.setState({
-      usage: { personal: { accountId: 'personal', updatedAt: NOW - 5 * 60_000, windows: [{ id: 'five_hour', percent: 42, resetsAt: NOW + 2 * HOUR }] } },
-      details: {},
-    });
-    setLab('on');
-    renderWithIdx(<UsageBar place="sidebar" />, { state: { profiles } });
-    expect(within(screen.getByTestId('thin-usage-bar')).getByTestId('usage-measure')).toHaveTextContent('Personal · 42% of the 5-hour window');
-  });
   it('two accounts of one assistant read as two lines', () => {
     const rows = stripAccounts(profiles, { personal: usage('personal', 10, 88), work: usage('work', 10, 41) }, { personal: { plan: 'Pro' } as never, work: { plan: 'Max' } as never }, NOW);
     const personal = rows.find((a) => a.id === 'personal')!;
     const work = rows.find((a) => a.id === 'work')!;
     const personalLine = sidebarUsageLine(personal, headlineWindow(personal)!, profiles[0]);
     const workLine = sidebarUsageLine(work, headlineWindow(work)!, profiles[1]);
-    expect(personalLine).toBe('Personal · 88% of this week');
-    expect(workLine).toBe('Company · 41% of this week');
+    expect(personalLine).toBe('Personal · 12% left · this week');
+    expect(workLine).toBe('Company · 59% left · this week');
     expect(personalLine).not.toBe(workLine);
   });
   it('ticket 925 + 941: a CLI with no plan limit that the app has read is on the bar as "No plan limit from this agent"; one never read or not installed is not', async () => {

@@ -4,16 +4,22 @@ name: Promote
 # emberyard/idx-releases to published + Latest only when the draft has all 5 assets and commit status "release/regression" is success
 # on the tagged commit. Otherwise it prints NOT_READY and does nothing. Called by Release (when the build ends) and by
 # scripts/release/regression.sh (when the regression ends); by hand: gh workflow run promote.yml -f tag=v0.1.42
+# ticket 1386: manual only and inert by default: promote.sh runs locally (scripts/release/local-publish.sh, regression.sh). A run needs
+# confirm=run, and the default is a dry run that publishes nothing. Runs only on the owner's Mac Studio runner.
 on:
   workflow_dispatch:
     inputs:
+      confirm:
+        description: 'Type run to check the gates. Anything else stops at the first step.'
+        required: true
+        default: 'no'
       tag:
         description: Release tag, for example v0.1.42
         required: true
       dry_run:
         description: Check the gates and print what would happen, publish nothing
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -26,10 +32,18 @@ concurrency:
 
 jobs:
   promote:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
     timeout-minutes: 5
     steps:
+      - name: Confirmed by hand
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          [ "$CONFIRM" = run ] || { echo "confirm is '$CONFIRM', not 'run': nothing to do (promote.sh runs locally)"; exit 1; }
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
       - name: Promote
         env:
           GH_TOKEN: ${{ github.token }}

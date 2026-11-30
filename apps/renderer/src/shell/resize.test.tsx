@@ -1,10 +1,12 @@
-import { LAYOUT } from '#config';
+import { LAYOUT, PANES } from '#config';
+import { usePaneStore } from '../panes/paneStore';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Composer } from '../composer/Composer';
 import { IdxProvider } from '../store/context';
 import { createIdxStore } from '../store/store';
-import { TerminalRegistryProvider, TerminalView } from '../terminal';
+import { TerminalRegistryProvider } from '../terminal';
+import { TerminalView } from '../terminal/TerminalView';
 import { TerminalRegistry, type FitLike, type XtermLike } from '../terminal/terminal-registry';
 import type { TerminalTransport } from '../terminal/transport';
 import { createFakeHost } from '../test/fakeHost';
@@ -13,7 +15,9 @@ import { mockMatchMedia } from '../test/media';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { AppShell } from './AppShell';
-import { DEFAULT_SIZES, defaultPanelWidth } from './layout';
+import { clamp, DEFAULT_SIZES, paneAreaBounds } from './layout';
+
+beforeEach(() => { usePaneStore.setState({ sizes: {}, byChat: {} }); });
 
 const ready = { boot: { status: 'ready' as const, error: null }, windowProjectIds: ['p1'], activeProjectId: 'p1' };
 const shell = (panel = <div>panel</div>) => <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={panel} />;
@@ -53,17 +57,22 @@ describe('resizable shell', () => {
     expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
   });
 
-  it('the right panel widens when dragged left, capped at 60% of the window; double-click resets', () => {
+  it('the right panel widens when dragged left, capped at 60% of the window and by the chat minimum; double-click resets', () => {
     mockMatchMedia(() => true);
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' } } });
     const h = screen.getByRole('separator', { name: 'Resize panel' });
-    drag(h, 'x', 1000, 800);
-    const start = defaultPanelWidth(1600, LAYOUT.sidebar.default); // undragged: 35% of the window
-    expect(store.getState().sizes.panel).toBe(start + 200);
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 200}px` });
+    drag(h, 'x', 1000, 900);
+    const bounds = paneAreaBounds(1600, LAYOUT.sidebar.default);
+    const start = clamp((1600 - LAYOUT.sidebar.default) * PANES.areaShare, bounds); // undragged: a share of the room beside the sidebar
+    expect(store.getState().sizes.panel).toBe(start + 100);
+    // Remembered for this chat too (its draft key here), so another chat keeps its own width.
+    expect(usePaneStore.getState().sizes['project:p1']?.panel).toBe(start + 100);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${start + 100}px` });
     drag(h, 'x', 800, 0);
-    expect(store.getState().sizes.panel).toBe(1600 * LAYOUT.rightPanel.maxFraction);
-    expect(h).toHaveAttribute('aria-valuemax', '960');
+    // 60% of the window, or less when the chat would drop under its minimum width (PANES.chatMin).
+    const cap = Math.min(1600 * LAYOUT.rightPanel.maxFraction, 1600 - LAYOUT.sidebar.default - PANES.chatMin);
+    expect(store.getState().sizes.panel).toBe(cap);
+    expect(h).toHaveAttribute('aria-valuemax', String(cap));
     fireEvent.doubleClick(h);
     expect(store.getState().sizes.panel).toBe(start);
   });
@@ -78,12 +87,49 @@ describe('resizable shell', () => {
     expect(screen.queryByRole('separator', { name: 'Resize sidebar' })).toBeNull();
   });
 
+  it('owner issue 13: on a small window a sidebar drag passes through 280 without snapping back to the small default, and double-click goes back to it', () => {
+    mockMatchMedia(() => true);
+    setWindow(1200, 800);
+    const { store } = renderWithIdx(shell(), { state: ready });
+    const col = () => Number.parseFloat(screen.getByTestId('sidebar-column').style.width);
+    const h = screen.getByRole('separator', { name: 'Resize sidebar' });
+    const start = col();
+    expect(start).toBe(LAYOUT.sidebar.compact);
+    fireEvent.pointerDown(h, { clientX: start, pointerId: 1, button: 0 });
+    expect(h).toHaveAttribute('data-dragging');
+    const seen: number[] = [];
+    for (let x = start; x <= 320; x += 4) {
+      fireEvent.pointerMove(h, { clientX: x, pointerId: 1 });
+      seen.push(col());
+    }
+    fireEvent.pointerUp(h, { pointerId: 1 });
+    expect(h).not.toHaveAttribute('data-dragging');
+    // No jump: every step is at least the one before, and 280 is never redrawn as the 240 default.
+    for (let i = 1; i < seen.length; i++) expect(seen[i]!, `step ${i}`).toBeGreaterThanOrEqual(seen[i - 1]!);
+    expect(col()).toBe(320);
+    fireEvent.doubleClick(h);
+    expect(store.getState().sizes.sidebar).toBe(DEFAULT_SIZES.sidebar);
+    expect(col()).toBe(LAYOUT.sidebar.compact);
+  });
+
+  it('owner issue 13: arrow keys on the focused sidebar edge nudge it, within the size-token bounds', () => {
+    mockMatchMedia(() => true);
+    const { store } = renderWithIdx(shell(), { state: ready });
+    const h = screen.getByRole('separator', { name: 'Resize sidebar' });
+    expect(h).toHaveAttribute('aria-valuemin', String(LAYOUT.sidebar.min));
+    act(() => h.focus());
+    fireEvent.keyDown(h, { key: 'ArrowRight' });
+    expect(store.getState().sizes.sidebar).toBe(DEFAULT_SIZES.sidebar + LAYOUT.handleNudge);
+    fireEvent.keyDown(h, { key: 'Home' });
+    expect(store.getState().sizes.sidebar).toBe(LAYOUT.sidebar.min);
+  });
+
   it('restored sizes apply, and a window too small for the stored panel width clamps it at render only', () => {
     mockMatchMedia(() => true);
     setWindow(1700, 800);
     const { store } = renderWithIdx(shell(), { state: { ...ready, rightPanel: { open: true, tab: 'files' }, sizes: { sidebar: 300, panel: 1200, composer: 200 } } });
     expect(screen.getByTestId('sidebar-column')).toHaveStyle({ width: '300px' });
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${Math.min(Math.floor(1700 * LAYOUT.rightPanel.maxFraction), 1700 - 300 - LAYOUT.mainMin)}px` });
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveStyle({ width: `${Math.min(Math.floor(1700 * LAYOUT.rightPanel.maxFraction), 1700 - 300 - PANES.chatMin)}px` });
     expect(store.getState().sizes.panel).toBe(1200);
   });
 

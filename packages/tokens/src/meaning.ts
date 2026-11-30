@@ -35,7 +35,7 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'attn', name: 'Waits on you',
-    tokens: ['attn', 'attn-text', 'attn-surface', 'attn-border'],
+    tokens: ['attn', 'attn-text', 'attn-surface', 'attn-border', 'on-attn'],
     shapes: ['triangle', 'square', 'diamond', 'gauge'],
     words: ['Needs you', 'Question', 'Plan', 'Limit', 'Medium risk', 'Near limit'],
     mayAppear: 'sidebar glyph and word, header pill, Inbox column, card rail, waiting count badge, near-limit meter',
@@ -51,10 +51,11 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'focus', name: 'You are here',
-    tokens: ['focus', 'focus-text'],
+    /* IDX-1259: the accent IS this steel blue. `accent-*` paints only the primary action, the selected sidebar row and the active tab. */
+    tokens: ['focus', 'focus-text', 'accent-solid', 'accent-on', 'accent-surface', 'accent-text', 'accent-strong'],
     shapes: ['ring', 'underline'],
     words: [],
-    mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick',
+    mayAppear: 'focus ring, text selection, keyboard-highlighted row edge, links on the phone, a checked tick, the primary action button, the selected sidebar row, the active tab',
     mustNeverAppear: 'any status, info, working, questions, meters',
   },
   {
@@ -102,8 +103,8 @@ export const MEANINGS: readonly Meaning[] = [
   },
   {
     id: 'meter', name: 'Limits and meters',
-    tokens: [], shapes: ['bar'], words: ['Near limit', 'Limit reached'],
-    mayAppear: 'ink below warn, `attn` at warn, `danger` at 100%', mustNeverAppear: 'green or teal for "fine"',
+    tokens: [], shapes: ['bar (fill = what is left)'], words: ['Running low', 'Limit reached'],
+    mayAppear: 'ink above 20% left, `attn` at 20% left or less, `danger` with nothing left (empty track, red outline)', mustNeverAppear: 'green or teal for "fine"',
   },
   {
     id: 'brand', name: 'Brand accent',

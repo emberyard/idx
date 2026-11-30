@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
+import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
+import { LEAD, leadPath } from '@idx/protocol/config-lead';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
-import type { Message, OrchBoard, OrchDelegateParams, OrchDelegateResult, OrchResult, OrchRow, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
+import { activityOf } from '../cli-bridge/orchestrate.js';
+import type { WorkInfo } from '../worktree/worktree-service.js';
 
 interface Row {
   child_id: string; main_id: string; session_id: string | null; task: string; cli: string; profile_id: string; model: string | null; note: string | null;
@@ -20,14 +27,31 @@ export interface OrchestrationDeps {
   /** The newest rows of a chat, oldest first. */
   recent: (sessionId: string, limit: number) => Message[];
   /** A new chat in the main chat's project (same folder), not yet sent to. */
-  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean }) => Promise<Session>;
+  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean; fromSessionId: string }) => Promise<Session>;
   send: (sessionId: string, text: string) => Promise<unknown>;
   interrupt: (sessionId: string) => Promise<void>;
   /** Every account with the usage its CLI last reported. */
   accounts: () => GateAccount[];
+  /** Ticket 1384: this agent is known to be missing or broken on this Mac (a worker is never started on it). */
+  agentGone?: ((cli: string) => boolean) | undefined;
+  /** Ticket 1387: the person switched this agent off (a worker never starts on it). */
+  agentOff?: ((cli: string) => boolean) | undefined;
   /** Add a row to the main chat (the summary card). */
   post: (mainId: string, message: Message) => void;
   changed: (mainId: string) => void;
+  /** A short briefing from the lead chat, or '' when there is nothing to add. Absent = send the task alone. */
+  brief?: ((mainId: string) => string) | undefined;
+  /** The lead's account is Antigravity (its own window, no tool server). */
+  antigravity?: ((mainId: string) => boolean) | undefined;
+  /** Where a worker's work is and how it comes back (the worker's own copy and the lead's folder). Absent in tests that need no git. */
+  work?: {
+    /** The folder the lead chat works in. */
+    leadFolder: (mainId: string) => string;
+    seal: (sessionId: string, leadFolder: string) => Promise<WorkInfo | null>;
+    bringIn: (sessionId: string, leadFolder: string, opts?: { asUncommitted?: boolean }) => Promise<OrchBringIn>;
+    /** A copy was wanted and could not be made, so this worker is in the project folder. */
+    inProjectFolder?: (sessionId: string) => boolean;
+  } | undefined;
 }
 
 const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
@@ -46,7 +70,20 @@ export class OrchestrationService {
   private pumping = false;
   private again = false;
 
-  constructor(private readonly d: OrchestrationDeps) {}
+  constructor(private readonly d: OrchestrationDeps) {
+    this.d.db.exec('CREATE TABLE IF NOT EXISTS lead_chat (session_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL)');
+  }
+
+  /** Missing row = on. A worker chat is still blocked by depth, whatever this says. */
+  leadOn(sessionId: string): boolean {
+    const row = this.d.db.prepare('SELECT enabled FROM lead_chat WHERE session_id = ?').get(sessionId) as { enabled: number } | undefined;
+    return row ? row.enabled === 1 : true;
+  }
+
+  setLead(sessionId: string, on: boolean): void {
+    this.d.db.prepare('INSERT INTO lead_chat (session_id, enabled) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET enabled = excluded.enabled').run(sessionId, on ? 1 : 0);
+    this.d.changed(sessionId);
+  }
 
   private rows(mainId: string): Row[] {
     return this.d.db.prepare('SELECT * FROM orch_children WHERE main_id = ? ORDER BY created_at ASC, child_id ASC').all(mainId) as Row[];
@@ -75,13 +112,24 @@ export class OrchestrationService {
     const main = this.d.session(p.mainId);
     if (!main || main.archived) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.noMain);
     if (this.isChild(p.mainId)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.notMain);
+    if (!this.leadOn(p.mainId)) throw new RpcError(RpcErrorCode.Conflict, LEAD.switchOff);
     if (p.cli === 'shell') throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.badCli);
     const task = p.task.trim();
     if (!task) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.badTask);
     if (task.length > ORCHESTRATION.taskMax) throw new RpcError(RpcErrorCode.InvalidParams, ORCHESTRATION.errors.tooLong(ORCHESTRATION.taskMax));
     // Quota gate: the asked-for account, else the CLI's first account of the main chat's. Asks only when a window is above its threshold.
-    const accounts = this.d.accounts().filter((a) => a.provider === p.cli || a.id === p.profileId);
-    const wanted = p.profileId ?? accounts[0]?.id ?? main.profileId;
+    const accounts = this.d.accounts().filter((a) => {
+      if (p.cli === 'acp' && p.profileId) {
+        const wanted = this.d.accounts().find((x) => x.id === p.profileId)?.config?.acpAgentId;
+        return a.provider === 'acp' && a.config?.acpAgentId === wanted;
+      }
+      return a.provider === p.cli || a.id === p.profileId;
+    });
+    // Ticket 1384: never a worker on an agent that is not installed here; the lead is told in one line and can pick another.
+    if (p.cli !== 'acp' && this.d.agentOff?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentOff((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
+    if (p.cli !== 'acp' && this.d.agentGone?.(p.cli)) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.agentGone((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[p.cli] ?? p.cli));
+    // Without a named account: the first of the agent's accounts that can run a worker (an Antigravity account is skipped for Gemini).
+    const wanted = p.profileId ?? pickWorkerAccount(p.cli, accounts).account?.id ?? main.profileId;
     const gate = quotaGate(accounts, wanted, { allowMetered: p.allowMetered === true, confirmed: p.confirmQuota === true });
     const label = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
     if (!gate.ok) {
@@ -103,17 +151,31 @@ export class OrchestrationService {
     return { status: out.state === 'queued' ? 'queued' : 'started', row: out };
   }
 
+  /** Settles when the pass in flight, including any row added during it, has finished. */
+  private pumpWait: Promise<void> = Promise.resolve();
+
   /** Start queued children while there is room (per main chat and across the Mac). One pass at a time; first in, first out. */
   async pump(): Promise<void> {
-    // A pass already running notices the request and loops once more (a delegate during a start is never left waiting for the timer).
-    if (this.pumping) { this.again = true; return; }
+    // A pass already running notices the request and loops once more. This caller waits for that pass, so a re-run
+    // asked in the same moment a worker finishes is started before the answer says it is still queued.
+    if (this.pumping) {
+      this.again = true;
+      await this.pumpWait;
+      if (this.again || this.pumping) await this.pump();
+      return;
+    }
     this.pumping = true;
+    let settle: () => void = () => undefined;
+    this.pumpWait = new Promise<void>((resolve) => { settle = resolve; });
     try {
       do {
         this.again = false;
         await this.pumpOnce();
       } while (this.again);
-    } finally { this.pumping = false; }
+    } finally {
+      this.pumping = false;
+      settle();
+    }
   }
 
   private async pumpOnce(): Promise<void> {
@@ -140,10 +202,16 @@ export class OrchestrationService {
         projectId: main.projectId, kind: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}),
         // The main chat's mode is the child's ceiling: it never starts in a more permissive one.
         permissionMode: main.permissionMode ?? 'ask', title: clip(oneLine(r.task), ORCHESTRATION.titleChars), meteredConsent: this.isMetered(r.profile_id),
+        fromSessionId: r.main_id,
       });
       this.d.db.prepare('UPDATE orch_children SET session_id = ? WHERE child_id = ?').run(child.id, r.child_id);
       this.d.changed(r.main_id);
-      await this.d.send(child.id, r.task);
+      let text = r.task;
+      try {
+        const brief = this.d.brief?.(r.main_id)?.trim() ?? '';
+        if (brief) text = `${brief}\n\nTask:\n${r.task}`;
+      } catch (e) { this.d.log(`orchestration: brief ${r.child_id}: ${(e as Error).message}`); }
+      await this.d.send(child.id, text);
     } catch (e) {
       this.d.log(`orchestration: child ${r.child_id} could not start: ${(e as Error).message}`);
       const fresh = this.byId(r.child_id) ?? r;
@@ -165,19 +233,108 @@ export class OrchestrationService {
     await this.pump();
   }
 
+  /** Stop every unfinished worker of one chat. Does not start the next queued one. */
+  async stopAll(mainId: string): Promise<void> {
+    const rows = this.rows(mainId).filter((r) => r.finished_at === null && r.stopped === 0);
+    const now = this.d.now();
+    for (const r of rows) {
+      this.d.db.prepare('UPDATE orch_children SET stopped = 1, finished_at = ? WHERE child_id = ?').run(now, r.child_id);
+      if (r.session_id) { try { await this.d.interrupt(r.session_id); } catch (e) { this.d.log(`orchestration: stop all ${r.child_id}: ${(e as Error).message}`); } }
+    }
+    if (rows.length > 0) this.d.changed(mainId);
+  }
+
+  /** The same task again, as a new worker. Caps and the per-chat switch still apply. */
+  rerun(childId: string): Promise<OrchDelegateResult> {
+    const r = this.byId(childId);
+    if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
+    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}) });
+  }
+
+  /** A note for a worker that has a chat. A queued worker has not started. */
+  async note(childId: string, text: string): Promise<void> {
+    const r = this.byId(childId);
+    if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
+    const body = text.trim();
+    if (!r.session_id || !body) throw new RpcError(RpcErrorCode.Conflict, LEAD.notStarted);
+    await this.d.send(r.session_id, body);
+    this.d.changed(r.main_id);
+  }
+
   /** The session service tells us when a chat's status changes. A child's turn ending is its result; working again after a result reopens it. */
   statusChanged(sessionId: string, status: SessionStatus): void {
     const r = this.bySession(sessionId);
     if (!r || r.stopped === 1) return;
+    if (status === 'needs_you') this.noteNeedsYou(r);
+    else this.noted.delete(r.child_id);
     try {
       if (status === 'working' && r.finished_at !== null) {
         this.d.db.prepare('UPDATE orch_children SET finished_at = NULL, result_json = NULL WHERE child_id = ?').run(r.child_id);
         this.d.changed(r.main_id);
       } else if ((status === 'done' || status === 'error') && r.finished_at === null) {
-        this.finishRow(r, this.resultFor(r, status === 'done' ? 'done' : 'failed'));
-        void this.pump();
+        const outcome = status === 'done' ? 'done' : 'failed';
+        if (this.d.work && r.session_id) void this.finishWithWork(r, outcome);
+        else { this.finishRow(r, this.resultFor(r, outcome)); void this.pump(); }
       } else this.d.changed(r.main_id);
     } catch (e) { this.d.log(`orchestration: status ${sessionId}: ${(e as Error).message}`); }
+  }
+
+  /** Workers we already told the lead about, so one wait posts one notice. Cleared when the worker moves on. */
+  private readonly noted = new Set<string>();
+
+  private noteNeedsYou(r: Row): void {
+    if (this.noted.has(r.child_id)) return;
+    this.noted.add(r.child_id);
+    try {
+      this.d.post(r.main_id, {
+        id: `worker-needs:${r.child_id}:${this.d.now()}`, sessionId: r.main_id, role: 'system', ts: this.d.now(),
+        parts: [{
+          type: 'notice', kind: 'info', title: LEAD.needsYouTitle, tone: 'warning',
+          ...(r.session_id ? { linkSessionId: r.session_id } : {}),
+        }],
+      });
+    } catch (e) { this.d.log(`orchestration: needs-you notice ${r.child_id}: ${(e as Error).message}`); }
+  }
+
+  private readonly sealing = new Set<string>();
+
+  /** Put the worker's unsaved work on its branch first, so the card names the real files and the branch holds everything. */
+  private async finishWithWork(r: Row, outcome: 'done' | 'failed'): Promise<void> {
+    if (this.sealing.has(r.child_id)) return;
+    this.sealing.add(r.child_id);
+    try {
+      let result = this.resultFor(r, outcome);
+      try {
+        const info = await this.d.work!.seal(r.session_id!, this.d.work!.leadFolder(r.main_id));
+        if (info) result = { ...result, filesChanged: info.files.length, branch: info.branch, folder: info.folder, base: info.base, files: info.files.slice(0, 500) };
+      } catch (e) { this.d.log(`orchestration: could not save ${r.child_id}'s work: ${(e as Error).message}`); }
+      const fresh = this.byId(r.child_id);
+      // Stopped, or reopened by a new message, while the work was being saved: the old result no longer applies.
+      if (!fresh || fresh.finished_at !== null || fresh.stopped === 1 || this.d.session(r.session_id!)?.status === 'working') return;
+      this.finishRow(fresh, result);
+    } catch (e) { this.d.log(`orchestration: finish ${r.child_id}: ${(e as Error).message}`); } finally {
+      this.sealing.delete(r.child_id);
+      void this.pump();
+    }
+  }
+
+  /**
+   * Merge a finished worker's branch into the lead's folder (never a push), then remove the worker's copy. A conflict or unsaved work in the
+   * way stops it with nothing changed. The outcome is kept on the result so the card and `idx_workers` say it was done.
+   */
+  async bringIn(childId: string, asUncommitted?: boolean): Promise<OrchBringIn> {
+    const r = this.byId(childId);
+    if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
+    const result = r.result_json ? (JSON.parse(r.result_json) as OrchResult) : undefined;
+    if (!result || !r.session_id || !this.d.work) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noResult);
+    if (!result.branch) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.noBranch);
+    const out = await this.d.work.bringIn(r.session_id, this.d.work.leadFolder(r.main_id), asUncommitted ? { asUncommitted: true } : undefined);
+    if (out.ok) {
+      const next: OrchResult = { ...result, broughtIn: { at: this.d.now(), files: out.files.slice(0, 500), copyRemoved: out.copyRemoved } };
+      this.d.db.prepare('UPDATE orch_children SET result_json = ? WHERE child_id = ?').run(JSON.stringify(next), childId);
+      this.d.changed(r.main_id);
+    }
+    return out;
   }
 
   /** The result is the child's own last answer, quoted, plus what it changed. No model summary. */
@@ -208,9 +365,13 @@ export class OrchestrationService {
         id: `child-result:${randomUUID()}`, sessionId: r.main_id, role: 'system', ts: this.d.now(),
         parts: [{
           type: 'notice', kind: 'info', title: c.cardTitle(c.state[result.outcome] ?? result.outcome, task), tone: result.outcome === 'failed' ? 'warning' : 'info',
-          detail: [result.text || result.error || c.cardNoText, result.filesChanged > 0 ? c.cardFiles(result.filesChanged) : c.cardFilesNone].join('\n\n'),
+          detail: result.text || result.error || c.cardNoText,
           ...(r.session_id ? { linkSessionId: r.session_id, linkLabel: c.cardOpen } : {}),
-          childResult: { childId: r.child_id, outcome: result.outcome, cli: r.cli, model: r.model, filesChanged: result.filesChanged },
+          childResult: {
+            childId: r.child_id, outcome: result.outcome, cli: r.cli, model: r.model, filesChanged: result.filesChanged,
+            ...(result.branch ? { branch: result.branch } : {}),
+            ...(result.files ? { files: result.files.slice(0, c.cardFilesKept).map((f) => f.path) } : {}),
+          },
         }],
       });
     } catch (e) { this.d.log(`orchestration: card failed: ${(e as Error).message}`); }
@@ -239,11 +400,16 @@ export class OrchestrationService {
       status: s?.status ?? null, lastEventAt: s?.lastEventAt ?? r.started_at ?? r.created_at, now,
     });
     const tokens = this.tokensOf(r);
+    const folderLine = r.session_id && this.d.work?.inProjectFolder?.(r.session_id) ? WORKTREE_TASK.copy.inProjectFolder : '';
+    const doing = (state === 'working' || state === 'needs_you' || state === 'stuck') && r.session_id
+      ? (folderLine || s?.activity?.step || activityOf(this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine)))
+      : undefined;
     return {
       childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: r.model,
       state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
       lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : this.lastLine(r) || (result?.error ?? ''),
       ...(ahead !== undefined ? { ahead } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
+      ...(doing ? { doing } : {}),
     };
   }
 
@@ -253,7 +419,40 @@ export class OrchestrationService {
     const queuedAll = this.d.db.prepare('SELECT child_id FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Array<{ child_id: string }>;
     const rows = all.map((r) => this.toRow(r, now, r.session_id === null && r.finished_at === null ? queuedAll.findIndex((q) => q.child_id === r.child_id) : undefined));
     const reported = rows.flatMap((r) => (r.tokens !== undefined ? [r.tokens] : []));
-    return { mainId, perMain: this.d.lab().cap, rows, tokens: reported.length > 0 ? reported.reduce((a, b) => a + b, 0) : null };
+    const session = this.d.session(mainId);
+    const path = session ? leadPath(session.kind, this.d.antigravity?.(mainId) === true) : { via: 'tools' as const, cannot: null };
+    return {
+      mainId, perMain: this.d.lab().cap, rows, tokens: reported.length > 0 ? reported.reduce((a, b) => a + b, 0) : null,
+      leadOn: this.leadOn(mainId), via: path.via, cannot: path.cannot, child: this.isChild(mainId),
+    };
+  }
+
+  /** Queued workers, and workers already needing you. Newest first. A working child is left out. */
+  waiting(): OrchWaiting {
+    const now = this.d.now();
+    const queuedAll = this.d.db.prepare('SELECT child_id FROM orch_children WHERE session_id IS NULL AND finished_at IS NULL AND stopped = 0 ORDER BY created_at ASC, child_id ASC').all() as Array<{ child_id: string }>;
+    const live = this.d.db.prepare('SELECT * FROM orch_children WHERE finished_at IS NULL AND stopped = 0').all() as Row[];
+    const rows: OrchWaiting['rows'] = [];
+    for (const r of live) {
+      const ahead = r.session_id === null ? queuedAll.findIndex((q) => q.child_id === r.child_id) : undefined;
+      const row = this.toRow(r, now, ahead === undefined || ahead < 0 ? undefined : ahead);
+      if (row.state !== 'queued' && row.state !== 'needs_you') continue;
+      const main = this.d.session(r.main_id);
+      if (!main) continue;
+      rows.push({
+        childId: row.childId, mainId: row.mainId, ...(row.sessionId ? { sessionId: row.sessionId } : {}),
+        projectId: main.projectId, task: row.task, state: row.state, createdAt: row.createdAt,
+        ...(row.ahead !== undefined ? { ahead: row.ahead } : {}),
+      });
+    }
+    rows.sort((a, b) => b.createdAt - a.createdAt || (a.childId < b.childId ? -1 : a.childId > b.childId ? 1 : 0));
+    return { rows: rows.slice(0, ATTENTION_INBOX.waitingCap) };
+  }
+
+  /** Every started worker and the chat that leads it, newest first. One read of the table; no chat rows are scanned. */
+  links(): OrchLinks {
+    const rows = this.d.db.prepare('SELECT child_id, main_id, session_id, task FROM orch_children WHERE session_id IS NOT NULL ORDER BY created_at DESC, child_id DESC LIMIT ?').all(ORCHESTRATION.linksMax) as Array<{ child_id: string; main_id: string; session_id: string; task: string }>;
+    return { rows: rows.map((r) => ({ childId: r.child_id, mainId: r.main_id, sessionId: r.session_id, task: clip(oneLine(r.task), ORCHESTRATION.linkTaskChars) })) };
   }
 
   /** The stored result of one child (or its live row while it works). Read-only. */

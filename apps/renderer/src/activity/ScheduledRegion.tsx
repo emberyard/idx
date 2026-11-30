@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
 import { useAsync } from '../lib/useAsync';
 import { useNow } from '../lib/useNow';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, toast, Tooltip } from '../ui';
+import { Button, SkeletonList, toast, Tooltip } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
 import { leftText } from './limitsModel';
 import { Card, Region } from './parts';
@@ -37,7 +37,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
   const icon = brandIconForAccountKind(session?.kind);
   const title = session?.title ?? USAGE_ACTIVITY.copy.unknown.chat;
   return (
-    <li data-testid="activity-scheduled-row" data-session={item.sessionId} data-kind={j.kind} className="group relative flex h-11 items-center gap-3 px-3 state-fill">
+    <li data-reveal-group="" data-testid="activity-scheduled-row" data-session={item.sessionId} data-kind={j.kind} className="group relative flex h-11 items-center gap-3 px-3 state-fill">
       <button type="button" aria-label={`Open chat ${title}`} onClick={() => void actions.openChat(item.projectId, item.sessionId)} className="flex min-w-0 flex-1 flex-col rounded-sm py-1 text-left focus-ring">
         <span className="flex min-w-0 items-center gap-2">
           <span className="min-w-0 truncate type-ui">{title}</span>
@@ -47,8 +47,8 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
           <span className="truncate">{project?.name ?? C.noProject}</span>
         </span>
       </button>
-      <span className="flex min-w-0 max-w-[45%] shrink-0 flex-col items-end">
-        <span className="block truncate text-right type-code text-muted-foreground" title={j.prompt}>{j.prompt.slice(0, P.promptChars)}</span>
+      <span className="flex min-w-0 max-w-[45%] shrink flex-col items-end">
+        <Tooltip bare label={j.prompt}><span className="block truncate text-right type-code text-muted-foreground" aria-description={j.prompt}>{j.prompt.slice(0, P.promptChars)}</span></Tooltip>
         <span className="block text-right type-meta text-muted-foreground tabular-nums">{kindWord(j)} · {j.nextAt === null ? C.nextUnknown : `in ${leftText(j.nextAt - now)}`}</span>
       </span>
       {asking ? (
@@ -58,7 +58,7 @@ function Row({ item, session, project, now, onCancel }: { item: ScheduledItem; s
           <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>{C.cancelKeep}</Button>
         </span>
       ) : (
-        <Tooltip label={C.cancelHint}><Button size="sm" variant="ghost" className={cn('shrink-0 opacity-0 transition-quick focus-visible:opacity-100 group-hover:opacity-100')} onClick={() => setAsking(true)}>{C.cancel}</Button></Tooltip>
+        <Tooltip label={C.cancelHint}><Button data-reveal="" size="sm" variant="ghost" className={cn('shrink-0 transition-quick')} onClick={() => setAsking(true)}>{C.cancel}</Button></Tooltip>
       )}
     </li>
   );
@@ -84,12 +84,11 @@ export function ScheduledRegion({ nonce }: { nonce: number }) {
       () => toast({ title: 'Could not ask the agent to cancel', tone: 'error' }),
     );
   };
-  if (data.status !== 'loading' && !failed && items.length === 0) return null;
+  // ticket 1350: nothing waiting is no region at all (a failed read falls back to the chats' own transcripts, so it is never shown as an error or as an empty box).
+  if (data.status !== 'loading' && items.length === 0) return null;
   return (
     <Region id="activity-scheduled" title={<>{C.title} <span className="ml-1.5 type-meta font-normal text-muted-foreground tabular-nums">{C.count(items.length)}</span></>}>
-      {data.status === 'loading' && !data.data ? <p className="type-ui text-muted-foreground" aria-busy>{USAGE_ACTIVITY.copy.loading}</p> : items.length === 0 ? (
-        <p className="type-ui text-muted-foreground" data-testid="activity-scheduled-none">{C.none}</p>
-      ) : (
+      {data.status === 'loading' && !data.data && items.length === 0 ? <SkeletonList rows={2} rowClassName="h-10" label={USAGE_ACTIVITY.copy.loading} /> : (
         <Card>
           <ul>
             {items.map((i) => <Row key={`${i.sessionId}:${i.job.key}`} item={i} session={sessions[i.sessionId]} project={projects[i.projectId]} now={now} onCancel={cancel} />)}

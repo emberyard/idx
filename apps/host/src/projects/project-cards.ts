@@ -3,6 +3,7 @@ import type { Dirent } from 'node:fs';
 import { lstat, open, opendir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { UNITS } from '@idx/protocol/config';
+import { gitReadEnv, guardArgs } from '../git/safe-git.js';
 import { PROJECT_CARDS, cardState } from '@idx/protocol/config-project-cards';
 import type { Project, ProjectCard } from '@idx/protocol/schemas';
 
@@ -51,10 +52,12 @@ export function makeGitRunner(opts: { timeoutMs?: number; concurrency?: number }
   return async (cwd, args) => {
     await slot();
     try {
+      const env = await gitReadEnv(cwd, { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' });
+      if (env === null) return null;
       return await new Promise<string | null>((resolve) => {
-        execFile('git', ['--no-optional-locks', '-C', cwd, ...args], {
+        execFile('git', ['--no-optional-locks', '-C', cwd, ...guardArgs(args)], {
           timeout, maxBuffer: C.git.maxBufferBytes, windowsHide: true,
-          env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C' },
+          env,
         }, (err, stdout) => resolve(err ? null : String(stdout)));
       });
     } finally { release(); }
@@ -70,7 +73,8 @@ export function shortRemote(url: string): string | null {
   if (scp && !/^[a-z][a-z0-9+.-]*:\/\//i.test(u)) { host = scp[1]!; path = scp[2]!; }
   else {
     const m = /^[a-z][a-z0-9+.-]*:\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/?(.*)$/i.exec(u);
-    if (!m) return u.length > C.remoteMaxChars ? `${u.slice(0, C.remoteMaxChars - 1)}…` : u; // a local path or an odd url: shown as it is (no credentials can be in a path)
+    // A local path or an odd url: shown as it is (no credentials can be in a path). Too long: the middle is cut, so the end (the repo name) stays.
+    if (!m) return u.length > C.remoteMaxChars ? cutMiddle(u, C.remoteMaxChars) : u;
     host = m[1]!; path = m[2]!;
   }
   path = path.replace(/\.git$/, '').replace(/^\/+|\/+$/g, '');
@@ -382,4 +386,12 @@ export function composeCard(project: Pick<Project, 'id'>, facts: CardFacts | nul
     remote: f.remote, branch: f.branch, dirty: f.dirty, unpushed: f.unpushed, chats: chat.chats, lastActivityAt: at, lastActivitySource: source,
     state, unsaved, unsavedReasons: reasons, suggestArchive: facts !== null && state === 'dormant' && !unsaved, folderMissing: f.folderMissing, sampled: f.sampled, computedAt,
   };
+}
+
+/** `max` characters at most: the start and the end with one … between them (the end is the half that names the repo). */
+export function cutMiddle(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const keep = max - 1;
+  const tail = Math.ceil(keep / 2);
+  return `${text.slice(0, keep - tail)}…${text.slice(text.length - tail)}`;
 }

@@ -1,128 +1,220 @@
-import { LAYOUT } from '#config';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from 'react';
+import { GROUPS, LAYOUT, PANES } from '#config';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { cn } from '../lib/cn';
 import { useElementWidth } from '../lib/useElementWidth';
-import { columnPlan, dragWeights } from '../shell/layout';
-import { CHAT_DRAG_MIME, visibleSlots } from '../store/columns';
-import { selectActiveSessionId } from '../store/selectors';
+import { columnPlan } from '../shell/layout';
+import { CHAT_DRAG_MIME } from '../store/columns';
+import { selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { usePrefs } from '../theme/prefs';
-import { ResizeHandle } from '../ui';
+import { IconButton, ResizeHandle } from '../ui';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { ChatView } from './ChatView';
 import { ErrorBoundary } from './ErrorBoundary';
+import { dragGroupWeights, type GroupNeed, planRow } from '../panes/groupBudget';
+import { groupKey, usePaneStore } from '../panes/paneStore';
+import { hasPane, type PaneLayout } from '../panes/paneLayout';
+import { groupKinds } from '../panes/tiling';
+import { GroupPanes, liveOwners } from '../panel/GroupPanes';
 
 /**
- * ticket 217: the chat area. One project, one window, as ever: with room (`LAYOUT.columns.minWidth` each) it is a row of
- * up to `LAYOUT.columns.max` live chats of that project side by side; as the window narrows the count steps down and
- * the focused chat stays (the others wait in the sidebar, remembered). Placement rules (misclicks, attention):
- *  - one column is focused: a firm bar over its header; every window key, Send, Stop and the caret belong to it;
- *  - pointing or tabbing into a column focuses it first (capture phase), so a click can never act on the other chat;
- *  - closing a column is non-destructive (the chat keeps running, ⌘⇧T brings it back) and sits at the far end of its header,
- *    away from the chat menu; destructive actions stay in menus.
- * Settings ▸ General ▸ Chat columns turns it off (a single chat again).
+ * ticket 217, ticket 1273: the chat area is a row of chat groups. A group is one chat (its own header with its pane buttons and close,
+ * its thread, draft and composer) and the panes that belong to it, to its right. One group is focused: a quiet bar over its top edge;
+ * every window key, Send, Stop and the caret belong to it, and pointing or tabbing into a group focuses it first (capture phase), so a
+ * click can never act on another chat. Closing a group never stops its chat.
+ *
+ * Width (groupBudget): a chat never goes under `GROUPS.chatMin`, a pane column never under `GROUPS.paneMin`. When the row does not
+ * fit, the groups' pane columns fold into tabs (farthest from the focus first), then the row scrolls sideways; nothing is crushed.
+ * One chat alone keeps the window's docked panel (AppShell), exactly as before.
  */
 export function ChatColumns() {
   const projectId = useIdx((s) => s.activeProjectId);
   const enabled = usePrefs((p) => p.chatColumns);
   const box = useRef<HTMLDivElement>(null);
   const width = useElementWidth(box);
+  // Whether chats can sit side by side is judged on the room the window gives the chat area, panel included: the window's docked panel
+  // steps aside as soon as the row has two chats, so measuring only what is left beside it would never let the row start.
+  const room = useRoomWidth(box, width);
   const actions = useActions();
-  // ticket 1163: no approvals rail beside the columns any more (the sidebar's Needs you group, the header count and the Inbox carry it).
-  const plan = columnPlan(width, enabled && projectId !== null);
-  useEffect(() => { actions.setColumnFit(plan.fit); }, [actions, plan.fit]);
+  const plan = columnPlan(room, enabled && projectId !== null);
+  // Every chat on the row stays on screen (the row scrolls), so "fit" means: room to open one beside (two chats at their minimum).
+  const fit = plan.fit >= 2 ? LAYOUT.columns.max : 1;
+  useEffect(() => { actions.setColumnFit(fit); }, [actions, fit]);
   const saved = useIdx((s) => (s.activeProjectId ? s.columns[s.activeProjectId] : undefined));
   const active = useIdx(selectActiveSessionId);
   const cols = useMemo(() => saved ?? { slots: [active], focus: 0 }, [saved, active]);
-  const shown = projectId ? visibleSlots(cols, plan.fit) : [0];
-  const multi = shown.length > 1;
-  // Each shown column's current width, by slot; a divider drag works from the widths at its start (no compounding).
-  const widths = useRef<number[]>([]);
-  const frozen = useRef<number[]>([]);
+  const multi = projectId !== null && fit > 1 && cols.slots.length > 1;
+  const shown = multi ? cols.slots.map((_, i) => i) : [cols.focus];
+  // The window's own panel steps aside while the panes live in the groups.
+  useEffect(() => { usePaneStore.getState().setGroupsOn(multi); return () => usePaneStore.getState().setGroupsOn(false); }, [multi]);
+  // ticket 1349: several chat groups turn the sheet into desk (styles.css `[data-sheet][data-chat-groups]`). That look used to be a :has() on the
+  // sheet; the sheet holds the composer, so every key typed restyled the whole work area (14 000 elements, about 30 ms a key, measured).
+  // The row marks its sheet before paint instead, the same frames as before.
+  useLayoutEffect(() => {
+    const sheet = multi ? box.current?.closest<HTMLElement>('[data-sheet]') : null;
+    if (!sheet) return undefined;
+    sheet.setAttribute('data-chat-groups', '');
+    return () => sheet.removeAttribute('data-chat-groups');
+  }, [multi]);
 
-  const onDividerDrag = useCallback((slot: number, leftPx: number) => {
-    const weights = cols.weights && cols.weights.length === cols.slots.length ? cols.weights : cols.slots.map(() => 1);
-    actions.setColumnWeights(dragWeights(weights, frozen.current, slot, leftPx));
-  }, [actions, cols]);
+  const keys = cols.slots.map((chat) => groupKey(chat, projectId));
+  const byChat = usePaneStore((s) => s.byChat);
+  const hidden = usePaneStore((s) => s.hidden);
+  const panelOpen = useIdx(selectPanelOpen);
+  const tab = useIdx((s) => s.rightPanel.tab);
+  const layouts: PaneLayout[] = keys.map((k, i) => {
+    const l = k ? byChat[k] : undefined;
+    const on = i === cols.focus ? panelOpen : !!l && !(k && hidden[k]);
+    return on ? (l && l.columns.length > 0 ? l : { columns: [{ id: 'asked', size: 1, stacks: [{ id: 'asked', size: 1, tabs: [tab], active: tab }] }] }) : { columns: [] };
+  });
+  // What each group has open: Details (a fixed column) and the pane area (any group of tools).
+  const needs: GroupNeed[] = layouts.map((l) => ({ details: hasPane(l, 'info'), panes: groupKinds(l).length > 0 }));
+  // ticket 1403: a row of chats keeps Details at the default width (the dragged width is for the one chat beside it).
+  const opts = { chatMin: GROUPS.chatMin, detailsPx: PANES.detailsWidth, paneMin: GROUPS.paneMin, chatIdeal: GROUPS.chatIdeal, colIdeal: PANES.colIdeal };
+  const row = multi && width ? planRow(width - GROUPS.gapPx * (cols.slots.length - 1), needs, cols.focus, opts, cols.weights) : null;
+  const owners = liveOwners(layouts, cols.focus);
+  const chatTitles = useIdx(useShallow((s) => cols.slots.map((c) => (c ? s.sessions[c]?.title ?? '' : ''))));
+
+  // A divider drag works from the widths at its start (no compounding).
+  const frozen = useRef<number[]>([]);
+  const onDividerDrag = useCallback((i: number, leftPx: number) => {
+    if (!row) return;
+    const mins = row.groups.map((g) => g.min);
+    actions.setColumnWeights(dragGroupWeights(frozen.current, mins, i, leftPx));
+  }, [actions, row]);
 
   return (
-    <ColumnsDropZone enabled={plan.fit > 1} boxRef={box}>
-      {shown.map((slot, k) => (
-        <ErrorBoundary key={k} label="This chat">
-          <ChatColumn slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus} weight={cols.weights?.[slot] ?? 1}
-            widths={widths}
-            divider={multi && k < shown.length - 1 ? (w) => (
-              <ColumnDivider slot={slot} width={w} total={width ?? 0} count={shown.length} onStart={() => { frozen.current = [...widths.current]; }} onDrag={onDividerDrag} />
-            ) : null} />
-        </ErrorBoundary>
-      ))}
+    <ColumnsDropZone enabled={fit > 1} boxRef={box} overflow={row?.overflow ?? false} multi={multi}>
+      {shown.map((slot, k) => {
+        const g = row?.groups[slot];
+        return (
+          <ErrorBoundary key={cols.slots[slot] ?? `draft-${slot}`} label="This chat">
+            <ChatGroup slot={slot} chat={cols.slots[slot] ?? null} count={shown.length} focused={slot === cols.focus}
+              width={g?.width ?? null} chatWidth={g?.chat ?? null} panesWidth={g?.panes ?? 0} paneCols={g?.cols ?? 0} owners={owners} chatTitles={chatTitles}
+              divider={multi && g && k < shown.length - 1 ? (
+                <ResizeHandle orientation="vertical" label={GROUPS.copy.resize(slot + 1, slot + 2)} direction={1}
+                  value={g.width} min={GROUPS.chatMin} max={g.width + (row?.groups[slot + 1]?.width ?? 0) - GROUPS.chatMin}
+                  defaultValue={g.width}
+                  onChange={(v) => onDividerDrag(slot, v)}
+                  onReset={() => actions.setColumnWeights(undefined)}
+                  onDragChange={(d) => { if (d) frozen.current = row!.groups.map((x) => x.width); }}
+                  // ticket 1487: inside the column's right edge. The column sheet is overflow-hidden (rounded corner, styles.css), so a handle centred on the edge (translate-x-1/2) lost its outer half and could be grabbed on 3 of 6 px.
+                  className="app-no-drag absolute inset-y-0 right-0 layer-float" />
+              ) : null} />
+          </ErrorBoundary>
+        );
+      })}
     </ColumnsDropZone>
   );
 }
 
-function ChatColumn({ slot, chat, count, focused, weight, widths, divider }: {
-  slot: number; chat: string | null; count: number; focused: boolean; weight: number; widths: { current: number[] }; divider: ((width: number | null) => ReactNode) | null;
+/** The chat area's width plus a docked window panel beside it (the shell column holds the chat area; the panel sits next to it). */
+function useRoomWidth(box: React.RefObject<HTMLDivElement | null>, width: number | null): number | null {
+  const [room, setRoom] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const shell = box.current?.closest<HTMLElement>('[data-testid="shell-column"]');
+    if (!shell) { setRoom(null); return undefined; }
+    const read = () => {
+      const aside = shell.parentElement?.querySelector<HTMLElement>(':scope > aside[data-placement="dock"]');
+      const w = shell.getBoundingClientRect().width + (aside?.getBoundingClientRect().width ?? 0);
+      setRoom(w > 0 ? Math.round(w) : null);
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(read);
+    ro.observe(shell);
+    return () => ro.disconnect();
+  }, [box]);
+  return room ?? width;
+}
+
+function ChatGroup({ slot, chat, count, focused, width, chatWidth, panesWidth, paneCols, owners, chatTitles, divider }: {
+  slot: number; chat: string | null; count: number; focused: boolean; width: number | null; chatWidth: number | null; panesWidth: number; paneCols: number;
+  owners: ReturnType<typeof liveOwners>; chatTitles: readonly string[]; divider: ReactNode;
 }) {
   const actions = useActions();
-  const el = useRef<HTMLElement>(null);
-  const width = useElementWidth(el);
-  useEffect(() => { if (width !== null) widths.current[slot] = width; }, [widths, slot, width]);
-  // Pointing or tabbing into a column focuses it before anything inside it reacts (capture), so Send / Stop / an answer
-  // always land on this column's chat; a column that already has focus costs nothing.
   const take = () => { if (!focused) actions.focusColumn(slot); };
   const multi = count > 1;
+  const el = useRef<HTMLElement>(null);
+  // A group that takes focus (a click, ⌥⌘← / ⌥⌘→, Open beside) is brought into view when the row scrolls sideways.
+  useEffect(() => { if (focused && multi) el.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }, [focused, multi]);
+  const scope = useMemo(() => ({ sessionId: chat, focused, column: slot, columns: count, rail: false }), [chat, focused, slot, count]);
   return (
-    <section ref={el} aria-label={multi ? `Chat column ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
+    <section ref={el} aria-label={multi ? `Chat ${slot + 1}` : 'Chat'} data-chat-column={slot} data-focused={focused || undefined} data-columns={count}
       onPointerDownCapture={take} onFocusCapture={take}
-      style={multi ? { flexGrow: weight, flexBasis: 0 } : undefined}
-      className={cn('relative flex min-h-0 min-w-0 flex-col', multi ? 'basis-0 not-first:border-l not-first:border-border' : 'flex-1')}>
-      <ChatScopeProvider value={{ sessionId: chat, focused, column: slot, columns: count, rail: false }}>
-        <ChatView />
+      style={multi && width !== null ? { width } : undefined}
+      className={cn('relative flex min-h-0 min-w-0', multi ? 'shrink-0 snap-start not-first:border-l not-first:border-border' : 'flex-1')}>
+      <ChatScopeProvider value={scope}>
+        <div data-group-chat className="flex min-h-0 min-w-0 shrink-0 flex-col" style={multi && chatWidth !== null ? { width: chatWidth } : { flex: '1 1 0%' }}>
+          <ChatView />
+        </div>
+        {multi && panesWidth > 0 ? <GroupPanes slot={slot} chat={chat} focused={focused} width={panesWidth} maxCols={paneCols} owners={owners} chatTitles={chatTitles} /> : null}
       </ChatScopeProvider>
-      {/* The focus bar sits over the column's top edge; nothing else lives there. */}
-      {multi ? <span aria-hidden data-focus-bar className={cn('pointer-events-none absolute inset-x-0 top-0 h-0.5 transition-quick', focused ? 'bg-ring' : 'bg-transparent')} /> : null}
-      {divider ? divider(width) : null}
+      {divider}
     </section>
   );
 }
 
-/** The seam between two columns: drag to share their width (never under the column minimum), double-click for equal. */
-function ColumnDivider({ slot, width, total, count, onStart, onDrag }: { slot: number; width: number | null; total: number; count: number; onStart: () => void; onDrag: (slot: number, leftPx: number) => void }) {
-  const { minWidth } = LAYOUT.columns;
-  return (
-    <ResizeHandle orientation="vertical" label={`Resize chat columns ${slot + 1} and ${slot + 2}`} direction={1}
-      value={width ?? Math.round(total / count)} min={minWidth} max={Math.max(minWidth, total - minWidth * (count - 1))}
-      defaultValue={Math.round(total / count)}
-      onChange={(v) => onDrag(slot, v)}
-      onDragChange={(d) => { if (d) onStart(); }}
-      className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
-  );
-}
-
-/** A sidebar chat dragged over the chat area offers "Open in a new column" on the right edge; dropping opens it there. */
-function ColumnsDropZone({ enabled, boxRef, children }: { enabled: boolean; boxRef: React.RefObject<HTMLDivElement | null>; children: ReactNode }) {
+/** A sidebar chat dragged over the chat area offers "Open beside" on the right edge; dropping opens it there. */
+function ColumnsDropZone({ enabled, boxRef, overflow, multi, children }: { enabled: boolean; boxRef: React.RefObject<HTMLDivElement | null>; overflow: boolean; multi: boolean; children: ReactNode }) {
   const actions = useActions();
   const over = useRef(0);
   const hint = useRef<HTMLDivElement>(null);
   const isChat = (e: React.DragEvent) => e.dataTransfer.types.includes(CHAT_DRAG_MIME);
   const show = (on: boolean) => { if (hint.current) hint.current.dataset.on = on ? 'true' : 'false'; };
+  // ticket 1273: a row wider than the window scrolls sideways; each edge with more chats beyond it says so and steps one chat over.
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const readEdges = useCallback(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1; const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  }, [boxRef]);
+  useEffect(() => { readEdges(); }, [overflow, readEdges]);
+  const step = (dir: -1 | 1) => {
+    const el = boxRef.current;
+    if (!el) return;
+    const groups = [...el.querySelectorAll<HTMLElement>(':scope > * > [data-chat-column], :scope > [data-chat-column]')];
+    const x = el.scrollLeft;
+    const next = dir > 0 ? groups.find((g) => g.offsetLeft > x + 1) : [...groups].reverse().find((g) => g.offsetLeft < x - 1);
+    el.scrollTo({ left: next ? next.offsetLeft : dir > 0 ? el.scrollWidth : 0, behavior: 'smooth' });
+  };
   return (
-    <div ref={boxRef} data-chat-columns className="relative flex min-h-0 min-w-0 flex-1"
-      onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
-      onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
-      onDragOver={(e) => { if (enabled && isChat(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
-      onDrop={(e) => {
-        if (!enabled || !isChat(e)) return;
-        e.preventDefault();
-        over.current = 0; show(false);
-        const id = e.dataTransfer.getData(CHAT_DRAG_MIME);
-        if (id) actions.openInColumn(id);
-      }}>
-      {children}
-      <div ref={hint} aria-hidden data-on="false" data-testid="column-drop-hint"
-        className="pointer-events-none absolute inset-y-2 right-2 z-30 hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
-        Open in a new column
+    <div className="relative flex min-h-0 min-w-0 flex-1">
+      {overflow && edges.left ? <RowEdge side="left" onStep={() => step(-1)} /> : null}
+      {overflow && edges.right ? <RowEdge side="right" onStep={() => step(1)} /> : null}
+      <div ref={boxRef} data-chat-columns data-chat-groups={multi || undefined} data-overflow={overflow || undefined} onScroll={overflow ? readEdges : undefined}
+        className={cn('relative flex min-h-0 min-w-0 flex-1', overflow ? 'scroll-smooth snap-x snap-proximity overflow-x-auto overflow-y-hidden' : 'overflow-hidden')}
+        onDragEnter={(e) => { if (enabled && isChat(e)) { over.current += 1; show(true); } }}
+        onDragLeave={(e) => { if (enabled && isChat(e)) { over.current = Math.max(0, over.current - 1); if (over.current === 0) show(false); } }}
+        onDragOver={(e) => { if (enabled && isChat(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
+        onDrop={(e) => {
+          if (!enabled || !isChat(e)) return;
+          e.preventDefault();
+          over.current = 0; show(false);
+          const id = e.dataTransfer.getData(CHAT_DRAG_MIME);
+          if (id) actions.openInColumn(id);
+        }}>
+        {children}
       </div>
+      <div ref={hint} aria-hidden data-on="false" data-testid="column-drop-hint"
+        className="pointer-events-none absolute inset-y-2 right-2 layer-popup hidden w-1/4 min-w-40 items-center justify-center rounded-lg border-2 border-dashed border-ring/60 bg-background/80 text-sm font-medium text-foreground data-[on=true]:flex">
+        {GROUPS.copy.dropBeside.right}
+      </div>
+    </div>
+  );
+}
+
+/** The edge of a row that scrolls: a soft shade over the chats beyond it and one quiet button that steps one chat over. */
+function RowEdge({ side, onStep }: { side: 'left' | 'right'; onStep: () => void }) {
+  const label = side === 'left' ? GROUPS.copy.scrollLeft : GROUPS.copy.scrollRight;
+  return (
+    <div data-row-edge={side} className={cn('pointer-events-none absolute inset-y-0 layer-popup flex w-12 items-center', side === 'left' ? 'left-0 justify-start bg-linear-to-r' : 'right-0 justify-end bg-linear-to-l', 'from-background to-transparent')}>
+      <IconButton label={label} tooltip size="sm" variant="subtle" className="pointer-events-auto mx-1" onClick={onStep}>
+        {side === 'left' ? <ChevronLeft /> : <ChevronRight />}
+      </IconButton>
     </div>
   );
 }

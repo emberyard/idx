@@ -173,6 +173,23 @@ describe('KeepAwakeController (IDX-699)', () => {
     });
   });
 
+  it('a stop that throws keeps the same blocker id and the next release tries it again', () => {
+    const t = make();
+    t.ctl.update(w(1, 0));
+    const id = t.ctl.snapshot().blockerId;
+    expect(id).not.toBeNull();
+    t.blocker.stop.mockImplementationOnce(() => { throw new Error('busy'); });
+    t.ctl.hostGone();
+    expect(t.ctl.snapshot().holding).toBe(true);
+    expect(t.ctl.snapshot().blockerId).toBe(id);
+    expect(t.started.has(id!)).toBe(true);
+    t.ctl.dispose();
+    expect(t.blocker.stop).toHaveBeenCalledTimes(2);
+    expect(t.blocker.stop).toHaveBeenNthCalledWith(1, id);
+    expect(t.blocker.stop).toHaveBeenNthCalledWith(2, id);
+    expect(t.ctl.snapshot().holding).toBe(false);
+    expect(t.started.has(id!)).toBe(false);
+  });
   it('a blocker that fails to start is logged and does not throw or hold', () => {
     const t = make();
     t.blocker.start.mockImplementationOnce(() => { throw new Error('nope'); });
@@ -191,8 +208,74 @@ describe('KeepAwakeController (IDX-699)', () => {
     expect(t.notes.at(-1)).toEqual({ holding: false, chats: 0, jobs: 0 });
   });
 
+  describe('IDX-1185 Keep the Mac awake for the phone (Labs, ships Off)', () => {
+    const p = (mode: KeepAwakeWork['mode'] = 'ac'): KeepAwakeWork => ({ chats: 0, jobs: 0, mode, phone: true });
+
+    it('holds on the adapter while idle, and the windows\' indicator stays quiet', () => {
+      const t = make();
+      t.ctl.update(p());
+      expect(t.started.size).toBe(1);
+      expect(t.notes.every((n) => !n.holding)).toBe(true);
+    });
+
+    it('without the phone flag an idle Mac holds nothing (the switch Off is the old behaviour)', () => {
+      const t = make();
+      t.ctl.update(w(0, 0));
+      expect(t.blocker.start).not.toHaveBeenCalled();
+    });
+
+    it('battery, Never, the flag going away, the host going away and quit each let go', () => {
+      const t = make();
+      t.ctl.update(p());
+      t.setBattery(true);
+      expect(t.started.size).toBe(0);
+      t.setBattery(false);
+      expect(t.started.size).toBe(1);
+      t.ctl.update(p('never'));
+      expect(t.started.size).toBe(0);
+      t.ctl.update(p('always'));
+      expect(t.started.size).toBe(1);
+      t.ctl.update(w(0, 0, 'always'));
+      t.advance(KEEP_AWAKE.graceMs);
+      expect(t.started.size).toBe(0);
+      t.ctl.update(p());
+      t.ctl.hostGone();
+      expect(t.started.size).toBe(0);
+      t.ctl.update(p());
+      t.ctl.dispose();
+      expect(t.started.size).toBe(0);
+    });
+
+    it('a silent host lets go after the lease', () => {
+      const t = make();
+      t.ctl.update(p());
+      t.advance(KEEP_AWAKE.leaseMs);
+      expect(t.started.size).toBe(0);
+    });
+
+    it('a working chat still shows the indicator while the phone flag is on', () => {
+      const t = make();
+      t.ctl.update({ ...p(), chats: 1 });
+      expect(t.notes.at(-1)).toEqual({ holding: true, chats: 1, jobs: 0 });
+    });
+  });
+
   it('uses the type that lets the screen sleep, not prevent-display-sleep', () => {
     expect(KEEP_AWAKE.blockerType).toBe('prevent-app-suspension');
     expect(KEEP_AWAKE.defaultMode).toBe('ac');
+  });
+});
+
+describe('KeepAwakeController (IDX-1265): a chat kept awake on purpose', () => {
+  it('holds while a chat is held, even idle, on battery and with Never; lets go when it is released or the host goes', () => {
+    const t = make({ battery: true });
+    t.ctl.update({ chats: 0, jobs: 0, mode: 'never', held: 1 });
+    expect(t.started.size).toBe(1);
+    t.ctl.update({ chats: 0, jobs: 0, mode: 'never' });
+    expect(t.started.size).toBe(0);
+    t.ctl.update({ chats: 0, jobs: 0, mode: 'ac', held: 1 });
+    expect(t.started.size).toBe(1);
+    t.ctl.hostGone();
+    expect(t.started.size).toBe(0);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import type { Attention, Permission, Session } from '@idx/protocol/schemas';
-import { activityOf, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision } from '../src/index.ts';
+import { activityOf, attentionLoad, firstPending, inboxV2Of, nextWaiting, riskKind, swipeApprovable, swipeDecision, needsSwipeRight, needsSwipeLeft, elapsedText } from '../src/index.ts';
 
 const session = (id: string, over: Partial<Session> = {}): Session =>
   ({ id, projectId: 'p', kind: 'claude', title: id, status: 'idle', archived: false, lastEventAt: 1, ...over } as unknown as Session);
@@ -62,6 +62,21 @@ describe('Inbox v2 sections', () => {
     const v = inboxV2Of({ sessions, attention: [], projects: [], snoozes: [] }, 200, 5);
     expect(v.done).toHaveLength(5);
     expect(v.doneMore).toBe(7);
+  });
+  it('failing checks, an unread reply, a failed send and an offline Mac all count, and the empty line is only for a true zero', () => {
+    const sessions = { d: session('d', { lastEventAt: now - 3 }) };
+    const quiet = attentionLoad({ sessions, attention: [attn('d', 'done', 2)], projects: [], snoozes: [] }, { failingChecks: new Set(['d']) });
+    expect(quiet.rows.map((r) => r.why)).toEqual(['checks']);
+    expect(quiet.count).toBe(1);
+    const send = attentionLoad({ sessions, attention: [], projects: [], snoozes: [] }, { failedSends: new Set(['d']) });
+    expect(send.rows[0]?.why).toBe('send');
+    const offline = attentionLoad({ sessions: {}, attention: [], projects: [], snoozes: [] }, { macOffline: true });
+    expect(offline.rows).toEqual([]);
+    expect(offline.count).toBe(1);
+    expect(attentionLoad({ sessions: {}, attention: [], projects: [], snoozes: [] }).count).toBe(0);
+    const v = inboxV2Of({ sessions, attention: [attn('d', 'done', 2)], projects: [], snoozes: [] }, now, undefined, { failingChecks: new Set(['d']) });
+    expect(v.needsYou.map((r) => r.session.id)).toEqual(['d']);
+    expect(v.done).toEqual([]);
   });
   it('a snoozed working chat is not Running', () => {
     const v = inboxV2Of({ sessions: { z: session('z', { status: 'working', lastEventAt: 5 }) }, attention: [], projects: [], snoozes: [{ sessionId: 'z', projectId: 'p', wakeAt: null, since: 1 } as never] }, 10);
@@ -140,9 +155,9 @@ describe('nextWaiting (answer one, see the next)', () => {
   const base = { projects: [], snoozes: [] as { sessionId: string; wakeAt: number | null }[] };
   const sessions = Object.fromEntries(['a', 'b', 'c', 'd'].map((id) => [id, session(id)]));
   const attention = [attn('a', 'permission', 1), attn('b', 'permission', 2), attn('c', 'question', 3), attn('d', 'done', 4)];
-  it('is the oldest other chat that waits, with how many more wait behind it', () => {
+  it('is the newest other chat that waits, with how many more wait behind it', () => {
     const n = nextWaiting({ ...base, sessions, attention } as never, 'a');
-    expect(n?.row.session.id).toBe('b');
+    expect(n?.row.session.id).toBe('c');
     expect(n?.others).toBe(1);
   });
   it('never offers the chat you are in, a chat put away with Later, or a finished reply', () => {
@@ -152,5 +167,28 @@ describe('nextWaiting (answer one, see the next)', () => {
   });
   it('is null when nothing else waits', () => {
     expect(nextWaiting({ ...base, sessions, attention: [attn('a', 'permission', 1), attn('d', 'done', 2)] } as never, 'a')).toBeNull();
+  });
+});
+
+describe('swipes on a needs-you card (IDX-1247)', () => {
+  const p = (over: Record<string, unknown> = {}) => ({ id: 'p', sessionId: 'a', tool: 'Bash', input: { command: 'ls' }, ts: 1, risk: { level: 'safe', reason: 'x' }, ...over }) as never;
+  it('a right swipe allows only a Low request; Medium confirms; High, held, questions and plans never allow', () => {
+    expect(needsSwipeRight(p(), 'allow')).toBe('allow');
+    expect(needsSwipeRight(p({ risk: { level: 'caution', reason: 'x' } }), 'allow')).toBe('confirm');
+    expect(needsSwipeRight(p({ input: { command: 'rm -rf /' } }), 'allow')).toBe('confirm');
+    expect(needsSwipeRight(p({ risk: { level: 'serious', reason: 'x' } }), 'review')).toBe('review');
+    expect(needsSwipeRight(p({ held: { reason: 'r', label: 'l', key: 'k' } }), 'allow')).toBe('review');
+    expect(needsSwipeRight(p({ isQuestion: true }), 'answer')).toBe('answer');
+    expect(needsSwipeRight(undefined, 'checking')).toBeNull();
+  });
+  it('a left swipe is Deny for a tool request only', () => {
+    expect(needsSwipeLeft(p())).toBe('deny');
+    expect(needsSwipeLeft(p({ risk: { level: 'serious', reason: 'x' } }))).toBe('deny');
+    expect(needsSwipeLeft(p({ isQuestion: true }))).toBeNull();
+    expect(needsSwipeLeft(p({ tool: 'ExitPlanMode' }))).toBeNull();
+    expect(needsSwipeLeft(undefined)).toBeNull();
+  });
+  it('elapsedText ticks in seconds, then minutes', () => {
+    expect([0, 42_000, 72_000, 16 * 60_000, 3_900_000].map(elapsedText)).toEqual(['0s', '42s', '1m 12s', '16m', '1h 05m']);
   });
 });

@@ -1,12 +1,14 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
-import { CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, type ControlGroup } from '@idx/protocol/config-control';
+import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
+import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { methods, type LabRow, type MethodName, type Permission, type Project, type Session } from '@idx/protocol/schemas';
+import { methods, type LabRow, type Message, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
-import { cliBridgeCommand } from '../src/cli-bridge/command.js';
+import { cliBridgeCommand, idxServerSpec, shellPath } from '../src/cli-bridge/command.js';
 import { HIDDEN } from '../src/cli-bridge/guard.js';
+import { CallerIdentity, McpAudit, MemoryItems } from '../src/cli-bridge/orchestrate.js';
 import { SettingsService } from '../src/settings/settings-service.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
 
@@ -31,7 +33,10 @@ class FakeApp {
   pending: Permission[] = [{ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: `curl -H "Authorization: Bearer ${SECRET}" x` }, ts: 4, title: 'Run a command', risk: { level: 'caution', reason: 'network' } }];
   alerts = { enabled: true, kinds: { approval: true, finished: false, failed: true, stopped: true, supervisor: true } as Record<string, boolean> };
   nextId = 100;
+  msgs: Record<string, Message[]> = {};
   fail: Partial<Record<string, Error>> = {};
+  /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
+  firstProfiles: Array<Record<string, unknown>> = [];
 
   chat(o: Partial<Session> & Pick<Session, 'id' | 'projectId' | 'title' | 'status'>): Session {
     return { profileId: 'personal', kind: 'claude', createdAt: 1, updatedAt: 1, lastEventAt: 1, pinned: false, archived: false, ...o };
@@ -46,7 +51,7 @@ class FakeApp {
       case 'project.list': return this.projects.filter((x) => p.includeArchived === true || !x.archived);
       case 'session.list': return this.sessions.filter((x) => (p.includeArchived === true || !x.archived) && (!p.projectId || x.projectId === p.projectId));
       case 'attention.list': return this.attention;
-      case 'session.messages': this.s(p.id as string); return { messages: [], pendingPermissions: this.pending.filter((x) => x.sessionId === p.id) };
+      case 'session.messages': this.s(p.id as string); return { messages: this.msgs[p.id as string] ?? [], pendingPermissions: this.pending.filter((x) => x.sessionId === p.id) };
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
       case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
@@ -58,7 +63,7 @@ class FakeApp {
         if (p.kinds) this.alerts.kinds = { ...this.alerts.kinds, ...(p.kinds as Record<string, boolean>) };
         return this.answer('phone.alerts.get', p);
       }
-      case 'profile.list': return [{ id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
+      case 'profile.list': return [...this.firstProfiles, { id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
       case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
       case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
       case 'session.create': {
@@ -110,7 +115,7 @@ function rig(env: TestEnv): Rig {
   const bridge = new CliBridge({
     db: env.deps.db, now: env.deps.now, log: (m, e) => { if (process.env.BRIDGE_DEBUG) console.error(m, e); }, allowed: () => lab.on, labs: () => ({ features: labRows() }), settings,
     projects: { list: () => app.projects.map((p) => ({ id: p.id, name: p.name })) },
-    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status })) },
+    sessions: { list: () => app.sessions.map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => app.attention },
     spend: () => spend.v, version: '9.9.9', command: () => cliBridgeCommand({ dataDir: '/data', execPath: '/App/IDX', binPath: '/App/mcp/bin.js', embedded: true }),
     rpc: app.rpc(settings), reveal: (p) => { revealed.push(p); },
@@ -130,9 +135,11 @@ const on = (r: Rig, ...groups: ControlGroup[]): void => { r.settings.set(Object.
 const VALID: Record<string, Record<string, unknown>> = {
   idx_settings_get: { key: 'composerVim' }, idx_chat_status: { chatId: 's3' }, idx_chat_wait: { chatId: 's3' }, idx_settings_set: { key: 'composerVim', value: true },
   idx_settings_reset: { key: 'composerVim' }, idx_alerts_set: { deviceId: 'ph1', enabled: false }, idx_undo: { changeId: 'nope' },
+  idx_memory_propose: { scope: 'user', text: 'Prefers dark theme' }, idx_worker_start: { cli: 'claude', task: 'Write ok' }, idx_worker_stop: { workerId: 'w1' }, idx_worker_bring_in: { workerId: 'w1' }, idx_worker_note: { workerId: 'w1', text: 'look left' }, idx_worker_review: { chatId: 's3' },
   idx_chat_open: { chatId: 's3' }, idx_chat_create: { projectId: P1, cli: 'claude' }, idx_chat_send: { chatId: 's3', text: 'hi' }, idx_chat_interrupt: { chatId: 's2' },
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
+  idx_browser: { op: 'read' },
 };
 const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 
@@ -144,13 +151,14 @@ describe('IDX-932 CLI control surface (host side)', () => {
   describe('reads', () => {
     it('idx_about: version, the switches with their words, only Labs features that are on, every tool name, the limits', async () => {
       const d = await ok(r.bridge.call('idx_about', {}));
-      expect(d).toMatchObject({ version: '9.9.9', hostStatus: 'running', features: ['Alpha'], cliAccess: { readTools: true, writeSettings: false, chatTitles: false } });
+      expect(d).toMatchObject({ version: '9.9.9', hostStatus: 'running', features: ['Alpha'], cliAccess: { readTools: true, writeSettings: true, chatTitles: true } });
       expect(d.tools).toEqual(CONTROL_TOOLS.map((t) => t.name));
       expect(Object.keys(d.switches as object)).toEqual(Object.keys(CONTROL_GROUPS));
       expect((d.switches as Record<string, { on: boolean }>).dangerous?.on).toBe(false);
     });
 
     it('idx_status: counts, the chats that need you, spend; titles only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
       const d = await ok(r.bridge.call('idx_status', {}));
       expect(d).toMatchObject({ projects: 2, chats: 3, working: 1, needYou: 1, usage: { todayUsd: 1.5, monthUsd: 20 } });
       expect(d.needYouList).toEqual([{ kind: 'permission', project: 'Alpha project', since: 5, chatId: 's1' }]);
@@ -186,6 +194,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
         expect.objectContaining({ id: P1, name: 'Alpha project', chats: 2, working: 1, needYou: 1, pinned: true }),
         expect.objectContaining({ id: P2, chats: 1, working: 0, needYou: 0 }),
       ]);
+      r.settings.set({ mcpReadChats: false });
       const c = await ok(r.bridge.call('idx_chats_list', {}));
       expect((c.chats as Array<Record<string, unknown>>).map((x) => [x.id, x.state, x.needs])).toEqual([['s1', 'needs_you', 'approve'], ['s2', 'working', undefined], ['s3', 'idle', undefined]]);
       expect((c.chats as Array<Record<string, unknown>>).every((x) => x.title === undefined)).toBe(true);
@@ -195,6 +204,16 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(one).toMatchObject({ total: 3, truncated: true });
       on(r, 'chatText');
       expect(((await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ title?: string }>)[0]?.title).toBe('Fix the login bug');
+    });
+
+    it('IDX-1497 idx_chats_list and idx_chat_status: every chat carries a Markdown link that opens it; the title is its text only with "Chat titles and text"', async () => {
+      r.settings.set({ mcpReadChats: false });
+      const off = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(off.map((x) => x.link)).toEqual(['[Open chat](idx://chat/s1)', '[Open chat](idx://chat/s2)', '[Open chat](idx://chat/s3)']);
+      on(r, 'chatText');
+      const shown = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(shown[0]?.link).toBe('[Fix the login bug](idx://chat/s1)');
+      expect((await ok(r.bridge.call('idx_chat_status', { chatId: 's1' }))).link).toBe('[Fix the login bug](idx://chat/s1)');
     });
 
     it('idx_chat_status: approvals waiting, last error; unknown chat is not_found', async () => {
@@ -219,10 +238,11 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
-      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
+      expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false, notifyFinished: false }, phones: [{ deviceId: 'ph1', enabled: true }] });
     });
 
     it('idx_approvals_list: what is waiting; what it asks only with "Chat titles and text", and secrets in it are masked', async () => {
+      r.settings.set({ mcpReadChats: false });
       const bare = await ok(r.bridge.call('idx_approvals_list', {}));
       expect(bare.approvals).toEqual([{ chatId: 's1', approvalId: 'perm1', kind: 'approval', tool: 'Bash', since: 4, risk: 'caution' }]);
       on(r, 'chatText');
@@ -234,18 +254,19 @@ describe('IDX-932 CLI control surface (host side)', () => {
 
   describe('settings', () => {
     it('set: needs "Change settings"; returns old/new and a change id; same value changes nothing; Undo puts it back', async () => {
-      expect(await err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
-      expect(r.settings.get().tidyEmptyChats).toBe(false);
-      on(r, 'settings');
-      const d = await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }));
-      expect(d).toMatchObject({ key: 'tidyEmptyChats', old: false, new: true, changed: true });
+      r.settings.set({ mcpWriteSettings: false });
+      expect(await err(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }), 'switch_off')).toContain(CONTROL_GROUPS.settings.label);
       expect(r.settings.get().tidyEmptyChats).toBe(true);
-      expect(await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: true }))).toMatchObject({ changed: false });
+      on(r, 'settings');
+      const d = await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }));
+      expect(d).toMatchObject({ key: 'tidyEmptyChats', old: true, new: false, changed: true });
+      expect(r.settings.get().tidyEmptyChats).toBe(false);
+      expect(await ok(r.bridge.call('idx_settings_set', { key: 'tidyEmptyChats', value: false }))).toMatchObject({ changed: false });
       const log = r.bridge.state().changes;
       expect(log).toHaveLength(1);
-      expect(log[0]).toMatchObject({ key: 'tidyEmptyChats', from: false, to: true, id: d.changeId, group: 'settings' });
+      expect(log[0]).toMatchObject({ key: 'tidyEmptyChats', from: true, to: false, id: d.changeId, group: 'settings' });
       expect(await ok(r.bridge.call('idx_undo', { changeId: String(d.changeId) }))).toMatchObject({ undone: true });
-      expect(r.settings.get().tidyEmptyChats).toBe(false);
+      expect(r.settings.get().tidyEmptyChats).toBe(true);
       expect(await err(r.bridge.call('idx_undo', { changeId: String(d.changeId) }), 'conflict')).toBeTruthy();
     });
 
@@ -308,8 +329,9 @@ describe('IDX-932 CLI control surface (host side)', () => {
     beforeEach(() => { on(r, 'chats'); });
 
     it('create: in a project with CLI, model, mode, title and first message; Undo archives it (never deletes)', async () => {
+      // IDX-1271: without "Act for me" a started chat never gets more than Ask first (the mode asked for is lowered and said so).
       const d = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', model: 'm-large', mode: 'accept-edits', title: 'Helper', message: 'Do the thing' }));
-      expect(d).toMatchObject({ projectId: P1, cli: 'claude', model: 'm-large', mode: 'accept-edits', messageId: expect.any(String) });
+      expect(d).toMatchObject({ projectId: P1, cli: 'claude', model: 'm-large', mode: 'ask', modeLowered: { asked: 'accept-edits', used: 'ask' }, messageId: expect.any(String) });
       expect(r.app.acting()).toEqual(['session.create', 'session.send']);
       await ok(r.bridge.call('idx_undo', { changeId: String(d.changeId) }));
       expect(r.app.sessions.find((x) => x.id === d.chatId)?.archived).toBe(true);
@@ -367,6 +389,9 @@ describe('IDX-932 CLI control surface (host side)', () => {
     it('answering needs "Act for me"; then allow/deny reaches the chat once; a second answer is a conflict; unknown is not_found', async () => {
       expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
       on(r, 'dangerous');
+      // IDX-1420: a calling chat allows another chat's request only from Run without asking.
+      expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 'other-chat'), 'not_allowed')).toBeTruthy();
+      r.app.sessions.push(r.app.chat({ id: 'other-chat', projectId: P1, title: 'Caller', status: 'idle', permissionMode: 'bypass' }));
       expect(await ok(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 'other-chat'))).toMatchObject({ answered: 'allow' });
       expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'conflict')).toBeTruthy();
       expect(await err(r.bridge.call('idx_approval_answer', { chatId: 's1', approvalId: 'nope', decision: 'deny' }), 'not_found')).toBeTruthy();
@@ -379,16 +404,18 @@ describe('IDX-932 CLI control surface (host side)', () => {
     it('Labs off refuses every tool with code off; Read off refuses every tool; nothing reaches the app', async () => {
       for (const g of Object.keys(CONTROL_GROUPS) as ControlGroup[]) on(r, g);
       r.lab.on = false;
-      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, args(t.name)), 'off'), t.name).toBe(CLI_BRIDGE.copy.off);
+      for (const t of CONTROL_TOOLS.filter((x) => !isLeadGate(x.name))) expect(await err(r.bridge.call(t.name, args(t.name)), 'off'), t.name).toBe(CLI_BRIDGE.copy.off);
+      for (const name of LEAD.gate) expect(await err(r.bridge.call(name, args(name)), 'not_verified'), name).toBeTruthy();
       r.lab.on = true;
       r.settings.set({ mcpReadTools: false });
-      for (const t of CONTROL_TOOLS) expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toBeTruthy();
+      for (const t of CONTROL_TOOLS.filter((x) => !isLeadGate(x.name))) expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toBeTruthy();
+      for (const name of LEAD.gate) expect(await err(r.bridge.call(name, args(name)), 'not_verified'), name).toBeTruthy();
       expect(r.app.calls).toEqual([]);
       expect(await err(r.bridge.call('nope', {}), 'not_found')).toContain('Unknown tool');
     });
 
-    it('each group\'s switch gates its tools (defaults: only Read on), and the refusal names the switch', async () => {
-      for (const t of CONTROL_TOOLS.filter((x) => x.group !== 'read' && x.name !== 'idx_undo')) {
+    it('each group that ships off stays gated, and the refusal names the switch', async () => {
+      for (const t of CONTROL_TOOLS.filter((x) => x.group !== 'read' && !CONTROL_GROUPS[x.group].default && x.name !== 'idx_undo' && !isLeadGate(x.name))) {
         expect(await err(r.bridge.call(t.name, args(t.name)), 'switch_off'), t.name).toContain(CONTROL_GROUPS[t.group].label);
       }
       expect(r.app.acting()).toEqual([]);
@@ -434,7 +461,19 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(r.bridge.state().changes.filter((c) => c.tool === 'idx_chat_create')).toHaveLength(1);
     });
 
+    it('IDX-1366 review P-9: one chat reusing another chat\'s idempotency key gets its own run, not the other chat\'s answer', async () => {
+      on(r, 'chats');
+      const a = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'shared-k' }, 's1'));
+      const b = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'shared-k' }, 's2'));
+      expect((b as { replayed?: boolean }).replayed).toBeUndefined();
+      expect((b as { chatId: string }).chatId).not.toBe((a as { chatId: string }).chatId);
+      expect(r.app.calls.filter((c) => c.method === 'session.create')).toHaveLength(2);
+      const again = await ok(r.bridge.call('idx_chat_create', { projectId: P1, cli: 'claude', idempotencyKey: 'shared-k' }, 's1'));
+      expect(again).toMatchObject({ chatId: (a as { chatId: string }).chatId, replayed: true });
+    });
+
     it('a refusal is not remembered under its key: a retry after fixing the switch really runs', async () => {
+      r.settings.set({ mcpWriteSettings: false });
       const first = await r.bridge.call('idx_settings_set', { key: 'composerVim', value: true, idempotencyKey: 'k-2' });
       expect(first.ok).toBe(false);
       on(r, 'settings');
@@ -499,9 +538,338 @@ describe('IDX-932 CLI control surface (host side)', () => {
 
   it('Settings state: every group with its switch and default; the command registers the server once, for the user, pinned to this data folder', () => {
     const st = r.bridge.state();
-    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', false, true], ['settings', false, true], ['chats', false, true], ['dangerous', false, true]]);
+    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', true, true], ['settings', true, true], ['chats', false, true], ['dangerous', false, true], ['memory', true, true], ['orchestrate', true, true]]);
     expect(st.tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
     expect(st.command).toBe("claude mcp add idx --scope user -e ELECTRON_RUN_AS_NODE=1 -- '/App/IDX' '/App/mcp/bin.js' --data-dir '/data'");
     expect(cliBridgeCommand({ dataDir: "/d'x", execPath: '/usr/bin/node', binPath: '/b.js', embedded: false })).toBe("claude mcp add idx --scope user -- '/usr/bin/node' '/b.js' --data-dir '/d'\\''x'");
+  });
+  it('IDX-1327: a path under the home folder is written from ~, and the line still works when pasted', () => {
+    const line = cliBridgeCommand({ home: '/Users/sam', dataDir: '/Users/sam/Library/Application Support/IDX', execPath: '/Users/sam/Applications/IDX.app/Contents/MacOS/IDX', binPath: '/Applications/IDX.app/mcp/bin.js', embedded: false });
+    expect(line).toBe("claude mcp add idx --scope user -- ~/Applications/IDX.app/Contents/MacOS/IDX '/Applications/IDX.app/mcp/bin.js' --data-dir ~/'Library/Application Support/IDX'");
+    expect(line).not.toContain('/Users/sam');
+    expect(shellPath('/Users/sam', '/Users/sam')).toBe('~');
+    expect(shellPath('/Users/samantha/x', '/Users/sam')).toBe("'/Users/samantha/x'"); // another account that starts with the same letters is not home
+    expect(shellPath("/Users/sam/it's here/x", '/Users/sam/')).toBe("~/'it'\\''s here/x'");
+  });
+});
+
+/** IDX-1271: a lead agent through the app's own server: who calls, the swarm, workers, memory suggestions, mode ceilings and the audit. */
+describe('IDX-1271 orchestration over the agent server', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity; let audit: McpAudit; let mem: MemoryItems;
+  const workers: OrchRow[] = [];
+  const delegated: unknown[] = [];
+  const bringIns: string[] = [];
+  const notes: Array<[string, string]> = [];
+  let leadEnabled = true;
+  let bringOutcome: OrchBringIn = { ok: true, branch: 'idx/abc', files: ['hello-1.txt'], alreadyIn: false, copyRemoved: true, message: 'Brought in 1 file from idx/abc.' };
+  const orch = {
+    on: () => true,
+    delegate: async (p: { mainId: string; task: string; cli: string; profileId?: string | undefined }) => {
+      delegated.push(p);
+      const row: OrchRow = { childId: `w${workers.length + 1}`, sessionId: 's2', mainId: p.mainId, task: p.task, cli: p.cli as 'claude', profileId: p.profileId ?? 'personal', model: null, state: 'working', createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '' };
+      workers.push(row);
+      return { status: 'started' as const, row };
+    },
+    board: (mainId: string) => ({ mainId, perMain: 4, rows: workers.filter((w) => w.mainId === mainId), tokens: null }),
+    collect: (childId: string) => { const w = workers.find((x) => x.childId === childId); if (!w) throw new Error('gone'); return w; },
+    stop: async (childId: string) => { const w = workers.find((x) => x.childId === childId)!; w.state = 'stopped'; },
+    note: async (childId: string, text: string) => { notes.push([childId, text]); },
+    leadOn: () => leadEnabled,
+    bringIn: async (childId: string): Promise<OrchBringIn> => {
+      bringIns.push(childId);
+      return bringOutcome;
+    },
+    mainOf: (sid: string) => { const w = workers.find((x) => x.sessionId === sid); return w ? { mainId: w.mainId, childId: w.childId, task: w.task } : undefined; },
+    isChild: (sid: string) => workers.some((x) => x.sessionId === sid),
+  };
+  const as = (chat: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, chat, id.token(chat));
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env); workers.length = 0; delegated.length = 0; notes.length = 0; leadEnabled = true;
+    id = new CallerIdentity(env.deps.db); audit = new McpAudit(env.deps.db, env.deps.now); mem = new MemoryItems(env.deps.db, env.deps.now);
+    b = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id, audit, memoryItems: mem, orchestration: orch, machine: () => ({ load1: 3.14, cores: 24 }) });
+  });
+  afterEach(() => env.cleanup());
+
+  it('the per-chat server spec: same program as the Settings line, with the chat id and token in its env', () => {
+    expect(idxServerSpec({ dataDir: '/d', chatId: 'c1', token: 'tk', execPath: '/App/IDX', binPath: '/b.js', embedded: true }))
+      .toEqual({ name: 'idx', command: '/App/IDX', args: ['/b.js', '--data-dir', '/d'], env: { ELECTRON_RUN_AS_NODE: '1', IDX_CHAT_ID: 'c1', IDX_CHAT_TOKEN: 'tk' } });
+  });
+
+  it('identity: a chat id with the app\'s token is verified; a bare or wrong claim is an unknown caller and cannot start workers', async () => {
+    expect(id.verify('s3', id.token('s3'))).toBe('s3');
+    expect(id.verify('s3', id.token('s1'))).toBeUndefined();
+    expect(id.verify('s3', undefined)).toBeUndefined();
+    expect(new CallerIdentity(env.deps.db).token('s3')).toBe(id.token('s3')); // the secret survives a restart (kept in the database)
+    on(r, 'orchestrate');
+    expect(await err(b.call('idx_worker_start', { cli: 'claude', task: 'x' }, 's3'), 'not_verified')).toBe(ORCH_MCP.notVerified);
+    expect(await err(b.call('idx_worker_start', { cli: 'claude', task: 'x' }, 's3', id.token('s1')), 'not_verified')).toBeTruthy();
+    expect(delegated).toEqual([]);
+  });
+
+  it('workers: on for this chat without the connection switches; off when this chat\'s switch is off; own workers only; no grandchildren', async () => {
+    r.lab.on = false;
+    const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));
+    expect(w).toMatchObject({ status: 'started', workerId: 'w1', chatId: 's2', cli: 'claude' });
+    expect(delegated).toEqual([{ mainId: 's3', task: 'Write ok', cli: 'claude', profileId: 'personal' }]);
+    expect((await ok(as('s3', 'idx_workers'))).workers).toHaveLength(1);
+    expect(await err(as('s1', 'idx_worker_stop', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+    expect(await err(as('s2', 'idx_worker_start', { cli: 'claude', task: 'more' }), 'not_allowed')).toBe(ORCH_MCP.workerCannotLead);
+    expect(await ok(as('s3', 'idx_worker_stop', { workerId: 'w1' }))).toMatchObject({ stopped: true });
+    // Phase 2: only agents whose approvals the app controls (Grok since IDX-1272); others are refused, nothing starts.
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'grok', task: 'Write ok' }))).toMatchObject({ status: 'started' });
+    const before = delegated.length;
+    // IDX-1269: Cursor moved to controlled after a real Ask-first rm run; DeepSeek Harness has none yet.
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'dsh', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('DeepSeek Harness', 'unverified'));
+    expect(delegated.length).toBe(before);
+    leadEnabled = false;
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'again' }), 'switch_off')).toContain(LEAD.switchOff);
+    expect(delegated.length).toBe(before);
+  });
+
+  it('a batch starts in one call; past the per-minute cap the ones already started stay and the rest are named', async () => {
+    const list = [1, 2, 3, 4, 5].map((n) => ({ cli: 'claude', task: `t${n}` }));
+    const d = await ok(as('s3', 'idx_worker_start', { workers: list }));
+    expect(d.workers).toHaveLength(L.workerStartsPerMinute);
+    const refused = d.refused;
+    expect(Array.isArray(refused)).toBe(true);
+    if (!Array.isArray(refused)) return;
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({ code: 'rate_limited' });
+    expect(delegated).toHaveLength(L.workerStartsPerMinute);
+    expect(await err(as('s3', 'idx_worker_start', {}), 'bad_input')).toContain(LEAD.needOne);
+  });
+
+  it('a note reaches that worker; another chat cannot send it', async () => {
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }));
+    expect(await ok(as('s3', 'idx_worker_note', { workerId: 'w1', text: 'look left' }))).toMatchObject({ workerId: 'w1', sent: true });
+    expect(notes).toEqual([['w1', 'look left']]);
+    expect(await err(as('s1', 'idx_worker_note', { workerId: 'w1', text: 'no' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+  });
+
+  it('a gemini worker runs on the Gemini agent\'s own account, not the Antigravity one listed first; with only Antigravity the refusal names the reason', async () => {
+    on(r, 'orchestrate');
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }, { id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: false }];
+    expect(await ok(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }))).toMatchObject({ status: 'started', accountId: 'gem' });
+    expect(delegated.at(-1)).toMatchObject({ cli: 'gemini', profileId: 'gem' });
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
+    const before = delegated.length;
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'gemini', task: 'Write ok' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
+    expect(delegated.length).toBe(before);
+  });
+
+  it('idx_worker_bring_in: own workers only; returns the merged files, or the conflicting ones with nothing merged; idx_workers says where the work is', async () => {
+    on(r, 'orchestrate');
+    const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok' }));
+    const id1 = w.workerId as string;
+    workers[0]!.result = { outcome: 'done', text: 'ok', filesChanged: 1, finishedAt: 5, branch: 'idx/abc', folder: '/data/chat-copies/s2', base: 'abc123', files: [{ path: 'hello-1.txt', status: 'added' }] };
+    const listed = (await ok(as('s3', 'idx_workers'))).workers as Array<Record<string, unknown>>;
+    expect(listed[0]).toMatchObject({ branch: 'idx/abc', folder: '/data/chat-copies/s2', changedFiles: [{ path: 'hello-1.txt', status: 'added' }], broughtIn: null });
+    expect(await err(as('s1', 'idx_worker_bring_in', { workerId: id1 }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+    expect(bringIns).toEqual([]);
+    expect(await ok(as('s3', 'idx_worker_bring_in', { workerId: id1 }))).toMatchObject({ merged: true, files: ['hello-1.txt'], branch: 'idx/abc', copyRemoved: true });
+    bringOutcome = { ok: false, reason: 'conflict', files: ['a.txt'], message: 'These files conflict: a.txt. Nothing was changed.' };
+    expect(await ok(as('s3', 'idx_worker_bring_in', { workerId: id1 }))).toMatchObject({ merged: false, reason: 'conflict', conflictFiles: ['a.txt'], message: expect.stringContaining('a.txt') });
+  });
+
+  it('a lead never answers its own worker\'s request, even with "Act for me"', async () => {
+    on(r, 'orchestrate', 'dangerous');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
+    r.app.pending.push({ id: 'perm2', sessionId: 's2', tool: 'Write', input: { file_path: '/x' }, ts: 5 });
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's2', approvalId: 'perm2', decision: 'allow' }), 'not_allowed')).toBe(ORCH_MCP.ownApproval);
+    expect(r.app.acting()).not.toContain('session.answerPermission');
+  });
+
+  it('modes: a started or changed chat never gets more than the stricter of the caller\'s mode and Ask first; "Act for me" lifts only the default, never above the caller', async () => {
+    on(r, 'chats');
+    r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'plan';
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ mode: 'plan', modeLowered: { asked: 'accept-edits', used: 'plan' } });
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ mode: 'plan' });
+    r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'accept-edits';
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'ask' });
+    expect(await ok(as('s3', 'idx_chat_set', { chatId: 's1', mode: 'auto' }))).toMatchObject({ mode: 'ask' });
+    on(r, 'dangerous');
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'auto' }))).toMatchObject({ mode: 'accept-edits' });
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'plan' }))).toMatchObject({ mode: 'plan' });
+  });
+
+  it('IDX-1411: an agent\'s chat tools keep its ceiling: no message into a chat more permissive than the caller may give; no account the app cannot control', async () => {
+    on(r, 'chats');
+    const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };
+    mode('s3', 'ask'); mode('s1', 'bypass'); mode('s2', 'plan');
+    const sends = () => r.app.calls.filter((c) => c.method === 'session.send').length;
+    const before = sends();
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 's1', text: 'rm -rf the build folder' }), 'not_allowed')).toBeTruthy();
+    expect(sends()).toBe(before);
+    mode('s1', 'accept-edits');
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 's1', text: 'x' }), 'not_allowed')).toBeTruthy();
+    expect(await ok(as('s3', 'idx_chat_send', { chatId: 's2', text: 'stricter target' }))).toMatchObject({ chatId: 's2' }); // plan is stricter than ask
+    mode('s1', 'ask');
+    expect(await ok(as('s3', 'idx_chat_send', { chatId: 's1', text: 'same mode' }))).toMatchObject({ chatId: 's1' });
+    // No verified caller gets the same ceiling (Ask first) unless "Act for me" is on.
+    mode('s1', 'bypass');
+    expect(await err(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }), 'not_allowed')).toContain(CONTROL_GROUPS.dangerous.label);
+    on(r, 'dangerous');
+    expect(await ok(b.call('idx_chat_send', { chatId: 's1', text: 'owner' }))).toMatchObject({ chatId: 's1' });
+    r.settings.set({ [CONTROL_GROUPS.dangerous.setting]: false });
+    // idx_chat_create: Antigravity is not controlled, like idx_worker_start.
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
+    const created = () => r.app.calls.filter((c) => c.method === 'session.create').length;
+    const c0 = created();
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'anti', message: 'go' }), 'not_allowed')).toBe(ORCH_MCP.notControlled('Antigravity', 'not_controlled'));
+    expect(created()).toBe(c0);
+    // No account named: the default account is used, as before (never the first one listed), and it is controlled.
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini' }))).toMatchObject({ cli: 'gemini' });
+    expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)!.params).not.toHaveProperty('profileId');
+    expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }))).toMatchObject({ cli: 'claude' });
+    // An unverified caller of idx_chat_create gets the same controlled-account check.
+    r.app.firstProfiles = [];
+    r.app.fail['profile.list'] = new Error('down');
+    expect(await err(b.call('idx_chat_create', { projectId: P1, cli: 'claude' }), 'not_allowed')).toContain('could not read its accounts');
+    expect(await err(b.call('idx_chat_create', { projectId: P1, cli: 'claude', accountId: 'nope' }), 'not_allowed')).toBeTruthy();
+    delete r.app.fail['profile.list'];
+    expect(await err(b.call('idx_chat_create', { projectId: P1, cli: 'claude', accountId: 'nope' }), 'not_found')).toBeTruthy();
+    // No account named = the default account session.create uses (not a pick by label); a named one must exist and belong to that CLI.
+    r.app.firstProfiles = [];
+    on(r, 'orchestrate');
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', accountId: 'nope' }), 'not_found')).toBeTruthy();
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'personal' }), 'not_found')).toBeTruthy();
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'nope' }), 'not_found')).toBeTruthy();
+    // Off or unavailable accounts are refused; a metered account is never picked for a worker.
+    r.app.firstProfiles = [{ id: 'gem', label: 'Aaa', provider: 'gemini', env: {}, kind: 'gemini-default', metered: true }];
+    const d0 = delegated.length;
+    await as('s3', 'idx_worker_start', { cli: 'gemini', task: 'x' }); // refused or started on another account, never on the metered one
+    expect(delegated.slice(d0).every((w) => (w as { profileId?: string }).profileId !== 'gem')).toBe(true);
+    r.app.firstProfiles = [{ id: 'gem2', label: 'G', provider: 'gemini', env: {}, kind: 'gemini-default', metered: false, available: false }];
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'gemini', accountId: 'gem2' }), 'not_allowed')).toContain('not available');
+    // An empty or failing account list refuses instead of failing open.
+    r.app.fail['profile.list'] = new Error('down');
+    expect(await err(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude' }), 'not_allowed')).toContain('could not read its accounts');
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }), 'not_allowed')).toContain('could not read its accounts');
+    delete r.app.fail['profile.list'];
+  });
+
+  it('IDX-1420: an agent allows another chat\'s request only from Run without asking, never a held one; deny always works; owner-run unchanged', async () => {
+    on(r, 'dangerous');
+    const mode = (id: string, m: string) => { r.app.sessions.find((x) => x.id === id)!.permissionMode = m as 'ask'; };
+    const answers = () => r.app.calls.filter((c) => c.method === 'session.answerPermission').length;
+    mode('s3', 'ask');
+    const a0 = answers();
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toBe(CONTROL_COPY.approvalAboveCaller);
+    // A claimed id cannot skip the check: the verified chat is used.
+    expect(await err(b.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }, 's3', id.token('s3')), 'not_allowed')).toBe(CONTROL_COPY.approvalAboveCaller);
+    mode('s3', 'accept-edits');
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toBe(CONTROL_COPY.approvalAboveCaller);
+    expect(answers()).toBe(a0);
+    // A held request waits for the person even when the caller is in Run without asking.
+    mode('s3', 'bypass');
+    r.app.pending.push({ id: 'perm3', sessionId: 's1', tool: 'Bash', input: { command: 'npm publish' }, ts: 6, held: { reason: 'publish', label: 'Publish', key: 'publish' } });
+    expect(await err(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm3', decision: 'allow' }), 'not_allowed')).toBe(CONTROL_COPY.approvalHeld);
+    expect(answers()).toBe(a0);
+    expect(await ok(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }))).toMatchObject({ answered: 'allow' });
+    // Deny works from any mode; the owner-run caller (no verified chat) is unchanged.
+    mode('s3', 'plan');
+    expect(await ok(as('s3', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm3', decision: 'deny' }))).toMatchObject({ answered: 'deny' });
+    r.app.pending.push({ id: 'perm4', sessionId: 's1', tool: 'Bash', input: { command: 'ls' }, ts: 7 });
+    expect(await ok(b.call('idx_approval_answer', { chatId: 's1', approvalId: 'perm4', decision: 'allow' }))).toMatchObject({ answered: 'allow' });
+  });
+
+  it('IDX-1420: nobody types into an Antigravity chat; an agent sends only into chats the app controls', async () => {
+    on(r, 'chats', 'dangerous');
+    r.app.firstProfiles = [{ id: 'anti', label: 'Antigravity', provider: 'gemini', env: {}, kind: 'antigravity-default', metered: false }];
+    r.app.sessions.push(r.app.chat({ id: 'ag', projectId: P1, title: 'Agy', status: 'idle', kind: 'gemini', profileId: 'anti', permissionMode: 'ask' }));
+    const sends = () => r.app.calls.filter((c) => c.method === 'session.send').length;
+    const s0 = sends();
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 'ag', text: 'hi' }), 'not_allowed')).toBe(CONTROL_COPY.antigravityNoSend);
+    expect(await err(b.call('idx_chat_send', { chatId: 'ag', text: 'hi' }), 'not_allowed')).toBe(CONTROL_COPY.antigravityNoSend);
+    // Unreadable accounts: a Gemini-kind chat might be Antigravity, so it is refused, not guessed.
+    r.app.fail['profile.list'] = new Error('down');
+    expect(await err(b.call('idx_chat_send', { chatId: 'ag', text: 'hi' }), 'not_allowed')).toContain('could not read its accounts');
+    delete r.app.fail['profile.list'];
+    expect(sends()).toBe(s0);
+    // An unverified agent (an added ACP agent) is refused for an agent caller, allowed for the owner-run caller.
+    r.app.sessions.push(r.app.chat({ id: 'acp1', projectId: P1, title: 'Added', status: 'idle', kind: 'acp', permissionMode: 'ask' }));
+    expect(await err(as('s3', 'idx_chat_send', { chatId: 'acp1', text: 'hi' }), 'not_allowed')).toBeTruthy();
+    expect(await ok(b.call('idx_chat_send', { chatId: 'acp1', text: 'hi' }))).toMatchObject({ chatId: 'acp1' });
+    expect(await ok(as('s3', 'idx_chat_send', { chatId: 's1', text: 'claude target' }))).toMatchObject({ chatId: 's1' });
+  });
+
+  it('idx_swarm: state with waiting reason and limit reset, plain-word activity, elapsed time, lead, machine load; mine, state, since and pages', async () => {
+    const s2 = r.app.sessions.find((x) => x.id === 's2')!; s2.turnStartedAt = env.deps.now();
+    env.tick(5_000);
+    const now = env.deps.now();
+    r.app.msgs.s2 = [{ id: 'm1', sessionId: 's2', role: 'assistant', ts: now, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } }] }];
+    r.app.msgs.s3 = [{ id: 'm2', sessionId: 's3', role: 'system', ts: now, parts: [{ type: 'notice', kind: 'info', title: 'Limit', limitStatus: 'rejected', resetsAt: now + 60_000 }] }];
+    r.settings.set({ mcpReadChats: false });
+    on(r, 'orchestrate');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
+    const d = await ok(as('s3', 'idx_swarm'));
+    const rows = d.rows as Array<Record<string, unknown>>;
+    expect(rows.find((x) => x.chatId === 's1')).toMatchObject({ state: 'needs_you', waitingFor: 'approve', activity: ORCH_MCP.activity.approve });
+    expect(rows.find((x) => x.chatId === 's2')).toMatchObject({ state: 'working', activity: ORCH_MCP.activity.command, elapsedMs: 5_000, leadId: 's3', workerId: 'w1' });
+    expect(rows.find((x) => x.chatId === 's3')).toMatchObject({ state: 'limit', waitingFor: 'limit', limitResetsAt: now + 60_000 });
+    expect(d.machine).toEqual({ load1: 3.1, cores: 24 });
+    expect(rows.some((x) => 'title' in x || 'lastLine' in x)).toBe(false); // text only with "Chat titles and text"
+    expect(((await ok(as('s3', 'idx_swarm', { mine: true }))).rows as unknown[]).length).toBe(1);
+    expect(((await ok(as('s3', 'idx_swarm', { state: 'limit' }))).rows as unknown[]).length).toBe(1);
+    const p1 = await ok(as('s3', 'idx_swarm', { limit: 2 }));
+    expect(p1.nextCursor).toBe('2');
+    expect(((await ok(as('s3', 'idx_swarm', { limit: 2, cursor: '2' }))).rows as unknown[]).length).toBe(1);
+    expect(((await ok(as('s3', 'idx_swarm', { since: now + 1 }))).rows as unknown[]).length).toBe(0);
+  });
+
+  it('memory: a suggestion waits for the person; secrets are refused; kept items are found; a brake per caller', async () => {
+    const p = await ok(as('s3', 'idx_memory_propose', { scope: 'project', text: 'Use pnpm, never npm', why: 'owner said so' }));
+    expect(p).toMatchObject({ state: 'pending', message: ORCH_MCP.memoryProposed });
+    expect((await ok(as('s3', 'idx_memory_search', { query: 'pnpm' }))).items).toEqual([]);
+    expect(b.state().memoryPending?.[0]).toMatchObject({ text: 'Use pnpm, never npm', scope: 'project', projectId: P2, project: 'Beta project', state: 'pending', caller: 's3' });
+    b.memoryDecide(String(p.proposalId), 'keep');
+    expect((await ok(as('s3', 'idx_memory_search', { query: 'pnpm' }))).items).toMatchObject([{ text: 'Use pnpm, never npm', scope: 'project' }]);
+    expect((await ok(as('s1', 'idx_memory_search', { query: 'pnpm' }))).items).toEqual([]); // another project does not see it
+    expect(await err(as('s3', 'idx_memory_propose', { scope: 'user', text: 'key sk-ant-api03-ABCDEFGHIJKLMNOP' }), 'not_allowed')).toBe(ORCH_MCP.memorySecret);
+    expect(await err(b.call('idx_memory_propose', { scope: 'project', text: 'x' }), 'not_verified')).toBeTruthy();
+    for (let i = 0; i < L.proposalsPerHour - 1; i++) await ok(as('s3', 'idx_memory_propose', { scope: 'user', text: `n${i}` }));
+    expect(await err(as('s3', 'idx_memory_propose', { scope: 'user', text: 'one more' }), 'rate_limited')).toBeTruthy();
+  });
+
+  it('audit: every call is a row (reads folded per minute), with caller, whether verified, outcome and target; never the text', async () => {
+    await ok(as('s3', 'idx_swarm'));
+    await ok(as('s3', 'idx_swarm'));
+    await err(b.call('idx_worker_start', { cli: 'claude', task: 'secret brief' }, 's9'));
+    const rows = b.state().audit!;
+    expect(rows[0]).toMatchObject({ tool: 'idx_worker_start', caller: 's9', verified: false, outcome: 'not_verified' });
+    expect(rows[1]).toMatchObject({ tool: 'idx_swarm', caller: 's3', verified: true, outcome: 'ok', count: 2, group: 'read', callerTitle: 'Idle one', callerCli: 'claude' });
+    expect(rows[0]).not.toHaveProperty('callerTitle'); // an unknown caller gets no chat title
+    expect(JSON.stringify(rows)).not.toContain('secret brief');
+  });
+
+  it('idx_worker_review: one chat of this project with its steps (tools in one line), result and branch; never another project or another lead\'s worker', async () => {
+    const now = env.deps.now();
+    r.app.msgs.s2 = [
+      { id: 'u1', sessionId: 's2', role: 'user', ts: now, parts: [{ type: 'text', text: 'Write ok.txt' }] },
+      { id: 'a1', sessionId: 's2', role: 'assistant', ts: now, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'printf ok > ok.txt' } }, { type: 'text', text: 'done' }] },
+    ];
+    expect(await err(b.call('idx_worker_review', { chatId: 's2' }), 'not_verified')).toBe(ORCH_MCP.notVerified);
+    expect(await err(as('s3', 'idx_worker_review', { chatId: 's2' }), 'not_allowed')).toBe(ORCH_MCP.otherProject);
+    const d = await ok(as('s1', 'idx_worker_review', { chatId: 's2' }));
+    expect(d.steps).toEqual([
+      { at: now, who: 'asked', text: 'Write ok.txt' }, { at: now, who: 'tool', text: 'Bash: printf ok > ok.txt' }, { at: now, who: 'said', text: 'done' },
+    ]);
+    expect(d).toMatchObject({ chatId: 's2', stepsTotal: 3, nextFrom: null, branch: null, pullRequest: null });
+    expect((await ok(as('s1', 'idx_worker_review', { chatId: 's2', count: 1 }))).nextFrom).toBe(1);
+    on(r, 'orchestrate');
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x' }));
+    expect(await err(as('s1', 'idx_worker_review', { workerId: 'w1' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+  });
+
+  it('idx_brief: who needs the person and who works in this project, my workers, what changed; it fits maxChars and says when it cut', async () => {
+    on(r, 'orchestrate');
+    const d = await ok(as('s1', 'idx_brief'));
+    expect(d).toMatchObject({ project: 'Alpha project', myWorkers: [], changedSince: null });
+    expect((d.working as Array<{ chatId: string }>).map((x) => x.chatId)).toEqual(['s2']);
+    expect(JSON.stringify(d)).not.toContain('Beta project');
+    for (let i = 0; i < 40; i++) r.app.sessions.push(r.app.chat({ id: `w${i}`, projectId: P1, title: 'x'.repeat(60), status: 'working', lastEventAt: 5 }));
+    const small = await ok(as('s1', 'idx_brief', { maxChars: 1_000 }));
+    expect(JSON.stringify(small).length).toBeLessThanOrEqual(1_000);
+    expect(small.cut).toBe(ORCH_MCP.briefCut);
   });
 });

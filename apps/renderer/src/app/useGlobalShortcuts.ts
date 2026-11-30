@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { nextRecent, recentOrder, touchMru } from '../lib/recentCycle';
 import { openReport } from '../obs/obs';
-import { useShortcuts } from '../keys/shortcuts';
+import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
 import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
@@ -16,7 +17,8 @@ import { clamp, defaultPanelWidth, panelBounds, panelPlacement, sidebarBounds, s
 import { waitingCount } from '../store/needsYou';
 import { selectActiveSessionId, stripOrder } from '../store/selectors';
 import { useOverlayStore } from '../ui/overlay';
-import { focusedArea, notePane, paneOf } from '../store/closeFocused';
+import { focusedArea, focusedKind, notePane, paneKindOf, paneOf } from '../store/closeFocused';
+import { closeAllInFocusedStrip } from '../ui/tabClose';
 import { resetDisplaySize, stepDisplaySize } from '../display/useDisplaySize';
 import { openShortcutsGuide } from '../keys/guideStore';
 import { openInAppGuide } from '../guide/guideStore';
@@ -32,6 +34,7 @@ import { TILES } from '@idx/protocol/config-tiles';
 import { runTileCommand } from '../store/tiles';
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
+import { hasChatPanel, shownView } from './chatSurface';
 import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
 
 /**
@@ -40,6 +43,10 @@ import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
  */
 export function focusedPaneNow(): ReturnType<typeof paneOf> {
   return focusedArea(document.activeElement);
+}
+/** The panel group ⌘W and ⌘T act on (see `focusedKind`); null outside the panel. */
+export function focusedKindNow(): ReturnType<typeof focusedKind> {
+  return focusedKind(document.activeElement);
 }
 
 /** ticket 633: the project tab that has keyboard focus in the strip, if any (⌘W there closes that tab). */
@@ -50,7 +57,8 @@ const stripTabNow = (): string | null =>
 export function focusGroupNow(st: Pick<IdxState, 'rightPanel'>): ShortcutGuideGroup {
   const pane = focusedPaneNow();
   if (pane === 'drawer') return 'terminal';
-  if (pane === 'panel') return st.rightPanel.tab === 'browser' ? 'browser' : st.rightPanel.tab === 'terminal' ? 'terminal' : 'files';
+  const tab = pane === 'panel' ? focusedKindNow() ?? st.rightPanel.tab : null;
+  if (pane === 'panel') return tab === 'browser' ? 'browser' : tab === 'terminal' ? 'terminal' : 'files';
   return 'chat';
 }
 
@@ -63,6 +71,8 @@ export function useGlobalShortcuts() {
   const requestStop = useRequestStop();
   const askStop = useAskStop();
   const store = useIdxStore();
+  /** A page that is not a chat shows no panel, so a panel key there changes nothing (the stored open state stays as it was). */
+  const panelHere = () => hasChatPanel(shownView(store.getState().view, store.getState().settingsReturn));
   const makeChatOps = useChatActionOps({ confirm: (run) => run() });
   const historyStep = useHistoryStep();
   /**
@@ -123,7 +133,7 @@ export function useGlobalShortcuts() {
     const w = window.innerWidth;
     const side = sidebarWidthFor(st.sizes.sidebar, w);
     if (part === 'sidebar') { if (st.sidebarOpen && w >= LAYOUT.sidebar.narrowBelow) actions.resize('sidebar', clamp(side + dir * LAYOUT.handleNudge, sidebarBounds())); return; }
-    if (!st.rightPanel.open || panelPlacement(w) !== 'dock') return;
+    if (!st.rightPanel.open || panelPlacement(w, st.sidebarOpen ? side : 0) !== 'dock') return;
     const b = panelBounds(w, st.sidebarOpen ? side : 0);
     actions.resize('panel', clamp((st.sizes.panel ?? defaultPanelWidth(w, st.sidebarOpen ? side : 0)) + dir * LAYOUT.handleNudge, b));
   };
@@ -190,6 +200,7 @@ export function useGlobalShortcuts() {
     palette: () => actions.setPaletteOpen(true),
     'shortcuts.guide': () => openShortcutsGuide(focusGroupNow(store.getState())),
     'attention.next': () => { actions.jumpToNextAttention(); focusWaitingCardSoon(); },
+    'attention.prev': () => { actions.jumpToPrevAttention(); focusWaitingCardSoon(); },
     // A popped-out window is a pinned lens. Replacing its chat here is undone by the view staying in front, so the new chat goes to the project window.
     'chat.new': () => {
       const s = store.getState();
@@ -204,8 +215,10 @@ export function useGlobalShortcuts() {
     'activity.go': () => { actions.openActivity(); focusMainSoon(); },
     // ticket 1163: the Inbox (the Board's and Home's key; the Board route lands here too).
     'inbox.go': () => { actions.openHome(); focusMainSoon(); },
+    // ticket 1264: All chats (every chat, search, filters, select many).
+    'chats.go': () => { actions.openAllChats(); focusMainSoon(); },
     // ticket 461: a new item of the kind in focus (terminal, Browser tab), else a chat. The menu command and the key take this one path.
-    'session.new': () => void actions.newInFocus(focusedPaneNow()),
+    'session.new': () => void actions.newInFocus(focusedPaneNow(), focusedKindNow()),
     // ticket 109: an empty sandbox project, opened like any project.
     'sandbox.new': () => void actions.newSandbox(),
     'claude.terminal': () => void actions.newTerminalChat(),
@@ -219,17 +232,20 @@ export function useGlobalShortcuts() {
     'tab.moveLeft': () => actions.moveTab(-1, focusedPaneNow()),
     'tab.moveRight': () => actions.moveTab(1, focusedPaneNow()),
     // ticket 53 (D3): ⌘W closes what has focus (store/closeFocused.ts). An open dialog or menu keeps it (Esc closes those).
-    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow(), stripTabNow()); },
+    'close.focused': () => { if (useOverlayStore.getState().count === 0) void actions.closeFocused(focusedPaneNow(), stripTabNow(), focusedKindNow()); },
     'tab.reopen': () => void actions.reopenClosed(),
+    // ticket 1374: ⌥⌘W closes every tab of the strip that has focus (asking once only when a command would stop). No strip in focus: nothing.
+    'tabs.closeAll': () => { if (useOverlayStore.getState().count === 0) closeAllInFocusedStrip(document.activeElement); },
     'settings.open': () => actions.openSettings(),
     'project.open': () => void actions.addFolder(),
-    'panel.toggle': () => actions.togglePanel(),
-    'panel.maximize': () => actions.toggleMaximizePanel(),
-    'panel.files': () => actions.openPanel('files'),
-    'panel.browser': () => actions.openPanel('browser'),
-    'panel.diff': () => actions.openPanel('diff'),
-    'panel.terminal': () => actions.openPanel('terminal'),
-    'panel.details': () => actions.openPanel('details'),
+    'panel.toggle': () => { if (panelHere()) actions.togglePanel(); },
+    'panel.maximize': () => { if (panelHere()) actions.toggleMaximizePanel(); },
+    'panel.files': () => { if (panelHere()) actions.openPanel('files'); },
+    'panel.browser': () => { if (panelHere()) actions.openPanel('browser'); },
+    'panel.diff': () => { if (panelHere()) actions.openPanel('diff'); },
+    'panel.terminal': () => { if (panelHere()) actions.openPanel('terminal'); },
+    'panel.details': () => { if (panelHere()) actions.openPanel('details'); },
+    'panel.info': () => { if (panelHere()) actions.openPanel('info'); },
     'drawer.toggle': () => actions.toggleDrawer(),
     // ticket 7: ⌥⌘N pops the chat in front out into its own window; ⌥⌘B docks it back.
     'view.popOut': () => void actions.popOutChat(),
@@ -266,14 +282,32 @@ export function useGlobalShortcuts() {
     'session.prev': () => cycleSession(-1),
     'session.next': () => cycleSession(1),
     'project.switch': (i) => {
+      // ticket 1266: while the model tray is open, ⌘1–⌘9 pick its rows instead of switching projects.
+      const slot = useSwitcher.getState().slot;
+      if (useSwitcher.getState().scope !== null && slot) { slot(i ?? 0); return; }
       // ticket 638: slot N is the Nth tab as the strip shows it (pinned first), the number shown on it while ⌘ is held.
       const id = shownStripOrder(store.getState())[i ?? 0];
       if (id) void actions.openProject(id);
     },
+    // Slot N is the Nth chat the sidebar shows (Needs you, then this project's rows). Command-1 through 9 stay projects.
+    'session.switch': (i) => {
+      if (i === undefined) return;
+      const st = store.getState();
+      const stop = walkOrder(st, st.activeProjectId, Date.now())[i];
+      if (!stop) return;
+      if (stop.projectId === st.activeProjectId) actions.selectSession(stop.projectId, stop.sessionId);
+      else void actions.openChat(stop.projectId, stop.sessionId);
+    },
   });
   useEffect(() => {
     // ticket 633: every focus or click on an element sets the area; focus falling to <body> (a closed tab) does not.
-    const note = (e: Event) => { if (e.target instanceof Element && e.target !== document.body) notePane(paneOf(e.target)); };
+    // The panel group goes with it; panel chrome outside any group (the panel itself, after its group closed) keeps the group that had it.
+    const note = (e: Event) => {
+      if (!(e.target instanceof Element) || e.target === document.body) return;
+      const pane = paneOf(e.target);
+      const kind = paneKindOf(e.target);
+      notePane(pane, pane === 'panel' && !kind ? undefined : kind);
+    };
     window.addEventListener('pointerdown', note, true);
     window.addEventListener('focusin', note, true);
     return () => { window.removeEventListener('pointerdown', note, true); window.removeEventListener('focusin', note, true); };
@@ -282,7 +316,7 @@ export function useGlobalShortcuts() {
   // handles its own Esc), not while a dialog/menu is open, not when a surface already consumed it.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.shiftKey || e.altKey || e.ctrlKey) return;
+      if (e.defaultPrevented || !hitShortcut(e, 'turn.stopAsk')) return;
       // ticket 1165: in Settings, Esc goes back (SettingsView); it never stops a turn there.
       if (isEditable(e.target) || useOverlayStore.getState().count > 0 || store.getState().view === 'settings') return;
       const id = selectActiveSessionId(store.getState());
@@ -294,9 +328,9 @@ export function useGlobalShortcuts() {
   // ticket 1183 (UX-59): F6 / Shift+F6 walk the areas (sidebar, chat, message box, panel). A bare function key is not a chord, so it has its own listener.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'F6' || e.metaKey || e.altKey || e.ctrlKey || useOverlayStore.getState().count > 0) return;
-      e.preventDefault();
-      stepRegion(e.shiftKey ? -1 : 1);
+      if (useOverlayStore.getState().count > 0) return;
+      if (hitShortcut(e, 'region.next')) { e.preventDefault(); stepRegion(1); }
+      else if (hitShortcut(e, 'region.prev')) { e.preventDefault(); stepRegion(-1); }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

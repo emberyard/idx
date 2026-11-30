@@ -32,15 +32,19 @@ class CardSync {
   private async run(refresh: boolean): Promise<void> {
     this.busy = true; this.last = Date.now();
     try {
+      this.store.setState({ projectCardsLoad: 'loading' });
       const res = await this.client.call('project.cards', refresh ? { refresh: true } : {});
-      if (!res) return;
-      this.store.setState((s) => ({ projectCards: { ...s.projectCards, ...Object.fromEntries(res.cards.map((c) => [c.projectId, c])) } }));
+      if (!res) { this.store.setState({ projectCardsLoad: 'error' }); return; }
+      this.store.setState((s) => ({ projectCardsLoad: 'ready', projectCards: { ...s.projectCards, ...Object.fromEntries(res.cards.map((c) => [c.projectId, c])) } }));
       if (res.refreshing > 0 && this.polls < C.renderer.pollMax) {
         this.polls++;
         this.stop();
         this.timer = setTimeout(() => { this.timer = null; void this.run(false); }, C.renderer.pollMs);
+      } else {
+        // The host is done reading (or we stopped asking): a card it never described stays undescribed. No skeleton forever (D47).
+        this.store.setState({ projectCardsLoad: 'settled' });
       }
-    } catch { /* a host that cannot answer leaves the old cards; the page works without them */ } finally { this.busy = false; }
+    } catch { this.store.setState({ projectCardsLoad: 'error' }); } finally { this.busy = false; }
   }
 }
 
@@ -87,9 +91,14 @@ export function metaLine(c: ProjectCard | undefined): string {
 export const unsavedWhy = (c: ProjectCard): string[] => c.unsavedReasons.map((r) => (r === 'dirty' ? COPY.unsavedWhy.dirty(c.dirty ?? 0) : r === 'unpushed' ? COPY.unsavedWhy.unpushed(c.unpushed ?? 0) : COPY.unsavedWhy.noRemote));
 
 /** "last activity 3d ago" / "no activity found". */
-export const sinceLine = (c: ProjectCard, now: number): string => (c.lastActivityAt === null ? COPY.never : COPY.since(formatAge(now - c.lastActivityAt)));
+export const sinceLine = (c: ProjectCard, now: number): string => {
+  if (c.lastActivityAt === null) return COPY.never;
+  const age = formatAge(Math.max(0, now - c.lastActivityAt));
+  // formatAge says "now" under a minute: that is its own phrase, not "now ago".
+  return age === formatAge(0) ? COPY.sinceJustNow : COPY.since(age);
+};
 
-/** The multi-line hover text: what it is, the stack and remote, the state and age, what is unsaved. Plain text (a native title). */
+/** The multi-line hover text: what it is, the stack and remote, the state and age, what is unsaved. Plain text (the kit tooltip, one line per row). */
 export function hoverText(c: ProjectCard | undefined, now: number): string {
   if (!c || c.computedAt === null) return '';
   const lines = [aboutLine(c)];

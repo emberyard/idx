@@ -1,5 +1,6 @@
+import type { LimitBar } from '@idx/protocol/limit-view';
 import { useEffect, useState, type ReactNode } from 'react';
-import { clockDay, relTime } from '@idx/phone-core';
+import { WAY_COPY, clockDay, relTime } from '@idx/phone-core';
 import { Keyboard, Platform, StyleSheet, View, type NativeSyntheticEvent, type NativeScrollEvent } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 import { GLOSSARY, PHONE_REMOTE, PHONE_USAGE } from '@idx/protocol/config';
@@ -10,6 +11,7 @@ import type { Session } from '@idx/protocol/schemas';
 import { Button, Chevron, Loader, Meter, Press, Row, T } from './kit';
 import { useApp, type Place } from './store';
 import { CHROME_SCALE, HAIRLINE, HIT, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from './theme';
+import { ProbeLayer, useOwnLayer, useProbe } from './probe';
 
 // IDX-1164 (wave 3, lane K5): the controls moved to `./kit` (Button, IconButton, Row, Chip, Badge, Switch, Segmented, SearchField, EmptyState, Skeleton, Loader,
 // Sheet, Toast, Meter, Card, Notice and the widgets). This file keeps the layout helpers and re-exports the moved names (with their old spellings) for one release.
@@ -37,7 +39,8 @@ export function Screen({ children, testID, edges = ['top', 'left', 'right', 'bot
 /** The name Back shows: the screen this one was opened from. */
 export function placeTitle(place: Place, sessions: Readonly<Record<string, Session>>, projects: ReadonlyArray<{ id: string; name: string }>): string {
   const r = place.route;
-  if (r.name === 'inbox') return PHONE_V2.tabs.find((t) => t.id === place.tab)?.label ?? N.inbox;
+  if (r.name === 'inbox') return N.inbox;
+  if (r.name === 'projects') return PHONE_V2.copy.projects.title;
   if (r.name === 'chat') return sessions[r.id]?.title || GLOSSARY.newChat;
   if (r.name === 'project') return projects.find((p) => p.id === r.id)?.name ?? N.project;
   if (r.name === 'new-chat') return GLOSSARY.newChat;
@@ -54,20 +57,22 @@ export function placeTitle(place: Place, sessions: Readonly<Record<string, Sessi
  */
 export function Bar({ title, subtitle, onBack, backLabel, action }: { title: string; subtitle?: string | undefined; onBack?: (() => void) | undefined; backLabel?: string; action?: ReactNode }) {
   const { c } = useTheme();
+  const probe = useProbe('chrome', 'bar', title, { strict: true });
+  const layer = useOwnLayer('bar');
   return (
     <View>
-      <View style={[s.bar, { borderBottomColor: c.separator }]}>
+      <View ref={probe} style={[s.bar, { borderBottomColor: c.hairline }]}><ProbeLayer.Provider value={layer}>
         {onBack ? (
           <Press onPress={onBack} testID="bar-back" label={backLabel ?? A.back} style={s.back}>
             <Chevron color={c.foreground} dir="left" size={SPACE.lg + SPACE.xs} />
           </Press>
         ) : <View style={s.barSide} />}
         <View style={s.barTitle}>
-          <T style={[TYPE.headline, { color: c['foreground-strong'] }]} numberOfLines={2} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
-          {subtitle ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
+          <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+          {subtitle ? <T style={[TYPE.meta, { color: c['ink-3'] }]} numberOfLines={1} maxFontSizeMultiplier={CHROME_SCALE}>{subtitle}</T> : null}
         </View>
         <View style={s.barSide}>{action}</View>
-      </View>
+      </ProbeLayer.Provider></View>
       <ConnectionLine />
     </View>
   );
@@ -76,13 +81,15 @@ export function Bar({ title, subtitle, onBack, backLabel, action }: { title: str
 /** Large title that becomes the inline bar once `compact` (the list has scrolled). */
 export function LargeHeader({ title, action, compact, quiet }: { title: string; action?: ReactNode; compact?: boolean; /** The screen shows the Mac's state itself (the Inbox's Mac card). */ quiet?: boolean }) {
   const { c } = useTheme();
+  const probe = useProbe('chrome', 'large-header', title, { strict: true });
+  const layer = useOwnLayer('large-header');
   return (
     <View>
-      <View style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.separator } : null]}>
-        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.headline : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
+      <View ref={probe} style={[s.largeHeader, compact ? s.largeCompact : null, compact ? { borderBottomColor: c.hairline } : null]}><ProbeLayer.Provider value={layer}>
+        <T testID={compact ? 'title-compact' : 'title-large'} style={[compact ? TYPE.navTitle : TYPE.largeTitle, s.grow, { color: c['foreground-strong'] }]} accessibilityRole="header" numberOfLines={1}
           maxFontSizeMultiplier={CHROME_SCALE} adjustsFontSizeToFit minimumFontScale={0.85}>{title}</T>
         {action}
-      </View>
+      </ProbeLayer.Provider></View>
       {quiet ? null : <ConnectionLine />}
     </View>
   );
@@ -98,35 +105,34 @@ export function useCompactHeader(): { compact: boolean; onScroll: (e: NativeSynt
   return { compact, onScroll, scrollEventThrottle: 16 };
 }
 
-/** A section heading above a grouped list. Sentence case: capitals are harder to read and VoiceOver spells them. */
+/** A section heading above a list: 15 semibold in the second ink, sentence case (capitals are harder to read and VoiceOver spells them), the count in the third ink. */
 export function SectionTitle({ title, count, inset = true, tone }: { title: string; count?: number; inset?: boolean; tone?: 'needs' | undefined; plain?: boolean }) {
   const { c } = useTheme();
   return (
-    <T style={[TYPE.footnote, TYPE.num, SEMIBOLD, s.section, inset ? null : s.flush, { letterSpacing: 0, color: tone === 'needs' ? c['attn-text'] : c['muted-foreground'] }]} accessibilityRole="header">
-      {title}{count ? `  ${count}` : ''}
+    <T style={[TYPE.section, s.section, inset ? null : s.flush, { color: tone === 'needs' ? c['attn-text'] : c['ink-2'] }]} accessibilityRole="header" maxFontSizeMultiplier={CHROME_SCALE}>
+      {title}{count ? <T style={[TYPE.section, TYPE.num, { color: c['ink-3'] }]}>{`  ${count}`}</T> : null}
     </T>
   );
 }
 
 /** An inset grouped list. `tone="error"` is a red-edged group (a failure the reader should not miss). */
-export function Group({ children, tone, testID }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string }) {
+export function Group({ children, tone, testID, raised }: { children: ReactNode; tone?: 'needs' | 'error'; testID?: string; /** A raised card with a hairline (Settings groups). */ raised?: boolean }) {
   const { c } = useTheme();
-  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE } : { backgroundColor: c.card };
+  const look = tone === 'error' ? { backgroundColor: c['danger-surface'], borderColor: c.danger, borderWidth: HAIRLINE } : { backgroundColor: c.raised, borderColor: c.hairline, borderWidth: HAIRLINE };
+  void raised;
   return <View style={[s.group, look]} testID={testID} accessibilityLabel={tone === 'needs' ? 'needs' : undefined}>{children}</View>;
 }
 
-/** Inbox usage: a short meter, the words, and a chevron. At least 44 pt. */
-export function UsageGlance({ text, percent, onPress }: { text: string; percent: number; onPress: () => void }) {
+/** Inbox usage: one quiet row at the end of the list (no box). A short meter, the words in the second ink, a chevron. At least 44 pt. */
+export function UsageGlance({ text, bar, onPress }: { text: string; bar: LimitBar; onPress: () => void }) {
   const { c } = useTheme();
   return (
-    <View style={[s.glance, { backgroundColor: c.card }]}>
-      <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
-        <View style={s.glanceBody}>
-          <Meter percent={percent} width={SPACE.xxl} />
-          <T style={[TYPE.subhead, TYPE.num, s.shrink, s.grow, { color: c.foreground }]} numberOfLines={1}>{text}</T>
-        </View>
-      </Row>
-    </View>
+    <Row variant="nav" first testID="usage-glance" onPress={onPress} accessibilityLabel={text}>
+      <View style={s.glanceBody}>
+        <Meter bar={bar} width={SPACE.xxl} />
+        <T style={[TYPE.secondary, TYPE.num, s.shrink, s.grow, { color: c['ink-2'] }]} numberOfLines={1}>{text}</T>
+      </View>
+    </Row>
   );
 }
 
@@ -155,14 +161,16 @@ export function ConnectionLine() {
   const since = useApp((x) => x.offlineSince);
   const paired = useApp((x) => (x.hosts?.length ?? 0) > 0);
   // Nothing to connect to before pairing (the pairing screen says what to do).
-  if (conn === 'online' || !paired) return null;
-  const text = conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
+  const way = useApp((x) => x.way);
+  // IDX-1113: at home nothing is shown; away from home the line says so, and when the Mac cannot be reached it says that.
+  if (!paired || (conn === 'online' && (way === null || way === 'home'))) return null;
+  const text = conn === 'online' ? WAY_COPY.line('online', way) : conn === 'unpaired' ? A.unpaired : conn === 'connecting' ? A.connecting
     : since ? N.lastSeen(clock(since)) : A.offline;
   const bad = conn === 'unpaired';
   return (
-    <View style={[s.conn, { backgroundColor: c.muted }]} testID={`conn-${conn}`} accessibilityRole="alert">
-      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: c['subtle-foreground'] }]} />}
-      <T style={[TYPE.footnote, s.shrink, { color: c.foreground }]}>{text}</T>
+    <View style={s.conn} testID={`conn-${conn}`} accessibilityRole="alert">
+      {conn === 'connecting' ? <Loader size="tiny" /> : <View style={[s.dot, { backgroundColor: bad ? c.danger : c['ink-3'] }]} />}
+      <T style={[TYPE.meta, s.shrink, { color: c['ink-2'] }]}>{text}</T>
     </View>
   );
 }
@@ -182,14 +190,15 @@ export const s = StyleSheet.create({
   barTitle: { flex: 1, alignItems: 'center', justifyContent: 'center', minWidth: 0 },
   largeHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SPACE.lg, paddingTop: SPACE.sm, paddingBottom: SPACE.xs, gap: SPACE.sm, minHeight: HIT + SPACE.md },
   largeCompact: { minHeight: HIT, paddingTop: 0, borderBottomWidth: HAIRLINE },
-  section: { marginTop: SPACE.xl, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg + SPACE.lg, letterSpacing: 0.4 },
+  /** IDX-1256: every section heading sits on the page edge (16 pt), the same line as the cards and the Needs you heading. */
+  section: { marginTop: SPACE.xl + SPACE.xs, marginBottom: SPACE.sm, marginHorizontal: SPACE.lg },
   flush: { marginHorizontal: SPACE.xs, marginTop: SPACE.md, marginBottom: 0 },
   listTop: { paddingTop: SPACE.sm },
   group: { marginHorizontal: SPACE.lg, borderRadius: RADIUS.card, overflow: 'hidden' },
   dot: { width: SPACE.sm, height: SPACE.sm, borderRadius: SPACE.xs },
-  conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, alignSelf: 'center', marginTop: SPACE.sm, marginHorizontal: SPACE.lg, paddingVertical: SPACE.xs + SPACE.xs / 2, paddingHorizontal: SPACE.md, borderRadius: RADIUS.pill },
+  /** One quiet line on the page edge: a dot (or a spinner) and the words. No pill. */
+  conn: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs, marginHorizontal: SPACE.lg, minHeight: SPACE.xl },
   empty: { marginHorizontal: SPACE.lg, marginVertical: SPACE.sm },
-  glance: { marginHorizontal: SPACE.lg, marginTop: SPACE.sm, borderRadius: RADIUS.card, overflow: 'hidden' },
   glanceBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
   pad: { padding: SPACE.lg, gap: SPACE.md },
 });

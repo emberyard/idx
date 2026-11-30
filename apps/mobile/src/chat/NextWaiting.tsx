@@ -3,8 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { nextWaiting } from '@idx/phone-core';
 import { GLOSSARY } from '@idx/protocol/config';
 import { PHONE_NATIVE } from '@idx/protocol/config-phone-native';
-import { useApp } from '../store';
-import { HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
+import { swap, useApp } from '../store';
+import { HAIRLINE, RADIUS, SPACE, TYPE, useTheme } from '../theme';
 import { s } from '../ui';
 import { Button, T } from '../kit';
 
@@ -25,13 +25,13 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
   if (!next) return null;
   const { row, others } = next;
   const title = row.session.title || GLOSSARY.newChat;
-  const open = () => useApp.setState({ route: { name: 'chat', id: row.session.id } });
+  const open = () => swap({ name: 'chat', id: row.session.id });
   return (
-    <View style={[st.row, { backgroundColor: c.raised, borderColor: c.separator }]} testID="next-waiting">
+    <View style={[st.row, { backgroundColor: c.raised, borderColor: c.hairline }]} testID="next-waiting">
       <View style={s.grow}>
-        <T style={[TYPE.footnote, SEMIBOLD, { color: c['muted-foreground'] }]}>{N.title}</T>
-        <T style={[TYPE.subhead, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
-        {others > 0 ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="next-waiting-more">{N.more(others)}</T> : null}
+        <T style={[TYPE.metaStrong, { color: c['ink-2'] }]}>{N.title}</T>
+        <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]} numberOfLines={2}>{title}</T>
+        {others > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]} testID="next-waiting-more">{N.more(others)}</T> : null}
       </View>
       <Button variant="primary" label={N.open} accessibilityLabel={`${N.open}: ${title}`} onPress={open} testID="next-waiting-open" />
     </View>
@@ -39,5 +39,5 @@ export function NextWaiting({ sessionId }: { sessionId: string }) {
 }
 
 const st = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE * 2, marginHorizontal: SPACE.lg, marginBottom: SPACE.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.md, borderRadius: RADIUS.card, borderWidth: HAIRLINE },
 });

@@ -7,7 +7,8 @@ export const parseOpenCodeVersion = (stdout: string): string | undefined => VERS
 
 const NOT_SIGNED_IN = /unauthenticated|not (logged|signed) in|please (log|sign) ?in|login required|invalid api key|api key (is )?(missing|invalid|incorrect)|unauthorized|no (api )?key|credentials? (not found|missing)|provider.*not (configured|found)/i
 const MODEL_MISSING = /model.*(not found|unknown|does not exist)|unknown model|no such model|model_not_found/i
-const RATE = /rate.?limit|\b429\b|too many requests|quota|insufficient (balance|credit)/i
+// IDX-1269: real, 21 Nov 2026 (opencode 1.19.5 on a paid Venice model): "Payment Required: Insufficient USD or Diem balance to complete request".
+const RATE = /rate.?limit|\b429\b|too many requests|quota|insufficient (balance|credit)|payment required|insufficient [\w ]{1,20} balance/i
 const NETWORK = /enotfound|econnrefused|econnreset|etimedout|eai_again|fetch failed|network|socket hang up|getaddrinfo|unreachable|connection refused/i
 
 export type OpenCodeErrorCode = 'not_signed_in' | 'rate_limit' | 'network' | 'model_missing'
@@ -51,6 +52,8 @@ export const OPENCODE_HARNESS: AcpHarnessConfig = {
   timing: { handshakeTimeoutMs: OPENCODE_CLI.handshakeTimeoutMs, killGraceMs: OPENCODE_CLI.killGraceMs, stopWaitExtraMs: OPENCODE_CLI.stopWaitExtraMs, quietHintMs: OPENCODE_CLI.quietHintMs },
   capabilities: { midTurn: 'cancels', interrupt: true, resume: 'session/load', images: true, acceptsContext: true, fork: false },
   models: { from: 'config-option', switchWith: ['session/set_config_option'] },
+  // IDX-1269: `session/set_config_option {configId: effort, value: high}` was answered with currentValue high on opencode 1.19.5 (21 Nov 2026).
+  effort: { configId: OPENCODE_CLI.effortConfigId, levels: OPENCODE_CLI.effortLevels },
   modes: {
     via: 'config-option',
     configId: OPENCODE_CLI.modeConfigId,

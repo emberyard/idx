@@ -1,7 +1,10 @@
 import { CHAT_PILL, GLOSSARY, MODELS, type PermissionModeId, permissionModeInfo, permissionModeDescription } from '#config';
 import { BYPASS_HELD, type SettableHeld } from '@idx/protocol/config-bypass';
+import { skipLead } from '@idx/protocol/config-chatstd';
 import type { Message, ModelInfo, Permission, Session } from '../host/rpc';
 import { isUnresolvedModelId, modelLabel } from '../composer/models';
+import { isLimitText, limitTextReset } from '../accounts/limitText';
+import { whenText } from '../accounts/meta';
 
 export interface RowDetailContext {
   /** The host's cached model list (runtime, never hardcoded). */
@@ -90,6 +93,16 @@ export function plainLine(markdown: string, max: number): string {
 }
 
 /**
+ * ticket 1328: what a chat stopped at a usage limit says about itself in the sidebar (second line and hover): "Limit reached · resets Mon 15:30".
+ * The time is the one the agent's sentence named, in the person's own zone; never the raw sentence, never a zone name. '' when the chat is not at a limit.
+ */
+export function limitLine(session: Pick<Session, 'status' | 'lastError'>, now = Date.now()): string {
+  if (session.status !== 'error' || !isLimitText(session.lastError)) return '';
+  const at = limitTextReset(session.lastError, now);
+  return at !== undefined ? `${CHAT_PILL.label.limit} \u00b7 resets ${whenText(at, now)}` : CHAT_PILL.label.limit;
+}
+
+/**
  * ticket 217: the second line of a chat row on a wide window: what is happening (a request waiting, working, stopped), else
  * the end of the last answer when the chat is loaded, else its first prompt (what the host knows of an unopened chat).
  */
@@ -97,14 +110,26 @@ export function previewLine(session: Session, messages: readonly Message[] | und
   const ask = permissions?.[0];
   if (ask) return `Needs you: ${ask.title ?? `Allow ${ask.displayName ?? ask.tool}?`}`;
   if (session.status === 'working') return 'Working…';
-  if (session.status === 'error') return session.lastError ? plainLine(session.lastError, max) : CHAT_PILL.label.error;
+  const limit = limitLine(session);
+  if (limit) return limit;
+  if (session.status === 'error') return session.lastError ? plainLine(skipLead(session.lastError), max) : CHAT_PILL.label.error;
   if (messages) {
     for (let i = messages.length - 1; i >= 0; i--) {
       const m = messages[i]!;
       if (m.role !== 'assistant') continue;
       const text = m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join(' ');
-      if (text.trim()) return plainLine(text, max);
+      if (text.trim()) return plainLine(skipLead(text), max);
     }
   }
-  return session.preview ? plainLine(session.preview, max) : '';
+  return session.preview ? plainLine(skipLead(session.preview), max) : '';
+}
+
+/**
+ * ticket 1496 (H1): one line on where a chat stands, for its row's hover text. The preview line, except that a chat not loaded in this window
+ * says its saved summary (when it has one) before its first prompt. Never repeats the title.
+ */
+export function standsLine(session: Session, title: string, messages: readonly Message[] | undefined, permissions: readonly Permission[] | undefined, max: number): string {
+  const quiet = !permissions?.[0] && session.status !== 'working' && session.status !== 'error';
+  const line = quiet && !messages && session.smart?.summary ? plainLine(skipLead(session.smart.summary), max) : previewLine(session, messages, permissions, max);
+  return distinctPreview(title, line);
 }
