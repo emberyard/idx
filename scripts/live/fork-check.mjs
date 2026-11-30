@@ -68,7 +68,8 @@ try {
   await until('first reply', async () => (await host.call('session.list', {})).find((s) => s.id === parent.id)?.status !== 'working' && (await host.call('session.messages', { id: parent.id, limit: 50 })).messages.some((m) => m.role === 'assistant'), 30000);
   await host.call('session.send', { id: parent.id, input: { text: 'then list what is left' } });
   const rec = await until('record', async () => { const r = await host.call('context.read', { chatId: parent.id }); return r.entries.filter((e) => e.kind === 'goal').length >= 2 ? r : null; }, 30000).catch(() => null);
-  check('1 the Claude chat has a memory record (goals, ticket)', !!rec && rec.entries.some((e) => e.kind === 'link' && /IDX-460/.test(e.text)), rec?.entries.map((e) => [e.kind, e.text.slice(0, 40)]));
+  // IDX-1530: a chat's ticket is its stored label, never a key in message text; this chat has no label, so the ask's key makes no link line.
+  check('1 the Claude chat has a memory record (goals, and no ticket line from the ask text)', !!rec && !rec.entries.some((e) => e.kind === 'link' && /IDX-460/.test(e.text)), rec?.entries.map((e) => [e.kind, e.text.slice(0, 40)]));
 
   // ---------- 2. fork dialog -> draft ----------
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
