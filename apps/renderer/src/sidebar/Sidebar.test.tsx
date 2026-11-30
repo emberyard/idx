@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
+import { ACTION_COPY, appIdentity, CHAT_LIST, devBadgeLabel } from '#config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { createFakeHost } from '../test/fakeHost';
@@ -114,6 +114,32 @@ describe('Sidebar (ticket 66): project-first', () => {
     const buttons = Array.from(document.querySelectorAll<HTMLElement>('[data-new-chat-in], [data-row-new-chat]'));
     expect(document.querySelectorAll('[data-row-new-chat]').length).toBeGreaterThan(0);
     for (const b of buttons) expect(`${b.getAttribute('title') ?? ''}${b.getAttribute('aria-label') ?? ''}${b.textContent ?? ''}`).not.toMatch(/⌘/);
+  });
+
+  it('IDX-1557: three create actions, three different icons, each named from its words', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: [] } } });
+    const iconOf = (el: Element | null) => el?.querySelector('svg')?.getAttribute('class')?.match(/lucide-[a-z-]+/)?.[0];
+    const newChat = iconOf(screen.getByTestId('sidebar-new-chat'));
+    const addProject = iconOf(screen.queryByTestId('projects-add'));
+    const inProject = iconOf(document.querySelector('[data-project-row="p1"] [data-row-new-chat]'));
+    expect(newChat).toBe('lucide-square-pen');
+    expect(addProject).toBe('lucide-folder-plus');
+    expect(inProject).toBe('lucide-message-square-plus');
+    expect(new Set([newChat, addProject, inProject]).size).toBe(3);
+    expect(screen.getByTestId('projects-add')).toHaveAccessibleName(ACTION_COPY.addFolderAsProject);
+    expect(screen.getByTestId('sidebar-new-chat')).toHaveAccessibleName(/^New chat/);
+  });
+
+  it('IDX-1557: every project row shows New chat in this project without hover, folded or open, and moves nothing', () => {
+    renderWithIdx(<Sidebar />, { state: { ...base, windowProjectIds: ['p1', 'p2'], nav: { ...DEFAULT_NAV, expanded: ['p2'] } } });
+    for (const id of ['p1', 'p2']) {
+      const mark = document.querySelector(`[data-project-row="${id}"] [data-row-new-chat]`);
+      expect(mark).not.toBeNull();
+      expect(mark).toHaveAccessibleName(/^New chat in /);
+      expect(mark!.closest('[data-reveal-faint]')).not.toBeNull();
+    }
+    // the row's body never narrows on hover: the actions column is always there
+    expect(document.querySelector('[data-project-row="p1"] [data-reveal-narrow]')).toBeNull();
   });
 
   it('design v5: an open waiting chat is current once, in its project list, with the amber dot and no Needs you group', () => {
