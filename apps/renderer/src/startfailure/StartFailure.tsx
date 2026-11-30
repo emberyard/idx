@@ -16,7 +16,7 @@ import { StartFailureView, type FailureExit } from './StartFailureView';
 
 const C = START_FAILURE.copy;
 
-/** The command to install a CLI (IDX-1553: the one table the first-run card reads; it only ever shows it, never runs it). */
+/** The command to install a CLI (the one table the first-run card reads; it only ever shows it, never runs it). */
 const installCommandOf = (cli: string): string | null => (FIRST_RUN.install as Readonly<Record<string, string | undefined>>)[cli] ?? null;
 
 /**

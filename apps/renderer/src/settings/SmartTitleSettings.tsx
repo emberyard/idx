@@ -10,7 +10,7 @@ const MODEL: Encoding<string> = { read: (raw) => (typeof raw === 'string' ? raw 
 
 interface Seen { reachable: boolean; models: Array<{ name: string }> }
 
-/** IDX-1553: what Ollama has installed, asked once when the row shows (a GET to the loopback address; nothing is pulled). Null until it answers. */
+/** what Ollama has installed, asked once when the row shows (a GET to the loopback address; nothing is pulled). Null until it answers. */
 function useInstalledModels(enabled: boolean): Seen | null {
   const client = useClient();
   const [seen, setSeen] = useState<Seen | null>(null);
@@ -40,7 +40,7 @@ export function SmartTitleRow() {
   return <SegmentedRow<SmartTitleEngine> k="smartTitles" options={ENGINES} {...(problem ? { help: problem } : {})} more={`${C.settingsHelp} ${C.caps(SMART_TITLES.dailyCap)} ${C.costNote(SMART_TITLES.usdInPerMillion, SMART_TITLES.usdOutPerMillion, SMART_TITLES.typicalInTokens, SMART_TITLES.typicalOutTokens)}`} />;
 }
 
-/** IDX-1553: which installed Ollama model writes the titles (Settings > General > Advanced; only while the engine is Local). Automatic = the smallest chat model. */
+/** which installed Ollama model writes the titles (Settings > General > Advanced; only while the engine is Local). Automatic = the smallest chat model. */
 export function SmartTitleModelRow() {
   const engine = useHomeValue<SmartTitleEngine>('smartTitles').value;
   const chosen = useHomeValue<string>('smartTitlesModel', MODEL).value;
