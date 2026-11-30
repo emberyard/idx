@@ -2,7 +2,7 @@ import { useFoldRegion } from '../store/foldRegions';
 import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, Plus } from 'lucide-react';
+import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -96,7 +96,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
           actions={<>
             <span data-reveal="" className="absolute top-1/2 right-6 -translate-y-1/2 transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
             <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-              <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
+              <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
             </Tooltip>
           </>} />
         <div className="flex flex-col gap-0">{body}</div>
