@@ -14,7 +14,7 @@ async function installNow(): Promise<void> {
 }
 
 /**
- * IDX-1558: what "Restart to Update" opens. It is on screen in the same frame as the click ("Checking chats…"), then lists the chats that are
+ * ticket 1558: what "Restart to Update" opens. It is on screen in the same frame as the click ("Checking chats…"), then lists the chats that are
  * working or waiting. Cancel has the focus and is the answer to Esc; nothing here installs by itself except "Update when they finish", which the
  * person armed with a click and can cancel. Mounted once per window.
  */

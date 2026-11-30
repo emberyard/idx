@@ -6,7 +6,7 @@ import { requestRestart, useRestartSheet } from './restartSheetState';
 
 type Ready = Extract<UpdateStatus, { state: 'ready' }>;
 
-/** IDX-1558: Restart opens the in-app sheet under the pressed button (it asks which chats are running, then installs). */
+/** ticket 1558: Restart opens the in-app sheet under the pressed button (it asks which chats are running, then installs). */
 export function useRestart(): { busy: boolean; restart: (from?: HTMLElement) => void } {
   const busy = useRestartSheet().stage === 'installing';
   return { busy, restart: (from) => requestRestart(from) };

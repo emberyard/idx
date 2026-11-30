@@ -57,7 +57,7 @@ export function UpdateCentreEngine() {
     if (s.phase !== 'app-wait') return;
     if (!appReady(app)) { setCentre({ phase: 'idle' }); return; }
     if (working) return;
-    // IDX-1558: no chat is working; the sheet still asks about chats waiting for the person (no native box), and never takes the keyboard here.
+    // ticket 1558: no chat is working; the sheet still asks about chats waiting for the person (no native box), and never takes the keyboard here.
     setCentre({ phase: 'idle' });
     requestRestart(undefined, { quiet: true });
   }, [s.phase, app, working]);

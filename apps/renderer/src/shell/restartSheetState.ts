@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { HostClient } from '../host/rpc';
 
 /**
- * IDX-1558: the sheet "Restart to Update" opens. One small store, so the pill, the sidebar buttons, the progress line and the update centre
+ * ticket 1558: the sheet "Restart to Update" opens. One small store, so the pill, the sidebar buttons, the progress line and the update centre
  * all ask the same way, and the sheet (mounted once per window) answers. Plain data and functions; the screen is `RestartSheet.tsx`.
  */
 

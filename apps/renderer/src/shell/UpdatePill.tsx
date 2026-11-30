@@ -40,7 +40,7 @@ export function UpdatePill({ compact = false }: { compact?: boolean }) {
   }, []);
   if (status.state !== 'ready' || status.skipped || dismissed === status.version) return null;
   const { version } = status;
-  // IDX-1558: the click opens the in-app sheet at once (it asks which chats are running); the sheet installs.
+  // ticket 1558: the click opens the in-app sheet at once (it asks which chats are running); the sheet installs.
   const dismiss = () => {
     try { localStorage.setItem(KEY, version); } catch { /* still hidden in this window */ }
     setDismissed(version);
