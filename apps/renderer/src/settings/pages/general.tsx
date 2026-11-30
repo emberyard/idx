@@ -3,7 +3,7 @@ import { DICTATION } from '@idx/protocol/config-voice';
 import { BrowserRows } from '../BrowserSettings';
 import { TurnSummaryRows } from '../EndOfTurnSettings';
 import { EditorRow, FileRows, LinkRows } from '../LinkSettings';
-import { SmartTitleRow } from '../SmartTitleSettings';
+import { SmartTitleModelRow, SmartTitleRow } from '../SmartTitleSettings';
 import { TuningRows } from '../TuningSettings';
 import { VoiceNotesCard } from '../VoiceNotesCard';
 import { PlacedLabs } from '../LabsSettings';
@@ -79,6 +79,7 @@ export function General() {
         <SwitchRow k="autoContinueInterrupted" more={RESTART_RESUME.setting.description} />
       </Section>
       <AdvancedFold count={advancedCount('general')}>
+        <Section name="Chats"><SmartTitleModelRow /></Section>
         <Section name="Terminals"><Terminals /></Section>
         <Section name="Browser"><BrowserRows /></Section>
         <Section name="Reply summary"><TurnSummaryRows /></Section>

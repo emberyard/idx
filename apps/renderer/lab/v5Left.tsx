@@ -53,7 +53,7 @@ function build(): { host: HostClient; store: IdxStore } {
     { sessionId: 'r3', projectId: 'p1', kind: 'error', since: ago(9), summary: 'Stopped: tests failed, 3 of 412. Wants to know whether to revert.' },
   ] as never;
   const user = makeMessage({ id: 'u1', sessionId: 'r1', role: 'user', parts: [textPart('Two people replied yesterday and are going cold. Draft replies in my voice, short, and tell me which one matters more.')], ts: ago(2) });
-  const reply = makeMessage({ id: 'a1', sessionId: 'r1', role: 'assistant', parts: [textPart('Arnav matters more. He asked for the public link and a comparison with Prismor, and you told him the end of the month.')], ts: ago(1) });
+  const reply = makeMessage({ id: 'a1', sessionId: 'r1', role: 'assistant', parts: [textPart('Sam matters more. He asked for the public link and a comparison with Prismor, and you told him the end of the month.')], ts: ago(1) });
   const limit = (id: string, percent: number) => ({ accountId: id, updatedAt: ago(2), check: { at: ago(2), source: 'sdk-usage', basis: 'measured', ok: true }, windows: [{ id: 'seven_day', percent, resetsAt: now + 3 * CAPTURE_FIXTURE.hourMs }] }) as never;
   useAccountMeta.setState({
     loaded: true,

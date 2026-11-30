@@ -139,7 +139,7 @@ describe('screen reader names and keyboard order of the kit', () => {
   it('the Meter is a progressbar with a name and a value', () => {
     render(<Meter bar={limitBar({ percent: 58 })} label="Claude 5 hour" />);
     const bar = document.querySelector('[role="meter"]')!;
-    expect(bar.getAttribute('aria-valuenow')).toBe('42');
+    expect(bar.getAttribute('aria-valuenow')).toBe('58');
     expect(bar.getAttribute('aria-label')).toBe('Claude 5 hour');
   });
 });

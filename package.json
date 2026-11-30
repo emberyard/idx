@@ -2,7 +2,7 @@
   "name": "idx",
   "private": true,
   "version": "0.1.94",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "description": "IDX — per-project, multi-window, chat-first cockpit over Claude Code, Gemini CLI, Grok, Cursor and Antigravity",
   "type": "module",
   "packageManager": "pnpm@12.11.2",

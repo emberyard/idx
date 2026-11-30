@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { FIRST_RUN } from '#config';
 import { classifyStartFailure, START_FAILURE } from '@idx/protocol/config-start-failure';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -104,6 +105,15 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('cursor.com/install'));
     fireEvent.click(screen.getByRole('button', { name: C.setPath }));
     expect(store.getState()).toMatchObject({ view: 'settings', settingsSection: 'profiles' });
+  });
+
+  it('IDX-1553: a missing Claude shows its install line from the first-run table, copy-only', () => {
+    const claudeFailed = makeSession({ id: 'bad', projectId: 'p1', profileId: 'personal', kind: 'claude', status: 'idle' });
+    renderWithIdx(<StartFailure sessionId="bad" message="Claude Code not found" surface="chat" onRetry={vi.fn()} />, { client: createFakeHost({}), state: { ...state, sessions: { bad: claudeFailed } } });
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+    expect(screen.getByTestId('start-failure-fix-body')).toHaveTextContent('curl -fsSL https://claude.ai/install.sh | bash');
+    fireEvent.click(screen.getByTestId('start-failure-copy-install'));
+    expect(writeText).toHaveBeenCalledWith(FIRST_RUN.install.claude);
   });
 
   it('not signed in: the steps in words, a button to Accounts, never a login run', () => {

@@ -31,7 +31,7 @@ const { list, check } = results();
 let run;
 
 const NAMES = ['Universal tool', 'synthetic', 'llm-rating-on-videos', 'Build Super Designing Skills', 'Leak & Public Data-Study', 'deep-research anything',
-  'yt-metrics', 'Shitu Health', 'website', 'notes', 'billing-service', 'docs', 'outreach'];
+  'yt-metrics', 'Example Health', 'website', 'notes', 'billing-service', 'docs', 'outreach'];
 const TITLES = ['what we have on this project', 'anuj work', 'LinkedIn outreach progress', 'I have some questions and points', 'Hi', 'universal-work',
   'grok active chats', 'Full Report', 'elevenlabs voices', 'deep research tool from grok', 'dark web browsing talks', 'local data usability', 'data breaches list',
   'Maximum token throughput', 'PCOD symptoms research', 'What we have on stenography'];

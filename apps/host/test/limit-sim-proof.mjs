@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const WT = '/Users/rahulsoni/idx-wt/w1-limit';
+const WT = process.env.IDX_PROOF_WORKTREE || process.cwd();
 const HOST = join(WT, 'apps/host');
 const data = mkdtempSync(join(tmpdir(), 'idx-limit-proof-'));
 // IDX-1334: the proof gives the host its token (--token), so nothing is written outside the scratch folder and host.json holds none.

@@ -1,6 +1,7 @@
 {
   "name": "@idx/adapter-kimi",
   "version": "0.1.76",
+  "license": "MIT",
   "private": true,
   "description": "IDX Kimi Code driver (chat view over `kimi acp`, on the shared ACP harness base)",
   "type": "module",

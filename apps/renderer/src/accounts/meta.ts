@@ -1,4 +1,4 @@
-import { ACCOUNTS, usageLimitLabel } from '#config';
+import { ACCOUNTS, LIMIT_VIEW, usageLimitLabel } from '#config';
 import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed, limitWindowIdentity } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -177,7 +177,7 @@ const isApproaching = (w: UsageWindowShape): boolean => w.status === 'allowed_wa
  */
 export function usageGlance(u: AccountUsage | undefined, now = Date.now(), model?: string | null): UsageGlance | undefined {
   if (!u) return undefined;
-  const windows = u.windows.filter((w) => (w.percent !== undefined || w.status === 'rejected') && (w.resetsAt === undefined || w.resetsAt > now) && !ACCOUNTS.usage.infoOnly.includes(w.id));
+  const windows = u.windows.filter((w) => (w.percent !== undefined || w.status === 'rejected') && (w.resetsAt === undefined || w.resetsAt > now) && !ACCOUNTS.usage.infoOnly.includes(w.id) && !LIMIT_VIEW.hiddenIds.includes(w.id)); // ticket 1547: a window the limit view hides (Claude's `seven_day_overage_included`, also named "This week") never reaches the Activity list or the strip
   if (windows.length === 0) return undefined;
   const top = [...windows].sort((a, b) => Number(isReached(b, now, model)) - Number(isReached(a, now, model)) || Number(b.covered === true) - Number(a.covered === true) || (b.percent ?? 0) - (a.percent ?? 0))[0]!;
   const tone: UsageTone = windows.some((w) => isReached(w, now, model)) ? 'reached' : windows.filter((w) => windowApplies(w.id, model)).some(isApproaching) ? 'approaching' : 'ok';

@@ -18,7 +18,7 @@ import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { MidRunTracker } from './midrun.js';
 import { PermissionBroker } from './permissions.js';
-import { TurnTracker } from './turn.js';
+import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure';
 import { groupSpawner, newStdoutTap, realQuery, realSessionFns, type QueryFn, type QueryHandle, type SessionStoreFns } from './transport.js';
@@ -94,7 +94,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
   #idleTimer: ReturnType<typeof setTimeout> | undefined;
   /** IDX-158: the CLI's last stderr (the group spawner hands it here); appended to exit failures that lack it. */
   #stderrTail = '';
-  #turnStartedAt = 0;
+  /** undefined = this turn's start was never seen (ticket 1547: it used to be 0, so a reply measured from it read as the whole Unix time). */
+  #turnStartedAt: number | undefined;
   #pendingCheckpoints: string[] = [];
   #turn = new TurnTracker();
   #interrupted = false;
@@ -685,7 +686,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#autoTurn = false;
     if (this.#live) this.#refreshContext(this.#live, result.uuid);
     const { summary, outcome } = this.#turn.finish(result, {
-      interrupted: this.#interrupted, durationMs: now - this.#turnStartedAt,
+      interrupted: this.#interrupted, durationMs: turnDurationMs(this.#turnStartedAt, now, result.duration_ms),
       summaryId: `turn:${result.uuid}`, sessionId: this.sessionId, now,
     });
     if (summary) this.events.emit('message', summary);

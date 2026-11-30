@@ -1,6 +1,7 @@
 {
   "name": "@idx/phone",
   "version": "0.1.94",
+  "license": "MIT",
   "private": true,
   "description": "IDX phone remote: the small web app the host serves to a paired phone (IDX-624)",
   "type": "module",

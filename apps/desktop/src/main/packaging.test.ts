@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ABOUT, DMG_LAYOUT } from '@idx/protocol/config';
@@ -60,18 +60,30 @@ describe('packaging: notification actions (IDX-30)', () => {
   });
 });
 
-describe('packaging: the app\'s own licence (IDX-212: proprietary, not open source)', () => {
+describe('packaging: the app\'s own licence (IDX-1417: MIT)', () => {
   const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
-  it('the repo root has the proprietary All rights reserved LICENSE with the app\'s copyright line', () => {
+  it('the repo root has the MIT LICENSE with the app\'s copyright line', () => {
     const text = readFileSync(join(repo, 'LICENSE'), 'utf8');
+    expect(text).toMatch(/^MIT License\n/);
     expect(text).toContain(ABOUT.copyright);
-    expect(text).toContain('All rights reserved');
-    expect(text).toContain('not open source');
-    expect(text).not.toMatch(/Apache|Permission is hereby granted/i);
-    expect(ABOUT.licence.spdx).toBe('UNLICENSED');
+    expect(text).toContain('Permission is hereby granted, free of charge');
+    expect(text).not.toMatch(/All rights reserved|proprietary|Apache/i);
+    expect(ABOUT.licence.spdx).toBe('MIT');
   });
-  it('the root and the shipped desktop package.json declare it; the bundle copyright is the same string', () => {
-    for (const p of ['package.json', 'apps/desktop/package.json']) {
+  it('every package.json in the repo declares MIT; the bundle copyright is the same string', () => {
+    // Every workspace package (apps, packages, services, up to 3 levels) plus the root; node_modules and dist skipped.
+    const files = ['package.json'];
+    const walk = (rel: string, depth: number): void => {
+      for (const e of readdirSync(join(repo, rel), { withFileTypes: true })) {
+        if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.') || e.name === 'dist') continue;
+        const sub = `${rel}/${e.name}`;
+        if (existsSync(join(repo, sub, 'package.json'))) files.push(`${sub}/package.json`);
+        if (depth > 1) walk(sub, depth - 1);
+      }
+    };
+    for (const top of ['apps', 'packages', 'services']) walk(top, 3);
+    expect(files.length).toBeGreaterThan(10);
+    for (const p of files) {
       expect(JSON.parse(readFileSync(join(repo, p), 'utf8')).license).toBe(ABOUT.licence.spdx);
     }
     expect(config.copyright).toBe(ABOUT.copyright);

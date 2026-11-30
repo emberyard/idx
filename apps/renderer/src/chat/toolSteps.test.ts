@@ -114,7 +114,7 @@ describe('verifier follow-ups (ticket 64)', () => {
     expect(argsSummary({ createIfEmpty: true })).toBe('createIfEmpty true');
     expect(argsSummary({ function: '() => {\n  return 1;\n}' })).toBe('');
     expect(argsSummary({})).toBe('');
-    expect(argsSummary({ cloudId: 'only4values.atlassian.net', jql: 'project = IDX ORDER BY created' })).toBe('project = IDX ORDER BY created');
+    expect(argsSummary({ cloudId: 'example.atlassian.net', jql: 'project = IDX ORDER BY created' })).toBe('project = IDX ORDER BY created');
     expect(argsSummary({ fileKey: 'aB3dE9xYz', code: 'figma.currentPage.selection' })).toBe('fileKey aB3dE9xYz · code figma.currentPage.selection');
     expect(argsSummary({ taskId: '3', status: 'completed' })).toBe('taskId 3 · status completed');
     expect(argsSummary({ actions: [{}, {}, {}] })).toBe('actions ×3');

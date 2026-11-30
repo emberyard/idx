@@ -28,5 +28,5 @@ Developers and technical operators who already live in Claude Code, and increasi
 | A Windows or Linux app | Mac only, Apple Silicon. |
 | A replacement for the CLI | Chat is the default. The same session is still a real terminal. |
 | Account rotation | Every account change is a click of yours. |
-| A finished name | "IDX" is a working name. Private beta. |
+| A finished name | "IDX" is a working name. Open source, MIT. |
 | Antigravity chat on by default | It sits behind a switch that starts off (20 Nov). |
