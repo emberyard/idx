@@ -11,9 +11,7 @@
     "Esc on a working reply says what stops it: press Command-period or Stop."
   ],
   "fixed": [
-    "Activity no longer shows impossible agent hours, and a limit window is listed once.",
-    "After Esc on the Browser's More menu the page comes back at once.",
-    "A Browser tab keeps a readable name when four panes share a narrow window."
+    "Activity no longer shows impossible agent hours, and a limit window is listed once."
   ],
   "behind": [
     "The stable release is cut and published from the Mac with the same checks as before.",
