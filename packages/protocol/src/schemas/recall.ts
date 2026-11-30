@@ -81,6 +81,8 @@ export const RecallFolder = z.object({
   updatedAt: z.number(),
   clis: z.array(RecallCli),
   chats: z.array(RecallHit),
+  /** IDX-1555: the folder is not on disk any more (checked once per page, only for the folders on it); absent = not checked or there. */
+  missing: z.boolean().optional(),
 });
 export type RecallFolder = z.infer<typeof RecallFolder>;
 

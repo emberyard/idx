@@ -219,7 +219,8 @@ export class RecallService {
   folders(p: RecallFoldersParams): RecallFolder[] {
     const idx = this.index();
     if (!idx) return [];
-    return idx.folders(p).map((f) => ({ ...f, chats: f.chats.map((h) => this.withHeld(h)) }));
+    // IDX-1555: one existence check per folder on this page (at most `RECALL.folders.maxLimit`), never per chat.
+    return idx.folders(p).map((f) => ({ ...f, chats: f.chats.map((h) => this.withHeld(h)), ...(f.folder && !existsSync(f.folder) ? { missing: true } : {}) }));
   }
 
   private withHeld(h: RecallHit): RecallHit {

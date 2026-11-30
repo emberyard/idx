@@ -7,6 +7,7 @@ import { formatAge } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { shortPath } from '../browse/Browser';
 import { continueHere, folderName, openPastChat, projectsByFolder, resumePlan, whenText, whereText } from '../recall/pastChat';
+import { tuned } from '../theme/prefs';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { isListedProject, projectLabel } from '../store/selectors';
 import { Badge, Button, DropdownMenu, EmptyState, IconButton, SearchField, Segmented, SkeletonList, Switch, toast, Tooltip, Truncate, type MenuEntry, VirtualList } from '../ui';
@@ -30,11 +31,13 @@ function MoreRow({ onVisible }: { onVisible(): void }) {
   return <p role="status" className="flex h-full items-center px-3 text-xs text-muted-foreground">{P.loadingMore}</p>;
 }
 
-function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder = false }: {
+function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder = false, folderMissing = false }: {
   hit: RecallHit; now: number; projects: Readonly<Record<string, { id: string; name: string; path: string }>>; projectByFolder: ReadonlyMap<string, string>;
   onResume(hit: RecallHit): void; onRead(hit: RecallHit): void;
   /** ticket 1405: under its folder's header the second line is the opening message (the folder is already said above). */
   inFolder?: boolean;
+  /** IDX-1555: the folder is gone from the disk: Resume is dimmed with the reason, Read still works. */
+  folderMissing?: boolean;
 }) {
   const plan = resumePlan(hit, projectByFolder);
   const projectId = projectByFolder.get(hit.folder.replace(/\/+$/, ''));
@@ -61,12 +64,17 @@ function Row({ hit, now, projects, projectByFolder, onResume, onRead, inFolder =
           <Tooltip label={plan.why ?? P.readOnlyWhy(cliName)}>
             <span data-testid="past-chat-readonly" className="px-1 text-xs text-muted-foreground">{P.readOnly}</span>
           </Tooltip>
-        ) : plan.kind === 'none' ? null : (
-          <Button size="sm" variant={plan.kind === 'open-held' ? 'secondary' : 'primary'} data-testid="past-chat-resume" data-plan={plan.kind} onClick={() => onResume(hit)}
-            aria-label={`${plan.kind === 'open-held' ? P.open : plan.kind === 'add-and-import' ? P.addAndResume : P.resume}: ${hit.title}`}>
-            {plan.kind === 'open-held' ? P.open : plan.kind === 'add-and-import' ? P.addAndResume : P.resume}
-          </Button>
-        )}
+        ) : plan.kind === 'none' ? null : (() => {
+          const adds = plan.kind === 'add-and-import';
+          const gone = adds && folderMissing;
+          const label = plan.kind === 'open-held' ? P.open : P.resume;
+          const btn = (
+            <Button size="sm" variant={plan.kind === 'open-held' ? 'secondary' : 'primary'} data-testid="past-chat-resume" data-plan={plan.kind} disabled={gone} onClick={() => onResume(hit)}
+              aria-label={`${label}: ${hit.title}`}>{label}</Button>
+          );
+          // IDX-1555: one name for the one action; the tooltip says which folder a click adds (or why it cannot).
+          return adds ? <Tooltip label={gone ? P.folderMissingWhy(plan.folder) : P.resumeAddsFolder(plan.folder)}><span className="inline-flex">{btn}</span></Tooltip> : btn;
+        })()}
         <Button size="sm" variant="ghost" data-testid="past-chat-read" aria-label={`${P.read}: ${hit.title}`} onClick={() => onRead(hit)}>{P.read}</Button>
         {menu.length > 0 ? (
           <DropdownMenu label={P.more} align="end" entries={menu} trigger={(p) => <IconButton {...p} label={`${P.more}: ${hit.title}`} size="sm" variant="quiet"><Ellipsis /></IconButton>} />
@@ -94,25 +102,25 @@ function FolderGroup({ group, now, projects, projectByFolder, onResume, onRead, 
     <section data-testid="past-folder" data-folder={group.folder} aria-label={name} className="flex flex-col border-b border-border pb-2 last:border-b-0">
       <header className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-3 pb-1 pt-3">
         <Folder aria-hidden className="size-icon-status shrink-0 text-muted-foreground" />
-        <span className="flex min-w-0 flex-1 basis-64 items-baseline gap-2">
-          <Truncate text={name} className="shrink-0 font-medium text-foreground" />
+        <span className="flex min-w-0 flex-1 basis-64 flex-col">
+          <Truncate text={name} className="font-medium text-foreground" />
           {group.folder ? <Truncate text={shortPath(group.folder)} full={group.folder} className="min-w-0 text-xs text-muted-foreground" /> : null}
         </span>
         <span className="flex shrink-0 items-center gap-1" aria-hidden>{group.clis.map((c) => <PastCliMark key={c} cli={c} />)}</span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground" data-testid="past-folder-count">{P.chatCount(group.count)}</span>
-        {project ? <Badge tone="neutral" data-testid="past-folder-project">{P.isProject}</Badge> : group.folder ? (
-          <Tooltip label={P.addAsProjectHint(group.folder)}>
-            <Button size="xs" variant="secondary" data-testid="past-folder-add" onClick={() => onAdd(group.folder)}><FolderPlus aria-hidden />{P.addAsProject}</Button>
-          </Tooltip>
-        ) : null}
+        {project ? <Badge tone="neutral" data-testid="past-folder-project">{P.isProject}</Badge> : null}
         {group.count > group.chats.length ? (
           <Button size="xs" variant="quiet" data-testid="past-folder-all" onClick={() => onShowAll(group)}>{P.showAll(group.count)}</Button>
+        ) : null}
+        {!project && group.folder && !group.missing ? (
+          <DropdownMenu label={P.folderMenu} align="end" entries={[{ kind: 'item', id: 'add-project', label: P.addAsProject, icon: FolderPlus, onSelect: () => onAdd(group.folder) } as MenuEntry]}
+            trigger={(p) => <IconButton {...p} label={`${P.folderMenu}: ${name}`} size="sm" variant="quiet" data-testid="past-folder-menu"><Ellipsis /></IconButton>} />
         ) : null}
       </header>
       <div role="list" aria-label={name} className="flex flex-col px-1">
         {group.chats.map((hit) => (
           <div key={hit.id} className="py-1">
-            <Row hit={hit} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder />
+            <Row hit={hit} now={now} projects={projects} projectByFolder={projectByFolder} onResume={onResume} onRead={onRead} inFolder folderMissing={group.missing === true} />
           </div>
         ))}
       </div>
@@ -209,12 +217,29 @@ export function PastChatsTab() {
     }
   }, [client, groupFilters]);
   useEffect(() => { if (!grouped) return; setPhase('loading'); setGroupsDone(false); void loadGroups(0); }, [grouped, loadGroups, state === 'ready' || state === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
-  const addFolder = async (path: string) => {
+  // IDX-1555: the folder becomes a project through the ordinary `project.create`; one calm toast names it and offers Undo. Undo takes the project
+  // out of IDX only (never anything on disk), and only while nothing but the chat this click opened was created in it.
+  const addFolder = async (path: string, chatsAllowed = 0): Promise<{ id: string } | null> => {
     try {
       const p = await client.call('project.create', { path });
       store.setState((s) => ({ projects: { ...s.projects, [p.id]: p } }));
-      toast({ title: P.added(projectLabel(p)) });
-    } catch { toast({ title: P.addFailed, tone: 'error' }); }
+      const name = projectLabel(p);
+      toast({
+        title: P.added(name), durationMs: tuned('undoToastMs'),
+        action: { label: P.undo, onClick: () => {
+          if (Object.values(store.getState().sessions).filter((x) => x.projectId === p.id).length > chatsAllowed) { toast({ title: P.undoKept(name) }); return; }
+          void (async () => {
+            try {
+              await client.call('project.archive', { projectId: p.id });
+              await client.call('project.delete', { projectId: p.id });
+              store.setState((s) => { const { [p.id]: _gone, ...rest } = s.projects; return { projects: rest, archiveRev: s.archiveRev + 1 }; });
+              toast({ title: P.undone(name) });
+            } catch { toast({ title: P.failed, tone: 'error' }); }
+          })();
+        } },
+      });
+      return p;
+    } catch { toast({ title: P.addFailed, tone: 'error' }); return null; }
   };
 
   const resume = async (hit: RecallHit) => {
@@ -223,12 +248,8 @@ export function PastChatsTab() {
     // ticket 1405: one click into the chat (the host adopts it); the Started elsewhere dialog only when it cannot.
     if (plan.kind === 'import') { await continueHere(actions, plan.projectId, hit.cli, hit.nativeId); return; }
     if (plan.kind === 'add-and-import') {
-      let p;
-      try {
-        p = await client.call('project.create', { path: plan.folder });
-        store.setState((s) => ({ projects: { ...s.projects, [p!.id]: p! } }));
-      } catch { toast({ title: P.addFailed, tone: 'error' }); return; }
-      await continueHere(actions, p.id, hit.cli, hit.nativeId);
+      const p = await addFolder(plan.folder, 1);
+      if (p) await continueHere(actions, p.id, hit.cli, hit.nativeId);
     }
   };
   const turnOn = async () => {

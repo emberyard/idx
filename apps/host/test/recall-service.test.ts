@@ -42,6 +42,16 @@ async function setup(store: Partial<HostSettings> = {}): Promise<{ svc: RecallSe
 
 const json = (t: { text: string }): Record<string, unknown> => JSON.parse(t.text) as Record<string, unknown>;
 
+describe('IDX-1555 folders say when they are gone', () => {
+  it('marks a folder that is not on disk as missing', async () => {
+    const { svc } = await setup();
+    const all = svc.folders({});
+    expect(all.length).toBeGreaterThan(0);
+    for (const f of all) expect(f.missing).toBe(f.folder ? true : undefined); // the fixture folders (/work/...) are not on this disk; '' = no folder recorded
+    svc.stop();
+  });
+});
+
 describe('IDX-920 past chats service', () => {
   it('status, search and the reader (held chat and project named)', async () => {
     const { svc } = await setup();
