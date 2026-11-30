@@ -1,0 +1,7 @@
+{
+  "headline": "Three create actions, three icons",
+  "new": [
+    "New chat, New chat in a project and Add project each have their own icon, so they no longer all look like a plus.",
+    "Every project in the sidebar now shows its New chat in this project mark all the time, faint until you point at the row or tab to it."
+  ]
+}

@@ -294,6 +294,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
  * - No hover on the device (touch): controls are always shown.
  */
 [data-reveal] { opacity: 0; }
+/* ticket 1557: a control that stays on screen, quiet, and goes to full strength with the rest of its row's actions (same group rule below). */
+[data-reveal][data-reveal-faint] { opacity: var(--idx-effect-faint-opacity); }
 [data-reveal-in] { display: none; }
 /* Shown at once (--reveal-delay is cut while active); after the pointer leaves, the leave delay, then the fade. Reduced motion keeps the delay, cuts the fade. */
 @media (prefers-reduced-motion: no-preference) {
@@ -320,7 +322,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   &[data-reveal-out] { display: none; }
   &[data-reveal-narrow] { grid-column: 1 / 2; }
 }
-@media (hover: none) { [data-reveal] { opacity: 1; } [data-reveal-rest] { opacity: 0; } [data-reveal-in] { display: revert-layer; } [data-reveal-out] { display: none; } }
+@media (hover: none) { [data-reveal], [data-reveal][data-reveal-faint] { opacity: 1; } [data-reveal-rest] { opacity: 0; } [data-reveal-in] { display: revert-layer; } [data-reveal-out] { display: none; } }
 /* RevealSlot: the resting content and the control share one grid cell, so the slot is as wide as the wider of them, always. */
 [data-reveal-slot] { display: inline-grid; align-items: center; justify-items: end; }
 [data-reveal-slot] > * { grid-area: 1 / 1; }
