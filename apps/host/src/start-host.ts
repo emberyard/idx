@@ -29,6 +29,7 @@ import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
 import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE } from '@idx/protocol/config';
+import { RECALL } from '@idx/protocol/config-recall';
 import { AccountMetaStore } from './accounts/account-meta.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
@@ -1064,7 +1065,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
-  const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
+  const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, recallOn: () => settings.get().recallIndex ?? RECALL.defaults.index, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-920: Past chats (every CLI's saved chats on this Mac, read-only, in an index file of its own; the pass starts after a delay).
   const recall = new RecallService({
     dataDir: paths.root, log, now, settings, ...(options.recallHomes ? { homes: options.recallHomes } : {}),
@@ -1083,7 +1084,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
   const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
   const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
-  sessions.whenChatText = () => { recall.poke(); };
+  sessions.whenChatText = (id) => { let folder: string | undefined; try { folder = sessions.cwdFor(sessions.get(id)); } catch { /* unknown chat: the newest known files are still looked at */ } recall.poke(folder); };
   sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
   outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.

@@ -1,6 +1,7 @@
 {
   "name": "@idx/link",
   "version": "0.0.1",
+  "license": "MIT",
   "private": true,
   "description": "IDX remote-access cryptographic core (IDX-1185 L1): Noise IK and IKpsk2, frames, pairing QR, step-up challenges. No network, no disk, no clock.",
   "type": "module",

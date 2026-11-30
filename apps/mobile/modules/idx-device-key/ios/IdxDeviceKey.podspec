@@ -4,7 +4,7 @@ Pod::Spec.new do |s|
   s.version        = '1.0.0'
   s.summary        = 'IDX device key: a P-256 key in the Secure Enclave that signs without a prompt'
   s.description    = s.summary
-  s.license        = 'UNLICENSED'
+  s.license        = 'MIT'
   s.author         = 'IDX'
   s.homepage       = 'https://github.com/emberyard/idx'
   s.platforms      = { :ios => '16.4' }

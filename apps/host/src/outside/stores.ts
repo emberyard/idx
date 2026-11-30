@@ -71,6 +71,18 @@ export async function cwdForms(cwd: string): Promise<string[]> {
 /** Newest first, capped (a huge store never stalls a list). */
 const newest = <T extends { lastModified: number }>(rows: T[]): T[] => rows.sort((a, b) => b.lastModified - a.lastModified).slice(0, OUTSIDE_CHATS.scanLimit);
 
+/**
+ * IDX-1555: what one background pass lists once and shares across projects. Codex's rollouts (walk + head reads) and Kimi's session index
+ * are the same for every project, so a pass reads each once and groups by folder in memory; nothing is kept after the pass. A caller with
+ * no pass passes nothing and gets a fresh one (the old per-call behaviour). `calls` counts the real store reads (tests).
+ */
+export interface PassListings {
+  codex?: Promise<CodexRow[]> | undefined;
+  kimi?: Promise<KimiLine[] | null> | undefined;
+  calls: { codex: number; kimi: number };
+}
+export const newPassListings = (): PassListings => ({ calls: { codex: 0, kimi: 0 } });
+
 // ---------------------------------------------------------------- Gemini CLI
 
 /** `<home>/.gemini/tmp/<slug>/chats/session-*.json(l)` for this folder (projects.json slug, or a dir whose `.project_root` names it). */
@@ -238,17 +250,30 @@ export async function parseCursor(file: string): Promise<Parsed> {
  */
 const TAGS = /[\u{E0000}-\u{E007F}]/gu;
 const clean = (s: unknown): string | undefined => (typeof s === 'string' ? s.replace(TAGS, '').trim() || undefined : undefined);
-export async function listKimi(h: StoreHomes, cwd: string | null): Promise<Array<Found & { file: string }>> {
-  const out: Array<Found & { file: string }> = [];
-  // IDX-1405: `cwd` null = every folder (Past chats); the caps are the same.
-  const forms = cwd === null ? null : new Set(await cwdForms(cwd));
+interface KimiLine { sessionId: string; sessionDir: string; workDir: string }
+/** The whole `session_index.jsonl` once (null = unreadable or absent). */
+async function readKimiIndex(h: StoreHomes): Promise<KimiLine[] | null> {
   let index: string;
-  try { index = await readFile(join(h.kimiHome, 'session_index.jsonl'), 'utf8'); } catch { return []; }
+  try { index = await readFile(join(h.kimiHome, 'session_index.jsonl'), 'utf8'); } catch { return null; }
+  const lines: KimiLine[] = [];
   for (const line of index.split('\n')) {
     if (!line.trim()) continue;
     let r: unknown;
     try { r = JSON.parse(line); } catch { continue; }
-    if (!isObj(r) || typeof r.sessionId !== 'string' || typeof r.sessionDir !== 'string' || typeof r.workDir !== 'string' || (forms !== null && !forms.has(r.workDir))) continue;
+    if (!isObj(r) || typeof r.sessionId !== 'string' || typeof r.sessionDir !== 'string' || typeof r.workDir !== 'string') continue;
+    lines.push({ sessionId: r.sessionId, sessionDir: r.sessionDir, workDir: r.workDir });
+  }
+  return lines;
+}
+export async function listKimi(h: StoreHomes, cwd: string | null, shared: PassListings = newPassListings()): Promise<Array<Found & { file: string }>> {
+  const out: Array<Found & { file: string }> = [];
+  // IDX-1405: `cwd` null = every folder (Past chats); the caps are the same.
+  const forms = cwd === null ? null : new Set(await cwdForms(cwd));
+  // IDX-1555: the index is read once per pass; each project then takes its own folder's lines (and stats only those sessions).
+  const index = await (shared.kimi ??= (shared.calls.kimi++, readKimiIndex(h)));
+  if (index === null) return [];
+  for (const r of index) {
+    if (forms !== null && !forms.has(r.workDir)) continue;
     if (out.some((o) => o.nativeId === r.sessionId)) continue;
     const dir = r.sessionDir;
     const file = join(dir, 'agents', 'main', 'wire.jsonl');
@@ -305,8 +330,9 @@ export async function parseKimi(file: string): Promise<Parsed> {
  */
 const codexText = (content: unknown): string => (Array.isArray(content) ? content.flatMap((c) => (isObj(c) && typeof c.text === 'string' ? [c.text] : [])).join('\n') : '').trim();
 const codexNoise = (t: string): boolean => t.startsWith('<environment_context>') || t.startsWith('<user_instructions>') || t.startsWith('<system-reminder>');
-export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found & { file: string }>> {
-  const forms = new Set(await cwdForms(cwd));
+type CodexRow = Found & { file: string; rolloutFolder: string };
+/** The newest `filesChecked` rollouts of the whole store, each with the folder its first line names (no folder filter: shared by every project of a pass). */
+async function readCodexAll(h: StoreHomes): Promise<CodexRow[]> {
   const files: Array<{ file: string; mtimeMs: number; size: number }> = [];
   const walk = async (dir: string, depth: number): Promise<void> => {
     for (const n of await names(dir)) {
@@ -317,7 +343,7 @@ export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found
   };
   await walk(join(h.codexHome ?? join(h.home, '.codex'), 'sessions'), 3);
   files.sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const out: Array<Found & { file: string }> = [];
+  const out: CodexRow[] = [];
   for (const f of files.slice(0, OUTSIDE_CHATS.codex.filesChecked)) {
     let head = '';
     try {
@@ -343,8 +369,20 @@ export async function listCodex(h: StoreHomes, cwd: string): Promise<Array<Found
         first = r.payload.message.trim().slice(0, OUTSIDE_CHATS.codex.firstPromptChars);
       }
     }
-    if (id === undefined || folder === undefined || !forms.has(folder) || out.some((o) => o.nativeId === id)) continue;
-    out.push({ cli: 'codex', nativeId: id, lastModified: f.mtimeMs, ...(created !== undefined ? { createdAt: created } : {}), firstPrompt: first, countUnit: 'messages', readable: true, fingerprint: `${f.mtimeMs}:${f.size}`, size: f.size, file: f.file });
+    if (id === undefined || folder === undefined) continue;
+    out.push({ cli: 'codex', nativeId: id, lastModified: f.mtimeMs, ...(created !== undefined ? { createdAt: created } : {}), firstPrompt: first, countUnit: 'messages', readable: true, fingerprint: `${f.mtimeMs}:${f.size}`, size: f.size, file: f.file, rolloutFolder: folder });
+  }
+  return out;
+}
+
+export async function listCodex(h: StoreHomes, cwd: string, shared: PassListings = newPassListings()): Promise<Array<Found & { file: string }>> {
+  const forms = new Set(await cwdForms(cwd));
+  // IDX-1555: walked and head-read once per pass, then grouped by folder here (same caps as before: the newest `filesChecked` files of the store).
+  const all = await (shared.codex ??= (shared.calls.codex++, readCodexAll(h)));
+  const out: Array<Found & { file: string }> = [];
+  for (const { rolloutFolder, ...row } of all) {
+    if (!forms.has(rolloutFolder) || out.some((o) => o.nativeId === row.nativeId)) continue;
+    out.push(row);
   }
   return newest(out);
 }
@@ -384,38 +422,100 @@ const withOpenCodeDb = <T>(file: string, f: (db: Database.Database) => T): T | u
   let db: Database.Database | undefined;
   try { db = new Database(file, { readonly: true, fileMustExist: true }); return f(db); } catch { return undefined; } finally { try { db?.close(); } catch { /* closed */ } }
 };
-export async function listOpenCode(h: StoreHomes, cwd: string | null): Promise<Array<Found & { file: string }>> {
+
+/**
+ * IDX-1555: OpenCode has two store shapes. The newer one (2.x) keeps `session_v2` + `session_message`. Versions up to 1.19.6 (checked in the
+ * public source, anomalyco/opencode tag v1.19.6, packages/core/src/session/sql.ts and packages/schema/src/v1/session.ts) keep `session`
+ * (same id / directory / title / parent_id / time_created / time_updated / time_archived columns), `message` (id, session_id, time_created,
+ * data JSON with `role`) and `part` (id, message_id, session_id, data JSON: `type` text | reasoning | tool, `text`, `tool`, `callID`, `state.input`).
+ * The shape is read from `sqlite_master` and `PRAGMA table_info` (read-only); a column that is not there is simply absent for that field.
+ */
+export type OpenCodeShape = { kind: 'v2' | 'legacy'; sessionTable: string; sessionCols: ReadonlySet<string>; hasPart: boolean } | { kind: 'unsupported'; reason: string };
+export function openCodeShape(db: Database.Database): OpenCodeShape {
+  const tables = new Set((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((r) => r.name));
+  const cols = (t: string): Set<string> => new Set((db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((r) => r.name));
+  const kind = tables.has('session_v2') && tables.has('session_message') ? 'v2' : tables.has('session') && tables.has('message') ? 'legacy' : undefined;
+  if (!kind) return { kind: 'unsupported', reason: 'no session_v2 / session_message and no session / message tables' };
+  const sessionTable = kind === 'v2' ? 'session_v2' : 'session';
+  const sessionCols = cols(sessionTable);
+  if (!sessionCols.has('id') || !sessionCols.has('directory')) return { kind: 'unsupported', reason: `${sessionTable} has no id or directory column` };
+  if (kind === 'legacy') {
+    const m = cols('message');
+    if (!m.has('session_id') || !m.has('data')) return { kind: 'unsupported', reason: 'message has no session_id or data column' };
+  }
+  return { kind, sessionTable, sessionCols, hasPart: kind === 'legacy' && tables.has('part') };
+}
+/** The shape of the db at `file` (throws when it cannot be opened); used by the Past chats probe. */
+export function openCodeShapeOf(file: string): OpenCodeShape {
+  const db = new Database(file, { readonly: true, fileMustExist: true });
+  try { return openCodeShape(db); } finally { db.close(); }
+}
+const warnedShapes = new Set<string>();
+const warnShapeOnce = (file: string, reason: string, log?: (m: string) => void): void => {
+  const key = `${file}|${reason}`;
+  if (warnedShapes.has(key)) return;
+  warnedShapes.add(key);
+  log?.(`unsupported OpenCode store shape (${reason}); its chats are not listed`);
+};
+
+export async function listOpenCode(h: StoreHomes, cwd: string | null, log?: (m: string) => void): Promise<Array<Found & { file: string }>> {
   const file = opencodeDbPath(h);
   const st = await statOf(file);
   if (!st) return [];
   // IDX-1405: `cwd` null = every folder (Past chats); the row cap is the same.
   const forms = cwd === null ? null : await cwdForms(cwd);
   const rows = withOpenCodeDb(file, (db) => {
-    const marks = (forms ?? []).map(() => '?').join(',');
-    return db.prepare(`SELECT s.id, s.title, s.directory AS dir, s.time_created AS created, s.time_updated AS updated,
-        (SELECT json_extract(m.data, '$.text') FROM session_message m WHERE m.session_id = s.id AND m.type = 'user' ORDER BY m.seq LIMIT 1) AS first,
-        (SELECT COUNT(*) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user','assistant')) AS n
-      FROM session_v2 s WHERE s.parent_id IS NULL AND s.time_archived IS NULL ${forms === null ? '' : `AND s.directory IN (${marks})`} ORDER BY s.time_updated DESC LIMIT ?`)
-      .all(...(forms ?? []), OUTSIDE_CHATS.scanLimit) as Array<{ id: string; title: string | null; dir: string | null; created: number; updated: number; first: string | null; n: number }>;
+    const shape = openCodeShape(db);
+    if (shape.kind === 'unsupported') { warnShapeOnce(file, shape.reason, log); return []; }
+    const c = (name: string, as: string): string => (shape.sessionCols.has(name) ? `s.${name} AS ${as}` : `NULL AS ${as}`);
+    const where = [shape.sessionCols.has('parent_id') ? 's.parent_id IS NULL' : '1=1', shape.sessionCols.has('time_archived') ? 's.time_archived IS NULL' : '1=1'];
+    if (forms !== null) where.push(`s.directory IN (${forms.map(() => '?').join(',')})`);
+    const order = shape.sessionCols.has('time_updated') ? 's.time_updated DESC' : 's.rowid DESC';
+    const counts = shape.kind === 'v2'
+      ? `(SELECT json_extract(m.data, '$.text') FROM session_message m WHERE m.session_id = s.id AND m.type = 'user' ORDER BY m.seq LIMIT 1) AS first,
+         (SELECT COUNT(*) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user','assistant')) AS n`
+      : `${shape.hasPart
+        ? `(SELECT json_extract(p.data, '$.text') FROM message m JOIN part p ON p.message_id = m.id WHERE m.session_id = s.id AND json_extract(m.data, '$.role') = 'user'
+             AND json_extract(p.data, '$.type') = 'text' AND COALESCE(json_extract(p.data, '$.synthetic'), 0) = 0 AND COALESCE(json_extract(p.data, '$.ignored'), 0) = 0
+             ORDER BY m.time_created, m.id, p.id LIMIT 1) AS first`
+        : 'NULL AS first'},
+         (SELECT COUNT(*) FROM message m WHERE m.session_id = s.id AND json_extract(m.data, '$.role') IN ('user','assistant')) AS n`;
+    return db.prepare(`SELECT s.id AS id, ${c('title', 'title')}, s.directory AS dir, ${c('time_created', 'created')}, ${c('time_updated', 'updated')}, ${counts}
+      FROM ${shape.sessionTable} s WHERE ${where.join(' AND ')} ORDER BY ${order} LIMIT ?`)
+      .all(...(forms ?? []), OUTSIDE_CHATS.scanLimit) as Array<{ id: string; title: string | null; dir: string | null; created: number | null; updated: number | null; first: string | null; n: number }>;
   });
   const out: Array<Found & { file: string }> = [];
   for (const r of rows ?? []) {
     if (r.n === 0) continue; // a session OpenCode made at start and never used
+    const updated = typeof r.updated === 'number' ? r.updated : st.mtimeMs;
     out.push({
-      cli: 'opencode', nativeId: r.id, lastModified: r.updated, createdAt: r.created, title: r.title?.trim() || undefined, firstPrompt: r.first?.trim() || undefined,
-      storeCount: r.n, countUnit: 'messages', readable: true, fingerprint: `${r.updated}:${r.n}`, size: st.size, file: `${file}#${r.id}`, folder: r.dir ?? undefined,
+      cli: 'opencode', nativeId: r.id, lastModified: updated, ...(typeof r.created === 'number' ? { createdAt: r.created } : {}), title: r.title?.trim() || undefined, firstPrompt: r.first?.trim() || undefined,
+      storeCount: r.n, countUnit: 'messages', readable: true, fingerprint: `${updated}:${r.n}`, size: st.size, file: `${file}#${r.id}`, folder: r.dir ?? undefined,
     });
   }
   return newest(out);
 }
 
-/** `session_message` rows -> messages: the user's text, and the assistant's text parts and tool calls (reasoning is not shown). */
+const openCodeTool = (name: string): string => (name === 'shell' || name === 'bash' ? 'Bash' : name === 'write' ? 'Write' : name === 'edit' ? 'Edit' : name === 'read' ? 'Read' : name);
+
+/** The chat's messages: the user's text, and the assistant's text parts and tool calls (reasoning is not shown). */
 export async function parseOpenCode(fileAndId: string): Promise<Parsed> {
   const at = fileAndId.lastIndexOf('#');
   const file = fileAndId.slice(0, at), id = fileAndId.slice(at + 1);
-  const rows = withOpenCodeDb(file, (db) => db.prepare("SELECT id, type, data, time_created AS ts FROM session_message WHERE session_id = ? AND type IN ('user','assistant') ORDER BY seq").all(id) as Array<{ id: string; type: 'user' | 'assistant'; data: string; ts: number }>);
   const messages: DriverMessage[] = [];
-  for (const r of rows ?? []) {
+  const rows = withOpenCodeDb(file, (db) => {
+    const shape = openCodeShape(db);
+    if (shape.kind === 'unsupported') return { legacy: false, v2: [], msgs: [], parts: [] as Array<{ message_id: string; data: string }> };
+    if (shape.kind === 'v2') {
+      return { legacy: false, v2: db.prepare("SELECT id, type, data, time_created AS ts FROM session_message WHERE session_id = ? AND type IN ('user','assistant') ORDER BY seq").all(id) as Array<{ id: string; type: 'user' | 'assistant'; data: string; ts: number }>, msgs: [], parts: [] };
+    }
+    const msgs = db.prepare("SELECT id, data, time_created AS ts FROM message WHERE session_id = ? AND json_extract(data, '$.role') IN ('user','assistant') ORDER BY time_created, id").all(id) as Array<{ id: string; data: string; ts: number | null }>;
+    const parts = shape.hasPart ? db.prepare('SELECT message_id, data FROM part WHERE session_id = ? ORDER BY id').all(id) as Array<{ message_id: string; data: string }> : [];
+    return { legacy: true, v2: [], msgs, parts };
+  });
+  if (!rows) return { messages };
+  const toolPart = (name: string, callId: unknown, input: unknown, fallback: string): Part => ({ type: 'tool_use', id: typeof callId === 'string' ? callId : fallback, name: openCodeTool(name), input: isObj(input) ? input : {} });
+  for (const r of rows.v2) {
     let d: unknown;
     try { d = JSON.parse(r.data); } catch { continue; }
     if (!isObj(d)) continue;
@@ -426,13 +526,31 @@ export async function parseOpenCode(fileAndId: string): Promise<Parsed> {
       for (const c of Array.isArray(d.content) ? d.content : []) {
         if (!isObj(c)) continue;
         if (c.type === 'text' && typeof c.text === 'string' && c.text.trim()) parts.push({ type: 'text', text: c.text });
-        else if (c.type === 'tool' && typeof c.name === 'string') {
-          const input = isObj(c.state) && isObj(c.state.input) ? c.state.input : {};
-          parts.push({ type: 'tool_use', id: typeof c.id === 'string' ? c.id : `opencode-tool:${r.id}`, name: c.name === 'shell' ? 'Bash' : c.name === 'write' ? 'Write' : c.name === 'edit' ? 'Edit' : c.name === 'read' ? 'Read' : c.name, input });
-        }
+        else if (c.type === 'tool' && typeof c.name === 'string') parts.push(toolPart(c.name, c.id, isObj(c.state) ? c.state.input : undefined, `opencode-tool:${r.id}`));
       }
     }
     if (parts.length > 0) messages.push({ id: `opencode-db:${r.id}`, sessionId: 'outside', role: r.type, ts: r.ts, parts });
+  }
+  if (rows.legacy) {
+    const byMessage = new Map<string, unknown[]>();
+    for (const p of rows.parts) {
+      let d: unknown;
+      try { d = JSON.parse(p.data); } catch { continue; }
+      byMessage.set(p.message_id, [...(byMessage.get(p.message_id) ?? []), d]);
+    }
+    for (const m of rows.msgs) {
+      let info: unknown;
+      try { info = JSON.parse(m.data); } catch { continue; }
+      const role = isObj(info) ? info.role : undefined;
+      if (role !== 'user' && role !== 'assistant') continue;
+      const parts: Part[] = [];
+      for (const c of byMessage.get(m.id) ?? []) {
+        if (!isObj(c) || c.ignored === true) continue;
+        if (c.type === 'text' && typeof c.text === 'string' && c.text.trim() && !(role === 'user' && c.synthetic === true)) parts.push({ type: 'text', text: role === 'user' ? c.text.trim() : c.text });
+        else if (c.type === 'tool' && role === 'assistant' && typeof c.tool === 'string') parts.push(toolPart(c.tool, c.callID, isObj(c.state) ? c.state.input : undefined, `opencode-tool:${m.id}`));
+      }
+      if (parts.length > 0) messages.push({ id: `opencode-db:${m.id}`, sessionId: 'outside', role, ts: m.ts ?? 0, parts });
+    }
   }
   return { messages };
 }

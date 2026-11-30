@@ -889,6 +889,11 @@ export const methods = {
     params: z.object({ id: Id }),
     result: z.object({ status: z.enum(['ok', 'off', 'failed', 'capped', 'busy', 'empty']), session: Session.optional() }),
   },
+  /** IDX-1553: the chat models the local Ollama has installed (a GET to the loopback address; nothing is pulled). `reachable` false = it did not answer. */
+  'session.smartModels': {
+    params: z.object({}).strict(),
+    result: z.object({ reachable: z.boolean(), models: z.array(z.object({ name: z.string(), size: z.number().optional() })) }),
+  },
   'session.archive': { params: ById, result: Session },
   /** IDX addition (Settings ▸ Archive): back in the sidebar, not live (the next send resumes it); its project is un-archived too. */
   'session.unarchive': { params: ById, result: Session },

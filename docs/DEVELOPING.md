@@ -1558,8 +1558,8 @@ file; a systemd user unit is in `apps/host/deploy/`. CI on main runs `scripts/he
 
 ## Licence status
 
-IDX is private and proprietary: all rights reserved (see `LICENSE`; `package.json` says `UNLICENSED`). It is not open
-source. The licence may change: whether to open it is undecided, and nothing public should say otherwise until it is.
+IDX is open source under the MIT License (see `LICENSE`; every `package.json` says `"license": "MIT"`, checked by
+`apps/desktop/src/main/packaging.test.ts`). Contributions need a DCO sign-off: see `CONTRIBUTING.md`.
 
 ## Uninstall
 

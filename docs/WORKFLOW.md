@@ -6,7 +6,7 @@
 
 - Start a lane from `dev`: `feat/<KEY>-<name>`.
 - Open the pull request into `dev`.
-- Promote `dev` into `main` with a merge commit (do not squash). Title: `<KEY> Promote dev to main`. Head branch `dev` is enough even with another title.
+- Promote `dev` into `main` with a squash (the repo allows squash merges only; the last four promotions were squashes). Title: `<KEY> Promote dev to main`. Head branch `dev` is enough even with another title.
 - Official releases run only from `main`, the same way they do today (`scripts/release/release.mjs`, tag `v*`, `release.yml`, `promote.yml`).
 
 ## The dev gate
@@ -84,7 +84,7 @@ Promotion pull requests still need `gate`, and `gate` is green on a promotion on
 
 ## What was rejected
 
-- Squash-merging `dev` into `main`. A squash hides the lane history the promotion is supposed to carry. The promotion is a merge commit.
+- A merge commit for the promotion. The repo setting allows squash only, so the promotion is a squash.
 - Publishing the nightly onto the `latest` feed, or reusing the stable app id. Either one can replace `/Applications/IDX.app` or open the real database.
 - Running the nightly migration against the stable database and "just not writing". A newer schema on that file locks the stable app out. Separate folders are the fix.
 - Making the light lane the default for `main`. Official releases need the full gate on the commit they tag.

@@ -7,7 +7,7 @@
  * leaves it (a ⌘K row, the reader, a chat's tool answer).
  * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
-import { PAST_CHAT_TOOLS } from './config.js';
+import { AGENT_HISTORY_NAMES, agentHistoryList, PAST_CHAT_TOOLS } from './config.js';
 
 export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity', 'kimi', 'opencode'] as const;
 export type RecallCliId = (typeof RECALL_CLIS)[number];
@@ -54,8 +54,10 @@ export const RECALL = {
     batchRows: 200,
     yieldMs: 2,
     maxWholeFileBytes: 32 << 20,
-    /** Files looked at per pass (newest first); more are picked up by the next pass. */
+    /** Files READ per full pass (real chats first, then newest first); the rest are read by the next pass. It never limits what is remembered: a file that still exists keeps its row. */
     maxFilesPerPass: 6000,
+    /** IDX-1555: a hot pass (after a chat write) looks again at this many of the newest known files, plus the written chat's own folder, and reads at most this many. */
+    hotFiles: 200,
     /** A directory with more entries than this is not walked (never a chat folder). */
     maxDirEntries: 20_000,
   },
@@ -255,7 +257,7 @@ export const RECALL = {
     quotedHeader: (source: string) => `From a past chat (${source}):`,
     settingIndex: 'Search all past chats on this Mac',
     settingIndexShort: 'Reads other agents\u2019 saved chats so ⌘K can find them.',
-    settingIndexHelp: 'Reads the chats Claude Code, Codex, Gemini, Grok and Cursor saved on this Mac into a private word index for ⌘K. Read-only: chat files are never changed. Secrets are removed.',
+    settingIndexHelp: `Reads the chats ${agentHistoryList()} saved on this Mac into a private word index for ⌘K. Read-only: chat files are never changed. Secrets are removed.`,
     settingTools: 'Chats can look up past chats',
     settingToolsHelp: 'Gives every chat two read-only tools: search past chats and read one. Each read shows as one line in the chat. No approval is asked.',
     reset: 'Reset to default',
@@ -280,9 +282,7 @@ export const RECALL = {
 } as const;
 
 /** Display names of the CLIs (⌘K rows, the reader, tool answers). */
-export const RECALL_CLI_NAMES: Record<RecallCliId, string> = {
-  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity', kimi: 'Kimi', opencode: 'OpenCode',
-};
+export const RECALL_CLI_NAMES: Record<RecallCliId, string> = AGENT_HISTORY_NAMES;
 
 /** Removes every secret shape from a text. Pure: used before indexing and again on the way out. */
 export function scrubSecrets(text: string): string {
