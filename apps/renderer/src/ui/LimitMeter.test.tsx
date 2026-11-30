@@ -7,7 +7,7 @@ import { stripAccounts } from '../usage/stripModel';
 import { makeProfile } from '../test/fixtures';
 import { LimitMeter, LimitRow } from './Meter';
 
-// The one plan-limit bar (fill = what is LEFT; ink, amber when low, red when nothing is left; one state word; no bar when not reported).
+// The one plan-limit bar (fill = what is USED; ink, amber when low, red when nothing is left; one state word; no bar when not reported).
 describe('one limit bar', () => {
   it('the same account gives the same fill and state in Details (the limit view) and Activity (the account windows)', () => {
     const now = Date.now();
@@ -15,25 +15,24 @@ describe('one limit bar', () => {
     const details = limitBarOf(limitView(usage as never, now).tightest!);
     const strip = stripAccounts([makeProfile({ id: 'dub', label: 'Dubmate', provider: 'claude', kind: 'claude-subscription' })], { dub: usage } as never, {}, now)[0]!;
     const activity = windowBar(strip.windows.find((w) => w.id === 'seven_day')!);
-    expect(details).toMatchObject({ left: 9, state: 'near', figure: '9% left', word: 'Running low' });
-    expect({ left: activity.left, state: activity.state, figure: activity.figure, word: activity.word }).toEqual({ left: details.left, state: details.state, figure: details.figure, word: details.word });
+    expect(details).toMatchObject({ used: 91, left: 9, state: 'near', figure: '91% used · 9% left', short: '9% left', word: 'Running low' });
+    expect({ used: activity.used, state: activity.state, figure: activity.figure, word: activity.word }).toEqual({ used: details.used, state: details.state, figure: details.figure, word: details.word });
   });
 
-  it('9% left: a 9%-wide amber fill, the amber figure and ONE word', () => {
+  it('91% used: a 91%-wide amber fill, the amber figure and ONE word', () => {
     const { container } = render(<LimitRow name="This week" bar={limitBar({ percent: 91 })} meta="Resets Today 03:30" />);
-    expect((container.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('9%');
+    expect((container.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
     expect(container.querySelector('[data-limit-fill]')!.className).toContain('bg-attn');
     expect(container.querySelector('[data-limit-figure]')!.className).toContain('text-attn-text');
-    expect(container.textContent).toBe('This week9% leftRunning low · Resets Today 03:30');
+    expect(container.textContent).toBe('This week91% used · 9% leftRunning low · Resets Today 03:30');
   });
 
-  it('a refused window: red "Limit reached", an empty track with a red outline and start mark, and no "Near" or "Running low"', () => {
+  it('a refused window: red "Limit reached", a full red track with a red outline, and no "Near" or "Running low"', () => {
     const { container } = render(<LimitRow name="This week" bar={limitBar({ percent: 100, reached: true })} meta="Resets Sun 15:29" />);
     const meter = screen.getByRole('meter');
     expect(meter).toHaveAttribute('data-state', 'reached');
     expect(meter.className).toContain('ring-danger');
-    expect(container.querySelector('[data-limit-end]')).not.toBeNull();
-    expect((container.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('0%');
+    expect((container.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('100%');
     expect(container.querySelector('[data-limit-figure]')).toHaveTextContent('Limit reached');
     expect(container.querySelector('[data-limit-figure]')!.className).toContain('text-danger-text');
     expect(container.textContent).not.toMatch(/Near|Running low/);
@@ -48,13 +47,13 @@ describe('one limit bar', () => {
     expect(alone.container.firstChild).toBeNull();
   });
 
-  it('the pace mark sits where the fill would end at an even pace, only when asked for', () => {
+  it('the pace mark sits where the fill would end at an even pace (70% used), only when asked for', () => {
     const bar = limitBar({ percent: 91, evenPace: 70 });
     const { container, rerender } = render(<LimitMeter bar={bar} label="x" />);
     expect(container.querySelector('[data-pace]')).toBeNull();
     rerender(<LimitMeter bar={bar} label="x" showPace paceTestId="p" />);
-    expect(screen.getByTestId('p')).toHaveAttribute('data-pace', '30');
-    expect((screen.getByTestId('p') as HTMLElement).style.left).toBe('30%');
+    expect(screen.getByTestId('p')).toHaveAttribute('data-pace', '70');
+    expect((screen.getByTestId('p') as HTMLElement).style.left).toBe('70%');
   });
 
   it('one window name on every surface: Activity, the panel and Settings (windowInfo) say what Details (the limit view) says', () => {

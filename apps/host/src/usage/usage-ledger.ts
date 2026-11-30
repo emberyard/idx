@@ -54,7 +54,7 @@ export class UsageLedger {
         `turn:${messageId}`, ts, localDay(ts), cli, part.model ?? null, part.requestedModel ?? null, part.profileId ?? session.profileId,
         acct?.kind ?? null, acct === undefined ? null : acct.metered ? 1 : 0,
         part.inputTokens, part.cacheReadTokens ?? null, part.cacheWriteTokens ?? null, part.outputTokens, part.reasoningTokens ?? null, part.calls ?? null,
-        cost, cost === null ? 'none' : 'cli', part.fastMode === undefined ? null : part.fastMode ? 1 : 0, part.effort ?? null, part.durationMs,
+        cost, cost === null ? 'none' : 'cli', part.fastMode === undefined ? null : part.fastMode ? 1 : 0, part.effort ?? null, Number.isFinite(part.durationMs) && part.durationMs >= 0 && part.durationMs <= USAGE_LEDGER.maxTurnMs ? part.durationMs : null, // ticket 1547
         session.id, session.projectId, TICKET_KEY.exec(session.title)?.[1] ?? null);
     });
   }

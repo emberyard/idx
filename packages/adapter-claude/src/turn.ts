@@ -225,3 +225,12 @@ export class TurnTracker {
     return { summary, outcome };
   }
 }
+
+/**
+ * ticket 1547: the turn's wall time. From the start IDX saw; when none was seen (a result with no send or first output before it), the CLI's
+ * own figure; else 0. Never `now - 0`: that is the whole Unix time.
+ */
+export function turnDurationMs(startedAt: number | undefined, now: number, cliDurationMs: unknown): number {
+  if (startedAt !== undefined && Number.isFinite(startedAt)) return Math.max(0, now - startedAt);
+  return typeof cliDurationMs === 'number' && Number.isFinite(cliDurationMs) && cliDurationMs >= 0 ? Math.round(cliDurationMs) : 0;
+}

@@ -1,10 +1,54 @@
+import { useEffect, useState } from 'react';
 import { SMART_TITLES, type SmartTitleEngine } from '@idx/protocol/config';
-import { type Choice, SegmentedRow } from './row';
+import { useClient } from '../store/context';
+import { type Choice, type Encoding, SegmentedRow, SelectRow, useHomeValue } from './row';
 
 const C = SMART_TITLES.copy;
 const ENGINES: readonly Choice<SmartTitleEngine>[] = [{ value: 'off', label: C.off }, { value: 'local', label: C.local }, { value: 'gemini', label: C.gemini }];
+/** The row's value is the model name; the empty text is Automatic (stored as null). */
+const MODEL: Encoding<string> = { read: (raw) => (typeof raw === 'string' ? raw : ''), write: (v) => (v === '' ? null : v), default: '' };
 
-/** Settings > General > Chats. Off until chosen. The caps and the price note sit behind More. */
+interface Seen { reachable: boolean; models: Array<{ name: string }> }
+
+/** what Ollama has installed, asked once when the row shows (a GET to the loopback address; nothing is pulled). Null until it answers. */
+function useInstalledModels(enabled: boolean): Seen | null {
+  const client = useClient();
+  const [seen, setSeen] = useState<Seen | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    let live = true;
+    client.call('session.smartModels', {}).then((r) => { if (live) setSeen(r && Array.isArray(r.models) ? r : { reachable: false, models: [] }); }, () => { if (live) setSeen({ reachable: false, models: [] }); });
+    return () => { live = false; };
+  }, [client, enabled]);
+  return seen;
+}
+
+/** The one plain line when the Local engine has nothing to use; null when it is fine (or not known yet). */
+function problemOf(seen: Seen | null, chosen: string): string | null {
+  if (!seen) return null;
+  if (!seen.reachable) return C.noOllama;
+  if (seen.models.length === 0) return C.noLocalModel;
+  return chosen !== '' && !seen.models.some((m) => m.name === chosen) ? C.chosenGone(chosen) : null;
+}
+
+/** Settings > General > Chats. The caps and the price note sit behind More. With the Local engine and no usable model, the row's help line says so. */
 export function SmartTitleRow() {
-  return <SegmentedRow<SmartTitleEngine> k="smartTitles" options={ENGINES} more={`${C.settingsHelp} ${C.caps(SMART_TITLES.dailyCap)} ${C.costNote(SMART_TITLES.usdInPerMillion, SMART_TITLES.usdOutPerMillion, SMART_TITLES.typicalInTokens, SMART_TITLES.typicalOutTokens)}`} />;
+  const engine = useHomeValue<SmartTitleEngine>('smartTitles').value;
+  const chosen = useHomeValue<string>('smartTitlesModel', MODEL).value;
+  const seen = useInstalledModels(engine === 'local');
+  const problem = engine === 'local' ? problemOf(seen, chosen) : null;
+  return <SegmentedRow<SmartTitleEngine> k="smartTitles" options={ENGINES} {...(problem ? { help: problem } : {})} more={`${C.settingsHelp} ${C.caps(SMART_TITLES.dailyCap)} ${C.costNote(SMART_TITLES.usdInPerMillion, SMART_TITLES.usdOutPerMillion, SMART_TITLES.typicalInTokens, SMART_TITLES.typicalOutTokens)}`} />;
+}
+
+/** which installed Ollama model writes the titles (Settings > General > Advanced; only while the engine is Local). Automatic = the smallest chat model. */
+export function SmartTitleModelRow() {
+  const engine = useHomeValue<SmartTitleEngine>('smartTitles').value;
+  const chosen = useHomeValue<string>('smartTitlesModel', MODEL).value;
+  const seen = useInstalledModels(engine === 'local');
+  if (engine !== 'local') return null;
+  const names = seen?.models.map((m) => m.name) ?? [];
+  const gone = chosen !== '' && seen !== null && !names.includes(chosen);
+  const options: Choice<string>[] = [{ value: '', label: C.modelAutomatic }, ...names.map((n) => ({ value: n, label: n })), ...(gone ? [{ value: chosen, label: chosen }] : [])];
+  const problem = problemOf(seen, chosen);
+  return <SelectRow<string> k="smartTitlesModel" enc={MODEL} options={options} more={C.modelHelp} {...(problem ? { help: problem } : {})} testId="smart-titles-model" />;
 }

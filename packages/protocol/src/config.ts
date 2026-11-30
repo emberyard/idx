@@ -1471,7 +1471,7 @@ export type PhoneAccessDefault = (typeof PHONE_ACCESS.defaults)[number];
 
 /**
  * IDX-624: the phone remote. The host serves a small web app for a paired phone and passes an allow-listed subset of its own
- * RPC to it. Off by default. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
+ * RPC to it. On by default for the Mac app (a Mac with its desktop open, `phoneOnByDefault` in start-host.ts); off for a headless host, another platform and tests. It listens on 127.0.0.1 (reached through Tailscale Serve, which adds HTTPS and limits it to the
  * user's own devices); only the explicit "Home Wi-Fi" switch makes it listen on every network (0.0.0.0). Every request needs a
  * paired device's token, except the pairing page and the pairing exchange itself (rate-limited, one-time codes).
  */
@@ -5021,7 +5021,9 @@ export const SMART_TITLES = {
   ollamaBase: 'http://127.0.0.1:11434',
   ollamaTagsPath: '/api/tags',
   ollamaChatPath: '/api/chat',
-  /** Prefer a small instruct model already pulled. Never download one. */
+  /** IDX-1553: the longest model name the setting keeps. */
+  modelNameMax: 200,
+  /** Automatic = the smallest installed chat model (never an embedding one). These name pieces only break a tie between two of the same size. Never download one. */
   localPrefer: ['qwen2.5', 'llama3.2', 'gemma2', 'phi3', 'smollm', 'instruct'] as readonly string[],
   /** Path pieces under the home folder of the IDX Gemini worker. No key lives here. */
   geminiScript: ['.config', 'idx-workers', 'gemini-worker.sh'] as const,
@@ -5042,6 +5044,14 @@ export const SMART_TITLES = {
     caps: (daily: number) => `At most one update a minute per chat, and ${daily} a day.`,
     costNote: (usdIn: number, usdOut: number, inn: number, out: number) =>
       `A model on this Mac is free when it is already installed. Nothing is downloaded. The fast online model is about $${usdIn} per million tokens in and $${usdOut} out (Google list, November 2026). One update sends about ${inn} tokens and asks for about ${out} back, well under a cent. Off until you choose.`,
+    modelHelp: 'Automatic picks the smallest chat model installed in Ollama on this Mac and never an embedding model. To use another one, install it yourself and pick it here. Nothing is downloaded. If Ollama is not running or has no chat model, no titles are written; the online model is the other choice.',
+    modelAutomatic: 'Automatic',
+    /** Shown on the Model row when the engine is Local and Ollama has no chat model to use. */
+    noLocalModel: 'No chat model is installed in Ollama, so no titles are written.',
+    /** The same, when Ollama itself does not answer. */
+    noOllama: 'Ollama is not running, so no titles are written.',
+    /** The chosen model is no longer installed; Automatic is used instead. */
+    chosenGone: (name: string) => `${name} is not installed. Automatic is used.`,
     summarise: 'Summarise this chat',
     summarising: 'Summarising this chat',
     updated: 'Updated the title and description',
@@ -11028,6 +11038,8 @@ export const INTERRUPT = {
     /** IDX-665: the confirm when messages are queued: Stop stops for real, so they come back to the box instead of running. */
     titleQueued: (n: number) => (n === 1 ? 'Stop this reply? Your queued message comes back to the box.' : `Stop this reply? Your ${n} queued messages come back to the box.`),
     stop: 'Stop', keepGoing: 'Keep going',
+    /** IDX-1550: Esc on a running reply with nothing queued and "Stop with a single Esc" off used to do nothing at all; this one quiet line says what to press. */
+    escNoStop: 'Esc does not stop a reply. Press ⌘. or Stop.',
     stoppedRow: 'Stopped by you', stoppedDetail: 'Everything done so far is kept above.',
     /** IDX-665: Esc sent the queued messages as one (the turn was redirected, not stopped). */
     sentQueued: (n: number) => (n === 1 ? 'Sent your queued message now' : `Sent your ${n} queued messages now, as one`),
@@ -13231,6 +13243,12 @@ export const USAGE_LEDGER = {
   /** A feature id is a dotted name (`chat.new`, `palette.open`); anything else is refused. */
   featureIdPattern: /^[a-z][a-z0-9]*(\.[a-z0-9-]+){0,3}$/,
   featureIdMaxChars: 60,
+  /**
+   * ticket 1547: the longest single reply time the ledger believes. A reply measured from a missing start time came out as the whole
+   * Unix time (about 56 years) and made the Activity page read thousands of days. Longer than this = not measured: stored as NULL on
+   * write, left out of every sum on read ("Not reported" when nothing else is left), never shown and never counted as 0.
+   */
+  maxTurnMs: 7 * 24 * 3_600_000,
   /** Per-day rollup shown by `usage.daily`. */
   dailyDefaultDays: 30,
   dailyMaxDays: 400,

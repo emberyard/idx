@@ -539,12 +539,21 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
     const agent = kindInfo(p).agent;
     const own = isOwn(r);
     const win = r.view.tightest!;
-    // The one bar rule (fill = what is left; ink, amber when low, red when reached) for this chat's account and every other one alike.
+    // The one bar rule (fill = what is used; ink, amber when low, red when reached) for this chat's account and every other one alike.
     // An old reading is shown with its age and never in the warning tone (it may no longer be true).
-    const bar = limitBarOf(win);
+    // Another account's name is long and the column is narrow: its row keeps the tight "N% left" (the bar carries what is used); this chat's own account says both.
+    const full = limitBarOf(win);
+    const bar = own ? full : { ...full, figure: full.short };
     const low = bar.state === 'near';
     const spent = spentOf(r);
     const others = r.view.windows.filter((w) => w.id !== win.id);
+    const otherWindow = (w: LimitWindowView) => (
+      <li key={w.id} data-limit-other={w.id}>
+        <LimitRow className="type-caption font-normal" label={`${nameOf(r)} ${w.name}`} bar={limitBarOf(w)} hover={limitHoverText(w, now)} name={<span className="text-subtle-foreground">{w.name}</span>}
+          meta={[w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age ?? null].filter(Boolean).join(' \u00b7 ') || undefined}
+          attrs={{ figure: { 'data-limit-other-value': true } }} />
+      </li>
+    );
     return (
       <li key={p.id} data-limits-account={p.id} data-active={own || undefined} className="flex min-w-0 items-start gap-2.5">
         <span aria-hidden className="mt-0.5 inline-grid size-icon-sm shrink-0 place-items-center type-meta [&_svg]:size-icon-sm">{agent === 'acp' ? <span className="type-caption">{(p.config?.acpMark || 'Aa').slice(0, 2)}</span> : <BrandIcon id={agent} size="icon" />}</span>
@@ -553,18 +562,13 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
             name={<Truncate text={nameOf(r)} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0', own ? 'font-medium text-foreground' : 'text-foreground')} />}
             attrs={{ figure: { 'data-limit-value': true, 'data-low': low || undefined, 'data-spent': spent || undefined, 'data-stale': win.stale || undefined }, meter: { 'data-limit-bar': true, 'data-low': low || undefined }, meta: { 'data-limit-window': true } }} />
           {others.length > 0 ? (
-            <Fold id={`info.limits.more.${p.id}`} defaultOpen={false} headerClassName="type-caption font-normal text-subtle-foreground"
-              label={<span data-limit-more>{LIMIT_VIEW.copy.more(others.length)}</span>}>
-              <ul className="flex flex-col gap-2 pt-1">
-                {others.map((w) => (
-                  <li key={w.id} data-limit-other={w.id}>
-                    <LimitRow className="type-caption font-normal" label={`${nameOf(r)} ${w.name}`} bar={limitBarOf(w)} hover={limitHoverText(w, now)} name={<span className="text-subtle-foreground">{w.name}</span>}
-                      meta={[w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age ?? null].filter(Boolean).join(' \u00b7 ') || undefined}
-                      attrs={{ figure: { 'data-limit-other-value': true } }} />
-                  </li>
-                ))}
-              </ul>
-            </Fold>
+            // Ticket 1548: the chat's own account lists every window open (a few rows); another account keeps them under "N more limits".
+            own ? <ul data-limits-own-all className="flex flex-col gap-2 pt-1">{others.map(otherWindow)}</ul> : (
+              <Fold id={`info.limits.more.${p.id}`} defaultOpen={false} headerClassName="type-caption font-normal text-subtle-foreground"
+                label={<span data-limit-more>{LIMIT_VIEW.copy.more(others.length)}</span>}>
+                <ul className="flex flex-col gap-2 pt-1">{others.map(otherWindow)}</ul>
+              </Fold>
+            )
           ) : null}
           {/* Offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
           {own && (low || spent) ? <p data-limit-switch className="type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}

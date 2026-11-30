@@ -162,7 +162,7 @@ export function needsYouCount(n: number): string {
 /** IDX-1185 PH-34: both phones say how much is used, and when the window resets. A missing figure stays "Unknown". */
 export function usageUsedLine(percent: number | null): string {
   // IDX-1529: the desktop's one figure text (`limit-view`); only "Unknown" stays the phone's own word.
-  return percent === null ? PHONE_USAGE.copy.unknown : limitFigureText({ used: percent, reached: false });
+  return percent === null ? PHONE_USAGE.copy.unknown : limitFigureText({ used: percent, reached: false }, true);
 }
 
 /**

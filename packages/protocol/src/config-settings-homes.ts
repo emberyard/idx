@@ -64,6 +64,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   projectMemory: set('connections', 'Let agents talk to IDX', 'Project memory', 'A chat may search its own project’s chats and text files.'),
   recallTools: set('connections', 'Past chats tools', 'Chats can look up past chats', 'Gives a chat two read-only tools for past chats.'),
   recallIndex: set('data', 'Search', 'Search all past chats on this Mac', 'Reads other agents’ saved chats so they can be found.'),
+  smartTitlesModel: adv('general', 'Chats', 'Model', 'Which installed model writes them. Automatic picks the smallest.'),
   smartTitles: set('general', 'Chats', 'Chat titles and summaries', 'Who writes a chat’s short title and summary.'),
   grokUseClaudeSetup: set('profiles', 'Grok', 'Use my Claude Code setup in Grok chats', 'Grok also loads your Claude servers, skills and hooks.'),
   kimiEnabled: set('profiles', 'More agents', 'Offer Kimi in the agent picker', 'Kimi is listed. Turn this off to hide it.'),

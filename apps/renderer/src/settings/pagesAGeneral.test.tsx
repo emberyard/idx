@@ -1,6 +1,6 @@
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { SETTING_HOMES, settingsOf, type SettingsEntryId } from '#config';
+import { SETTING_HOMES, SMART_TITLES, settingsOf, type SettingsEntryId } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import type { SettingsSection } from '../store/store';
@@ -129,5 +129,54 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     const some = document.querySelectorAll('[role="group"][aria-label]').length;
     expect(some).toBeGreaterThan(0);
     expect(some).toBeLessThan(all);
+  });
+});
+
+describe('IDX-1553: Smart titles model row', () => {
+  const withOllama = (result: { reachable: boolean; models: Array<{ name: string; size?: number }> }, initial: Record<string, unknown> = {}) => {
+    let settings: Record<string, unknown> = { ...initial };
+    const client = createFakeHost({
+      'settings.get': () => settings as never,
+      'settings.set': ((p: Record<string, unknown>) => { settings = { ...settings, ...p }; return settings; }) as never,
+      'settings.reset': ((p: { keys: string[] }) => { settings = { ...settings }; for (const k of p.keys) delete settings[k]; return settings; }) as never,
+      'session.smartModels': () => result as never,
+    });
+    return { client, saved: () => settings };
+  };
+  const mount = async (h: ReturnType<typeof withOllama>) => {
+    renderWithIdx(<SettingsView />, { client: h.client, state: { view: 'settings', settingsSection: 'general' } });
+    await settle();
+    for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
+    await settle();
+  };
+  const help = (key: string) => row(key).querySelector('[data-setting-help] > span:first-child')?.textContent;
+
+  it('shows Automatic plus the installed models, saves a choice, and Reset puts Automatic back', async () => {
+    const h = withOllama({ reachable: true, models: [{ name: 'a:1b', size: 1 }, { name: 'b:9b', size: 9 }] });
+    await mount(h);
+    const trigger = within(row('smartTitlesModel')).getByRole('button', { name: /^Model: Automatic/ });
+    await act(async () => { trigger.click(); });
+    const items = screen.getAllByRole('menuitemcheckbox').map((i) => i.textContent);
+    expect(items).toEqual(['Automatic', 'a:1b', 'b:9b']);
+    await act(async () => { screen.getByRole('menuitemcheckbox', { name: 'b:9b' }).click(); });
+    await settle();
+    expect(h.saved().smartTitlesModel).toBe('b:9b');
+    await act(async () => { within(row('smartTitlesModel')).getByRole('button', { name: /reset/i }).click(); });
+    await settle();
+    expect(h.saved().smartTitlesModel).toBeUndefined();
+  });
+
+  it('says in one line when the engine is Local and no chat model is installed, or Ollama is not running', async () => {
+    await mount(withOllama({ reachable: true, models: [] }));
+    expect(help('smartTitlesModel')).toBe(SMART_TITLES.copy.noLocalModel);
+    expect(help('smartTitles')).toBe(SMART_TITLES.copy.noLocalModel);
+    cleanup();
+    await mount(withOllama({ reachable: false, models: [] }));
+    expect(help('smartTitlesModel')).toBe(SMART_TITLES.copy.noOllama);
+  });
+
+  it('is not on the page when the engine is not Local', async () => {
+    await mount(withOllama({ reachable: true, models: [{ name: 'a:1b' }] }, { smartTitles: 'gemini' }));
+    expect(row('smartTitlesModel')).toBeNull();
   });
 });

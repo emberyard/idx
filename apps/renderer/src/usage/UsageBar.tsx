@@ -111,7 +111,7 @@ function Item({ a, now, compact = false, profile, plan }: { a: StripAccount; now
           <Bar w={w} className="w-9 flex-none" />
         </>
       )}
-      {compact ? null : <span data-state={itemBar.state} className={cn('shrink-0 tabular-nums', limitTextTone(itemBar.state))}>{itemBar.figure}</span>}
+      {compact ? null : <span data-state={itemBar.state} className={cn('shrink-0 tabular-nums', limitTextTone(itemBar.state))}>{itemBar.short}</span>}
       {/* ticket 1176 (W3): the sidebar footer keeps the name, the plan word, the ring and the percent on one line; the reset time, the 5-hour note and the stale note are in the panel (and the hover). */}
       {reset && !compact ? <span className="text-muted-foreground" data-testid="usage-bar-reset">{reset}</span> : null}
       {noFiveHour(a) && !compact ? <span data-testid="usage-no-five-hour" className="text-muted-foreground">{USAGE_ABSENT.noFiveHour}</span> : null}

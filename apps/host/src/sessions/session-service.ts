@@ -6,7 +6,7 @@ import { COPY_FAILURE, START_FAILURE, classifyStartFailure, copyFailureMessage }
 import { redactCliOutput } from '@idx/protocol/observability';
 import { ChatLabeler } from './chat-labeler.js';
 import { SmartTitles } from './smart-title.js';
-import { completeFor } from './smart-engines.js';
+import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import { randomUUID } from 'node:crypto';
@@ -653,7 +653,7 @@ export class SessionService {
     this.smartTitles = new SmartTitles({
       now: () => this.deps.now(),
       engine: () => { const e = this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env); return e === 'gemini' && this.deps.agentOff?.('gemini') === true ? 'off' : e; }, // Ticket 1387: never a switched-off agent
-      complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env), input),
+      complete: (input) => completeFor(this.deps.settings?.get().smartTitles ?? smartTitleDefault(process.env), input, this.deps.settings?.get().smartTitlesModel ?? null),
       getSession: (id) => this.store.getSession(id),
       messagesSince: (id, after) => this.store.messagesSince(id, after),
       save: (id, smart) => {
@@ -994,6 +994,9 @@ export class SessionService {
     this.get(id);
     return this.smartTitles.summarise(id);
   }
+
+  /** IDX-1553: the chat models Ollama has installed, for the Smart titles model row. A GET to the loopback address only. */
+  smartTitleModels(): ReturnType<typeof localModels> { return localModels(); }
 
   rename(id: string, title: string): Session {
     this.get(id);
