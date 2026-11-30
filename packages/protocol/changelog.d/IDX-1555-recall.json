@@ -1,0 +1,7 @@
+{
+  "headline": "Past chats keeps every chat, and a new message no longer rescans every store",
+  "fixed": [
+    "Past chats no longer forgets your oldest chats when you have a very large number of chat files. A chat file that still exists is always kept in the list.",
+    "Sending a message no longer makes Past chats look through every chat folder on the Mac. It checks only the newest chats and the folder you are working in."
+  ]
+}
