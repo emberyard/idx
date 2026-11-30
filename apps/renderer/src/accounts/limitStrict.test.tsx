@@ -4,6 +4,7 @@ import { PlanUsageChip } from './PlanUsageChip';
 import { LimitReached } from './LimitReached';
 import { chatReach, reachFromUsage, settleUsage } from './limit';
 import { isReached, limitWhy, usageGlance, whenText, resetText } from './meta';
+import { stripAccounts } from '../usage/stripModel';
 import type { AccountUsage, Message } from '../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -131,5 +132,19 @@ describe('ticket 370: limitWhy explains a shown limit in one line', () => {
     useAccountMeta.setState({ usage: { personal: usage([win({ id: 'seven_day', status: 'rejected', statusAt: NOW - H, resetsAt: NOW + 24 * H })]) } });
     renderWithIdx(<PlanUsageChip profileId="personal" />, { state: { profiles: [personal] } });
     expect(screen.getByTestId('plan-usage').getAttribute('title')).toContain('Claude reported');
+  });
+});
+
+/** ticket 1547: Claude stores two weekly windows (`seven_day` and `seven_day_overage_included`); the second is hidden everywhere, so "This week" is listed once. */
+describe('ticket 1547: one "This week" per account', () => {
+  it('the glance and the Activity window list drop the hidden weekly window', () => {
+    const windows = [
+      win({ id: 'seven_day', percent: 81, status: 'allowed', resetsAt: NOW + 24 * H }),
+      win({ id: 'seven_day_overage_included', percent: 13, status: 'allowed', resetsAt: NOW + 24 * H + 1000 }),
+      win({ id: 'seven_day_model_fable', percent: 20, status: 'allowed', resetsAt: NOW + 24 * H }),
+    ];
+    expect(usageGlance(usage(windows), NOW)?.windows.map((w) => w.id)).toEqual(['seven_day', 'seven_day_model_fable']);
+    const accounts = stripAccounts([personal], { personal: usage(windows) }, {}, NOW);
+    expect(accounts[0]?.windows.map((w) => w.label).filter((l) => l === 'This week')).toHaveLength(1);
   });
 });

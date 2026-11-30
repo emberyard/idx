@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DATA_PERMISSIONS, USAGE_ACTIVITY } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, USAGE_ACTIVITY, USAGE_LEDGER } from '@idx/protocol/config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { Db } from '../db/database.js';
 
@@ -10,6 +10,7 @@ import type { Db } from '../db/database.js';
  * none per turn), and the numbers cover chats run in the app only.
  */
 
+// ticket 1547: the reply-time sum leaves out impossible values (see USAGE_LEDGER.maxTurnMs); a row without a measured time adds nothing.
 const SUM = (col: string): string => `SUM(e.${col})`;
 const TOTAL_COLUMNS = `
   COUNT(*) AS turns,
@@ -17,7 +18,7 @@ const TOTAL_COLUMNS = `
   ${SUM('in_total')} AS in_total, ${SUM('cache_read')} AS cache_read, ${SUM('cache_write')} AS cache_write, ${SUM('out')} AS out, ${SUM('reasoning')} AS reasoning,
   SUM(CASE WHEN e.cost_source = 'cli' THEN e.cost_usd END) AS cost_cli,
   SUM(e.cost_source != 'cli') AS unpriced,
-  ${SUM('duration_ms')} AS duration_ms,
+  SUM(CASE WHEN e.duration_ms BETWEEN 0 AND ${Math.trunc(USAGE_LEDGER.maxTurnMs)} THEN e.duration_ms END) AS duration_ms,
   COUNT(DISTINCT CASE WHEN s.status = 'error' THEN e.session_id END) AS error_chats`;
 const FROM = `FROM usage_events e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id`;
 

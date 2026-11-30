@@ -13229,6 +13229,12 @@ export const USAGE_LEDGER = {
   /** A feature id is a dotted name (`chat.new`, `palette.open`); anything else is refused. */
   featureIdPattern: /^[a-z][a-z0-9]*(\.[a-z0-9-]+){0,3}$/,
   featureIdMaxChars: 60,
+  /**
+   * ticket 1547: the longest single reply time the ledger believes. A reply measured from a missing start time came out as the whole
+   * Unix time (about 56 years) and made the Activity page read thousands of days. Longer than this = not measured: stored as NULL on
+   * write, left out of every sum on read ("Not reported" when nothing else is left), never shown and never counted as 0.
+   */
+  maxTurnMs: 7 * 24 * 3_600_000,
   /** Per-day rollup shown by `usage.daily`. */
   dailyDefaultDays: 30,
   dailyMaxDays: 400,

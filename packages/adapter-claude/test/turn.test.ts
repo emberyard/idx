@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { cacheTtlOf, classify, TurnTracker } from '../src/turn.js';
+import { cacheTtlOf, classify, TurnTracker, turnDurationMs } from '../src/turn.js';
 import { errorResult, result } from './fixtures/builders.js';
 
 const ctx = { interrupted: false, durationMs: 192_000, summaryId: 'turn:x', sessionId: 'idx-s1', now: 5 };
@@ -137,5 +137,15 @@ describe('turn', () => {
     expect(t.finish(result({ usage, modelUsage: mu({ small: 3, big: 40 }) }), ctx).summary?.parts[0]).toMatchObject({ model: 'big' });
     // Nothing known: no model field at all.
     expect(t.finish(result({ usage, modelUsage: {} }), ctx).summary?.parts[0]).not.toHaveProperty('model');
+  });
+});
+
+describe('turnDurationMs (ticket 1547)', () => {
+  it('counts from the start IDX saw, never from a missing one (that was now minus 0, the whole Unix time)', () => {
+    expect(turnDurationMs(1_000, 4_000, 9_999)).toBe(3_000);
+    expect(turnDurationMs(0, 0, undefined)).toBe(0);
+    expect(turnDurationMs(undefined, 1_796_025_027_898, undefined)).toBe(0);
+    expect(turnDurationMs(undefined, 1_796_025_027_898, 12_345.6)).toBe(12_346);
+    expect(turnDurationMs(5_000, 4_000, undefined)).toBe(0);
   });
 });
