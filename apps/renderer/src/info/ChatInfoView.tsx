@@ -562,7 +562,7 @@ function LimitsBlock({ sessionId, only }: { sessionId: string; only: 'own' | 'ot
             name={<Truncate text={nameOf(r)} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className={cn('min-w-0', own ? 'font-medium text-foreground' : 'text-foreground')} />}
             attrs={{ figure: { 'data-limit-value': true, 'data-low': low || undefined, 'data-spent': spent || undefined, 'data-stale': win.stale || undefined }, meter: { 'data-limit-bar': true, 'data-low': low || undefined }, meta: { 'data-limit-window': true } }} />
           {others.length > 0 ? (
-            // IDX-1548: the chat's own account lists every window open (a few rows); another account keeps them under "N more limits".
+            // Ticket 1548: the chat's own account lists every window open (a few rows); another account keeps them under "N more limits".
             own ? <ul data-limits-own-all className="flex flex-col gap-2 pt-1">{others.map(otherWindow)}</ul> : (
               <Fold id={`info.limits.more.${p.id}`} defaultOpen={false} headerClassName="type-caption font-normal text-subtle-foreground"
                 label={<span data-limit-more>{LIMIT_VIEW.copy.more(others.length)}</span>}>
