@@ -170,7 +170,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       const list = (await ok(r.bridge.call('idx_settings_list', {}))).settings as Array<Record<string, unknown>>;
       const keys = list.map((x) => x.key);
       expect(keys).toEqual(Object.entries(CONTROL_SETTINGS).filter(([, x]) => x.access !== 'hidden').map(([k]) => k));
-      for (const hidden of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'intelFiles', 'autonomousOffer', 'approvalBypassOffered', 'shellModeExplained']) expect(keys).not.toContain(hidden);
+      for (const hidden of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'claudeChrome', 'intelFiles', 'autonomousOffer', 'approvalBypassOffered', 'shellModeExplained']) expect(keys).not.toContain(hidden);
       for (const x of list) {
         expect(typeof x.help, String(x.key)).toBe('string');
         expect(x.help).not.toBe('');
@@ -285,7 +285,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       on(r, 'settings');
       expect(await err(r.bridge.call('idx_settings_set', { key: 'agentsControlMacApps', value: true }), 'switch_off')).toContain(CONTROL_GROUPS.dangerous.label);
       expect(await err(r.bridge.call('idx_settings_set', { key: 'claudePath', value: '/bin/sh' }), 'switch_off')).toBeTruthy();
-      for (const key of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'intelFiles', 'notExisting']) {
+      for (const key of ['mcpReadTools', 'mcpWriteSettings', 'mcpReadChats', 'mcpControlChats', 'mcpDangerous', 'claudeChrome', 'intelFiles', 'notExisting']) {
         expect(await err(r.bridge.call('idx_settings_set', { key, value: true }), 'not_allowed'), key).toContain('not a setting an agent may use');
         expect(await err(r.bridge.call('idx_settings_reset', { key }), 'not_allowed'), key).toBeTruthy();
       }
