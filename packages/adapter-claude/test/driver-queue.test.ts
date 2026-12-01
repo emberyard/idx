@@ -2,7 +2,7 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 import type { Fixture } from './fake-transport.js';
 import { FakeTransport, until } from './fake-transport.js';
-import { assistant, emit, init, result, SID, toolResult, uuid } from './fixtures/builders.js';
+import { assistant, emit, init, replay, result, SID, toolResult, uuid } from './fixtures/builders.js';
 import { interruptible } from './fixtures/scenarios.js';
 import { makeDriver, startOpts } from './driver-harness.js';
 
@@ -374,6 +374,30 @@ describe('ClaudeDriver queued delivery (IDX-689)', () => {
     const q = await driver.send({ text: 'status?' });
     await expect(driver.promoteQueued(q.messageId)).resolves.toBe('read');
     await expect(driver.promoteQueued('nope')).resolves.toBeNull();
+    await driver.stop();
+  });
+});
+
+/** IDX-1564: the CLI replays a queued message under a uuid of its own (seen around a compaction). */
+const foreignReplay = (): Fixture => ({ name: 'foreign-replay', sdkVersion: v, steps: [
+  { kind: 'awaitInput' }, emit(init()), { kind: 'replayInput', index: 0 },
+  emit(assistant('msg_1', { type: 'tool_use', id: 'toolu_1', name: 'Bash', input: bash })),
+  { kind: 'awaitInput' }, emit(toolResult('toolu_1', 'ok')),
+  emit(replay('also say BANANA', 'ffffffff-ffff-4fff-8fff-ffffffffffff')),
+  emit(assistant('msg_2', { type: 'text', text: 'BANANA' })), emit(result()), emit(idle()), { kind: 'awaitInput' },
+] });
+
+describe('IDX-1564 a replay under another uuid still delivers the queued message', () => {
+  it('the bubble becomes a normal row, so it cannot stay queued and Cancel has nothing "too late" to say', async () => {
+    const t = new FakeTransport(foreignReplay());
+    const { driver, seen } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: 'list files' });
+    await until(() => hasToolUse(seen), 'tool use');
+    const second = await driver.send({ text: 'also say BANANA' });
+    await until(() => seen.messages.some((m) => m.id === second.messageId && m.queued === undefined), 'delivered row');
+    await until(() => driver.status === 'done', 'done');
+    expect(await driver.cancelQueued(second.messageId)).toBe(false);
     await driver.stop();
   });
 });

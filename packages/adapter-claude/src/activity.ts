@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, WORKFLOW_ROWS } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, COMPACT_ROW, WORKFLOW_ROWS } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape, WorkflowFactsShape } from '@idx/protocol/driver';
 import { mergeWorkflow, workflowFromInput, workflowFromResult } from './workflow.js';
 
@@ -80,6 +80,9 @@ function hookNotice(m: Obj): NoticePartShape | undefined {
   }
   return undefined;
 }
+
+/** IDX-1564: the CLI's reason for a failed compaction in plain words; an unknown reason is shown as the CLI said it. */
+const failedDetail = (reason: string | undefined): string | undefined => (reason === undefined ? undefined : COMPACT_ROW.failedReasons.find((r) => r.match.test(reason))?.text ?? reason);
 
 export class ActivityMapper {
   readonly #now: () => number;
@@ -361,7 +364,7 @@ export class ActivityMapper {
     out.push(...this.clearActivity());
     if (m.compact_result === 'failed') {
       out.push({ kind: 'notice', id: `compact-failed:${str(m.uuid) ?? this.#now()}`, part: {
-        type: 'notice', kind: 'compact', tone: 'error', title: 'Compaction failed', ...(str(m.compact_error) ? { detail: str(m.compact_error) } : {}),
+        type: 'notice', kind: 'compact', tone: 'error', title: COMPACT_ROW.failedTitle, ...(failedDetail(str(m.compact_error)) ? { detail: failedDetail(str(m.compact_error)) } : {}),
       } });
     }
     return out;

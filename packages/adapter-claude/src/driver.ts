@@ -607,7 +607,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: CLAUDE_REPORTED.words(ev.code), code: ev.code }); break;
         case 'result': this.#onResult(ev.result); break;
-        case 'replay': this.#onReplay(ev.uuid); break;
+        case 'replay': this.#onReplay(ev.uuid, ev.text); break;
         case 'suggestion': this.events.emit('suggestions', [ev.text]); break;
         case 'commands': this.#commands = ev.commands; this.events.emit('commands', this.#commandInfos(ev.commands)); break;
         default: break;
@@ -753,10 +753,21 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     for (const waiter of this.#turnWaiters.splice(0)) waiter();
   }
 
-  #onReplay(uuid: string): void {
+  #onReplay(uuid: string, text = ''): void {
     // The CLI took a message: a turn starts if none runs (first send, or a queued one that missed the last turn).
     let delivered = this.#undelivered.get(uuid);
     let deliveredId = uuid;
+    if (delivered === undefined) {
+      // IDX-1564: a replay under another uuid (seen around a compaction) still answers the queued message with the same text,
+      // oldest first; otherwise that bubble stayed queued after the agent had answered it and Cancel said "Too late".
+      const said = text.trim();
+      if (said !== '') {
+        for (const [id, entry] of this.#undelivered) {
+          const mine = entry.message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+          if (entry.queued && mine !== '' && said.endsWith(mine)) { delivered = entry; deliveredId = id; break; }
+        }
+      }
+    }
     if (delivered === undefined) {
       // Older fixtures/CLIs replay with their own uuid: match the oldest message not sent mid-turn.
       for (const [id, entry] of this.#undelivered) if (!entry.queued) { delivered = entry; deliveredId = id; break; }
@@ -774,7 +785,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       this.#turnActive = true;
       if (this.#status.status !== 'working') this.#setStatus({ status: 'working' });
     }
-    const exact = this.#pendingCheckpoints.indexOf(uuid);
+    const exact = this.#pendingCheckpoints.indexOf(deliveredId);
     const messageId = exact >= 0 ? this.#pendingCheckpoints.splice(exact, 1)[0] : this.#pendingCheckpoints.shift();
     if (messageId !== undefined) this.events.emit('checkpoint', { messageId, checkpointId: uuid });
   }

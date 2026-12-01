@@ -1,4 +1,4 @@
-import { APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -126,6 +126,8 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     void taskSig;
     return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
   }, [taskSig, sessionId, store]);
+  // IDX-1564: a message sent while the conversation is being compacted waits for that, and says so.
+  const compacting = useIdx((s) => s.activity[sessionId]?.kind === 'compacting');
   const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
   // ticket 839: a message the app holds says how long the turn it waits on has run, so a long wait is never a mystery.
   const heldHere = item.heldBy === 'host' && !waitingCard;
@@ -136,6 +138,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
   const waitingStep = steering && wait?.step != null && item.queuedAs !== 'now' ? wait.step : null;
   const state = item.heldBy === 'host' ? (heldHere && wait?.turnSince != null ? words.state.heldFor(formatDuration(Math.max(0, now - wait.turnSince))) : words.state.held)
     : waitingCard ? (questionCard ? SENDING.state.waitingQuestion : SENDING.state.waitingCard)
+    : compacting ? COMPACT_ROW.queuedBehind
     : words.mode === 'native-queue' ? words.state.queued(item.queuePosition)
     : item.queuedAs === 'now' ? words.state.sentNow
     // The running step is already the status line. The queue says Queued once.

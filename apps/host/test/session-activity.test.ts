@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { TASK_ENDS } from '@idx/protocol/config';
+import { COMPACT_ROW, TASK_ENDS } from '@idx/protocol/config';
 import { waitFor } from './helpers.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -14,6 +14,24 @@ async function started() {
 }
 const sessionEvents = () => env.eventsOf('session.event').map((e) => e.event);
 const task = (status: 'running' | 'completed') => ({ type: 'task' as const, taskId: 'b1', taskType: 'local_bash', description: 'npm test', status, background: true, startedAt: 1 });
+
+describe('IDX-1564 one compaction at a time', () => {
+  it('a typed /compact while the conversation is compacting is refused in words and never reaches the CLI', async () => {
+    const { s, d } = await started();
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    await expect(env.sessions.send(s.id, { text: '/compact  keep the plan' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    expect(env.sessions.get(s.id).status).not.toBe('error');
+  });
+
+  it('a normal message still goes during a compaction, and /compact goes again once it ends', async () => {
+    const { s, d } = await started();
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: 'hello' })).resolves.toBeDefined();
+    d.events.emit('activity', { kind: 'none' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).resolves.toBeDefined();
+  });
+});
 
 describe('IDX-62 agent activity in the host', () => {
   it('persists a subagent step with its parent Agent call, and pages it back', async () => {
