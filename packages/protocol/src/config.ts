@@ -2838,7 +2838,7 @@ export const CHAT_INFO = {
   title: 'Details',
   label: 'Chat details',
   noChat: 'Open a chat to see its details.',
-  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Runs on', more: 'More', usage: 'Usage of this chat', otherAccounts: 'Other accounts' },
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Runs on', more: 'More', usage: 'Usage of this chat' },
   /** v5: the first block of Details: what the chat is doing or waiting for, one label and one plain sentence. */
   status: { working: 'Working', needsYou: 'Needs you', failed: 'Failed', limit: 'Limit reached', ready: 'Ready', nothingNeeded: 'Nothing needs you in this chat.', workingNoStep: 'Working on your last message.', readyText: 'Waiting for your next message.' },
   /** v5: the agents in this chat: the one it runs on now, and the earlier ones (each its own chat, openable). */
@@ -2896,17 +2896,10 @@ export const CHAT_INFO = {
   },
   limits: {
     active: 'in use',
-    notReported: (cli: string): string => `Not reported by ${cli}.`,
-    /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
-    payPerUse: 'Pay per use',
     switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
-    /** ticket 1505: accounts with no plan figure fold into this one line; each one's reason is on hover. */
-    quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
-    /** The fold that holds every account this chat does not use: what matters, counted. */
-    others: (room: number, spent: number, quiet: number): string => [room > 0 ? `${room} with room` : null, spent > 0 ? `${spent} at limit` : null, quiet > 0 ? `${quiet} no figure` : null].filter(Boolean).join(' \u00b7 '),
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',

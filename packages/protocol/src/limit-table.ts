@@ -98,7 +98,7 @@ export function limitsHint(rows: readonly LimitsRow[], now: number): string | un
 export function leftBar(bar: LimitBar): LimitBar {
   if (bar.left === undefined) return bar;
   const text = bar.state === 'reached' ? bar.short : LIMITS_TABLE.copy.left(bar.left);
-  return { ...bar, used: bar.left, figure: text, short: text, pace: undefined };
+  return { ...bar, used: bar.left, figure: text, short: text, word: undefined, pace: undefined };
 }
 
 /** The message-box figure for the account this chat uses: "39% \u00b7 2d 5h". Undefined when the account reports nothing. */
