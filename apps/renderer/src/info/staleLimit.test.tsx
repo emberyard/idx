@@ -81,7 +81,10 @@ describe('IDX-1541: other accounts after a reset', () => {
     } as never }));
     const profiles = ['a', 'afterReset', 'oldFull', 'current', 'room'].map((id) => makeProfile({ id, label: id, provider: 'claude', kind: 'claude-subscription' }));
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: state([], profiles) });
-    expect(within(section('Other accounts')).getByText(/1 with room · 1 at limit · 2 no figure/)).toBeInTheDocument();
+    const left = (id: string) => document.querySelector(`[data-limits-row="${id}"] [data-limits-left]`)?.textContent;
+    // A reading past its reset, or a full one with no reset read long ago, is "Not reported" (still listed); a current one still counts.
+    expect(['afterReset', 'oldFull'].map((id) => document.querySelector(`[data-limits-row="${id}"] [data-limits-note]`)?.textContent)).toEqual(['Not reported', 'Not reported']);
+    expect([left('current'), left('room')]).toEqual(['0%', '70%']);
   });
 });
 
