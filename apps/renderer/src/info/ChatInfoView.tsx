@@ -513,7 +513,7 @@ function AccountMark({ profile }: { profile: Profile }) {
 }
 
 /**
- * IDX-1562: the account this chat uses has ONE bar (it fills with what is LEFT, the same thing the words say) and the line "This chat \u00b7 resets
+ * ticket 1562: the account this chat uses has ONE bar (it fills with what is LEFT, the same thing the words say) and the line "This chat \u00b7 resets
  * in 2d 5h". Under it one sentence, only when a rule fires (another account has a lot left and resets soon). Then a plain table of every other
  * connected account: mark, name, what is left, time to reset, most left first; no bars. An account whose tool reports nothing says "Not reported".
  * Every figure comes from the one limit view, so the table, the bar and the message-box figure cannot disagree.

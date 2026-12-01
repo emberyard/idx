@@ -8,7 +8,7 @@ import type { Profile } from '../host/rpc';
 import { useNow } from '../lib/useNow';
 
 /**
- * IDX-1562: what is left on the account this chat uses and the time to its reset ("39% · 2d 5h"), for the message box. Undefined when the account
+ * ticket 1562: what is left on the account this chat uses and the time to its reset ("39% · 2d 5h"), for the message box. Undefined when the account
  * reports no plan figure (never 0, never a guess), when it is switched off or not on this Mac, or when the agent has no plan windows.
  */
 export function useLimitChip(profile: Profile | undefined, model: string | null | undefined): { text: string; hover: string; low: boolean } | undefined {
