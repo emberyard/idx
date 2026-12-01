@@ -126,7 +126,7 @@ function QueuedBubble({ item, sessionId, enter }: { item: UserItem; sessionId: s
     void taskSig;
     return store.getState().messages[sessionId] ?? EMPTY_MESSAGES;
   }, [taskSig, sessionId, store]);
-  // IDX-1564: a message sent while the conversation is being compacted waits for that, and says so.
+  // A message sent while the conversation is being compacted waits for that, and says so.
   const compacting = useIdx((s) => s.activity[sessionId]?.kind === 'compacting');
   const steering = words.mode === 'steer' && item.heldBy !== 'host' && !waitingCard;
   // ticket 839: a message the app holds says how long the turn it waits on has run, so a long wait is never a mystery.
