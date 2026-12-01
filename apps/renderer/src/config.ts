@@ -112,7 +112,7 @@ export { LAST_USED } from '@idx/protocol/config';
 export { PALETTE_MATCH, PALETTE_VIEW, SETTINGS_SEARCH, type PaletteKind } from '@idx/protocol/config-settings-search';
 export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
 export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessage, LIMIT_SENTENCE } from '@idx/protocol/config-limit-continue';
-export { CONTEXT_METER, LIMIT_VIEW } from '@idx/protocol/config-limits';
+export { CONTEXT_METER, LIMIT_VIEW, LIMITS_TABLE } from '@idx/protocol/config-limits';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
 // ticket 1497: one chat link form (idx://chat/<id>) for answers, tools and the phone.
 export { CHAT_LINK, chatHref, chatIdFromHref, chatLinkMarkdown } from '@idx/protocol/config-chat-links';

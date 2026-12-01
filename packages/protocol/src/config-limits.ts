@@ -107,3 +107,41 @@ export const CONTEXT_METER = {
     fullShort: 'Almost full',
   },
 } as const;
+
+/**
+ * IDX-1562: how Details, the message box and the sidebar dot show plan limits across accounts. The logic is `limit-table.ts`; this file
+ * holds only the numbers and the words. Bar and number always mean what is LEFT. Time left is days and hours ("2d 5h", "5h 10m");
+ * the date is only in hover text. A figure is amber only when it is low (`LIMIT_VIEW.bar.lowLeftPercent`); unknown is "Not reported", never 0.
+ */
+export const LIMITS_TABLE = {
+  /**
+   * The one sentence under this chat's account, built by rules. It shows only when a rule fires. Rule 1: another account has at least
+   * `minLeftPercent` left and resets within `withinMs`, so that room would go unused.
+   */
+  hint: {
+    minLeftPercent: 60,
+    withinMs: 2 * 24 * 60 * 60 * 1000,
+  },
+  copy: {
+    /** Time left, one form everywhere: "2d 5h", "5h 10m", "45m". */
+    days: (d: number, h: number): string => (h > 0 ? `${d}d ${h}h` : `${d}d`),
+    hours: (h: number, m: number): string => (m > 0 ? `${h}h ${m}m` : `${h}h`),
+    minutes: (m: number): string => `${m}m`,
+    /** Under the bar of the account the chat uses. */
+    thisChat: 'This chat',
+    thisChatResets: (when: string): string => `This chat \u00b7 resets in ${when}`,
+    /** One figure, "39% left". */
+    left: (n: number): string => `${n}% left`,
+    /** The hint sentence. */
+    hint: (account: string, when: string, leftPercent: number): string => `${account} resets in ${when} with ${leftPercent}% unused.`,
+    /** Table head. */
+    otherAccounts: 'Other accounts',
+    headLeft: 'left',
+    headResets: 'resets in',
+    notReported: 'Not reported',
+    payPerUse: 'Pay per use',
+    /** Message box: "39% \u00b7 2d 5h" (what is left, then the time to reset). */
+    chip: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% \u00b7 ${when}` : `${leftPercent}%`),
+    chipHover: (account: string, name: string, leftPercent: number, resets: string | undefined): string => `${account} \u00b7 ${name} \u00b7 ${leftPercent}% left${resets ? ` \u00b7 resets ${resets}` : ''}`,
+  },
+} as const;

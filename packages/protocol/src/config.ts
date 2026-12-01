@@ -2838,7 +2838,7 @@ export const CHAT_INFO = {
   title: 'Details',
   label: 'Chat details',
   noChat: 'Open a chat to see its details.',
-  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Runs on', more: 'More', usage: 'Usage of this chat', otherAccounts: 'Other accounts' },
+  sections: { waiting: 'Waiting for', environment: 'Environment', context: 'Context', limits: 'Limits', used: 'Used in this chat', connectors: 'Tool servers', outputs: 'Outputs', agents: 'Runs on', more: 'More', usage: 'Usage of this chat' },
   /** v5: the first block of Details: what the chat is doing or waiting for, one label and one plain sentence. */
   status: { working: 'Working', needsYou: 'Needs you', failed: 'Failed', limit: 'Limit reached', ready: 'Ready', nothingNeeded: 'Nothing needs you in this chat.', workingNoStep: 'Working on your last message.', readyText: 'Waiting for your next message.' },
   /** v5: the agents in this chat: the one it runs on now, and the earlier ones (each its own chat, openable). */
@@ -2896,17 +2896,10 @@ export const CHAT_INFO = {
   },
   limits: {
     active: 'in use',
-    notReported: (cli: string): string => `Not reported by ${cli}.`,
-    /** IDX-1259: a key-billed account has no plan limits; the section says how it is billed instead of "not reported". */
-    payPerUse: 'Pay per use',
     switchAccount: 'Switch account',
     resets: (when: string): string => `Resets ${when}`,
-    /** ticket 1505: accounts with no plan figure fold into this one line; each one's reason is on hover. */
-    quietLine: (n: number): string => `${n} more: no plan limit to show`,
     open: 'Every account',
     openHelp: 'Limits of every account on this Mac',
-    /** The fold that holds every account this chat does not use: what matters, counted. */
-    others: (room: number, spent: number, quiet: number): string => [room > 0 ? `${room} with room` : null, spent > 0 ? `${spent} at limit` : null, quiet > 0 ? `${quiet} no figure` : null].filter(Boolean).join(' \u00b7 '),
   },
   used: {
     tools: 'Tools', servers: 'Tool servers', files: 'Instruction files', agents: 'Helpers',
@@ -10606,10 +10599,10 @@ export const AGENT_ACTIVITY = {
     label: 'Sub-agent progress lines',
     description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
   },
-  /** IDX-1566: Settings row for Claude in Chrome (`claude --chrome`). Off by default. */
+  /** IDX-1566: Settings row for Claude in Chrome (`claude --chrome`). On by default; `IDX_CLAUDE_CHROME_DEFAULT=0` (set by the live harnesses) starts it off. */
   claudeChrome: {
     label: 'Claude in Chrome',
-    description: 'Claude chats can use the Claude extension in your Chrome. Needs the extension installed and a paid Claude plan. Applies to chats started or resumed after you change it.',
+    description: 'Claude chats can use the Claude extension in your Chrome. Needs the extension installed and a paid Claude plan; without them nothing changes. Applies to chats started or resumed after you change it.',
   },
 } as const;
 
@@ -10810,6 +10803,17 @@ export const COMPACT_ROW = {
   hookEvent: /^SessionStart:compact\b/,
   /** How far back (in rows) the typed /compact is looked for behind the hook lines. */
   lookBack: 4,
+  /** IDX-1564: a typed /compact while one already runs is refused in these words; it never starts a second one. */
+  alreadyRunning: 'The conversation is already being compacted. Wait for it to finish.',
+  /** IDX-1564: a message sent while the conversation is being compacted. */
+  queuedBehind: 'Queued \u00b7 sends when the compaction ends',
+  /** IDX-1564: why a compaction failed, in plain words, by the CLI's own reason (matched in order, case-insensitive). */
+  failedTitle: 'Compaction failed',
+  failedReasons: [
+    { match: /not enough messages/i, text: 'There is not enough conversation to compact yet. It may already have been compacted.' },
+    { match: /(already|in progress)/i, text: 'A compaction was already running.' },
+    { match: /(abort|cancel|interrupt)/i, text: 'The compaction was stopped before it finished.' },
+  ] as ReadonlyArray<{ match: RegExp; text: string }>,
 } as const;
 
 /**
