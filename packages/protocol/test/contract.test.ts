@@ -43,7 +43,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk', 'approvals.bypassLog', 'approvals.bypassOffer',
   // IDX-157: chat process lifecycle.
-  'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
+  'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'session.runningVersion', 'project.releaseIdle',
   // IDX-624: the phone remote.
   'phone.status', 'phone.configure', 'phone.startPairing', 'phone.cancelPairing', 'phone.revoke', 'phone.unpairAll', 'phone.folders', 'phone.usage',
   // IDX-624 S2: phone alerts.
