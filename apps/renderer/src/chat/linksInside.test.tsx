@@ -184,13 +184,16 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
   });
 
-  it('a folder outside the project: the Files pane cannot list it, so a click opens Finder and says why; its menu has no Open in IDX', async () => {
+  it('a folder outside the project: the Files pane cannot list it, so a click says why and offers Show in Finder (ticket 1569: it opens nothing itself); its menu has no Open in IDX', async () => {
     const { user } = answer('Reports are in `~/Library/Caches/reports`.');
     const dir = await screen.findByRole('link', { name: '~/Library/Caches/reports' });
     await user.click(dir);
-    expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports');
+    expect(pm().revealInFinder).not.toHaveBeenCalled();
     expect(pm().openInEditor).not.toHaveBeenCalled();
-    expect(useToasts.getState().items.at(-1)).toMatchObject({ title: 'Opened in Finder', description: "The Files pane lists this project's folder only." });
+    const note = useToasts.getState().items.at(-1);
+    expect(note).toMatchObject({ title: 'This folder is outside the project', description: "The Files pane lists this project's folder only." });
+    note!.action!.onClick();
+    expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/sam/Library/Caches/reports');
     fireEvent.contextMenu(dir);
     const menu = await screen.findByRole('menu');
     expect([...menu.querySelectorAll('[role=menuitem]')].map((e) => e.textContent)).toEqual(['Open outside', 'Copy path', 'Reveal in Finder']);
