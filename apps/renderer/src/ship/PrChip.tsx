@@ -1,5 +1,5 @@
 import type { PrCheck, PrInfo } from '@idx/protocol/schemas';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { cn } from '../lib/cn';
 import { CheckGlyph } from './CheckGlyph';
 import { chipWord } from './model';
@@ -15,7 +15,7 @@ export function PrChip({ sessionId, pr, checks, onPress, expanded, short = true,
 }) {
   const w = chipWord(pr, checks);
   const label = `PR #${pr.number}: ${w.hover}`;
-  const click = (): void => { if (onPress) onPress(); else if (pr.url) void preload().openExternal(pr.url); };
+  const click = (): void => { if (onPress) onPress(); else if (pr.url) void openLink(pr.url); };
   return (
     <Tooltip bare describe={false} label={label}>
     <Button variant="quiet" size="sm" data-testid="pr-chip" data-link="pr" data-pr-checks={pr.checks} data-glyph={w.glyph ?? 'none'} data-session={sessionId} aria-label={label}

@@ -6,6 +6,7 @@ import { productName } from '../lib/productName';
 import { ArrowLeft, ExternalLink, PackageOpen, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { useAsync } from '../lib/useAsync';
 import { useActions } from '../store/context';
 import { AsyncBoundary, Badge, Button, EmptyState, FoldAllTextButton, FoldChevron, FoldHeader, IconButton, Input, SkeletonList, toast, type FoldMemory, useFold, useFoldGroup } from '../ui';
@@ -65,7 +66,7 @@ async function openRuntimeLicences() {
 function LinkRow({ label, button, aria, url }: { label: string; button: string; aria: string; url: string }) {
   return (
     <SettingRow label={label}>
-      <Button size="sm" variant="secondary" aria-label={aria} onClick={() => void preload().openExternal(url)}>{button}<ExternalLink aria-hidden /></Button>
+      <Button size="sm" variant="secondary" aria-label={aria} onClick={() => void openLink(url)}>{button}<ExternalLink aria-hidden /></Button>
     </SettingRow>
   );
 }
@@ -150,7 +151,7 @@ function NoticeRow({ n, memory }: { n: Notice; memory: FoldMemory }) {
           {n.repository ? (
             <div className="flex items-center gap-1 text-xs text-muted-foreground">
               <span className="min-w-0 truncate">{n.repository}</span>
-              <IconButton size="xs" label={`Open source of ${n.name}`} onClick={() => void preload().openExternal(n.repository)}><ExternalLink /></IconButton>
+              <IconButton size="xs" label={`Open source of ${n.name}`} onClick={() => void openLink(n.repository)}><ExternalLink /></IconButton>
             </div>
           ) : null}
           <pre className="max-h-licence-text-max overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2 type-code text-muted-foreground">{n.licenseText || `Licensed under ${n.license}; the package ships no licence file.`}</pre>

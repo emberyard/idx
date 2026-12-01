@@ -6462,8 +6462,8 @@ export const CHAT_LINKS = {
   barShowMs: 150,
   /** IDX-1339: the bar's group label for screen readers. */
   barLabel: 'Link actions',
-  /** IDX-1331: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree), so it opens in Finder and says so. */
-  folderOutsideProject: 'Opened in Finder',
+  /** ticket 1569: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree). A plain click does not leave the app: this note says so and offers Show in Finder (the action beside it). */
+  folderOutsideProject: 'This folder is outside the project',
   folderOutsideProjectWhy: 'The Files pane lists this project\'s folder only.',
   openFile: 'Open',
   copyPath: 'Copy path',

@@ -1,7 +1,7 @@
 import { CLAUDE_CLI } from '#config';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import type { ClaudeCheck } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
@@ -42,7 +42,7 @@ export function ClaudeSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
       <div className="flex flex-wrap gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(CLAUDE_CLI.installDocsUrl)}>Install Claude</Button>
+            <Button size="sm" variant="primary" onClick={() => void openLink(CLAUDE_CLI.installDocsUrl)}>Install Claude</Button>
             <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : check?.path ? (

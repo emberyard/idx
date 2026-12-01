@@ -2,7 +2,7 @@ import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { useEffect, useState } from 'react';
 import type { ChatTicket, PrCheck, PrInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { useActions, useClient, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { PrChip } from '../ship/PrChip';
@@ -47,7 +47,7 @@ export function LinkChips({ ticket, pr, checks = [], sessionId, short = true, cl
   const actions = useActions();
   if (!ticket && !pr) return null;
   const c = JIRA_LINKS.copy;
-  const open = (url: string | null): void => { if (url) void preload().openExternal(url); };
+  const open = (url: string | null): void => { if (url) void openLink(url); };
   return (
     <span data-testid="link-chips" className={cn('flex min-w-0 shrink items-center gap-1 overflow-hidden', className)}>
       {ticket ? (

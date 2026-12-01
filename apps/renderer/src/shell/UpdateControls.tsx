@@ -1,6 +1,7 @@
 import { UPDATE_NOTES_URL, UPDATE_UI } from '#config';
 import type { ReactElement } from 'react';
 import { preload, type UpdateStatus } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { Button } from '../ui';
 import { requestRestart, useRestartSheet } from './restartSheetState';
 
@@ -31,7 +32,7 @@ function ReadyButtons({ status, busy, restart, withCheck, check }: { status: Rea
   return (
     <div className="flex flex-wrap items-center justify-end gap-1.5">
       <Button size="sm" disabled={busy} onClick={(e) => restart(e.currentTarget)}>{UPDATE_UI.restart}</Button>
-      <Button size="sm" variant="secondary" onClick={() => void preload().openExternal(UPDATE_NOTES_URL(status.version))}>{UPDATE_UI.notes}</Button>
+      <Button size="sm" variant="secondary" onClick={() => void openLink(UPDATE_NOTES_URL(status.version))}>{UPDATE_UI.notes}</Button>
       {status.skipped ? null : <Button size="sm" variant="quiet" onClick={() => void preload().update.skip()}>{UPDATE_UI.skip}</Button>}
       {withCheck ? check(status.checking ? UPDATE_UI.checking : UPDATE_UI.check, status.checking === true) : null}
     </div>

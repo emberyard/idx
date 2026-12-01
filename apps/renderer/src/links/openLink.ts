@@ -40,7 +40,7 @@ export interface OpenOptions {
 }
 
 function toBrowser(url: string): void {
-  void preload().openExternal(url).catch(() => {});
+  void Promise.resolve(preload().openExternal(url)).catch(() => {});
 }
 
 function toPanel(url: string, openInPanel?: (url: string) => void): void {
