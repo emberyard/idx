@@ -86,6 +86,7 @@ export function General() {
         <Section name="Fine tuning"><TuningRows /></Section>
         <Section name="Usage limits"><SegmentedRow<'ask' | 'auto'> k="limitContinueMode" enc={LIMIT_MODE} options={LIMIT_CHOICES} more={LIMIT_CONTINUE.terms} /></Section>
         <Section name="Sub-agent progress lines"><SwitchRow k="agentProgressSummaries" more={AGENT_ACTIVITY.progressSummaries.description} /></Section>
+        <Section name={AGENT_ACTIVITY.claudeChrome.label}><SwitchRow k="claudeChrome" more={AGENT_ACTIVITY.claudeChrome.description} /></Section>
       </AdvancedFold>
     </Sections>
   );

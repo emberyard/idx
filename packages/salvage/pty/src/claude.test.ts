@@ -22,6 +22,11 @@ describe('buildClaudeLaunchCommand', () => {
   it('IDX-287: --mcp-config takes the shared servers file, quoted', () => {
     expect(buildClaudeLaunchCommand({ resumeId: 'abc-1', mcpConfig: "/d/it's here/idx-mcp.json" })).toBe("command claude --resume abc-1 --mcp-config '/d/it'\\''s here/idx-mcp.json'")
   })
+  it('IDX-1566: --chrome only when asked', () => {
+    expect(buildClaudeLaunchCommand({ resumeId: 'abc-1' })).toBe('command claude --resume abc-1')
+    expect(buildClaudeLaunchCommand({ resumeId: 'abc-1', chrome: false })).toBe('command claude --resume abc-1')
+    expect(buildClaudeLaunchCommand({ resumeId: 'abc-1', chrome: true })).toBe('command claude --resume abc-1 --chrome')
+  })
   it('refuses shell-unsafe ids', () => {
     expect(() => buildClaudeLaunchCommand({ resumeId: 'a; rm -rf ~' })).toThrow(/unsafe/)
   })

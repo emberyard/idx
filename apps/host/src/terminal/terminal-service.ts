@@ -45,6 +45,8 @@ export interface TerminalServiceDeps {
   /** IDX-68: what an account's "Sign in" runs (`account-login` launches). */
   accountLogin?: LaunchDeps['accountLogin']
   claudeMcpConfig?: LaunchDeps['claudeMcpConfig']
+  /** IDX-1566: Claude in Chrome setting, read at each launch. */
+  claudeChrome?: LaunchDeps['claudeChrome']
   /** IDX-1540: Labs switch for Claude Code's Code Mode (read at each launch). */
   codeMode?: LaunchDeps['codeMode']
   pauseChatForHandoff(sessionId: string, terminalId?: string): Promise<HandoffTarget>

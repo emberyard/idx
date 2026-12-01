@@ -1414,7 +1414,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     try { return await cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
   });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
-    deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
+    deps, server, profiles, accounts, projects, sessions, labs, settings, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, {

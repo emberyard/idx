@@ -10597,6 +10597,11 @@ export const AGENT_ACTIVITY = {
     label: 'Sub-agent progress lines',
     description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
   },
+  /** IDX-1566: Settings row for Claude in Chrome (`claude --chrome`). Off by default. */
+  claudeChrome: {
+    label: 'Claude in Chrome',
+    description: 'Claude chats can use the Claude extension in your Chrome. Needs the extension installed and a paid Claude plan. Applies to chats started or resumed after you change it.',
+  },
 } as const;
 
 /**
@@ -15850,7 +15855,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
