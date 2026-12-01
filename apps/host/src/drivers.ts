@@ -28,7 +28,7 @@ import { FAKE_DEV_COMMANDS, FAKE_DEV_MODELS, FakeDriver } from './sessions/fake-
 export function defaultDrivers(
   env: Readonly<Record<string, string | undefined>> = process.env,
   /** IDX-46: the resolved `claude` (ClaudeCliService.currentPath), read when each driver is created. */
-  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: ((sessionId: string) => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined }) | undefined } = {},
+  opts: { claudeExecutable?: (() => string) | undefined; macAutomationAllowed?: (() => boolean) | undefined; agentProgressSummaries?: (() => boolean) | undefined; promptSuggestions?: (() => boolean) | undefined; chrome?: (() => boolean) | undefined; saveImage?: SaveImage | undefined; bypassPolicy?: ((sessionId: string) => { askSecrets: boolean; alwaysAsk: readonly string[]; heldCategories?: readonly HeldCategory[] | undefined; shipHold?: ((tool: string, input: unknown) => string | null) | undefined }) | undefined } = {},
 ): DriverRegistry {
   if (env[ENV_FAKE_DRIVER] === '1') {
     const holdSteps = Number(env.IDX_FAKE_HOLD_STEPS);
@@ -43,7 +43,7 @@ export function defaultDrivers(
   }
   const cfg = claudeDriverConfig({ env });
   return {
-    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, promptSuggestions: opts.promptSuggestions, saveImage: opts.saveImage, bypassPolicy: opts.bypassPolicy === undefined ? undefined : () => opts.bypassPolicy!(sessionId) }),
+    claude: (sessionId) => new ClaudeDriver({ sessionId, ...cfg, claudeExecutable: opts.claudeExecutable?.() ?? cfg.claudeExecutable, baseEnv: { ...env }, macAutomationAllowed: opts.macAutomationAllowed, agentProgressSummaries: opts.agentProgressSummaries, promptSuggestions: opts.promptSuggestions, chrome: opts.chrome, saveImage: opts.saveImage, bypassPolicy: opts.bypassPolicy === undefined ? undefined : () => opts.bypassPolicy!(sessionId) }),
   };
 }
 

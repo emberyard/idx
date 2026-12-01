@@ -44,6 +44,17 @@ describe('planLaunch', () => {
     expect((await h({}, on as never)).launchLine).toBe('command claude --resume prov-9')
     expect((await h({ kind: 'grok', providerSessionId: 'g-1', codeMode: true })).launchLine).not.toContain('CODE_MODE')
   })
+  it('IDX-1566: Claude in Chrome: --chrome on a new start, a resume and a handoff only while the setting is on', async () => {
+    const on = { ...noHandoff, claudeChrome: () => true }
+    const off = { ...noHandoff, claudeChrome: () => false }
+    expect((await planLaunch({ ...base, launch: { type: 'claude' } }, on)).launchLine).toBe('command claude --chrome')
+    expect((await planLaunch({ ...base, launch: { type: 'claude', resumeId: 'abc-1' } }, on)).launchLine).toBe('command claude --resume abc-1 --chrome')
+    expect((await planLaunch({ ...base, launch: { type: 'claude' } }, off)).launchLine).toBe('command claude')
+    expect((await planLaunch({ ...base, launch: { type: 'claude' } }, noHandoff)).launchLine).toBe('command claude')
+    const h = (d: object) => planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } }, { ...d, pauseChatForHandoff: async () => ({ providerSessionId: 'prov-9', cwd: '/real' }) } as never)
+    expect((await h(on)).launchLine).toBe('command claude --resume prov-9 --chrome')
+    expect((await h(off)).launchLine).toBe('command claude --resume prov-9')
+  })
   it('handoff pauses the chat driver first and resumes its provider session', async () => {
     const order: string[] = []
     const pauseChatForHandoff = vi.fn(async (sid: string) => { order.push(`pause:${sid}`); return { providerSessionId: 'prov-9', cwd: '/real', profileId: 'bedrock' } })

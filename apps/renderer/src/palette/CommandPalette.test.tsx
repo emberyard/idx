@@ -29,7 +29,7 @@ it('opens with grouped results, filters, runs on Enter and closes', async () => 
   expect(within(recent).getByRole('option').querySelector('[data-palette-project]')).toHaveTextContent('No project');
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Write launch post');
   expect(screen.getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Recent chats', 'Projects', 'Commands']);
-  await user.type(input, 'launch');
+  await user.type(input, 'launch post');
   expect(screen.getAllByRole('option')).toHaveLength(1);
   await user.keyboard('{Enter}');
   expect(store.getState().activeSessionByProject.p2).toBe('s1');
