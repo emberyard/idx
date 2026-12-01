@@ -57,6 +57,7 @@ import { useTurn } from '../store/useTurn';
 import { useNow } from '../lib/useNow';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import type { PhoneState } from '../host/rpc';
 
 import { ContextMeter, RunningTray } from './ChatStatus';
@@ -365,7 +366,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       more: [
         // ticket 1183 (R2A2): what used to be chips on the header row. Only the facts you can act on are rows: the pull request, its ticket, the branch name, a conflict, the agent's to-do list.
         ...(links.pr ? [{ kind: 'item', id: 'pull-request', label: `Pull request #${links.pr.number}`, icon: GitPullRequest, description: 'Checks and changes', onSelect: () => { setChecksOpen(sessionId, true); actions.openPanel('diff'); } } satisfies MenuEntry] : []),
-        ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
+        ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => openLink(links.ticket!.url!) } satisfies MenuEntry] : []),
         ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
         ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
         ...(checklist.total > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.total}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
