@@ -68,8 +68,33 @@ describe('Details column (v5)', () => {
     // One bar: the fill is what is LEFT, and no other window of the account is listed.
     expect((own.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('19%');
     expect(own.querySelectorAll('[data-limit-fill]')).toHaveLength(1);
+    // The other windows are one click away, closed by default, in the vendor's order, each row as before.
+    expect(own.querySelector('[data-limit-more]')).toHaveTextContent('2 more limits');
     expect(own.querySelector('[data-limit-other]')).toBeNull();
-    expect(own.querySelector('[data-limit-more]')).toBeNull();
+  });
+  it('ticket 1562: the account\'s other windows open under its bar with name, figure, reset; the table row hover lists them, tightest first', async () => {
+    const now = Date.now();
+    const H = 3_600_000;
+    useAccountMeta.setState({ loaded: true, details: {}, usage: {
+      a: { accountId: 'a', updatedAt: now, windows: [
+        { id: 'five_hour', percent: 12, resetsAt: now + 5 * H, at: now },
+        { id: 'seven_day', percent: 81, resetsAt: now + 53 * H, at: now },
+        { id: 'seven_day_model_fable', percent: 14, resetsAt: now + 53 * H, at: now },
+      ] },
+      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'five_hour', percent: 5, resetsAt: now + 2 * H, at: now }, { id: 'seven_day', percent: 40, resetsAt: now + 60 * H, at: now }] },
+    } } as never);
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
+      makeProfile({ id: 'a', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'b', label: 'Spare', provider: 'claude', kind: 'claude-subscription' }),
+    ] }) });
+    const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
+    await user.click(within(own).getByRole('button', { name: /2 more limits/ }));
+    expect([...own.querySelectorAll('[data-limit-other]')].map((r) => r.getAttribute('data-limit-other'))).toEqual(['five_hour', 'seven_day_model_fable']);
+    expect(own.querySelector('[data-limit-other="five_hour"]')).toHaveTextContent(/^5-hour window12% used · 88% leftResets /);
+    expect(own.querySelector('[data-limit-other="seven_day_model_fable"]')).toHaveTextContent(/^Fable this week14% used · 86% leftResets /);
+    await user.hover(section('Limits').querySelector('[data-limits-row="b"] [data-limits-reset] span') as HTMLElement);
+    // One hover text: the tightest window (This week) first, then the 5-hour window.
+    expect(await screen.findByText(/This week \u00b7[\s\S]*5-hour window \u00b7/)).toBeInTheDocument();
   });
   it('a blocked limit says "Limit reached" in the status and no amber sentence under the account', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('rejected', 'error', 'Usage limit reached · 5-hour limit')] } }) });

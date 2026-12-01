@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, LIMIT_REACHED, LIMITS_TABLE, MCP, USAGE_STRIP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_RUNS, BACKGROUND_WORK, agentAccountName, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, CONTEXT_MAP, LIMIT_REACHED, LIMIT_VIEW, LIMITS_TABLE, MCP, USAGE_STRIP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -9,7 +9,7 @@ import { CircleAlert, Copy, FileText, FolderOpen, Gauge, Image as ImageIcon, Shi
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { ContextMap, McpServer, Profile } from '../host/rpc';
 import { useAccountMeta, planOf, resetText, shortEmail } from '../accounts/meta';
-import { contextLevel, limitBarOf, limitHoverText, limitView } from '@idx/protocol/limit-view';
+import { contextLevel, limitBarOf, limitHoverText, limitView, type LimitWindowView } from '@idx/protocol/limit-view';
 import { leftBar, limitsHint, limitsRow, limitsTable, type LimitsAccountInput } from '@idx/protocol/limit-table';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { accountTag, agentNameOf, withAccount } from '../accounts/shortName';
@@ -552,6 +552,22 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
   const bar = figured ? leftBar(limitBarOf(win)) : undefined;
   const low = ownRow?.low === true;
   const spent = ownRow?.left === 0;
+  // The account's other windows (5-hour, per-model) stay one click away under its bar, as before; the bar is the tightest.
+  const ownOthers = own?.view?.windows.filter((w) => w.id !== win?.id) ?? [];
+  const otherWindow = (w: LimitWindowView, who: string) => (
+    <li key={w.id} data-limit-other={w.id}>
+      <LimitRow className="type-caption font-normal" label={`${who} ${w.name}`} bar={limitBarOf(w)} hover={limitHoverText(w, now)} name={<span className="text-subtle-foreground">{w.name}</span>}
+        meta={[w.reset ? LIMIT_VIEW.copy.resets(w.reset) : null, w.age ?? null].filter(Boolean).join(' \u00b7 ') || undefined}
+        attrs={{ figure: { 'data-limit-other-value': true } }} />
+    </li>
+  );
+  /** Hover of a table row: every window of that account, the tightest first, so nothing is hidden for good. */
+  const rowHover = (id: string): string | undefined => {
+    const v = inputs.find((i) => i.id === id)?.view;
+    if (!v || v.windows.length === 0) return undefined;
+    const first = v.tightest ? [v.tightest, ...v.windows.filter((w) => w.id !== v.tightest!.id)] : v.windows;
+    return first.map((w) => limitHoverText(w, now)).join('\n\n');
+  };
   return (
     <Block id="limits" title={CHAT_INFO.sections.limits}>
       <div className="flex flex-col gap-3">
@@ -563,6 +579,12 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
                 meta={[ownRow.resetIn ? T.thisChatResets(ownRow.resetIn) : T.thisChat, win!.age ?? null].filter(Boolean).join(' \u00b7 ')}
                 name={<Truncate text={ownRow.name} full={`${agentNameOf(ownProfile)} \u00b7 ${ownProfile.label}`} className="min-w-0 font-medium text-foreground" />}
                 attrs={{ figure: { 'data-limit-value': true, 'data-low': low || undefined, 'data-spent': spent || undefined, 'data-stale': win!.stale || undefined }, meter: { 'data-limit-bar': true, 'data-low': low || undefined }, meta: { 'data-limit-window': true } }} />
+              {ownOthers.length > 0 ? (
+                <Fold id={`info.limits.more.${ownProfile.id}`} defaultOpen={false} headerClassName="type-caption font-normal text-subtle-foreground"
+                  label={<span data-limit-more>{LIMIT_VIEW.copy.more(ownOthers.length)}</span>}>
+                  <ul className="flex flex-col gap-2 pt-1">{ownOthers.map((w) => otherWindow(w, ownRow.name))}</ul>
+                </Fold>
+              ) : null}
               {/* Offered only where it helps: on the chat's own account when that plan is low or used up; one wording. */}
               {low || spent ? <p data-limit-switch className="type-caption font-normal"><ContinueWithAccount sessionId={sessionId} label={CHAT_INFO.limits.switchAccount} link /></p> : null}
             </div>
@@ -588,14 +610,14 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
               return (
                 <div key={r.id} role="row" data-limits-row={r.id} data-low={r.low || undefined} data-reported={r.left !== undefined}>
                   <span role="cell"><AccountMark profile={p} /></span>
-                  <span role="cell" className="min-w-0"><Truncate text={r.name} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className="min-w-0 text-foreground" /></span>
+                  <span role="cell" className="min-w-0"><Tooltip label={rowHover(r.id) ?? `${agentNameOf(p)} \u00b7 ${p.label}`}><span className="block min-w-0"><Truncate text={r.name} full={`${agentNameOf(p)} \u00b7 ${p.label}`} className="min-w-0 text-foreground" /></span></Tooltip></span>
                   {r.left === undefined ? (
                     <span role="cell" data-limits-note className="col-span-2 text-right text-subtle-foreground">{r.note}</span>
                   ) : (
                     <>
                       <span role="cell" data-limits-left className={cn('text-right tabular-nums font-medium', tone ?? 'text-foreground')}>{`${r.left}%`}</span>
                       <span role="cell" data-limits-reset className="text-right tabular-nums text-muted-foreground">
-                        {r.resetIn ? <Tooltip label={T.chipHover(r.name, r.window ?? '', r.left, r.resetDate)}><span aria-description={r.resetDate}>{r.resetIn}</span></Tooltip> : '\u2013'}
+                        {r.resetIn ? <Tooltip label={rowHover(r.id) ?? T.chipHover(r.name, r.window ?? '', r.left, r.resetDate)}><span aria-description={r.resetDate}>{r.resetIn}</span></Tooltip> : '\u2013'}
                       </span>
                     </>
                   )}
