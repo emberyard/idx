@@ -839,6 +839,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
   });
   sessions = new SessionService({
+    agentVersions: agentUpdates ? { installed: (a) => agentUpdates.installedVersion(a), state: (a, st) => agentUpdates.runningVersion(a, st) } : undefined,
     appMemory,
     chatLaunch,
     toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,

@@ -637,6 +637,7 @@ export function registerCoreHandlers(
   // IDX-157: chat process lifecycle (Diagnostics ▸ Running now; ⌘W on a chat frees its CLI unless it is busy).
   server.handle('session.release', (p) => s.sessions.release(p.id));
   server.handle('project.releaseIdle', async (p) => ({ stopped: await s.sessions.releaseProjects(p.projectIds) }));
+  server.handle('session.runningVersion', (p) => s.sessions.runningVersion(p.id));
   server.handle('session.liveIds', () => s.sessions.liveIds()); // IDX-232
   server.handle('processes.stop', (p) => s.sessions.release(p.sessionId, { force: true }));
   server.handle('processes.list', () => runningProcesses({
@@ -649,6 +650,7 @@ export function registerCoreHandlers(
       } catch { return undefined; }
     },
     live: () => s.sessions.liveChats(),
+    startedVersion: (id) => s.sessions.runningVersion(id).started ?? undefined,
     idleStopMs: () => s.sessions.lifecycleSettings().idleStopMs(),
     maxLive: () => s.sessions.lifecycleSettings().maxLive(),
     ...(s.sessions.lifecycleSettings().view ? { view: () => s.sessions.lifecycleSettings().view!() } : {}),

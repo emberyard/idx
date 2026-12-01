@@ -36,6 +36,7 @@ import { type ItemRef, itemKey } from './itemRef';
 import { agentItemsOf, resolveItem, useChatTimeline, type Resolved } from './useChatItems';
 import { DiffItemView, OutputView, PlanView, TodosView } from './ItemViews';
 import { FileView } from './FileView';
+import { AgentVersionLine } from './AgentVersionLine';
 import { JobLogView } from './JobLogView';
 import { jobTitle } from '../chat/jobs';
 import { chatTasks } from '../chat/timeline';
@@ -367,6 +368,7 @@ export function DetailsView({ projectId }: { projectId: string }) {
           {details.paused ? <Button size="sm" variant="quiet" onClick={() => detailsMemory.resumeFollow(chat)}>{DETAILS.copy.resumeFollow}</Button> : null}
         </div>
       ) : null}
+      <AgentVersionLine sessionId={chat} />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <SinceLastTurn sessionId={chat} projectId={projectId} />
         <FoldScopeContext.Provider value={chat}>

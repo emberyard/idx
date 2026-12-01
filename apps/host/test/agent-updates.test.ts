@@ -167,3 +167,23 @@ describe('AgentUpdatesService (IDX-1113)', () => {
     expect((await off.get()).rows).toEqual([]);
   });
 });
+
+describe('AgentUpdatesService running versions (IDX-1567)', () => {
+  it('keeps the version it read, so a chat started on it can be told it is behind after an update', async () => {
+    const w = world({ onUpdate: (file, _args, installed) => { if (file.endsWith('/npm')) installed.gemini = '0.70.0'; return { code: 0 }; } });
+    expect(w.svc.installedVersion('gemini')).toBeUndefined();
+    await w.svc.get();
+    expect(w.svc.installedVersion('gemini')).toBe('0.68.0');
+    const started = { version: '0.68.0', at: 2_000 };
+    expect(w.svc.runningVersion('gemini', started)).toEqual({ started: '0.68.0', newer: null });
+    await w.svc.run({ ids: ['gemini'] });
+    await w.settle();
+    expect(w.svc.installedVersion('gemini')).toBe('0.70.0');
+    expect(w.svc.runningVersion('gemini', { version: '0.68.0', at: 500 })).toEqual({ started: '0.68.0', newer: '0.70.0' });
+  });
+
+  it('says nothing for an agent switched off', async () => {
+    const off = new AgentUpdatesService({ db: {} as never, now: () => 1, log: () => undefined, changed: () => undefined, schedule: false, off: () => true });
+    expect(off.runningVersion('gemini', { version: '0.68.0', at: 1 })).toEqual({ started: null, newer: null });
+  });
+});

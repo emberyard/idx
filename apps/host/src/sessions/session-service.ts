@@ -25,7 +25,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -116,6 +116,11 @@ import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 export interface Workspace { host: 'local'; path: string }
 
 export interface SessionServiceDeps extends HostDeps {
+  /** IDX-1567: the agents' installed versions the host already read (never a new `--version` call). Absent = versions unknown. */
+  readonly agentVersions?: {
+    installed(agent: string): string | undefined;
+    state(agent: string, started: { version: string; at: number } | undefined): { started: string | null; newer: string | null };
+  } | undefined;
   /** IDX-708: Settings ▸ Labs (IDX-625 turn snapshots ask it at the moment they act). Absent = every Labs feature Off. */
   readonly labs?: { allows(id: string, ctx?: { projectId?: string | null }): boolean } | undefined;
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
@@ -523,6 +528,8 @@ export class SessionService {
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
   private readonly liveSince = new Map<string, number>();
+  /** IDX-1567: the installed CLI version the host knew when each live CLI process started (absent = not known then). */
+  private readonly startedWith = new Map<string, { version: string; at: number }>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
   /**
@@ -3388,6 +3395,22 @@ export class SessionService {
     return !agyChatDeclared(Object.keys(this.deps.profiles.get(profileId).env));
   }
 
+  private noteStartedWith(id: string): void {
+    this.startedWith.delete(id);
+    const kind = this.store.getSession(id)?.kind;
+    const version = kind ? this.deps.agentVersions?.installed(kind) : undefined;
+    if (version) this.startedWith.set(id, { version, at: this.deps.now() });
+  }
+
+  /** IDX-1567: the version this chat's running CLI started with, and the newer one installed since (null = unknown or none). */
+  runningVersion(id: string): { agent: string | null; started: string | null; newer: string | null } {
+    const kind = this.store.getSession(id)?.kind;
+    const entry = this.live.get(id);
+    if (!kind || !entry || entry.paused || !this.deps.agentVersions) return { agent: null, started: null, newer: null };
+    const st = this.deps.agentVersions.state(kind, this.startedWith.get(id));
+    return { agent: AGENT_UPDATES.names[kind as keyof typeof AGENT_UPDATES.names] ?? null, ...st };
+  }
+
   /** Chats whose CLI runs now (not paused for a terminal, not dead), with what keeps each one from stopping. */
   liveChats(): LiveChatState[] {
     const now = this.deps.now();
@@ -3938,6 +3961,7 @@ export class SessionService {
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
+    this.noteStartedWith(sessionId);
     this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
     this.emitLive(sessionId);
     if (this.store.getSession(sessionId)?.kind === 'grok') this.startWakePoll();
@@ -4432,6 +4456,7 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
+    this.startedWith.delete(id);
     this.setPhone(id, { status: 'off' });
     // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
     // A stop that never finishes is let go at the deadline; detach still runs.

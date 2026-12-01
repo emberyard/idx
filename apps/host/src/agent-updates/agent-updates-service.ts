@@ -10,6 +10,7 @@ import type { Db } from '../db/database.js';
 import { loginEnvReady } from '../env/login-shell.js';
 import { realIo, resolveCli, type CliSpec, type ResolverIo } from '../claude/cli-resolver.js';
 import type { Log } from '../context.js';
+import { currentVersion, runningVersionState, trailAfterRead, type RunningVersionState, type StartedWith, type VersionTrail } from './running-version.js';
 
 /**
  * IDX-1113: the agents' own updates, for the update centre. For each agent IDX can reach it reads the installed version (`--version`) and the
@@ -177,6 +178,8 @@ export class AgentUpdatesService {
   private readonly io: ResolverIo;
   private readonly runner: Runner;
   private readonly found = new Map<string, Found>();
+  /** IDX-1567: every version the host read per agent, for "this chat started on an older one". */
+  private readonly trails = new Map<string, VersionTrail>();
   private readonly latestCache = new Map<string, { at: number; version: string | undefined }>();
 
   constructor(private readonly deps: AgentUpdatesDeps) {
@@ -246,6 +249,20 @@ export class AgentUpdatesService {
     this.emit();
   }
 
+  private setFound(id: string, found: Found): void {
+    this.found.set(id, found);
+    this.trails.set(id, trailAfterRead(this.trails.get(id), found.installed, this.deps.now()));
+  }
+
+  /** IDX-1567: the installed version the host last read for an agent (undefined = never read). A chat records it when its process starts. */
+  installedVersion(id: string): string | undefined { return currentVersion(this.trails.get(id)); }
+
+  /** IDX-1567: a running chat's started version against what is installed now. Unknown (both null) for an agent switched off or never read. */
+  runningVersion(id: string, started: StartedWith | undefined): RunningVersionState {
+    if (this.deps.off?.(id) === true) return { started: null, newer: null };
+    return runningVersionState(this.trails.get(id), started);
+  }
+
   private async locate(spec: Spec): Promise<Found | undefined> {
     if (this.deps.prefix) {
       const path = join(this.deps.prefix.root, 'bin', spec.id);
@@ -281,7 +298,7 @@ export class AgentUpdatesService {
   private async look(spec: Spec): Promise<RowState | null> {
     const found = await this.locate(spec);
     if (!found) return null;
-    this.found.set(spec.id, found);
+    this.setFound(spec.id, found);
     const latest = await this.newest(spec, found);
     if (!latest || compareVersions(latest, found.installed) <= 0) return null;
     const name = AGENT_UPDATES.names[spec.id];
@@ -334,7 +351,7 @@ export class AgentUpdatesService {
     if (!now || compareVersions(now, found.installed) <= 0) return this.fail(row, AGENT_UPDATES.failed.sameVersion);
     row.status = 'updated'; row.installed = now; delete row.error;
     this.latestCache.delete(spec.id);
-    this.found.set(spec.id, { ...found, installed: now });
+    this.setFound(spec.id, { ...found, installed: now });
     this.record('updated', row.id, found.installed, now, UPDATE_CENTRE.log.updated(row.name, found.installed, now));
   }
 
@@ -361,7 +378,7 @@ export class AgentUpdatesService {
       let command: string | undefined;
       let canUpdate = false;
       if (found) {
-        this.found.set(spec.id, found);
+        this.setFound(spec.id, found);
         latest = await this.newest(spec, found).catch(() => undefined) ?? null;
         if (latest && compareVersions(latest, found.installed) > 0) {
           state = 'behind';
