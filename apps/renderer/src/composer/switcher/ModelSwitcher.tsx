@@ -34,6 +34,7 @@ import { continueInAgent } from './carry';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
+import { useLimitChip } from '../../usage/useLimitChip';
 
 /*
  * ticket 1266: the one model picker. The status row shows ONE choice (agent mark, then model and effort); either half opens the tray
@@ -132,7 +133,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const row = menu.rows.find((r) => r.value === current);
   const said = isAutoChoice(current, menu) ? menu.auto.description : row?.description && !row.unsourced ? row.description.trim() : undefined;
   const shown = tag ? `${label} ${MODEL_SWITCHER.copy.chipAccount(tag)}` : label;
-  const modelTitle = joinSentences([`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, said]);
+  const limit = useLimitChip(profile, answered ?? (typeof current === 'string' ? current : null));
+  const modelTitle = joinSentences([`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, limit?.hover ?? null, said]);
   // Ticket 1370: ⌥P (Switch model) opens the picker from anywhere in the chat window, not only from the message box (which handles it
   // itself first). Another text field keeps the key, so ⌥P still types there.
   const activeScope = useIdx((st) => switcherScope(selectActiveSessionId(st), st.activeProjectId));
@@ -160,6 +162,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
         {/* ticket 1402: the model gives way last; the account's short name keeps up to 10rem before it is cut (the hover has both whole). */}
         {tag ? <span data-picker-account className="min-w-10 max-w-40 shrink-[3] truncate whitespace-nowrap text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(tag)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
+        {/* IDX-1562: what is left on this chat's account and the time to its reset; left out when the account reports nothing. */}
+        {limit ? <span data-picker-limit data-low={limit.low || undefined} className={cn('shrink-0 whitespace-nowrap tabular-nums', limit.low ? limitTextTone('near') : 'text-muted-foreground')}>{limit.text}</span> : null}
         <ChevronDown className="shrink-0" />
       </Button>
     </Tooltip>

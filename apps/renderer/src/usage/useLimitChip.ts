@@ -1,0 +1,23 @@
+import { USAGE_STRIP } from '#config';
+import { limitChip, limitsRow } from '@idx/protocol/limit-table';
+import { limitView } from '@idx/protocol/limit-view';
+import { useMemo } from 'react';
+import { useAccountMeta } from '../accounts/meta';
+import { capabilitiesOf } from '../accounts/capabilities';
+import type { Profile } from '../host/rpc';
+import { useNow } from '../lib/useNow';
+
+/**
+ * IDX-1562: what is left on the account this chat uses and the time to its reset ("39% · 2d 5h"), for the message box. Undefined when the account
+ * reports no plan figure (never 0, never a guess), when it is switched off or not on this Mac, or when the agent has no plan windows.
+ */
+export function useLimitChip(profile: Profile | undefined, model: string | null | undefined): { text: string; hover: string; low: boolean } | undefined {
+  const usage = useAccountMeta((s) => (profile ? s.usage[profile.id] : undefined));
+  const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
+  return useMemo(() => {
+    if (!profile || profile.off === true || profile.available === false || capabilitiesOf(profile).usageStyle !== 'plan-windows') return undefined;
+    const row = limitsRow({ id: profile.id, name: profile.label, agent: profile.kind ?? profile.provider, view: limitView(usage, now, { model: model ?? null }) }, now);
+    const chip = limitChip(row);
+    return chip ? { ...chip, low: row.low } : undefined;
+  }, [profile, usage, now, model]);
+}
