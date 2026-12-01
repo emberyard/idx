@@ -10801,6 +10801,17 @@ export const COMPACT_ROW = {
   hookEvent: /^SessionStart:compact\b/,
   /** How far back (in rows) the typed /compact is looked for behind the hook lines. */
   lookBack: 4,
+  /** IDX-1564: a typed /compact while one already runs is refused in these words; it never starts a second one. */
+  alreadyRunning: 'The conversation is already being compacted. Wait for it to finish.',
+  /** IDX-1564: a message sent while the conversation is being compacted. */
+  queuedBehind: 'Queued \u00b7 sends when the compaction ends',
+  /** IDX-1564: why a compaction failed, in plain words, by the CLI's own reason (matched in order, case-insensitive). */
+  failedTitle: 'Compaction failed',
+  failedReasons: [
+    { match: /not enough messages/i, text: 'There is not enough conversation to compact yet. It may already have been compacted.' },
+    { match: /(already|in progress)/i, text: 'A compaction was already running.' },
+    { match: /(abort|cancel|interrupt)/i, text: 'The compaction was stopped before it finished.' },
+  ] as ReadonlyArray<{ match: RegExp; text: string }>,
 } as const;
 
 /**

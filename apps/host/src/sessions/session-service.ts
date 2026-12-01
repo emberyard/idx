@@ -109,7 +109,7 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -608,6 +608,8 @@ export class SessionService {
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-199: queued messages the user withdrew: the driver's `messageRemoved` for them is not a loss. */
   private readonly withdrawn = new Set<string>();
+  /** IDX-1564: chats whose CLI reports it is compacting the conversation now (from the driver's activity). A typed /compact waits. */
+  private readonly compacting = new Set<string>();
   /** IDX-199: a chat whose held messages are being sent right now (one at a time, in order). */
   private readonly dispatching = new Set<string>();
   /** IDX-199: a redirect is in flight: held messages wait for ITS turn to end, they never jump in front of it. */
@@ -1228,6 +1230,8 @@ export class SessionService {
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // IDX-1564: one compaction at a time. A second /compact while one runs fails in the CLI and wipes the first one's "Compacting" line.
+    if (this.compacting.has(id) && COMPACT_ROW.command.test(input.text.trim())) throw conflict(COMPACT_ROW.alreadyRunning);
     const off = this.agentOffFor(session); // Ticket 1387: a chat on a switched-off agent stays readable; nothing is sent
     if (off) throw conflict(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
@@ -3900,6 +3904,7 @@ export class SessionService {
         if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
       }),
       on('paused', () => {
+        this.compacting.delete(sessionId);
         entry.paused = true;
         this.emitLive(sessionId);
         this.setStatus(sessionId, 'idle');
@@ -3920,7 +3925,10 @@ export class SessionService {
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       // IDX-916: Claude ran a risky call in Bypass without a card: a line in the chat, and the person is told (phone, email, log).
       on('bypassRan', (e) => { this.noteBypassRan(sessionId, e.toolUseId ?? newId(), e.tool, e.input, e.notices as BypassNotice[]); }),
-      on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
+      on('activity', (activity) => {
+        if (activity.kind === 'compacting') this.compacting.add(sessionId); else this.compacting.delete(sessionId);
+        this.emit(sessionId, { type: 'activity', activity });
+      }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
       on('suggestions', (list) => { this.noteSuggestions(sessionId, list); }),
