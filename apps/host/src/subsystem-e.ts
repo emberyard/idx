@@ -201,7 +201,7 @@ export function subsystemEContextFrom(
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
     claudeMcpConfig: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID).catch(() => undefined))?.mcpConfig,
-    claudeChrome: () => host.settings?.get().claudeChrome === true,
+    claudeChrome: () => host.settings?.get().claudeChrome ?? (process.env.IDX_CLAUDE_CHROME_DEFAULT !== '0'),
     codeMode: (projectId) => host.labs?.allows(CODE_MODE.labId, { projectId }) ?? false,
     checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
     ...(host.accounts ? { accountLogin: (id: string, logout?: boolean) => host.accounts!.login(id, logout) } : {}),
