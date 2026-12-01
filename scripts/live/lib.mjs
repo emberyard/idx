@@ -480,6 +480,7 @@ export async function launch(dir, ports, extraEnv = {}) {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
     IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_PHONE_DEFAULT_OFF: '1', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
+    IDX_CLAUDE_CHROME_DEFAULT: '0', // IDX-1566: scratch runs start Claude without --chrome (the fake CLIs and launch-line checks expect the plain line)
     IDX_AUTONOMOUS_DEFAULT: '0', // IDX-742: scratch runs start on the old defaults; the approvals check opts in
     IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_RENDERER_URL: `http://127.0.0.1:${server.address().port}/`,
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
