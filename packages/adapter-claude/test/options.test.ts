@@ -33,6 +33,11 @@ describe('buildQueryOptions', () => {
     expect(buildQueryOptions({ ...base, agentProgressSummaries: true }).agentProgressSummaries).toBe(true);
     expect(buildQueryOptions({ ...base, agentProgressSummaries: false }).agentProgressSummaries).toBe(false);
   });
+  it('IDX-1566: --chrome is added only when the setting is on', () => {
+    expect(buildQueryOptions(base).extraArgs).not.toHaveProperty('chrome');
+    expect(buildQueryOptions({ ...base, chrome: false }).extraArgs).not.toHaveProperty('chrome');
+    expect(buildQueryOptions({ ...base, chrome: true }).extraArgs).toMatchObject({ chrome: null });
+  });
   it('IDX-287: a shared MCP servers file rides as --mcp-config; none means no flag', () => {
     expect(buildQueryOptions({ ...base, mcpConfig: '/d/accounts/a/claude/idx-mcp.json' }).extraArgs).toMatchObject({ 'mcp-config': '/d/accounts/a/claude/idx-mcp.json' });
     expect(buildQueryOptions(base).extraArgs).not.toHaveProperty('mcp-config');

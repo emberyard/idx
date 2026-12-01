@@ -97,6 +97,8 @@ export interface BuildOptionsInput {
   onBypassRan?: ((e: { tool: string; input: unknown; toolUseId?: string | undefined; notices: NonNullable<BypassVerdict['notices']> }) => void) | undefined;
   /** IDX-342: ask the SDK for a model-written progress line on running sub-agents (task_progress.summary). Read at chat start. */
   agentProgressSummaries?: boolean | undefined;
+  /** IDX-1566: `--chrome` (Claude in Chrome tools). Read at chat start and resume; absent or false = no flag. */
+  chrome?: boolean | undefined;
   /** IDX-401: `promptSuggestions` (a predicted next message after each turn). Read at chat start; Labs ▸ Next-step chips. */
   promptSuggestions?: boolean | undefined;
 }
@@ -223,6 +225,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
     extraArgs: {
       'replay-user-messages': null,
       ...(i.mcpConfig === undefined ? {} : { 'mcp-config': i.mcpConfig }),
+      ...(i.chrome === true ? { chrome: null } : {}),
       ...(i.thinkingDisplay === undefined ? {} : { [CLAUDE_PARITY.thinkingDisplayArg]: i.thinkingDisplay }),
     },
     permissionMode: toSdkMode(i.mode),

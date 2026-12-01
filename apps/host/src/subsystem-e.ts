@@ -20,6 +20,7 @@ import { ProjectRootGuard } from './files/project-roots.js';
 import { revealPath, type ExecFn } from './files/reveal.js';
 import type { Which } from '@idx/adapter-gemini';
 import type { LabsService } from './labs/labs-service.js';
+import type { SettingsService } from './settings/settings-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
 import type { HandoffTarget } from './sessions/session-service.js';
 import type { HostContext } from './start-host.js';
@@ -44,6 +45,8 @@ export interface SubsystemEContext {
   profileEnvUnset?: ((profileId: string | undefined) => Promise<readonly string[]>) | undefined;
   /** IDX-287: the shared MCP servers file of an account, for terminal launches of Claude (`--mcp-config`). */
   claudeMcpConfig?: ((profileId: string | undefined) => Promise<string | undefined>) | undefined;
+  /** IDX-1566: the Claude in Chrome setting. */
+  claudeChrome?: (() => boolean) | undefined;
   /** IDX-1540: the Code Mode Labs switch. */
   codeMode?: ((projectId: string) => boolean) | undefined;
   /** IDX-68: metered accounts need the project's confirm before their env reaches a terminal. */
@@ -138,6 +141,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
     accountLogin: ctx.accountLogin,
     claudeMcpConfig: ctx.claudeMcpConfig,
     codeMode: ctx.codeMode,
+    claudeChrome: ctx.claudeChrome,
     pauseChatForHandoff: (sid, tid) => ctx.pauseChatForHandoff(sid, tid),
     onEnded: ctx.onTerminalEnded,
     onClaudeSession: ctx.onClaudeSession,
@@ -185,7 +189,7 @@ export function registerSubsystemE(ctx: SubsystemEContext): SubsystemE {
 
 /** Builds the context from A's running host: rpc server, profile store, session service. */
 export function subsystemEContextFrom(
-  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
+  host: Pick<HostContext, 'server' | 'profiles' | 'projects' | 'sessions' | 'deps'> & { settings?: Pick<SettingsService, 'get'> | undefined; labs?: Pick<LabsService, 'allows'> | undefined; accounts?: Pick<AccountService, 'login'> | undefined; geminiCli?: Pick<GeminiCliService, 'path' | 'choose' | 'agyPath' | 'agyModels'> | undefined; version?: string | undefined },
   extra: Partial<Pick<SubsystemEContext, 'spawn' | 'exec' | 'onClaudeSession' | 'onTerminalOpened' | 'onAgentTerminal' | 'geminiWhich'>> = {},
 ): SubsystemEContext {
   return {
@@ -197,6 +201,7 @@ export function subsystemEContextFrom(
     profileEnv: (profileId) => host.profiles.resolveEnv(profileId ?? DEFAULT_PROFILE_ID),
     profileEnvUnset: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID)).unset,
     claudeMcpConfig: async (profileId) => (await host.profiles.resolveLaunch(profileId ?? DEFAULT_PROFILE_ID).catch(() => undefined))?.mcpConfig,
+    claudeChrome: () => host.settings?.get().claudeChrome ?? (process.env.IDX_CLAUDE_CHROME_DEFAULT !== '0'),
     codeMode: (projectId) => host.labs?.allows(CODE_MODE.labId, { projectId }) ?? false,
     checkConsent: (profileId, projectId) => host.profiles.requireConsent(profileId ?? DEFAULT_PROFILE_ID, projectId, false),
     ...(host.accounts ? { accountLogin: (id: string, logout?: boolean) => host.accounts!.login(id, logout) } : {}),

@@ -19,6 +19,8 @@ export interface LaunchDeps {
   claudeSettings?: (() => string | null) | undefined
   /** IDX-287: the shared MCP servers file of an account (Share my setup), for `claude --mcp-config`. */
   claudeMcpConfig?: ((profileId: string | undefined) => Promise<string | undefined>) | undefined
+  /** IDX-1566: the Claude in Chrome setting, read at each launch (Off or absent = no `--chrome`). */
+  claudeChrome?: (() => boolean) | undefined
   /** IDX-1540: the Labs switch for Code Mode, read at each launch (Off = new starts do not set it). */
   codeMode?: ((projectId: string) => boolean) | undefined
 }
@@ -64,6 +66,8 @@ export function grokOrCursorArgs(t: Pick<HandoffTarget, 'kind' | 'providerSessio
   return [grok ? GROK_CLI.resumeFlag : CURSOR_CLI.resumeFlag, t.providerSessionId, ...model, ...modeArgs]
 }
 
+const chromeFlag = (deps: Pick<LaunchDeps, 'claudeChrome'>): { chrome?: true } => (deps.claudeChrome?.() === true ? { chrome: true } : {})
+
 const mcp = (path: string | undefined): { mcpConfig?: string } => (path === undefined ? {} : { mcpConfig: path })
 
 export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, terminalId: string | undefined = p.terminalId): Promise<LaunchPlan> {
@@ -77,7 +81,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       const codeMode = launch.codeMode === true || (launch.resumeId === undefined && deps.codeMode?.(p.projectId) === true)
       return {
         cwd: p.cwd, profileId: p.profileId,
-        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath, ...codeModeEnv(codeMode), ...mcp(await deps.claudeMcpConfig?.(p.profileId)) }),
+        launchLine: buildClaudeLaunchCommand({ resumeId: launch.resumeId, remoteControl: launch.remoteControl, settingsPath, ...codeModeEnv(codeMode), ...chromeFlag(deps), ...mcp(await deps.claudeMcpConfig?.(p.profileId)) }),
         captureClaude: launch.resumeId === undefined,
         codeMode,
       }
@@ -118,7 +122,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
-        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...codeModeEnv(t.codeMode === true), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...codeModeEnv(t.codeMode === true), ...chromeFlag(deps), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
         captureClaude: false,
       }
     }
