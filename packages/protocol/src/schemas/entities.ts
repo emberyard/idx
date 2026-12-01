@@ -1636,6 +1636,8 @@ export const HostSettings = z.object({
   agentsControlMacApps: z.boolean().optional(),
   /** IDX-342: a running sub-agent's chip shows a short model-written progress line (Claude). Absent or true = on; applies to chats started after the change. */
   agentProgressSummaries: z.boolean().optional(),
+  /** IDX-1566: Claude chats start with `--chrome` (Claude in Chrome). Absent or false = off; applies to chats started or resumed after the change. */
+  claudeChrome: z.boolean().optional(),
   /** IDX-357: `!` shell mode in the message box. Absent or true = on. */
   shellMode: z.boolean().optional(),
   /** Ticket 359: vim keys in the message box. Absent or false = off. */

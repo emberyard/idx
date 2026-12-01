@@ -124,6 +124,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   keepAwake: set('general', 'This Mac', 'Keep the Mac awake while chats work', 'A closed lid or a manual sleep still sleeps the Mac.'),
   agentsControlMacApps: set('permissions', 'Agents on this Mac', 'Let agents control other Mac apps (AppleScript)', 'Off by default.'),
   agentProgressSummaries: adv('general', 'Sub-agent progress lines', 'Sub-agent progress lines', 'A short model-written line on a running sub-agent.'),
+  claudeChrome: adv('general', 'Claude in Chrome', 'Claude in Chrome', 'Claude chats may use the Claude extension in your Chrome.'),
   shellMode: set('permissions', 'Shell commands', 'Run commands with ! in the message box', 'On by default. The host refuses a command while it is off.'),
   composerVim: set('shortcuts', 'Message box', 'Vim keys in the message box', 'Off until turned on, because it changes what typing does.'),
   shellModeExplained: state('Set once when the first-use explanation of ! shell mode is accepted.'),

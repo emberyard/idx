@@ -316,6 +316,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   approvalBypassOffered: { access: 'hidden', default: null, help: '' },
   agentsControlMacApps: { access: 'dangerous', default: false, help: 'Agents may script other Mac apps (osascript).' },
   agentProgressSummaries: { access: 'change', default: true, help: 'A running sub-agent shows a short progress line.' },
+  claudeChrome: { access: 'hidden', default: true, help: '' }, // IDX-1566: browser control; only the Settings switch changes it, never a tool
   shellMode: { access: 'change', default: true, help: '! shell mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },

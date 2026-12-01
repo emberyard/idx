@@ -10590,6 +10590,11 @@ export const AGENT_ACTIVITY = {
     label: 'Sub-agent progress lines',
     description: 'A running sub-agent shows a short line written by the model about what it is doing (for example "Checking the login tests"). The cost is small: about one cheap cached call every 30 seconds for each running sub-agent. Claude only; applies to chats started after you change it.',
   },
+  /** IDX-1566: Settings row for Claude in Chrome (`claude --chrome`). On by default; `IDX_CLAUDE_CHROME_DEFAULT=0` (set by the live harnesses) starts it off. */
+  claudeChrome: {
+    label: 'Claude in Chrome',
+    description: 'Claude chats can use the Claude extension in your Chrome. Needs the extension installed and a paid Claude plan; without them nothing changes. Applies to chats started or resumed after you change it.',
+  },
 } as const;
 
 /**
@@ -10789,6 +10794,17 @@ export const COMPACT_ROW = {
   hookEvent: /^SessionStart:compact\b/,
   /** How far back (in rows) the typed /compact is looked for behind the hook lines. */
   lookBack: 4,
+  /** IDX-1564: a typed /compact while one already runs is refused in these words; it never starts a second one. */
+  alreadyRunning: 'The conversation is already being compacted. Wait for it to finish.',
+  /** IDX-1564: a message sent while the conversation is being compacted. */
+  queuedBehind: 'Queued \u00b7 sends when the compaction ends',
+  /** IDX-1564: why a compaction failed, in plain words, by the CLI's own reason (matched in order, case-insensitive). */
+  failedTitle: 'Compaction failed',
+  failedReasons: [
+    { match: /not enough messages/i, text: 'There is not enough conversation to compact yet. It may already have been compacted.' },
+    { match: /(already|in progress)/i, text: 'A compaction was already running.' },
+    { match: /(abort|cancel|interrupt)/i, text: 'The compaction was stopped before it finished.' },
+  ] as ReadonlyArray<{ match: RegExp; text: string }>,
 } as const;
 
 /**
@@ -15843,7 +15859,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
