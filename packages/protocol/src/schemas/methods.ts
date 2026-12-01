@@ -8,7 +8,7 @@ import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
-  RunningProcesses, ReleaseResult, HostInfo,
+  RunningProcesses, ReleaseResult, RunningVersion, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
@@ -1348,6 +1348,8 @@ export const methods = {
   'project.releaseIdle': { params: z.object({ projectIds: z.array(Id).max(200) }), result: z.object({ stopped: z.number().int().nonnegative() }) },
   /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
   'session.release': { params: ById, result: ReleaseResult },
+  /** IDX-1567: which CLI version a running chat started with, and the newer one installed since (nulls = unknown). Reads what the host already holds. */
+  'session.runningVersion': { params: ById, result: RunningVersion },
   /** Ticket 625: branch badges for the chats asked (only those on a worktree or a branch other than the usual one). Cached for a few seconds. */
   'branch.badges': {
     params: z.object({ ids: z.array(Id).max(WORKTREE_TASK.maxBadges) }),

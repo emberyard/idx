@@ -18,6 +18,7 @@ const DEFAULTS: Partial<Record<keyof RpcMap, unknown>> = {
   'session.models': [], 'session.diff': [], 'files.tree': [], 'files.scan': { entries: [], truncated: false }, 'attention.list': [], 'snooze.list': [], 'annotate.list': [], 'jira.chat': null, 'pr.status': null, 'jira.status': { enabled: false, configured: false, site: null, email: null, tokenHint: null },
   'window.list': [], 'view.list': [], 'profile.list': [], 'host.version': { version: '0.0.0-test' },
   'limitResume.list': [],
+  'session.runningVersion': { agent: null, started: null, newer: null },
   'orchestration.waiting': { rows: [] },
   'orchestration.links': { rows: [] },
   'agentUpdates.get': { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null }, 'agentUpdates.run': { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null },

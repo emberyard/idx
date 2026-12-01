@@ -4029,6 +4029,15 @@ export const AGENT_UPDATES = {
     unknownInstall: `It was installed in a way ${PRODUCT_NAME} does not update.`,
     chatWorking: 'A chat is using it. Update when that chat finishes.',
   },
+  /** IDX-1567: a chat's CLI keeps the version it started with until it stops. Words for the quiet line in Details and the Diagnostics list. */
+  running: {
+    line: (agent: string, started: string, installed: string) => `Runs ${agent} ${started} until it stops. ${installed} is installed.`,
+    restartsLater: 'It restarts on its next start.',
+    restartNow: 'Restart now',
+    restarting: 'Restarting…',
+    restartFailed: "Couldn't restart it. Try again when the chat is idle.",
+    startedOn: (version: string) => `started on ${version}`,
+  },
   failed: {
     timedOut: 'it took too long and was stopped',
     notStarted: 'it could not be started',

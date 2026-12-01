@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
+import { AGENT_UPDATES, CHAT_PROCESSES, CLI_MARK, UNITS } from '#config';
 import type { RunningProcess, RunningProcesses } from '../host/rpc';
 import { formatBytes, formatDuration } from '../lib/format';
 import { useClient } from '../store/context';
@@ -67,7 +67,7 @@ export function RunningNow() {
         ) : data.processes.map((p) => (
           <Row key={p.pid} compact
             label={p.title ?? AGENT[p.kind]}
-            description={[AGENT[p.kind], p.projectName, p.idleMs !== undefined ? (p.busy ? p.busy : `idle ${formatDuration(p.idleMs)}`) : undefined, p.processCount > 1 ? `${p.processCount} processes` : undefined].filter(Boolean).join(' · ')}>
+            description={[AGENT[p.kind], p.projectName, p.idleMs !== undefined ? (p.busy ? p.busy : `idle ${formatDuration(p.idleMs)}`) : undefined, p.startedVersion ? AGENT_UPDATES.running.startedOn(p.startedVersion) : undefined, p.processCount > 1 ? `${p.processCount} processes` : undefined].filter(Boolean).join(' · ')}>
             <span className="flex items-center gap-2">
               <span className="shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatBytes(p.rssBytes)}</span>
               {p.sessionId ? (

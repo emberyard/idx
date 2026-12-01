@@ -1698,6 +1698,8 @@ export const RunningProcess = z.object({
   idleMs: z.number().nonnegative().optional(),
   /** Chats: why it keeps running now (working, waiting for you…); absent = it stops once idle. */
   busy: z.string().optional(),
+  /** IDX-1567: the CLI version the host knew when this process started; absent = not known. */
+  startedVersion: z.string().optional(),
 });
 export type RunningProcess = z.infer<typeof RunningProcess>;
 export const RunningProcesses = z.object({
@@ -1722,6 +1724,9 @@ export const RunningProcesses = z.object({
   }),
 });
 export type RunningProcesses = z.infer<typeof RunningProcesses>;
+/** IDX-1567: the version a running chat's CLI started with and the newer one installed since. Null = unknown (never a guess). */
+export const RunningVersion = z.object({ agent: z.string().nullable(), started: z.string().nullable(), newer: z.string().nullable() });
+export type RunningVersion = z.infer<typeof RunningVersion>;
 export const ReleaseResult = z.object({ stopped: z.boolean(), reason: z.string().optional() });
 export type ReleaseResult = z.infer<typeof ReleaseResult>;
 
