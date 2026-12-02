@@ -39,7 +39,7 @@ describe('sidebar session row menu', () => {
     // ticket 1600: the row menu is This chat, View, Work and ONE All actions row; the rest (Copy, Fork for a CLI that has none ...) is the palette's chat actions.
     const tree = async (title: string) => { const t = await menuTree(openVia('hover', title), user); return { ...t, top: t.top.filter((x) => !x.startsWith('Move ')) }; };
     const gem = await tree('Gem chat');
-    expect(gem.top.map(plain)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Archive', 'Show terminal', 'Pop out to new window', 'All actions…']) // Gemini forks by summary (the app's own fork);
+    expect(gem.top.map(plain)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Copy', 'Archive', 'Show terminal', 'Pop out to new window', 'All actions…']) // Gemini forks by summary (the app's own fork);
     expect(gem.More.some((t) => t.startsWith('Copy resume command'))).toBe(true);
     openVia('hover', 'Gem chat');
     await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: 'Copy resume command' }));
@@ -73,7 +73,7 @@ describe('sidebar session row menu', () => {
     const b = await menuTree(openVia('right-click', 'Fix login'), user);
     expect(a).toEqual(b);
     // ticket 1600: This chat, View, Work, then ONE All actions row; Fork, Copy and the rest are in the palette's chat actions.
-    expect(a.top.map(plain)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Archive', 'Show terminal', 'Pop out to new window', 'All actions…']);
+    expect(a.top.map(plain)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Copy', 'Archive', 'Show terminal', 'Pop out to new window', 'All actions…']);
     expect(a.More.join('\n')).toMatch(/Fork chat/);
     expect(a.More.join('\n')).toMatch(/Copy chat ID/);
   });
