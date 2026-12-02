@@ -4,7 +4,7 @@
 //     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (beside the
 //     list, or under it in a narrow window) for the highlighted model, and only models that take effort have them;
 //   - the account control, `[data-account-chip]` (aria-label "Account: <name>, <left>"), only when the agent has several accounts; its menu
-//     `[data-account-menu]` has one `[data-account-row=<id>]` (role menuitemradio, aria-checked = in use, `[data-account-left]` its words)
+//     `[data-account-menu]` has one `[data-account-row=<id>]` (role radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words)
 //     per account, grouped by agent.
 // Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
 // real picker (apps/renderer/src/composer/switcher/livePickerDom.test.tsx), so a later markup change fails a fast test, not only a live run.
@@ -36,7 +36,7 @@ export function accountRow() {
   return [...menu.querySelectorAll('[data-account-row]')].map((b) => {
     const lim = b.querySelector('[data-account-left]');
     const on = b.getAttribute('aria-checked') === 'true';
-    return { id: b.getAttribute('data-account-row'), name: text(b.querySelector('.font-medium')), limit: text(lim), hot: !!lim && /attn|danger/.test(lim.className), pressed: on, inUse: on };
+    return { id: b.getAttribute('data-account-row'), name: text(b.querySelector('[data-account-name]')), limit: text(lim), hot: !!lim && /attn|danger/.test(lim.className), pressed: on, inUse: on };
   });
 }
 
@@ -111,7 +111,7 @@ export function pickInTray(re, account) {
     return true;
   }
   const rx = new RegExp(re);
-  const hit = [...document.querySelectorAll('[role^=menuitem], [role=option]')].find((e) => enabled(e) && rx.test(text(e)));
+  const hit = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-account-row]')].find((e) => enabled(e) && rx.test(text(e)));
   if (hit) { hit.click(); closeTray(); return true; }
   if (!tray) return false;
   const group = [...tray.querySelectorAll('[role=listbox] [role=group]')].find((g) => rx.test(g.getAttribute('aria-label') ?? ''));

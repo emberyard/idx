@@ -16,7 +16,7 @@ import { useChatSessionId } from '../../store/chatScope';
 import { useActions, useIdx, useIdxStore } from '../../store/context';
 import { chatCli, consentedIn, kindInfo } from '../../store/profiles';
 import { useCliReadiness } from '../../home/cliReadinessStore';
-import { Button, LimitMeter, limitTextTone, Popover, Tooltip } from '../../ui';
+import { Button, LimitMeter, limitTextTone, Popover, Row, Tooltip } from '../../ui';
 import { CliMark } from '../../ui/CliMark';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
@@ -30,6 +30,8 @@ import { accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccoun
  * Hidden when the chat's agent has one account.
  */
 const C = MODEL_SWITCHER.copy.account;
+/** The room kept between the account menu and the window edge. */
+const MENU_MARGIN = 8;
 const T = LIMITS_TABLE.copy;
 
 /** The mark of an account: the agent's own mark (an added agent keeps its two letters). */
@@ -132,9 +134,10 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
       actions.setDraftProfile(p.id);
     } else if (plan.kind === 'account') flow.ask(p);
   };
+  const menuStyle = { width: `min(calc(100vw - ${2 * MENU_MARGIN}px), ${MODEL_SWITCHER.accountMenuPx}px)` };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
     const at = items.indexOf(document.activeElement as HTMLElement);
     e.preventDefault();
     items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
@@ -156,7 +159,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
         </Button>
       </Tooltip>
       <Popover open={open} onOpenChange={setOpen} anchorRef={ref} label={C.menuLabel} side={chatId === null ? 'bottom' : 'top'} align="end" className="p-0">
-        <div role="menu" aria-label={C.menuLabel} data-account-menu onKeyDown={onKey} style={{ width: `min(calc(100vw - 16px), ${MODEL_SWITCHER.accountMenuPx}px)` }} className="flex max-h-[60vh] flex-col overflow-y-auto py-1 text-foreground">
+        <div role="radiogroup" aria-label={C.menuLabel} data-account-menu onKeyDown={onKey} style={menuStyle} className="flex max-h-[60vh] flex-col overflow-y-auto py-1 text-foreground">
           {groups.map((g, gi) => (
             <div key={g.key} role="group" aria-label={g.name} data-account-group={g.key} className={cn('flex flex-col', gi > 0 && 'mt-1 border-t border-border pt-1')}>
               <div className="flex items-center gap-2 px-3 pb-1 pt-1.5 type-meta text-muted-foreground">
@@ -168,20 +171,17 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
                 const figure = a.reached ? C.reached : a.left !== undefined ? C.left(a.left, a.resetIn) : (a.note ?? '');
                 const toneText = a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
                 return (
-                  <button key={a.profile.id} type="button" role="menuitemradio" aria-checked={inUse} data-account-row={a.profile.id} data-in-use={inUse || undefined}
-                    aria-label={C.rowAria(a.name, a.plan ?? null, figure, inUse)} onClick={() => choose(a.profile)}
-                    className="grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-3 py-1.5 text-left outline-none hover:bg-overlay-hover focus-visible:bg-overlay-hover">
-                    <span aria-hidden className="mt-0.5 flex size-4 items-center justify-center"><span className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span></span>
-                    <span className="flex min-w-0 flex-col gap-1">
-                      <span className="flex min-w-0 items-baseline gap-2">
-                        <span className="min-w-0 truncate font-medium">{a.name}</span>
-                        {a.plan ? <span data-account-plan className="shrink-0 type-meta text-muted-foreground">{a.plan}</span> : null}
-                        {a.useFirst ? <span data-account-use-first className="shrink-0 rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
-                      </span>
+                  <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => choose(a.profile)}
+                    leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
+                    meta={<span className="flex items-center gap-2">
+                      {a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : null}
+                      {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
+                    </span>}
+                    note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                       {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
                       <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
-                    </span>
-                  </button>
+                    </span>}
+                    controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }} />
                 );
               })}
             </div>

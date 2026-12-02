@@ -44,7 +44,7 @@ beforeEach(() => {
 const A = C.account;
 const openAccounts = async (user: ReturnType<typeof renderWithIdx>['user']) => {
   await user.click(await screen.findByRole('button', { name: /^Account: / }));
-  return screen.findByRole('menu', { name: A.menuLabel });
+  return screen.findByRole('radiogroup', { name: A.menuLabel });
 };
 
 describe('ticket 1573 three accounts of one agent', () => {
@@ -64,8 +64,8 @@ describe('ticket 1573 three accounts of one agent', () => {
     const groups = within(menu).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
     expect(groups).toEqual(['Claude', 'Gemini']);
     const claude = within(menu).getByRole('group', { name: 'Claude' });
-    const rows = within(claude).getAllByRole('menuitemradio');
-    expect(rows.map((r) => r.querySelector('.font-medium')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
+    const rows = within(claude).getAllByRole('radio');
+    expect(rows.map((r) => r.querySelector('[data-account-name]')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
     expect(rows.map((r) => r.querySelector('[data-account-plan]')?.textContent)).toEqual(['Max 20x', 'Max 5x', 'Pro']);
     expect(rows.map((r) => r.querySelector('[data-account-bar]')?.getAttribute('aria-valuenow'))).toEqual(['8', '11', '100']); // USED, never left
     expect(rows.map((r) => r.querySelector('[data-account-left]')?.textContent)).toEqual([A.left(92, '1d'), A.left(89, '1d'), A.reached]);
@@ -76,7 +76,7 @@ describe('ticket 1573 three accounts of one agent', () => {
   it('an account with no plan figure says Not reported', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    const gemRow = within(within(menu).getByRole('group', { name: 'Gemini' })).getByRole('menuitemradio');
+    const gemRow = within(within(menu).getByRole('group', { name: 'Gemini' })).getByRole('radio');
     expect(gemRow.querySelector('[data-account-left]')?.textContent).toBe(LIMITS_TABLE.copy.notReported);
   });
 
@@ -117,7 +117,7 @@ describe('ticket 1573 three accounts of one agent', () => {
   it('a new chat takes another account in one click, with no question', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    await user.click(within(menu).getByRole('menuitemradio', { name: /^Second/ }));
+    await user.click(within(menu).getByRole('radio', { name: /^Second/ }));
     expect(store.getState().draft.profileId).toBe('second');
     expect(screen.queryByTestId('switch-warning')).toBeNull();
     expect(await screen.findByRole('button', { name: /^Account: Second/ })).toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('ticket 1573 three accounts of one agent', () => {
   it('a new chat can take an account of another agent from the account menu', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    await user.click(within(menu).getByRole('menuitemradio', { name: /^Gemini/ }));
+    await user.click(within(menu).getByRole('radio', { name: /^Gemini/ }));
     expect(store.getState().draft.profileId).toBe('gem');
   });
 
@@ -134,7 +134,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
     const menu = await openAccounts(user);
     expect(within(menu).queryByRole('group', { name: 'Gemini' })).toBeNull();
-    await user.click(within(menu).getByRole('menuitemradio', { name: /^Main/ }));
+    await user.click(within(menu).getByRole('radio', { name: /^Main/ }));
     expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
   });
 
@@ -165,7 +165,7 @@ describe('ticket 1573 three accounts of one agent', () => {
   it('"Use before it resets" shows where the Limits block\'s rule fires (a lot of the week is unused and it refills within a day), never on a used-up account', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    const row = (name: RegExp) => within(menu).getByRole('menuitemradio', { name });
+    const row = (name: RegExp) => within(menu).getByRole('radio', { name });
     expect(row(/^Dubmate/).querySelector('[data-account-use-first]')?.textContent).toBe(LIMITS_TABLE.copy.useBefore);
     expect(row(/^Second/).querySelector('[data-account-use-first]')).not.toBeNull();
     expect(row(/^Main/).querySelector('[data-account-use-first]')).toBeNull();
@@ -179,10 +179,10 @@ describe('ticket 1573 three accounts of one agent', () => {
     const menu = await openAccounts(user);
     const groups = within(menu).getAllByRole('group');
     expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini', A.localGroup]);
-    const keyRow = within(within(menu).getByRole('group', { name: 'Claude' })).getByRole('menuitemradio', { name: /^Work key/ });
+    const keyRow = within(within(menu).getByRole('group', { name: 'Claude' })).getByRole('radio', { name: /^Work key/ });
     expect(keyRow.querySelector('[data-account-left]')?.textContent).toBe(LIMITS_TABLE.copy.payPerUse);
     expect(keyRow.querySelector('[data-account-bar]')).toBeNull();
-    const local = within(within(menu).getByRole('group', { name: A.localGroup })).getByRole('menuitemradio');
+    const local = within(within(menu).getByRole('group', { name: A.localGroup })).getByRole('radio');
     expect(local.querySelector('[data-account-left]')?.textContent).toBe(A.localMeta);
     expect(local.querySelector('[data-account-bar]')).toBeNull();
   });
@@ -190,14 +190,14 @@ describe('ticket 1573 three accounts of one agent', () => {
   it('choosing the account in use changes nothing and closes the menu; choosing keeps the keyboard flow (arrows move between rows)', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
-    await user.click(within(menu).getByRole('menuitemradio', { name: /^Dubmate/ }));
+    await user.click(within(menu).getByRole('radio', { name: /^Dubmate/ }));
     expect(store.getState().draft.profileId).toBe('dub');
-    expect(screen.queryByRole('menu', { name: A.menuLabel })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: A.menuLabel })).toBeNull();
     await user.click(await screen.findByRole('button', { name: /^Account: / }));
-    const again = await screen.findByRole('menu', { name: A.menuLabel });
-    const first = within(again).getAllByRole('menuitemradio')[0]!;
+    const again = await screen.findByRole('radiogroup', { name: A.menuLabel });
+    const first = within(again).getAllByRole('radio')[0]!;
     first.focus();
     await user.keyboard('{ArrowDown}');
-    expect(within(again).getAllByRole('menuitemradio')[1]).toHaveFocus();
+    expect(within(again).getAllByRole('radio')[1]).toHaveFocus();
   });
 });

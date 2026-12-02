@@ -95,7 +95,7 @@ describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', (
     act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(false); });
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: C.label })).toBeNull());
     act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(false); });
-    await screen.findByRole('menu', { name: C.account.menuLabel });
+    await screen.findByRole('radiogroup', { name: C.account.menuLabel });
     act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(true); });
     expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
   });

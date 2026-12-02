@@ -74,8 +74,8 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(chip).toHaveAttribute('data-reached');
     expect(chip.querySelector('[data-account-figure]')!.className).toContain('text-danger-text');
     await user.click(chip);
-    const menu = await screen.findByRole('menu', { name: C.account.menuLabel });
-    const mine = within(menu).getByRole('menuitemradio', { name: /^Personal/ });
+    const menu = await screen.findByRole('radiogroup', { name: C.account.menuLabel });
+    const mine = within(menu).getByRole('radio', { name: /^Personal/ });
     expect(mine).toHaveAttribute('data-in-use');
     const left = mine.querySelector('[data-account-left]')!;
     expect(left.textContent).toBe(C.account.reached);
@@ -83,7 +83,7 @@ describe('C: a row never shows room the limit bar denies', () => {
     expect(left.className).not.toMatch(/attn/);
     // Its bar is the one limit bar: an empty red track (nothing left) that fills with what is USED.
     expect(mine.querySelector('[data-account-bar]')).toHaveAttribute('data-state', 'reached');
-    expect(within(menu).getByRole('menuitemradio', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
+    expect(within(menu).getByRole('radio', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
     await user.keyboard('{Escape}');
     const tray = await openModelTray(user);
     expect(within(tray).getByRole('option', { name: /^Opus/ }).querySelector(`[aria-label="${C.inUse}"], [aria-label="${C.current}"]`)).toBeTruthy();

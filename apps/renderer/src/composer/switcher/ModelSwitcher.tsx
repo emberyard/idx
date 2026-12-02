@@ -571,11 +571,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       {sideBySide ? <div className="flex min-w-0 flex-col"><span>{E.title}</span><span data-effort-model className="truncate font-medium text-foreground">{effortRow.label}</span></div> : <span>{C.effort}</span>}
       <div role="radiogroup" aria-label={C.effort} className={cn('flex gap-1', sideBySide ? 'flex-col' : 'flex-row items-center')}>
         {levels.map((l) => (
-          <button key={l.id} type="button" role="radio" aria-checked={shownEffort === l.id} data-effort={l.id} onClick={() => choose(effortRow, l.id)}
-            className={cn('flex h-7 items-center gap-2 rounded-md px-2 text-left outline-none hover:bg-overlay-hover focus-visible:bg-overlay-hover', shownEffort === l.id ? 'bg-overlay-hover font-medium text-foreground' : 'text-muted-foreground')}>
+          <Button key={l.id} variant="quiet" size="sm" role="radio" aria-checked={shownEffort === l.id} data-effort={l.id} onClick={() => choose(effortRow, l.id)}
+            className={cn('justify-start gap-2', shownEffort === l.id && 'font-medium text-foreground')}>
             <span aria-hidden className={cn('size-3 shrink-0 rounded-full border border-border', shownEffort === l.id && 'border-4 border-foreground')} />
             {l.label}
-          </button>
+          </Button>
         ))}
       </div>
       {shownEffort !== undefined ? <Button variant="quiet" size="sm" data-effort="default" onClick={() => choose(effortRow, 'default')}>{C.effortDefaultNow}</Button> : null}
@@ -660,6 +660,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   // Sizes are measured at open and then frozen, so they are set as styles here, outside the markup.
   const trayStyle = { width: panelW, ...(frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
   const effortRowStyle = { height: S.menuEffortPx };
+  const effortPanelStyle = { width: S.effortPanelPx };
   return (
     <>
       <KitPopover open={!dialogOpen} onOpenChange={(o) => { if (!o) done(); }} anchorRef={anchorRef} label={C.label} side={chatId === null ? 'bottom' : 'top'} align="end"
@@ -724,7 +725,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
           </div>
           </div>
           {sideBySide ? (
-            <aside data-effort-panel data-effort-none={levels.length === 0 || undefined} aria-label={S.copy.effortPanel.title} style={{ width: S.effortPanelPx }} className="flex shrink-0 flex-col gap-1 border-l border-border px-2 py-2 type-meta text-muted-foreground">
+            <aside data-effort-panel data-effort-none={levels.length === 0 || undefined} aria-label={S.copy.effortPanel.title} style={effortPanelStyle} className="flex shrink-0 flex-col gap-1 border-l border-border px-2 py-2 type-meta text-muted-foreground">
               {effortBody}
             </aside>
           ) : levels.length > 0 ? (
