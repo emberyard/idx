@@ -1466,4 +1466,77 @@ export const migrations: readonly string[] = [
   UPDATE sessions SET title = 'CEO' WHERE id IN (SELECT session_id FROM master_chats WHERE project_id = '*') AND title = 'Master · all projects';
   UPDATE sessions SET title = 'Team Lead' || substr(title, 7) WHERE id IN (SELECT session_id FROM master_chats WHERE project_id != '*') AND (title = 'Master' OR title LIKE 'Master · %');
   `,
+  // IDX-1595 (lasting usage record): one row per model reply (`usage_messages`, tokens by kind, model as reported, list-price estimate, where it came from, helper or
+  // main thread, a stable dedupe key), where the background reader has got to in each agent's chat file (`usage_file_cursor`, keyed by a hash of the path: no paths
+  // are stored), the checksum list of the append-only archive of those files (`usage_archive`), and one row per limit window at every reset (`usage_resets`).
+  // Four new tables, no column added to a shipped table (the upgrade guard forbids it), no foreign keys: deleting a chat or project keeps its usage. The rows
+  // are filled after start in short slices (`apps/host/src/usage/file-scan.ts`), never in this migration, so a large database does not hold the host's start.
+  `
+  CREATE TABLE IF NOT EXISTS usage_messages (
+    id INTEGER PRIMARY KEY,
+    dedupe_key TEXT NOT NULL UNIQUE,
+    ts INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    account_id TEXT,
+    plan TEXT,
+    model TEXT,
+    in_tokens INTEGER,
+    out_tokens INTEGER,
+    cache_write_tokens INTEGER,
+    cache_write_1h_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    source TEXT NOT NULL CHECK (source IN ('app','file')),
+    chat_id TEXT,
+    outside_key TEXT,
+    project_id TEXT,
+    work_item_id TEXT,
+    role TEXT NOT NULL DEFAULT 'main' CHECK (role IN ('main','helper')),
+    helper_id TEXT,
+    includes_helpers INTEGER NOT NULL DEFAULT 0,
+    est_micros INTEGER,
+    price_version TEXT,
+    price_flag TEXT,
+    first_seen_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS usage_messages_ts ON usage_messages(ts);
+  CREATE INDEX IF NOT EXISTS usage_messages_agent_ts ON usage_messages(agent, ts);
+  CREATE INDEX IF NOT EXISTS usage_messages_chat ON usage_messages(chat_id) WHERE chat_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS usage_messages_source ON usage_messages(source, first_seen_at);
+  CREATE TABLE IF NOT EXISTS usage_file_cursor (
+    file_key TEXT PRIMARY KEY,
+    agent TEXT NOT NULL,
+    ino INTEGER,
+    size INTEGER NOT NULL,
+    mtime_ms REAL NOT NULL,
+    read_offset INTEGER NOT NULL,
+    head_sum TEXT,
+    lines_too_long INTEGER NOT NULL DEFAULT 0,
+    seen_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS usage_archive (
+    source_key TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    agent TEXT NOT NULL,
+    rel_name TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    first_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (source_key, version)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS usage_resets (
+    account_id TEXT NOT NULL,
+    window_id TEXT NOT NULL,
+    reset_at INTEGER NOT NULL,
+    window_start INTEGER,
+    last_percent REAL,
+    last_read_at INTEGER,
+    readings INTEGER NOT NULL,
+    at_least INTEGER NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('live','backfill')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, window_id, reset_at)
+  ) WITHOUT ROWID;
+  `,
 ];
