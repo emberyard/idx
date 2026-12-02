@@ -55,7 +55,7 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
   return { items, more: fresh && hits.more, loadMore: () => read(false), loading: !fresh || hits.loading };
 }
 
-/** ticket 1587: the Priority word of a chat (IDX-1617: one quiet style for every priority; High is the stronger ink) that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
+/** ticket 1587: the Priority word of a chat (ticket 1617: one quiet style for every priority; High is the stronger ink) that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
 function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
   const client = useClient();
   const [open, setOpen] = useState(false);

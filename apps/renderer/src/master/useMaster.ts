@@ -39,7 +39,7 @@ export function useWorkCountsAll(enabled = true): WorkCounts | null {
   useEffect(() => {
     if (!client || !enabled) { setCounts(null); return undefined; }
     let alive = true;
-    let seq = 0; // IDX-1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
     const read = (): void => { const mine = ++seq; void client.call('work.counts', { withChats: true }).then((c) => { if (alive && mine === seq) setCounts(c); }, () => { if (alive && mine === seq) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
@@ -57,7 +57,7 @@ export function useWorkCountsByProject(enabled = true): WorkCountsRow[] | null {
   useEffect(() => {
     if (!client || !enabled) { setRows(null); return undefined; }
     let alive = true;
-    let seq = 0; // IDX-1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
     const read = (): void => { const mine = ++seq; void client.call('work.countsByProject', {}).then((r) => { if (alive && mine === seq) setRows(r); }, () => { if (alive && mine === seq) setRows(null); }); };
     read();
     const off = client.on('work.changed', read);
@@ -92,7 +92,7 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
   useEffect(() => {
     if (!client || !enabled || !projectId) { setCounts(null); return undefined; }
     let alive = true;
-    let seq = 0; // IDX-1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
     const read = (): void => { const mine = ++seq; void client.call('work.counts', { projectId, ...(withChats ? { withChats: true } : {}) }).then((c) => { if (alive && mine === seq) setCounts(c); }, () => { if (alive && mine === seq) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
@@ -111,7 +111,7 @@ export function useWorkRows(projectId: string | null, enabled = true, withChats 
   useEffect(() => {
     if (!client || !enabled || !projectId) { setRows(null); return undefined; }
     let alive = true;
-    let seq = 0; // IDX-1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
     const read = (): void => { const mine = ++seq; void client.call('work.list', { ...(projectId === MASTER_CHAT.appMaster.key ? { all: true as const } : { projectId }), includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive && mine === seq) setRows(r); }, () => { if (alive && mine === seq) setRows('failed'); }); };
     read();
     const off = client.on('work.changed', read);

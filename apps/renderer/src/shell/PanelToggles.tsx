@@ -91,7 +91,7 @@ export function PanelToggles() {
                 className={cn('shrink-0 gap-1.5', lit ? 'text-foreground' : 'text-muted-foreground')} onClick={() => toggle(t, lit)}>
                 <Icon aria-hidden />
                 <span>{name}</span>
-                {/* IDX-1617: one signal, the count, in the Needs you ink (no dot beside it). The icon-only button below keeps the dot, it has no room for a number. */}
+                {/* ticket 1617: one signal, the count, in the Needs you ink (no dot beside it). The icon-only button below keeps the dot, it has no room for a number. */}
                 {dot ? <span data-needs-count className="tabular-nums text-attn-text">{needs}</span> : null}
               </Button>
             ) : (
