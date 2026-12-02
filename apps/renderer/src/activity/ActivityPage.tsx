@@ -73,6 +73,10 @@ export function ActivityPage() {
   // ticket 1602: All time starts at the first record the app holds.
   const first = ledger.data?.since ?? '';
   useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1595: Lifetime starts at the first reply the per-reply record holds (read once here; the record line under the Usage tab shows the same answer).
+  const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce]);
+  const ledgerFirst = health.data?.firstRowAt == null ? '' : dayString(health.data.firstRowAt);
+  useEffect(() => { if (ledgerFirst !== filters.ledgerFirst) setFilters((f) => ({ ...f, ledgerFirst })); }, [ledgerFirst]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nothing ever recorded (a new install): the page first says what it will show; the regions (live limits, schedules) follow as usual.
   const nothing = ledger.data !== undefined && ledger.data !== null && ledger.data.rows === 0 && ledger.data.since === null;
   const custom = effectiveRange(filters) === 'custom';
@@ -134,7 +138,7 @@ export function ActivityPage() {
         {mac ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
         {nothing && !(mac && (macStatus?.total ?? 0) > 0) && tab === 'usage' ? <ActivityTeach /> : null}
         <div role="tabpanel" id={`activity-panel-${tab}`} aria-labelledby={`activity-tab-${tab}`} data-testid={`activity-panel-${tab}`}>
-          {tab === 'usage' ? <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} />
+          {tab === 'usage' ? <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
             : tab === 'limits' ? <LimitsTab nonce={nonce} />
               : <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />}
         </div>

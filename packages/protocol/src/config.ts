@@ -13475,8 +13475,8 @@ export const USAGE_ACTIVITY = {
     { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' }, { id: 'work', label: 'Thread of work' },
   ] as const,
   defaultGroup: 'account' as 'chat' | 'cli' | 'account' | 'project' | 'model' | 'work',
-  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
-  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'custom',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'lifetime', label: 'Lifetime', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'lifetime' | 'custom',
   /** "Long turns" means a single turn at least this long. */
   longTurnMinutes: 5,
   longTurnMs: 5 * 60 * 1000,

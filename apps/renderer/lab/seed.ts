@@ -553,6 +553,12 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
     'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: emptyActivity ? null : '2026-09-12' }),
     'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : q.groupBy === 'account' ? accountRows : cliRows, emptyActivity),
+    // ticket 1595: the Usage tab reads the per-reply record (same rows here, plus what the record covers).
+    'usage.messages.activity': (p) => ({
+      ...activityResult(p.groupBy === 'chat' ? chatRows : p.groupBy === 'account' ? accountRows : cliRows, emptyActivity), previous: null,
+      ledger: { from: p.from, to: p.to, firstRowAt: emptyActivity ? null : now - 90 * DAY, coveredFrom: null, coveredTo: null, notRecordedBefore: null, notReportedBy: [], planReplies: emptyActivity ? 0 : 12, meteredReplies: 0, older: null, priceVersion: 'lab', generatedAt: now, truncated: false },
+    }),
+    'usage.ledgerHealth': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, bySource: [], byAgent: [], firstRowAt: emptyActivity ? null : now - 90 * DAY, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } }),
     'usage.resets': (p) => (p.windowId === 'seven_day' ? [
       ...[0, 1, 2, 3, 4, 5].map((i) => ({ accountId: 'work', windowId: 'seven_day', windowStart: now - (i + 2) * 7 * DAY + 3 * DAY, resetAt: now - (i + 1) * 7 * DAY + 3 * DAY, lastPercent: [96, 88, 100, 71, 93, 64][i]!, lastReadAt: now - (i + 1) * 7 * DAY + 3 * DAY - [0.1, 0.3, 0.2, 4, 0.2, 9][i]! * HOUR, readings: 40, atLeast: [4, 9].includes([0.1, 0.3, 0.2, 4, 0.2, 9][i]!), source: 'live' as const })),
       ...[0, 1, 2].map((i) => ({ accountId: 'personal', windowId: 'seven_day', windowStart: now - (i + 2) * 7 * DAY + 2 * DAY, resetAt: now - (i + 1) * 7 * DAY + 2 * DAY, lastPercent: [42, 55, 38][i]!, lastReadAt: now - (i + 1) * 7 * DAY + 2 * DAY - 0.2 * HOUR, readings: 30, atLeast: false, source: 'live' as const })),

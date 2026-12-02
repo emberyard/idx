@@ -44,6 +44,8 @@ export const USAGE_LEDGER_STORE = {
   roles: ['main', 'helper'] as const,
   /** The reports `usage.messages.totals` can group by. */
   groupBy: ['agent', 'account', 'model', 'project', 'work', 'day', 'month'] as const,
+  /** The breakdowns of `usage.messages.activity` (the Usage tab). */
+  activityGroups: ['account', 'cli', 'model', 'project', 'work', 'chat'] as const,
   /** A group list is cut here (the biggest groups first); `truncated` says so. */
   maxGroups: 500,
   maxResets: 2000,
@@ -78,6 +80,8 @@ export const USAGE_LEDGER_STORE = {
   archive: { dir: 'usage-archive', tail: 'archive tail', versions: 'v' },
   /** Reset rows: two readings of one window whose reset times differ by more than this are two windows. */
   reset: { sameWindowToleranceMs: 5 * 60_000, atLeastAfterMs: 60 * 60_000, listLimit: 500 },
+  /** `usage.messages.activity`: one question is read in slices of replies; its answer is kept this long (and dropped at once when a reply is written). */
+  activity: { sliceReplies: 2_000, cacheMs: 30_000, cacheEntries: 8, rowsDefault: 500, labelsMax: 1000 },
   copy: {
     capReached: (usedGb: string, capGb: number): string => `The archive of agent chat files holds ${usedGb} GB and has reached its ${capGb} GB limit, so new files are not copied. Raise the limit to keep more.`,
     unknownModel: 'No price on file for this model: no estimate is shown.',

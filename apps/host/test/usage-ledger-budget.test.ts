@@ -7,6 +7,7 @@ import { openDatabase, type Db } from '../src/db/database.js';
 import { startLoopWatch } from '../src/health/loop-watch.js';
 import type { ChatFile } from '../src/recall/sources.js';
 import { FileScan } from '../src/usage/file-scan.js';
+import { ledgerActivity } from '../src/usage/ledger-activity.js';
 import { MessageLedger } from '../src/usage/message-ledger.js';
 
 // IDX-1595: the host's background service was killed once for holding its single thread. Nothing in the lasting record may hold it over about 100 ms,
@@ -104,6 +105,21 @@ describe('budgets at 600,000 stored rows and 150,000 replies', () => {
       const t = await best(`totals:${groupBy}`, () => ledger.totals({ from: lo, to: hi, groupBy })) as Awaited<ReturnType<typeof ledger.totals>>;
       expect(t.all.replies).toBe(inRange);
     }
+    // IDX-1595: the Usage tab's one question (rows, totals, per-day bars, coverage) in every breakdown, over two months and over the whole lifetime.
+    const wall: Record<string, number> = {};
+    for (const [name, from, to] of [['range', lo, hi], ['lifetime', T0, T0 + 400 * 86_400_000]] as const) {
+      for (const groupBy of ['account', 'cli', 'model', 'project', 'chat', 'work'] as const) {
+        const t0 = performance.now();
+        const a = await best(`activity:${name}:${groupBy}`, () => ledgerActivity({ db, now: () => T0 }, { from, to, groupBy, scope: 'mac' })) as Awaited<ReturnType<typeof ledgerActivity>>;
+        wall[`${name}:${groupBy}`] = Math.round(performance.now() - t0);
+        const expected = (db.prepare('SELECT COUNT(*) AS n FROM usage_messages WHERE ts >= ? AND ts < ?').get(from, to) as { n: number }).n;
+        expect(a.totals.turns).toBe(expected);
+        expect(a.days.reduce((n, d) => n + d.turns, 0)).toBe(expected);
+        // A second lower bound on `ts` made every slice seek to the range start (quadratic: 10 s for 600,000 replies). A loose guard, relaxed on a busy Mac.
+        expect(wall[`${name}:${groupBy}`]).toBeLessThan(busyMac() ? 20_000 : 6_000);
+      }
+    }
+    console.log(`usage activity wall time per question (ms, one call each, event loop given back between slices): ${JSON.stringify(wall)}`);
     const h = await best('health', () => ledger.health()) as Awaited<ReturnType<typeof ledger.health>>;
     expect(h.rows).toBe(total);
     let bytes = 0;

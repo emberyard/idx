@@ -21,6 +21,8 @@ export interface ActivityFilters {
   to: string;
   /** ticket 1602: the first day the ledger holds a record for (All time starts there). Not stored; set by the page once the ledger answers. */
   first: string;
+  /** ticket 1595: the local day of the first reply the per-reply record holds (Lifetime starts there). Not stored. */
+  ledgerFirst: string;
   cli: string[];
   /** Account (profile) id; '' = all. */
   account: string;
@@ -49,7 +51,7 @@ export const parseDay = (s: string): number => {
 };
 
 export function defaultFilters(now: number): ActivityFilters {
-  return { scope: 'mac', group: A.defaultGroup, range: A.defaultRange, offset: 0, from: dayString(now - 7 * DAY_MS), to: dayString(now), first: '', cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' };
+  return { scope: 'mac', group: A.defaultGroup, range: A.defaultRange, offset: 0, from: dayString(now - 7 * DAY_MS), to: dayString(now), first: '', ledgerFirst: '', cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' };
 }
 
 /** The range the page shows. */
@@ -80,6 +82,8 @@ export function periodOf(f: ActivityFilters, now: number): { sinceMs: number; un
   // ticket 1602: This month is the 1st of this month until now; All time is the first record the ledger holds (else the last 30 days until it answers).
   if (r === 'thisMonth') { const d = new Date(now); return { sinceMs: new Date(d.getFullYear(), d.getMonth(), 1).getTime(), untilMs: null }; }
   if (r === 'all') { const a = parseDay(f.first); return { sinceMs: Number.isFinite(a) ? a : addDays(startOfDay(now), -29), untilMs: null }; }
+  // ticket 1595: Lifetime is the first reply the per-reply record holds until now (else the last 30 days until it answers).
+  if (r === 'lifetime') { const a = parseDay(f.ledgerFirst); return { sinceMs: Number.isFinite(a) ? a : addDays(startOfDay(now), -29), untilMs: null }; }
   const days = A.ranges.find((x) => x.id === r)!.days;
   const off = Math.max(0, f.offset);
   const today = startOfDay(now);

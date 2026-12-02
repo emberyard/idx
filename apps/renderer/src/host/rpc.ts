@@ -29,7 +29,7 @@ export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/sc
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
 export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
 import type { ChatAgentProc } from '@idx/protocol/schemas';
-import type { UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from '@idx/protocol/schemas';
+import type { UsageLedgerActivity, UsageLedgerActivityParams, UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from '@idx/protocol/schemas';
 export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
@@ -417,6 +417,7 @@ export interface RpcMap {
   'usage.export': { params: Empty; result: { path: string; rows: number; messagesPath?: string; messageRows?: number } };
   /** ticket 1595: the lasting per-reply record: totals, limit-reset history, health. */
   'usage.messages.totals': { params: UsageTotalsParams; result: UsageTotals };
+  'usage.messages.activity': { params: UsageLedgerActivityParams; result: UsageLedgerActivity };
   'usage.resets': { params: UsageResetsParams; result: UsageResetRow[] };
   'usage.ledgerHealth': { params: Empty; result: UsageLedgerHealth };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
