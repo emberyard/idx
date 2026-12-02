@@ -4,11 +4,14 @@ import { useClient } from '../store/context';
 import { toast } from '../ui';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, DialogFooter } from '../ui';
-import { Section, SettingRow, SwitchRow } from './row';
+import { NumberRow, Section, SettingRow, SwitchRow } from './row';
+import { nullableNumber } from './pages/models';
+import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 
 const U = USAGE_LEDGER.strings;
 const T = TIME_LEDGER.copy;
 const P = DATA_PAGE.copy;
+const CAP_ENC = nullableNumber(USAGE_LEDGER_STORE.capGb.default);
 
 /** A delete with no home key of its own: one button, and a dialog that names exactly what goes. */
 function DeleteRow({ label, help, action, title, body, confirm, disabled, run }: { label: string; help: string; action: string; title: string; body: ReactNode; confirm: string; disabled: boolean; run(): unknown }) {
@@ -40,6 +43,7 @@ export function RecordedActivity() {
   return (
     <Section name={P.sections.recorded}>
       <SwitchRow k="usageTracking" more={`${U.blurb} ${T.switchNote}`} />
+      <NumberRow k="usageArchiveCapGb" enc={CAP_ENC} unit="GB" min={USAGE_LEDGER_STORE.capGb.min} max={USAGE_LEDGER_STORE.capGb.max} placeholder={String(USAGE_LEDGER_STORE.capGb.default)} />
       <DeleteRow label={P.usageDeleteLabel} help={P.usageDeleteHelp(usage.data ? usage.data.rows : null)} action={P.deleteAction}
         title={P.usageDeleteTitle} body={<p>{P.usageDeleteBody}</p>} confirm={P.usageDeleteConfirm} disabled={!usage.data || usage.data.rows === 0}
         run={() => client.call('usage.reset', {}).then(() => { toast({ title: U.resetDone }); usage.retry(); }, fail("Couldn't reset"))} />

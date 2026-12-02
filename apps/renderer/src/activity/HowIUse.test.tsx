@@ -40,6 +40,9 @@ const openDetails = async (): Promise<void> => { const d = await screen.findAllB
 const openHow = async (): Promise<void> => { await openDetails(); await userEvent.click(await screen.findByRole('button', { name: USAGE_TIMELINE.copy.section(productName()) })); };
 const setLab = (state: 'off' | 'on') => act(() => useLabsStore.setState({ snapshot: { features: [labRow(state)] }, load: 'ready' }));
 
+import { beforeEach as beforeEachTab } from 'vitest';
+beforeEachTab(() => window.localStorage.setItem('idx.activity.tab', 'time'));
+
 describe('How I use <product> (ticket 540)', () => {
   it('is on the page even when a snapshot says the Labs switch is Off', async () => {
     setLab('off');

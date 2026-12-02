@@ -37,6 +37,7 @@
     "./config-phone-web": { "@idx/source": "./src/config-phone-web.ts", "types": "./dist/config-phone-web.d.ts", "default": "./dist/config-phone-web.js" },
     "./config-phone-words": { "@idx/source": "./src/config-phone-words.ts", "types": "./dist/config-phone-words.d.ts", "default": "./dist/config-phone-words.js" },
     "./config-home": { "@idx/source": "./src/config-home.ts", "types": "./dist/config-home.d.ts", "default": "./dist/config-home.js" },
+    "./config-activity-tabs": { "@idx/source": "./src/config-activity-tabs.ts", "types": "./dist/config-activity-tabs.d.ts", "default": "./dist/config-activity-tabs.js" },
     "./config-attention-inbox": { "@idx/source": "./src/config-attention-inbox.ts", "types": "./dist/config-attention-inbox.d.ts", "default": "./dist/config-attention-inbox.js" },
     "./attention-inbox": { "@idx/source": "./src/attention-inbox.ts", "types": "./dist/attention-inbox.d.ts", "default": "./dist/attention-inbox.js" },
     "./config-tiles": { "@idx/source": "./src/config-tiles.ts", "types": "./dist/config-tiles.d.ts", "default": "./dist/config-tiles.js" },

@@ -1,21 +1,17 @@
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { LAYOUT, USAGE_ACTIVITY } from '#config';
+import { USAGE_ACTIVITY } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { ActivityPage } from './ActivityPage';
 
 describe('IDX-1183 round 2: Activity', () => {
-  it('R2-54: one 960 column; the regions come in the order Limits, Cost, Time, Scheduled (IDX-1259: the period\'s cost is its first figure)', async () => {
+  it('R2-54 (ticket 1602): Activity fills the page and holds its content in three tabs, Usage, Limits, Time, in that order', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({}), state: { view: 'activity' } });
     const column = await screen.findByTestId('activity-column');
-    expect(LAYOUT.activityColumnWidth).toBe(960);
-    expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
-    await screen.findByTestId('activity-time');
-    const ids = [...column.children].map((c) => c.getAttribute('data-testid')).filter((x): x is string => x !== null && x.startsWith('activity-') && ['activity-limits', 'activity-time', 'activity-cost', 'activity-scheduled'].includes(x));
-    const order = ['activity-limits', 'activity-cost', 'activity-time', 'activity-scheduled'];
-    expect(ids).toEqual(order.filter((o) => ids.includes(o)));
-    expect(ids[0]).toBe('activity-limits');
+    expect(column.style.maxWidth).toBe('');
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(['Usage', 'Limits', 'Time']);
+    expect(column.querySelectorAll('[role=tabpanel]')).toHaveLength(1);
   });
 
   it('R2-56: a failed refresh is a quiet note with when it last worked and Retry, not a red line', () => {
