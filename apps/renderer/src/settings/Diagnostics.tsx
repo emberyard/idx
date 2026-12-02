@@ -25,6 +25,7 @@ import { PageActions } from './pages/headSlot';
 import { PermissionsCenter } from './Permissions';
 import { ActionRow, Section, Sections, SwitchRow } from './row';
 import { RunningNow } from './RunningNow';
+import { RunWatchSettings } from './RunWatchSettings';
 import { SupervisorCard } from './SupervisorCard';
 import { SyncCheckCard } from './SyncCheckCard';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -109,7 +110,7 @@ export function Diagnostics() {
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
+      <Section name={CHAT_PROCESSES.section} bare><RunningNow /><RunWatchSettings /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>

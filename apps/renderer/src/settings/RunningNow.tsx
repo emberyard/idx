@@ -5,6 +5,8 @@ import { formatBytes, formatDuration } from '../lib/format';
 import { useClient } from '../store/context';
 import { Button, toast } from '../ui';
 import { Card, Row } from './parts';
+import { RunWatchRows } from './RunWatchRows';
+import type { RunList } from '../host/rpc';
 
 // ticket 712: the CLI names come from the one CLI_MARK table.
 const P = CLI_MARK.products;
@@ -33,14 +35,18 @@ export function RunningNow() {
   const client = useClient();
   const [data, setData] = useState<RunningProcesses | null>(null);
   const [failed, setFailed] = useState(false);
+  // IDX-1604: the host's one list of everything running. Null or Off = the process rows below stay as they were.
+  const [run, setRun] = useState<RunList | null>(null);
   const stoppingRef = useRef(new Set<string>());
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let live = true;
     client.call('processes.list', {}).then((r) => { if (live) { setData(r); setFailed(false); } }, () => { if (live) setFailed(true); });
+    void Promise.resolve().then(() => client.call('running.list', {})).then((l) => { if (live && l && Array.isArray(l.items)) setRun(l); }, () => undefined);
+    const off = client.on('running.changed', () => { setTick((n) => n + 1); });
     const t = setTimeout(() => setTick((n) => n + 1), CHAT_PROCESSES.diagnosticsRefreshMs);
-    return () => { live = false; clearTimeout(t); };
+    return () => { live = false; clearTimeout(t); off(); };
   }, [client, tick]);
 
   const stop = async (p: RunningProcess) => {
@@ -61,8 +67,11 @@ export function RunningNow() {
   if (!data) return <p className="text-xs text-muted-foreground">{failed ? 'The background service did not answer.' : 'Reading…'}</p>;
   return (
     <div className="flex flex-col gap-2" data-testid="running-now">
+      {run && run.enabled ? (
+        <RunWatchRows list={run} now={Date.now()} rss={new Map(data.processes.flatMap((p) => (p.sessionId ? [[p.sessionId, p.rssBytes] as const] : [])))} onChanged={() => setTick((n) => n + 1)} />
+      ) : null}
       <Card>
-        {data.processes.length === 0 ? (
+        {run && run.enabled ? null : data.processes.length === 0 ? (
           <Row label={CHAT_PROCESSES.noneRunning} description={CHAT_PROCESSES.noneHint} compact><span /></Row>
         ) : data.processes.map((p) => (
           <Row key={p.pid} compact

@@ -194,6 +194,11 @@ export function homeLine(c: RunCounts, l: RunList['limits']): string | null {
   return parts.length === 0 ? null : [...parts, H.review].join(' · ');
 }
 
+/** Detached jobs and agents that keep running after the app quits (their process is checked alive), one label each: the name and its project. */
+export function keepsRunningLabels(items: ReadonlyArray<Pick<RunItem, 'kind' | 'name' | 'alive' | 'project'>>): string[] {
+  return items.filter((i) => (i.kind === 'detached' || i.kind === 'agent') && i.alive === 'proven').map((i) => (i.project ? `${i.name} (${i.project})` : i.name));
+}
+
 /** Rows a Team Lead may see: its own project. The CEO (no project) sees all. */
 export function inScope(items: readonly RunItem[], projectId: string | undefined): RunItem[] {
   return projectId === undefined ? [...items] : items.filter((i) => i.projectId === projectId);

@@ -1,5 +1,6 @@
 import { DEFAULT_SESSION_TITLE, QUIT_GUARD, UPDATE_RESTART_SHEET } from '#config';
 import { useSyncExternalStore } from 'react';
+import { keepsRunningLabels } from '@idx/protocol/run-watch';
 import type { HostClient } from '../host/rpc';
 
 /**
@@ -15,6 +16,8 @@ export interface SheetState {
   chats: ActiveChat[];
   /** ticket 1597: background jobs the restart will stop (the CLI's own tracked ones; 0 = none, or none the app knows about). */
   jobsStop: number;
+  /** IDX-1604: detached jobs and agents the restart will NOT stop (one label each). */
+  keeps: string[];
   /** ticket 1597: chats continue by themselves after the restart (Settings, "Carry on after a restart"; on unless the person turned it off). */
   carryOn: boolean;
   /** The control that was pressed; the sheet hangs under it. */
@@ -27,7 +30,7 @@ export interface SheetState {
   armed: boolean;
 }
 
-const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, carryOn: true, anchor: null, quiet: false, run: 0, armed: false });
+const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, keeps: [], carryOn: true, anchor: null, quiet: false, run: 0, armed: false });
 let state: SheetState = fresh();
 const subs = new Set<() => void>();
 export const sheetState = (): SheetState => state;
@@ -52,7 +55,7 @@ export const closeSheet = (): void => set({ stage: 'closed', chats: [] });
 export const retryCheck = (): void => set({ stage: 'checking', chats: [], run: state.run + 1 });
 export const armUpdate = (): void => set({ armed: true, stage: 'closed', chats: [] });
 export const disarmUpdate = (): void => set({ armed: false });
-export const showChats = (chats: ActiveChat[], extra: { jobsStop?: number; carryOn?: boolean } = {}): void => set({ stage: 'chats', chats, jobsStop: extra.jobsStop ?? 0, carryOn: extra.carryOn ?? true });
+export const showChats = (chats: ActiveChat[], extra: { jobsStop?: number; keeps?: string[]; carryOn?: boolean } = {}): void => set({ stage: 'chats', chats, jobsStop: extra.jobsStop ?? 0, keeps: extra.keeps ?? [], carryOn: extra.carryOn ?? true });
 export const showUnknown = (): void => set({ stage: 'unknown', chats: [] });
 export const setInstalling = (): void => set({ stage: 'installing' });
 
@@ -77,6 +80,11 @@ export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: nu
 }
 
 export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
+
+/** IDX-1604: the detached jobs and agents a restart will not stop, from the host's one running list. A host that cannot say gives none. */
+export async function keepsRunning(client: Pick<HostClient, 'call'>): Promise<string[]> {
+  try { const l = await client.call('running.list', {}); return l && Array.isArray(l.items) ? keepsRunningLabels(l.items) : []; } catch { return []; }
+}
 
 /** ticket 1597: "Carry on after a restart" as the host holds it: on unless the person turned it off (an explicit Off stays Off; no answer reads as the default, On). */
 export async function carryOnSetting(client: Pick<HostClient, 'call'>): Promise<boolean> {

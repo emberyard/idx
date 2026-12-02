@@ -115,7 +115,6 @@ export const RUN_WATCH = {
       review: 'Review',
     },
     // The quit and restart dialogs.
-    keepsRunning: 'These keep running after you quit:',
     settingsTitle: 'Run watch rules',
     pauseTitle: 'Pause and ask at the token cap',
     pauseHelp: 'When a Worker passes the token cap, stop its current turn and ask you. Off by default. A helper inside a chat cannot be paused alone.',

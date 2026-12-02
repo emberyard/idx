@@ -13,6 +13,8 @@ export async function mayQuit(d: {
   hostDown?: () => boolean;
   ask(message: string, detail: string): Promise<boolean>;
   timeoutMs?: number;
+  /** IDX-1604: detached jobs and agents that keep running after the quit (listed, never asked about on their own). A failure reads as none. */
+  keeps?: () => Promise<string[]>;
   /** IDX-48: the same guard before "Restart to Update" explains a restart instead of a quit. */
   detail?: string;
 }): Promise<boolean> {
@@ -25,7 +27,10 @@ export async function mayQuit(d: {
   if (titles.length === 0) return true;
   const listed = titles.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
   const more = titles.length - listed.length;
-  const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), '', d.detail ?? QUIT_GUARD.detail].join('\n');
+  const keeps = await (d.keeps?.() ?? Promise.resolve([] as string[])).catch(() => [] as string[]);
+  const kept = keeps.slice(0, QUIT_GUARD.maxListed).map((t) => `• ${t}`);
+  const keepsBlock = keeps.length === 0 ? [] : ['', QUIT_GUARD.keepsRunningHeader, ...kept, ...(keeps.length > kept.length ? [QUIT_GUARD.keepsRunningMore(keeps.length - kept.length)] : [])];
+  const detail = [...listed, ...(more > 0 ? [`and ${more} more`] : []), ...keepsBlock, '', d.detail ?? QUIT_GUARD.detail].join('\n');
   return d.ask(QUIT_GUARD.message(titles.length), detail);
 }
 

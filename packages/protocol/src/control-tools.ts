@@ -7,6 +7,7 @@
 import { z } from 'zod';
 import { CONTROL_LIMITS as L, PROJECT_MEMORY as M, type ControlGroup } from './config-control.js';
 import { LEAD } from './config-lead.js';
+import { RUN_WATCH } from './config-run-watch.js';
 import { CLI_BRIDGE, SEND_LATENCY } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { CHAT_LINK } from './config-chat-links.js';
@@ -67,6 +68,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   }),
   t('idx_jobs_list', 'read', 'read', true, 'List background jobs', 'Running chat programs (CLI processes, with memory and why each keeps running) and Claude background agents (when that Labs feature is on). An agent with no sign of life for a day or more reads "stale" and is left out unless includeStale is true.', {
     includeStale: z.boolean().optional().describe('Also list stale background agents.'),
+  }),
+  t('idx_running_list', 'read', 'read', true, 'What is still running', RUN_WATCH.copy.tool.help, {
+    flaggedOnly: z.boolean().optional().describe('Only things with a flag (long run, silent, no owner, token cap, leftover).'), limit,
   }),
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text".', { limit }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
