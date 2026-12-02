@@ -81,7 +81,7 @@ describe('Projects page (ticket 1165)', () => {
   it('projects-col-needs equals the Inbox Needs you list for the same seeded data (one source)', async () => {
     const inbox = renderWithIdx(<InboxPage />, { state: { ...state, view: 'home' } });
     const perProject = new Map<string, number>();
-    for (const row of await screen.findAllByTestId('inbox-row')) {
+    for (const row of await screen.findAllByTestId('home-needs-row')) {
       const pid = (state.sessions as Record<string, { projectId: string }>)[row.getAttribute('data-session')!]!.projectId;
       perProject.set(pid, (perProject.get(pid) ?? 0) + 1);
     }

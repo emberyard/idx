@@ -1,6 +1,7 @@
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
+import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
 import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
@@ -147,7 +148,10 @@ const ChatWidthButtonMemo = memo(ChatWidthButton);
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
   const masterHere = useMasterHere(); // ticket 1587: the master chat's box says what it is for
   const actions = useActions();
-  const projectId = useIdx((s) => s.activeProjectId);
+  // ticket 1602: the Home box is this same composer in draft mode; its target is the all-projects coordinator, so it knows no project in front.
+  const coordinator = useChatScope()?.coordinator === true;
+  const frontProjectId = useIdx((s) => s.activeProjectId);
+  const projectId = coordinator ? null : frontProjectId;
   const sessionId = useChatSessionId();
   // ticket 217: with chat columns every column has a composer; the store-wide nudges (focus, insert, attach) are for the focused one.
   const focused = useChatFocused();
@@ -226,7 +230,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // A second Enter on the New chat page with No project joins the chat the first one is starting (same as a project draft).
   const startBlocks = startingChat && !(!sessionId && !projectId);
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
-  const key = sessionId ?? projectId ?? '';
+  const key = sessionId ?? (coordinator ? COORDINATOR_DRAFT_KEY : projectId) ?? '';
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
@@ -679,7 +683,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     clearAttachments();
     const key = draftKey.current;
     if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
-    const result = await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
+    const result = coordinator ? await actions.askAppMaster(message, attachments) : await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
     // ticket 663: its bubble stayed in the chat, marked not sent, with Retry and Edit: one copy, not a second one in the box.
     if (result.kept === true) return;
@@ -908,7 +912,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   };
 
   return (
-    <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+    <div className={cn('mx-auto w-full', coordinator ? 'pb-2' : cn('px-gutter pb-4', readingWidth))}>
       <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {sessionId && agentGone ? (
@@ -975,6 +979,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <form
         aria-label="Composer"
+        data-testid="composer"
         {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
@@ -1001,7 +1006,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
       {sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
-      {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
+      {queuedCount === 0 && !shell && !coordinator ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         data-in-chat={sessionId ? '' : undefined}
@@ -1107,7 +1112,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />

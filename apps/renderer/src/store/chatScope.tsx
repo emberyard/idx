@@ -19,6 +19,8 @@ export interface ChatScope {
   columns: number;
   /** The approvals rail is docked beside the columns (else its list is the "Needs you" sheet in the focused column's header). */
   rail: boolean;
+  /** ticket 1602: the draft box on Home. Its first send goes to the all-projects coordinator (the CEO chat), never to a chat or project in front. */
+  coordinator?: boolean;
 }
 
 const ChatScopeContext = createContext<ChatScope | null>(null);

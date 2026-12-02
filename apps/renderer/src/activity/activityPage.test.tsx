@@ -313,8 +313,10 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
     useAccountMeta.setState({ usage: { max: usageOf('max', 91, NOW + 2 * 24 * HOUR + 4 * HOUR) } });
     const b = renderWithIdx(<InboxLimitsLine />, { state });
     const line = screen.getByTestId('inbox-limits-line');
-    expect(line).toHaveTextContent('Running low');
-    expect(line).toHaveTextContent('Claude Max · weekly 9% left · resets');
+    // IDX-1602: one quiet line, an amber dot, the share USED (never left) and the reset.
+    expect(line).toHaveTextContent('Claude Max 91% used this week · resets');
+    expect(line).not.toHaveTextContent('left');
+    expect(screen.getByTestId('home-limit-dot').className).toMatch(/bg-attn/);
     await b.user.click(line);
     expect(b.store.getState().view).toBe('activity');
   });

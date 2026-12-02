@@ -1,18 +1,15 @@
 import { MASTER_CHAT } from '@idx/protocol/config-master';
-import { ArrowUp, Folder, MessageSquare, Network } from 'lucide-react';
-import { type KeyboardEvent, useState } from 'react';
-import { AccountChip } from '../composer/switcher/AccountChip';
-import { SwitchChip, switcherScope } from '../composer/switcher/ModelSwitcher';
-import { appMasterIdOf } from '../master/masterId';
+import { Folder, MessageSquare } from 'lucide-react';
+import { Composer } from '../composer/Composer';
 import { useMasterOn, useWorkCountsByProject } from '../master/useMaster';
 import { type ChatScope, ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { Button, Card, Row, Textarea } from '../ui';
+import { Card, Row } from '../ui';
 
 const C = MASTER_CHAT.home.copy;
 /** The pickers of this box are the draft's (no chat is in front of them), whatever chat the window last showed. */
-const DRAFT_SCOPE: ChatScope = { sessionId: null, focused: false, column: 0, columns: 1, rail: false };
+const HOME_SCOPE: ChatScope = { sessionId: null, focused: true, column: 0, columns: 1, rail: false, coordinator: true };
 
 /**
  * ticket 1587 slice 4: the app-level master on Home. A box that asks the one master above all projects (or hands it work), and one row of per-project
@@ -23,23 +20,7 @@ export function HomeMaster() {
   const actions = useActions();
   const rows = useWorkCountsByProject(on);
   const projects = useIdx((s) => s.projects);
-  const ceoName = useIdx((s) => { const id = appMasterIdOf(s.sessions); return (id !== null ? s.sessions[id]?.masterName : undefined) ?? MASTER_CHAT.appMaster.title; }); // ticket 1587 (rename): the person's own name, else CEO
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
   if (!on) return null;
-  const send = async (): Promise<void> => {
-    const t = text.trim();
-    if (t === '' || busy) return;
-    setBusy(true); setFailed(false);
-    try {
-      const r = await actions.askAppMaster(t);
-      if (r.sent) setText(''); else setFailed(true);
-    } finally { setBusy(false); }
-  };
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); }
-  };
   // Cards: projects that have work (the host sends one row each) and the "no project" row, which is always there. Names come from the store; a project the window has not loaded yet is left out.
   const cards = (rows ?? []).flatMap((r) => {
     if (r.projectId === null) return [{ key: 'none', id: null as string | null, name: C.noProject, hover: C.noProjectHover, r }];
@@ -48,20 +29,10 @@ export function HomeMaster() {
   });
   return (
     <section data-home-master aria-label={C.boxLabel} className="flex min-w-0 flex-col gap-3">
-      <Card size="sm" className="flex min-w-0 flex-col gap-2">
-        <Textarea data-home-master-box aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} disabled={busy} className="border-transparent" />
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span data-home-master-name className="inline-flex items-center gap-1.5 type-meta text-muted-foreground"><Network aria-hidden className="size-icon-sm" />{ceoName}</span>
-          <ChatScopeProvider value={DRAFT_SCOPE}>
-            <div data-home-master-pickers className="ms-auto flex min-w-0 flex-wrap items-center gap-1">
-              <AccountChip scope={switcherScope(null, null)} />
-              <SwitchChip scope={switcherScope(null, null)} />
-            </div>
-          </ChatScopeProvider>
-          {failed ? <span role="status" data-home-master-failed className="type-meta text-muted-foreground">{C.sendFailed}</span> : null}
-          <Button size="sm" variant="primary" data-home-master-send aria-label={C.send} disabled={busy || text.trim() === ''} onClick={() => void send()} ><ArrowUp aria-hidden /></Button>
-        </div>
-      </Card>
+      {/* ticket 1602: the SAME message box as New chat (the real Composer in draft mode); its target is the all-projects coordinator. */}
+      <ChatScopeProvider value={HOME_SCOPE}>
+        <div data-home-master-box className="min-w-0"><Composer /></div>
+      </ChatScopeProvider>
       {cards.length > 0 ? <h2 className="group-label">{C.cardsLabel}</h2> : null}
       {cards.length > 0 ? (
         <ul aria-label={C.cardsLabel} data-home-master-cards className="flex min-w-0 flex-wrap gap-2">
