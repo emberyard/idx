@@ -61,6 +61,8 @@ import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { WorkService } from './work/work-service.js';
 import type { MasterService } from './work/master-service.js';
+import type { AsksService } from './work/asks-service.js';
+import type { MasterFresh } from './work/master-fresh.js';
 import type { ChatAgentsService } from './chat-agents/chat-agents-service.js';
 import type { ResumeAtReset } from './sessions/resume-at-reset.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
@@ -163,6 +165,9 @@ export interface HostServices {
   work?: WorkService | undefined;
   /** IDX-1587 slice 2: the project's master chat. */
   master?: MasterService | undefined;
+  /** IDX-1591 / IDX-1608: the asks list, the decisions note and the fresh start of the coordinator chats. */
+  asks?: AsksService | undefined;
+  masterFresh?: MasterFresh | undefined;
   /** IDX-1399: programs the chats started on their own. */
   chatAgents?: ChatAgentsService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
@@ -357,6 +362,16 @@ export function registerCoreHandlers(
   server.handle('master.list', () => master().list());
   server.handle('master.rename', (p) => master().setName(p.sessionId, p.name));
   server.handle('master.ensure', async (p) => { const r = await master().ensure(p); return { ...r, session: s.sessions.get(r.sessionId) }; });
+  // IDX-1591 / IDX-1608: asks, decisions and the fresh start. Without the services (old test wiring) they are a Conflict.
+  const asks = (): AsksService => { if (!s.asks) throw new RpcError(RpcErrorCode.Conflict, 'The asks list is not available'); return s.asks; };
+  server.handle('asks.list', (p) => asks().list(p));
+  server.handle('asks.note', (p) => asks().note(p));
+  server.handle('asks.update', (p) => asks().update(p));
+  server.handle('asks.restore', (p) => asks().restore(p));
+  server.handle('decisions.list', (p) => asks().decisionsList(p));
+  server.handle('decisions.note', (p) => asks().decisionNote(p));
+  server.handle('decisions.remove', (p) => asks().decisionRemove(p.id));
+  server.handle('master.fresh', async (p) => { if (!s.masterFresh) throw new RpcError(RpcErrorCode.Conflict, 'Fresh starts are not available'); return s.masterFresh.manual(p.sessionId); });
   // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
   server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);
   server.handle('chatAgents.stop', async (p) => ({ stopped: (await s.chatAgents?.stop(p.sessionId, p.pid)) ?? false }));

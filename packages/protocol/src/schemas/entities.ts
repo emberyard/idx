@@ -955,6 +955,8 @@ export const NoticePart = z.object({
   switchedModel: z.string().min(1).optional(),
   /** ticket 1380: on that notice, the model the last reply before it ran on (so older replies before the change can be named). */
   switchedFrom: z.string().min(1).optional(),
+  /** IDX-1608: a coordinator chat started a new conversation by rule. `detail` holds the brief exactly as it was handed over (the row opens to it). */
+  fresh: z.object({ reason: z.enum(['share', 'idle', 'manual']), at: Timestamp, delivered: z.boolean() }).optional(),
 });
 export type NoticePart = z.infer<typeof NoticePart>;
 /** IDX-62: context-window use after a turn or a compaction (SDK getContextUsage, summary detail). Not rendered as a row. */
