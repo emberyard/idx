@@ -49,7 +49,7 @@ export function useOutsideIndexLoaded(): OutsideIndex {
   return useOutsideIndex();
 }
 
-/** The in-app chats the index also holds (a chat IDX ran has its transcript in the agent's own store): they are not "outside". */
+/** The in-app chats the index also holds (a chat the app ran has its transcript in the agent's own store): they are not "outside". */
 const heldCount = (sessions: readonly Pick<Session, 'providerSessionId'>[]): number => sessions.filter((s) => s.providerSessionId !== undefined).length;
 
 /**
@@ -74,5 +74,5 @@ export function useAllChatsCount(projectId: string | null): number {
   return live.length + (outside ?? 0);
 }
 
-/** One chat from the whole-Mac index as the page lists it. Held chats (also an IDX chat) are the app's own row, never this one. */
+/** One chat from the whole-Mac index as the page lists it. Held chats (also a chat of the app) are the app's own row, never this one. */
 export type OutsideHit = RecallHit;

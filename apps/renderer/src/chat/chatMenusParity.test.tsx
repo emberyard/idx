@@ -1,5 +1,6 @@
 import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, type ChatActionId, keysFor } from '#config';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { usePrefs } from '../theme/prefs';
 import { describe, expect, it } from 'vitest';
 import { formatShortcut } from '../lib/format';
 import { CommandPalette } from '../palette/CommandPalette';
@@ -89,6 +90,7 @@ describe('chat menus agree (ticket 529)', () => {
     fireEvent.contextMenu(other);
     const otherTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    act(() => usePrefs.getState().update({ sidebarSide: 'chats' })); // ticket 1563: chats with no project are the Chats side
     fireEvent.contextMenu(screen.getByRole('button', { name: /Quick one/ }));
     const quickTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     side.unmount();

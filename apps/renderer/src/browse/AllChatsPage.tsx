@@ -83,13 +83,13 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
         <span className={cn(c.waiting ? 'text-attn-text' : 'text-muted-foreground')}>{stateWord}</span>
       </span>
       <span data-col="last" className="w-16 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
-      <span data-reveal="" className="flex w-[8.5rem] shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
+      <span data-reveal="" className="flex w-36 shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
         {c.session ? (
           <Tooltip label={c.pinned ? C.unpinFromSidebar : C.pinToSidebar}>
             <IconButton label={`${c.pinned ? C.unpinFromSidebar : C.pinToSidebar}: ${c.title}`} size="xs" variant="quiet" data-testid="all-chats-pin" onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
           </Tooltip>
         ) : null}
-        <Button size="xs" variant="secondary" data-testid="all-chats-open" aria-label={`${C.open}: ${c.title}`} onClick={() => onOpen(idx)}>{C.open}</Button>
+        <Button size="sm" variant="secondary" data-testid="all-chats-open" aria-label={`${C.open}: ${c.title}`} onClick={() => onOpen(idx)}>{C.open}</Button>
         {c.session ? <ChatRowMenu session={c.session} rename={() => undefined} /> : null}
       </span>
     </div>
@@ -195,7 +195,7 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
           <span className="hidden w-40 shrink-0 @3xl/list:block">{C.columns.where}</span>
           <span className="hidden w-28 shrink-0 @2xl/list:block">{C.columns.state}</span>
           <span className="w-16 shrink-0 text-right">{C.columns.last}</span>
-          <span className="w-[8.5rem] shrink-0" />
+          <span className="w-36 shrink-0" />
         </div>
         {list.length === 0 ? (
           <EmptyState variant="page" icon={MessagesSquare} title={query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
@@ -207,7 +207,7 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
         )}
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
-          {outside.more && filter !== 'app' && filter !== 'needsYou' && filter !== 'pinned' ? <Button size="xs" variant="quiet" data-testid="all-chats-more" disabled={outside.loading} onClick={outside.loadMore}>{C.moreOutside}</Button> : null}
+          {outside.more && filter !== 'app' && filter !== 'needsYou' && filter !== 'pinned' ? <Button size="sm" variant="quiet" data-testid="all-chats-more" disabled={outside.loading} onClick={outside.loadMore}>{C.moreOutside}</Button> : null}
         </footer>
       </div>
     </section>
