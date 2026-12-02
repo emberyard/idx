@@ -2,7 +2,7 @@ import { LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#co
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
-import { Check, ChevronDown, Laptop } from 'lucide-react';
+import { ChevronDown, Laptop } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
 import { capabilitiesOf } from '../../accounts/capabilities';
@@ -171,7 +171,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
                   <button key={a.profile.id} type="button" role="menuitemradio" aria-checked={inUse} data-account-row={a.profile.id} data-in-use={inUse || undefined}
                     aria-label={C.rowAria(a.name, a.plan ?? null, figure, inUse)} onClick={() => choose(a.profile)}
                     className="grid w-full grid-cols-[1rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1 px-3 py-1.5 text-left outline-none hover:bg-overlay-hover focus-visible:bg-overlay-hover">
-                    <span aria-hidden className="mt-0.5 flex size-4 items-center justify-center">{inUse ? <Check className="size-icon-sm" /> : <span className="size-2 rounded-full border border-border" />}</span>
+                    <span aria-hidden className="mt-0.5 flex size-4 items-center justify-center"><span className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span></span>
                     <span className="flex min-w-0 flex-col gap-1">
                       <span className="flex min-w-0 items-baseline gap-2">
                         <span className="min-w-0 truncate font-medium">{a.name}</span>
@@ -186,7 +186,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
               })}
             </div>
           ))}
-          <p className="px-3 pb-1.5 pt-2 type-caption text-subtle-foreground">{C.note}</p>
+          <p className="whitespace-normal px-3 pb-1.5 pt-2 type-caption text-subtle-foreground [overflow-wrap:anywhere]">{C.note}</p>
         </div>
       </Popover>
       {flow.dialogs}
