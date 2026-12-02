@@ -4,7 +4,7 @@ import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { overExpectation, parseExpectation } from '@idx/protocol/measured';
+import { overExpectation, parseExpectation, withCorrectedCosts } from '@idx/protocol/measured';
 import type { Usage } from './usage';
 import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
 import type { EndOfTurnLimits } from '#config';
@@ -497,9 +497,11 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const cacheKey = `${working}|${rawTranscript}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
   const cached = timelineCache.get(stored);
   if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
-  const repair = repairReplays(stored);
-  const raw = rawTranscript ? stored : repair.messages;
-  const dividerAt = repair.firstHiddenId ? repairDividerAt(stored, repair.firstHiddenId, raw) : null;
+  // IDX-1519: older stored replies booked the chat's running total as one reply's cost; show each reply's own share.
+  const corrected = withCorrectedCosts(stored);
+  const repair = repairReplays(corrected);
+  const raw = rawTranscript ? corrected : repair.messages;
+  const dividerAt = repair.firstHiddenId ? repairDividerAt(corrected, repair.firstHiddenId, raw) : null;
   const divider: TimelineItem | null = repair.firstHiddenId ? { kind: 'repaired', id: `repaired:${repair.firstHiddenId}`, hidden: repair.hidden, raw: rawTranscript } : null;
   const read = raw.map(readCliRow);
   const hiddenMarkers = emptySyncMarkers(raw, read);
