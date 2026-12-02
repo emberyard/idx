@@ -330,3 +330,29 @@ export const DECISION_RECORD = {
     },
   },
 } as const;
+
+/**
+ * ticket 1582: the question card asks one question at a time (a step per question, then a review step). Words and the one limit live here;
+ * the card (`apps/renderer/src/chat/QuestionCard.tsx`) spells none of them. A request with one question has no steps and no review.
+ */
+export const QUESTION_STEPS = {
+  copy: {
+    stepOf: (n: number, total: number): string => `Question ${n} of ${total}`,
+    reviewTitle: 'Check your answers',
+    review: 'Review',
+    back: 'Back',
+    next: 'Next',
+    edit: 'Edit',
+    recommended: 'Recommended',
+    chooseAny: 'Choose any',
+    otherRow: 'Other…',
+    otherPlaceholder: 'Type your answer',
+    choose: 'choose',
+    enterHint: 'next',
+    enterSubmit: 'send',
+    skippedAnswer: 'No answer',
+    editLabel: (n: number): string => `Edit question ${n}`,
+  },
+  /** A label that ends with this marks the option the agent recommends (the tag shows instead; the label sent back is unchanged). */
+  recommendedSuffix: /\s*\((recommended)\)\s*$/i,
+} as const;
