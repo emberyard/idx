@@ -909,7 +909,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   };
 
   return (
-    <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+    <div className={cn('mx-auto w-full', coordinator ? 'pb-2' : cn('px-gutter pb-4', readingWidth))}>
       <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {sessionId && agentGone ? (
@@ -1003,7 +1003,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
       {sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
-      {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
+      {queuedCount === 0 && !shell && !coordinator ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         data-in-chat={sessionId ? '' : undefined}
