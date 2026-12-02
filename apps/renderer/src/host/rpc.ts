@@ -407,6 +407,8 @@ export interface RpcMap {
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
   'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
+  /** ticket 1602: per account and ended weekly window, the share used at the last reading before the reset. Read-only. */
+  'usage.resetHistory': { params: { weeks?: number }; result: import('@idx/protocol/observability').ResetHistory };
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };

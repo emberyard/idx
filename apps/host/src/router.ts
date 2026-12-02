@@ -400,6 +400,7 @@ export function registerCoreHandlers(
   server.handle('schedules.setPaused', (p) => schedules().setPaused(p.id, p.paused));
   server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
+  server.handle('usage.resetHistory', (p) => s.usageSamples?.resetHistory(p.weeks) ?? { rows: [], firstReadingAt: {}, since: Date.now() });
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
   server.handle('time.status', () => s.time?.status() ?? { enabled: false, rows: 0, since: null, idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 });

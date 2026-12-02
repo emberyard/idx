@@ -360,7 +360,18 @@ export type SmokeStatus = z.infer<typeof SmokeStatus>;
 // ---- IDX-972 Usage page: Activity panel (`usage.activity`, `usage.activityExport`) ----
 
 /** ticket 1165 (wave 4): `account` groups by the account (profile) that ran the turn; its label is the profile's own label. */
-export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat', 'account'] as const;
+/** ticket 1602: `work` groups the chats by the thread of work (work list item) they are linked to; a chat linked to none is the unknown row. */
+export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat', 'account', 'work'] as const;
+/**
+ * ticket 1602: `usage.resetHistory`. One row per account and ended weekly window: when the window reset, the share used at the LAST reading taken
+ * before the reset, and when that reading was taken. Read-only over the stored readings; no estimate is made for a week with no reading.
+ */
+export const ResetRow = z.object({ accountId: z.string(), windowId: z.string(), resetsAt: z.number(), usedPercent: z.number(), readAt: z.number() });
+export type ResetRow = z.infer<typeof ResetRow>;
+/** `firstReadingAt`: the first reading the app holds per account (ms), so a week before it reads "No readings before <date>". */
+export const ResetHistory = z.object({ rows: z.array(ResetRow), firstReadingAt: z.record(z.string(), z.number()), since: z.number() });
+export type ResetHistory = z.infer<typeof ResetHistory>;
+
 export const ActivityGroupBy = z.enum(ACTIVITY_GROUPS);
 export type ActivityGroupBy = z.infer<typeof ActivityGroupBy>;
 

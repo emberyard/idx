@@ -27,6 +27,8 @@ try {
   const first = await until('first window', async () => (await run.main.eval('__idxWindows.list()'))[0]);
   const C = await rendererFor(PORTS, first.id);
   await until('window ready', () => C.eval(`!!window.__idxTest`), 30000);
+  // ticket 1602: Activity is three tabs; this check reads the Limits tab (the page remembers the open tab).
+  await C.eval(`localStorage.setItem('idx.activity.tab', 'limits')`);
   const key = await host.call('account.create', { kind: 'claude-api-key', label: 'Scratch key', config: { apiKey: 'sk-ant-NOT-REAL-FIXTURE' } }).catch(() => undefined);
   const view = (w, h) => C.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }).then(() => sleep(600));
   await C.eval(`window.__idxTest.actions.refreshProfiles()`);
@@ -34,33 +36,33 @@ try {
   await until('usage page', () => C.eval(`!!document.querySelector('[data-testid="activity-page"]')`), 15000);
   // A pay-per-token account is a card as soon as the window's account list has it. Plan accounts with no reading yet are not cards.
   const cards = key
-    ? await until('key card', () => C.eval(`document.querySelectorAll('[data-testid="activity-limit-card"][data-account="${key.id}"]').length >= 1 ? document.querySelectorAll('[data-testid="activity-limit-card"]').length : null`), 12_000).catch(() => 0)
-    : await until('limit cards', () => C.eval(`(() => { const n = document.querySelectorAll('[data-testid="activity-limit-card"]').length; return n >= 1 ? n : null; })()`), 12_000).catch(() => 0);
+    ? await until('key card', () => C.eval(`document.querySelectorAll('[data-testid="limits-row"][data-account="${key.id}"]').length >= 1 ? document.querySelectorAll('[data-testid="limits-row"]').length : null`), 12_000).catch(() => 0)
+    : await until('limit cards', () => C.eval(`(() => { const n = document.querySelectorAll('[data-testid="limits-row"]').length; return n >= 1 ? n : null; })()`), 12_000).catch(() => 0);
   check('one card per account', cards >= 1, `${cards} cards`);
-  check('no 0% shown for an account that reports nothing', await C.eval(`![...document.querySelectorAll('[data-testid="activity-limit-card"]')].some((c) => c.dataset.kind !== 'plan' && /(^|\\s)0%/.test(c.innerText))`));
+  check('no 0% shown for an account that reports nothing', await C.eval(`![...document.querySelectorAll('[data-testid="limits-row"]')].some((c) => c.dataset.kind !== 'plan' && /(^|\\s)0%/.test(c.innerText))`));
   const accounts = await host.call('profile.list', {});
   const grok = accounts.find((a) => a.kind === 'grok-default' || a.provider === 'grok');
   if (grok?.id) {
     await host.call('usage.recheck', { accountId: grok.id }).catch(() => undefined);
     await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(grok.id)}: { accountId: ${JSON.stringify(grok.id)}, updatedAt: now, windows: [{ id: 'weekly', percent: 79, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
     await C.eval(`window.__idxTest.actions.openSettings('usage')`);
-    const grokCard = await until('grok card', () => C.eval(`document.querySelector('[data-testid="activity-limit-card"][data-account="${grok.id}"]')?.innerText ?? ''`), 8000).catch(() => '');
-    check('Grok shows the weekly figure (21% left)', /21% left/.test(grokCard), grokCard);
+    const grokCard = await until('grok card', () => C.eval(`document.querySelector('[data-testid="limits-row"][data-account="${grok.id}"]')?.innerText ?? ''`), 8000).catch(() => '');
+    check('Grok shows the weekly figure (79% used)', /79% used/.test(grokCard), grokCard);
     // IDX-955: a CLI with no plan window is named only after a read. The scratch host has no Gemini account (Antigravity is a plan-window CLI), so this is proved on DeepSeek when Gemini is absent. The line must name that CLI and must not say the check failed.
     const gem = accounts.find((a) => a.kind === 'gemini-default') ?? accounts.find((a) => a.kind === 'dsh-default');
     if (gem?.id) await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(gem.id)}: { accountId: ${JSON.stringify(gem.id)}, updatedAt: now, windows: [], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
     const nameRe = new RegExp(gem?.label ?? 'Gemini', 'i');
     // IDX-1350 retired the per-card "No plan limit from this agent" suffix: one sentence names the CLIs (USAGE_ACTIVITY ... limits.noLimitOne / noLimitClis).
     const noLimitWords = (n) => [USAGE_ACTIVITY.page.copy.limits.noLimitOne(n), USAGE_ACTIVITY.page.copy.limits.noLimitClis(n)];
-    const card = await until('no-plan line', () => C.eval(`(() => { const bits = [...document.querySelectorAll('[data-testid="activity-no-plan"], [data-testid="activity-limit-card"]')].map((n) => n.innerText); return bits.find((t) => ${nameRe}.test(t)) ?? ''; })()`), 8000).catch(() => '');
+    const card = await until('no-plan line', () => C.eval(`(() => { const bits = [...document.querySelectorAll('[data-testid="limits-no-plan"], [data-testid="limits-row"]')].map((n) => n.innerText); return bits.find((t) => ${nameRe}.test(t)) ?? ''; })()`), 8000).catch(() => '');
     check('a CLI with no plan window is named in the one "does not report plan limits" sentence (IDX-1350), never check failed', noLimitWords(gem?.label ?? 'Gemini').some((w) => card.includes(w)) && nameRe.test(card) && !/check failed/i.test(card) && !/Could not check/.test(card), card || gem);
-    const bar = await until('no plan limit line', () => C.eval(`(() => { const t = document.querySelector('[data-testid=activity-no-plan]')?.innerText ?? document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return ${nameRe}.test(t) ? t : ''; })()`), 8000).catch(() => '');
+    const bar = await until('no plan limit line', () => C.eval(`(() => { const t = document.querySelector('[data-testid=limits-no-plan]')?.innerText ?? document.querySelector('[data-testid=thin-usage-bar]')?.innerText ?? ''; return ${nameRe}.test(t) ? t : ''; })()`), 8000).catch(() => '');
     check('the no-plan line names that CLI and is not orange check failed', noLimitWords(gem?.label ?? 'Gemini').some((w) => bar.includes(w)) && nameRe.test(bar) && !/check failed/i.test(bar), bar);
     const claude = accounts.find((a) => a.kind === 'claude-default');
     if (claude) {
       await C.eval(`(() => { const z = window.__idxTest.accountMeta; const now = Date.now(); z.setState((s) => ({ usage: { ...s.usage, ${JSON.stringify(claude.id)}: { accountId: ${JSON.stringify(claude.id)}, updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 3 * 86400000 }], check: { at: now, source: 'sdk-usage', basis: 'measured', ok: true } } } })); })()`);
       await C.eval(`window.__idxTest.actions.openSettings('usage')`);
-      const five = await until('no 5-hour line', () => C.eval(`(() => { const c = document.querySelector('[data-testid="activity-limit-card"][data-account="${claude.id}"]'); if (!c) return ''; return /5-hour|five_hour|5 hour/i.test(c.innerText) ? 'has-five' : 'No 5-hour window reported'; })()`), 8000).catch(() => '');
+      const five = await until('no 5-hour line', () => C.eval(`(() => { const c = document.querySelector('[data-testid="limits-row"][data-account="${claude.id}"]'); if (!c) return ''; return /5-hour|five_hour|5 hour/i.test(c.innerText) ? 'has-five' : 'No 5-hour window reported'; })()`), 8000).catch(() => '');
       check('a Claude report with no 5-hour window shows the weekly figure and does not add a second "no 5-hour" line', five === 'No 5-hour window reported', five);
     }
   } else {
@@ -74,17 +76,15 @@ try {
     (await import('node:fs')).writeFileSync(join(OUT, `usage-${w}.jpg`), Buffer.from(shot.data, 'base64'));
   }
   if (key) {
-    const keyCard = `[data-testid="activity-limit-card"][data-account="${key.id}"]`;
-    await C.eval(`document.querySelector('${keyCard} button[aria-label$="actions"]')?.click()`);
-    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((b) => /Set balance/.test(b.innerText))?.click()`);
-    check('key card asks for a start balance', await until('balance editor', () => C.eval(`!!document.querySelector('${keyCard} [data-testid="activity-balance-editor"] input')`), 4000).catch(() => false));
-    await C.eval(`document.querySelector('${keyCard} [data-testid="activity-balance-editor"] input')?.focus()`);
+    // ticket 1602: a pay-per-token account's balance sits under its row (Set balance, the estimate tagged, Clear).
+    await C.eval(`document.querySelector('[data-testid="limits-set-balance"]')?.click()`);
+    check('key row asks for a start balance', await until('balance editor', () => C.eval(`!!document.querySelector('[data-testid="limits-balance-editor"] input')`), 4000).catch(() => false));
+    await C.eval(`document.querySelector('[data-testid="limits-balance-editor"] input')?.focus()`);
     await C.send('Input.insertText', { text: '25' });
-    await C.eval(`[...document.querySelectorAll('${keyCard} button')].find((b) => /^Set$/.test(b.innerText))?.click()`);
-    await until('credit shown', () => C.eval(`!!document.querySelector('${keyCard} [data-testid="activity-balance"]')`), 5000);
-    check('credit left is tagged Estimated', await C.eval(`/Estimated/.test(document.querySelector('${keyCard}')?.innerText ?? '')`));
-    await C.eval(`document.querySelector('${keyCard} button[aria-label$="actions"]')?.click()`);
-    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((b) => /Clear balance/.test(b.innerText))?.click()`);
+    await C.eval(`[...document.querySelectorAll('[data-testid="limits-balance-editor"] button')].find((b) => /^Set$/.test(b.innerText))?.click()`);
+    await until('credit shown', () => C.eval(`/Balance you typed/.test(document.querySelector('[data-testid="limits-balance"]')?.innerText ?? '')`), 5000);
+    check('credit left is tagged Estimated', await C.eval(`/Estimated/.test(document.querySelector('[data-testid="limits-balance"]')?.innerText ?? '')`));
+    await C.eval(`[...document.querySelectorAll('[data-testid="limits-balance"] button')].find((b) => /Clear balance/.test(b.innerText))?.click()`);
   }
   // Simpler layout keeps Usage as a tab of Accounts & CLIs. The feature is finished: labs.set off does not remove that tab.
   await host.call('labs.set', { id: 'usage.page', state: 'off' });

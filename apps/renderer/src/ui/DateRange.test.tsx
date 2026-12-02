@@ -34,3 +34,39 @@ it('arrowing past the right-hand month keeps that day on screen and focused', as
   await user.keyboard('{ArrowRight}');
   expect(screen.getByRole('gridcell', { name: '2026-04-01' })).toHaveFocus();
 });
+
+/* ticket 1602: Apply / Cancel mode */
+const applyMode = (onChange: (a: string, b: string) => void, presets: Array<{ id: string; label: string; range(): readonly [string, string] }> = []) => (
+  <DateRange label="Range" from="2026-11-04" to="2026-12-03" open triggerLabel="4 Nov – 3 Dec 2026" onChange={onChange} maxDay="2026-12-03" apply={{ applyLabel: 'Apply', cancelLabel: 'Cancel', presets }} />
+);
+
+it('apply mode: clicking two days changes nothing until Apply, and Apply gives the two days in order', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  render(applyMode(onChange));
+  await user.click(screen.getByRole('gridcell', { name: '2026-11-20' }));
+  await user.click(screen.getByRole('gridcell', { name: '2026-11-10' }));
+  expect(onChange).not.toHaveBeenCalled();
+  expect(screen.getByRole('textbox', { name: 'From' })).toHaveValue('10 Nov 2026');
+  expect(screen.getByRole('textbox', { name: 'To' })).toHaveValue('20 Nov 2026');
+  await user.click(screen.getByTestId('range-apply'));
+  expect(onChange).toHaveBeenCalledWith('2026-11-10', '2026-11-20');
+});
+
+it('apply mode: Cancel closes without a change; typed dates are accepted and Enter applies; a preset applies at once', async () => {
+  const user = userEvent.setup();
+  const onChange = vi.fn();
+  const onOpenChange = vi.fn();
+  const { rerender } = render(<DateRange label="Range" from="2026-11-04" to="2026-12-03" open onOpenChange={onOpenChange} triggerLabel="x" onChange={onChange} apply={{ applyLabel: 'Apply', cancelLabel: 'Cancel', presets: [{ id: 'p', label: 'Preset', range: () => ['2026-12-01', '2026-12-03'] as const }] }} />);
+  await user.click(screen.getByTestId('range-cancel'));
+  expect(onChange).not.toHaveBeenCalled();
+  expect(onOpenChange).toHaveBeenCalledWith(false);
+  const from = screen.getByRole('textbox', { name: 'From' });
+  await user.clear(from);
+  await user.type(from, '2 Nov 2026{Enter}');
+  expect(onChange).toHaveBeenCalledWith('2026-11-02', '2026-12-03');
+  onChange.mockClear();
+  await user.click(screen.getByTestId('range-popover-p'));
+  expect(onChange).toHaveBeenCalledWith('2026-12-01', '2026-12-03');
+  rerender(<span />);
+});

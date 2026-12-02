@@ -13,7 +13,7 @@ import { setSimplerForTest } from '../store/labs';
 import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests.
-beforeEachLayout(() => setSimplerForTest(false));
+beforeEachLayout(() => { setSimplerForTest(false); window.localStorage.setItem('idx.activity.tab', 'time'); });
 afterEachLayout(() => setSimplerForTest(null));
 
 const M = 60_000;
@@ -38,7 +38,7 @@ const timeState = { state: { view: 'activity' as const } };
 describe('Where did my time go (ticket 732)', () => {
   it('tiles for you / agents / waited / review, and not measured by cause, never as zero', async () => {
     const view = renderWithIdx(<ActivityPage />, { ...timeState, client: host() });
-    expect(await screen.findByRole('heading', { name: USAGE_ACTIVITY.page.copy.time.title })).toBeInTheDocument();
+    expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
     await view.user.click(screen.getByRole('radio', { name: 'Today' }));
     const tile = async (id: string) => waitFor(() => { const el = document.querySelector(`[data-time-tile=${id}]`); if (!el) throw new Error('no tile'); return el as HTMLElement; });
     // IDX-1183 r2 (R2-55): the tiles wrap from 9rem, and a pane narrower than that uses the full width
