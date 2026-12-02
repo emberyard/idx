@@ -184,12 +184,14 @@ try {
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+  const transcriptMisses = [];
   const openChat = async (C, id, project) => {
     // IDX-1593: the sidebar is one column of Chats and Projects now, so a row may sit in a fold; open the chat through the store (nav.chat) and wait for its transcript.
     await nav.leaveSettings(C, 3000).catch(() => undefined); // IDX-1593: Settings is a full-window page
     await nav.closePanes(C).catch(() => undefined); // IDX-1593: with panels open the chat column can be swapped for the panel (no transcript to wait for)
     await nav.chat(C, id, { projectId: project });
-    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]')`), 8000).catch(() => undefined); // nav.chat already waited for the chat to be shown
+    // IDX-1609 (QA-18, IDX-1615): wait for the transcript as a STATE (up to 20 s under load) and record a miss, so a blank chat after Settings is caught, not skipped.
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]')`), 20000).catch(() => { transcriptMisses.push(id); });
     await sleep(500);
   };
   const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
@@ -320,6 +322,7 @@ try {
     await allMenus(PO, ctx);
     await allTooltips(PO, ctx, 20);
   }
+  check('every chat opened after Settings or a panel showed its transcript within 20 s (IDX-1615)', transcriptMisses.length === 0, transcriptMisses);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

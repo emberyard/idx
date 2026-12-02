@@ -268,7 +268,7 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
   return (
     <section data-info-tabs className="border-t border-separator pt-1.5">
       <div onContextMenu={onContextMenu}>
-        <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="gap-0 [&_[role=tab]]:px-1.5 [&_[role=tab]]:text-[length:var(--idx-text-meta)]"
+        <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="gap-0 [&_[role=tab]]:px-1.5"
           items={tabs.map((t) => ({ value: t, label: label(t), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
       </div>
       {hidden.length > 0 ? (

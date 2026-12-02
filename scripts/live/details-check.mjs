@@ -315,7 +315,9 @@ try {
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
   await openChat('Files check', 'Write the release files');
   await sleep(500);
-  const previewOf = async (i) => {
+  // IDX-1609 (QA-18): under load the preview draws late, so each preview waits for its own marker (a state), never for a fixed sleep.
+  const draw = (what, sel, ms = 20000) => until(what, () => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`), ms);
+  const previewOf = async (i, marker = null) => {
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
     // A click while the closed panel is still leaving can land on it: click again until the change opens (as section 8 does).
     await clickUntil('diff view', () => mouseClick(`[data-detail-chip="diff:f-w${i}"]`), () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
@@ -323,14 +325,15 @@ try {
     // Wait for THIS file's view: the previous file's view can still be on screen for a moment (its tab is named by the file).
     const base = keys[i].split('/').pop();
     await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]') && [...document.querySelectorAll('[data-details-tab][aria-selected=true], [data-details-header]')].some((t) => t.textContent.includes(${JSON.stringify(base)}))`));
-    await sleep(500);
+    if (marker) await draw(`preview marker ${marker}`, marker);
+    await sleep(100);
   };
   const keys = Object.keys(FILES);
-  await previewOf(keys.indexOf('notes/README.md'));
+  await previewOf(keys.indexOf('notes/README.md'), '[data-testid=markdown-preview] h1');
   const md = await M.eval(`({ h1: document.querySelector('[data-testid=markdown-preview] h1')?.innerText, tabs: [...document.querySelectorAll('[aria-label="File view"] [role=tab]')].map((t) => t.innerText) })`);
   // IDX-955: IDX-917 (#729) renamed the Source tab to Raw on purpose.
   check('9 Markdown is rendered in Details, with Preview, Raw and Changes (the Write)', md.h1 === 'Release notes' && md.tabs.join() === 'Preview,Raw,Changes', md);
-  await previewOf(keys.indexOf('data/scores.csv'));
+  await previewOf(keys.indexOf('data/scores.csv'), '[data-testid=csv-table] tbody tr:nth-child(1000)');
   const csv = await M.eval(`({ counts: document.querySelector('[data-testid=csv-counts]')?.innerText, rows: document.querySelectorAll('[data-testid=csv-table] tbody tr').length, view: (document.querySelector('[data-testid=file-view]')?.innerText ?? '').slice(0, 160), tabs: [...document.querySelectorAll('[aria-label="File view"] [role=tab]')].map((t) => t.innerText + ':' + t.getAttribute('aria-selected')) })`);
   check('9 CSV is a table (1,200 rows counted, the first 1,000 drawn)', /1,200 rows · 3 columns/.test(csv.counts) && csv.rows === 1000, csv);
   await M.eval(`[...document.querySelectorAll('[data-testid=csv-table] th button')].find((b) => /score/.test(b.getAttribute('aria-label')))?.click()`); await sleep(200);
@@ -347,10 +350,11 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
   await until('reports panel', () => M.eval(`__idxTest.getState().rightPanel.tab === 'reports'`));
   check('9 HTML opens in the Reports pane (IDX-1247, #1124: reports apart from the browser), not the script-less Details frame (ticket 510)', await M.eval(`__idxTest.getState().rightPanel.tab === 'reports' && !document.querySelector('[data-testid=html-frame]')`), null);
-  await previewOf(keys.indexOf('lab/run.ipynb'));
+  await previewOf(keys.indexOf('lab/run.ipynb'), '[data-testid=notebook]');
   const nb = await M.eval(`document.querySelector('[data-testid=notebook]')?.innerText ?? ''`);
   check('9 a notebook shows its cells and output, read only', /Analysis/.test(nb) && /Read only/.test(nb) && /\b1\b/.test(nb), nb.slice(0, 200));
-  await previewOf(keys.indexOf('logs/run.log'));
+  await previewOf(keys.indexOf('logs/run.log'), '[data-testid=output-lines] [data-line]');
+  await until('log lines drawn', () => M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length === 60`), 20000).catch(() => undefined);
   const lg = await M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length`);
   check('9 a log is numbered text with search', lg === 60, lg);
   // a picture a tool returned (a Read of a PNG): thumbnail under the step, loaded from the saved file after a relaunch; a click opens it in Details
