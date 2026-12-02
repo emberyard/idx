@@ -1,4 +1,4 @@
-import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER } from '#config';
+import { CHANGED_FILES, DETAILS, FOLDS, HOOK_BLOCK, PERMISSION_ANSWER, QUIET_WORK, RENDERER, STEP_ROWS } from '#config';
 import { tuned } from '../theme/prefs';
 import { Check, Code, Copy, FilePen, FileText, Globe, ImageOff, type LucideIcon, PanelRight, Search, SquareTerminal, Wrench } from 'lucide-react';
 import { createContext, useContext, useMemo, useState } from 'react';
@@ -7,7 +7,8 @@ import { cn } from '../lib/cn';
 import { useEditor } from '../lib/editor';
 import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
-import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { commandHint, markedExitCode, stepResult, type StepResult } from './stepResult';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
 import { Linkified } from '../links/Linkified';
@@ -71,11 +72,17 @@ function OutputChip({ call }: { call: ToolCall }) {
 }
 
 /** Long text in a well: the head, then "Show N more lines" (in a chat, `chipFor` swaps that for the Open chip). Errors read in the error colour. */
-export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor, markdown = false }: { text: string; error?: boolean; label?: string | undefined; lines?: number; chipFor?: ToolCall | undefined; /** ticket 944: a result written as markdown (a web page, an MCP tool's text, a helper's reply) renders as markdown in the flow. */ markdown?: boolean }) {
+export function OutputBlock({ text: raw, error = false, label, lines = tuned('toolOutputLines'), chipFor, markdown = false, fromEnd = false }: { text: string; error?: boolean; label?: string | undefined; lines?: number; chipFor?: ToolCall | undefined; /** ticket 1599: the preview is the NEWEST lines (a result's last lines), not the first. */ fromEnd?: boolean; /** ticket 944: a result written as markdown (a web page, an MCP tool's text, a helper's reply) renders as markdown in the flow. */ markdown?: boolean }) {
   const chat = useMaybeChat();
   const [full, setFull] = useState(false);
   const text = useMemo(() => collapseRepeats(raw), [raw]);
-  const { head, hiddenLines, cut } = useMemo(() => previewText(text, lines, RENDERER.toolOutputPreviewChars), [text, lines]);
+  const { head, hiddenLines, cut } = useMemo(() => {
+    if (!fromEnd) return previewText(text, lines, RENDERER.toolOutputPreviewChars);
+    const all = text.split('\n');
+    const tail = all.slice(-lines).join('\n');
+    const tooLong = tail.length > RENDERER.toolOutputPreviewChars;
+    return { head: tooLong ? tail.slice(-RENDERER.toolOutputPreviewChars) : tail, hiddenLines: Math.max(0, all.length - lines), cut: all.length > lines || tooLong };
+  }, [text, lines, fromEnd]);
   const shown = full ? text.slice(0, RENDERER.toolOutputMaxChars) : head;
   const omitted = full && text.length > RENDERER.toolOutputMaxChars ? text.length - RENDERER.toolOutputMaxChars : 0;
   return (
@@ -263,6 +270,46 @@ export function CommandSection({ command }: { command: string }) {
   );
 }
 
+/** ticket 1599: the one mark of a finished command: calm tick (passed), red cross (failed), hollow ring (result not known). Never a tick for "not known". */
+export function ResultMark({ result, className }: { result: StepResult; className?: string }) {
+  const label = STEP_ROWS.marks[result];
+  const mark = result === 'unknown' ? <StatusGlyph kind="idle" hollow label={label} /> : <StatusGlyph kind={result === 'passed' ? 'done' : 'error'} label={label} />;
+  return <span data-result-mark={result} className={cn('inline-flex size-icon shrink-0 items-center justify-center', className)}>{mark}</span>;
+}
+
+/**
+ * ticket 1599: an opened command step or job in three labelled parts: What ran (the command, once, as plain preformatted text: it never goes
+ * through the Markdown renderer), Result (passed, failed with its exit code, or not known) and Last lines (the tail of what it printed).
+ */
+export function StepParts({ command, result, code, reason, output, chipFor, unknownWhy = false }: { command: string | null; result: StepResult; code: number | null; reason?: string | null | undefined; output: string; chipFor?: ToolCall | undefined; unknownWhy?: boolean }) {
+  const resultText = result === 'passed' ? STEP_ROWS.result.passed : result === 'failed' ? STEP_ROWS.result.failed(code) : STEP_ROWS.result.unknown;
+  const tail = output.trim() === '' ? '' : output.trimEnd();
+  const label = 'mb-1 text-xs text-muted-foreground';
+  return (
+    <div data-step-parts className="flex min-w-0 flex-col gap-2">
+      {command ? <div data-part="what-ran"><OutputBlock label={STEP_ROWS.parts.whatRan} text={command} lines={QUIET_WORK.commandPreviewLines} /></div> : null}
+      <div data-part="result">
+        <p className={label}>{STEP_ROWS.parts.result}</p>
+        <p data-step-result={result} className={cn('type-ui', result === 'failed' ? 'text-danger-text' : 'text-foreground')}>
+          {resultText}{result === 'failed' && reason ? <span className="text-muted-foreground">{` \u00b7 ${reason}`}</span> : null}
+          {result === 'unknown' && unknownWhy ? <span className="text-muted-foreground">{` \u00b7 ${STEP_ROWS.result.unknownWhy}`}</span> : null}
+        </p>
+      </div>
+      {tail.trim() !== '' ? <div data-part="last-lines"><OutputBlock label={STEP_ROWS.parts.lastLines} text={tail} fromEnd error={result === 'failed'} {...(chipFor ? { chipFor } : {})} lines={QUIET_WORK.stepWellLines} /></div> : null}
+    </div>
+  );
+}
+
+/** ticket 1599: a finished Bash step's result, from its exit code, else from the failure markers in its output. A background start has no result yet. */
+export function bashStepResult(call: Pick<ToolCall, 'input' | 'output' | 'isError'>): { result: StepResult; code: number | null } {
+  const background = isBackgroundBash(call.input) && call.output !== null && !call.isError;
+  const exit = background ? null : bashExit(call.output, call.isError);
+  const code = exit ?? markedExitCode(call.output ?? '');
+  // An error with no readable code is a failure the CLI itself reported.
+  const result = exit === null && call.isError ? 'failed' : stepResult({ exitCode: exit, text: bashOutput(call.output) });
+  return { result, code: result === 'failed' ? code : null };
+}
+
 /** What opens under a step. */
 export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatus }) {
   const { name, input, output, isError } = call;
@@ -291,10 +338,9 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
     const out = bashOutput(output);
     // ticket 1259 polish: while it runs, the row above already names the command; the well shows only what it has printed so far.
     if (status === 'running') return out.trim() === '' ? null : <OutputBlock text={out.trimEnd()} chipFor={call} lines={QUIET_WORK.stepWellLines} />;
-    return (
-      // The command and what it printed, together in one well (no second fold inside an open step), cut after a few lines.
-      <OutputBlock text={bashWellText(input, output)} error={err} chipFor={call} lines={QUIET_WORK.stepWellLines} />
-    );
+    const { result, code } = bashStepResult(call);
+    // ticket 1599: What ran (once), Result, Last lines. No fold inside the open step.
+    return <StepParts command={(str(input, 'command') ?? '').trim() || null} result={result} code={code} reason={result === 'failed' ? failureReason(output) : null} output={out} chipFor={call} unknownWhy={isBackgroundBash(input)} />;
   }
   if (EDIT_TOOLS.includes(name)) return <div className="flex flex-col gap-2"><EditDiff name={name} input={input} panel={refOfCall(call)} />{err ? result : null}</div>;
   if (name === 'Read') return result ?? (call.images && call.images.length > 0 ? null : <p className="text-xs text-muted-foreground">{output === null ? 'Reading…' : 'Empty'}</p>);
@@ -467,19 +513,28 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const detail = stepDetail(call, rel);
   const Icon = stepIcon(call.name);
   const failed = status === 'error' && !unrun && !blocked;
+  // ticket 1599: a finished shell step reads [mark] [plain name] [time]; the raw command is never the title (the agent's own description is).
+  const plainBash = call.name === 'Bash' && !running && !unrun && !blocked;
+  const bashResult = bashStepResult(call);
+  const bgJob = isBackgroundBash(call.input);
+  const bgUnknown = plainBash && bashResult.result === 'unknown';
+  const plainName = bash?.described ? bash.title : bgJob ? STEP_ROWS.ranBackgroundJob : STEP_ROWS.ranCommand;
+  const hint = commandHint(str(call.input, 'command') ?? '');
   const head = (
     <>
       {/* ticket 1259 polish: a running step keeps its still icon in primary ink. The live line under the thread ("Working · 13s") is the
           turn's one moving mark; a spinner here as well was a second. */}
       {running ? <Icon aria-label="Running" role="img" data-running className={cn(STEP_GRID.icon, 'text-foreground')} />
+        : plainBash ? <ResultMark result={bashResult.result} />
         : <Icon aria-hidden data-step-icon className={cn(STEP_GRID.icon, failed ? 'text-error-foreground' : 'text-muted-foreground')} />}
-      <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>
-      {unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>
+      {plainBash ? <><span data-step-label className="type-ui min-w-0 shrink truncate text-foreground">{plainName}</span>{hint ? <span data-tool-summary className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}{bgUnknown ? <span data-result-words className="shrink-0 text-xs text-muted-foreground">{STEP_ROWS.marks.unknown.toLowerCase()}</span> : null}</> : null}
+      {plainBash ? null : <span data-step-label className="type-ui shrink-0 text-muted-foreground">{unrun ? toolTitle(call.name, call.input) : verb}</span>}
+      {plainBash ? null : unrun ? <span data-tool-summary className="type-ui min-w-0 truncate text-muted-foreground">{retriedText}</span>
         : detail.path ? <span data-tool-summary className="flex min-w-0"><TruncatePath path={detail.text} className="type-code min-w-0 text-foreground" /></span>
         : detail.mono ? <span data-tool-summary title={detail.full} className="type-code min-w-0 truncate text-foreground">{detail.text}</span>
           : <span data-tool-summary title={detail.full} className="type-ui min-w-0 truncate text-foreground">{detail.text}</span>}
-      <StepFact call={call} />
-      {failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
+      {plainBash ? (bashResult.result === 'failed' ? <span data-failed className="shrink-0 text-xs text-danger-text">{STEP_ROWS.result.failed(bashResult.code)}</span> : null) : <StepFact call={call} />}
+      {!plainBash && failed && bashExit(call.output, call.isError) === null ? <span data-failed className="shrink-0 text-xs text-error-foreground">failed</span> : null}
       {blocked ? <span data-blocked className="shrink-0 text-xs text-muted-foreground">{HOOK_BLOCK.copy.blocked.toLowerCase()}</span> : null}
       <Reveal shown={open} className={STEP_GRID.icon}><FoldChevron open={open} className="text-muted-foreground" /></Reveal>
       {/* A live row passes now 0, so the step keeps its own clock (StepClock) and a running tool still shows its time. */}

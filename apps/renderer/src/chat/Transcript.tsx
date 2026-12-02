@@ -5,7 +5,6 @@ import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
-import { BackgroundWork } from './BackgroundWork';
 import { tailNotes } from './backgroundCount';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
@@ -58,7 +57,6 @@ const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'Ar
 
 /** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
 const OutgoingRowsMemo = memo(OutgoingRows);
-const BackgroundWorkMemo = memo(BackgroundWork);
 const WorkflowRowsMemo = memo(WorkflowRows);
 const ScheduledWorkMemo = memo(ScheduledWork);
 const TranscriptStopErrorMemo = memo(TranscriptStopError);
@@ -318,7 +316,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
-        <BackgroundWorkMemo sessionId={sessionId} notes={notes} />
         <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}

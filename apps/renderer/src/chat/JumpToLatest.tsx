@@ -232,11 +232,14 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   return { showJump: !atBottom && (working || unseen), jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
 }
 
-/** "↓ Latest": pinned to the bottom edge of the scroller without taking any room in the transcript. */
+/**
+ * "↓ Latest": its OWN band under the transcript (ticket 1599: it used to float over the last lines of text). The band takes its height from the
+ * thread's column, so the transcript above is a little shorter while it shows and no line is ever under the pill.
+ */
 export function JumpToLatest({ onJump, count = 0 }: { onJump: () => void; /** Messages that arrived since the reader scrolled away. */ count?: number }) {
   return (
-    <div className="pointer-events-none sticky bottom-0 h-0">
-      <div className="absolute inset-x-0 bottom-3 flex justify-center">
+    <div data-jump-band className="pointer-events-none flex h-10 shrink-0 items-center justify-center">
+      <div className="flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">
           <ArrowDown aria-hidden />Latest
           {count > 0 ? <span data-jump-count className="tabular-nums text-muted-foreground">{`\u00b7 ${JUMP_LATEST.newCount(count)}`}</span> : null}

@@ -1,4 +1,4 @@
-import { AGENT_RUNS, CHAT_OPTIONS } from '#config';
+import { AGENT_RUNS, CHAT_OPTIONS, STEP_ROWS } from '#config';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import type { OrchRow, Profile, Session } from '../host/rpc';
 import { agentFailedCount } from '../details/agentFacts';
@@ -47,16 +47,27 @@ export interface RosterEntry {
   worker?: OrchRow;
 }
 
-export interface RosterCounts { total: number; running: number; working: number; needs: number; queued: number; stuck: number; failing: number; finished: number }
+export interface RosterCounts {
+  total: number; running: number; working: number; needs: number; queued: number; stuck: number; failing: number; finished: number;
+  /** ticket 1599: helpers working = every helper that runs, waits on you or is queued (the same set as `running`). */
+  helpers: number;
+  /** ticket 1599: background jobs (shells, monitors, programs the chat started). A helper's own jobs are jobs, never added to `helpers`. */
+  jobs: number;
+}
 
 export const isActive = (s: EntryState): boolean => s === 'working' || s === 'needs' || s === 'queued';
 
-/** THE count. Running = working + waiting on you + queued. Stuck and Failing are marks on working ones: they leave "working" and stay in "running". */
-export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag'>[]): RosterCounts {
-  const c: RosterCounts = { total: entries.length, running: 0, working: 0, needs: 0, queued: 0, stuck: 0, failing: 0, finished: 0 };
+/**
+ * THE count. Running = working + waiting on you + queued. Stuck and Failing are marks on working ones: they leave "working" and stay in "running".
+ * ticket 1599: `helpers` is that running set; `jobs` is the chat's background jobs (from `jobsOf`), counted apart so a helper's own jobs are never
+ * added to the helper count. The status line, the panel header and the sidebar badge all read this one function.
+ */
+export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag'>[], jobs = 0): RosterCounts {
+  const c: RosterCounts = { total: entries.length, running: 0, working: 0, needs: 0, queued: 0, stuck: 0, failing: 0, finished: 0, helpers: 0, jobs };
   for (const e of entries) {
     if (!isActive(e.state)) { c.finished += 1; continue; }
     c.running += 1;
+    c.helpers += 1;
     if (e.state === 'needs') c.needs += 1;
     else if (e.state === 'queued') c.queued += 1;
     else if (e.flag === 'stuck') c.stuck += 1;
@@ -66,8 +77,26 @@ export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag
   return c;
 }
 
-/** The one line under the list and under the chat. */
-export const rosterLine = (c: RosterCounts): string => AGENT_RUNS.panel.line(c);
+/** ticket 1599: background jobs for the count: shells, monitors and workflows, and programs the chat started that are not helper agents. Helpers are in the roster. */
+export function jobsOf(bg: { jobs: readonly { taskType: string }[]; ownRunning: readonly { kind: string }[] }): number {
+  return bg.jobs.filter((t) => t.taskType !== 'local_agent').length + bg.ownRunning.filter((p) => p.kind !== 'agent').length;
+}
+
+/** What the sidebar badge says for a chat: helpers and jobs, together. */
+export const behindTotal = (c: Pick<RosterCounts, 'helpers' | 'jobs'>): number => c.helpers + c.jobs;
+
+/** The status line has something to say: a helper works or waits, or a background job runs. */
+export const hasRosterWork = (c: Pick<RosterCounts, 'helpers' | 'jobs' | 'needs'>): boolean => c.helpers + c.jobs + c.needs > 0;
+
+/** The one line above the message box and at the foot of the panel: "3 helpers working \u00b7 1 needs you \u00b7 6 background jobs". A zero part is left out. */
+export const rosterLine = (c: RosterCounts): string => {
+  const parts: string[] = [];
+  if (c.helpers > 0) parts.push(STEP_ROWS.status.helpers(c.helpers));
+  if (c.needs > 0) parts.push(STEP_ROWS.status.needs(c.needs));
+  if (c.jobs > 0) parts.push(STEP_ROWS.status.jobs(c.jobs));
+  if (parts.length > 0) return parts.join(' \u00b7 ');
+  return AGENT_RUNS.panel.line(c); // nothing runs: "No agents running" (and how many finished)
+};
 
 const MIN = 60_000;
 const stuckMs = (): number => SUPERVISOR.rules.stuck.defaultValue * MIN;
