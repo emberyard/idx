@@ -1,4 +1,5 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
+import type { MethodParams, WorkCounts, WorkRow } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -29,7 +30,6 @@ import type { ChatAgentProc } from '@idx/protocol/schemas';
 export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
-import type { WorkRow, WorkCounts } from '@idx/protocol/schemas';
 export type { WorkRow, WorkCounts };
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
@@ -551,6 +551,11 @@ export interface RpcMap {
   'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
   'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
   'orchestration.waiting': { params: Empty; result: OrchWaiting };
+  /** ticket 1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */
+  'work.list': { params: MethodParams<'work.list'>; result: WorkRow[] };
+  'work.counts': { params: MethodParams<'work.counts'>; result: WorkCounts };
+  'work.create': { params: MethodParams<'work.create'>; result: WorkRow };
+  'work.update': { params: MethodParams<'work.update'>; result: WorkRow };
   'orchestration.links': { params: Empty; result: OrchLinks };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };
@@ -565,9 +570,6 @@ export interface RpcMap {
   'acpAgents.add': { params: { catalogId?: string; name?: string; command?: string; args?: string; env?: string; homeEnv?: string }; result: AcpAgentRow };
   'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
-  /** ticket 1587: the work list (rows with a state derived from their chats) and the per-project counts: the ONE count the Master row and panel read. */
-  'work.list': { params: { projectId?: string | null; all?: boolean; includeDone?: boolean; limit?: number }; result: WorkRow[] };
-  'work.counts': { params: { projectId?: string | null }; result: WorkCounts };
   /** ticket 1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
   'master.get': { params: { projectId: string }; result: { sessionId: string | null } };
   'master.list': { params: Empty; result: Array<{ projectId: string; sessionId: string }> };

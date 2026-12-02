@@ -99,6 +99,30 @@ export const MASTER_CHAT = {
     /** The Work column beside a master chat: shown only in a window at least this wide (CSS px). */
     panel: { /** CSS px */ width: 360, /** CSS px */ minWindow: 1180, /** Closed items listed under Done (the host's count says how many there are in all). */ doneShown: 5 },
   },
+  /** Slice 3: the Work view on the All chats page (renderer). */
+  workView: {
+    /** Where the person's Chats | Work choice is kept. */
+    viewKey: 'idx.allChats.view',
+    views: ['chats', 'work'] as const,
+    copy: {
+      switchLabel: 'View',
+      chats: 'Chats',
+      work: 'Work',
+      columns: { priority: 'Priority', ticket: 'Ticket' },
+      priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
+      priorityMenu: 'Set priority',
+      priorityHint: (title: string, p: string): string => `Priority ${p}. Change priority: ${title}`,
+      noTicket: '\u2014',
+      /** The last group: chats with no work item. */
+      noItemGroup: 'Not on the work list',
+      groupChats: (n: number): string => (n === 1 ? '1 chat' : `${n} chats`),
+      countsLine: (open: number, needsYou: number): string => `${open} open \u00b7 ${needsYou} need you`,
+      addToWork: 'Add to work list',
+      added: 'Added to the work list',
+      addFailed: 'Could not add the chat to the work list.',
+      priorityFailed: 'Could not change the priority.',
+    },
+  },
   copy: {
     notEnabled: 'The work list is switched off in Settings > Labs. Switch it on to use it.',
     notFound: 'That item is not in the work list.',
