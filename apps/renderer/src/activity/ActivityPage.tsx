@@ -1,4 +1,4 @@
-import { ACTIVITY_TEACH, DAY_MS, keysFor, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
 import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { COMPACT_TIME } from '#config';
@@ -7,7 +7,8 @@ import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
 import { Button, DateRange, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, Segmented, toast, type MenuEntry } from '../ui';
 import { activityDay, activityDayRange } from './dates';
-import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
+import type { MacActivityStatus } from '@idx/protocol/observability';
+import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
 import { CostRegion } from './CostRegion';
@@ -18,6 +19,7 @@ import { TimeRegion } from './TimeRegion';
 
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
+const M = MAC_ACTIVITY.copy;
 
 /** "Today" · "Yesterday" · a range in the one activity date format. */
 export function periodLabel(f: ActivityFilters, now: number): string {
@@ -63,6 +65,27 @@ export function ActivityPage() {
     el?.scrollIntoView?.({ block: 'start' });
   }, [region]);
 
+  // Ticket 1526: whole-Mac scope. The first ask starts the host's index of saved chats; while it reads, the page shows its progress and re-asks for
+  // the figures when the count moves (never blocking the page). Labs off = nothing is read, and the page says so.
+  const mac = filters.scope === 'mac';
+  const [macStatus, setMacStatus] = useState<MacActivityStatus | null>(null);
+  const [macTick, setMacTick] = useState(0);
+  useEffect(() => {
+    if (!mac) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = -1;
+    const look = (): void => {
+      void client.call('usage.macStatus', {}).then((st) => {
+        if (!live || !st) return;
+        setMacStatus(st);
+        if ((st.done ?? -1) !== last) { last = st.done ?? -1; setMacTick((n) => n + 1); }
+        if (st.state === 'reading' || st.state === 'idle') timer = setTimeout(look, MAC_ACTIVITY.pollMs);
+      }, () => { if (live) setMacStatus(null); });
+    };
+    look();
+    return () => { live = false; if (timer) clearTimeout(timer); };
+  }, [client, mac, nonce]);
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
   const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce]);
@@ -118,6 +141,7 @@ export function ActivityPage() {
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
         <span className="flex-1" />
+        <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
         <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
         {custom ? (
           <DateRange label={A.copy.rangeLabel} from={filters.from} to={filters.to} maxDay={dayString(anchor)} open={rangeOpen} onOpenChange={setRangeOpen}
@@ -127,15 +151,17 @@ export function ActivityPage() {
        </div>
       </div>
       <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
-        <p data-testid="activity-scope" className="-mb-6 type-meta text-muted-foreground">
-          {H.scope}{savedChats !== null ? <> <span data-testid="activity-scope-saved">{H.scopeSaved(savedChats)}</span> <Button look="text" variant="quiet" size="sm" data-testid="activity-scope-open" className="inline-flex" onClick={() => actions.openProjects('past')}>{H.scopeOpen}</Button></> : null}
-        </p>
-        <StatTiles query={query} nonce={nonce} />
-        {nothing ? <ActivityTeach /> : null}
+        <div data-testid="activity-scope" className="-mb-6 flex flex-col gap-1 type-meta text-muted-foreground">
+          {mac ? <MacScope status={macStatus} /> : (
+            <p>{H.scope}{savedChats !== null ? <> <span data-testid="activity-scope-saved">{H.scopeSaved(savedChats)}</span> <Button look="text" variant="quiet" size="sm" data-testid="activity-scope-open" className="inline-flex" onClick={() => actions.openProjects('past')}>{H.scopeOpen}</Button></> : null}</p>
+          )}
+        </div>
+        <StatTiles query={query} nonce={nonce + macTick} />
+        {nothing && !(mac && (macStatus?.total ?? 0) > 0) ? <ActivityTeach /> : null}
         {split !== null ? (
           <div data-activity-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-8">
             <div className="flex min-w-0 flex-col gap-10">
-              <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+              <CostRegion filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} />
             </div>
             <div className="flex min-w-0 flex-col gap-10">
               <LimitsRegion nonce={nonce} />
@@ -147,7 +173,7 @@ export function ActivityPage() {
           <>
             <LimitsRegion nonce={nonce} />
             {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
-            <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
+            <CostRegion filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} />
             <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
             <ScheduledRegion nonce={nonce} />
           </>
@@ -157,6 +183,24 @@ export function ActivityPage() {
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
       </Dialog>
     </div>
+  );
+}
+
+/** Ticket 1526: what the Whole Mac scope covers, how far the reading has got, and what is not reported (words from MAC_ACTIVITY.copy). */
+function MacScope({ status }: { status: MacActivityStatus | null }) {
+  const actions = useActions();
+  const labsOff = status?.state === 'labs-off';
+  return (
+    <>
+      <p data-testid="activity-scope-mac">{M.scopeMac}</p>
+      {labsOff ? (
+        <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('labs')}>{M.labOffOpen}</Button></p>
+      ) : status?.state === 'reading' && status.total !== null && status.done !== null ? (
+        <p data-testid="activity-mac-progress" role="status">{M.reading(status.done, status.total)}</p>
+      ) : status?.state === 'ready' && status.total !== null ? <p data-testid="activity-mac-ready">{M.ready(status.total)}</p> : null}
+      {status && status.unreadable.length > 0 ? <p data-testid="activity-mac-unreadable">{M.unreadable(status.unreadable.map((c) => cliLabel(c)).join(', '))}</p> : null}
+      <p data-testid="activity-mac-notes">{M.noCost} {M.cursor}</p>
+    </>
   );
 }
 

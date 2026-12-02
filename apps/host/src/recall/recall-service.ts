@@ -10,7 +10,7 @@ import type { HostSettings, RecallCounts, RecallFolder, RecallFoldersParams, Rec
 import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
 import { notFound } from '../errors.js';
 import { samePlace } from '../accounts/account-folders.js';
-import { RecallIndex, type PassResult, type RecallLine, type SearchLinesArgs } from './recall-index.js';
+import { chatTitle, RecallIndex, type PassResult, type RecallLine, type SearchLinesArgs } from './recall-index.js';
 import { recallHomes, type RecallHomes } from './sources.js';
 
 /**
@@ -256,6 +256,12 @@ export class RecallService {
     const held = this.d.heldBy?.(r.cli, r.nativeId);
     const projectId = r.folder ? this.d.projectOf?.(r.folder) : undefined;
     return { ...r, ...(held ? { heldBy: held } : {}), ...(projectId ? { projectId } : {}) };
+  }
+
+  /** Ticket 1526: the Past chats id and title of a saved chat (for an Activity row that opens it). Nothing when the index is off or has not met it yet. */
+  describe(cli: RecallCli, nativeId: string): { id: string; title: string } | undefined {
+    const c = this.index()?.byNative(cli, nativeId);
+    return c ? { id: String(c.id), title: scrubSecrets(chatTitle(c)) } : undefined;
   }
 
   stop(): void {

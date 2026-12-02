@@ -1,8 +1,9 @@
-import { CHART_AXIS, USAGE_ACTIVITY } from '#config';
+import { CHART_AXIS, MAC_ACTIVITY, USAGE_ACTIVITY } from '#config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
 import { useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
-import { formatDuration, formatUsd, relativeAge } from '../lib/format';
+import { formatDuration, formatTokens, formatUsd, relativeAge } from '../lib/format';
+import { openPastChat } from '../recall/pastChat';
 import { useAsync } from '../lib/useAsync';
 import { useActions, useClient, useIdx } from '../store/context';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -17,6 +18,15 @@ import { Card, DataTable, NotReported, Region, sortBy, type Column, type TableSo
 const A = USAGE_ACTIVITY;
 const P = A.page;
 const C = P.copy.cost;
+const M = MAC_ACTIVITY.copy;
+const tokenText = (v: number | null): string | null => (v === null ? null : formatTokens(v));
+
+/** Ticket 1526: a quiet mark on a row of saved chats from outside the app, or a count where only some of the row's chats are. */
+function OutsideMark({ r }: { r: ActivityRow }) {
+  if (r.outside === true) return <Tooltip label={M.outsideHint}><span data-testid="activity-outside" className="shrink-0 type-caption text-subtle-foreground">{M.outside}</span></Tooltip>;
+  const n = r.outsideChats ?? 0;
+  return n > 0 ? <Tooltip label={M.outsideCountHint(n)}><span data-testid="activity-outside" className="shrink-0 type-caption text-subtle-foreground">{M.outsideCount(n)}</span></Tooltip> : null;
+}
 
 export const costText = (v: number | null): string | null => (v === null ? null : formatUsd(v));
 
@@ -38,11 +48,12 @@ export function niceCeil(v: number): number {
 }
 
 /** One bar per day, stacked by CLI in ink tiers. Hover or focus shows that day's cost and turns per CLI. A day with turns but no reported cost is a dash. */
-function Daily({ bars }: { bars: DayBar[] }) {
+function Daily({ bars, forceTurns = false }: { bars: DayBar[]; forceTurns?: boolean }) {
   const clis = cliOrder(bars);
   const max = niceCeil(Math.max(0, ...bars.map((b) => b.cost ?? 0)));
   // ticket 1183: when no turn in the range reported a cost, the bars show turns (the host's own count) and the title says so; a chart of dashes told nothing.
-  const byTurns = max === 0 && bars.some((b) => b.turns > 0);
+  // ticket 1526: with saved chats in the picture, a price exists only for the chats run here, so the bars count replies for every day.
+  const byTurns = forceTurns || (max === 0 && bars.some((b) => b.turns > 0));
   const maxTurns = Math.max(1, ...bars.map((b) => b.turns));
   const stamp = (day: string): number => new Date(`${day}T12:00:00`).getTime();
   const label = (day: string): string => activityDay(stamp(day));
@@ -103,8 +114,10 @@ function ByCli({ res }: { res: ActivityResult }) {
   const [sort, setSort] = useState<TableSort | null>({ id: 'cost', dir: 'desc' });
   const total = res.totals.costCliUsd;
   const cols: Column<ActivityRow>[] = [
-    { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span></span> },
-    { id: 'chats', label: C.chats, width: '4rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats}</span> },
+    { id: 'name', label: A.copy.colName.cli, width: 'minmax(0,1fr)', sort: (r) => cliLabel(r.key).toLowerCase(), cell: (r) => <span className="flex min-w-0 items-center gap-2"><CliMark cli={r.key} /><span className="truncate">{cliLabel(r.key)}</span><OutsideMark r={r} /></span> },
+    { id: 'chats', label: C.chats, width: '4rem', right: true, sort: (r) => r.chats, cell: (r) => <span className="tabular-nums">{r.chats.toLocaleString('en-US')}</span> },
+    { id: 'replies', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
+    { id: 'out', label: M.outTokens, width: '5rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },
     { id: 'share', label: C.share, width: '4.5rem', right: true, sort: (r) => sharePercent(r.costCliUsd, total), cell: (r) => { const s = sharePercent(r.costCliUsd, total); return <Cell text={s === null ? null : `${s}%`} />; } },
     { id: 'cost', label: C.cost, width: '5.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={costText(r.costCliUsd)} /> },
   ];
@@ -117,7 +130,7 @@ function ByCli({ res }: { res: ActivityResult }) {
       <Card>
         <DataTable label={C.byCli} testid="activity-by-cli-table" columns={cols} rows={rows} rowKey={(r) => r.key} sort={sort} rowProps={(r) => ({ 'data-cli': r.key })}
           onSort={(id) => setSort((s) => (s?.id === id ? { id, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { id, dir: id === 'name' ? 'asc' : 'desc' }))}
-          footer={<><span>{C.total}</span><span className="text-right tabular-nums">{t.chats}</span><span /><span className="text-right" data-testid="activity-by-cli-total"><Cell text={costText(t.costCliUsd)} /></span></>} />
+          footer={<><span>{C.total}</span><span className="text-right tabular-nums">{t.chats.toLocaleString('en-US')}</span><span className="text-right tabular-nums">{t.turns.toLocaleString('en-US')}</span><span className="text-right"><Cell text={tokenText(t.out)} /></span><span /><span className="text-right" data-testid="activity-by-cli-total"><Cell text={costText(t.costCliUsd)} /></span></>} />
       </Card>
     </div>
   );
@@ -126,6 +139,20 @@ function ByCli({ res }: { res: ActivityResult }) {
 /** Name cell: a chat shows its title with project · CLI under it; any other group shows the name. Chats open; other rows filter. */
 function nameCell(group: ActivityGroupBy, r: ActivityRow, onOpen: (r: ActivityRow) => void, onFilter: (r: ActivityRow) => void) {
   const name = rowName(group, r);
+  if (group === 'chat' && r.outside === true) {
+    // Ticket 1526: a saved chat from outside the app opens in the Past chats reader (read-only); with no reader entry yet it just says so.
+    const where = [r.projectName ?? A.copy.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
+    const shown = r.label ?? M.savedChat;
+    return (
+      <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <Tooltip label={r.openId ? shown : M.notOpenable}><TextLink tone="inherit" disabled={!r.openId} aria-label={M.openSaved(shown)} onClick={() => { if (r.openId) openPastChat(r.openId, 0); }} className="truncate no-underline hover:underline disabled:no-underline">{shown}</TextLink></Tooltip>
+          <OutsideMark r={r} />
+        </span>
+        <Truncate text={where} className="type-meta text-muted-foreground" />
+      </span>
+    );
+  }
   if (group === 'chat') {
     const where = [r.projectName ?? A.copy.unknown.project, cliLabel(r.cli ?? '')].join(' · ');
     return (
@@ -138,7 +165,7 @@ function nameCell(group: ActivityGroupBy, r: ActivityRow, onOpen: (r: ActivityRo
   return (
     <Tooltip label={name}>
       <TextLink tone="inherit" aria-label={C.filterRow(name)} onClick={() => onFilter(r)} className="flex min-w-0 items-center gap-2 no-underline hover:underline">
-        {group === 'cli' ? <CliMark cli={r.key} /> : null}<span className="truncate">{name}</span>
+        {group === 'cli' ? <CliMark cli={r.key} /> : null}<span className="truncate">{name}</span>{r.outside === true || (r.outsideChats ?? 0) > 0 ? <OutsideMark r={r} /> : null}
       </TextLink>
     </Tooltip>
   );
@@ -151,6 +178,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
   const cols: Column<ActivityRow>[] = [
     { id: 'name', label: A.copy.colName[group], width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(), cell: (r) => nameCell(group, r, onOpen, onRow) },
     { id: 'turns', label: C.turnsCol, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
+    { id: 'out', label: M.outTokens, width: '5rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },
     { id: 'time', label: C.time, hint: C.timeNote, width: '8.5rem', right: true, sort: (r) => r.durationMs, cell: (r) => <Cell text={r.durationMs === null ? null : formatDuration(r.durationMs)} /> },
     { id: 'cost', label: C.cost, width: '7rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => (r.costCliUsd === null ? <NotReported dash /> : <Tooltip bare label={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : ''}><span className="tabular-nums" aria-description={r.unpricedTurns > 0 ? A.copy.costNote(r.unpricedTurns) : undefined}>{formatUsd(r.costCliUsd)}{r.unpricedTurns > 0 ? '*' : ''}</span></Tooltip>) },
     { id: 'last', label: C.last, width: '6rem', right: true, sort: (r) => r.lastTs, cell: (r) => <span className="text-muted-foreground tabular-nums">{relativeAge(now - r.lastTs)}</span> },
@@ -168,6 +196,7 @@ function Breakdown({ res, group, filters, now, onRow, onOpen }: { res: ActivityR
           footer={<>
             <span>{complete ? C.total : `${C.total} (${res.rowCount.toLocaleString('en-US')})`}</span>
             <span className="text-right tabular-nums" data-testid="activity-total-turns">{t.turns.toLocaleString('en-US')}</span>
+            <span className="text-right"><Cell text={tokenText(t.out)} /></span>
             <span className="text-right"><Cell text={t.durationMs === null ? null : formatDuration(t.durationMs)} /></span>
             <span className="text-right" data-testid="activity-total-cost"><Cell text={costText(t.costCliUsd)} /></span>
             <span />
@@ -211,7 +240,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
   const projectName = (id: string): string => cliRes?.options.project.find((p) => p.id === id)?.name ?? A.copy.unknown.project;
   const chips = filterChips(filters, { project: projectName, account: accountName, cli: cliLabel });
   const t = cliRes?.totals;
-  const nothingEver = !!cliRes && cliRes.coverage.rows === 0;
+  const nothingEver = !!cliRes && cliRes.coverage.rows === 0 && (cliRes.mac?.outsideChats ?? 0) === 0;
   const range = useMemo(() => ({ since: query.sinceMs, until: query.untilMs ?? now }), [query.sinceMs, query.untilMs, now]);
   const bars = useMemo(() => (cliRes ? dayBars(cliRes.days, range.since, range.until) : []), [cliRes, range]);
   const clear = (): void => set({ cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' });
@@ -262,7 +291,7 @@ export function CostRegion({ filters, set, query, nonce, now, enabled }: { filte
             <>
               <div className="grid min-w-0 gap-6">
                 <ByCli res={cliRes} />
-                {bars.length < 2 ? null : bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} />
+                {bars.length < 2 ? null : bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns={filters.scope === 'mac' && (cliRes.mac?.outsideChats ?? 0) > 0} />
                   : <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p>}
               </div>
               <div data-testid="activity-breakdown" className="flex min-w-0 flex-col gap-2">

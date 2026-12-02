@@ -386,6 +386,8 @@ export const ActivityQuery = z.object({
   /** Only chats that are in Bypass mode now. */
   bypassOnly: z.boolean().optional(),
   sessionId: z.string().max(80).optional(),
+  /** Ticket 1526: `app` = chats run in the app (the ledger); `mac` = the ledger plus the chats the agents saved on this Mac, counted once. Absent = `app`. */
+  scope: z.enum(['app', 'mac']).optional(),
   /** Rows returned (totals always cover every row). */
   limit: z.number().int().min(1).max(1000).optional(),
 });
@@ -406,6 +408,8 @@ export const ActivityTotals = z.object({
   unpricedTurns: z.number().int().nonnegative(),
   durationMs: z.number().nullable(),
   errorChats: z.number().int().nonnegative(),
+  /** Ticket 1526: of `chats`, how many are saved chats from outside the app (whole-Mac scope only). */
+  outsideChats: z.number().int().nonnegative().optional(),
 });
 export type ActivityTotals = z.infer<typeof ActivityTotals>;
 
@@ -420,6 +424,12 @@ export const ActivityRow = ActivityTotals.extend({
   cli: z.string().nullable().optional(),
   status: z.string().nullable().optional(),
   model: z.string().nullable().optional(),
+  /** Ticket 1526: a row of saved chats from outside the app (chat rows: one saved chat; its `key` is `outside:<agent>:<id>`). */
+  outside: z.boolean().optional(),
+  /** Ticket 1526: an outside chat row's working folder (a project row for a folder that is no project: `folder:<path>` key). */
+  folder: z.string().nullable().optional(),
+  /** Ticket 1526: an outside chat row's id in Past chats, when that index has met it (the reader opens it). */
+  openId: z.string().optional(),
 });
 export type ActivityRow = z.infer<typeof ActivityRow>;
 
@@ -440,6 +450,8 @@ export const ActivityResult = z.object({
   }),
   /** What the numbers cover: only chats run in the app, unless some rows were imported. */
   coverage: z.object({ rows: z.number().int().nonnegative(), since: z.string().nullable(), imported: z.number().int().nonnegative() }),
+  /** Ticket 1526: whole-Mac scope only. Saved chats counted, and how many of them record no tokens, by agent. */
+  mac: z.object({ outsideChats: z.number().int().nonnegative(), withoutTokens: z.record(z.string(), z.number().int().nonnegative()) }).optional(),
 });
 export type ActivityResult = z.infer<typeof ActivityResult>;
 
@@ -450,3 +462,15 @@ export const ActivityExportParams = z.object({
   filterText: z.string().max(400),
 });
 export type ActivityExportParams = z.infer<typeof ActivityExportParams>;
+
+/** Ticket 1526: where the whole-Mac index stands. `labs-off` = the Labs switch is off, nothing is read. */
+export const MacActivityStatus = z.object({
+  state: z.enum(['labs-off', 'idle', 'reading', 'ready']),
+  /** Saved chats up to date / saved chats found. Not set before the first listing. */
+  done: z.number().int().nonnegative().nullable(),
+  total: z.number().int().nonnegative().nullable(),
+  lastPassAt: z.number().nullable(),
+  /** Agents whose store could not be read, named. */
+  unreadable: z.array(z.string()),
+});
+export type MacActivityStatus = z.infer<typeof MacActivityStatus>;

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { OUTPUT_KINDS } from '../config-search.js';
-import { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
 import { FRECENCY } from '../config-frecency.js';
@@ -1311,6 +1311,8 @@ export const methods = {
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** IDX-972: what the ledger's turns used, grouped by day, CLI, project, model or chat, with filters, the period before, and the values for the filter menus. Read only. */
   'usage.activity': { params: ActivityQuery, result: ActivityResult },
+  /** Ticket 1526: where the whole-Mac index stands. The first ask starts it (never at host start). */
+  'usage.macStatus': { params: z.object({}), result: MacActivityStatus },
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */

@@ -1337,4 +1337,38 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX IF NOT EXISTS work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
   `,
+  // Ticket 1526 (whole-Mac Activity): one row per saved chat FILE the agents wrote outside the app, and one row per file, day and model. Ids,
+  // folders, counts and times only: never message text or a title. NULL = the agent's own store does not record it (never 0). A new table;
+  // an older build ignores it (the pre-migration backup still covers a rollback).
+  `
+  CREATE TABLE IF NOT EXISTS mac_files (
+    path TEXT PRIMARY KEY,
+    key TEXT NOT NULL,
+    cli TEXT NOT NULL,
+    native_id TEXT NOT NULL,
+    folder TEXT,
+    first_ts INTEGER,
+    last_ts INTEGER NOT NULL,
+    agent INTEGER NOT NULL DEFAULT 0,
+    held INTEGER NOT NULL DEFAULT 0,
+    mtime REAL NOT NULL,
+    size INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS mac_files_key ON mac_files(key);
+  CREATE INDEX IF NOT EXISTS mac_files_cli ON mac_files(cli, last_ts);
+  CREATE TABLE IF NOT EXISTS mac_days (
+    path TEXT NOT NULL,
+    day TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    turns INTEGER,
+    replies INTEGER,
+    in_total INTEGER,
+    cache_read INTEGER,
+    cache_write INTEGER,
+    out INTEGER,
+    reasoning INTEGER,
+    PRIMARY KEY (path, day, model)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS mac_days_day ON mac_days(day);
+  `,
 ];

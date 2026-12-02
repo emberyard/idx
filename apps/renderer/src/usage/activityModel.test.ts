@@ -38,7 +38,7 @@ describe('activity model (ticket 1165)', () => {
   it('buildQuery maps each filter, including the account and ticket, and leaves unset ones out', () => {
     const f = { ...defaultFilters(NOW), group: 'chat' as const, cli: ['agy'], project: '__none', account: 'max', ticket: ' IDX-1 ', errorsOnly: true, longTurns: true, billing: 'metered' as const, minCost: '$2.5' };
     expect(buildQuery(f, NOW)).toMatchObject({ groupBy: 'chat', cli: ['agy'], projectId: [''], accountId: ['max'], ticket: 'IDX-1', status: ['error'], minDurationMs: USAGE_ACTIVITY.longTurnMs, billing: 'metered', minCostUsd: 2.5 });
-    expect(Object.keys(buildQuery(defaultFilters(NOW), NOW)).sort()).toEqual(['groupBy', 'sinceMs']);
+    expect(Object.keys(buildQuery(defaultFilters(NOW), NOW)).sort()).toEqual(['groupBy', 'scope', 'sinceMs']);
   });
   it('change vs before is null when there is nothing to compare, never 0', () => {
     expect(changePercent(10, null)).toBeNull();

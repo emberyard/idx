@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DATA_PERMISSIONS, USAGE_ACTIVITY, USAGE_LEDGER } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, MAC_ACTIVITY, USAGE_ACTIVITY, USAGE_LEDGER } from '@idx/protocol/config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { Db } from '../db/database.js';
 import { USAGE_EVENTS_FIXED } from './usage-cost-fixed.js';
@@ -133,9 +133,10 @@ function exportRow(r: ActivityRow): Array<string | number | null | undefined> {
 }
 
 /** Writes the rows (all of them) for a query to `dir`. The first two lines say the filter and what the numbers cover. */
-export function exportActivity(db: Db, q: ActivityQuery, format: 'csv' | 'json', filterText: string, dir: string, now: number): { path: string; rows: number } {
-  const res = queryActivity(db, { ...q, limit: USAGE_ACTIVITY.rowsMax }, now);
-  const scope = res.coverage.imported > 0 ? USAGE_ACTIVITY.copy.scopeWithImports : USAGE_ACTIVITY.copy.scope;
+export function exportActivity(db: Db, q: ActivityQuery, format: 'csv' | 'json', filterText: string, dir: string, now: number, run?: (q: ActivityQuery) => ActivityResult): { path: string; rows: number } {
+  const res = run ? run({ ...q, limit: USAGE_ACTIVITY.rowsMax }) : queryActivity(db, { ...q, limit: USAGE_ACTIVITY.rowsMax }, now);
+  // Ticket 1526: a whole-Mac export says so in its first lines.
+  const scope = res.mac ? MAC_ACTIVITY.copy.scopeMac : res.coverage.imported > 0 ? USAGE_ACTIVITY.copy.scopeWithImports : USAGE_ACTIVITY.copy.scope;
   mkdirSync(dir, { recursive: true });
   const stamp = new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, USAGE_ACTIVITY.stampChars);
   const path = join(dir, `${USAGE_ACTIVITY.exportFilePrefix}-${q.groupBy}-${stamp}.${format}`);

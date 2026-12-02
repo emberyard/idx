@@ -1,6 +1,7 @@
 import type { AgentPresence, PresenceAgent } from './profiles/agent-presence.js';
 import type { IntelService } from './intel/intel-service.js';
 import { emptyActivity } from './usage/usage-activity.js';
+import type { MacActivityIndex } from './usage/mac-index.js';
 import type { RulesService } from './rules/rules-service.js';
 import type { AppMemoryService } from './memory/app-memory-service.js';
 import { APP_MEMORY } from '@idx/protocol/config-memory';
@@ -127,6 +128,8 @@ export interface HostServices {
   usage?: UsageLedger | undefined;
   /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
   usageSamples?: UsageSamples | undefined;
+  /** Ticket 1526: the whole-Mac activity index (saved chats the agents wrote outside the app). */
+  macActivity?: MacActivityIndex | undefined;
   usageMonitor?: UsageMonitor | undefined;
   /** ticket 506 */
   supervisor?: SupervisorService | undefined;
@@ -346,10 +349,15 @@ export function registerCoreHandlers(
   server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
-  server.handle('usage.activity', (p) => s.usage?.activity(p) ?? emptyActivity());
+  server.handle('usage.activity', (p) => {
+    if (p.scope === 'mac' && s.macActivity) { s.macActivity.ensureStarted(); return s.macActivity.query(p); }
+    return s.usage?.activity(p) ?? emptyActivity();
+  });
+  server.handle('usage.macStatus', () => { s.macActivity?.ensureStarted(); return s.macActivity?.status() ?? { state: 'labs-off' as const, done: null, total: null, lastPassAt: null, unreadable: [] }; });
   server.handle('usage.activityExport', (p) => {
     if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
-    return s.usage.exportActivity(p);
+    const mac = s.macActivity;
+    return s.usage.exportActivity(p, p.query.scope === 'mac' && mac ? (q) => mac.query(q) : undefined);
   });
   server.handle('schedule.list', () => ({ items: s.sessions.scheduleList() }));
   const schedules = (): ScheduleService => {
