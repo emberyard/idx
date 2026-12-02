@@ -45,7 +45,7 @@ describe('Details column (v5)', () => {
     expect(near.className).toContain('text-attn-text');
     expect(within(section('Limits')).getByText(/Approaching your weekly limit/)).toBeInTheDocument();
   });
-  it('the owner\'s 26 Nov case: one account, ONE bar that fills with what is left, "This chat \u00b7 resets in ..."; no other windows listed, no old figure', () => {
+  it('ticket 1562: every window of the account is visible at once, no fold; each bar fills with what is USED and the words say both shares', () => {
     const now = Date.now();
     const H = 3_600_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
@@ -53,48 +53,22 @@ describe('Details column (v5)', () => {
         { id: 'five_hour', percent: 12, resetsAt: now + 5 * H, at: now },
         { id: 'seven_day', percent: 81, resetsAt: now + 53 * H, at: now },
         { id: 'seven_day_overage_included', percent: 13, resetsAt: now + 9 * H, at: now },
-        { id: 'seven_day_model_fable', percent: 14, resetsAt: now + 9 * H, at: now },
-      ] },
-    } } as never);
-    // The transcript still holds the notice written when the week crossed 79%.
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit \u00b7 79% used')] } }) });
-    const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
-    expect(own.querySelector('[data-limit-value]')).toHaveTextContent(/^19% left$/);
-    expect(own.querySelector('[data-limit-word]')).toBeNull();
-    expect(own.querySelector('[data-limit-near]')).toBeNull();
-    expect(own.textContent).not.toMatch(/79%|used/);
-    expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/^This chat \u00b7 resets in 2d 5h$/);
-    expect((own.querySelector('[data-limit-bar]') as HTMLElement).getAttribute('data-state')).toBe('near');
-    // One bar: the fill is what is LEFT, and no other window of the account is listed.
-    expect((own.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('19%');
-    expect(own.querySelectorAll('[data-limit-fill]')).toHaveLength(1);
-    // The other windows are one click away, closed by default, in the vendor's order, each row as before.
-    expect(own.querySelector('[data-limit-more]')).toHaveTextContent('2 more limits');
-    expect(own.querySelector('[data-limit-other]')).toBeNull();
-  });
-  it('ticket 1562: the account\'s other windows open under its bar with name, figure, reset; the table row hover lists them, tightest first', async () => {
-    const now = Date.now();
-    const H = 3_600_000;
-    useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      a: { accountId: 'a', updatedAt: now, windows: [
-        { id: 'five_hour', percent: 12, resetsAt: now + 5 * H, at: now },
-        { id: 'seven_day', percent: 81, resetsAt: now + 53 * H, at: now },
         { id: 'seven_day_model_fable', percent: 14, resetsAt: now + 53 * H, at: now },
       ] },
-      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'five_hour', percent: 5, resetsAt: now + 2 * H, at: now }, { id: 'seven_day', percent: 40, resetsAt: now + 60 * H, at: now }] },
     } } as never);
-    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
-      makeProfile({ id: 'a', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'b', label: 'Spare', provider: 'claude', kind: 'claude-subscription' }),
-    ] }) });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('allowed_warning', 'warn', 'Approaching your weekly limit \u00b7 79% used')] } }) });
     const own = section('Limits').querySelector('[data-limits-account="a"]') as HTMLElement;
-    await user.click(within(own).getByRole('button', { name: /2 more limits/ }));
-    expect([...own.querySelectorAll('[data-limit-other]')].map((r) => r.getAttribute('data-limit-other'))).toEqual(['five_hour', 'seven_day_model_fable']);
-    expect(own.querySelector('[data-limit-other="five_hour"]')).toHaveTextContent(/^5-hour window12% used · 88% leftResets /);
-    expect(own.querySelector('[data-limit-other="seven_day_model_fable"]')).toHaveTextContent(/^Fable this week14% used · 86% leftResets /);
-    await user.hover(section('Limits').querySelector('[data-limits-row="b"] [data-limits-reset] span') as HTMLElement);
-    // One hover text: the tightest window (This week) first, then the 5-hour window.
-    expect(await screen.findByText(/This week \u00b7[\s\S]*5-hour window \u00b7/)).toBeInTheDocument();
+    expect([...own.querySelectorAll('[data-limits-window-row]')].map((r) => r.getAttribute('data-limits-window-row'))).toEqual(['five_hour', 'seven_day', 'seven_day_model_fable']);
+    expect([...own.querySelectorAll('[data-limit-fill]')].map((f) => (f as HTMLElement).style.width)).toEqual(['12%', '81%', '14%']);
+    expect([...own.querySelectorAll('[data-limit-value]')].map((f) => f.textContent)).toEqual(['12% used \u00b7 88% left', '81% used \u00b7 19% left', '14% used \u00b7 86% left']);
+    expect(within(section('Limits')).queryByRole('button', { name: /more limit/i })).toBeNull();
+    expect(section('Limits').querySelector('[data-limit-more], [data-limit-near]')).toBeNull();
+    expect(own.querySelector('[data-limits-own]')).toHaveTextContent('This chat');
+    const week = own.querySelector('[data-limits-window-row="seven_day"]') as HTMLElement;
+    expect(week.querySelector('[data-limit-bar]')!.getAttribute('data-state')).toBe('near');
+    expect(week.querySelector('[data-limit-value]')!.className).toContain('text-attn-text');
+    expect((own.querySelector('[data-limits-window-row="five_hour"] [data-limit-bar]') as HTMLElement).getAttribute('data-state')).toBe('ok');
+    expect(week.querySelector('[data-limit-window]')).toHaveTextContent(/resets in 2d 5h$/);
   });
   it('a blocked limit says "Limit reached" in the status and no amber sentence under the account', () => {
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { messages: { s1: [limit('rejected', 'error', 'Usage limit reached · 5-hour limit')] } }) });
@@ -280,135 +254,81 @@ describe('Details column (v5)', () => {
     expect(within(servers).queryByText('No tool servers in this chat.')).toBeNull();
   });
 
-  it('Limits: every other account is a plain table row (left, resets in), most left first, amber only when low; no bars', () => {
-    const now = Date.now();
-    const H = 3_600_000;
-    useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 40, resetsAt: now + 53 * H }] },
-      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 84, resetsAt: now + 5 * H + 10 * 60_000 }] },
-      c: { accountId: 'c', updatedAt: now, windows: [{ id: 'seven_day', percent: 10, resetsAt: now + 30 * H }] },
-    } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
-      makeProfile({ id: 'a', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'b', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'c', label: 'Spare', provider: 'claude', kind: 'claude-subscription' }),
-    ] }) });
-    const limits = section('Limits');
-    expect(limits.querySelectorAll('[data-limits-account]')).toHaveLength(1);
-    const table = limits.querySelector('[data-limits-table]') as HTMLElement;
-    expect([...table.querySelectorAll('[data-limits-row]')].map((r) => r.getAttribute('data-limits-row'))).toEqual(['c', 'b']);
-    const row = (id: string) => table.querySelector(`[data-limits-row="${id}"]`) as HTMLElement;
-    expect(row('c').querySelector('[data-limits-left]')).toHaveTextContent(/^90%$/);
-    expect(row('c').querySelector('[data-limits-reset]')).toHaveTextContent(/^1d 6h$/);
-    expect(row('b').querySelector('[data-limits-left]')).toHaveTextContent(/^16%$/);
-    expect(row('b').querySelector('[data-limits-reset]')).toHaveTextContent(/^5h 10m$/);
-    expect(row('b').querySelector('[data-limits-left]')!.className).toContain('text-attn-text');
-    expect(row('c').querySelector('[data-limits-left]')!.className).not.toContain('text-attn-text');
-    // A plain table: no bar in any row.
-    expect(table.querySelector('[role="meter"]')).toBeNull();
-    expect(within(table).getByText('Claude \u00b7 Spare')).toBeInTheDocument();
-  });
-
-  it('IDX-1562: one sentence says what to act on, only when a rule fires', () => {
-    const now = Date.now();
-    const H = 3_600_000;
-    useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 61, resetsAt: now + 53 * H }] },
-      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 11, resetsAt: now + 29 * H }] },
-    } } as never);
-    const profiles = [
-      makeProfile({ id: 'a', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'b', label: 'Personal', provider: 'claude', kind: 'claude-subscription' }),
-    ];
-    const { unmount } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles }) });
-    expect(section('Limits').querySelector('[data-limits-hint]')).toHaveTextContent('Claude \u00b7 Personal resets in 1d 5h with 89% unused.');
-    unmount();
-    // Nothing qualifies (the other account resets far out): no sentence at all.
-    useAccountMeta.setState({ usage: { ...useAccountMeta.getState().usage, b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 11, resetsAt: now + 5 * 24 * H }] } } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles }) });
-    expect(section('Limits').querySelector('[data-limits-hint]')).toBeNull();
-  });
-
-  it('ticket 1403: the owner\'s accounts read at a glance: own names, left and time to reset on every row, "Not reported" for a tool with no figure, a full window reads 0% in red', () => {
+  it('ticket 1562: accounts sit under their agent, the chat\'s agent and account first, then plan tier; quiet lines for Not reported', () => {
     const now = Date.now();
     const D = 86_400_000;
-    useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      main: { accountId: 'main', updatedAt: now, windows: [{ id: 'five_hour', percent: 18, resetsAt: now + 3_600_000 }, { id: 'seven_day', percent: 99, resetsAt: now + 2 * D }] },
-      second: { accountId: 'second', updatedAt: now, windows: [{ id: 'seven_day', percent: 11, resetsAt: now + 5 * D }] },
-      dub: { accountId: 'dub', updatedAt: now, windows: [{ id: 'seven_day', percent: 8, resetsAt: now + 3 * D }] },
-      agy: { accountId: 'agy', updatedAt: now, windows: [{ id: 'claude_and_gpt_models_weekly', percent: 46, resetsAt: now + 4 * D }] },
-      grok: { accountId: 'grok', updatedAt: now, windows: [{ id: 'weekly', percent: 100, resetsAt: now + D }] },
-    } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'main', kind: 'claude' }) }, profiles: [
-      makeProfile({ id: 'main', label: 'Main Claude Sub', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'second', label: 'Second Claude Sub', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'dub', label: 'Claude Dubmate', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'agy', label: 'Antigravity Google', provider: 'gemini', kind: 'antigravity-default' } as never),
+    const win = (id: string, percent: number, reset: number) => ({ id, percent, resetsAt: now + reset, at: now });
+    useAccountMeta.setState({ loaded: true,
+      details: { pro: { plan: 'Pro' }, max5: { plan: 'Max 5x' }, max20: { plan: 'Max 20x' }, own: { plan: 'Pro' }, agyU: { plan: 'Ultra' } } as never,
+      usage: {
+        pro: { accountId: 'pro', updatedAt: now, windows: [win('seven_day', 40, 3 * D)] },
+        max5: { accountId: 'max5', updatedAt: now, windows: [win('seven_day', 40, 3 * D)] },
+        max20: { accountId: 'max20', updatedAt: now, windows: [win('five_hour', 20, 3_600_000), win('seven_day', 30, 3 * D)] },
+        own: { accountId: 'own', updatedAt: now, windows: [win('seven_day', 40, 3 * D)] },
+        agyU: { accountId: 'agyU', updatedAt: now, windows: [win('claude_and_gpt_models_weekly', 46, 4 * D)] },
+      } } as never);
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'own', kind: 'claude' }) }, profiles: [
+      makeProfile({ id: 'pro', label: 'Alpha', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'max5', label: 'Beta', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'max20', label: 'Gamma', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'own', label: 'Zeta', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'agyU', label: 'Antigravity Google', provider: 'gemini', kind: 'antigravity-default' } as never),
       makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' } as never),
-      makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never),
     ] }) });
-    const row = (id: string) => document.querySelector(`[data-limits-row="${id}"]`) as HTMLElement;
-    // An agent with several accounts is named in full ("Claude \u00b7 Dubmate"), one account by the agent's name.
-    expect(within(row('second')).getByText('Claude \u00b7 Second')).toBeInTheDocument();
-    expect(within(row('dub')).getByText('Claude \u00b7 Dubmate')).toHaveAttribute('aria-description', 'Claude \u00b7 Claude Dubmate');
-    expect(within(row('grok')).getByText('Grok')).toBeInTheDocument();
-    expect(row('second').querySelector('[data-limits-left]')).toHaveTextContent(/^89%$/);
-    expect(row('second').querySelector('[data-limits-reset]')).toHaveTextContent(/^5d$/);
-    expect(row('agy').querySelector('[data-limits-left]')).toHaveTextContent(/^54%$/);
-    expect(document.body.textContent).not.toMatch(/claude And Gpt|cursor Models/);
-    // A full window reads 0% in the danger tone; no "Limit reached" claim without a refusal.
-    expect(row('grok').querySelector('[data-limits-left]')).toHaveTextContent(/^0%$/);
-    expect(row('grok').querySelector('[data-limits-left]')!.className).toContain('text-danger-text');
-    // Every connected account is listed, also the one that reports nothing: "Not reported", never 0.
-    expect(row('cur').querySelector('[data-limits-note]')).toHaveTextContent(/^Not reported$/);
-    expect(row('cur').querySelector('[data-limits-left]')).toBeNull();
+    const limits = section('Limits');
+    const groups = [...limits.querySelectorAll('[data-limits-group]')];
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', 'Antigravity', 'Cursor']);
+    expect([...groups[0]!.querySelectorAll('[data-limits-account]')].map((r) => r.getAttribute('data-limits-account'))).toEqual(['own', 'max20', 'max5', 'pro']);
+    expect(groups[0]!.querySelector('[data-limits-account="own"] [data-limits-own]')).toHaveTextContent('This chat');
+    expect(groups[0]!.querySelector('[data-limits-account="max20"] [data-limits-plan]')).toHaveTextContent('Max 20x');
+    expect([...groups[0]!.querySelectorAll('[data-limits-account="max20"] [data-limits-window-row]')].map((r) => r.getAttribute('data-limits-window-row'))).toEqual(['five_hour', 'seven_day']);
+    expect(groups[1]!.querySelector('[data-limits-account="agyU"] [data-limits-plan]')).toHaveTextContent('Ultra');
+    expect(groups[2]!.querySelector('[data-limits-account="cur"] [data-limits-note]')).toHaveTextContent(/^Not reported$/);
+    expect(groups[2]!.querySelector('[data-limit-value]')).toBeNull();
+    expect(limits.textContent).not.toMatch(/\d\d:\d\d/);
   });
 
-  it('ticket 1505: an old reading shows its age and never the warning tone; the switch link is offered only on the chat\'s own low account; accounts with no figure stay listed', () => {
+  it('ticket 1562: a weekly window with a lot unused that resets soon says "Use before it resets" and is listed under "Use first", soonest first; a 5-hour window, a small remainder and a far reset are not', () => {
     const now = Date.now();
+    const H = 3_600_000;
+    const win = (id: string, percent: number, reset: number) => ({ id, percent, resetsAt: now + reset, at: now });
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      own: { accountId: 'own', updatedAt: now - 3 * 86_400_000, windows: [{ id: 'seven_day', percent: 95, resetsAt: now + 86_400_000 }] },
-      other: { accountId: 'other', updatedAt: now, windows: [{ id: 'seven_day', percent: 99, resetsAt: now + 86_400_000 }] },
+      a: { accountId: 'a', updatedAt: now, windows: [win('five_hour', 5, H), win('seven_day', 61, 53 * H)] },
+      b: { accountId: 'b', updatedAt: now, windows: [win('seven_day', 11, 29 * H)] },
+      c: { accountId: 'c', updatedAt: now, windows: [win('seven_day', 20, 10 * H)] },
+      d: { accountId: 'd', updatedAt: now, windows: [win('seven_day', 70, 10 * H)] },
+      e: { accountId: 'e', updatedAt: now, windows: [win('seven_day', 20, 23 * H)] },
     } } as never);
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', {
-      sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'own', kind: 'claude' as never }) },
-      profiles: [
-        makeProfile({ id: 'own', label: 'Own', provider: 'claude', kind: 'claude-subscription' }),
-        makeProfile({ id: 'other', label: 'Other', provider: 'claude', kind: 'claude-subscription' }),
-        makeProfile({ id: 'g', label: 'Gemini', provider: 'gemini' as never, kind: 'gemini-default' as never }),
-        makeProfile({ id: 'k', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never }),
-      ] }) });
-    const own = document.querySelector('[data-limits-account="own"]') as HTMLElement;
-    expect(own.querySelector('[data-limit-window]')).toHaveTextContent(/as of 3 days ago$/);
-    expect(own.querySelector('[data-limit-near]')).toBeNull(); // an old reading never carries the warning sentence
-    expect(own.querySelector('[data-limit-value]')).not.toHaveAttribute('data-low');
-    expect(own.querySelector('[data-limit-switch]')).toBeNull(); // stale: not shown as low
-    expect(document.querySelectorAll('[data-limit-switch]')).toHaveLength(0); // never on an account the chat is not using
-    expect(document.querySelector('[data-limits-row="other"] [data-limits-left]')).toHaveTextContent('1%');
-    // Not hidden: a tool that reports nothing is a row that says so.
-    expect(document.querySelector('[data-limits-row="g"] [data-limits-note]')).toHaveTextContent('Not reported');
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: ['a', 'b', 'c', 'd', 'e'].map((id) => makeProfile({ id, label: id.toUpperCase(), provider: 'claude', kind: 'claude-subscription' })) }) });
+    const limits = section('Limits');
+    expect([...limits.querySelectorAll('[data-use-first-item]')].map((r) => r.getAttribute('data-use-first-item'))).toEqual(['c', 'e']);
+    expect(limits.querySelector('[data-use-first-item="c"]')).toHaveTextContent('Claude \u00b7 C \u00b7 This week \u00b7 80% left \u00b7 resets in 10h');
+    expect(limits.querySelector('[data-limits-account="c"] [data-limit-use-before]')).toHaveTextContent('Use before it resets');
+    expect(limits.querySelector('[data-limits-account="a"] [data-limit-use-before]')).toBeNull();
+    expect(limits.querySelectorAll('[data-limit-use-before]')).toHaveLength(2);
   });
 
-  it('this chat\'s account leads; every other account is in the one table, a far reset is days and hours, the date is in hover text only', () => {
+  it('ticket 1562: nothing to use first means no list; a used-up window is red; an old reading shows its age and is never amber; the switch link is on the chat\'s account only', () => {
     const now = Date.now();
     const H = 3_600_000;
     useAccountMeta.setState({ loaded: true, details: {}, usage: {
-      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 71, resetsAt: now + 13 * H }] },
-      b: { accountId: 'b', updatedAt: now, windows: [{ id: 'seven_day', percent: 12, resetsAt: now + 4 * 24 * H }] },
-      c: { accountId: 'c', updatedAt: now, windows: [{ id: 'seven_day', percent: 100, resetsAt: now + 3 * 24 * H }] },
+      a: { accountId: 'a', updatedAt: now, windows: [{ id: 'seven_day', percent: 100, resetsAt: now + 5 * H, at: now }] },
+      b: { accountId: 'b', updatedAt: now - 3 * 86_400_000, windows: [{ id: 'seven_day', percent: 95, resetsAt: now + 5 * H, at: now - 3 * 86_400_000 }] },
     } } as never);
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: base('claude', { profiles: [
-      makeProfile({ id: 'a', label: 'Dubmate', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'b', label: 'Second', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'c', label: 'Main', provider: 'claude', kind: 'claude-subscription' }),
-      makeProfile({ id: 'k', label: 'Kimi', provider: 'kimi' as never, kind: 'kimi-default' as never }),
+      makeProfile({ id: 'a', label: 'Work', provider: 'claude', kind: 'claude-subscription' }),
+      makeProfile({ id: 'b', label: 'Spare', provider: 'claude', kind: 'claude-subscription' }),
     ] }) });
-    expect([...section('Limits').querySelectorAll('[data-limits-account]')].map((r) => r.getAttribute('data-limits-account'))).toEqual(['a']);
-    expect(section('Limits').querySelector('[data-limit-window]')).toHaveTextContent(/^This chat \u00b7 resets in 13h$/);
-    expect([...section('Limits').querySelectorAll('[data-limits-row]')].map((r) => r.getAttribute('data-limits-row'))).toEqual(['b', 'c', 'k']);
-    expect(section('Limits').querySelector('[data-limits-row="b"] [data-limits-reset]')).toHaveTextContent(/^4d$/);
-    expect(section('Limits').textContent).not.toMatch(/\d\d:\d\d/);
-    expect(section('Limits').querySelector('[data-limits-row="c"] [data-limits-left]')).toHaveTextContent('0%');
+    const limits = section('Limits');
+    expect(limits.querySelector('[data-limits-use-first]')).toBeNull();
+    const own = limits.querySelector('[data-limits-account="a"] [data-limit-value]') as HTMLElement;
+    expect(own).toHaveTextContent('100% used \u00b7 0% left');
+    expect(own.className).toContain('text-danger-text');
+    const old = limits.querySelector('[data-limits-account="b"]') as HTMLElement;
+    expect(old.querySelector('[data-limit-window]')).toHaveTextContent(/as of 3 days ago$/);
+    expect(old.querySelector('[data-limit-value]')!.className).not.toContain('text-attn-text');
+    expect(limits.querySelectorAll('[data-limit-switch]')).toHaveLength(1);
+    expect(limits.querySelector('[data-limits-account="a"] [data-limit-switch]')).not.toBeNull();
   });
 });
 
