@@ -1,13 +1,14 @@
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterHere } from '../master/useMaster';
-import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
 import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
+import { isContextMenuKey } from '../lib/dom';
 import { foldersOf, readDrop } from '../lib/dropModel';
 import { ArrowUp, Compass, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
@@ -27,7 +28,7 @@ import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
@@ -570,7 +571,37 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
   const correctLab = useLab(CORRECT_COURSE.labId);
   const correctPlan = correctionPlan(kind);
-  const canCorrect = correctLab.allows({ projectId }) && midTurn && !shell && correctPlan.ok && (text.trim() !== '' || att.items.length > 0);
+  // IDX-1579: Send now and Correct course live in a menu on the Send button (right-click, press and hold, context-menu key), not as buttons.
+  const sendMenuOn = midTurn && !shell && hasContent && !(startBlocks || blocked);
+  const [sendMenuOpen, setSendMenuOpen] = useState(false);
+  const holdTimer = useRef<number | null>(null);
+  const holdFired = useRef(false);
+  const sendAnchor = useMemo<{ current: HTMLElement | null }>(() => ({ get current() { return hintRow.current?.querySelector<HTMLElement>('[data-actions] [data-send]') ?? null; }, set current(_v: HTMLElement | null) { /* read-only view */ } }), []);
+  useEffect(() => { if (!sendMenuOn) setSendMenuOpen(false); }, [sendMenuOn]);
+  const clearHold = () => { if (holdTimer.current !== null) { window.clearTimeout(holdTimer.current); holdTimer.current = null; } };
+  useEffect(() => clearHold, []);
+  const sendNowKey = formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '');
+  const correctOffered = correctLab.allows({ projectId });
+  const sendMenuEntries: MenuEntry[] = [
+    { kind: 'item', id: 'send-now', label: SENDING.names.sendNow, description: words.noNow ?? SENDING.explain.sendNow, keys: sendNowKey, icon: Zap, disabled: words.noNow !== undefined, onSelect: () => void submit('now') },
+    ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? `${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}` : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
+  ];
+  const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
+  const sendHoverText = `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
+  const sendMenuProps = {
+    onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
+    onPointerDown: (e: { button: number }) => {
+      holdFired.current = false;
+      if (!sendMenuOn || e.button !== 0) return;
+      clearHold();
+      holdTimer.current = window.setTimeout(() => { holdTimer.current = null; holdFired.current = true; setSendMenuOpen(true); }, SEND_MENU.holdMs);
+    },
+    onPointerUp: clearHold,
+    onPointerLeave: clearHold,
+    onPointerCancel: clearHold,
+    onKeyDown: (e: { key: string; shiftKey: boolean; preventDefault(): void }) => { if (sendMenuOn && isContextMenuKey(e)) { e.preventDefault(); setSendMenuOpen(true); } },
+    onClick: (e: { preventDefault(): void }) => { if (holdFired.current) { holdFired.current = false; e.preventDefault(); } },
+  };
   const submit = async (mode: SendMode, confirmed = false, correction = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (startBlocks) return; // keep the text; Send comes back once the new chat is in front
@@ -1101,17 +1132,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions className="flex shrink-0 items-center gap-1">
-            {canCorrect && correctPlan.ok ? (
-              <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startBlocks} className={FAMILY_IN}
-                  onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
-              </Tooltip>
-            ) : null}
-            {midTurn && !shell && words.noNow === undefined && hasContent ? (
-              <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="md" variant="ghost" className={FAMILY_IN} disabled={blocked || startBlocks} onClick={() => void submit('now')}><Zap /></IconButton>
-              </Tooltip>
-            ) : null}
+            {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
                 <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startBlocks}><Play /></IconButton>
@@ -1119,8 +1140,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
-              <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startBlocks}>
+              <Tooltip label={sendHoverText}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startBlocks} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1139,8 +1160,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
                 </Tooltip>
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
-              <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startBlocks || !hasContent}>
+              <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startBlocks || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>

@@ -1117,6 +1117,24 @@ export const CLAUDE_PARITY = {
  */
 /** IDX-839: one word leads every waiting message line, whichever CLI holds it. */
 export const QUEUED_WORD = 'Queued';
+/**
+ * IDX-1579: while a reply runs the message box shows two round buttons, Send and Stop. Send now and Correct course live in a small menu
+ * on the Send button: right-click it, press and hold it, or press the context-menu key on it. Rows read their names and one-line
+ * explanations from SENDING and CORRECT_COURSE (`apps/renderer/src/composer/sendMenu.ts`); only the menu's own words are here.
+ */
+export const SEND_MENU = {
+  /** Press and hold this long on the Send button to open the menu (the click that follows the hold sends nothing). */
+  holdMs: 450,
+  copy: {
+    /** Accessible name of the menu. */
+    label: 'Send options',
+    /** The Send button's hover text ends with this; the rows follow in the order of the menu. */
+    holdHint: 'Hold for',
+    /** Correct course is dimmed with this when the chat's CLI has no safe way to do it. */
+    noCorrect: 'Correct course is not available for this agent.',
+  },
+} as const;
+
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
