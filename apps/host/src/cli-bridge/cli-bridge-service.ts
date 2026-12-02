@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_CHOICE_LABEL, CLI_BRIDGE, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
+import { AGENT_CHOICE_LABEL, CLI_BRIDGE, COMPOSER, DEFAULT_PROFILE_ID, PRODUCT_NAME, PROTOCOL_VERSION, UNITS, type AgentChoice } from '@idx/protocol/config';
 import {
   CONTROL_COPY, CONTROL_GROUP_IDS, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, SCOPED_COPY, SCOPED_REFUSED_TOOLS, controlChatState, stricterMode,
   type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
-import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { MASTER_CHAT, MASTER_HANDOFF as H } from '@idx/protocol/config-master';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { approvalAgentOf, approvalControlOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
@@ -15,12 +15,13 @@ import { RECALL } from '@idx/protocol/config-recall';
 import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { HostSettings, type McpAuditRow, type CliBridgeCallResult, type CliBridgeChange, type CliBridgeState, type LabsSnapshot, type OrchBoard, type OrchBringIn, type OrchDelegateParams, type OrchDelegateResult, type OrchRow } from '@idx/protocol/schemas';
-import type { MethodName, MethodParams, MethodResult, WorkRow } from '@idx/protocol/schemas';
+import type { MethodName, MethodParams, MethodResult, ModelInfo, WorkRow } from '@idx/protocol/schemas';
 import { z } from 'zod';
 import type { Db } from '../db/database.js';
 import type { ProjectMemory } from '../search/project-memory.js';
 import { isToolboxTool } from '@idx/protocol/toolbox';
 import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
+import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, takesNoPictures, withFacts, type AttachmentRow, type StatFn } from './handoff.js';
 import { activityOf, limitOf, type CallerIdentity, type McpAudit, type MemoryItems } from './orchestrate.js';
 
 type Json = boolean | number | string | null | Json[] | { [k: string]: Json };
@@ -61,6 +62,8 @@ export interface CliBridgeDeps {
   audit?: McpAudit | undefined;
   /** IDX-1271: memory items the app owns (agents suggest, the person keeps). */
   memoryItems?: MemoryItems | undefined;
+  /** IDX-1587 (hand-off): whether a stored file is there and how big (tests pass a fake; default = the file system). */
+  stat?: StatFn | undefined;
   /** IDX-1587: true for a project's master chat. Its work tools default to its own project and leave its own chat out. */
   masterOf?: ((sessionId: string) => 'project' | 'all' | null) | undefined;
   /** IDX-1271: the orchestration queue (Labs), so a lead's workers get its caps, quota check and mode ceiling. */
@@ -73,7 +76,7 @@ export interface CliBridgeDeps {
     collect(childId: string): OrchRow;
     stop(childId: string): Promise<void>;
     bringIn(childId: string, asUncommitted?: boolean): Promise<OrchBringIn>;
-    note?(childId: string, text: string): Promise<void>;
+    note?(childId: string, text: string, attach?: { images?: string[] | undefined; files?: string[] | undefined }): Promise<void>;
     mainOf(sessionId: string): { mainId: string; childId: string; task: string } | undefined;
     isChild(sessionId: string): boolean;
   } | undefined;
@@ -230,6 +233,8 @@ export class CliBridge {
     if (!leadGate && !this.d.allowed()) return fail(CLI_BRIDGE.copy.off, 'off');
     // IDX-1334: an agent's own tool server never approves, changes settings or changes a chat's mode, and "Act for me" is off for it.
     if (who.scoped && def && SCOPED_REFUSED_TOOLS.includes(def.name)) return fail(SCOPED_COPY.refused, 'not_allowed');
+    // IDX-1587: a coordinator never answers an approval, whatever its switches say. The person answers on the card in the coordinator's chat.
+    if (def?.name === 'idx_approval_answer' && who.chat !== undefined && this.d.masterOf?.(who.chat)) return fail(H.copy.noApprove, 'not_allowed');
     if (who.scoped && def?.name === 'idx_chat_set' && args.mode !== undefined) return fail(SCOPED_COPY.mode, 'not_allowed');
     const sw = who.scoped ? { ...this.switchesFor(who.chat, def?.name), dangerous: false } : this.switchesFor(who.chat, def?.name);
     if (!leadGate && !sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
@@ -316,7 +321,8 @@ export class CliBridge {
       case 'idx_jobs_list': return this.jobs(sw.chatText);
       case 'idx_approvals_list': return this.approvals(lim(), sw.chatText);
       case 'idx_alerts_get': return this.alerts();
-      case 'idx_accounts_list': return this.accounts();
+      case 'idx_accounts_list': return this.accounts(a.models !== false);
+      case 'idx_my_attachments': return this.myAttachments(caller, typeof a.limit === 'number' ? a.limit : H.attachments.listMax);
       case 'idx_changes_list': return { changes: this.changes().slice(0, lim()).map((c) => this.changeRow(c)) };
       case 'idx_settings_set': return this.setSetting(s('key')!, a.value, sw, caller);
       case 'idx_settings_reset': return this.resetSetting(s('key')!, sw, caller);
@@ -324,7 +330,7 @@ export class CliBridge {
       case 'idx_undo': return this.undoFor(s('changeId')!, sw);
       case 'idx_chat_open': return this.open(s('chatId'), s('projectId'), caller);
       case 'idx_chat_create': return this.create(a, sw, caller, claimed);
-      case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller);
+      case 'idx_chat_send': return this.send(s('chatId')!, s('text')!, s('delivery') as 'queue' | 'now' | 'redirect' | undefined, claimed, sw, caller, a.attachments);
       case 'idx_chat_interrupt': return this.interrupt(s('chatId')!, claimed);
       case 'idx_chat_archive': return this.archive(s('chatId')!, claimed);
       case 'idx_chat_rename': return this.rename(s('chatId')!, s('title')!, caller);
@@ -340,10 +346,11 @@ export class CliBridge {
       case 'idx_swarm': return this.swarm(a, sw.chatText, caller);
       case 'idx_memory_search': return this.memorySearch(a, caller);
       case 'idx_memory_propose': return this.memoryPropose(a, caller);
-      case 'idx_worker_start': return this.workerStart(a, caller);
+      case 'idx_worker_start': return this.workerStart(a, caller, sw);
+      case 'idx_worker_set': return this.workerSet(a, caller);
       case 'idx_workers': return this.workers(caller);
       case 'idx_worker_stop': return this.workerStop(s('workerId')!, caller);
-      case 'idx_worker_note': return this.workerNote(s('workerId')!, s('text')!, caller);
+      case 'idx_worker_note': return this.workerNote(s('workerId')!, s('text')!, caller, a.attachments);
       case 'idx_worker_bring_in': return this.workerBringIn(s('workerId')!, caller, a);
       case 'idx_worker_review': return this.review(a, caller);
       case 'idx_work_list': return this.workList(a, sw.chatText, lim(), claimed ?? caller);
@@ -588,19 +595,102 @@ export class CliBridge {
     };
   }
 
-  private async accounts(): Promise<Data> {
+  private async accounts(withModels = true): Promise<Data> {
     const rpc = this.rpc();
     const [profiles, statuses, usage] = await Promise.all([rpc('profile.list', {}), rpc('account.lastStatus', {}).catch(() => []), rpc('account.usage', {}).catch(() => [])]);
     const st = new Map(statuses.map((x) => [x.id, x]));
     const us = new Map(usage.map((x) => [x.accountId, x]));
+    // IDX-1587 (hand-off): the model list the app already holds for each account (remembered; asking never starts an agent). A coordinator picks from it.
+    const lists = new Map<string, { models: ModelInfo[]; source: string } | null>();
+    if (withModels) {
+      await Promise.all(profiles.filter((p) => p.available !== false && (p as { off?: boolean }).off !== true).map(async (p) => {
+        lists.set(p.id, await rpc('account.models', { id: p.id }).then((r) => ({ models: r.models, source: r.source }), () => null));
+      }));
+    }
     return {
-      accounts: profiles.map((p) => ({
-        id: p.id, label: p.label, cli: p.provider, kind: p.kind ?? null, billedPerToken: p.metered === true,
-        signedIn: st.get(p.id)?.state ?? null, checkedAt: st.get(p.id)?.checkedAt ?? null,
-        usage: (us.get(p.id)?.windows ?? []).map((w) => ({ window: w.id, percent: w.percent ?? null, resetsAt: w.resetsAt ?? null, status: w.status ?? null })),
-      })),
-      note: 'Keys, tokens and environment values are never returned.',
+      accounts: profiles.map((p) => {
+        const list = lists.get(p.id);
+        return {
+          id: p.id, label: p.label, cli: p.provider, agent: AGENT_CHOICE_LABEL[p.provider as AgentChoice] ?? p.provider, kind: p.kind ?? null, billedPerToken: p.metered === true,
+          signedIn: st.get(p.id)?.state ?? null, checkedAt: st.get(p.id)?.checkedAt ?? null,
+          usage: (us.get(p.id)?.windows ?? []).map((w) => ({ window: w.id, percent: w.percent ?? null, percentLeft: w.percent === undefined ? null : Math.max(0, Math.round((100 - w.percent) * 10) / 10), resetsAt: w.resetsAt ?? null, status: w.status ?? null })),
+          ...(withModels ? {
+            modelsSource: list?.source ?? null,
+            models: (list?.models ?? []).slice(0, H.modelsPerAccountMax).map((m) => ({
+              id: m.value, name: m.displayName, default: m.isDefault === true || m.cliDefault === true,
+              effortLevels: m.effortLevels ?? null, supportsEffort: m.supportsEffort ?? null,
+              ...(p.provider === 'cursor' && cursorBilled(m) ? { billedPerToken: true } : {}),
+            })),
+          } : {}),
+        };
+      }),
+      note: 'Keys, tokens and environment values are never returned. A model id from this list may be passed to idx_worker_start or idx_worker_set.',
     };
+  }
+
+  // ── IDX-1587: hand-off (attachments, choosing how a Worker runs) ─────────────────────────────────────────────────────────────
+
+  /** The attachments of the CALLER'S OWN chat, derived again from its stored messages each time (the model never names a path). */
+  private async ownAttachments(caller: string | undefined): Promise<AttachmentRow[]> {
+    if (!caller) throw new ControlError('not_verified', H.copy.needVerified);
+    const r = await this.rpc()('session.messages', { id: caller, limit: H.attachments.scanMessages });
+    return withFacts(attachmentCandidates(r.messages), this.d.stat ?? defaultStat);
+  }
+
+  private async myAttachments(caller: string | undefined, limit: number): Promise<Data> {
+    const rows = (await this.ownAttachments(caller)).filter((x) => x.present).reverse().slice(0, Math.min(limit, H.attachments.listMax));
+    return { attachments: rows.map((x) => ({ id: x.id, name: x.name, kind: x.kind, size: x.size, at: x.at })), note: H.copy.listNote };
+  }
+
+  /**
+   * Ids named by the caller -> the stored files to hand on. Only ids of the caller's own chat; a missing, over-size or (for a picture) an
+   * agent that takes no pictures stops the whole call before anything is sent. Pictures go as pictures, every other file as an `@` mention.
+   */
+  private async takeAttachments(caller: string | undefined, ids: unknown, target: { cli: string; label: string }): Promise<{ images: string[]; files: string[]; names: string[] }> {
+    const none = { images: [] as string[], files: [] as string[], names: [] as string[] };
+    if (!Array.isArray(ids) || ids.length === 0) return none;
+    if (ids.length > H.attachments.maxPerCall) throw new ControlError('bad_input', H.copy.tooMany(H.attachments.maxPerCall));
+    const own = await this.ownAttachments(caller);
+    const picked: AttachmentRow[] = [];
+    for (const id of new Set(ids.map(String))) {
+      const row = own.find((x) => x.id === id);
+      if (!row) throw new ControlError('not_found', H.copy.unknown(clip(id, L.echoIdChars)));
+      if (!row.present) throw new ControlError('not_found', H.copy.gone(row.name));
+      if ((row.size ?? 0) > H.attachments.maxFileBytes) throw new ControlError('too_big', H.copy.tooBig(row.name, COMPOSER.maxFileLabel));
+      picked.push(row);
+    }
+    if (takesNoPictures(target.cli) && picked.some((x) => x.kind === 'picture')) throw new ControlError('not_allowed', H.copy.noPictures(target.label));
+    return { images: picked.filter((x) => x.kind === 'picture').map((x) => x.path), files: picked.filter((x) => x.kind === 'file').map((x) => x.path), names: picked.map((x) => x.name) };
+  }
+
+  /**
+   * The model (and effort) a coordinator chose, checked against the list the app holds for THAT account: never a free string run blind, never a
+   * Cursor model that bills per token (the person confirms those once per project in the app). Without a model, an effort is checked only when
+   * a model is named; the chat's own agent refuses an effort it has none of.
+   */
+  private async checkChoice(cli: string, account: { id: string; label?: string | undefined } | undefined, model: string | undefined, effort: string | undefined): Promise<void> {
+    if (model === undefined && effort === undefined) return;
+    const label = account?.label ?? account?.id ?? cli;
+    if (model === undefined) return;
+    if (!account) throw new ControlError('not_found', CONTROL_COPY.notFound('account', clip(cli, L.echoIdChars)));
+    const models = await this.rpc()('account.models', { id: account.id }).then((r) => r.models, () => [] as ModelInfo[]);
+    if (models.length === 0) throw new ControlError('not_allowed', H.copy.noModelList(label));
+    const m = models.find((x) => x.value === model);
+    if (!m) throw new ControlError('bad_input', H.copy.unknownModel(clip(model, L.echoIdChars), label));
+    if (cli === 'cursor' && cursorBilled(m)) throw new ControlError('needs_person', H.copy.meteredNeedsPerson);
+    if (effort !== undefined) {
+      if (m.supportsEffort === false) throw new ControlError('bad_input', H.copy.noEffort(m.displayName));
+      if (m.effortLevels && m.effortLevels.length > 0 && !m.effortLevels.includes(effort as 'low')) throw new ControlError('bad_input', H.copy.unknownEffort(effort, m.displayName));
+    }
+  }
+
+  /** A mode a coordinator asked for, clamped to the strictest of its own limits and the person's default for new chats. */
+  private async workerMode(asked: string | undefined, sw: Switches, caller: string | undefined): Promise<{ mode?: string; lowered?: { asked: string; used: string } }> {
+    if (asked === undefined) return {};
+    const own = await this.modeCeiling(sw, caller);
+    const person = await this.rpc()('safety.get', {}).then((x) => x.defaultMode ?? DEFAULT_MODE, () => DEFAULT_MODE);
+    const used = stricterMode(asked, own ? stricterMode(own, person) : person);
+    return { mode: used, ...(used !== asked ? { lowered: { asked, used } } : {}) };
   }
 
   // ── Settings ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -698,8 +788,11 @@ export class CliBridge {
     // IDX-1411: an agent starts chats only on agents whose approvals the app controls, as idx_worker_start does. No account named = the
     // default account session.create would use; that one must be controlled. Nothing is picked by label.
     const named = typeof a.accountId === 'string' ? a.accountId : undefined;
-    await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
+    const picked = await this.controlledAccount(a.cli as string, named ?? DEFAULT_PROFILE_ID, named !== undefined);
     const account = named;
+    // IDX-1587: a coordinator names only a model its account offers now (the same check as a Worker); an effort only a level that model offers.
+    const coordinator = claimed !== undefined || caller !== undefined ? this.d.masterOf?.(caller ?? claimed ?? '') ?? null : null;
+    if (coordinator) await this.checkChoice(a.cli as string, { id: picked.id, label: picked.label }, typeof a.model === 'string' ? a.model : undefined, typeof a.effort === 'string' ? a.effort : undefined);
     const asked = typeof a.mode === 'string' ? a.mode : DEFAULT_MODE;
     const mode = ceiling ? stricterMode(asked, ceiling) : asked;
     void claimed;
@@ -712,6 +805,7 @@ export class CliBridge {
       ...(typeof a.model === 'string' ? { model: a.model } : {}),
       // Always explicit: left out, a new chat takes the last mode used, which could be more permissive than the caller may give.
       permissionMode: mode as 'ask',
+      ...(typeof a.effort === 'string' ? { chatOptions: { effort: a.effort as 'low' } } : {}),
       ...(typeof a.title === 'string' ? { title: a.title } : {}),
       ...(account !== undefined ? { profileId: account } : {}),
     }).catch((err: unknown) => {
@@ -724,7 +818,7 @@ export class CliBridge {
     return { chatId: session.id, projectId: session.projectId, cli: session.kind, model: session.model ?? null, mode: session.permissionMode ?? null, ...(mode !== asked ? { modeLowered: { asked, used: mode } } : {}), messageId, changeId: change.id };
   }
 
-  private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined): Promise<Data> {
+  private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined, attach?: unknown): Promise<Data> {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
     if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
@@ -745,10 +839,13 @@ export class CliBridge {
     const ceiling = await this.modeCeiling(sw, verified);
     const target = x.permissionMode ?? DEFAULT_MODE;
     if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', verified ? CONTROL_COPY.targetMorePermissive : CONTROL_COPY.targetNeedsActForMe);
+    // IDX-1587: pictures and files the caller was given, handed on as if the person had attached them to the target (checked before anything is sent).
+    const att = await this.takeAttachments(verified, attach, { cli: x.kind, label: AGENT_CHOICE_LABEL[agent as AgentChoice] ?? x.kind });
     this.brake('send');
-    const r = await this.rpc()('session.send', { id: chatId, input: { text, ...(delivery ? { delivery } : {}) } });
-    this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters)`, caller, group: 'chats' });
-    return { chatId, messageId: r.messageId, delivery: delivery ?? 'queue' };
+    const body = att.files.length > 0 ? `${text}\n\n${mentionsText(att.files)}` : text;
+    const r = await this.rpc()('session.send', { id: chatId, input: { text: body, ...(att.images.length > 0 ? { images: att.images } : {}), ...(delivery ? { delivery } : {}) } });
+    this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters${att.names.length > 0 ? `, ${att.names.length} attached` : ''})`, caller, group: 'chats' });
+    return { chatId, messageId: r.messageId, delivery: delivery ?? 'queue', ...(att.names.length > 0 ? { attached: att.names } : {}) };
   }
 
   private async interrupt(chatId: string, caller: string | undefined): Promise<Data> {
@@ -886,15 +983,15 @@ export class CliBridge {
     };
   }
 
-  private async workerStart(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+  private async workerStart(a: Record<string, unknown>, caller: string | undefined, sw: Switches): Promise<Data> {
     const o = this.lead(caller);
     if (o.isChild(caller!)) throw new ControlError('not_allowed', ORCH_MCP.workerCannotLead);
     const batch = Array.isArray(a.workers) ? a.workers as Array<Record<string, unknown>> : null;
     // IDX-1587: an item a worker is asked to join is checked BEFORE anything starts (every worker of a list first), against the caller's own project.
     for (const w of batch ?? [a]) if (typeof w.itemId === 'string') await this.checkWorkItem(w.itemId, caller!);
-    if (batch) return this.startBatch(batch, caller!, o);
+    if (batch) return this.startBatch(batch, caller!, o, sw);
     if (typeof a.cli !== 'string' || typeof a.task !== 'string') throw new ControlError('bad_input', LEAD.needOne);
-    return this.startOne({ cli: a.cli, task: a.task, accountId: a.accountId, model: a.model, itemId: a.itemId }, caller!, o);
+    return this.startOne({ cli: a.cli, task: a.task, accountId: a.accountId, model: a.model, effort: a.effort, mode: a.mode, attachments: a.attachments, itemId: a.itemId }, caller!, o, sw);
   }
 
   /**
@@ -916,7 +1013,7 @@ export class CliBridge {
   }
 
   /** IDX-1411: the account must exist, belong to this agent when named, be on and usable, and be one whose approvals the app controls. */
-  private async controlledAccount(cli: string, id: string, named: boolean): Promise<{ id: string; kind?: string | null | undefined }> {
+  private async controlledAccount(cli: string, id: string, named: boolean): Promise<{ id: string; label: string; kind?: string | null | undefined }> {
     const profiles = await this.rpc()('profile.list', {}).catch(() => []);
     if (profiles.length === 0) throw new ControlError('not_allowed', CONTROL_COPY.accountsUnknown);
     const account = profiles.find((p) => p.id === id);
@@ -931,7 +1028,7 @@ export class CliBridge {
   }
 
   /** One worker. `record` is false for a batch, which records once. */
-  private async startOne(w: Record<string, unknown>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, record = true): Promise<Data> {
+  private async startOne(w: Record<string, unknown>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, sw: Switches, record = true): Promise<Data> {
     this.takeStart(caller);
     const cli = w.cli as string;
     const all = await this.rpc()('profile.list', {}).catch(() => []);
@@ -947,24 +1044,37 @@ export class CliBridge {
       const agent = approvalAgentOf(cli, account?.kind ?? null);
       throw new ControlError('not_allowed', ORCH_MCP.notControlled(agent ? AGENT_CHOICE_LABEL[agent as AgentChoice] ?? agent : cli, control));
     }
+    // IDX-1587 (hand-off): the model, effort and mode a coordinator chose are checked against what the app offers BEFORE anything starts.
+    const model = typeof w.model === 'string' ? w.model : undefined;
+    const effort = typeof w.effort === 'string' ? w.effort : undefined;
+    await this.checkChoice(cli, account, model, effort);
+    const chosenMode = await this.workerMode(typeof w.mode === 'string' ? w.mode : undefined, sw, caller);
+    const att = await this.takeAttachments(caller, w.attachments, { cli, label: AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli });
     this.brake('create');
     const r = await o.delegate({
       mainId: caller, task: w.task as string, cli: cli as 'claude',
-      ...(account ? { profileId: account.id } : typeof w.accountId === 'string' ? { profileId: w.accountId } : {}), ...(typeof w.model === 'string' ? { model: w.model } : {}), ...(typeof w.itemId === 'string' ? { itemId: w.itemId } : {}),
+      ...(account ? { profileId: account.id } : typeof w.accountId === 'string' ? { profileId: w.accountId } : {}), ...(model ? { model } : {}), ...(typeof w.itemId === 'string' ? { itemId: w.itemId } : {}),
+      ...(effort ? { effort: effort as 'low' } : {}), ...(chosenMode.mode ? { mode: chosenMode.mode } : {}),
+      ...(att.images.length > 0 ? { images: att.images } : {}), ...(att.files.length > 0 ? { files: att.files } : {}),
     });
     if (r.status === 'ask') throw new ControlError('needs_person', ORCH_MCP.quotaAsk(r.message));
     if (record) this.record({ key: 'idx_worker_start', tool: 'idx_worker_start', what: `Started a ${AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli} worker`, caller, group: 'orchestrate' });
-    return { status: r.status, ...this.workerRow(r.row) };
+    return {
+      status: r.status, ...this.workerRow(r.row),
+      chosen: H.copy.chosen(AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli, r.row.model ?? model ?? null),
+      ...(att.names.length > 0 ? { attached: att.names } : {}),
+      ...(chosenMode.lowered ? { modeLowered: chosenMode.lowered, modeNote: H.copy.modeLowered } : {}),
+    };
   }
 
   /** A list. A later rate limit keeps the ones already started and names the rest. If none start, the first refusal is thrown. */
-  private async startBatch(list: Array<Record<string, unknown>>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>): Promise<Data> {
+  private async startBatch(list: Array<Record<string, unknown>>, caller: string, o: NonNullable<CliBridgeDeps['orchestration']>, sw: Switches): Promise<Data> {
     const workers: Data[] = [];
     const refused: Data[] = [];
     for (let i = 0; i < list.length; i++) {
       const w = list[i]!;
       try {
-        workers.push(await this.startOne(w, caller, o, false));
+        workers.push(await this.startOne(w, caller, o, sw, false));
       } catch (e) {
         const err = e instanceof ControlError ? e : new ControlError('failed', (e as Error).message);
         const row = { cli: typeof w.cli === 'string' ? w.cli : '', task: typeof w.task === 'string' ? w.task : '', error: err.message, code: err.code };
@@ -984,15 +1094,41 @@ export class CliBridge {
     return { workers, refused };
   }
 
-  private async workerNote(workerId: string, text: string, caller: string | undefined): Promise<Data> {
+  private async workerNote(workerId: string, text: string, caller: string | undefined, attach?: unknown): Promise<Data> {
     const o = this.lead(caller);
     let row: OrchRow;
     try { row = o.collect(workerId); } catch { throw new ControlError('not_found', CONTROL_COPY.notFound('worker', clip(workerId, L.echoIdChars))); }
     if (row.mainId !== caller) throw new ControlError('not_allowed', ORCH_MCP.notYourWorker);
     if (!o.note) throw new ControlError('failed', CONTROL_COPY.failed);
-    await o.note(workerId, text);
-    this.record({ key: 'idx_worker_note', tool: 'idx_worker_note', what: 'Sent a note to a worker', caller, group: 'orchestrate' });
-    return { workerId, sent: true };
+    const att = await this.takeAttachments(caller, attach, { cli: row.cli, label: AGENT_CHOICE_LABEL[row.cli as AgentChoice] ?? row.cli });
+    await o.note(workerId, text, { images: att.images, files: att.files });
+    this.record({ key: 'idx_worker_note', tool: 'idx_worker_note', what: `Sent a note to a worker${att.names.length > 0 ? ` (${att.names.length} attached)` : ''}`, caller, group: 'orchestrate' });
+    return { workerId, sent: true, ...(att.names.length > 0 ? { attached: att.names } : {}) };
+  }
+
+  /** IDX-1587: the model and/or effort of a Worker THIS chat started. Same checks as at start; the account never changes; logged with Undo. */
+  private async workerSet(a: Record<string, unknown>, caller: string | undefined): Promise<Data> {
+    const o = this.lead(caller);
+    const workerId = a.workerId as string;
+    let row: OrchRow;
+    try { row = o.collect(workerId); } catch { throw new ControlError('not_found', CONTROL_COPY.notFound('worker', clip(workerId, L.echoIdChars))); }
+    if (row.mainId !== caller) throw new ControlError('not_allowed', ORCH_MCP.notYourWorker);
+    const model = typeof a.model === 'string' ? a.model : undefined;
+    const effort = typeof a.effort === 'string' ? a.effort : undefined;
+    if (model === undefined && effort === undefined) throw new ControlError('bad_input', H.copy.settingsNone);
+    if (!row.sessionId) throw new ControlError('conflict', H.copy.workerNotStarted);
+    const account = (await this.rpc()('profile.list', {}).catch(() => [])).find((p) => p.id === row.profileId);
+    await this.checkChoice(row.cli, account ? { id: account.id, label: account.label } : { id: row.profileId }, model, effort);
+    const rpc = this.rpc();
+    const x = await this.session(row.sessionId);
+    const from = { model: x.model ?? null, effort: x.chatOptions?.effort ?? null };
+    let now = x;
+    if (model !== undefined && model !== x.model) now = await rpc('session.setModel', { id: x.id, model });
+    if (effort !== undefined && effort !== x.chatOptions?.effort) now = await rpc('session.setChatOptions', { id: x.id, effort: effort as 'low' });
+    const to = { model: now.model ?? null, effort: now.chatOptions?.effort ?? null };
+    if (sameJson(from, to)) return { workerId, chatId: x.id, changed: false, ...to };
+    const change = this.record({ key: 'idx_worker_set', from, to, tool: 'idx_worker_set', what: H.copy.changedWorker, caller, group: 'orchestrate', undo: { kind: 'chatSettings', target: x.id } });
+    return { workerId, chatId: x.id, changed: true, ...to, changeId: change.id };
   }
 
   private workers(caller: string | undefined): Data {
@@ -1405,6 +1541,14 @@ export class CliBridge {
         if (!sameJson({ model: x.model ?? null, mode: x.permissionMode ?? null }, change.to)) stale();
         if (from.model && from.model !== x.model) await this.rpc()('session.setModel', { id: u.target, model: from.model });
         if (from.mode && from.mode !== x.permissionMode) await this.rpc()('session.setMode', { id: u.target, mode: from.mode as 'ask' });
+        break;
+      }
+      case 'chatSettings': {
+        const x = await this.session(u.target);
+        const from = change.from as { model: string | null; effort: string | null };
+        if (!sameJson({ model: x.model ?? null, effort: x.chatOptions?.effort ?? null }, change.to)) stale();
+        if (from.model && from.model !== x.model) await this.rpc()('session.setModel', { id: u.target, model: from.model });
+        if (from.effort !== (x.chatOptions?.effort ?? null)) await this.rpc()('session.setChatOptions', { id: u.target, effort: (from.effort ?? null) as 'low' | null });
         break;
       }
       case 'work': {
