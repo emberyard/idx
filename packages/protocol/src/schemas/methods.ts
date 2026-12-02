@@ -123,7 +123,7 @@ export type SearchIndexStatus = z.output<typeof SearchIndexStatus>;
 
 const TurnMeasured = z.object({ ms: z.number().nonnegative(), steps: z.number().int().nonnegative(), outTokens: z.number().nonnegative().optional(), costUsd: z.number().nonnegative().optional(), cliMs: z.number().nonnegative().optional() });
 /** IDX-662: a chat's measured totals (`@idx/protocol/measured` ChatMeasure). Absent = not reported by the CLI, never 0. */
-export const ChatMeasured = TurnMeasured.extend({ turns: z.number().int().nonnegative(), last: TurnMeasured.optional() });
+export const ChatMeasured = TurnMeasured.extend({ turns: z.number().int().nonnegative(), unmeasuredTurns: z.number().int().positive().optional(), last: TurnMeasured.optional() });
 export type ChatMeasured = z.output<typeof ChatMeasured>;
 
 /** IDX-227: Rewind. `both` = files + a new chat forked at the prompt; `conversation` = the fork only; `code` = files only. */
