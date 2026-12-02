@@ -27,7 +27,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROOT, hostRpc, killLeftovers, listLeftovers, settled, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hold, hostRpc, killLeftovers, listLeftovers, quiet, settled, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { AUDIT, CATS } from './layout-audit.mjs';
 
 /**
@@ -386,13 +386,13 @@ section(6, 'Worker finishes', async () => {
     const row = (await wl(W.A.id)).find((r) => r.id === item.id);
     if (row?.state !== 'working') break;
     sawWorking++; interim.push(...(await mine()));
-    await sleep(300);
+    await hold('the Worker keeps working', async () => true, 300);
   }
   check('6 while the Worker is working, no update reaches the coordinator', sawWorking > 0 && interim.length === 0, { sawWorking, interim });
   const done = await until('the Ready for review update', async () => { const u = await mine(); return u.some((x) => x.kind === 'review') ? u : null; }, WAIT).catch(() => mine());
-  await sleep(2500); // a second update, if one is going to come, comes now
+  const stays = await hold('no second update', async () => (await mine()).length === 1, 2500); // a second update, if one is going to come, comes now
   const all = await mine();
-  check('6 exactly one update reaches the coordinator, Ready for review', all.length === 1 && all[0].kind === 'review', { done: done.map((u) => u.kind), all: all.map((u) => u.kind), worker: await sess(wid).then((x) => ({ status: x?.status, lastError: x?.lastError })), attention: (await host.call('attention.list', {})).filter((a) => a.sessionId === wid) });
+  check('6 exactly one update reaches the coordinator, Ready for review', stays && all.length === 1 && all[0].kind === 'review', { done: done.map((u) => u.kind), all: all.map((u) => u.kind), worker: await sess(wid).then((x) => ({ status: x?.status, lastError: x?.lastError })), attention: (await host.call('attention.list', {})).filter((a) => a.sessionId === wid) });
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
   const rows = await until('the card', () => M.eval(`[...document.querySelectorAll('[data-master-digest-card] [data-digest-update]')].filter((e) => e.innerText.includes('Quick lookup job')).map((e) => e.getAttribute('data-digest-update'))`).then((r) => (r.length > 0 ? r : null)), WAIT).catch(() => []);
   check('6 the coordinator chat shows that one update once, as Ready for review', rows.length === 1 && rows[0] === 'review', rows);
@@ -481,8 +481,8 @@ section(8, 'guards', async () => {
   const bp = await prov(W.bDone.id);
   const bBefore = events().filter((e) => e.event === 'turn' && e.sessionId === bp).length;
   const s = await called(lead, 'idx_chat_send', { chatId: W.bDone.id, text: 'a note from the other project' });
-  await sleep(800);
-  check('8 a Team Lead cannot send to a chat of another project', s.ran && s.isError && /own project/.test(s.text) && events().filter((e) => e.event === 'turn' && e.sessionId === bp).length === bBefore, s);
+  const none = await hold('nothing reaches the chat of project B', async () => events().filter((e) => e.event === 'turn' && e.sessionId === bp).length === bBefore, 800);
+  check('8 a Team Lead cannot send to a chat of another project', s.ran && s.isError && /own project/.test(s.text) && none, s);
   W.bHold = await mkChat(W.B.id, 'Bholdkw long step in B', { say: '!hold:600000', settle: false });
   await until('the B chat works', async () => (await sess(W.bHold.id))?.status === 'working', WAIT);
   const i = await called(lead, 'idx_chat_interrupt', { chatId: W.bHold.id });
@@ -543,9 +543,9 @@ section(9, 'restart', async () => {
   const turns = events().filter((e) => e.event === 'turn' && e.sessionId === lp).length;
   check('6 after the relaunch no new turn starts in the coordinator', turns === snap.turns, { before: snap.turns, after: turns });
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
-  await sleep(2000); // a replay, if there is one, shows by now
-  const cards = await M.eval(`[...document.querySelectorAll('[data-master-digest-card] [data-digest-update]')].filter((e) => e.innerText.includes('Restart finished job')).length`);
-  check('6 after the relaunch the coordinator chat shows that update at most once (never again as a new one)', cards <= 1, { cards });
+  const cardsNow = () => M.eval(`[...document.querySelectorAll('[data-master-digest-card] [data-digest-update]')].filter((e) => e.innerText.includes('Restart finished job')).length`);
+  const once = await hold('the update is not shown again', async () => (await cardsNow()) <= 1, 2000); // a replay, if there is one, shows by now
+  check('6 after the relaunch the coordinator chat shows that update at most once (never again as a new one)', once, { cards: await cardsNow() });
 });
 
 // =====================================================================================================================
@@ -556,7 +556,7 @@ section(10, 'screens', async () => {
   await M.send('Emulation.setDeviceMetricsOverride', { width: 2576, height: 1449, deviceScaleFactor: 1, mobile: false });
   const bad = [];
   const shot = async (name, clipSel) => {
-    await sleep(700);
+    await quiet('the screen settles', () => M.eval('document.body.innerText.length'), { quietMs: 500, maxMs: 8000 });
     await M.eval(AUDIT);
     const audit = JSON.parse(await M.eval('JSON.stringify(window.__la())'));
     const hard = ['page', 'offscreen', 'clipped', 'squeezed', 'covered'].flatMap((c) => (audit[c] ?? []).map((x) => `${c}: ${x}`));
@@ -570,7 +570,7 @@ section(10, 'screens', async () => {
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
     await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-item]')`), WAIT);
     await shot('team-lead-chat'); await shot('work-column', `[data-master-work="${W.A.id}"]`);
-    if (W.ceo) { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify((await sess(W.ceo)).projectId)}, ${JSON.stringify(W.ceo)})`); await sleep(600); await shot('ceo-chat'); }
+    if (W.ceo) { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify((await sess(W.ceo)).projectId)}, ${JSON.stringify(W.ceo)})`); await shot('ceo-chat'); }
     await M.eval('window.__idxTest.actions.openHome()');
     await until('Home', () => M.eval(`!!document.querySelector('[data-home-master-cards]')`), WAIT);
     await shot('home');
