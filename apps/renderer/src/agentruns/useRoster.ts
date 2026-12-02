@@ -33,7 +33,7 @@ export function useChatRoster(chat: string | null): ChatRoster {
   const tick = useNow(live ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const now = Math.max(runNow, tick);
   const entries = useMemo(() => rosterOf(runs, rows, { session, profiles, now }), [runs, rows, session, profiles, now]);
-  // IDX-1605: the count reads what is DRAWN: the same work model the Work tab draws its extra helper rows and job lists from.
+  // ticket 1605: the count reads what is DRAWN: the same work model the Work tab draws its extra helper rows and job lists from.
   const messages = useIdx((s) => (chat ? s.messages[chat] : undefined)) ?? EMPTY_MESSAGES;
   const procs = useChatAgents(chat ?? '');
   const model = useMemo(() => workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs]);

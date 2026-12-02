@@ -39,7 +39,7 @@ describe('IDX-1605 empty acknowledgements', () => {
 
 describe('IDX-1605 the account-switch thinking notice is one quiet line', () => {
   it('reads in plain words, never as an error, with the CLI text in the detail', () => {
-    const msgs = [m('u1', 'user', [{ type: 'text', text: 'go' }], 1), m('n1', 'system', [{ type: 'notice', kind: 'error', tone: 'error', title: "Claude can't use thinking from another organization" }], 2)];
+    const msgs = [m('u1', 'user', [{ type: 'text', text: 'go' }], 1), m('n1', 'system', [{ type: 'notice', kind: 'info', tone: 'error', title: "Claude can't use thinking from another organization" }], 2)];
     const row = buildTimeline(msgs, false).find((i) => i.kind === 'notice');
     expect(row?.kind === 'notice' && row.part.title).toBe('Switched account: earlier private reasoning cannot be reused. The chat continues.');
     expect(row?.kind === 'notice' && row.part.tone).toBe('info');

@@ -173,7 +173,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     const last = i.items.findLast((x) => !(x.kind === 'user' && x.queued));
     if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
     if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: work.startedAt ?? i.lastSignalAt ?? null };
-    // IDX-1605: a live turn ALWAYS has a clock: the work row's start, else when the person's message went in, else the last word from the host.
+    // ticket 1605: a live turn ALWAYS has a clock: the work row's start, else when the person's message went in, else the last word from the host.
     return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : lastPromptAt(i.messages) ?? i.lastSignalAt ?? null };
   }
   // Not working: a send in flight is still "sent"; otherwise only background tasks keep the line.

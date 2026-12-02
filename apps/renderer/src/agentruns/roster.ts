@@ -83,7 +83,7 @@ export function jobsOf(bg: { jobs: readonly { taskType: string }[]; ownRunning: 
 }
 
 /**
- * IDX-1605: every helper that is DRAWN is counted, by kind. A helper the roster does not list (a program the chat started, a task whose call is not
+ * ticket 1605: every helper that is DRAWN is counted, by kind. A helper the roster does not list (a program the chat started, a task whose call is not
  * in the loaded thread) still draws its own row in Work, so it counts as a helper here; the jobs under every helper and the chat's own jobs are the
  * jobs. `groups` and `other` are `workModel`'s; `entries` the roster's.
  */
@@ -196,7 +196,7 @@ export function entryOfWorker(row: OrchRow, ctx: Context): RosterEntry {
 }
 
 /**
- * IDX-1605: a helper that an app restart cut and that was then resumed is the same helper: ONE row, the running one. The older row of the same
+ * ticket 1605: a helper that an app restart cut and that was then resumed is the same helper: ONE row, the running one. The older row of the same
  * name and agent type that ended before the running one began is dropped. Two helpers that both run, or both ended, are never merged.
  */
 export function oneRowPerHelper(entries: RosterEntry[]): RosterEntry[] {

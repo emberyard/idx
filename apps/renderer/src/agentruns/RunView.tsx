@@ -46,7 +46,7 @@ function ReasonBox({ run, sessionId }: { run: AgentRun; sessionId: string }) {
 /** One opened run: its title and one meta line, why it stopped, what it was asked, what it did and what it came back with. */
 export function RunView({ run, index, total, sessionId }: { run: AgentRun; index: number; total: number; sessionId: string }) {
   const actions = useActions();
-  // IDX-1605: the helper's OWN agent and model, as its row says them (never the lead chat's model); unknown reads "Model not reported" in both places.
+  // ticket 1605: the helper's OWN agent and model, as its row says them (never the lead chat's model); unknown reads "Model not reported" in both places.
   const session = useIdx((s) => s.sessions[sessionId]);
   const profiles = useIdx((s) => s.profiles);
   const identity = useIdentity();

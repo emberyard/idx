@@ -35,7 +35,7 @@ export function jobResult(part: NoticePart, tail: string): { result: StepResult;
 export function JobEndRow({ part, task, id }: { part: NoticePart; task: TaskPart | null; id?: string | undefined }) {
   const detail = part.detail?.trim() ?? '';
   const end = taskEnd(part);
-  // IDX-1605: the job is named even when its task row is not loaded: the CLI's own note quotes the command ('Background command "x" stopped').
+  // ticket 1605: the job is named even when its task row is not loaded: the CLI's own note quotes the command ('Background command "x" stopped').
   const quoted = /"([^"\n]{2,})"/.exec(detail)?.[1]?.trim();
   const command = task?.description?.trim() ? task.description.trim() : quoted ? quoted : null;
   const rawTail = jobTail(detail, BACKGROUND_JOBS.copy.endedDetail);
@@ -45,7 +45,7 @@ export function JobEndRow({ part, task, id }: { part: NoticePart; task: TaskPart
   const stopped = end.verb === 'stopped' || /^Background job stopped/i.test(part.title);
   const byRestart = stopped && (task?.error === AGENT_RUNS.restartReason || detail.includes(AGENT_RUNS.restartReason));
   const name = task?.purpose?.trim() || (stopped ? STEP_ROWS.stoppedBackgroundJob : STEP_ROWS.ranBackgroundJob);
-  // IDX-1605: when the first words are variables or flags, the job's plain name stands in (never an echo or a redirect fragment).
+  // ticket 1605: when the first words are variables or flags, the job's plain name stands in (never an echo or a redirect fragment).
   const plain = command ? readableJobName(command.split('\n').find((l) => l.trim() !== '' && !l.trim().startsWith('#')) ?? command) : '';
   const hint = command ? commandHint(command) || (plain && !isFragmentName(plain) ? plain.slice(0, STEP_ROWS.commandHintMax) : '') : '';
   const ms = task ? (task.durationMs ?? (task.endedAt !== undefined ? task.endedAt - task.startedAt : undefined)) : undefined;

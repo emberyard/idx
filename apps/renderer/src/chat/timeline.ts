@@ -131,7 +131,7 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
   return entries;
 }
 
-/** IDX-1605: the CLI's "can't use thinking from another organization" after an account switch: a quiet info line, the CLI's own words in the detail. */
+/** Ticket 1605: the CLI's "can't use thinking from another organization" after an account switch: a quiet info line, the CLI's own words in the detail. */
 const switchCache = new WeakMap<NoticePart, NoticePart>();
 function quietSwitch(part: NoticePart): NoticePart {
   const raw = `${part.title}\n${part.detail ?? ''}`;
@@ -597,7 +597,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     else {
       const live = i === lastTurn && working;
       const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
-      out.push(...(!live && grp.prompt === null ? foldEmptyReply(items) : withLead(items, grp.prompt === null, replyModels[i], live)));
+      out.push(...((!live && grp.prompt === null ? foldEmptyReply(items) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live)));
     }
   });
   foldCompactions(out);
@@ -696,13 +696,13 @@ function foldHelperJobs(out: TimelineItem[], tasks: readonly TaskPart[]): void {
  * Copied once per source row and lead (the turn memo hands back the same rows), so an unchanged turn stays the same objects.
  */
 /**
- * IDX-1605: the whole reply to an automatic notice is an empty acknowledgement ("No response requested."): one quiet "Continued on its own" row
+ * Ticket 1605: the whole reply to an automatic notice is an empty acknowledgement ("No response requested."): one quiet "Continued on its own" row
  * that opens to the text, never an answer bubble. Anything else in the turn (a tool step, a second text, a summary) keeps the turn as it is.
  */
 const emptyReplyCache = new WeakMap<TimelineItem, TimelineItem>();
-function foldEmptyReply(items: TimelineItem[]): TimelineItem[] {
+function foldEmptyReply(items: TimelineItem[]): TimelineItem[] | null {
   const only = items.length === 1 ? items[0]! : undefined;
-  if (only?.kind !== 'text' || only.streaming || !EMPTY_REPLIES.isEmpty(only.text)) return items;
+  if (only?.kind !== 'text' || only.streaming || !EMPTY_REPLIES.isEmpty(only.text)) return null;
   let row = emptyReplyCache.get(only);
   if (!row) { row = { kind: 'notice', id: only.id, part: { type: 'notice', kind: 'info', title: PROVENANCE.copy.onItsOwn, ...(only.text.trim() ? { detail: only.text.trim() } : {}) } }; emptyReplyCache.set(only, row); }
   return [row];
