@@ -48,7 +48,7 @@ import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -1374,7 +1374,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const s = get();
       const sessionId = selectActiveSessionId(s);
       if (s.windowKind === 'view' || !s.activeProjectId || !sessionId) return;
-      await popOut({ kind: 'session', projectId: s.activeProjectId, ref: { sessionId } });
+      const own = s.sessions[sessionId];
+      await popOut(own ? popOutSpecOf(own) : { kind: 'session', projectId: s.activeProjectId, ref: { sessionId } }); // IDX-1587: a CEO / Team Lead leaves by role
     },
     async dockBack(viewId) {
       if (viewId) { await preload().views.dock(viewId).catch(fail("Couldn't dock back")); return; }

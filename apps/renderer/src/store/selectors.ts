@@ -215,10 +215,11 @@ function windowTitleOf(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByPro
 }
 
 /** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
-export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string {
+export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined; master?: 'project' | 'app' | undefined } }): string {
   switch (v.kind) {
     case 'browser': return `browser:${v.ref.tabId ?? ''}`;
-    case 'session': return `session:${v.ref.sessionId ?? ''}`;
+    // IDX-1587: a CEO / Team Lead popped out by role (the same key as the host's `viewTargetKey`).
+    case 'session': return !v.ref.sessionId && v.ref.master ? `master:${v.ref.master === 'app' ? 'app' : v.projectId}` : `session:${v.ref.sessionId ?? ''}`;
     case 'terminal': return `terminal:${v.ref.terminalId ?? ''}`;
     case 'diff': return `diff:${v.projectId}`;
     default: return `file:${v.projectId}:${v.ref.path ?? ''}`;
@@ -235,8 +236,20 @@ export function poppedElsewhere(s: Pick<IdxState, 'views' | 'windowId'>, target:
   return null;
 }
 
-export const poppedSession = (s: Pick<IdxState, 'views' | 'windowId'>, projectId: string, sessionId: string | null): View | null =>
-  sessionId ? poppedElsewhere(s, { kind: 'session', projectId, ref: { sessionId } }) : null;
+export const poppedSession = (s: Pick<IdxState, 'views' | 'windowId'> & Partial<Pick<IdxState, 'sessions'>>, projectId: string, sessionId: string | null): View | null => {
+  if (!sessionId) return null;
+  // IDX-1587: a CEO or Team Lead chat is popped out by role, so its window is found by that key.
+  const m = s.sessions?.[sessionId];
+  if (m?.role === 'master') return poppedElsewhere(s, popOutSpecOf(m));
+  return poppedElsewhere(s, { kind: 'session', projectId, ref: { sessionId } });
+};
+
+/** IDX-1587: what to pop out for a chat: a CEO or Team Lead by role (it leaves before its first message and keeps one window after it), any other chat by id. */
+export function popOutSpecOf(session: Pick<Session, 'id' | 'projectId' | 'role' | 'masterScope'>): { kind: 'session'; projectId: string; ref: { sessionId?: string; master?: 'project' | 'app' } } {
+  return session.role === 'master'
+    ? { kind: 'session', projectId: session.projectId, ref: { master: session.masterScope === 'all' ? 'app' : 'project' } }
+    : { kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } };
+}
 
 /** The views this (view) window shows. */
 export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Object.values(s.views).filter((v) => v.windowId === s.windowId);
@@ -245,6 +258,12 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
   // ticket 159: a popped-out chat is its chat's title alone (the Dock lists it by that); untitled = "Chat — <place>".
+  // IDX-1587: a CEO / Team Lead window is named by its role: the chat's own name once it exists, else the role (Team Lead · project).
+  if (v.kind === 'session' && !v.ref.sessionId && v.ref.master) {
+    const own = Object.values(s.sessions).filter((x): x is Session => !!x && x.role === 'master' && !x.archived && (v.ref.master === 'app' ? x.masterScope === 'all' : x.masterScope !== 'all' && x.projectId === v.projectId)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (own) return sessionLabel(own);
+    return v.ref.master === 'app' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.chatTitle(project ? projectLabel(project) : '');
+  }
   const popped = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? ''] : undefined;
   const chat = popped ? storedTitle(sessionLabel(popped), '') : undefined;
   if (chat) return chat;
