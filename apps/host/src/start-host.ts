@@ -154,6 +154,8 @@ import { LessonsService } from './lessons/lessons-service.js';
 import { OutsideChatsService, providerIds as outsideProviderIds } from './outside/outside-service.js';
 import { RecallService } from './recall/recall-service.js';
 import { MacActivityIndex } from './usage/mac-index.js';
+import { warmFixedEvents } from './usage/usage-cost-cache.js';
+import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
 import { recallHomes as defaultRecallHomes } from './recall/sources.js';
 import type { RecallHomes } from './recall/sources.js';
 import type { StoreHomes } from './outside/stores.js';
@@ -312,6 +314,8 @@ export interface StartHostOptions {
   /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
   phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
   /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
+  /** IDX-1601: the second-thread stall watch (names what held the thread; writes to `host.jsonl`). Default on, except under vitest. `blockedMs` / `pollMs` shorten it for a test. */
+  loopWatch?: boolean | { blockedMs?: number; pollMs?: number } | undefined;
   signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
@@ -478,8 +482,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
   let onRpcClientClose: (client: RpcClientInfo) => void = () => undefined;
+  // IDX-1601: a second thread names whatever holds this one (a call, or a timer) when it stalls, while it is still stuck.
+  const watchOpt = options.loopWatch ?? !process.env.VITEST;
+  const loopWatch: LoopWatch | null = watchOpt === false
+    ? null
+    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
   try {
     server = await startRpcServer({
+      ...(loopWatch ? { trace: loopWatch } : {}),
       host: bind, port: options.port ?? HOST_PORT, token,
       scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
       onScopedRefused: (client, method) => {
@@ -494,6 +504,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       },
     });
   } catch (err) {
+    loopWatch?.stop();
     db.close();
     releaseLock(paths.lockfile);
     throw err;
@@ -1598,7 +1609,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     costRepair.start(); // IDX-1519: stored cost figures, once, in short chunks (a no-op when every chat is done)
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
+    // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
+    setTimeout(() => { try { if (db.open) warmFixedEvents(db).catch((err: unknown) => { log('activity cost warm-up failed', err); }); } catch (err) { log('activity cost warm-up failed', err); } }, 20_000).unref();
   } catch (err) {
+    loopWatch?.stop();
     toolbox.stop();
     await subsystemE.dispose();
     await server.close();
@@ -1715,6 +1729,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
+        loopWatch?.stop();
         macActivity.stop();
         recall.stop();
         toolbox.stop();

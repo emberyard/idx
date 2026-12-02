@@ -26,7 +26,7 @@ function fakeChild(pid: number): FakeChild {
   return child;
 }
 
-function setup() {
+function setup(extra: { stallNote?: () => string } = {}) {
   const children: FakeChild[] = [];
   const logs: string[] = [];
   const state = { answering: true, pings: 0, inflight: 0, maxInflight: 0 };
@@ -59,6 +59,7 @@ function setup() {
       },
       now: () => Date.now(),
       log: (_level, msg) => { logs.push(msg); },
+      ...extra,
     },
     { baseMs: 500, maxMs: 30_000, stableResetMs: 60_000, pingIntervalMs: HOST_PING_INTERVAL_MS, pingMaxMisses: HOST_PING_MAX_MISSES, stopGraceMs: 5_000, resumeGraceMs: 30_000, clockJumpMs: 30_000, suspendMaxAwakeMs: 120_000 },
   );
@@ -95,6 +96,22 @@ describe('host watchdog (hung-but-alive host)', () => {
     await vi.advanceTimersByTimeAsync(1); // normal restart path: first backoff step
     expect(children).toHaveLength(2);
     expect(logs.some((l) => /restarting in 500ms/.test(l))).toBe(true);
+  });
+
+  it('the kill line says what the host and this app were doing (IDX-1601)', async () => {
+    const { sup, logs, state } = setup({ stallNote: () => 'the host said: event loop blocked for over 2.0 s inside usage.activity; this app was waiting on project.list 14.2 s' });
+    await sup.start();
+    state.answering = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(logs.find((l) => /unresponsive after 3 pings/.test(l))).toBe('host unresponsive after 3 pings; kill -9 and restart (the host said: event loop blocked for over 2.0 s inside usage.activity; this app was waiting on project.list 14.2 s)');
+  });
+
+  it('a note that throws never stops the restart (IDX-1601)', async () => {
+    const { sup, children, state } = setup({ stallNote: () => { throw new Error('no log'); } });
+    await sup.start();
+    state.answering = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(children[0]!.signals).toEqual(['SIGKILL']);
   });
 
   it('an answered ping resets the miss count', async () => {

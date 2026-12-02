@@ -1,5 +1,7 @@
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, renameSync, rmSync, statSync, statfsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import { DATA_PERMISSIONS } from '@idx/protocol/config';
 import { DB_SAFETY, type BackupInfo, type BackupReason, type DbProblemKind, type RecoveryReport, type SyncedFolderInfo } from '@idx/protocol/config-db-safety';
@@ -123,7 +125,7 @@ async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason;
   rmSync(partial, { force: true });
   try {
     await source.backup(partial);
-    verifyCopy(partial, schema);
+    await verifyCopyOffThread(partial, schema); // IDX-1601: the check of a large copy takes seconds; it must not hold the host's thread
     chmodSync(partial, DATA_PERMISSIONS.fileMode);
     renameSync(partial, final);
   } catch (err) {
@@ -134,6 +136,42 @@ async function runBackup(source: Db, dataDir: string, o: { reason: BackupReason;
   }
   pruneBackups(dataDir, o.keep, Date.now(), migrations.length);
   return listBackups(dataDir).find((b) => b.name === name) ?? { name, bytes: statSync(final).size, createdAt: stamp, reason: o.reason, schema, usable: true };
+}
+
+/**
+ * IDX-1601: the same check on another thread. `integrity_check` / `quick_check` of a copy of a 500 MB database held the host's only thread
+ * for about two seconds (longer on a busy Mac), once a day and before each migration. If the thread cannot be started, the check runs here.
+ */
+const VERIFY_WORKER = `
+const { workerData, parentPort } = require('node:worker_threads');
+try {
+  const Database = require(workerData.sqlite);
+  const db = new Database(workerData.file, { fileMustExist: true });
+  try {
+    db.pragma('journal_mode = DELETE');
+    const rows = db.pragma(workerData.full ? 'integrity_check(5)' : 'quick_check(5)').map((r) => String(Object.values(r)[0]));
+    parentPort.postMessage({ rows, version: db.pragma('user_version', { simple: true }) });
+  } finally { db.close(); }
+} catch (err) { parentPort.postMessage({ error: String(err && err.message ? err.message : err) }); }
+`;
+
+async function verifyCopyOffThread(file: string, schema: number): Promise<void> {
+  let answer: { rows?: string[]; version?: number; error?: string } | null = null;
+  try {
+    const sqlite = createRequire(import.meta.url).resolve('better-sqlite3');
+    const full = statSync(file).size <= DB_SAFETY.fullCheckMaxBytes;
+    answer = await new Promise((resolve, reject) => {
+      const w = new Worker(VERIFY_WORKER, { eval: true, workerData: { file, full, sqlite } });
+      w.once('message', (m: { rows?: string[]; version?: number; error?: string }) => { resolve(m); void w.terminate(); });
+      w.once('error', reject);
+      w.once('exit', (code) => { if (code !== 0) reject(new Error(`check thread ended with ${code}`)); });
+    });
+  } catch { answer = null; }
+  if (answer === null) { verifyCopy(file, schema); return; } // no thread available: check here, as before
+  if (answer.error !== undefined) throw new DbBackupError(answer.error);
+  const rows = answer.rows ?? [];
+  if (rows.length !== 1 || rows[0] !== 'ok') throw new DbBackupError(`The copy failed its check: ${rows.join('; ')}`);
+  if (answer.version !== schema) throw new DbBackupError('The copy has a different schema version than the original.');
 }
 
 /** The copy must open, be one plain file (no WAL), pass the check and carry the same schema version. */
