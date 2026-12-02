@@ -67,6 +67,8 @@ export interface RpcServerOptions {
   authBackoff?: { freeFailures: number; windowMs: number; delayMs: number; maxHeld: number } | undefined;
   /** GET /health. The body is sent as JSON and must not include the token (it is stripped if present). */
   health?: () => Record<string, unknown>;
+  /** IDX-1601: names the synchronous part of every call (the handler, then the result check and send) so a stalled host can say what held it. Names only. */
+  trace?: { call(label: string): void; enter(label: string): void; leave(): void } | undefined;
 }
 
 export interface RpcServer {
@@ -196,8 +198,16 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       if (!spec || !handler) throw new RpcError(RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
       const parsed = spec.params.safeParse(allowed);
       if (!parsed.success) throw new RpcError(RpcErrorCode.InvalidParams, z.prettifyError(parsed.error));
-      const result = spec.result.parse(await handler(parsed.data, client));
-      send(socket, encodeResult(id, result));
+      opts.trace?.call(method);
+      opts.trace?.enter(method);
+      let running: ReturnType<typeof handler>;
+      try { running = handler(parsed.data, client); } finally { opts.trace?.leave(); }
+      const answer = await running;
+      opts.trace?.enter(`${method} (checking and sending the answer)`);
+      try {
+        const result = spec.result.parse(answer);
+        send(socket, encodeResult(id, result));
+      } finally { opts.trace?.leave(); }
     } catch (err) {
       if (!(err instanceof RpcError)) opts.onError?.(err);
       send(socket, encodeError(id, toRpcError(err)));
@@ -298,12 +308,19 @@ export async function startRpcServer(opts: RpcServerOptions): Promise<RpcServer>
       if (!spec || !handler) throw new RpcError(RpcErrorCode.MethodNotFound, `Method not found: ${method}`);
       const parsed = spec.params.safeParse(params ?? {});
       if (!parsed.success) throw new RpcError(RpcErrorCode.InvalidParams, z.prettifyError(parsed.error));
-      return spec.result.parse(await handler(parsed.data, INTERNAL_CLIENT)) as never;
+      opts.trace?.call(method);
+      opts.trace?.enter(`${method} (host call)`);
+      let running: ReturnType<typeof handler>;
+      try { running = handler(parsed.data, INTERNAL_CLIENT); } finally { opts.trace?.leave(); }
+      return spec.result.parse(await running) as never;
     },
     broadcast(event, payload) {
-      const schema: z.ZodType = events[event];
-      const frame = encodeNotification(event, schema.parse(payload));
-      for (const socket of clients) if (!scopedSockets.has(socket)) send(socket, frame);
+      opts.trace?.enter(`broadcast ${event}`);
+      try {
+        const schema: z.ZodType = events[event];
+        const frame = encodeNotification(event, schema.parse(payload));
+        for (const socket of clients) if (!scopedSockets.has(socket)) send(socket, frame);
+      } finally { opts.trace?.leave(); }
     },
     clientCount: () => clients.size,
     fullClientCount: () => [...clients].filter((c) => !scopedSockets.has(c)).length,

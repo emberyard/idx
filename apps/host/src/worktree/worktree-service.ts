@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync, type Dirent } from 'node:fs';
+import { lstat, readdir, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { WORKTREE_TASK, copyIsIdle, effectivePatterns, parseIncludeText, resolvePrompt, safeCopyRel, setupCommand } from '@idx/protocol/config-worktree';
@@ -470,13 +471,15 @@ export class WorktreeService {
   }
 
   /** Every live chat copy, with the install and build folders it could drop and whether it has sat unused. Does not delete anything. */
-  copies(): { keepDays: number; copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[]; totalBytes: number; usedAt: number; sizePartial?: boolean }[] } {
+  async copies(): Promise<{ keepDays: number; copies: { sessionId: string; title: string; branch: string; idle: boolean; bytes: number; paths: string[]; totalBytes: number; usedAt: number; sizePartial?: boolean }[] }> {
     const keepDays = this.keepGet().days;
     const rows = this.d.db.prepare('SELECT session_id, path, branch FROM chat_copies WHERE removed_at IS NULL').all() as { session_id: string; path: string; branch: string }[];
-    const copies = rows.map((row) => {
-      const found = reclaimable(row.path);
-      const size = measureTree(row.path, W.seed.measureFiles);
-      return {
+    // IDX-1601: the folders are walked with async reads that count files against a limit, so a copy with a huge install never holds the host's thread.
+    const copies: Awaited<ReturnType<WorktreeService['copies']>>['copies'] = [];
+    for (const row of rows) {
+      const found = await reclaimable(row.path);
+      const size = await measureTree(row.path, W.seed.measureFiles);
+      copies.push({
         sessionId: row.session_id,
         title: this.titleOf(row.session_id) || row.branch,
         branch: row.branch,
@@ -485,9 +488,9 @@ export class WorktreeService {
         paths: found.map((f) => f.rel),
         totalBytes: size.bytes,
         usedAt: this.usedAt(row.session_id),
-        ...(size.partial ? { sizePartial: true } : {}),
-      };
-    });
+        ...(size.partial || found.some((f) => f.partial) ? { sizePartial: true } : {}),
+      });
+    }
     return { keepDays, copies };
   }
 
@@ -603,18 +606,18 @@ export class WorktreeService {
    * Deletes the install and build folders the confirm listed, and only those. A mismatch or a recent copy deletes nothing.
    * `paths` are relative to the copy. Source and git are not in the reclaim list.
    */
-  reclaim(sessionId: string, paths: readonly string[]): { freed: number } {
+  async reclaim(sessionId: string, paths: readonly string[]): Promise<{ freed: number }> {
     const copy = this.copyOf(sessionId);
     if (!copy || copy.lane) throw new Error(W.copy.notACopy);
     if (!copyIsIdle(this.usedAt(sessionId), this.d.now())) throw new Error(W.copy.reclaimBusy);
     if (this.working(copy.path)) throw new Error(W.copy.working);
-    const found = reclaimable(copy.path);
+    const found = await reclaimable(copy.path);
     const wanted = [...paths].map((p) => p.trim()).filter(Boolean).sort();
     const have = found.map((f) => f.rel).sort();
     if (wanted.length === 0 || wanted.join('\n') !== have.join('\n')) throw new Error(W.copy.reclaimMismatch);
     let freed = 0;
     for (const item of found) {
-      rmSync(item.abs, { recursive: true, force: false });
+      await rm(item.abs, { recursive: true, force: false }); // IDX-1601: off the host's thread (a large install has many thousands of files)
       freed += item.bytes;
     }
     return { freed };
@@ -774,76 +777,62 @@ function inside(root: string, rel: string): string | null {
   return abs;
 }
 
-/** Bytes in a copy, stopping after `cap` files so a large install does not stall the list. */
-function measureTree(root: string, cap: number): { bytes: number; partial: boolean } {
+/** Bytes in a copy, stopping after `cap` files so a large install does not stall the list. Async reads: the host answers other calls meanwhile. */
+async function measureTree(root: string, cap: number): Promise<{ bytes: number; partial: boolean }> {
   let bytes = 0;
   let seen = 0;
   let partial = false;
-  const walk = (dir: string): void => {
+  const walk = async (dir: string): Promise<void> => {
     if (partial) return;
     let entries: Dirent[];
-    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    try { entries = await readdir(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
       if (seen >= cap) { partial = true; return; }
       seen += 1;
       if (e.isSymbolicLink() || e.name === '.git') continue;
       const abs = join(dir, e.name);
-      if (e.isDirectory()) walk(abs);
+      if (e.isDirectory()) await walk(abs);
       else {
-        try { bytes += lstatSync(abs).size; } catch { /* skip */ }
+        try { bytes += (await lstat(abs)).size; } catch { /* skip */ }
       }
     }
   };
-  try { if (lstatSync(root).isSymbolicLink()) return { bytes: 0, partial: false }; } catch { return { bytes: 0, partial: false }; }
-  walk(root);
+  try { if ((await lstat(root)).isSymbolicLink()) return { bytes: 0, partial: false }; } catch { return { bytes: 0, partial: false }; }
+  await walk(root);
   return { bytes, partial };
 }
 
-interface ReclaimHit { rel: string; abs: string; bytes: number }
+interface ReclaimHit { rel: string; abs: string; bytes: number; /** The size stopped at the file limit: it is a floor, not the total. */ partial: boolean }
 
 /** Install and build folders under `root`. Symlinks are skipped. `.git` is never entered or returned. */
-function reclaimable(root: string): ReclaimHit[] {
+async function reclaimable(root: string): Promise<ReclaimHit[]> {
   let rootReal: string;
-  try { rootReal = realpathSync(root); } catch { return []; }
+  try { rootReal = await realpath(root); } catch { return []; }
   const names = new Set<string>(W.reclaimNames);
   const out: ReclaimHit[] = [];
-  const walk = (dir: string, depth: number): void => {
+  const walk = async (dir: string, depth: number): Promise<void> => {
     if (depth > W.reclaimDepth) return;
     let entries: string[];
-    try { entries = readdirSync(dir); } catch { return; }
+    try { entries = await readdir(dir); } catch { return; }
     for (const name of entries) {
       if (name === '.git') continue;
       const abs = join(dir, name);
       let st;
-      try { st = lstatSync(abs); } catch { continue; }
+      try { st = await lstat(abs); } catch { continue; }
       if (!st.isDirectory() || st.isSymbolicLink()) continue;
       if (names.has(name)) {
         let real = abs;
-        try { real = realpathSync(abs); } catch { continue; }
+        try { real = await realpath(abs); } catch { continue; }
         const rel = relative(rootReal, real);
         if (rel === '' || rel.startsWith('..') || rel.split(sep).includes('.git')) continue;
         if (!real.startsWith(rootReal + sep)) continue;
-        out.push({ rel, abs: real, bytes: treeBytes(real) });
-      } else walk(abs, depth + 1);
+        const size = await measureTree(real, W.seed.measureFiles);
+        out.push({ rel, abs: real, bytes: size.bytes, partial: size.partial });
+      } else await walk(abs, depth + 1);
     }
   };
-  walk(rootReal, 0);
+  await walk(rootReal, 0);
   return out;
-}
-
-function treeBytes(dir: string): number {
-  let n = 0;
-  let entries: string[];
-  try { entries = readdirSync(dir); } catch { return 0; }
-  for (const name of entries) {
-    const abs = join(dir, name);
-    let st;
-    try { st = lstatSync(abs); } catch { continue; }
-    if (st.isSymbolicLink()) continue;
-    if (st.isDirectory()) n += treeBytes(abs);
-    else n += st.size;
-  }
-  return n;
 }
 
 function defaultShell(cwd: string, command: string): Promise<{ code: number | null; output: string; ms: number }> {
