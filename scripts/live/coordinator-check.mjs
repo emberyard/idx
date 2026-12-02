@@ -35,6 +35,7 @@ import { AUDIT, CATS } from './layout-audit.mjs';
  * still exits 0); one that passes is XPASS and fails the run so the list is cleaned up. Nothing else may fail.
  */
 const EXPECTED_FAIL = new Map([
+  ['5 the coordinator chat shows the Worker\'s question itself, so it can be answered there', 'IDX-1587 hand-off: the question card in the coordinator chat (MasterWorkerAsks, data-worker-ask) is added on feat/IDX-1587-handoff'],
   ['4 a note reaches a chat in Run without asking', 'IDX-1587 hand-off: the mode ceiling refuses a note to a chat in Run without asking (feat/IDX-1587-handoff)'],
 ]);
 
@@ -271,16 +272,20 @@ section(2, 'Team Lead state question', async () => {
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(W.tlA)})`);
   await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-item]')`), WAIT);
   const c = await counts(W.A.id);
-  log('master row html:', await M.eval(`(document.querySelector('[data-master-row="${W.A.id}"]')?.closest('[data-kit=row]') ?? document.querySelector('[data-master-row="${W.A.id}"]'))?.outerHTML.slice(0, 700)`));
+    // The sidebar's "N open" for chats that are on no work item is read again every MASTER_CHAT.refreshMs (20 s): that one wait is 25 s.
+  const sideNow = () => M.eval(`(() => { let e = document.querySelector('[data-master-row="${W.A.id}"]'); for (let i = 0; e && i < 5; i++, e = e.parentElement) { const m = e.querySelector('[data-master-open]'); if (m) return m.innerText.trim(); } return null; })()`);
+  const lag0 = Date.now();
+  await until('the sidebar count', sideNow, 25_000).catch(() => null);
+  const lag = Date.now() - lag0;
   const ui = async () => ({
     rows: await M.eval(`[...document.querySelectorAll('[data-master-work="${W.A.id}"] [data-work-group]:not([data-work-group=done]) [data-work-item]')].map((e) => e.getAttribute('data-work-item'))`),
     head: await q(`[data-master-work="${W.A.id}"] [data-work-head]`),
-    side: await M.eval(`(() => { let e = document.querySelector('[data-master-row="${W.A.id}"]'); for (let i = 0; e && i < 5; i++, e = e.parentElement) { const m = e.querySelector('[data-master-open]'); if (m) return m.innerText.trim(); } return null; })()`),
+    side: await sideNow(),
   });
   const u = await until('the Work column shows the counts', async () => { const x = await ui(); return x.head === R.master.copy.panelHead(c.open, c.needsYou) ? x : null; }, WAIT).catch(async () => ui());
   const ids = u.rows.map((r) => r.replace(/^chat:/, ''));
   check('2 the Work column lists the same rows as the answer', ids.length === got.size && ids.every((id) => got.has(id)), { ids, got: [...got.keys()] });
-  check('2 the Work column header, the sidebar count and the host count agree', u.head === R.master.copy.panelHead(c.open, c.needsYou) && (u.side ?? '').includes(R.master.copy.openCount(c.open)) && c.open === got.size, { ui: u, counts: c, tool: dataOf(wlTool)?.counts, row: await M.eval(`document.querySelector('[data-master-row="${W.A.id}"]')?.parentElement?.outerHTML.slice(0, 500) ?? null`) });
+  check('2 the Work column header, the sidebar count and the host count agree', u.head === R.master.copy.panelHead(c.open, c.needsYou) && (u.side ?? '').includes(R.master.copy.openCount(c.open)) && c.open === got.size, { ui: u, counts: c, sidebarLagMs: lag, tool: dataOf(wlTool)?.counts });
 });
 
 // =====================================================================================================================
