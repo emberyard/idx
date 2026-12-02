@@ -1,9 +1,10 @@
-import { QUIT_GUARD, UPDATE_PILL, UPDATE_RESTART_GUARD, UPDATE_RESTART_SHEET } from '#config';
+import { PRODUCT_NAME, QUIT_GUARD, UPDATE_PILL, UPDATE_RESTART_SHEET } from '#config';
 import { useEffect, useRef } from 'react';
 import { preload } from '../host/preload';
-import { useClientOr } from '../store/context';
+import { useClientOr, useIdxStoreOr } from '../store/context';
+import { restartFacts } from './restartFacts';
 import { Button, Loader, Popover } from '../ui';
-import { armUpdate, checkChats, closeSheet, disarmUpdate, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
+import { carryOnSetting, checkChats, closeSheet, disarmUpdate, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
 
 const S = UPDATE_RESTART_SHEET;
 
@@ -20,6 +21,7 @@ async function installNow(): Promise<void> {
  */
 export function RestartSheet() {
   const client = useClientOr();
+  const store = useIdxStoreOr();
   const s = useRestartSheet();
   const cancel = useRef<HTMLButtonElement>(null);
   const anchor = useRef<HTMLElement | null>(null);
@@ -34,7 +36,10 @@ export function RestartSheet() {
       if (!live) return;
       if (chats === null) { showUnknown(); return; }
       if (chats.length === 0) { void installNow(); return; }
-      showChats(chats);
+      void carryOnSetting(client).then((carryOn) => {
+        if (!live) return;
+        showChats(chats, { carryOn, jobsStop: store ? restartFacts(store.getState()).jobsStop : 0 });
+      });
     });
     return () => { live = false; };
   }, [asking, s.run, client]);
@@ -60,7 +65,7 @@ export function RestartSheet() {
 
   const open = s.stage !== 'closed';
   return (
-    <Popover open={open} onOpenChange={(o) => { if (!o) closeSheet(); }} anchorRef={anchor} label={S.label} side="bottom" align="end" focus={s.quiet ? 'stay' : 'in'} initialFocusRef={cancel} className="w-80 max-w-[calc(100vw-1rem)]">
+    <Popover open={open} onOpenChange={(o) => { if (!o) closeSheet(); }} anchorRef={anchor} label={S.label} side="bottom" align="end" focus={s.quiet ? 'stay' : 'in'} initialFocusRef={cancel} className="w-96 max-w-[calc(100vw-1rem)]">
       <div className="flex flex-col gap-2 p-3" data-testid="restart-sheet" data-stage={s.stage}>
         {s.stage === 'checking' ? (
           <p className="flex items-center gap-2 type-ui text-foreground" role="status"><Loader className="size-icon-status" />{S.checking}</p>
@@ -70,20 +75,19 @@ export function RestartSheet() {
         ) : null}
         {s.stage === 'chats' ? (
           <>
-            <h2 className="header-title">{QUIT_GUARD.message(s.chats.length)}</h2>
+            <h2 className="header-title">{S.title(PRODUCT_NAME)}</h2>
+            <p className="type-meta text-muted-foreground">{S.lead}</p>
             <ul className="flex flex-col" data-testid="restart-sheet-chats">
               {s.chats.slice(0, S.maxListed).map((c) => (
                 <li key={c.id} className="flex min-h-control items-center gap-2 type-ui">
                   <span className="min-w-0 flex-1 truncate text-foreground">{c.title}</span>
-                  <span className="shrink-0 type-meta text-muted-foreground">{stateWord(c)}</span>
+                  <span className="shrink-0 type-meta text-muted-foreground">{stateWord(c, s.carryOn)}</span>
                 </li>
               ))}
               {s.chats.length > S.maxListed ? <li className="type-meta text-muted-foreground">{S.more(s.chats.length - S.maxListed)}</li> : null}
             </ul>
-            <p className="type-meta text-muted-foreground">{S.whenFinishHint}</p>
-            <Button size="sm" variant="secondary" data-testid="restart-sheet-when-finish" onClick={() => { armUpdate(); }}>{S.whenFinish}</Button>
-            <p className="type-meta text-muted-foreground">{UPDATE_RESTART_GUARD.detail}</p>
-            <Button size="sm" variant="danger" data-testid="restart-sheet-now" onClick={() => void installNow()}>{S.updateNow}</Button>
+            {s.jobsStop > 0 ? <p data-testid="restart-sheet-jobs" className="type-ui text-foreground">{S.jobsStop(s.jobsStop)}</p> : null}
+            <p data-testid="restart-sheet-after" className="type-meta text-muted-foreground">{s.carryOn ? S.afterOn : S.afterOff}</p>
           </>
         ) : null}
         {s.stage === 'unknown' ? (
@@ -91,22 +95,16 @@ export function RestartSheet() {
             <h2 className="header-title">{QUIT_GUARD.unknownMessage}</h2>
             <p className="type-meta text-muted-foreground">{QUIT_GUARD.unknownDetail}</p>
             <Button size="sm" variant="secondary" data-testid="restart-sheet-retry" onClick={retryCheck}>{S.retry}</Button>
-            <Button size="sm" variant="danger" data-testid="restart-sheet-anyway" onClick={() => void installNow()}>{S.updateAnyway}</Button>
+            <Button size="sm" variant="secondary" data-testid="restart-sheet-anyway" onClick={() => void installNow()}>{S.restartAnyway}</Button>
           </>
         ) : null}
-        {s.stage === 'installing' ? null : <Button ref={cancel} size="sm" variant="quiet" data-testid="restart-sheet-cancel" onClick={closeSheet}>{S.cancel}</Button>}
+        {s.stage === 'installing' ? null : (
+          <div className="flex items-center justify-end gap-2">
+            <Button ref={cancel} size="sm" variant="secondary" data-testid="restart-sheet-cancel" onClick={closeSheet}>{S.cancel}</Button>
+            {s.stage === 'chats' ? <Button size="sm" data-testid="restart-sheet-now" onClick={() => void installNow()}>{S.restartNow}</Button> : null}
+          </div>
+        )}
       </div>
     </Popover>
-  );
-}
-
-/** The quiet row while the update is armed (the footer progress line shows it). */
-export function ArmedRow({ onCancel }: { onCancel: () => void }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2" data-testid="restart-armed">
-      <Loader still className="size-icon-status" />
-      <p className="min-w-0 flex-1 truncate text-sidebar-foreground">{S.armed}</p>
-      <Button size="sm" variant="quiet" onClick={onCancel}>{S.armedCancel}</Button>
-    </div>
   );
 }

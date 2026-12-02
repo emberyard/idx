@@ -2,13 +2,14 @@ import { AGENT_RUNS } from '#config';
 import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Message, OrchBoard, OrchRow } from '../host/rpc';
-import { WorkersLine } from '../composer/WorkersLine';
+import { StatusLine } from '../composer/StatusLine';
+import { BehindMark } from '../sidebar/BehindMark';
 import { PanelToggles } from '../shell/PanelToggles';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { AgentsPane } from './AgentsPane';
-import { type RosterEntry, flagOf, rosterCounts, rosterLine, tokensByModel, workKeys } from './roster';
+import { type RosterEntry, behindTotal, flagOf, hasRosterWork, jobsOf, rosterCounts, rosterLine, tokensByModel, workKeys } from './roster';
 
 const MIN = 60_000;
 const NOW = Date.now();
@@ -18,10 +19,22 @@ describe('IDX-1574 the count (pure)', () => {
   const e = (state: RosterEntry['state'], flag: RosterEntry['flag'] = null) => ({ state, flag });
   it('running = working + needs you + queued; Stuck and Failing are marks on working ones; finished are apart', () => {
     const c = rosterCounts([e('working'), e('working', 'stuck'), e('working', 'failing'), e('needs'), e('queued'), e('done'), e('failed'), e('stopped')]);
-    expect(c).toEqual({ total: 8, running: 5, working: 1, needs: 1, queued: 1, stuck: 1, failing: 1, finished: 3 });
-    expect(rosterLine(c)).toBe('5 agents · 1 working · 1 needs you · 1 queued · 1 stuck · 1 failing');
+    expect(c).toEqual({ total: 8, running: 5, working: 1, needs: 1, queued: 1, stuck: 1, failing: 1, finished: 3, helpers: 5, jobs: 0 });
+    // IDX-1599: one line: helpers working, what needs you, background jobs. A zero part is left out.
+    expect(rosterLine(c)).toBe('5 helpers working · 1 needs you');
     expect(rosterLine(rosterCounts([e('done'), e('done')]))).toBe('No agents running · 2 finished');
-    expect(rosterLine(rosterCounts([e('working')]))).toBe('1 agent · 1 working');
+    expect(rosterLine(rosterCounts([e('working')]))).toBe('1 helper working');
+    expect(rosterLine(rosterCounts([e('working'), e('working'), e('needs')], 6))).toBe('3 helpers working · 1 needs you · 6 background jobs');
+  });
+  it('IDX-1599: a helper\'s own jobs are jobs, never added to the helper count; the line hides when nothing runs', () => {
+    const bg = { jobs: [{ taskType: 'local_agent' }, { taskType: 'local_bash' }, { taskType: 'local_bash' }], ownRunning: [{ kind: 'agent' }, { kind: 'job' }] };
+    expect(jobsOf(bg)).toBe(3); // the helper (local_agent) and the own agent program are helpers, not jobs
+    const c = rosterCounts([e('working')], jobsOf(bg));
+    expect(c.helpers).toBe(1);
+    expect(c.jobs).toBe(3);
+    expect(behindTotal(c)).toBe(4);
+    expect(hasRosterWork(rosterCounts([e('done')], 0))).toBe(false);
+    expect(hasRosterWork(rosterCounts([], 1))).toBe(true);
   });
   it('a finished agent is never Stuck or Failing; silence for the Supervisor default marks Stuck; failed steps mark Failing', () => {
     expect(flagOf(false, 9, 0, NOW)).toBeNull();
@@ -71,15 +84,16 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
   it('say the same number and the same words for a mixed chat', async () => {
     const rows = [worker(1, 'working', { doing: 'Running tests', model: 'model-x', effort: 'high', tokensIn: 188_000, tokensOut: 21_000, steps: 14, lastActivityAt: NOW - 20_000 }), worker(2, 'queued', { startedAt: null }), worker(3, 'needs_you'), worker(4, 'done')];
     const client = createFakeHost({ 'orchestration.board': () => board(rows) });
-    renderWithIdx(<><PanelToggles /><WorkersLine sessionId="s1" /><AgentsPane projectId="p1" /></>, { client, state: st as never });
+    renderWithIdx(<><PanelToggles /><StatusLine sessionId="s1" /><AgentsPane projectId="p1" /></>, { client, state: st as never });
     // running: 1 reply agent + working + queued + needs you = 4; finished: 1 reply agent + 1 worker.
     await waitFor(() => expect(screen.getAllByTestId('worker-row').length).toBeGreaterThan(0));
-    const line = screen.getByTestId('workers-line');
-    const footer = document.querySelector('[data-roster-footer]')!.textContent;
-    expect(footer).toBe('4 agents · 2 working · 1 needs you · 1 queued');
-    expect(line.textContent).toBe(footer);
-    expect(line).toHaveAttribute('aria-label', footer!);
-    expect(screen.getByRole('button', { name: 'Agents, 4' })).toBeInTheDocument();
+    const line = screen.getByTestId('status-line');
+    const head = document.querySelector('[data-roster-line-head]')!.textContent;
+    expect(head).toBe('4 helpers working · 1 needs you');
+    expect(line.querySelector('[data-roster-line]')!.textContent).toBe(head);
+    expect(line).toHaveAttribute('aria-label', head!);
+    // IDX-1570: no running count on a header button; the same number is the pane's tab and the line under the chat.
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4');
     expect(document.querySelector('[data-agents-badge]')).toHaveTextContent('4 running');
   });
@@ -117,6 +131,27 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(document.querySelector('[data-roster-mark="stuck"]')).toHaveTextContent('Stuck');
     expect(document.querySelector('[data-roster-mark="failing"]')).toHaveTextContent('3 steps failed');
     expect(document.querySelector('[data-roster-mark="stuck"]')!.className).toContain('text-danger-text');
-    expect(document.querySelector('[data-roster-footer]')).toHaveTextContent('3 agents · 1 working · 1 stuck · 1 failing');
+    expect(document.querySelector('[data-roster-line-head]')).toHaveTextContent('3 helpers working');
+  });
+});
+
+describe('IDX-1599 the status line, the panel header and the sidebar badge agree', () => {
+  it('a chat with a helper and two background jobs: 1 helper working, 2 background jobs, badge and header say 3', async () => {
+    const jobTask = (n: number) => makeMessage({ id: `job${n}`, role: 'system', ts: 4, parts: [{ type: 'task', taskId: `j${n}`, taskType: 'local_bash', description: `sleep ${n}`, status: 'running', background: true, startedAt: NOW - MIN }] as never });
+    const state = { ...st, messages: { s1: [...reply().map((m) => ({ ...m, sessionId: 's1' })), jobTask(1), jobTask(2)].map((m) => ({ ...m, sessionId: 's1' })) } };
+    const client = createFakeHost({ 'orchestration.board': () => board([]) });
+    renderWithIdx(<><StatusLine sessionId="s1" /><BehindMark sessionId="s1" /><AgentsPane projectId="p1" /></>, { client, state: state as never });
+    await waitFor(() => expect(document.querySelector('[data-roster-line-head]')).not.toBeNull());
+    const line = screen.getByTestId('status-line').querySelector('[data-roster-line]')!.textContent;
+    expect(line).toBe('1 helper working · 2 background jobs');
+    expect(document.querySelector('[data-roster-line-head]')!.textContent).toBe(line);
+    expect(document.querySelector('[data-agents-badge]')).toHaveTextContent('3 running');
+    expect(document.querySelector('[data-behind-mark]')).toHaveAttribute('data-behind-mark', '3');
+  });
+  it('nothing runs and nothing needs you: the line is hidden', async () => {
+    const client = createFakeHost({ 'orchestration.board': () => board([]) });
+    renderWithIdx(<StatusLine sessionId="s1" />, { client, state: { ...st, messages: { s1: [] } } as never });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
+    expect(screen.queryByTestId('status-line')).toBeNull();
   });
 });

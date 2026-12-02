@@ -2577,8 +2577,22 @@ export const TOP_BAR = {
    * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
    * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
-  panelToggles: ['info', 'browser', 'terminal', 'diff', 'files'] as const,
+  panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
+  /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
+  measuredFrom: 560,
+  /**
+   * IDX-1570: the panels that are not one of the four buttons live under one "More" menu (a menu with the name of each and one line of what it is).
+   * The names are the panels' own (`PANEL_MENU.tabLabel`); `hostLine` is the row of the machine the chat runs on (its name is the row's name).
+   */
+  panelMore: {
+    label: 'More',
+    aria: 'More panels and where this chat runs',
+    menuLabel: 'More panels',
+    what: { diff: 'What this chat changed in files', agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'The project folder', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
+    hostLine: 'Where this chat runs',
+    needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
+  },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
   viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
@@ -10989,6 +11003,45 @@ export const QUIET_WORK = {
 } as const;
 
 /**
+ * IDX-1599: the one step row. [mark] [plain name] [time]; the raw command is never the title. Three marks (passed, failed, not known), one
+ * expanded shape (What ran, Result, Last lines), one status line above the message box. Words only from here.
+ */
+export const STEP_ROWS = {
+  /** A shell step with no better name (the agent's own description is used when there is one). */
+  ranCommand: 'Ran a command',
+  ranBackgroundJob: 'Ran a background job',
+  stoppedBackgroundJob: 'Stopped a background job',
+  /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
+  commandHintMax: 28,
+  marks: { passed: 'Passed', failed: 'Failed', unknown: 'Result not known' },
+  parts: { whatRan: 'What ran', result: 'Result', lastLines: 'Last lines' },
+  result: {
+    passed: 'Passed',
+    failed: (code: number | null): string => (code === null ? 'Failed' : `Failed \u00b7 exit code ${code}`),
+    unknown: 'Result not known',
+    unknownWhy: 'It ran in the background, so only its end can be seen.',
+  },
+  /** How many of the newest output lines "Last lines" shows. */
+  lastLinesCount: 8,
+  /** The note that Run without asking let this step run: one quiet line under the step, never its title. */
+  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
+  /** A helper's own commands, folded into one line in the lead chat. */
+  helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
+  helperSee: 'see them in the Agents panel',
+  helperName: 'Helper',
+  /** Explicit failure markers in a job's captured last lines (checked only when no exit code is known). */
+  failureMarkers: [/^\s*EXIT\s+(?!0\b)\d+\s*$/im, /\bexit code\s+(?!0\b)\d+\b/i, /\bCommand failed\b/i, /\bFAILED\b/],
+  /** The line above the message box: ONE line for helpers, what needs you and background jobs. */
+  status: {
+    helpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`,
+    needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+    jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
+    open: 'Open',
+    openLabel: 'Open the Agents panel',
+  },
+} as const;
+
+/**
  * IDX-313: a hook the user wrote (a PreToolUse hook in their Claude settings) said no to a tool call. That is the hook doing
  * its job, not a failure: the call shows "Blocked", the work row does not count it as failed, a run of identical block notices
  * is one row with a count, and the hook's message is shown once with a Copy button. All wording here.
@@ -14608,6 +14661,8 @@ export const CHAT_TERMINAL = {
   copy: {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',
+    /** IDX-1570: the second part of the Chat | Terminal switch: the agent's own terminal screen (the Terminal PANEL beside the chat is another thing). */
+    terminalLabel: 'Terminal',
     /** ticket 1570: the name of the two-icon Chat | Terminal switch in the top bar and in a chat column. */
     switchLabel: 'Show this chat as',
     chatHint: 'This conversation in the chat view',

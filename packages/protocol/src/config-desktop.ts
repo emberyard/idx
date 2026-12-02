@@ -297,8 +297,8 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > Chats > After a restart).',
-  confirmButton: 'Restart Anyway',
+  detail: 'Restarting stops them midway. Each one is saved first and marked "Interrupted by restart"; press Continue on it after the restart (or turn on Settings > Chats > After a restart).',
+  confirmButton: 'Restart now',
 } as const;
 
 /**
@@ -307,26 +307,47 @@ export const UPDATE_RESTART_GUARD = {
  */
 export const UPDATE_RESTART_SHEET = {
   label: 'Restart to update',
-  checking: 'Checking chats…',
+  checking: 'Checking chats\u2026',
+  /** IDX-1597: one word for the act, everywhere: Restart. */
+  title: (name: string): string => `Restart ${name} now?`,
+  lead: 'What stopping costs, chat by chat:',
   /** Titles listed in the sheet; the rest are counted. */
   maxListed: 5,
-  stateWorking: 'working',
-  stateWaiting: 'waiting for you',
+  /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
+  stateWorking: (carryOn: boolean): string => (carryOn ? 'mid-step: will be cut and resumed' : 'mid-step: will be cut'),
+  stateWaiting: 'waiting on you: nothing lost',
   more: (n: number) => `and ${n} more`,
-  whenFinish: 'Update when they finish',
-  updateNow: 'Update now',
-  updateAnyway: 'Update anyway',
+  /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
+  jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
+  /** One sentence about what happens after. */
+  afterOn: 'Chats continue by themselves after the restart.',
+  afterOff: 'After the restart, press Continue on each chat.',
+  restartNow: 'Restart now',
+  restartAnyway: 'Restart anyway',
   retry: 'Retry',
   cancel: 'Cancel',
-  /** Under the choices: what each one does. */
-  whenFinishHint: 'Chats keep going. The app restarts once none is working or waiting for you.',
-  nowHint: 'Restarting stops them midway.',
-  /** The quiet row while the update is armed. */
-  armed: 'Updating when your chats finish',
-  armedCancel: 'Cancel update',
-  /** How often an armed update asks the host while a chat is still working or waiting, and after a host that did not answer. */
+  /** The Cancel of an armed restart (on the update card). */
+  armedCancel: 'Cancel',
+  /** How often an armed restart asks the host while a chat is still working or waiting, and after a host that did not answer. */
   armedPollMs: 3_000,
   armedRetryMs: 10_000,
+} as const;
+
+/**
+ * IDX-1597: the update card in the sidebar footer. From the first second it says the update is ready; when it is waiting it says why, from live data.
+ * "Updating\u2026" is for files really being prepared (agents, download), never for waiting.
+ */
+export const UPDATE_READY = {
+  title: (version: string): string => `Update ready \u00b7 ${version}`,
+  nothing: 'Nothing is running.',
+  restartNow: 'Restart now',
+  whenFinish: 'When they finish',
+  chats: (working: number, waiting: number): string => {
+    const part = (n: number, what: string): string => `${n} ${n === 1 ? 'chat' : 'chats'} ${what}`;
+    return [working > 0 ? part(working, 'working') : '', waiting > 0 ? part(waiting, 'waiting for you') : ''].filter(Boolean).join(' and ');
+  },
+  waiting: (chats: string, jobs: string): string => ['Waiting: ' + (chats || 'nothing is working') + '.', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
+  restarting: 'Restarting\u2026',
 } as const;
 
 /** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */

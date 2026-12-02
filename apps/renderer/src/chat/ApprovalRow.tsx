@@ -1,8 +1,9 @@
-import { APPROVALS } from '#config';
+import { APPROVALS, STEP_ROWS } from '#config';
 import type { NoticePart } from '@idx/protocol/schemas';
 import { BYPASS_HELD } from '@idx/protocol/config-bypass';
 import { ShieldCheck } from 'lucide-react';
 import { Button, FOLD_HEADER, FoldChevron, useFold } from '../ui';
+import { commandHint } from './stepResult';
 
 const C = APPROVALS.copy;
 const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
@@ -20,9 +21,27 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   const more = a.command.includes('\n') || a.command.length > APPROVALS.copy.inlineChars;
   const fold = useFold(id ?? null, false, { disabled: !more });
   const ran = part.bypassRan;
-  const noCard = ran !== undefined || part.title === C.bypassAllowed;
+  const noCard = part.title === C.bypassAllowed;
+  if (ran !== undefined) {
+    // ticket 1599: a command that ran in Run without asking is a plain step line, not a titled card. The safety note (which kind, why) is ONE quiet
+    // line under it; the command itself is shown once, on its step row. The classifier and what is held are unchanged.
+    const labels = ran.kinds.map((k) => (k in BYPASS_HELD.categories ? BYPASS_HELD.categories[k as keyof typeof BYPASS_HELD.categories].label : k)).join(', ');
+    const hint = commandHint(a.command);
+    return (
+      <div data-approval-row data-level={a.level} data-bypass-ran={ran.kinds.join(' ')} className="text-xs text-muted-foreground">
+        <div className="flex min-w-0 items-center gap-1.5 px-2 py-1">
+          <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
+          <span data-step-label className="type-ui shrink-0 text-foreground">{STEP_ROWS.ranCommand}</span>
+          {hint ? <span data-approval-hint className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}
+          {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
+        </div>
+        <p data-approval-reason data-safety-note className="ml-8 min-w-0 truncate">{STEP_ROWS.safetyNote(labels, a.reason)}</p>
+        {ran.undo ? <p data-bypass-undo className="ml-8 min-w-0">{BYPASS_HELD.copy.undoLabel}: {ran.undo}</p> : null}
+      </div>
+    );
+  }
   return (
-    <div data-approval-row data-level={a.level} data-bypass-ran={ran ? ran.kinds.join(' ') : undefined} className="text-xs text-muted-foreground">
+    <div data-approval-row data-level={a.level} className="text-xs text-muted-foreground">
       <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={more ? fold.open : undefined} disabled={!more} className="w-full justify-start gap-1.5 disabled:opacity-100">
         {more ? <FoldChevron open={fold.open} /> : <span aria-hidden className="size-icon shrink-0" />}
         <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
@@ -32,7 +51,6 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
         <span data-approval-reason className="min-w-0 truncate">· {a.reason}</span>
       </Button>
       {fold.open ? null : <p data-approval-command className="ml-6 min-w-0 truncate type-code-inline">{firstLine(a.command)}{a.command.includes('\n') ? C.moreLines(a.command.split('\n').length - 1) : ''}</p>}
-      {ran?.undo ? <p data-bypass-undo className="ml-6 min-w-0">{BYPASS_HELD.copy.undoLabel}: {ran.undo}</p> : null}
       {fold.open ? (
         <div {...fold.panelProps} className="mb-1 ml-6">
           {a.ruleId ? <p className="mb-0.5">{C.ruleLabel(a.ruleId)}</p> : null}

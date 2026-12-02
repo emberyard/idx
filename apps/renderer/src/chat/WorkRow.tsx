@@ -51,7 +51,7 @@ export function Entry({ entry, live = false, now = 0, foldId }: { entry: WorkEnt
         <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} disabled={empty} className={cn('min-w-0 flex-1 justify-start disabled:opacity-100', STEP_GRID.row)}>
           <Brain aria-hidden className={cn(STEP_GRID.icon, 'text-muted-foreground')} />
           <span className="type-ui shrink-0 text-muted-foreground">{WORK_ROW.thoughtStep}</span>
-          {empty || fold.open ? null : <span data-thought-line title={thinkingLabel(entry.text)} className="type-ui min-w-0 truncate text-foreground">{thoughtLine(entry.text)}</span>}
+          {empty || fold.open ? null : <span data-thought-line title={thinkingLabel(entry.text)} className="type-ui min-w-0 truncate text-subtle-foreground">{thoughtLine(entry.text)}</span>}
           {empty ? null : <Reveal shown={fold.open} className={STEP_GRID.icon}><FoldChevron open={fold.open} className="text-muted-foreground" /></Reveal>}
         </Button>
       </div>

@@ -6,7 +6,6 @@ import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
-import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
 import { isContextMenuKey } from '../lib/dom';
 import { foldersOf, readDrop } from '../lib/dropModel';
@@ -79,7 +78,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
-import { WorkersLine } from './WorkersLine';
+import { StatusLine } from './StatusLine';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -132,7 +131,6 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * take only plain props, so they skip that render (measured: about 62 component renders per key before, live harness).
  */
 const HighRiskArrivalsMemo = memo(HighRiskArrivals);
-const UsageWarningMemo = memo(UsageWarning);
 const SpendBannerMemo = memo(SpendBanner);
 const ContextRingMemo = memo(ContextRing);
 const ModePickerMemo = memo(ModePicker);
@@ -959,7 +957,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
       ) : null}
-      <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -999,7 +996,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
-      {sessionId && !shell ? <WorkersLine sessionId={sessionId} /> : null}
+      {sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
       {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div

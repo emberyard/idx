@@ -1,5 +1,5 @@
 import { AGENT_RUNS, PANEL_MENU } from '#config';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message, Permission } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -133,23 +133,29 @@ describe('IDX-1259 the Agents button in the chat header', () => {
     const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1, 'working'), row(2, 'queued'), row(3, 'done')], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
     renderWithIdx(<><PanelToggles /><AgentsPane projectId="p1" /></>, { client, state: stateWith(reply()) });
     // IDX-1574: running = the 2 running agents of the reply + 1 working worker + 1 queued worker; the 3 finished agents and the finished worker are not counted.
-    expect(await screen.findByRole('button', { name: 'Agents, 4' })).toBeInTheDocument();
+    // IDX-1570: the count is not in the header any more (only Needs you is); Agents is a row of the More menu.
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4'));
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4');
     expect(document.querySelector('[data-agents-badge]')).toHaveTextContent('4 running');
   });
-  it('opens the group on its list with the count, and a second press puts it away', () => {
-    const { store } = open();
-    const button = screen.getByRole('button', { name: 'Agents, 2' });
-    expect(button).toHaveTextContent('2');
-    expect(button).toHaveAttribute('aria-pressed', 'false');
+  it('IDX-1570: opens the group on its list from the More menu, and a second choice puts it away; no running count in the header', async () => {
+    const { store, user } = open();
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
+    const more = async () => { await user.click(screen.getByTestId('panel-more')); return screen.getByRole('menuitemcheckbox', { name: /Agents/ }); };
+    const item = await more();
+    expect(item).toHaveAttribute('aria-checked', 'false');
+    expect(item).not.toHaveTextContent('2');
     useAgentsMemory.getState().activate('s1', 'w');
-    fireEvent.click(button);
+    await user.click(item);
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
     expect(useAgentsMemory.getState().get('s1').active).toBe('all');
     act(() => usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'agents', { cols: 3, rows: 2 })));
-    expect(screen.getByRole('button', { name: 'Agents, 2' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Agents, 2' }));
-    expect(screen.getByRole('button', { name: 'Agents, 2' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByTestId('panel-more')).toHaveAttribute('data-lit');
+    const lit = await more();
+    expect(lit).toHaveAttribute('aria-checked', 'true');
+    await user.click(lit);
+    expect(screen.getByTestId('panel-more')).not.toHaveAttribute('data-lit');
     expect(PANEL_MENU.tabLabel.agents).toBe('Agents');
   });
 });
@@ -162,7 +168,7 @@ describe('IDX-1259 the Agents list', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['n', 'w']);
     expect(document.querySelector('[data-roster-fold]')).toHaveTextContent('Show 3 finished');
-    expect(document.querySelector('[data-roster-footer]')).toHaveTextContent('2 agents · 1 working · 1 needs you');
+    expect(document.querySelector('[data-roster-line-head]')).toHaveTextContent('2 helpers working · 1 needs you');
     fireEvent.click(document.querySelector('[data-roster-fold]')!);
     expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['n', 'w', 's', 'f', 'd']);
     const row = document.querySelector('[data-roster-row="s"]') as HTMLElement;
