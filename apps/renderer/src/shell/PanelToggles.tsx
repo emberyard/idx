@@ -40,7 +40,7 @@ function useHeaderWidth(ref: React.RefObject<HTMLElement | null>): number | null
 /**
  * ticket 1259 / ticket 1570: what you can open beside the chat, named. Four buttons (`TOP_BAR.panelToggles`) with a word each while the header is wide
  * (an icon with the name on hover when it is narrow), each opens its pane or closes it when it is open; the rest are under one More menu with a line
- * of what each is (`TOP_BAR.panelMore`). Needs you is the only count: an amber dot before the word and the count in normal text on Details. The
+ * of what each is (`TOP_BAR.panelMore`). Needs you is the only count: the count in the amber ink after the word on Details (a dot only on the icon-only buttons). The
  * Agents running count is not shown in the header.
  */
 export function PanelToggles() {
@@ -89,10 +89,10 @@ export function PanelToggles() {
             {labelled ? (
               <Button variant="quiet" size="sm" aria-label={name} aria-pressed={lit} {...attrs} {...(dot ? { 'aria-description': TOP_BAR.panelMore.needsYou(needs) } : {})}
                 className={cn('shrink-0 gap-1.5', lit ? 'text-foreground' : 'text-muted-foreground')} onClick={() => toggle(t, lit)}>
-                {dot ? <span data-needs-dot aria-hidden className="size-1.5 shrink-0 rounded-full bg-attn-text" /> : null}
                 <Icon aria-hidden />
                 <span>{name}</span>
-                {dot ? <span data-needs-count className="tabular-nums text-muted-foreground">{needs}</span> : null}
+                {/* IDX-1617: one signal, the count, in the Needs you ink (no dot beside it). The icon-only button below keeps the dot, it has no room for a number. */}
+                {dot ? <span data-needs-count className="tabular-nums text-attn-text">{needs}</span> : null}
               </Button>
             ) : (
               <IconButton size="md" variant="quiet" label={name} aria-pressed={lit} {...attrs} {...(dot ? { 'aria-description': TOP_BAR.panelMore.needsYou(needs) } : {})} onClick={() => toggle(t, lit)}>

@@ -73,15 +73,15 @@ describe('IDX-1570 header panel group', () => {
     expect(within(screen.getByRole('menu')).queryByRole('menuitemcheckbox', { name: /Agents/ })).toBeNull();
     expect(document.querySelector('[data-agents-count]')).toBeNull();
   });
-  it('Needs you is the only count: an amber dot before the word and the count in plain text, no badge; nothing waiting shows none', () => {
+  it('Needs you is the only count: one signal, the count in the amber ink, no dot beside it, no badge (IDX-1617); nothing waiting shows none', () => {
     setWidth(2560);
     const waiting = makeSession({ id: 's1', projectId: 'p1', title: 'x', status: 'needs_you' });
     const perm = { id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 };
     const { unmount } = renderWithIdx(<PanelToggles />, { state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: waiting }, permissions: { s1: [perm] } } });
     const details = screen.getByRole('button', { name: 'Details' });
-    expect(details.querySelector('[data-needs-dot]')).not.toBeNull();
+    expect(details.querySelector('[data-needs-dot]')).toBeNull();
     expect(details.querySelector('[data-needs-count]')?.textContent).toBe('1');
-    expect(details.querySelector('[data-needs-dot]')?.className).toContain('bg-attn-text');
+    expect(details.querySelector('[data-needs-count]')?.className).toContain('text-attn-text');
     expect(details.querySelector('[data-needs-count]')?.className).not.toMatch(/\bbg-/);
     expect(details.getAttribute('aria-description')).toBe(TOP_BAR.panelMore.needsYou(1));
     unmount();

@@ -2598,7 +2598,7 @@ export const TOP_BAR = {
     needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
   },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
-  viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -4519,7 +4519,8 @@ export const PROJECTS_PAGE = {
   needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
-  summary: (projects: number, needs: number, working: number) => [`${projects} ${projects === 1 ? 'project' : 'projects'}`, ...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
+  /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
+  summary: (needs: number, working: number) => [...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',

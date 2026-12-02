@@ -74,7 +74,7 @@ describe('Projects page (ticket 1165)', () => {
     expect(within(p1!).queryByTestId('projects-col-needs')).toBeNull();
     expect(within(p3!).queryByTestId('projects-col-needs')).toBeNull();
     expect(within(p3!).queryByTestId('projects-col-working')).toBeNull();
-    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 projects · 3 need you · 2 working');
+    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 need you · 2 working');
     expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
   });
 
