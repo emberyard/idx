@@ -340,3 +340,23 @@ describe('the running step shows once', () => {
     expect(head.textContent).not.toMatch(/Working|Running/);
   });
 });
+
+describe('IDX-1605 a live turn always shows what it is doing, with a running clock', () => {
+  const thought = makeMessage({ id: 'a-th', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: 'checking the window' }], ts: T + 1000 });
+  it('a turn whose only output so far is a thought reads Thinking with a clock', () => {
+    const s = liveStatus(input([prompt, thought]))!;
+    expect(s.kind).toBe('thinking');
+    expect(s.since).not.toBeNull();
+    expect(liveStatusText(s, 'normal', T + 43_000)).toMatch(/^Thinking.* · \d/);
+  });
+  it('the clock does not depend on the host having spoken', () => {
+    const s = liveStatus(input([prompt, thought], { lastSignalAt: undefined }))!;
+    expect(s.since).toBe(T);
+    // A working chat with no live work row (its last row is a finished reply) still runs a clock from the person's message.
+    const noWork = liveStatus(input([prompt, makeMessage({ id: 'a-x', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'ok' }], ts: T + 2000 })], { lastSignalAt: undefined }))!;
+    expect(noWork.since).not.toBeNull();
+  });
+  it('a chat that is not working (a turn cut by a restart) shows no working line: the restart row says so instead', () => {
+    expect(liveStatus(input([prompt, thought], { status: 'idle' }))).toBeNull();
+  });
+});

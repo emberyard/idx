@@ -149,6 +149,12 @@ export function plainCommand(line: string): string {
   return named.join(' ');
 }
 
+/**
+ * IDX-1605: a name that is only a fragment of a command, never what the job is: a line that only prints (`echo GATE_EXIT=$?`) or only writes a
+ * file (`cat > refetch.py`). The row says "Background job" instead and keeps the command as its quiet text.
+ */
+export const isFragmentName = (name: string): boolean => /^(echo|printf|tee)(\s|$)/.test(name.trim()) || /^cat\s*[>]/.test(name.trim());
+
 const SCRIPT_EXT = new RegExp(`\\.(${BACKGROUND_JOBS.scriptExtensions.join('|')})$`, 'i');
 
 /**

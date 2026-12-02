@@ -26,6 +26,13 @@ describe('IDX-422 transcriptTail', () => {
     expect(transcriptTail([msg('1', 'user', text('hi')), msg('2', 'assistant', call('t1')), msg('3', 'user', result('t1'))])).toBe('tool-pending'); // the result went in, the next step never came
     expect(transcriptTail([msg('1', 'user', text('hi')), msg('2', 'assistant', [...call('t1'), ...text('ok')]), msg('3', 'user', result('t1')), msg('4', 'assistant', text('all done'))])).toBe('complete');
   });
+  it('IDX-1605: a turn with only a thought so far is cut off', () => {
+    const thought: Message['parts'] = [{ type: 'thinking', text: 'checking the window' }];
+    expect(transcriptTail([msg('1', 'user', text('hi')), msg('2', 'assistant', thought)])).toBe('thought-only');
+    expect(transcriptTail([msg('1', 'user', text('hi')), msg('2', 'assistant', [...thought, ...text('done')])])).toBe('complete');
+    const base = { kind: 'claude' as const, archived: false, lastEventAt: NOW - 60_000 };
+    expect(classifyInterrupted({ session: { ...base, status: 'idle' }, pendingPermissions: 0, tail: 'thought-only', now: NOW })).toBe('working');
+  });
   it('queued messages and sub-agent steps do not decide', () => {
     expect(transcriptTail([msg('1', 'user', text('hi')), msg('2', 'assistant', text('done')), { ...msg('3', 'user', text('later')), queued: true }])).toBe('complete');
     expect(transcriptTail([msg('1', 'user', text('hi')), msg('2', 'assistant', text('done')), { ...msg('3', 'assistant', call('x')), parentToolUseId: 'agent' }])).toBe('complete');
