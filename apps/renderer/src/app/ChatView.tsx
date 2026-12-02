@@ -56,6 +56,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { MasterChatContext } from '../master/MasterChatContext';
 import { MasterDigest } from '../master/MasterDigest';
+import { MasterWorkerAsks } from '../master/MasterWorkerAsks';
 import { useMasterHere } from '../master/useMaster';
 
 export function ChatView() {
@@ -231,6 +232,8 @@ export function ChatView() {
           </div>
           {/* ticket 1587 slice 6: what reached the master (one digest card per burst), in a strip above the message box so it never changes the transcript's scroll; display only. */}
           {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="What reached you"><MasterDigest sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
+          {/* ticket 1587 (hand-off): a Worker's question or approval, answered here by the person, labelled with the Worker and its work item. */}
+          {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="Worker questions"><MasterWorkerAsks sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}

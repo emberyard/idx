@@ -1232,6 +1232,10 @@ export const SENDING = {
     edit: 'Edit',
     cancel: 'Cancel',
     cancelled: 'Cancelled · not sent',
+    /** IDX-1606: Edit on a message this window cannot read back: it stays queued. */
+    nothingToEdit: 'Could not read this message back, so it stays queued.',
+    /** IDX-1606: putting the message back in the box failed: it was queued again. */
+    editFailed: 'Could not put the message back in the box, so it was queued again.',
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
@@ -3882,6 +3886,8 @@ export const TURN_ACTUALS = {
     workingFor: (time: string) => `Working for ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'reply' : 'replies'}.`,
     titleLast: (figures: string) => `Last reply: ${figures}.`,
+    /** IDX-1606: replies whose stored time was missing or impossible are left out of the total. */
+    titleUnmeasured: (n: number) => `${n} ${n === 1 ? 'reply has' : 'replies have'} no reliable time and ${n === 1 ? 'is' : 'are'} not counted.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same replies.`,
     titleExplain: `Time is ${PRODUCT_NAME}'s own clock, from the start to the end of each reply. Tokens appear where the agent reports them; cost only for an account billed per token.`,
   },
@@ -4387,6 +4393,8 @@ export const RENDERER = {
   ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
+  /** IDX-1606: while the reader's wheel, touch, key or pointer moved the transcript this recently (ms), the pin waits instead of writing scrollTop against them. */
+  pinQuietMs: 140,
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */

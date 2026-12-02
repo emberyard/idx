@@ -176,3 +176,29 @@ describe('IDX-1519 a running total is not one reply\'s cost', () => {
     expect(chatCostSince(all, 'claude', 99)).toBeNull();
   });
 });
+
+describe('IDX-1606 impossible durations are not measured', () => {
+  const NOW = 1_780_000_000_000;
+  it('a worked time from a missing start (now - 0) counts as not measured, never as time', () => {
+    const bad = sys({ type: 'worked', durationMs: NOW, toolCount: 5 });
+    expect(turnMeasure(bad)).toEqual({ ms: 0, steps: 5, unmeasured: true });
+    const total = chatMeasure([bad, sys({ type: 'worked', durationMs: 60_000, toolCount: 2 })]);
+    expect(total.ms).toBe(60_000);
+    expect(total.steps).toBe(7);
+    expect(total.unmeasuredTurns).toBe(1);
+    expect(measuredTitle(total)).toContain('1 reply has no reliable time');
+    expect(chatClockLabel(total.ms, false)).toBe('Worked 1m');
+  });
+  it('negative and NaN times are not measured too', () => {
+    expect(turnMeasure(sys({ type: 'worked', durationMs: -5, toolCount: 0 }))?.unmeasured).toBe(true);
+  });
+  it('the total never exceeds the time since the chat was created', () => {
+    const m = chatMeasure([sys({ type: 'worked', durationMs: 3_600_000, toolCount: 1 })], undefined, { maxMs: 60_000 });
+    expect(m.ms).toBe(60_000);
+  });
+  it('an open turn that starts at 0 (a row with no time) adds nothing and starts no clock', () => {
+    expect(openTurnStartedAt([{ role: 'user', ts: 0, parts: [{ type: 'text' }] }])).toBeNull();
+    expect(chatWallMs(1000, { startedAt: 0, now: NOW })).toBe(1000);
+    expect(chatWallMs(1000, { startedAt: NOW - 5000, now: NOW })).toBe(6000);
+  });
+});
