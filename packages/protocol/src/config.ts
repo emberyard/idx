@@ -16841,6 +16841,13 @@ export const LABS = {
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-1595: USAGE_LEDGER_STORE.archiveLabId. Ships On: agents delete their chat files after about a month, and the usage record must outlive them.
+      id: 'usage.archive', name: 'Keep a copy of agents\' chat files',
+      what: 'Copies each agent\'s saved chat files (Claude, Codex, Gemini, Grok, Cursor and more) into a private archive, only while the Mac is idle, so usage can still be counted after the agent deletes its own files (Claude Code does after about 30 days).',
+      writes: `Copies into ${PRODUCT_NAME}'s data folder only (usage-archive). The originals are never changed or deleted, and the archive is never deleted by this switch. A size limit applies.`,
+      since: '0.1.96', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // IDX-205: Help ▸ Guide. Read-only. Ships On so a new window can open it before any switch is saved.
       id: 'help.guide', name: 'Guide',
       what: 'Help, the command palette and Settings open a short guide: windows and projects, chats and drafts, approvals and trust, Needs you, usage, phone, Labs and shortcuts. Each key is read from the shortcut list.',

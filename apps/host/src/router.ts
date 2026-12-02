@@ -40,6 +40,7 @@ import type { AcpAgentService } from './acp/acp-agent-service.js';
 import type { UsageLedger } from './usage/usage-ledger.js';
 import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
+import type { LastingUsage } from './usage/lasting-usage.js';
 import type { SupervisorService } from './supervisor/supervisor-service.js';
 import type { TimeLedger } from './time/time-ledger.js';
 import type { SignalsService } from './signals/signals-service.js';
@@ -133,6 +134,8 @@ export interface HostServices {
   usage?: UsageLedger | undefined;
   /** IDX-747 (optional so older test wiring keeps compiling; startHost always passes it). */
   usageSamples?: UsageSamples | undefined;
+  /** IDX-1595: the lasting per-reply usage record (optional so older test wiring keeps compiling; startHost always passes it). */
+  lastingUsage?: LastingUsage | undefined;
   /** Ticket 1526: the whole-Mac activity index (saved chats the agents wrote outside the app). */
   macActivity?: MacActivityIndex | undefined;
   usageMonitor?: UsageMonitor | undefined;
@@ -391,7 +394,16 @@ export function registerCoreHandlers(
     return ok;
   });
   server.handle('usage.timeline', (p) => s.usageTimeline?.timeline(p.from, p.to) ?? { on: false, from: p.from, to: p.to, now: Date.now(), recording: false, since: null, coverage: [], heat: [], hours: [], days: [], projects: [], clis: [], surfaces: [], hurdles: [], wins: { count: 0, examples: [] } });
-  server.handle('usage.reset', () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) }));
+  server.handle('usage.reset', async () => ({ deleted: (s.usage?.reset() ?? 0) + (s.usageSamples?.reset() ?? 0) + (await s.lastingUsage?.reset() ?? 0) }));
+  server.handle('usage.messages.totals', (p) => {
+    if (!s.lastingUsage) throw new RpcError(RpcErrorCode.Conflict, 'The usage record is not available');
+    return s.lastingUsage.totals(p);
+  });
+  server.handle('usage.resets', (p) => s.lastingUsage?.resets(p) ?? []);
+  server.handle('usage.ledgerHealth', () => {
+    if (!s.lastingUsage) throw new RpcError(RpcErrorCode.Conflict, 'The usage record is not available');
+    return s.lastingUsage.health();
+  });
   server.handle('usage.recheck', (p) => s.usageMonitor?.recheck(p.accountId) ?? Promise.resolve([]));
   server.handle('usage.eaters', (p) => s.usage?.eaters(p.sinceMs, s.usageSamples, p.accountId) ?? { rows: [], unassigned: [] });
   server.handle('usage.activity', (p) => {
@@ -437,9 +449,11 @@ export function registerCoreHandlers(
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
     return s.time.export(p.format);
   });
-  server.handle('usage.export', () => {
+  server.handle('usage.export', async () => {
     if (!s.usage) throw new RpcError(RpcErrorCode.Conflict, 'The usage ledger is not available');
-    return s.usage.export();
+    const base = s.usage.export();
+    const msgs = s.lastingUsage ? await s.lastingUsage.exportMessages() : undefined;
+    return msgs ? { ...base, messagesPath: msgs.path, messageRows: msgs.rows } : base;
   });
   server.handle('metrics.record', (p) => { s.metrics?.timing(p.timing, p.ms); return ok; });
 

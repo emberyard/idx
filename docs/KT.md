@@ -31,6 +31,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Review compaction and hand-off (`chats.context-review`) ships on
 - Chat memory record (`chats.memory-record`) ships on
 - Reply snapshots (`files.turn-snapshots`) ships on
+- Keep a copy of agents' chat files (`usage.archive`) ships on
 - Guide (`help.guide`) ships on
 - A copy per chat (`chats.worktree-per-task`) ships on
 - Project memory vectors (`chats.memory-vectors`) ships on

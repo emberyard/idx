@@ -46,6 +46,7 @@ export const LAB_HOMES = {
   'chats.context-review': 'general',
   'chats.memory-record': 'rules',
   'files.turn-snapshots': 'data',
+  'usage.archive': 'data',
   'help.guide': 'general',
   'chats.worktree-per-task': 'general',
   'chats.memory-vectors': 'connections',
@@ -140,6 +141,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'elsewhere', name: 'Chats started elsewhere', line: 'Lists chats each agent saved outside the app.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-elsewhere' }, defaultOn: true, show: show('data') },
   { id: 'signals', name: 'Anonymous usage counts', line: 'Daily counts of which features are used. Never chats, files or names.', group: 'chats', control: { kind: 'lab', labId: 'app.signals' }, defaultOn: true, show: show('data', 'usageSignals', 'Anonymous usage counts') },
   { id: 'snapshots', name: 'Reply snapshots', line: 'Saves the project folder before and after each reply, so a reply can be undone.', group: 'chats', control: { kind: 'lab', labId: 'files.turn-snapshots' }, defaultOn: true, show: show('data') },
+  { id: 'usage-archive', name: 'Keep a copy of agents\' chat files', line: 'Keeps a copy of agents\' chat files, so usage outlives their clean-up.', group: 'chats', control: { kind: 'lab', labId: 'usage.archive' }, defaultOn: true, show: show('data') },
   { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'needs', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: false, reason: 'Moving chats out of your lists needs your yes.', show: show('data') },
   // Ticket 1382: on by default. Limits keep it safe without a prompt (a day-old chat, a crash loop, a chat stopped by you stay put).
   { id: 'restart', name: 'Carry on after a restart', line: 'Chats that were working carry on by themselves. Chats waiting for you ask again.', group: 'chats', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: true, show: show('general', 'autoContinueInterrupted') },
