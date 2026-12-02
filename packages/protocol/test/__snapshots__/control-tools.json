@@ -663,7 +663,7 @@
           "maxLength": 40
         },
         "group": {
-          "description": "A thread name: items with the same name are shown together.",
+          "description": "A group name: items with the same name are shown together.",
           "type": "string",
           "minLength": 1,
           "maxLength": 60
@@ -729,7 +729,7 @@
           ]
         },
         "group": {
-          "description": "A thread name; null removes it.",
+          "description": "A group name; null removes it.",
           "anyOf": [
             {
               "type": "string",

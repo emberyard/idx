@@ -42,7 +42,8 @@ describe('migration v64 (IDX-1587)', () => {
     db.exec(migrations[V66]!);
     const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     expect(cols('work_items')).toContain('grp');
-    expect(cols('orch_children')).toContain('work_item_id');
+    expect(cols('orch_child_items')).toEqual(['child_id', 'work_item_id']);
+    expect(cols('orch_children')).not.toContain('work_item_id'); // the 0.1.86 tables keep every column
     expect(db.prepare("SELECT grp FROM work_items WHERE id = 'i1'").get()).toEqual({ grp: null });
     expect(db.prepare('SELECT id, kind FROM work_updates').all()).toEqual([{ id: 'u1', kind: 'needs_you' }]);
     db.prepare("INSERT INTO work_updates (id, item_id, kind, at, title) VALUES ('u2', 'i1', 'review', 6, 'x')").run();
@@ -513,7 +514,7 @@ describe('WorkService', () => {
       chat('h');
       svc.create({ title: 'Working', ownerChatId: 'w' });
       svc.create({ title: 'Waits', ownerChatId: 'n' });
-      const mixed = svc.create({ title: 'Mixed', ownerChatId: 'w' });
+      const mixed = svc.create({ title: 'Mixed' });
       svc.link({ id: mixed.id, sessionId: 'h', role: 'helper' });
       svc.tick();
       needs.set('n', 'answer');
@@ -531,13 +532,14 @@ describe('WorkService', () => {
       expect(svc.updates({ since: 0 }).groups.flatMap((g) => g.updates).map((x) => x.kind)).toEqual(['review', 'done']);
     });
 
-    it('create with an owner that already owns an open item returns that item (no second item for a worker)', () => {
+    it('work.create for an owner that already owns an open item is refused (Conflict): no second item, nothing existing is touched; a closed item frees the owner', () => {
       const { svc, chat } = make();
       chat('a');
       const one = svc.create({ title: 'First line', ownerChatId: 'a', by: 'master' });
-      const two = svc.create({ title: 'Another title', ownerChatId: 'a', by: 'master' });
-      expect(two.id).toBe(one.id);
+      try { svc.create({ title: 'Another title', ownerChatId: 'a', by: 'master' }); expect.unreachable(); } catch (e) { expect((e as { code: number }).code).toBe(RpcErrorCode.Conflict); expect((e as Error).message).toBe(M.copy.ownerHasItem); }
       expect(svc.list({ all: true })).toHaveLength(1);
+      svc.update({ id: one.id, closed: true });
+      expect(svc.create({ title: 'Next', ownerChatId: 'a' }).id).not.toBe(one.id);
     });
 
     it('adoptWorker: a new item titled by the task\'s first line (cut), the worker as owner, made by the master, no update recorded', () => {
@@ -553,18 +555,34 @@ describe('WorkService', () => {
       expect(svc.updates({ since: 0 }).groups).toEqual([]);
     });
 
-    it('adoptWorker with an existing item of the project: the worker joins it as owner (the old owner becomes a helper); another project\'s item is not used', () => {
-      const { svc, chat } = make();
-      chat('old'); chat('w'); chat('x');
+    it('adoptWorker with a named item of the project: the worker joins; an owner the item has is NEVER replaced (the worker is a helper); a free item or a gone owner gives it the owner place', () => {
+      const { svc, chat, sessions } = make();
+      chat('old'); chat('w'); chat('w2');
       const item = svc.create({ title: 'Landing', ownerChatId: 'old' });
       const joined = svc.adoptWorker({ sessionId: 'w', projectId: 'p1', task: 'More work', itemId: item.id })!;
       expect(joined.id).toBe(item.id);
-      expect(joined.owner?.sessionId).toBe('w');
-      expect(joined.chats.find((c) => c.sessionId === 'old')?.role).toBe('helper');
+      expect(joined.owner?.sessionId).toBe('old');
+      expect(joined.chats.find((c) => c.sessionId === 'w')?.role).toBe('helper');
+      const empty = svc.create({ title: 'No owner yet' });
+      expect(svc.adoptWorker({ sessionId: 'w2', projectId: 'p1', task: 'x', itemId: empty.id })!.owner?.sessionId).toBe('w2');
+      sessions.delete('old'); // the owner chat is gone
+      chat('w3');
+      expect(svc.adoptWorker({ sessionId: 'w3', projectId: 'p1', task: 'y', itemId: item.id })!.owner?.sessionId).toBe('w3');
+    });
+
+    it('adoptWorker never joins an item of another project, an item with no project, or a closed item: it makes a new one instead', () => {
+      const { svc, chat } = make();
+      chat('x'); chat('y'); chat('z');
       const other = svc.create({ title: 'Elsewhere', projectId: 'p2' });
-      const made = svc.adoptWorker({ sessionId: 'x', projectId: 'p1', task: 'Third', itemId: other.id })!;
-      expect(made.id).not.toBe(other.id);
-      expect(svc.list({ all: true })).toHaveLength(3);
+      const none = svc.create({ title: 'No project', projectId: null });
+      const closed = svc.create({ title: 'Closed' });
+      svc.update({ id: closed.id, closed: true });
+      for (const [sid, it] of [['x', other], ['y', none], ['z', closed]] as const) {
+        const made = svc.adoptWorker({ sessionId: sid, projectId: 'p1', task: `Task ${sid}`, itemId: it.id })!;
+        expect(made.id).not.toBe(it.id);
+        expect(made.owner?.sessionId).toBe(sid);
+        expect(svc.get(it.id).chats.some((c) => c.sessionId === sid)).toBe(false);
+      }
     });
 
     it('adoptWorker with the switch off writes nothing and never throws', () => {

@@ -1,3 +1,5 @@
+import { CLI_BRIDGE } from '#config';
+import { idxReadToolOf } from '@idx/protocol/config-control';
 import { MASTER_CHAT, WORK_PRIORITIES, WORK_STATES, type WorkPriority, type WorkState } from '@idx/protocol/config-master';
 
 /** One result row, read from the master's own `idx_work_find` / `idx_work_list` tool result (the app's tool server answers JSON; never the model's prose). */
@@ -22,9 +24,11 @@ export interface FoundRow {
   excerptMessageId: string | null;
 }
 
-const isTool = (name: string): boolean => MASTER_CHAT.results.tools.some((t) => name === t || name.endsWith(`__${t}`));
-/** True for a work-list tool call (the app's tool server prefixes its name). */
-export const isWorkResultTool = (name: string): boolean => isTool(name);
+/**
+ * True only for a work-list tool of THE APP'S OWN tool server (`CLI_BRIDGE.serverName`, the name the app registers it under), in the naming each agent
+ * gives it (`mcp__idx__x`, `idx__x`, ...). A tool of any other server that happens to end in the same name is not the app's answer and draws nothing.
+ */
+export const isWorkResultTool = (name: string): boolean => idxReadToolOf(name, CLI_BRIDGE.serverName, MASTER_CHAT.results.tools) !== null;
 
 const rec = (v: unknown): Record<string, unknown> | null => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);

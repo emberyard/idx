@@ -871,9 +871,24 @@ export class CliBridge {
     const o = this.lead(caller);
     if (o.isChild(caller!)) throw new ControlError('not_allowed', ORCH_MCP.workerCannotLead);
     const batch = Array.isArray(a.workers) ? a.workers as Array<Record<string, unknown>> : null;
+    // IDX-1587: an item a worker is asked to join is checked BEFORE anything starts (every worker of a list first), against the caller's own project.
+    for (const w of batch ?? [a]) if (typeof w.itemId === 'string') await this.checkWorkItem(w.itemId, caller!);
     if (batch) return this.startBatch(batch, caller!, o);
     if (typeof a.cli !== 'string' || typeof a.task !== 'string') throw new ControlError('bad_input', LEAD.needOne);
     return this.startOne({ cli: a.cli, task: a.task, accountId: a.accountId, model: a.model, itemId: a.itemId }, caller!, o);
+  }
+
+  /**
+   * The item a worker may join: it exists, is open, belongs to the calling chat's own project (an item with no project is refused), and is not
+   * one the caller owns (a chat never changes an item it owns). The same not-owner rule as idx_work_update; a named item never loses its owner
+   * (the host adds the worker as a helper when it has one).
+   */
+  private async checkWorkItem(itemId: string, caller: string): Promise<void> {
+    const row = await this.rpc()('work.get', { id: itemId });
+    if (row.closed) throw new ControlError('conflict', MASTER_CHAT.copy.itemNotOpen);
+    const me = await this.session(caller);
+    if (row.projectId === null || row.projectId !== me.projectId) throw new ControlError('not_allowed', MASTER_CHAT.copy.itemElsewhere);
+    this.notOwner(row, caller, caller);
   }
 
   private takeStart(caller: string): void {

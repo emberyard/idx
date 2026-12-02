@@ -9,10 +9,11 @@ import { relativeAge } from '../lib/format';
 import { ChatMark } from '../sidebar/marks';
 import { useChatAttention } from '../store/attention';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { Button, DropdownMenu, Input, toast, Tooltip, type MenuEntry } from '../ui';
+import { Button, DropdownMenu, Input, TextLink, toast, Tooltip, type MenuEntry } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { type FoundRow, isWorkResultTool, parseWorkResult } from './findRows';
 import { workAttention } from './workLook';
+import { useWorkRows } from './useMaster';
 
 const R = MASTER_CHAT.results.copy;
 const GROUP = MASTER_CHAT.master.copy;
@@ -20,7 +21,7 @@ const GROUP = MASTER_CHAT.master.copy;
 /** A control that cannot apply keeps its place, dimmed, with the reason on hover and focus (the ticket 473 rule). Pressing it does nothing. */
 function Control({ label, reason, onClick, pressed, id, ...rest }: { label: string; reason?: string | undefined; onClick?: (() => void) | undefined; pressed?: boolean | undefined; id: string } & Record<string, unknown>) {
   const btn = (
-    <Button type="button" size="xs" variant="secondary" data-row-action={id} aria-pressed={pressed} {...(reason ? { 'aria-disabled': true, 'data-dimmed': '', 'data-reason': reason, 'aria-description': reason, className: 'cursor-default text-muted-foreground' } : {})}
+    <Button type="button" size="sm" variant="secondary" data-row-action={id} aria-pressed={pressed} {...(reason ? { 'aria-disabled': true, 'data-dimmed': '', 'data-reason': reason, 'aria-description': reason, className: 'cursor-default text-muted-foreground' } : {})}
       onClick={(e) => { if (reason) { e.preventDefault(); return; } onClick?.(); }} {...rest}>{label}</Button>
   );
   return reason ? <Tooltip label={reason}>{btn}</Tooltip> : btn;
@@ -44,8 +45,8 @@ function NoteBox({ chatId, title, onDone }: { chatId: string; title: string; onD
     <form data-row-note className="mt-1 flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <Input size="sm" autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={R.notePlaceholder} aria-label={R.noteLabel(title)}
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onDone(); } }} />
-      <Button type="submit" size="xs" variant="primary" disabled={busy || text.trim() === ''}>{R.noteSend}</Button>
-      <Button type="button" size="xs" variant="quiet" onClick={onDone}>{R.noteCancel}</Button>
+      <Button type="submit" size="sm" variant="primary" disabled={busy || text.trim() === ''}>{R.noteSend}</Button>
+      <Button type="button" size="sm" variant="quiet" onClick={onDone}>{R.noteCancel}</Button>
     </form>
   );
 }
@@ -61,15 +62,20 @@ function PriorityControl({ row, priority, disabledReason, onChosen }: { row: Fou
   const entries: MenuEntry[] = open ? MASTER_CHAT.priorityOrder.map((p) => ({ kind: 'item' as const, id: `priority-${p}`, label: R.priority[p], checked: p === priority, onSelect: () => choose(p) })) : [];
   return (
     <DropdownMenu label={R.setPriority} align="start" open={open} onOpenChange={setOpen} entries={entries}
-      trigger={(p) => <Button {...p} type="button" size="xs" variant="secondary" data-row-action="priority">{R.setPriority}</Button>} />
+      trigger={(p) => <Button {...p} type="button" size="sm" variant="secondary" data-row-action="priority">{R.setPriority}</Button>} />
   );
 }
 
-function ResultRow({ row, now }: { row: FoundRow; now: number }) {
+function ResultRow({ row: raw, now, projectId, items }: { row: FoundRow; now: number; projectId: string | null; items: ReadonlySet<string> | null }) {
   const actions = useActions();
   const store = useIdxStore();
   const makeOps = useChatActionOps({ confirm: (run) => run() });
-  const chatId = row.chatId;
+  // Controls act only on what the host confirms is in THIS project: a chat of the window's store in this project, an item `work.list` returned for it.
+  // Anything else keeps its row but is dimmed (the row's words came from a tool result, which is data).
+  const known = useIdx((s) => (raw.chatId ? s.sessions[raw.chatId] : undefined));
+  const chatId = raw.chatId !== null && known !== undefined && known.projectId === projectId ? raw.chatId : null;
+  const quoteKnown = useIdx((s) => (raw.excerptChatId ? s.sessions[raw.excerptChatId] : undefined));
+  const row: FoundRow = { ...raw, chatId, itemId: raw.itemId !== null && items !== null && items.has(raw.itemId) ? raw.itemId : null, excerptChatId: quoteKnown !== undefined && quoteKnown.projectId === projectId ? raw.excerptChatId : null };
   const session = useIdx((s) => (chatId ? s.sessions[chatId] : undefined));
   const live = useIdx((s) => (chatId ? s.live[chatId] === true : false));
   // The state is the ONE attention function's, read live from the chat (same words and marks as the sidebar); a chat that is not here falls back to the tool's snapshot.
@@ -106,12 +112,12 @@ function ResultRow({ row, now }: { row: FoundRow; now: number }) {
       {row.did ? <p data-result-did className="truncate text-sm text-muted-foreground">{row.did}</p> : null}
       {row.excerpt ? (
         <div className="flex flex-col gap-0.5">
-          <blockquote data-result-quote className="border-l-2 border-border pl-2 text-sm italic text-foreground">{row.excerpt}</blockquote>
+          <blockquote data-result-quote className="text-sm italic text-foreground">{`\u201c${row.excerpt}\u201d`}</blockquote>
           {row.excerptChatId && row.excerptAt !== null ? (
-            <button type="button" data-result-from className="w-fit text-xs text-muted-foreground underline focus-ring" title={R.fromChatHint(quoteTitle)}
+            <TextLink data-result-from className="w-fit text-xs" aria-label={R.fromChatHint(quoteTitle)}
               onClick={() => { const pid = quoteChat?.projectId ?? session?.projectId; if (pid && row.excerptMessageId) void actions.revealMessage({ projectId: pid, sessionId: row.excerptChatId!, messageId: row.excerptMessageId, ts: row.excerptAt! }); else if (pid) void actions.openChat(pid, row.excerptChatId!); }}>
               {R.fromChat(quoteTitle, relativeAge(now - row.excerptAt))}
-            </button>
+            </TextLink>
           ) : null}
         </div>
       ) : null}
@@ -134,14 +140,16 @@ function ResultRow({ row, now }: { row: FoundRow; now: number }) {
  * function, one visual map), priority, last activity, and Open chat / Send a note / Set priority / Stop / Archive / Pin chat; a control that cannot
  * apply stays in place, dimmed, with its reason. A quoted excerpt shows the quote and "from chat <title> . <time>", which scrolls to that message.
  */
-export function MasterResults({ calls }: { calls: readonly ToolCall[] }) {
+export function MasterResults({ calls, projectId }: { calls: readonly ToolCall[]; projectId: string | null }) {
+  const rowsRead = useWorkRows(projectId, projectId !== null);
+  const items = useMemo(() => (Array.isArray(rowsRead) ? new Set(rowsRead.map((r) => r.id)) : null), [rowsRead]);
   const results = calls.filter((c) => isWorkResultTool(c.name) && c.output !== null && !c.isError).map((c) => ({ id: c.id, rows: parseWorkResult(c.output) })).filter((r) => r.rows.length > 0);
   const now = Date.now();
   if (results.length === 0) return null;
   return (
     <div data-master-results className="flex min-w-0 flex-col gap-2">
       {results.map((r) => (
-        <ul key={r.id} aria-label={R.rowsLabel} className="flex flex-col gap-2">{r.rows.map((row) => <ResultRow key={row.key} row={row} now={now} />)}</ul>
+        <ul key={r.id} aria-label={R.rowsLabel} className="flex flex-col gap-2">{r.rows.map((row) => <ResultRow key={row.key} row={row} now={now} projectId={projectId} items={items} />)}</ul>
       ))}
     </div>
   );

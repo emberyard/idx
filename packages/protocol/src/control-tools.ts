@@ -126,7 +126,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     projectId: projectId.optional().describe('A project id; empty = this chat\'s project when a chat is linked, else none.'),
     priority: z.enum(WORK_PRIORITIES).optional(),
     ticket: z.string().trim().min(1).max(W.limits.ticketChars).optional().describe('A ticket key, e.g. IDX-12.'),
-    group: z.string().trim().min(1).max(W.limits.groupChars).optional().describe('A thread name: items with the same name are shown together.'),
+    group: z.string().trim().min(1).max(W.limits.groupChars).optional().describe('A group name: items with the same name are shown together.'),
     chatId: chatId.optional().describe('The chat that owns this piece of work. Not this chat itself.'), idempotencyKey,
   }),
   t('idx_work_update', 'orchestrate', 'undoable', true, 'Change a work item', W.copy.tools.update, {
@@ -134,7 +134,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     title: z.string().trim().min(1, W.copy.titleBlank).max(W.limits.titleChars).optional(),
     priority: z.enum(WORK_PRIORITIES).optional(),
     ticket: z.string().trim().min(1).max(W.limits.ticketChars).nullable().optional().describe('A ticket key; null removes it.'),
-    group: z.string().trim().min(1).max(W.limits.groupChars).nullable().optional().describe('A thread name; null removes it.'),
+    group: z.string().trim().min(1).max(W.limits.groupChars).nullable().optional().describe('A group name; null removes it.'),
     closed: z.boolean().optional().describe('true closes the item, false reopens it.'),
     linkChatId: chatId.optional().describe('Link this chat to the item as a helper.'), idempotencyKey,
   }),

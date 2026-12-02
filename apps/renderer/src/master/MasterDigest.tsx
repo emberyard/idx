@@ -26,8 +26,8 @@ function UpdateButtons({ u, chat, armKey }: { u: WorkUpdate; chat: { projectId: 
   const open = guardKeyboard(armed, () => { if (chat) void actions.openChat(chat.projectId, chat.id); });
   return (
     <span className="flex shrink-0 items-center gap-1.5">
-      {u.kind === 'needs_you' ? <Button type="button" size="xs" variant="secondary" data-digest-action="answer" disabled={!chat} onClick={open}>{D.answer}</Button> : null}
-      <Button type="button" size="xs" variant="secondary" data-digest-action="open" disabled={!chat} onClick={open}>{D.openChat}</Button>
+      {u.kind === 'needs_you' ? <Button type="button" size="sm" variant="secondary" data-digest-action="answer" disabled={!chat} onClick={open}>{D.answer}</Button> : null}
+      <Button type="button" size="sm" variant="secondary" data-digest-action="open" disabled={!chat} onClick={open}>{D.openChat}</Button>
     </span>
   );
 }

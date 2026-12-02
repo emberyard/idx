@@ -13,7 +13,7 @@ import { activityOf } from '../cli-bridge/orchestrate.js';
 import type { WorkInfo } from '../worktree/worktree-service.js';
 
 interface Row {
-  child_id: string; main_id: string; session_id: string | null; task: string; cli: string; profile_id: string; model: string | null; note: string | null; work_item_id: string | null;
+  child_id: string; main_id: string; session_id: string | null; task: string; cli: string; profile_id: string; model: string | null; note: string | null;
   created_at: number; started_at: number | null; finished_at: number | null; stopped: number; result_json: string | null;
 }
 
@@ -109,6 +109,10 @@ export class OrchestrationService {
     return r ? { mainId: r.main_id, childId: r.child_id, task: r.task } : undefined;
   }
 
+  private itemOf(childId: string): string | null {
+    return (this.d.db.prepare('SELECT work_item_id FROM orch_child_items WHERE child_id = ?').get(childId) as { work_item_id: string } | undefined)?.work_item_id ?? null;
+  }
+
   async delegate(p: OrchDelegateParams): Promise<OrchDelegateResult> {
     const lab = this.d.lab();
     if (!lab.on) throw new RpcError(RpcErrorCode.Conflict, ORCHESTRATION.errors.labOff);
@@ -143,8 +147,10 @@ export class OrchestrationService {
     }
     const id = randomUUID();
     const note = gate.switchedFrom ? ORCHESTRATION.copy.quotaSwitched(label(gate.switchedFrom), label(gate.profileId)) : null;
-    this.d.db.prepare('INSERT INTO orch_children (child_id, main_id, task, cli, profile_id, model, note, created_at, work_item_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(id, p.mainId, task, p.cli, gate.profileId, p.model ?? null, note, this.d.now(), p.itemId ?? null);
+    this.d.db.prepare('INSERT INTO orch_children (child_id, main_id, task, cli, profile_id, model, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, p.mainId, task, p.cli, gate.profileId, p.model ?? null, note, this.d.now());
+    // IDX-1587: the work item the worker was asked to join, read when its chat exists (a queued worker starts later).
+    if (p.itemId) this.d.db.prepare('INSERT OR REPLACE INTO orch_child_items (child_id, work_item_id) VALUES (?, ?)').run(id, p.itemId);
     await this.pump();
     const row = this.byId(id);
     if (!row) throw new RpcError(RpcErrorCode.InternalError, ORCHESTRATION.errors.gone);
@@ -208,7 +214,7 @@ export class OrchestrationService {
         fromSessionId: r.main_id,
       });
       this.d.db.prepare('UPDATE orch_children SET session_id = ? WHERE child_id = ?').run(child.id, r.child_id);
-      try { this.d.started?.({ mainId: r.main_id, childId: r.child_id, sessionId: child.id, projectId: main.projectId, task: r.task, itemId: r.work_item_id }); } catch (e) { this.d.log(`orchestration: started hook ${r.child_id}: ${(e as Error).message}`); }
+      try { this.d.started?.({ mainId: r.main_id, childId: r.child_id, sessionId: child.id, projectId: main.projectId, task: r.task, itemId: this.itemOf(r.child_id) }); } catch (e) { this.d.log(`orchestration: started hook ${r.child_id}: ${(e as Error).message}`); }
       this.d.changed(r.main_id);
       let text = r.task;
       try {
@@ -252,7 +258,7 @@ export class OrchestrationService {
   rerun(childId: string): Promise<OrchDelegateResult> {
     const r = this.byId(childId);
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
-    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(r.work_item_id ? { itemId: r.work_item_id } : {}) });
+    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(this.itemOf(r.child_id) ? { itemId: this.itemOf(r.child_id)! } : {}) });
   }
 
   /** A note for a worker that has a chat. A queued worker has not started. */

@@ -278,10 +278,11 @@ export class WorkService {
     if (open >= M.limits.itemsMax) throw new RpcError(RpcErrorCode.Conflict, M.copy.tooMany);
     const owner = p.ownerChatId ? this.d.session(p.ownerChatId) : undefined;
     if (p.ownerChatId && !owner) throw new RpcError(RpcErrorCode.NotFound, M.copy.chatNotFound);
-    // A chat owns one open item at a time: asking again for the same owner returns that item (a worker the app already gave an item).
-    if (p.ownerChatId) {
-      const have = this.d.db.prepare("SELECT i.* FROM work_items i JOIN work_item_chats c ON c.work_item_id = i.id WHERE c.session_id = ? AND c.role = 'owner' AND i.closed = 0 ORDER BY i.created_at DESC LIMIT 1").get(p.ownerChatId) as ItemRow | undefined;
-      if (have) return this.row(have, this.d.needs(), this.d.now());
+    // A chat owns one open item at a time. A second add for an owner that already has one is refused (never a second item, and never a result the
+    // caller could treat as new: the tool path records an Undo that closes what it made). The app's own adoption of a worker is the only path that
+    // makes an item for a fresh chat, and a fresh chat owns none.
+    if (p.ownerChatId && this.d.db.prepare("SELECT 1 FROM work_item_chats c JOIN work_items i ON i.id = c.work_item_id WHERE c.session_id = ? AND c.role = 'owner' AND i.closed = 0 LIMIT 1").get(p.ownerChatId)) {
+      throw new RpcError(RpcErrorCode.Conflict, M.copy.ownerHasItem, { code: 'owner_has_item' });
     }
     const by: WorkBy = p.by ?? 'person';
     const now = this.d.now();
@@ -360,8 +361,14 @@ export class WorkService {
   adoptWorker(e: { sessionId: string; projectId: string; task: string; itemId?: string | null | undefined }): WorkRow | null {
     if (!this.on()) return null;
     try {
+      // A named item must be open and in the worker's own project (never a no-project item). It never loses an owner it has: the worker takes the
+      // owner place only when the item has none (or its owner chat is gone); otherwise it joins as a helper.
       const named = e.itemId ? this.d.db.prepare('SELECT * FROM work_items WHERE id = ? AND closed = 0').get(e.itemId) as ItemRow | undefined : undefined;
-      if (named && (named.project_id === null || named.project_id === e.projectId)) return this.link({ id: named.id, sessionId: e.sessionId, role: 'owner' });
+      if (named && named.project_id === e.projectId) {
+        const owner = this.d.db.prepare("SELECT session_id FROM work_item_chats WHERE work_item_id = ? AND role = 'owner'").get(named.id) as { session_id: string } | undefined;
+        const free = owner === undefined || this.d.session(owner.session_id) === undefined;
+        return this.link({ id: named.id, sessionId: e.sessionId, role: free ? 'owner' : 'helper' });
+      }
       const first = oneLine(e.task.split('\n').find((l) => l.trim() !== '') ?? e.task);
       return this.create({ title: clip(first, M.limits.titleChars) || e.task.slice(0, M.limits.titleChars), projectId: e.projectId, ownerChatId: e.sessionId, by: 'master' });
     } catch (err) {

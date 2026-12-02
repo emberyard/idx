@@ -3,6 +3,7 @@ import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { methods, type LabRow, type Message, type WorkRow, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
@@ -97,6 +98,7 @@ class FakeApp {
       case 'work.find': return this.works.filter((w) => w.title.includes(p.query as string)).map((w) => ({ ...w, id: w.id, kind: 'item' as const, matchedOn: 'title' as const, excerpt: 'old text', excerptAt: 5, excerptSessionId: 's3', excerptMessageId: 'm9', matches: [] }));
       case 'work.create': {
         const owner = p.ownerChatId ? this.s(p.ownerChatId as string) : undefined;
+        if (owner && this.works.some((w) => !w.closed && w.owner?.sessionId === owner.id)) throw new RpcError(RpcErrorCode.Conflict, MASTER_CHAT.copy.ownerHasItem);
         const w: WorkRow = {
           id: `w${this.nextId++}`, title: p.title as string, projectId: (p.projectId as string | undefined) ?? owner?.projectId ?? null, state: 'open', closed: false,
           priority: (p.priority as 'high' | undefined) ?? 'normal', priorityBy: p.priority ? (p.by as 'master') : 'person', ticket: (p.ticket as string | undefined) ?? null, group: (p.group as string | undefined) ?? null,
@@ -716,7 +718,39 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated).toEqual([]);
   });
 
+  const item = (o: Partial<WorkRow> & { id: string }): WorkRow => ({
+    title: o.id, projectId: 'p1', state: 'open', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'person',
+    owner: null, chats: [], lastActivityAt: null, did: null, needs: null, ...o,
+  });
+
+  it('IDX-1587 security: a named item is checked BEFORE any worker starts: unknown, closed, another project, no project, or one the caller owns is refused', async () => {
+    const app = r.app;
+    const callerProject = (app as unknown as { s(id: string): { projectId: string } }).s('s3').projectId;
+    app.works.push(item({ id: 'good', projectId: callerProject }), item({ id: 'closed', closed: true, state: 'done', projectId: callerProject }), item({ id: 'other', projectId: 'elsewhere' }), item({ id: 'none', projectId: null }),
+      item({ id: 'mine', projectId: callerProject, owner: { sessionId: 's3', missing: false, title: 't', kind: 'claude', model: null } }));
+    await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', itemId: 'nope' }), 'not_found');
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', itemId: 'closed' }), 'conflict')).toBe(MASTER_CHAT.copy.itemNotOpen);
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', itemId: 'other' }), 'not_allowed')).toBe(MASTER_CHAT.copy.itemElsewhere);
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', itemId: 'none' }), 'not_allowed')).toBe(MASTER_CHAT.copy.itemElsewhere);
+    expect(await err(as('s3', 'idx_worker_start', { cli: 'claude', task: 'x', itemId: 'mine' }), 'not_allowed')).toBe(MASTER_CHAT.copy.ownerOwn);
+    // a list: one bad item stops the whole call before the first worker starts
+    await err(as('s3', 'idx_worker_start', { workers: [{ cli: 'claude', task: 'A', itemId: 'good' }, { cli: 'claude', task: 'B', itemId: 'other' }] }), 'not_allowed');
+    expect(delegated).toEqual([]);
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'ok', accountId: 'personal', itemId: 'good' }));
+    expect(delegated).toHaveLength(1);
+  });
+
+  it('IDX-1587 security: idx_work_add for a chat that already owns an item is refused (no second item, nothing to Undo)', async () => {
+    r.app.works.push(item({ id: 'first', owner: { sessionId: 's3', missing: false, title: 't', kind: 'claude', model: null } }));
+    const before = r.app.works.length;
+    expect(await err(r.bridge.call('idx_work_add', { title: 'Again', chatId: 's3' }), 'conflict')).toBe(MASTER_CHAT.copy.ownerHasItem);
+    expect(r.app.works).toHaveLength(before);
+    expect(r.app.works.find((w) => w.id === 'first')!.closed).toBe(false);
+  });
+
   it('IDX-1587: idx_worker_start passes the item to join (one worker, and in a list); no item named passes nothing', async () => {
+    const project = (r.app as unknown as { s(id: string): { projectId: string } }).s('s3').projectId;
+    r.app.works.push(item({ id: 'item-1', projectId: project }), item({ id: 'item-2', projectId: project }));
     await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Join', accountId: 'personal', itemId: 'item-1' }));
     expect(delegated.at(-1)).toMatchObject({ task: 'Join', itemId: 'item-1' });
     await ok(as('s3', 'idx_worker_start', { workers: [{ cli: 'claude', task: 'A', itemId: 'item-2' }, { cli: 'claude', task: 'B' }] }));
