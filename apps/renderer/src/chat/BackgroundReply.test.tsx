@@ -32,7 +32,7 @@ describe('ticket 926: background task reply', () => {
     usePrefs.getState().update({ openBackgroundReplies: true });
   });
 
-  it('IDX-1247: IDX-1593: a background reply starts open by default; an explicit Off stays Off', () => {
+  it('IDX-1593: a background reply starts open by default; an explicit Off stays Off', () => {
     expect(DEFAULT_PREFS.openBackgroundReplies).toBe(true);
     expect(sanitizePrefs({}).openBackgroundReplies).toBe(true);
     expect(sanitizePrefs({ openBackgroundReplies: false, prefsChosen: ['openBackgroundReplies'] }).openBackgroundReplies).toBe(false);

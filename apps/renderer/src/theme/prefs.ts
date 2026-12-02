@@ -367,7 +367,7 @@ function sectionOrderOf(raw: unknown): SidebarSection[] {
  * Ticket 1385: only where a build with the old default ever ran (`oldDefaultOn`). Every stable release (0.1.67 to 0.1.88) shipped shortcut
  * hints on; only Nightly and dev builds of 21 to 23 Nov had them off. So on the stable app a stored Off was always the person's choice and stays.
  */
-/** IDX-1593: `terminalCopyOnSelect` and `openBackgroundReplies` were off in every build (stable too), so a stored false from any flavor is the old default. */
+/** ticket 1593: `terminalCopyOnSelect` and `openBackgroundReplies` were off in every build (stable too), so a stored false from any flavor is the old default. */
 export const FLIPPED_PREFS = {
   showShortcutHints: { was: false, oldDefaultOn: ['nightly', 'dev'] },
   terminalCopyOnSelect: { was: false, oldDefaultOn: ['prod', 'nightly', 'dev'] },
