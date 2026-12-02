@@ -781,6 +781,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return sessionsRef.quickStart({ ...p, role: 'master', masterAll: true } as unknown as Parameters<SessionService['quickStart']>[0]);
     },
   });
+  try { master.fixDefaultNames(); } catch (e) { log('master names could not be fixed', e); }
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   // IDX-1555: a project worked in from a terminal is not Dormant: the cards read the Past chats index's per-folder times (one cached grouped read; built below).

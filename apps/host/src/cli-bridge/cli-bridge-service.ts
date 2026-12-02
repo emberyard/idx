@@ -108,6 +108,12 @@ const linkOf = (id: string, title: string | null): { link?: string } => {
   const link = chatLinkMarkdown(title === null ? null : clip(title, L.titleMaxChars), id);
   return link ? { link } : {};
 };
+/** IDX-1587: a list page starts here (the cursor is the offset, as text), and says plainly whether more is left. */
+const pageStart = (cursor: string | undefined): number => (cursor !== undefined && /^\d+$/.test(cursor) ? Number(cursor) : 0);
+const pageInfo = (from: number, limit: number, total: number): { truncated: boolean; nextCursor: string | null; page: string } => {
+  const end = Math.min(from + limit, total);
+  return { truncated: end < total, nextCursor: end < total ? String(end) : null, page: end < total ? `Showing ${from + 1} to ${end} of ${total}. Pass nextCursor as cursor for the rest.` : `Showing ${total === 0 ? 0 : from + 1} to ${end} of ${total}. Nothing is cut.` };
+};
 const words = (key: string): string => key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/Usd\b/g, 'USD').toLowerCase();
 const shown = (v: unknown): string => (v === true ? 'on' : v === false ? 'off' : typeof v === 'number' ? String(v) : typeof v === 'string' ? (v === '' ? 'empty' : clip(v, L.shownValueChars)) : v === null || v === undefined ? 'default' : 'changed');
 
@@ -320,8 +326,10 @@ export class CliBridge {
       case 'idx_status': return this.status(sw.chatText);
       case 'idx_settings_list': return { settings: this.visibleSettings().map(([k, r]) => this.describe(k, r)) };
       case 'idx_settings_get': return this.describe(s('key')!, this.settingRow(s('key')!));
-      case 'idx_projects_list': return this.projects(a.includeArchived === true, lim());
-      case 'idx_chats_list': return this.chats({ projectId: s('projectId') ?? await this.masterScope(claimed ?? caller), state: s('state'), includeArchived: a.includeArchived === true, limit: lim(), titles: sw.chatText });
+      case 'idx_projects_list': return this.projects(a.includeArchived === true, lim(), s('cursor'));
+      case 'idx_overview': return this.overview(a, sw.chatText, lim(), claimed ?? caller);
+      case 'idx_team_lead': return this.teamLead(s('projectId')!, a.create === true, caller);
+      case 'idx_chats_list': return this.chats({ projectId: s('projectId') ?? await this.masterScope(claimed ?? caller), state: s('state'), includeArchived: a.includeArchived === true, limit: lim(), titles: sw.chatText, cursor: s('cursor') });
       case 'idx_chat_status': return this.chatStatus(s('chatId')!, sw.chatText);
       case 'idx_chat_wait': return this.wait(s('chatId')!, typeof a.timeoutSec === 'number' ? a.timeoutSec : L.waitDefaultSec, sw.chatText);
       case 'idx_jobs_list': return this.jobs(sw.chatText, a.includeStale === true);
@@ -454,18 +462,60 @@ export class CliBridge {
     return { key, value: this.value(key, row), default: (row.default ?? null) as Json, isDefault: this.stored()[key] === undefined, access: row.access === 'dangerous' ? 'needs "Act for me"' : 'change', schema, help: row.help };
   }
 
-  private async projects(includeArchived: boolean, limit: number): Promise<Data> {
+  private async projects(includeArchived: boolean, limit: number, cursor?: string | undefined): Promise<Data> {
     const rpc = this.rpc();
     const [projects, sessions, attention] = await Promise.all([rpc('project.list', { includeArchived }), rpc('session.list', {}), rpc('attention.list', {})]);
     const waiting = new Set(attention.filter((x) => NEEDS[x.kind] !== undefined).map((x) => x.sessionId));
-    const rows = projects.slice(0, limit).map((p) => {
+    const from = pageStart(cursor);
+    const rows = projects.slice(from, from + limit).map((p) => {
       const mine = sessions.filter((x) => x.projectId === p.id && !x.archived);
       return {
         id: p.id, name: p.name, folder: p.path, kind: p.kind, pinned: p.pinned === true, archived: p.archived === true,
         chats: mine.length, working: mine.filter((x) => x.status === 'working' && !waiting.has(x.id)).length, needYou: mine.filter((x) => waiting.has(x.id)).length,
       };
     });
-    return { projects: rows, total: projects.length, truncated: projects.length > limit };
+    return { projects: rows, total: projects.length, ...pageInfo(from, limit, projects.length) };
+  }
+
+  /** IDX-1587: one row per project (busiest first): counts by state and the top chats, so a first overview never cuts a list silently. */
+  private async overview(a: Record<string, unknown>, titles: boolean, limit: number, chat: string | undefined): Promise<Data> {
+    const scope = typeof a.projectId === 'string' ? a.projectId : await this.masterScope(chat);
+    const { sessions, needs, names } = await this.liveChats(false, scope);
+    const top = typeof a.top === 'number' ? a.top : 3;
+    const by = new Map<string, typeof sessions>();
+    for (const x of sessions) { if (x.kind === 'shell' || x.id === chat) continue; const l = by.get(x.projectId) ?? []; l.push(x); by.set(x.projectId, l); }
+    const rows = [...by].map(([pid, list]) => {
+      const chats = list.map((x) => this.chatRow(x, needs, names, titles));
+      const count = (st: string): number => chats.filter((c) => c.state === st).length;
+      const rank = (c: Data): number => (c.state === 'needs_you' ? 0 : c.state === 'working' ? 1 : 2);
+      const lead = list.find((x) => x.role === 'master');
+      return {
+        projectId: pid, project: names.get(pid) ?? '', chats: chats.length, needsYou: count('needs_you'), working: count('working'), idle: count('idle'), stopped: count('stopped'),
+        ...(lead ? { teamLeadChatId: lead.id } : {}),
+        lastActivityAt: Math.max(...list.map((x) => x.lastActivityAt ?? x.lastEventAt)),
+        top: chats.filter((c) => c.role === undefined).sort((x, y) => rank(x) - rank(y) || Number(y.lastActivityAt) - Number(x.lastActivityAt)).slice(0, top),
+      };
+    }).sort((x, y) => y.needsYou - x.needsYou || y.working - x.working || y.lastActivityAt - x.lastActivityAt);
+    const from = pageStart(typeof a.cursor === 'string' ? a.cursor : undefined);
+    return { projects: rows.slice(from, from + limit), total: rows.length, ...pageInfo(from, limit, rows.length) };
+  }
+
+  /** IDX-1587: the Team Lead chat of a project: its id, so a coordinator never guesses one from chat titles. `create` makes it (only when work is handed to it). */
+  private async teamLead(projectId: string, create: boolean, caller: string | undefined): Promise<Data> {
+    const rpc = this.rpc();
+    if (!(await rpc('project.list', { includeArchived: false })).some((p) => p.id === projectId)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', clip(projectId, L.echoIdChars)));
+    let id = (await rpc('master.get', { projectId })).sessionId;
+    let created = false;
+    if (id === null && create) {
+      this.brake('create');
+      id = (await rpc('master.ensure', { projectId })).sessionId;
+      created = true;
+      this.record({ key: 'idx_team_lead', tool: 'idx_team_lead', what: 'Made a Team Lead chat', caller, group: 'chats', undo: { kind: 'archive', target: id } });
+    }
+    if (id === null) return { exists: false, chatId: null, note: H.copy.noTeamLead };
+    const x = await this.session(id);
+    const name = (await rpc('project.list', { includeArchived: true })).find((p) => p.id === projectId)?.name ?? '';
+    return { exists: true, created, chatId: id, roleName: this.roleName(x, name), ...linkOf(id, this.roleName(x, name)) };
   }
 
   private async liveChats(includeArchived: boolean, projectId?: string) {
@@ -481,29 +531,37 @@ export class CliBridge {
   private chatRow(x: MethodResult<'session.list'>[number], needs: Map<string, string>, names: Map<string, string>, titles: boolean): Data {
     const run = this.runningOf(x.id);
     const state = controlChatState(x.status, needs.has(x.id), run.helpers + run.jobs);
+    const roleName = this.roleName(x, names.get(x.projectId) ?? '');
     return {
-      id: x.id, projectId: x.projectId, project: names.get(x.projectId) ?? '', cli: x.kind, model: x.model ?? null, mode: x.permissionMode ?? null, state,
+      id: x.id, projectId: x.projectId, project: names.get(x.projectId) ?? '', ...(roleName === null ? {} : { role: x.masterScope === 'all' ? 'ceo' : 'team_lead', roleName }), cli: x.kind, model: x.model ?? null, mode: x.permissionMode ?? null, state,
       ...(state === 'needs_you' && needs.get(x.id) ? { needs: needs.get(x.id)! } : {}),
       archived: x.archived, pinned: x.pinned, lastActivityAt: x.lastActivityAt ?? x.lastEventAt,
       // IDX-1587: records that are NOT state: a job nothing confirms, and one with no sign of life for a day or more.
       ...(run.leftover > 0 ? { leftoverJobs: run.leftover } : {}), ...(run.stale > 0 ? { staleJobs: run.stale } : {}),
-      ...(titles ? { title: clip(x.role === 'master' ? MASTER_CHAT.master.copy.chatTitle(names.get(x.projectId) ?? '') : x.title, L.titleMaxChars) } : {}),
+      ...(titles ? { title: clip(roleName ?? x.title, L.titleMaxChars) } : {}),
       // IDX-1497: a Markdown link that opens the chat when clicked (the title is its text only when titles may be shown).
       ...linkOf(x.id, titles ? x.title : null),
     };
+  }
+
+  /** IDX-1587: a coordinator chat's role name ("CEO", "Team Lead · <project>", or the person's own name for it); null for any other chat. */
+  private roleName(x: { role?: string | undefined; masterScope?: string | undefined; masterName?: string | undefined }, project: string): string | null {
+    if (x.role !== 'master') return null;
+    return x.masterName ?? (x.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.chatTitle(project));
   }
 
   private runningOf(id: string): ChatRunningFull {
     try { return fullRunning(this.d.running?.(id) ?? NO_RUNNING); } catch { return { ...NO_RUNNING }; }
   }
 
-  private async chats(o: { projectId?: string | undefined; state?: string | undefined; includeArchived: boolean; limit: number; titles: boolean }): Promise<Data> {
+  private async chats(o: { projectId?: string | undefined; state?: string | undefined; includeArchived: boolean; limit: number; titles: boolean; cursor?: string | undefined }): Promise<Data> {
     const { sessions, needs, names } = await this.liveChats(o.includeArchived, o.projectId);
     const rows = sessions
       .slice().sort((x, y) => (y.lastActivityAt ?? y.lastEventAt) - (x.lastActivityAt ?? x.lastEventAt))
       .map((x) => this.chatRow(x, needs, names, o.titles))
       .filter((r) => !o.state || r.state === o.state);
-    return { chats: rows.slice(0, o.limit), total: rows.length, truncated: rows.length > o.limit };
+    const from = pageStart(o.cursor);
+    return { chats: rows.slice(from, from + o.limit), total: rows.length, ...pageInfo(from, o.limit, rows.length) };
   }
 
   private async session(id: string): Promise<MethodResult<'session.list'>[number]> {

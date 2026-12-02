@@ -75,6 +75,47 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_overview",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "Only this project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "top": {
+          "description": "Top chats per project (default 3).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -114,6 +155,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -1345,6 +1391,32 @@
       },
       "required": [
         "changeId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_team_lead",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "description": "A project id from idx_projects_list."
+        },
+        "create": {
+          "description": "Make the Team Lead chat when there is none (default false).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "projectId"
       ],
       "additionalProperties": false
     }

@@ -48,6 +48,7 @@ class FakeApp {
   }
   /** IDX-1587 (hand-off): the model list the app holds per account, and the person's default mode for new chats. */
   models: Record<string, Array<Record<string, unknown>>> = {};
+  leads: Record<string, string> = {};
   defaultMode: string | null = null;
   /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
   firstProfiles: Array<Record<string, unknown>> = [];
@@ -81,6 +82,12 @@ class FakeApp {
       case 'account.models': return { models: this.models[p.id as string] ?? [], source: (this.models[p.id as string] ?? []).length > 0 ? 'cli' : 'none' };
       case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: this.defaultMode, imported: true };
       case 'session.setChatOptions': { const x = this.s(p.id as string); x.chatOptions = { ...(x.chatOptions ?? {}), ...(p.effort === null ? {} : { effort: p.effort as 'low' }) }; if (p.effort === null) delete x.chatOptions.effort; return x; }
+      case 'master.get': return { sessionId: this.leads[p.projectId as string] ?? null };
+      case 'master.ensure': {
+        const x = this.chat({ id: `c${this.nextId++}`, projectId: p.projectId as string, title: 'Team Lead', status: 'idle', role: 'master' });
+        this.sessions.push(x); this.leads[p.projectId as string] = x.id;
+        return { sessionId: x.id, created: true, session: x };
+      }
       case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
       case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
       case 'session.create': {
@@ -185,7 +192,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_browser: { op: 'read' },
-  idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
+  idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
 };
 const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 
@@ -1377,6 +1384,57 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       r.app.works.push(w('old', 'open', 60), w('self', 'working', 0, 's1'));
       const d = await ok(as('s1', 'idx_work_find', { query: 'Ship' }));
       expect((d.rows as Array<{ title: string }>).map((x) => x.title)).toEqual(['Ship old']);
+    });
+  });
+
+  describe('names and paging (a first overview never cuts a list silently)', () => {
+    beforeEach(() => { on(r, 'chatText'); });
+
+    it('every coordinator chat carries its role and role name, never its first prompt; the person\'s own name wins', async () => {
+      const a = r.app;
+      a.sessions.push(a.chat({ id: 'ceo', projectId: P2, title: 'Casual catch-up about recent work', status: 'idle', role: 'master', masterScope: 'all' }), a.chat({ id: 'tl', projectId: P1, title: 'Session status check', status: 'idle', role: 'master' }), a.chat({ id: 'boss', projectId: P1, title: 'x', status: 'idle', role: 'master', masterName: 'Site boss' }));
+      const rows = (await ok(r.bridge.call('idx_chats_list', {}))).chats as Array<{ id: string; role?: string; roleName?: string; title?: string }>;
+      const by = (id: string) => rows.find((x) => x.id === id)!;
+      expect(by('ceo')).toMatchObject({ role: 'ceo', roleName: 'CEO', title: 'CEO' });
+      expect(by('tl')).toMatchObject({ role: 'team_lead', roleName: 'Team Lead \u00b7 Alpha project', title: 'Team Lead \u00b7 Alpha project' });
+      expect(by('boss')).toMatchObject({ roleName: 'Site boss', title: 'Site boss' });
+      expect(by('s1')).not.toHaveProperty('role');
+    });
+
+    it('idx_team_lead gives the Team Lead chat id of a project; it makes one only when asked to; a Team Lead cannot ask for another project', async () => {
+      expect(await ok(as('s1', 'idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: false, chatId: null });
+      expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
+      on(r, 'chats');
+      const made = await ok(as('s1', 'idx_team_lead', { projectId: P1, create: true }));
+      expect(made).toMatchObject({ exists: true, created: true, chatId: expect.any(String) });
+      expect(await ok(as('s1', 'idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: true, created: false, chatId: made.chatId });
+      expect(await err(as('s1', 'idx_team_lead', { projectId: P2, create: true }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
+    });
+
+    it('lists page with a cursor and say plainly what is left; nothing is cut without a word', async () => {
+      for (let i = 0; i < 7; i++) r.app.sessions.push(r.app.chat({ id: `x${i}`, projectId: P1, title: `T${i}`, status: 'idle', lastEventAt: 100 + i }));
+      const one = await ok(as('s1', 'idx_chats_list', { limit: 4, projectId: P1 }));
+      expect(one).toMatchObject({ truncated: true, nextCursor: '4', total: 9 });
+      expect(String(one.page)).toContain('Showing 1 to 4 of 9');
+      const two = await ok(as('s1', 'idx_chats_list', { limit: 4, projectId: P1, cursor: '4' }));
+      expect((two.chats as unknown[]).length).toBe(4);
+      const three = await ok(as('s1', 'idx_chats_list', { limit: 4, projectId: P1, cursor: '8' }));
+      expect(three).toMatchObject({ truncated: false, nextCursor: null });
+      expect(String(three.page)).toContain('Nothing is cut');
+      const p = await ok(r.bridge.call('idx_projects_list', { limit: 1 }));
+      expect(p).toMatchObject({ truncated: true, nextCursor: '1' });
+    });
+
+    it('idx_overview: one row per project with counts and the top chats, busiest first; pages; leaves out its own chat', async () => {
+      r.app.sessions.push(r.app.chat({ id: 'tl', projectId: P1, title: 'x', status: 'idle', role: 'master' }));
+      const d = await ok(r.bridge.call('idx_overview', { top: 2 }));
+      const rows = d.projects as Array<{ projectId: string; chats: number; needsYou: number; working: number; top: Array<{ id: string }>; teamLeadChatId?: string }>;
+      expect(rows.map((x) => x.projectId)).toEqual([P1, P2]);
+      expect(rows[0]).toMatchObject({ needsYou: 1, working: 1, teamLeadChatId: 'tl' });
+      expect(rows[0]!.top.map((x) => x.id)).toEqual(['s1', 's2']);
+      expect(d).toMatchObject({ total: 2, truncated: false });
+      expect(await ok(r.bridge.call('idx_overview', { limit: 1 }))).toMatchObject({ truncated: true, nextCursor: '1' });
+      expect((await ok(as('s3', 'idx_overview', {}))).projects).toEqual([expect.objectContaining({ projectId: P1 })]); // a caller's own chat is not counted
     });
   });
 

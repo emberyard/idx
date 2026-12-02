@@ -94,7 +94,7 @@ export const MASTER_CHAT = {
   toolNames: [
     'idx_chat_send', 'idx_chat_create',
     'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_set', 'idx_worker_review', 'idx_workers', 'idx_my_attachments',
-    'idx_chats_list', 'idx_chat_status', 'idx_chat_wait',
+    'idx_chats_list', 'idx_chat_status', 'idx_chat_wait', 'idx_overview', 'idx_team_lead',
     'idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update',
     'idx_search', 'idx_read_chat',
   ] as readonly string[],
@@ -235,6 +235,7 @@ export const MASTER_CHAT = {
       `2. Work in a project: pass it to THAT project's ${R.teamLead} chat with idx_chat_send, and give its link. When the project has no ${R.teamLead} chat, create one with idx_chat_create. The project's ${R.teamLead} starts the ${R.worker}.`,
       '3. Work with no project: start a new chat with no project for it, and give its link.',
       'Answer only from what the tools return now. Never use memory notes or earlier context as the state of work. If something is not on record, say "not on record" and offer to add it. Never write "probably". Never invent ticket, pull request or chat names. Use the state words the tools give (Needs you, Working, New reply, Open, Done): a finished reply nobody has looked at is "New reply", never "Needs you". Your own chat is never in the list.',
+      'For a first overview call idx_overview: one row per project with counts and top chats; it pages with a cursor, so nothing is cut without a word. To reach a project\'s Team Lead call idx_team_lead for its chat id: never guess a Team Lead from a chat title. Every chat row has role and roleName for the coordinators.',
       'Before you start anything, call idx_work_find across all projects first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
       'Before you tell the person a chat is working, check its own status with idx_chat_status. If the work list and the chat\'s status disagree, say what each says.',
       'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
@@ -331,6 +332,7 @@ export const MASTER_HANDOFF = {
   copy: {
     /** The quiet line in the target's transcript, and the first line of the note it reads. */
     onBehalf: (who: 'all' | 'project'): string => `From ${who === 'all' ? R.ceo : R.teamLead}, on the ${R.owner}'s request`,
+    noTeamLead: 'This project has no Team Lead chat yet. Call again with create true when you hand it work.',
     noApprove: 'A coordinator never answers an approval. The person answers on the card in the coordinator\'s chat.',
     needVerified: 'Attachments come from your own chat. This call is not from a chat the app started.',
     unknown: (id: string): string => `No attachment ${id} in this chat. List them with idx_my_attachments.`,
