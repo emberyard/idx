@@ -1458,4 +1458,12 @@ export const migrations: readonly string[] = [
     rule INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // IDX-1587 (rename): the person's own name for a coordinator chat (CEO or Team Lead), beside its link (null = the default name). Additive: an older
+  // build ignores the column. The default titles the app wrote before the rename ("Master", "Master · <project>", "Master · all projects") are
+  // rewritten to the new role words, but only where the title is still exactly such a default (a name the person typed is never touched).
+  `
+  ALTER TABLE master_chats ADD COLUMN name TEXT;
+  UPDATE sessions SET title = 'CEO' WHERE id IN (SELECT session_id FROM master_chats WHERE project_id = '*') AND title = 'Master · all projects';
+  UPDATE sessions SET title = 'Team Lead' || substr(title, 7) WHERE id IN (SELECT session_id FROM master_chats WHERE project_id != '*') AND (title = 'Master' OR title LIKE 'Master · %');
+  `,
 ];

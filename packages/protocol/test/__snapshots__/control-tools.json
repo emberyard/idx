@@ -746,7 +746,7 @@
           "type": "boolean"
         },
         "linkChatId": {
-          "description": "Link this chat to the item as a helper.",
+          "description": "Link this chat to the item as a Worker.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128

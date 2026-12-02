@@ -483,6 +483,8 @@ export const Session = z.object({
   role: z.literal('master').optional(),
   /** IDX-1587 slice 4: with `role: 'master'`, `all` = the app-level master (above every project), not a project's master. */
   masterScope: z.literal('all').optional(),
+  /** IDX-1587 (rename): with `role: 'master'`, the person's own name for the coordinator. Absent = the default name (CEO or Team Lead). */
+  masterName: z.string().optional(),
 });
 export type Session = z.infer<typeof Session>;
 

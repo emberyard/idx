@@ -114,4 +114,16 @@ describe('IDX-1587 slice 4: work.countsByProject (the one per-project count)', (
     const on = make(true);
     expect(on.svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, working: 0, done: 0 }]);
   });
+
+  it('IDX-1587 rename: the CEO can be renamed and goes back to its default name', async () => {
+    env = makeSessionEnv({ master: true, autoReply: true });
+    const a = await env.master!.ensure({ projectId: null });
+    expect(MASTER_CHAT.appMaster.title).toBe('CEO');
+    expect(env.master!.setName(a.sessionId, 'Chief').masterName).toBe('Chief');
+    expect(env.sessions.get(a.sessionId)).toMatchObject({ masterScope: 'all', masterName: 'Chief', title: 'Chief' });
+    const back = env.master!.setName(a.sessionId, null);
+    expect(back.masterName).toBeUndefined();
+    expect(back.title).toBe(MASTER_CHAT.appMaster.title);
+    expect(env.master!.restrictionFor(a.sessionId)?.instructions).toBe(MASTER_CHAT.appMaster.instructions);
+  });
 });
