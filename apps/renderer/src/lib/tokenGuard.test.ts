@@ -180,6 +180,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^(?:browse\/Browser|orchestration\/ChildrenBoard|orchestration\/LeadStrip|chat\/ChildResultRow|compare\/CompareDialog|schedules\/ScheduledPage|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
     // A run that waits on the person: the amber dot, the amber line, and the reason box.
     /^agentruns\/(?:RunDot|RunView)\.tsx$/,
+    /^agentruns\/AgentsRoster\.tsx$/, // ticket 1574: the roster's Needs you row state word and the amber part of its count line (the agent waits on you)
     /^compare\/TryPage\.tsx$/, // ticket 1330: the dot on a try lane's tab shows only while that lane waits on you (status needs_you)
     /^composer\/WorkersLine\.tsx$/, // ticket 1330: the amber part of the workers line is the count of workers that need you
     /^settings\/pages\/capabilities\.tsx$/, // ticket 1330: the amber state word is "needs setup": the feature waits on the person to set it up

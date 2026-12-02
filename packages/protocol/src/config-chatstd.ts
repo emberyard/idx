@@ -30,15 +30,6 @@ export const CHAT_SURFACE = {
   hand: 'Hand to workers…',
 } as const;
 
-/** The one line above the context row. Null when this chat has no workers. */
-export function workersLine(working: number, needs: number, total: number): { text: string; needs: string | null } | null {
-  if (total <= 0) return null;
-  const need = needs <= 0 ? null : needs === 1 ? '1 needs you' : `${needs} needs you`;
-  if (working <= 0) return { text: total === 1 ? '1 worker' : `${total} workers`, needs: need };
-  const text = working === 1 ? '1 worker working' : `${working} workers working`;
-  return { text, needs: need };
-}
-
 /** The branch chip: "main", or "main · copy" when this chat works in a copy. */
 export function branchChipText(branch: string, copy: boolean): string {
   return copy ? `${branch} · ${CHAT_SURFACE.copy.suffix}` : branch;
