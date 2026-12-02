@@ -34,15 +34,20 @@ describe('ticket 824 approval row', () => {
 });
 
 describe('IDX-1421 a request that ran in Run without asking', () => {
-  it('is a neutral line: no risk word, no red shield, plain weight; the reason stays', () => {
+  it('is a plain step line with ONE quiet safety note: no risk word, no red shield, the reason stays (IDX-1599)', () => {
     const { container } = renderWithIdx(<ApprovalRow part={ranPart} id="n3" />);
     const row = container.querySelector('[data-approval-row]')!;
-    expect(row.textContent).toContain(BYPASS_HELD.copy.ranTitle(BYPASS_HELD.categories['app-data'].label));
+    // The title is the plain step name, never "Ran in Run without asking: ..."; the note is its own quiet line.
+    expect(row.querySelector('[data-step-label]')).toHaveTextContent('Ran a command');
+    expect(row.querySelector('[data-step-label]')!.textContent).not.toContain('Ran in Run without asking');
+    expect(row.querySelector('[data-safety-note]')?.textContent).toBe(`Run without asking \u00b7 ${BYPASS_HELD.categories['app-data'].label} \u00b7 Reads IDX's own database`);
     expect(row.textContent).not.toContain(APPROVALS.copy.levelWords.serious);
     expect(container.querySelector('[data-approval-level]')).toBeNull();
     expect(container.querySelector('[data-approval-reason]')?.textContent).toContain('Reads IDX');
     expect(row.querySelector('.text-error-foreground, .text-danger, .text-danger-text')).toBeNull();
     expect(row.querySelector('.font-medium')).toBeNull();
+    // The command is on its step row, not repeated here.
+    expect(row.querySelector('[data-approval-full]')).toBeNull();
   });
   it('a row after a card the person answered keeps its risk word', () => {
     const answered = { type: 'notice' as const, kind: 'info' as const, title: 'Allowed by you', approval: { command: 'rm -rf build', level: 'serious' as const, reason: 'Deletes files' } };

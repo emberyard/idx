@@ -21,7 +21,8 @@ import { useAgentsMemory, useAgentsView } from './agentsMemory';
 import { RunDot } from './RunDot';
 import { RunView } from './RunView';
 import { LeadChoice } from '../orchestration/LeadStrip';
-import { AgentsRoster, TokensLine } from './AgentsRoster';
+import { AgentsRoster, RosterLine, TokensLine } from './AgentsRoster';
+import { behindTotal } from './roster';
 import { useChatRoster } from './useRoster';
 
 type Sub = 'run' | 'loaded' | 'memory' | 'timeline';
@@ -99,7 +100,9 @@ export function AgentsPane({ projectId }: { projectId: string }) {
                 {front === 'all' ? (
                   <>
                     <div data-roster-header className="flex flex-col gap-1 border-b border-border px-4 pb-2.5 pt-3">
-                      <div className="flex items-center gap-2"><b className="text-foreground">{AGENT_RUNS.name}</b><span data-agents-badge className="rounded-full bg-overlay-selected px-2 type-meta tabular-nums text-foreground">{AGENT_RUNS.panel.badge(counts.running)}</span></div>
+                      <div className="flex items-center gap-2"><b className="text-foreground">{AGENT_RUNS.name}</b><span data-agents-badge className="rounded-full bg-overlay-selected px-2 type-meta tabular-nums text-foreground">{AGENT_RUNS.panel.badge(behindTotal(counts))}</span></div>
+                      {/* ticket 1599: the same line as above the message box (one function, `rosterCounts`). */}
+                      <p data-roster-line-head className="type-meta text-muted-foreground"><RosterLine counts={counts} /></p>
                       <TokensLine entries={roster} />
                     </div>
                     <AgentsRoster chat={chat} projectId={projectId} entries={roster} counts={counts} now={now} onOpen={(id) => mem.open(chat, id)} />

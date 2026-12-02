@@ -100,7 +100,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'a' }, T + 1000), result('b1', T + 2000), use('r1', 'Read', { file_path: '/x/y.ts' }, T + 3000)];
     expect(liveStatus(input(msgs))?.step).toMatch(/^Read/);
   });
-  it('parallel sub-agents: Waiting for N agents, counted from the ones that run', () => {
+  it('parallel sub-agents: the live line says Working (the status line above the box counts them)', () => {
     const msgs = [prompt,
       makeMessage({ id: 'a-1', sessionId: 's1', role: 'assistant', ts: T + 1000, parts: [
         { type: 'tool_use', id: 'ag1', name: 'Agent', input: { description: 'one', subagent_type: 'Explore' } },
@@ -109,7 +109,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
       result('ag3', T + 5000)];
     const s = liveStatus(input(msgs))!;
     expect(s.kind).toBe('agents');
-    expect(s.label).toBe(LIVE_STATUS.copy.agents(2));
+    expect(s.label).toBe(LIVE_STATUS.copy.working); // ticket 1599: the status line above the box counts the helpers; this line only says Working
     expect(s.since).toBe(T + 1000);
   });
   it('ticket 518: one running sub-agent names what it is doing; several say how many steps failed', () => {

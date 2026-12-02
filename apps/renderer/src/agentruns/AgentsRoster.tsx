@@ -154,7 +154,6 @@ export function AgentsRoster({ chat, projectId, entries, counts, now: at, onOpen
         ) : null}
         {showFinished ? finished.map((e) => <Row key={e.key} e={e} chat={chat} projectId={projectId} w={w} at={at} onOpen={onOpen} />) : null}
       </div>
-      <div className="flex items-center gap-2 px-4 pb-3 pt-2 type-meta text-muted-foreground" data-roster-footer><RosterLine counts={counts} /></div>
     </div>
   );
 }

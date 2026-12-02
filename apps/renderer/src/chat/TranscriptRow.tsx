@@ -51,6 +51,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { isRunningWork } from './runningWork';
 import { lastSignal } from '../store/liveSignal';
 import { LiveItemsContext } from './liveItems';
+import { HELPER_JOBS_PREFIX } from './timeline';
+import { HelperJobsLine } from './HelperJobsLine';
 import { useInMasterChat } from '../master/MasterChatContext';
 import { MasterResults } from '../master/MasterResults';
 import { isWorkResultTool } from '../master/findRows';
@@ -463,6 +465,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       // Sub-agents are drawn as the one block of their reply (Transcript groups them); the live line still reads these items.
       return null;
     case 'notice':
+      if (item.id.startsWith(HELPER_JOBS_PREFIX)) return <HelperJobsLine title={item.part.title} sessionId={sessionId} />;
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
       if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} repeat={item.repeat} />;
       if (item.part.decision) return <DecisionRow part={{ ...item.part, decision: item.part.decision }} id={item.id} sessionId={sessionId} />;

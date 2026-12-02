@@ -4,7 +4,8 @@ import type { OrchBoard, OrchRow } from '../host/rpc';
 import { useNow } from '../lib/useNow';
 import { useOrchBoard, useOrchestrationOn } from '../orchestration/useBoard';
 import { useIdx } from '../store/context';
-import { type RosterCounts, type RosterEntry, rosterCounts, rosterOf } from './roster';
+import { useBackgroundCount } from '../chat/backgroundCount';
+import { type RosterCounts, type RosterEntry, jobsOf, rosterCounts, rosterOf } from './roster';
 import { useChatRuns } from './useRuns';
 import type { AgentRun } from './runs';
 
@@ -27,7 +28,9 @@ export function useChatRoster(chat: string | null): ChatRoster {
   const tick = useNow(live ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const now = Math.max(runNow, tick);
   const entries = useMemo(() => rosterOf(runs, rows, { session, profiles, now }), [runs, rows, session, profiles, now]);
-  const counts = useMemo(() => rosterCounts(entries), [entries]);
+  const bg = useBackgroundCount(chat ?? '');
+  const jobs = jobsOf(bg);
+  const counts = useMemo(() => rosterCounts(entries, jobs), [entries, jobs]);
   return { entries, counts, runs, board, now };
 }
 
