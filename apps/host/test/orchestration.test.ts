@@ -23,7 +23,7 @@ describe('migration v42 (IDX-729)', () => {
 
 const MIN = 60_000;
 
-function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean; agentGone?: (cli: string) => boolean; agentOff?: (cli: string) => boolean } = {}) {
+function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean; agentGone?: (cli: string) => boolean; agentOff?: (cli: string) => boolean } = {}) {
   const db = new Database(':memory:');
   for (const m of migrations) db.exec(m);
   let t = 1_000_000;
@@ -58,6 +58,7 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     post: (_m, message) => { posted.push(message); },
     changed: (m) => { changed.push(m); },
     ...(opts.brief ? { brief: opts.brief } : {}),
+    ...(opts.started ? { started: opts.started } : {}),
     ...(opts.antigravity ? { antigravity: opts.antigravity } : {}),
     ...(opts.agentGone ? { agentGone: opts.agentGone } : {}),
     ...(opts.agentOff ? { agentOff: opts.agentOff } : {}),
@@ -433,5 +434,41 @@ describe('work comes back (IDX-1286)', () => {
     expect(h.svc.board('missing')).toMatchObject({ via: 'tools', cannot: null });
     const agy = setup({ antigravity: () => true });
     expect(agy.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotAntigravity });
+  });
+});
+
+describe('IDX-1587 finish: a worker\'s work item (the started hook)', () => {
+  it('tells the host the moment the worker\'s chat exists: its chat, project, the task and the item it was asked to join', async () => {
+    const seen: Array<{ mainId: string; sessionId: string; projectId: string; task: string; itemId: string | null }> = [];
+    const { svc } = setup({ started: (e) => { seen.push({ mainId: e.mainId, sessionId: e.sessionId, projectId: e.projectId, task: e.task, itemId: e.itemId }); } });
+    await svc.delegate(task());
+    await svc.delegate(task({ task: 'Second', itemId: 'item-9' }));
+    expect(seen).toEqual([
+      { mainId: 'main', sessionId: 'child1', projectId: 'p1', task: 'Write the parser tests', itemId: null },
+      { mainId: 'main', sessionId: 'child2', projectId: 'p1', task: 'Second', itemId: 'item-9' },
+    ]);
+  });
+
+  it('a queued worker is told when it starts, with the item asked for at the time', async () => {
+    const seen: string[] = [];
+    const { svc, finish } = setup({ cap: 1, started: (e) => { seen.push(`${e.sessionId}:${e.itemId}`); } });
+    await svc.delegate(task({ itemId: 'a' }));
+    const queued = await svc.delegate(task({ task: 'Waits', itemId: 'b' }));
+    expect(queued.status).toBe('queued');
+    expect(seen).toEqual(['child1:a']);
+    finish('child1', 'done');
+    await svc.pump();
+    expect(seen).toEqual(['child1:a', 'child2:b']);
+  });
+
+  it('a rerun joins the same item; a hook that throws never stops the start', async () => {
+    const seen: Array<string | null> = [];
+    const { svc, sent } = setup({ started: (e) => { seen.push(e.itemId); throw new Error('boom'); } });
+    const first = await svc.delegate(task({ itemId: 'a' }));
+    expect(sent).toHaveLength(1);
+    const childId = (first as { row: { workerId?: string; childId?: string } }).row.childId ?? (first as { row: { workerId?: string } }).row.workerId!;
+    await svc.rerun(childId);
+    expect(seen).toEqual(['a', 'a']);
+    expect(sent).toHaveLength(2);
   });
 });

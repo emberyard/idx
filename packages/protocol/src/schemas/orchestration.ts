@@ -90,6 +90,8 @@ export const OrchDelegateParams = z.object({
   confirmQuota: z.boolean().optional(),
   /** The person's click on a metered (billed per token) account. */
   allowMetered: z.boolean().optional(),
+  /** IDX-1587: a work item the worker joins as owner when its chat starts (a master chat's workers; absent = the app adds one). */
+  itemId: Id.optional(),
 }).strict();
 export type OrchDelegateParams = z.infer<typeof OrchDelegateParams>;
 

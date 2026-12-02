@@ -51,6 +51,9 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { isRunningWork } from './runningWork';
 import { lastSignal } from '../store/liveSignal';
 import { LiveItemsContext } from './liveItems';
+import { useInMasterChat } from '../master/MasterChatContext';
+import { MasterResults } from '../master/MasterResults';
+import { isWorkResultTool } from '../master/findRows';
 import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
@@ -65,6 +68,8 @@ interface RowProps {
   sessionId: string;
   /** The newest finished answer keeps its actions visible. */
   latest: boolean;
+  /** ticket 1579: another agent row follows this answer without a person message between, so its action row keeps its own space (never drawn over the next row). */
+  actionsInFlow?: boolean | undefined;
   /**
    * ticket 61: the row arrived live (after the transcript loaded), so a sent message rises in. Read once at mount: a
    * re-render never restarts or cuts it. Streaming text has its own opacity-only fade and never moves.
@@ -418,7 +423,7 @@ function DeliveredPrompt({ item, sessionId, enter }: { item: UserItem; sessionId
   return carried ? <div className="flex min-w-0 flex-col gap-transcript"><CarriedMarker sessionId={sessionId} parts={carried} images={item.images} />{shownText.trim() ? row : null}</div> : row;
 }
 
-function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
+function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowProps) {
   const [enter] = useState(enterProp === true);
   const metered = useMetered(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
@@ -426,6 +431,8 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const wasLive = useRef(false);
   if ((item.kind === 'work' && item.live) || (item.kind === 'text' && item.streaming)) wasLive.current = true;
   const ended = wasLive.current;
+  const inMaster = useInMasterChat();
+  const rowProject = useIdx((s) => s.sessions[sessionId]?.projectId ?? null); // ticket 1587: a master's work-list answers are drawn as rows from the tool result
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
@@ -440,10 +447,14 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       // ticket 926: a finished run with nothing in it (its steps were sub-agents, shown on their own rows) said a bare "Worked": no row.
       const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected;
       const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} ended={ended} />;
-      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{row}</div> : row;
+      // ticket 1587 slice 5: the rows of the master's own idx_work_find / idx_work_list calls, from the stored tool result (never the prose).
+      const calls = inMaster ? item.entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : [])) : [];
+      const found = calls.some((c) => isWorkResultTool(c.name)) ? <MasterResults projectId={rowProject} calls={calls} /> : null;
+      const body = found ? <div className="flex min-w-0 flex-col gap-2">{row}{found}</div> : row;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{body}</div> : body;
     }
     case 'text':
-      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} />;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} inFlow={actionsInFlow === true} ended={ended} />;
     case 'files':
       return <TurnEndCard sessionId={sessionId} messageId={item.messageId} files={item.files} diffAvailable={item.diff} source={item.source} unknownEdits={item.files.length === 0} enter={enter} />;
     case 'summary':
@@ -464,7 +475,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
 
 type TextItem = Extract<TimelineItem, { kind: 'text' }>;
 
-function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; sessionId: string; latest: boolean; ended?: boolean }) {
+function TextRow({ item, sessionId, latest, inFlow = false, ended = false }: { item: TextItem; sessionId: string; latest: boolean; inFlow?: boolean; ended?: boolean }) {
   const stopRaw = useIdx((s) => (s.sessions[sessionId]?.status === 'error' ? s.sessions[sessionId]?.lastError ?? '' : ''));
   // ticket 739: the agent's "Expected: …" line is shown as a chip on the Worked line, not in the reply. Display only: the stored text, Copy and the
   // answer's markdown are untouched. A reply that is only that line is shown as written, never hidden.
@@ -481,7 +492,7 @@ function TextRow({ item, sessionId, latest, ended = false }: { item: TextItem; s
       {/* ticket 940: the answer shows in full (Settings ▸ Show long answers in full); only a very large one folds (display only; Copy answer keeps all of it). */}
       <ReplyBody id={`${item.id}:rest`} text={text} />
       {item.sent ? <SentCalls calls={item.sent} /> : null}
-      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} ended={ended} /></NotInEarlier>
+      <NotInEarlier><AnswerActions sessionId={sessionId} answer={item.answer} latest={latest} inFlow={inFlow} ended={ended} /></NotInEarlier>
     </div>
   ) : (
     <div key="text" data-streaming={item.streaming || undefined} data-interim={item.interim || undefined} className={cn('min-w-0 max-w-full', item.streaming && 'stream-in')}>
@@ -516,4 +527,4 @@ export function sameRow(a: TimelineItem, b: TimelineItem): boolean {
 }
 
 /** One transcript row. Memoised: while a reply streams only the rows of the live turn re-render. */
-export const TranscriptRow = memo(Row, (prev, next) => prev.sessionId === next.sessionId && prev.latest === next.latest && sameRow(prev.item, next.item));
+export const TranscriptRow = memo(Row, (prev, next) => prev.sessionId === next.sessionId && prev.latest === next.latest && prev.actionsInFlow === next.actionsInFlow && sameRow(prev.item, next.item));

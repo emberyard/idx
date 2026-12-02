@@ -1417,6 +1417,28 @@ export const migrations: readonly string[] = [
     session_id TEXT NOT NULL UNIQUE,
     created_at INTEGER NOT NULL
   );
+  `,  // IDX-1587 (master chat, finish): a thread name on a work item (`grp`), the item a worker was asked to join (its own small table: the 0.1.86 tables keep every column; read when its
+  // chat starts, which may be later than the ask), and a fifth update kind `review` (an owner chat finished its turn; it does not close the item).
+  // SQLite cannot change a CHECK, so the update feed (a short, capped list) is copied into a table that allows the new kind. Additive otherwise.
+  `
+  ALTER TABLE work_items ADD COLUMN grp TEXT;
+  CREATE TABLE IF NOT EXISTS orch_child_items (
+    child_id TEXT PRIMARY KEY,
+    work_item_id TEXT NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE work_updates_v2 (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('needs_you','failed','review','done')),
+    at INTEGER NOT NULL,
+    project_id TEXT,
+    session_id TEXT,
+    title TEXT NOT NULL
+  );
+  INSERT INTO work_updates_v2 (id, item_id, kind, at, project_id, session_id, title) SELECT id, item_id, kind, at, project_id, session_id, title FROM work_updates;
+  DROP TABLE work_updates;
+  ALTER TABLE work_updates_v2 RENAME TO work_updates;
+  CREATE INDEX IF NOT EXISTS work_updates_at ON work_updates(at);
   `,
   // IDX-1519 (cost repair): the figures a ledger row's cost was first stored with, kept beside the corrected ones (a table of its own: no column is added to
   // a shipped table, which the upgrade guard forbids), and one row per chat whose stored costs

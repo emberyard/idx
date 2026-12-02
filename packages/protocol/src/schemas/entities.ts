@@ -481,6 +481,8 @@ export const Session = z.object({
   smart: ChatSmart.optional(),
   /** IDX-1587: `master` = the project's master chat (it only delegates and tracks). Absent = an ordinary chat. */
   role: z.literal('master').optional(),
+  /** IDX-1587 slice 4: with `role: 'master'`, `all` = the app-level master (above every project), not a project's master. */
+  masterScope: z.literal('all').optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -1060,7 +1062,7 @@ export const Bounds = z.object({
 });
 export type Bounds = z.infer<typeof Bounds>;
 /** IDX-1247: `reports` is the project's HTML reports, its own tab (a browser is a browser). */
-export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports', 'info', 'agents']);
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports', 'info', 'agents', 'work']);
 export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({

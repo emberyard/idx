@@ -23,7 +23,7 @@ const project = makeProject({ id: P, name: 'site', kind: 'repo', path: '/code/si
 const master = makeSession({ id: 'm1', projectId: P, title: 'first words', role: 'master', providerSessionId: 'prov-m1' });
 const state = (sessions: Record<string, ReturnType<typeof makeSession>> = {}) => ({ activeProjectId: P, windowProjectIds: [P], projects: { [P]: project }, sessions, sessionsLoad: { [P]: { status: 'ready' as const, error: null } }, recentLoad: { status: 'ready' as const, error: null } });
 const row = (o: Partial<WorkRow> & Pick<WorkRow, 'id' | 'title' | 'state'>): WorkRow => ({
-  projectId: P, closed: o.state === 'done', priority: 'normal', priorityBy: 'person', ticket: null, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'master',
+  projectId: P, closed: o.state === 'done', priority: 'normal', priorityBy: 'person', ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'master',
   owner: { sessionId: `w-${o.id}`, missing: false, title: o.title, kind: 'claude', model: null }, chats: [], lastActivityAt: 1, did: null, needs: null, ...o,
 });
 

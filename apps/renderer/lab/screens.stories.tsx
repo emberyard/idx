@@ -10,6 +10,8 @@ const scene = (name: LabScene): Story => ({ render: () => <LabScreen scene={name
 
 /** ticket 1587: the project's master chat: Master row, answers with chat chips, the Work column. */
 export const MasterChat: Story = scene('master-chat');
+export const MasterFind: Story = scene('master-find');
+export const MasterDigest: Story = scene('master-digest');
 export const NewChat: Story = scene('new-chat');
 /** ticket 1259 (large display): a CLI that opens in a terminal: its start card in the New chat composition, with Needs you and Recent. */
 export const AntigravityNewChat: Story = scene('agy-new');
@@ -18,6 +20,7 @@ export const WorkSteps: Story = scene('work');
 export const Thread: Story = scene('thread');
 export const ThreadRunning: Story = scene('thread-running');
 export const ThreadBgJob: Story = scene('thread-bgjob');
+export const TwoReplies: Story = scene('two-replies');
 export const ApprovalSafe: Story = scene('approval-safe');
 export const ApprovalCaution: Story = scene('approval-caution');
 export const ApprovalSerious: Story = scene('approval-serious');
@@ -64,6 +67,8 @@ export const HomeRealShapes: Story = scene('home-real');
 export const DraftInProject: Story = scene('draft-project');
 export const Inbox: Story = scene('inbox');
 export const InboxMany: Story = scene('inbox-many');
+/** ticket 1587 slice 4: Home with the app-level master box and the per-project cards. */
+export const HomeMaster: Story = scene('home-master');
 export const InboxEmpty: Story = scene('inbox-empty');
 export const ProjectsRows: Story = scene('projects-rows');
 export const ProjectsTiles: Story = scene('projects-tiles');

@@ -1,5 +1,5 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
-import type { MethodParams, WorkCounts, WorkRow } from '@idx/protocol/schemas';
+import type { MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -30,7 +30,7 @@ import type { ChatAgentProc } from '@idx/protocol/schemas';
 export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
-export type { WorkRow, WorkCounts };
+export type { WorkRow, WorkCounts, WorkCountsRow, WorkUpdate, WorkUpdates };
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
@@ -71,7 +71,7 @@ export type PanelLayout = WirePanelLayout & {
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
-export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents';
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents' | 'work';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
@@ -554,8 +554,10 @@ export interface RpcMap {
   /** ticket 1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */
   'work.list': { params: MethodParams<'work.list'>; result: WorkRow[] };
   'work.counts': { params: MethodParams<'work.counts'>; result: WorkCounts };
+  'work.countsByProject': { params: Empty; result: WorkCountsRow[] };
   'work.create': { params: MethodParams<'work.create'>; result: WorkRow };
   'work.update': { params: MethodParams<'work.update'>; result: WorkRow };
+  'work.updates': { params: MethodParams<'work.updates'>; result: WorkUpdates };
   'orchestration.links': { params: Empty; result: OrchLinks };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };
@@ -571,9 +573,9 @@ export interface RpcMap {
   'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
   /** ticket 1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
-  'master.get': { params: { projectId: string }; result: { sessionId: string | null } };
-  'master.list': { params: Empty; result: Array<{ projectId: string; sessionId: string }> };
-  'master.ensure': { params: { projectId: string; kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; profileId?: string; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; meteredConsent?: boolean; asPicked?: boolean }; result: { sessionId: string; created: boolean; session: Session } };
+  'master.get': { params: { projectId: string | null }; result: { sessionId: string | null } };
+  'master.list': { params: Empty; result: Array<{ projectId: string | null; sessionId: string }> };
+  'master.ensure': { params: { projectId: string | null; kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; profileId?: string; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; meteredConsent?: boolean; asPicked?: boolean }; result: { sessionId: string; created: boolean; session: Session; project?: Project } };
   /** ticket 1399: programs the chats started on their own. */
   'chatAgents.list': { params: Empty; result: ChatAgentProc[] };
   'chatAgents.stop': { params: { sessionId: string; pid: number }; result: { stopped: boolean } };

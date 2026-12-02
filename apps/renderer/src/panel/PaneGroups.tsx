@@ -1,5 +1,5 @@
 import { ACTION_COPY, keysFor, PANEL_MENU, PANES } from '#config';
-import { Bot, FileDiff, FileText, FolderTree, Globe, ListChecks, type LucideIcon, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
+import { Bot, ClipboardList, FileDiff, FileText, FolderTree, Globe, ListChecks, type LucideIcon, Maximize2, Minimize2, PanelRight, PictureInPicture2, SquareTerminal, X } from 'lucide-react';
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import type { PanelTab } from '../host/rpc';
@@ -11,7 +11,7 @@ import { dragPair, type GroupKind, planTiles, type Resolved, resolveWeights, row
 import { GroupContext } from './GroupSlot';
 import { usePanelPopOut } from './panelPopOut';
 
-export const KIND_ICON: Record<PanelTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, reports: FileText, terminal: SquareTerminal, details: PanelRight, agents: Bot };
+export const KIND_ICON: Record<PanelTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, reports: FileText, terminal: SquareTerminal, details: PanelRight, agents: Bot, work: ClipboardList };
 
 type Axis = 'x' | 'y';
 

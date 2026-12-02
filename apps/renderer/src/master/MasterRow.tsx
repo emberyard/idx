@@ -18,7 +18,7 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
   const on = useMasterOn();
   const actions = useActions();
   const masterId = useMasterId(projectId);
-  const counts = useWorkCounts(projectId, on);
+  const counts = useWorkCounts(projectId, on, true);
   const name = useIdx((s) => { const p = s.projects[projectId]; return p ? projectLabel(p) : ''; });
   const active = useIdx((s) => s.activeProjectId === projectId && s.view === 'chat' && (masterId !== null ? selectActiveSessionId(s) === masterId : s.masterPending?.projectId === projectId && selectActiveSessionId(s) === null));
   if (!on) return null;
