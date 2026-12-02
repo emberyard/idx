@@ -1080,3 +1080,199 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(small.cut).toBe(ORCH_MCP.briefCut);
   });
 });
+
+/** IDX-1587 (hand-off): what a coordinator chat can pass on and choose, and what it can never do. */
+describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing it', () => {
+  let env: TestEnv; let r: Rig; let b: CliBridge; let id: CallerIdentity;
+  const workers: OrchRow[] = [];
+  const delegated: Array<Record<string, unknown>> = [];
+  const notes: Array<{ id: string; text: string; attach: unknown }> = [];
+  const files = new Map<string, number>();
+  const STORE = '/data/images';
+  const as = (chat: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, chat, id.token(chat));
+  const sent = (): Array<{ id: string; input: { text: string; images?: string[] } }> => r.app.calls.filter((c) => c.method === 'session.send').map((c) => c.params as never);
+  const row = (o: Partial<OrchRow> = {}): OrchRow => ({ childId: `w${workers.length + 1}`, sessionId: 's2', mainId: 's1', task: 'T', cli: 'claude', profileId: 'personal', model: null, state: 'working', createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '', ...o });
+  const orch = {
+    on: () => true,
+    delegate: async (p: Record<string, unknown>) => {
+      delegated.push(p);
+      const w = row({ task: p.task as string, cli: p.cli as 'claude', model: (p.model as string | undefined) ?? null, profileId: (p.profileId as string | undefined) ?? 'personal' });
+      workers.push(w);
+      return { status: 'started' as const, row: w };
+    },
+    board: (mainId: string) => ({ mainId, perMain: 4, rows: workers.filter((w) => w.mainId === mainId), tokens: null }),
+    collect: (childId: string) => { const w = workers.find((x) => x.childId === childId); if (!w) throw new Error('gone'); return w; },
+    stop: async () => undefined,
+    note: async (childId: string, text: string, attach?: unknown) => { notes.push({ id: childId, text, attach }); },
+    leadOn: () => true,
+    bringIn: async (): Promise<OrchBringIn> => ({ ok: false, reason: 'nowork', files: [], message: 'x' }),
+    mainOf: (sid: string) => { const w = workers.find((x) => x.sessionId === sid); return w ? { mainId: w.mainId, childId: w.childId, task: w.task } : undefined; },
+    isChild: (sid: string) => workers.some((x) => x.sessionId === sid),
+  };
+  const model = (value: string, o: Record<string, unknown> = {}) => ({ value, displayName: value.toUpperCase(), ...o });
+  beforeEach(() => {
+    env = makeTestEnv(); r = rig(env); workers.length = 0; delegated.length = 0; notes.length = 0; files.clear();
+    id = new CallerIdentity(env.deps.db);
+    const d = (r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d;
+    b = new CliBridge({ ...d, identity: id, orchestration: orch, masterOf: (c) => (c === 's1' ? 'project' : null), stat: async (p) => (files.has(p) ? { size: files.get(p)!, file: true } : null) });
+    // The coordinator is s1 (project P1). The person gave it a picture and a PDF in message u1; s3's own message holds another picture.
+    files.set(`${STORE}/a.png`, 1200); files.set('/Users/x/Spec Doc.pdf', 5000);
+    r.app.msgs.s1 = [
+      { id: 'u1', sessionId: 's1', role: 'user', ts: 5, parts: [{ type: 'text', text: 'Please use these\n\n@/Users/x/Spec Doc.pdf' }, { type: 'image', path: `${STORE}/a.png` }] },
+      { id: 'a1', sessionId: 's1', role: 'assistant', ts: 6, parts: [{ type: 'text', text: 'ok' }] },
+    ];
+    files.set(`${STORE}/other.png`, 10);
+    r.app.msgs.s3 = [{ id: 'u9', sessionId: 's3', role: 'user', ts: 5, parts: [{ type: 'image', path: `${STORE}/other.png` }] }];
+    r.app.models.personal = [model('m-big', { supportsEffort: true, effortLevels: ['low', 'high'] }), model('m-small', { supportsEffort: false })];
+  });
+  afterEach(() => env.cleanup());
+
+  describe('attachments', () => {
+    it('idx_my_attachments lists the pictures and files of the caller\'s own chat by id, never a path', async () => {
+      const d = await ok(as('s1', 'idx_my_attachments'));
+      expect(d.attachments).toEqual([
+        { id: 'u1:f0', name: 'Spec Doc.pdf', kind: 'file', size: 5000, at: 5 },
+        { id: 'u1:p0', name: 'a.png', kind: 'picture', size: 1200, at: 5 },
+      ].reverse().sort((x, y) => (x.id < y.id ? 1 : -1)).reverse().sort((x, y) => (x.kind === 'picture' ? -1 : 1) - (y.kind === 'picture' ? -1 : 1)).reverse());
+      expect(JSON.stringify(d)).not.toContain('/Users/x');
+      expect(JSON.stringify(d)).not.toContain(STORE);
+      expect(await err(b.call('idx_my_attachments', {}, 's1'), 'not_verified')).toBeTruthy();
+    });
+
+    it('idx_chat_send hands them on as if the person had attached them there: the picture as a picture, the file as an @ line', async () => {
+      on(r, 'chats');
+      const d = await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'Look at these', attachments: ['u1:p0', 'u1:f0'] }));
+      expect(d).toMatchObject({ chatId: 's2', attached: ['a.png', 'Spec Doc.pdf'] });
+      expect(sent().at(-1)).toMatchObject({ id: 's2', input: { text: 'Look at these\n\n@/Users/x/Spec Doc.pdf', images: [`${STORE}/a.png`] } });
+    });
+
+    it('refuses anything that is not an id of the caller\'s own chat, before anything is sent', async () => {
+      on(r, 'chats');
+      const before = sent().length;
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x', attachments: ['u9:p0'] }), 'not_found')).toContain('No attachment u9:p0');
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x', attachments: ['/etc/passwd'] }), 'not_found')).toContain('No attachment');
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x', attachments: Array.from({ length: 21 }, (_, i) => `u1:p${i}`) }), 'bad_input')).toBeTruthy();
+      files.delete(`${STORE}/a.png`);
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x', attachments: ['u1:p0'] }), 'not_found')).toContain('not on this Mac');
+      files.set('/Users/x/Spec Doc.pdf', 60 * 1024 * 1024);
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x', attachments: ['u1:f0'] }), 'too_big')).toContain('over');
+      expect(sent().length).toBe(before);
+    });
+
+    it('idx_worker_start (one and a list) and idx_worker_note carry them to the Worker', async () => {
+      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'Read the spec', accountId: 'personal', attachments: ['u1:p0', 'u1:f0'] }));
+      expect(delegated.at(-1)).toMatchObject({ task: 'Read the spec', images: [`${STORE}/a.png`], files: ['/Users/x/Spec Doc.pdf'] });
+      await ok(as('s1', 'idx_worker_start', { workers: [{ cli: 'claude', task: 'A', attachments: ['u1:f0'] }, { cli: 'claude', task: 'B' }] }));
+      expect(delegated.at(-2)).toMatchObject({ task: 'A', files: ['/Users/x/Spec Doc.pdf'] });
+      expect(delegated.at(-1)).not.toHaveProperty('files');
+      await ok(as('s1', 'idx_worker_note', { workerId: 'w1', text: 'See the picture', attachments: ['u1:p0'] }));
+      expect(notes.at(-1)).toEqual({ id: 'w1', text: 'See the picture', attach: { images: [`${STORE}/a.png`], files: [] } });
+      expect(await err(as('s1', 'idx_worker_note', { workerId: 'w1', text: 'x', attachments: ['u9:p0'] }), 'not_found')).toBeTruthy();
+    });
+  });
+
+  describe('choosing how a Worker runs', () => {
+    it('idx_accounts_list names each account\'s agent, the models it can run now (with effort levels) and the plan left', async () => {
+      const d = await ok(as('s1', 'idx_accounts_list'));
+      expect((d.accounts as Array<Record<string, unknown>>)[0]).toMatchObject({
+        id: 'personal', agent: 'Claude', usage: [{ window: 'week', percent: 40, percentLeft: 60 }],
+        models: [{ id: 'm-big', effortLevels: ['low', 'high'] }, { id: 'm-small', supportsEffort: false }],
+      });
+      expect((await ok(as('s1', 'idx_accounts_list', { models: false }))).accounts).toEqual([expect.not.objectContaining({ models: expect.anything() })]);
+      expect(JSON.stringify(d)).not.toContain(SECRET);
+    });
+
+    it('a model must be one the account offers now; an effort one that model offers; nothing unlisted runs', async () => {
+      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', model: 'm-big', effort: 'high' }));
+      expect(delegated.at(-1)).toMatchObject({ model: 'm-big', effort: 'high' });
+      const n = delegated.length;
+      env.tick(61_000);
+      expect(await err(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', model: 'made-up' }), 'bad_input')).toContain('not a model');
+      expect(await err(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', model: 'm-big', effort: 'max' }), 'bad_input')).toContain('effort');
+      expect(await err(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', model: 'm-small', effort: 'low' }), 'bad_input')).toContain('no effort');
+      env.tick(61_000);
+      r.app.models.personal = [];
+      expect(await err(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', model: 'm-big' }), 'not_allowed')).toContain('no model list');
+      expect(delegated.length).toBe(n);
+    });
+
+    it('a Cursor model that bills per token is never chosen by a coordinator; an included one is', async () => {
+      r.app.firstProfiles = [{ id: 'cur', label: 'Cursor', provider: 'cursor', env: {}, kind: 'cursor-default', metered: false }];
+      r.app.models.cur = [model('composer-2'), model('gpt-x')];
+      await ok(as('s1', 'idx_worker_start', { cli: 'cursor', task: 'x', accountId: 'cur', model: 'composer-2' }));
+      expect(await err(as('s1', 'idx_worker_start', { cli: 'cursor', task: 'x', accountId: 'cur', model: 'gpt-x' }), 'needs_person')).toContain('billed per token');
+    });
+
+    it('a mode is never more permissive than the person\'s default, nor the coordinator\'s own; stricter is kept and a lowered one says so', async () => {
+      on(r, 'dangerous');
+      env.tick(61_000);
+      r.app.sessions.find((x) => x.id === 's1')!.permissionMode = 'bypass';
+      r.app.defaultMode = 'accept-edits';
+      const low = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'bypass' }));
+      expect(delegated.at(-1)).toMatchObject({ mode: 'accept-edits' });
+      expect(low).toMatchObject({ modeLowered: { asked: 'bypass', used: 'accept-edits' } });
+      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'plan' }));
+      expect(delegated.at(-1)).toMatchObject({ mode: 'plan' });
+      env.tick(61_000);
+      r.app.defaultMode = null; // never chosen: the app default (Ask first) applies
+      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'accept-edits' }));
+      expect(delegated.at(-1)).toMatchObject({ mode: 'ask' });
+      await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'no mode asked', accountId: 'personal' }));
+      expect(delegated.at(-1)).not.toHaveProperty('mode');
+    });
+
+    it('the result says which agent and model the coordinator chose', async () => {
+      const d = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', model: 'm-big' }));
+      expect(d).toMatchObject({ cli: 'claude', model: 'm-big', chosen: 'Claude · m-big' });
+    });
+
+    it('idx_chat_create by a coordinator takes an effort and the same model check', async () => {
+      on(r, 'chats');
+      await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', model: 'm-big', effort: 'low' }));
+      expect(r.app.calls.filter((c) => c.method === 'session.create').at(-1)?.params).toMatchObject({ model: 'm-big', chatOptions: { effort: 'low' } });
+      expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', model: 'made-up' }), 'bad_input')).toContain('not a model');
+      // an ordinary chat keeps what it had (no check on a model it names)
+      expect(await ok(as('s3', 'idx_chat_create', { projectId: P1, cli: 'claude', model: 'm-large' }))).toMatchObject({ model: 'm-large' });
+    });
+  });
+
+  describe('changing a running Worker', () => {
+    beforeEach(() => { workers.push(row({ childId: 'w1', sessionId: 's2' })); });
+
+    it('changes the model and effort of a Worker this chat started, logs it with Undo, and Undo puts both back', async () => {
+      r.app.sessions.find((x) => x.id === 's2')!.model = 'm-small';
+      const d = await ok(as('s1', 'idx_worker_set', { workerId: 'w1', model: 'm-big', effort: 'high' }));
+      expect(d).toMatchObject({ workerId: 'w1', chatId: 's2', changed: true, model: 'm-big', effort: 'high', changeId: expect.any(String) });
+      expect(r.app.sessions.find((x) => x.id === 's2')).toMatchObject({ model: 'm-big', chatOptions: { effort: 'high' } });
+      expect(r.bridge.state().changes[0]).toMatchObject({ tool: 'idx_worker_set', caller: 's1', undo: { kind: 'chatSettings', target: 's2' } });
+      expect(await ok(as('s1', 'idx_worker_set', { workerId: 'w1', model: 'm-big', effort: 'high' }))).toMatchObject({ changed: false });
+      on(r, 'orchestrate');
+      await ok(r.bridge.call('idx_undo', { changeId: d.changeId }));
+      expect(r.app.sessions.find((x) => x.id === 's2')).toMatchObject({ model: 'm-small' });
+      expect(r.app.sessions.find((x) => x.id === 's2')?.chatOptions?.effort).toBeUndefined();
+    });
+
+    it('only the Workers it started; the same validation; the account and the mode are not offered', async () => {
+      workers.push(row({ childId: 'w2', sessionId: 's2', mainId: 's3' }));
+      expect(await err(as('s1', 'idx_worker_set', { workerId: 'w2', model: 'm-big' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
+      expect(await err(as('s1', 'idx_worker_set', { workerId: 'w1', model: 'made-up' }), 'bad_input')).toContain('not a model');
+      expect(await err(as('s1', 'idx_worker_set', { workerId: 'w1' }), 'bad_input')).toBeTruthy();
+      expect(await err(as('s1', 'idx_worker_set', { workerId: 'w1', model: 'm-big', mode: 'bypass' }), 'bad_input')).toBeTruthy();
+      expect(await err(as('s1', 'idx_worker_set', { workerId: 'w1', accountId: 'other' }), 'bad_input')).toBeTruthy();
+      workers.push(row({ childId: 'w3', sessionId: undefined } as Partial<OrchRow>));
+      delete (workers.at(-1) as { sessionId?: string }).sessionId;
+      expect(await err(as('s1', 'idx_worker_set', { workerId: 'w3', model: 'm-big' }), 'conflict')).toContain('not started');
+      // idx_chat_set on someone else's chat stays behind the person's switch for a coordinator
+      expect(await err(as('s1', 'idx_chat_set', { chatId: 's3', model: 'm-big' }), 'switch_off')).toContain('Run chats');
+    });
+
+    it('stops it (existing tool), and a coordinator never answers an approval, even with every switch on', async () => {
+      expect(await ok(as('s1', 'idx_worker_stop', { workerId: 'w1' }))).toMatchObject({ stopped: true });
+      on(r, 'dangerous', 'chats');
+      const before = r.app.calls.length;
+      expect(await err(as('s1', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toContain('never answers an approval');
+      expect(r.app.calls.slice(before).filter((c) => c.method === 'session.answerPermission')).toEqual([]);
+      expect(r.app.pending.find((x) => x.id === 'perm1')?.resolvedAs).toBeUndefined();
+    });
+  });
+});
