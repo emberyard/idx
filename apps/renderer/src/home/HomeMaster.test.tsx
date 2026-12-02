@@ -48,6 +48,18 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     expect(client.calls.some((c) => c.method === 'work.counts')).toBe(false);
   });
 
+  it('IDX-1619: the Home box is the draft message box: its Send sits in a composer-surface without data-in-chat (40 px like New chat) and no wrapper sizes it', async () => {
+    const client = createFakeHost({ 'work.countsByProject': () => counts });
+    renderWithIdx(<HomeMaster />, { client, state });
+    const send = await screen.findByTestId('composer-send');
+    const surface = send.closest('.composer-surface');
+    expect(surface).not.toBeNull();
+    expect(surface?.hasAttribute('data-in-chat')).toBe(false);
+    for (let p: Element | null = send.parentElement; p && p !== surface?.parentElement; p = p.parentElement) {
+      expect(p.className).not.toMatch(/(^|\s)(size|h|w)-\d|\[data-send\]/);
+    }
+  });
+
   it('refreshes on work.changed', async () => {
     let rows = counts.slice(0, 1);
     const client = createFakeHost({ 'work.countsByProject': () => rows });
