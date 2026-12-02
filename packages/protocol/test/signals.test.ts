@@ -69,7 +69,7 @@ describe('ticket 1583: the anonymous usage document', () => {
     expect(SIGNALS.endpoint).toMatch(/^https:\/\//);
     const lab = LABS.features.find((f) => f.id === SIGNALS.labId);
     expect(lab?.ships).toBe('on');
-    expect(CONTROL_SETTINGS.usageSignals.access).toBe('hidden');
-    expect(CONTROL_SETTINGS.usageSignals.default).toBe(true);
+    expect(CONTROL_SETTINGS.usageSignals?.access).toBe('hidden');
+    expect(CONTROL_SETTINGS.usageSignals?.default).toBe(true);
   });
 });
