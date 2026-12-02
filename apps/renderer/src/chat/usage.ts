@@ -1,4 +1,5 @@
 import { CHAT_OPTIONS, TURN_ACTUALS, TURN_USAGE } from '#config';
+import { withCorrectedCosts } from '@idx/protocol/measured';
 import type { Message, Part } from '../host/rpc';
 import { formatDuration, formatTokens, formatUsd } from '../lib/format';
 import { useIdx } from '../store/context';
@@ -76,7 +77,7 @@ export function modelsUsed(messages: readonly Message[]): ModelUse[] {
   }
   const by = new Map<string, ModelUse>();
   const order: string[] = [];
-  for (const m of messages) {
+  for (const m of withCorrectedCosts(messages)) {
     for (const p of m.parts) {
       if (p.type !== 'usage' || !p.model) continue;
       const cur = by.get(p.model) ?? { model: p.model, replies: 0, ms: 0, inputTokens: 0, outputTokens: 0, costUsd: 0 };
