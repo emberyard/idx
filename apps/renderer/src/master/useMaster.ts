@@ -14,6 +14,18 @@ import { useLab } from '../store/labs';
  */
 export const useMasterOn = (): boolean => useLab(MASTER_CHAT.labId).allows();
 
+/**
+ * IDX-1587: chats on no work item change without a work event, so a count or a row list that includes them also looks again when a chat's
+ * state or attention changes (debounced, `MASTER_CHAT.chatChangeDebounceMs`). The slow timer stays as the fallback. Returns the unsubscribe.
+ */
+function onChatChange(client: NonNullable<ReturnType<typeof useClientOr>>, read: () => void): () => void {
+  let t: number | null = null;
+  const later = (): void => { if (t !== null) window.clearTimeout(t); t = window.setTimeout(() => { t = null; read(); }, MASTER_CHAT.chatChangeDebounceMs); };
+  const a = client.on('session.event', (e) => { if (e.type === 'status' || e.type === 'session') later(); });
+  const b = client.on('attention.changed', later);
+  return () => { a(); b(); if (t !== null) window.clearTimeout(t); };
+}
+
 /** A master chat is hidden from the project's chat lists (it has its own row) only while the switch is On. */
 export const isMasterShown = (s: Pick<Session, 'role'> | undefined, on: boolean): boolean => on && s?.role === 'master';
 
@@ -29,8 +41,9 @@ export function useWorkCountsAll(enabled = true): WorkCounts | null {
     const read = (): void => { void client.call('work.counts', { withChats: true }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
-    const poll = window.setInterval(read, MASTER_CHAT.refreshMs); // chats on no work item change without a work event
-    return () => { alive = false; off(); window.clearInterval(poll); };
+    const offChats = onChatChange(client, read);
+    const poll = window.setInterval(read, MASTER_CHAT.refreshMs); // fallback only
+    return () => { alive = false; off(); offChats(); window.clearInterval(poll); };
   }, [client, enabled]);
   return counts;
 }
@@ -45,8 +58,9 @@ export function useWorkCountsByProject(enabled = true): WorkCountsRow[] | null {
     const read = (): void => { void client.call('work.countsByProject', {}).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows(null); }); };
     read();
     const off = client.on('work.changed', read);
+    const offChats = onChatChange(client, read);
     const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
-    return () => { alive = false; off(); window.clearInterval(poll); };
+    return () => { alive = false; off(); offChats(); window.clearInterval(poll); };
   }, [client, enabled]);
   return rows;
 }
@@ -79,8 +93,9 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
     read();
     const off = client.on('work.changed', read);
     // Chats on no work item change without a work event: read again now and then (bounded, never per event).
+    const offChats = withChats ? onChatChange(client, read) : null;
     const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;
-    return () => { alive = false; off(); if (poll !== null) window.clearInterval(poll); };
+    return () => { alive = false; off(); offChats?.(); if (poll !== null) window.clearInterval(poll); };
   }, [client, projectId, enabled, withChats]);
   return counts;
 }
@@ -95,8 +110,9 @@ export function useWorkRows(projectId: string | null, enabled = true, withChats 
     const read = (): void => { void client.call('work.list', { ...(projectId === MASTER_CHAT.appMaster.key ? { all: true as const } : { projectId }), includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
     read();
     const off = client.on('work.changed', read);
+    const offChats = withChats ? onChatChange(client, read) : null;
     const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;
-    return () => { alive = false; off(); if (poll !== null) window.clearInterval(poll); };
+    return () => { alive = false; off(); offChats?.(); if (poll !== null) window.clearInterval(poll); };
   }, [client, projectId, enabled, withChats]);
   return rows;
 }

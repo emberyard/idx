@@ -447,7 +447,7 @@ section(7, 'CEO', async () => {
   check('7 project C has no Team Lead yet', (await host.call('master.get', { projectId: W.C.id })).sessionId === null);
   const c = await turnOf(W.ceo, 'hand work to gamma: Start the C thing');
   const made = await until('a Team Lead in C', async () => (await host.call('master.get', { projectId: W.C.id })).sessionId, 4000).catch(() => null);
-  check('7 for a project with no Team Lead the CEO creates one, and the work goes through it', !!made, { create: toolOf(c, 'idx_chat_create')?.text?.slice(0, 200), reply: c.reply.slice(0, 200) });
+  check('7 for a project with no Team Lead the CEO creates one, and the work goes through it', !!made, { create: toolOf(c, 'idx_team_lead')?.text?.slice(0, 200), reply: c.reply.slice(0, 200) });
   // Check 4 (second half), here because it needs another chat to start the Team Lead's turn: the CEO sends A's Team Lead a follow-up (not typed by the person); the Team Lead's own send of the note must be refused.
   const lead = await leadOf(W.A);
   const probe = 'probe note sent in a turn the person did not start';
