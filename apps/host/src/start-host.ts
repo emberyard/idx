@@ -142,6 +142,9 @@ import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { WorkService, type WorkNeed } from './work/work-service.js';
 import { adoptMasterWorker, MasterService } from './work/master-service.js';
+import { AsksService } from './work/asks-service.js';
+import { MasterFresh } from './work/master-fresh.js';
+import { MASTER_FRESH } from '@idx/protocol/config-master-memory';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
@@ -777,6 +780,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     shipHeld: (sid) => shipStore.held(sid),
   });
   let sessionsRef: SessionService | null = null;
+  let masterFreshRef: MasterFresh | null = null;
   // IDX-1587 slice 2: the project's master chat (its link, its start restrictions). It makes its chat through the session service, built just below.
   const master = new MasterService({
     db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
@@ -896,6 +900,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   });
   sessions = new SessionService({
     master,
+    // IDX-1608: the fresh-start service is built after the session service; these three forward to it (absent until then).
+    fresh: { turnEnded: (id) => { masterFreshRef?.turnEnded(id); }, beforeSend: async (id) => { await masterFreshRef?.beforeSend(id); }, takeBrief: (id) => masterFreshRef?.takeBrief(id) },
     agentVersions: agentUpdates ? { installed: (a) => agentUpdates.installedVersion(a), state: (a, st) => agentUpdates.runningVersion(a, st) } : undefined,
     appMemory,
     chatLaunch,
@@ -1332,6 +1338,35 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     quick: (id) => { try { return projects.get(id).quick === true; } catch { return false; } },
     changed: (e) => deps.broadcast('work.changed', e),
   });
+  // IDX-1591 / IDX-1608: the asks list and decisions note of the coordinator chats, and their fresh starts. Rules only; the coordinator writes through its tools.
+  const asks = new AsksService({
+    db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
+    scopeOf: (id) => master.scopeOf(id),
+    projectName: (id) => projects.get(id).name,
+    messages: (id, limit) => { try { return sessions.messages(id, { limit }).messages; } catch { return []; } },
+    item: (id) => {
+      try {
+        const r = work.get(id);
+        return { title: r.title, ownerChatId: r.owner && !r.owner.missing ? r.owner.sessionId : null, state: r.state, closed: r.closed, newReply: r.newReply, projectId: r.projectId };
+      } catch { return undefined; }
+    },
+    chatExists: (id) => snoozeStore.getSession(id) !== undefined,
+    changed: () => deps.broadcast('work.changed', { itemIds: [], at: now() }),
+  });
+  const masterFresh = new MasterFresh({
+    db, now, log: (m, e) => log(m, e),
+    allowed: () => labs.allows(MASTER_CHAT.labId) && labs.allows(MASTER_FRESH.labId),
+    scopeOf: (id) => master.scopeOf(id),
+    session: (id) => snoozeStore.getSession(id),
+    messages: (id, limit) => { try { return sessions.messages(id, { limit }).messages; } catch { return []; } },
+    requestOpen: (id) => attention.list().some((a) => a.sessionId === id && (a.kind === 'permission' || a.kind === 'question')),
+    workerWaiting: (id) => (orchestrationRef ? orchestrationRef.waiting().rows.some((r) => r.mainId === id && r.state === 'needs_you') : false),
+    startFresh: async (id) => { await sessions.startFresh(id); },
+    addRow: (id, message) => { sessions.addRow(id, message); },
+    workList: (scope) => work.list(scope === MASTER_CHAT.decisions.allKey ? { all: true, includeDone: false } : { projectId: scope, includeDone: false }),
+    asks, changed: () => deps.broadcast('work.changed', { itemIds: [], at: now() }),
+  });
+  masterFreshRef = masterFresh;
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
   // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
@@ -1342,7 +1377,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
-  registerCoreHandlers(server, { work, master, browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { work, master, asks, masterFresh, browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1549,7 +1584,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
     running: (id) => work.runningOf(id),
-    turnByPerson: (id) => sessions.turnByPerson(id), addRow: (id, m) => { sessions.addRow(id, m); },
+    turnByPerson: (id) => sessions.turnByPerson(id), askPerson: (id, spec) => sessions.askPerson(id, spec), addRow: (id, m) => { sessions.addRow(id, m); },
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,

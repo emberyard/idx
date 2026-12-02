@@ -213,7 +213,8 @@ export class WorkService {
     const rows = this.items(scope, p.includeDone !== false).map((i) => this.row(i, needs, now, true, fin));
     if (p.withChats === true) rows.push(...this.activityRows(scope, needs, fin, now, p.exceptChatId));
     // The one costly part of a chat row (what it did: a read of its stored rows) is read only for the rows that are returned, never for every chat.
-    return this.sorted(rows).slice(0, p.limit ?? M.limits.listDefault).map((r) => (r.onList || r.did !== null ? r : { ...r, did: this.didOf(r.owner?.sessionId ?? '') }));
+    const from = p.offset ?? 0;
+    return this.sorted(rows).slice(from, from + (p.limit ?? M.limits.listDefault)).map((r) => (r.onList || r.did !== null ? r : { ...r, did: this.didOf(r.owner?.sessionId ?? '') }));
   }
 
   private fin(): ReadonlySet<string> {
@@ -317,9 +318,21 @@ export class WorkService {
       const own = r.chats.map((c) => bySession.get(c.sessionId)).find((h) => h !== undefined);
       out.set(`i:${r.id}`, base(r, 'title', own));
     }
+    // IDX-1587: a chat on no work item is also found by a word in its TITLE (before the chats found only by their text); a chat that matches both keeps its text excerpt.
+    if (scope !== null && this.d.chats) {
+      const onItem = new Set((this.d.db.prepare('SELECT DISTINCT session_id FROM work_item_chats').all() as Array<{ session_id: string }>).map((x) => x.session_id));
+      for (const s of this.d.chats(scope)) {
+        if (s.kind === 'shell' || onItem.has(s.id) || out.has(`c:${s.id}`)) continue;
+        const hay = (s.title ?? '').toLowerCase();
+        if (hay === '' || !words.every((w) => hay.includes(w))) continue;
+        const hit = bySession.get(s.id);
+        out.set(`c:${s.id}`, { ...this.chatRow(s, needs.get(s.id), now, hit), matchedOn: 'title' });
+      }
+    }
     for (const [sid, hit] of bySession) {
       const s = this.d.session(sid);
       if (!s) continue; // not an IDX chat any more: nothing to open
+      if (out.has(`c:${sid}`)) continue;
       const linked = (this.d.db.prepare('SELECT work_item_id FROM work_item_chats WHERE session_id = ?').all(sid) as Array<{ work_item_id: string }>).map((x) => x.work_item_id);
       const rows = linked.map((id) => itemRows.get(id)).filter((r): r is WorkRow => r !== undefined);
       if (linked.length > 0 && rows.length === 0) continue; // linked only to items outside this project filter
@@ -340,9 +353,9 @@ export class WorkService {
     return { text, matches };
   }
 
-  private chatRow(s: WorkSession, need: WorkNeed | undefined, now: number, hit: SessionSearchHit): WorkFindRow {
+  private chatRow(s: WorkSession, need: WorkNeed | undefined, now: number, hit: SessionSearchHit | undefined): WorkFindRow {
     const st = this.chatState(s, need, now);
-    const ex = this.excerpt(hit);
+    const ex = hit ? this.excerpt(hit) : null;
     const last = this.activityOf(s);
     const state: WorkState = st === 'idle' || st === 'stopped' ? 'open' : st;
     return {
@@ -351,7 +364,7 @@ export class WorkService {
       chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
       lastActivityAt: last, did: this.didOf(s.id), needs: state === 'needs_you' ? (need ?? 'answer') : null,
       onList: false, running: fullRunning(this.busyOf(s.id)), newReply: false,
-      matchedOn: 'text', excerpt: ex.text, excerptAt: hit.ts, excerptSessionId: s.id, excerptMessageId: hit.messageId, matches: ex.matches,
+      matchedOn: 'text', excerpt: ex?.text ?? null, excerptAt: hit?.ts ?? null, excerptSessionId: hit ? s.id : null, excerptMessageId: hit?.messageId ?? null, matches: ex?.matches ?? [],
     };
   }
 

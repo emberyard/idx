@@ -100,6 +100,23 @@ describe('IDX-1587: the master\'s list is not opt-in, and speaks the app\'s word
     expect(d.counts).toEqual({ open: 3, needsYou: 1, done: 0 });
   });
 
+  it('IDX-1587: a list that is cut says the total and gives nextCursor; the next page continues, and the note does not claim everything is listed', async () => {
+    const w = world();
+    w.chat('m1', { role: 'master', title: 'Lead', status: 'idle' });
+    for (let i = 0; i < 7; i++) w.chat(`c${i}`, { status: 'working', lastEventAt: w.now - i * 1000 });
+    const first = await ok(w.bridge.call('idx_work_list', { limit: 3 }, 'm1'));
+    expect(first).toMatchObject({ total: 7, truncated: true, nextCursor: '3' });
+    expect((first.items as unknown[]).length).toBe(3);
+    expect(String(first.note)).toContain('Not every row is here');
+    const second = await ok(w.bridge.call('idx_work_list', { limit: 3, cursor: first.nextCursor }, 'm1'));
+    expect(second).toMatchObject({ total: 7, truncated: true, nextCursor: '6' });
+    const last = await ok(w.bridge.call('idx_work_list', { limit: 3, cursor: second.nextCursor }, 'm1'));
+    expect(last).toMatchObject({ truncated: false, nextCursor: null });
+    const ids = [first, second, last].flatMap((d) => (d.items as Array<{ owner: { chatId: string } }>).map((x) => x.owner.chatId));
+    expect(new Set(ids).size).toBe(7);
+    expect(String(last.note)).not.toContain('Not every row is here');
+  });
+
   it('privacy: with "Chat titles and text" off a row for a chat on no work item carries no title, no what-it-did line and no chat title anywhere; the state and counts still show', async () => {
     const w = world();
     w.chat('m1', { role: 'master', status: 'idle' });

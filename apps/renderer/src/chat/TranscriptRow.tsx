@@ -16,6 +16,7 @@ import { useNow } from '../lib/useNow';
 import { NoticeRow } from './AgentActivity';
 import { AwayChoiceRow } from './AwayChoiceRow';
 import { DecisionRow } from './DecisionRow';
+import { FreshStartRow } from './FreshStartRow';
 import { ApprovalRow } from './ApprovalRow';
 import { ThreadMarker } from './ThreadMarker';
 import { TurnAuthor } from './TurnAuthor';
@@ -468,6 +469,7 @@ function Row({ item, sessionId, latest, actionsInFlow, enter: enterProp }: RowPr
       if (item.id.startsWith(HELPER_JOBS_PREFIX)) return <HelperJobsLine title={item.part.title} sessionId={sessionId} />;
       if (item.part.childResult) return <ChildResultRow part={{ ...item.part, childResult: item.part.childResult }} sessionId={sessionId} />;
       if (item.part.approval) return <ApprovalRow part={{ ...item.part, approval: item.part.approval }} id={item.id} repeat={item.repeat} />;
+      if (item.part.fresh) return <FreshStartRow part={{ ...item.part, fresh: item.part.fresh }} id={item.id} />;
       if (item.part.decision) return <DecisionRow part={{ ...item.part, decision: item.part.decision }} id={item.id} sessionId={sessionId} />;
       if (item.part.awayChoice) return <AwayChoiceRow part={{ ...item.part, awayChoice: item.part.awayChoice }} sessionId={sessionId} />;
       if (item.part.bypassOffer) return <BypassOfferRow part={{ ...item.part, bypassOffer: item.part.bypassOffer }} sessionId={sessionId} messageId={item.id.replace(/-notice$/, '')} />;

@@ -7,6 +7,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { methods, type LabRow, type Message, type WorkRow, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
+import { AsksService } from '../src/work/asks-service.js';
 import { cliBridgeCommand, idxServerSpec, shellPath } from '../src/cli-bridge/command.js';
 import { HIDDEN } from '../src/cli-bridge/guard.js';
 import { CallerIdentity, McpAudit, MemoryItems } from '../src/cli-bridge/orchestrate.js';
@@ -46,6 +47,8 @@ class FakeApp {
     if (!w) throw new RpcError(RpcErrorCode.NotFound, 'That item is not in the work list.');
     return w;
   }
+  /** IDX-1591: the real asks service over the test database (set by the tests that use it). */
+  asksSvc: AsksService | undefined;
   /** IDX-1587 (hand-off): the model list the app holds per account, and the person's default mode for new chats. */
   models: Record<string, Array<Record<string, unknown>>> = {};
   leads: Record<string, string> = {};
@@ -136,6 +139,13 @@ class FakeApp {
       }
       case 'work.link': { const w = this.work(p.id as string); const x = this.s(p.sessionId as string); w.chats.push({ sessionId: x.id, role: 'helper', addedAt: 1, missing: false, title: x.title, state: 'idle' }); return w; }
       case 'work.unlink': { const w = this.work(p.id as string); w.chats = w.chats.filter((c) => c.sessionId !== p.sessionId); return w; }
+      case 'asks.list': return this.asksSvc!.list(p as never);
+      case 'asks.note': return this.asksSvc!.note(p as never);
+      case 'asks.update': return this.asksSvc!.update(p as never);
+      case 'asks.restore': return this.asksSvc!.restore(p as never);
+      case 'decisions.list': return this.asksSvc!.decisionsList(p as never);
+      case 'decisions.note': return this.asksSvc!.decisionNote(p as never);
+      case 'decisions.remove': return this.asksSvc!.decisionRemove(p.id as string);
       default: throw new Error(`fake app has no ${m}`);
     }
   }
@@ -193,6 +203,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_browser: { op: 'read' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
+  idx_ask_note: { text: 'Ship it' }, idx_ask_update: { id: 'a1', state: 'dropped' }, idx_decision_note: { text: 'Never on Fridays', who: 'person_said' },
 };
 const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 
@@ -848,6 +859,76 @@ describe('IDX-1271 orchestration over the agent server', () => {
       expect((await asM('s1', 'idx_chat_status', { chatId: 's3' })).ok).toBe(true);
     });
 
+    describe('asks and decisions (IDX-1591, IDX-1608)', () => {
+      beforeEach(() => {
+        r.app.asksSvc = new AsksService({
+          db: env.deps.db, now: env.deps.now, allowed: () => true, scopeOf: (c) => (role[c] === 'project' ? P1 : role[c] === 'all' ? '*' : null), projectName: () => 'Alpha project',
+          messages: (c) => r.app.msgs[c] ?? [], item: () => undefined, chatExists: (c) => r.app.sessions.some((x) => x.id === c), changed: () => undefined,
+        });
+        r.app.msgs.s1 = [
+          { id: 'um1', sessionId: 's1', role: 'user', ts: 5, parts: [{ type: 'text', text: 'Please ship the pricing page' }] },
+          { id: 'am1', sessionId: 's1', role: 'assistant', ts: 6, parts: [{ type: 'text', text: 'Started a Worker.' }] },
+        ];
+      });
+
+      it('notes an ask, notes a repeat with sameAs (no new row), lists open first, and logs each change with Undo', async () => {
+        const first = await ok(asM('s1', 'idx_ask_note', {}));
+        expect(first).toMatchObject({ text: 'Please ship the pricing page', state: 'open', repeatCount: 1, repeated: false, changed: true, jump: { kind: 'asked', chatId: 's1', messageId: 'um1' } });
+        const again = await ok(asM('s1', 'idx_ask_note', { sameAs: first.id }));
+        expect(again).toMatchObject({ id: first.id, repeatCount: 2, repeated: true });
+        const list = await ok(asM('s1', 'idx_asks_list', {}));
+        expect((list.asks as unknown[]).length).toBe(1);
+        expect(list).toMatchObject({ answeredCount: 0 });
+        expect(bm.state().changes[0]).toMatchObject({ tool: 'idx_ask_note', group: 'orchestrate', caller: 's1', undo: { kind: 'ask' } });
+        // Undo of the repeat puts the old count back; Undo of the first note removes the row
+        await ok(asM('s1', 'idx_undo', { changeId: bm.state().changes[0]!.id }));
+        expect(((await ok(asM('s1', 'idx_asks_list', {}))).asks as Array<{ repeatCount: number }>)[0]!.repeatCount).toBe(1);
+        await ok(asM('s1', 'idx_undo', { changeId: bm.state().changes[1]!.id }));
+        expect((await ok(asM('s1', 'idx_asks_list', {}))).asks).toEqual([]);
+      });
+
+      it('updates an ask (handed, answered) and Undo puts it back; a stale Undo is refused', async () => {
+        const ask = await ok(asM('s1', 'idx_ask_note', { text: 'Ship the page' }));
+        r.app.works.push(item({ id: 'i1', title: 'Pricing page', projectId: P1 }));
+        const a = r.app.asksSvc as unknown as { d: { item: unknown } };
+        a.d.item = (i: string) => (i === 'i1' ? { title: 'Pricing page', ownerChatId: 's2', state: 'working', closed: false, newReply: false, projectId: P1 } : undefined);
+        const handed = await ok(asM('s1', 'idx_ask_update', { id: ask.id, state: 'handed', itemId: 'i1' }));
+        expect(handed).toMatchObject({ state: 'handed', handed: { itemId: 'i1', itemTitle: 'Pricing page', chatId: 's2' }, linked: 'working', jump: { kind: 'handed', chatId: 's2' } });
+        const done = await ok(asM('s1', 'idx_ask_update', { id: ask.id, state: 'answered' }));
+        expect(done).toMatchObject({ state: 'answered', answered: { chatId: 's1', messageId: 'am1' } });
+        expect(await ok(asM('s1', 'idx_ask_update', { id: ask.id, state: 'answered' }))).toMatchObject({ changed: false });
+        const chg = bm.state().changes;
+        expect(await err(asM('s1', 'idx_undo', { changeId: chg[1]!.id }), 'conflict')).toBeTruthy(); // an older change of that ask: stale
+        await ok(asM('s1', 'idx_undo', { changeId: chg[0]!.id }));
+        expect(((await ok(asM('s1', 'idx_asks_list', {}))).asks as Array<{ state: string }>)[0]!.state).toBe('handed');
+        expect(await err(asM('s1', 'idx_ask_update', { id: 'nope', state: 'dropped' }), 'not_found')).toBe(MASTER_CHAT.asks.copy.notFound);
+      });
+
+      it('a decision line is noted with who said it, listed with the asks, and Undo removes it', async () => {
+        const d = await ok(asM('s1', 'idx_decision_note', { text: 'Never deploy on Fridays', who: 'person_said' }));
+        expect(d).toMatchObject({ who: 'person_said', scope: P1, changed: true });
+        await ok(asM('s1', 'idx_decision_note', { text: 'Likes tables', who: 'inferred', scope: 'all' }));
+        const list = await ok(asM('s1', 'idx_asks_list', {}));
+        expect(list.decisions).toMatchObject({ project: [{ text: 'Never deploy on Fridays', who: 'person_said' }], all: [{ text: 'Likes tables', who: 'inferred' }] });
+        await ok(asM('s1', 'idx_undo', { changeId: bm.state().changes[1]!.id }));
+        expect(((await ok(asM('s1', 'idx_asks_list', {}))).decisions as { project: unknown[] }).project).toHaveLength(0);
+      });
+
+      it('only a coordinator chat keeps asks: an ordinary chat is refused, and one coordinator never reads or changes another\'s ask', async () => {
+        for (const [tool, a] of [['idx_ask_note', { text: 'x' }], ['idx_asks_list', {}], ['idx_decision_note', { text: 'x', who: 'inferred' }], ['idx_ask_update', { id: 'x', state: 'dropped' }]] as Array<[string, Record<string, unknown>]>) {
+          expect(await err(asM('s2', tool, a), 'not_allowed'), tool).toBe(MASTER_CHAT.asks.copy.notCoordinator);
+        }
+        const ask = await ok(asM('s1', 'idx_ask_note', { text: 'Mine' }));
+        role = { s1: 'project', s3: 'all' };
+        expect((await ok(asM('s3', 'idx_asks_list', {}))).asks).toEqual([]);
+        expect(await err(asM('s3', 'idx_ask_update', { id: ask.id, state: 'dropped' }), 'not_found')).toBe(MASTER_CHAT.asks.copy.notFound);
+      });
+
+      it('a project coordinator may not file an ask under another project', async () => {
+        expect(await err(asM('s1', 'idx_ask_note', { text: 'x', projectId: P2 }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
+      });
+    });
+
     it('a tool outside the list (archive, rename, interrupt, open, set) is refused for a coordinator at default switches, as for an ordinary chat', async () => {
       for (const [tool, args] of [['idx_chat_archive', { chatId: 's2' }], ['idx_chat_rename', { chatId: 's2', title: 'x' }], ['idx_chat_interrupt', { chatId: 's2' }], ['idx_chat_open', { chatId: 's2' }], ['idx_chat_set', { chatId: 's2', mode: 'ask' }]] as Array<[string, Record<string, unknown>]>) {
         expect(await err(asM('s1', tool, args), 'switch_off'), tool).toContain('Run chats');
@@ -1349,6 +1430,63 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(rows).toEqual([]);
     });
 
+    describe('IDX-1587: a note above the ceiling in a turn the person did not start is held as a question for the person', () => {
+      type Spec = { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (p: string | null) => void | Promise<void> };
+      let cards: Array<{ chatId: string; spec: Spec }>;
+      let hb: CliBridge;
+      const hold = (chat: string, tool: string, a: Record<string, unknown>) => hb.call(tool, a, chat, id.token(chat));
+      beforeEach(() => {
+        cards = [];
+        const d = (b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d;
+        hb = new CliBridge({ ...d, askPerson: (chatId, spec) => { cards.push({ chatId, spec }); return `q${cards.length}`; } });
+      });
+
+      it('nothing is sent; the coordinator\'s chat gets "Send this note to <chat>? It runs without asking." with Send and Don\'t send', async () => {
+        on(r, 'chats'); runsFree(); person = false;
+        const before = sent().length;
+        expect(await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person')).toContain('Not sent yet');
+        expect(sent().length).toBe(before);
+        expect(cards).toHaveLength(1);
+        expect(cards[0]!.chatId).toBe('s1');
+        expect(cards[0]!.spec.question).toMatch(/^Send this note to .+\? It runs without asking\.$/);
+        expect(cards[0]!.spec.options.map((o) => o.label)).toEqual(['Send', "Don't send"]);
+        expect(rows).toEqual([]);
+      });
+
+      it('the person pressing Send delivers it once, marked as on the Owner\'s request; Don\'t send and a closed card send nothing; the same note is not asked twice', async () => {
+        on(r, 'chats'); runsFree(); person = false;
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        expect(cards).toHaveLength(1);
+        await cards[0]!.spec.onAnswer("Don't send");
+        expect(sent().filter((x) => x.input.text.includes('ship it'))).toHaveLength(0);
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        expect(cards).toHaveLength(2);
+        await cards[1]!.spec.onAnswer(null);
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        await cards[2]!.spec.onAnswer('Send');
+        const got = sent().filter((x) => x.input.text.includes('ship it'));
+        expect(got).toHaveLength(1);
+        expect(got[0]).toMatchObject({ id: 's2', input: { text: "[From Team Lead, on the Owner's request]\nship it" } });
+      });
+
+      it('a note at or below the ceiling needs no card, and a person turn needs none either', async () => {
+        on(r, 'chats'); person = false;
+        await ok(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'plain' }));
+        expect(cards).toEqual([]);
+        runsFree(); person = true;
+        await ok(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'again' }));
+        expect(cards).toEqual([]);
+      });
+
+      it('at most a few notes wait at once', async () => {
+        on(r, 'chats'); runsFree(); person = false;
+        for (let i = 0; i < 5; i++) await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: `n${i}` }), 'needs_person');
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'n5' }), 'rate_limited');
+        expect(cards).toHaveLength(5);
+      });
+    });
+
     it('the project scope still holds: a Team Lead cannot send to a chat of another project, even in a person turn', async () => {
       on(r, 'chats'); r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'bypass';
       expect(await err(as('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
@@ -1401,12 +1539,15 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(by('s1')).not.toHaveProperty('role');
     });
 
-    it('idx_team_lead gives the Team Lead chat id of a project; it makes one only when asked to; a Team Lead cannot ask for another project', async () => {
-      expect(await ok(as('s1', 'idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: false, chatId: null });
+    it('idx_team_lead gives the Team Lead chat id of a project and makes one when there is none (create false only looks); a Team Lead cannot ask for another project', async () => {
+      expect(await ok(as('s1', 'idx_team_lead', { projectId: P1, create: false }))).toMatchObject({ exists: false, chatId: null });
       expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
       on(r, 'chats');
-      const made = await ok(as('s1', 'idx_team_lead', { projectId: P1, create: true }));
-      expect(made).toMatchObject({ exists: true, created: true, chatId: expect.any(String) });
+      // A chat that is not a coordinator only looks, whatever it passes.
+      expect(await ok(r.bridge.call('idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: false, chatId: null });
+      expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
+      const made = await ok(as('s1', 'idx_team_lead', { projectId: P1 }));
+      expect(made).toMatchObject({ exists: true, created: true, chatId: expect.any(String), link: expect.any(String) });
       expect(await ok(as('s1', 'idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: true, created: false, chatId: made.chatId });
       expect(await err(as('s1', 'idx_team_lead', { projectId: P2, create: true }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
     });
@@ -1434,7 +1575,51 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(rows[0]!.top.map((x) => x.id)).toEqual(['s1', 's2']);
       expect(d).toMatchObject({ total: 2, truncated: false });
       expect(await ok(r.bridge.call('idx_overview', { limit: 1 }))).toMatchObject({ truncated: true, nextCursor: '1' });
-      expect((await ok(as('s3', 'idx_overview', {}))).projects).toEqual([expect.objectContaining({ projectId: P1 })]); // a caller's own chat is not counted
+      const own = (await ok(as('s3', 'idx_overview', {}))).projects as Array<{ projectId: string; chats: number }>;
+      expect(own.find((x) => x.projectId === P2)).toMatchObject({ chats: 0 }); // a caller's own chat is not counted; its project is still a row
+      expect(own.find((x) => x.projectId === P1)!.chats).toBeGreaterThan(0);
+    });
+
+    it('idx_overview covers every project and every chat in its counts; only the top chats are cut, and it says by how many', async () => {
+      for (let i = 0; i < 9; i++) r.app.sessions.push(r.app.chat({ id: `more${i}`, projectId: P1, title: `More ${i}`, status: 'idle', lastEventAt: 200 + i }));
+      const d = await ok(r.bridge.call('idx_overview', { top: 2 }));
+      const rows = d.projects as Array<{ projectId: string; chats: number; top: unknown[]; moreChats: number }>;
+      const p1 = rows.find((x) => x.projectId === P1)!;
+      expect(p1.top).toHaveLength(2);
+      expect(p1.moreChats).toBe(p1.chats - 2);
+      expect(d.totals).toMatchObject({ chats: rows.reduce((n, x) => n + x.chats, 0) });
+      expect(String(d.note)).toContain('moreChats');
+      expect(String(d.note)).not.toMatch(/every chat is listed/i);
+      expect(d).toMatchObject({ truncated: false, nextCursor: null });
+    });
+  });
+
+  describe('IDX-1587: chain fixes', () => {
+    it('idx_worker_start (one, and a list) answers with the new Worker\'s chat id and link, the shape the list tools use', async () => {
+      on(r, 'orchestrate', 'chatText');
+      const one = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'Write it', accountId: 'personal' }));
+      expect(one).toMatchObject({ chatId: 's2', link: expect.stringContaining('s2') });
+      const listed = (await ok(as('s1', 'idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(one.link).toBe(listed.find((x) => x.id === 's2')!.link);
+      const many = await ok(as('s1', 'idx_worker_start', { workers: [{ cli: 'claude', task: 'A', accountId: 'personal' }, { cli: 'claude', task: 'B', accountId: 'personal' }] }));
+      for (const w of many.workers as Array<{ chatId: string; link: string }>) expect(w).toMatchObject({ chatId: 's2', link: expect.any(String) });
+    });
+
+    it('idx_chat_create never makes a coordinator', async () => {
+      on(r, 'chats');
+      const made = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', title: 'Team Lead' }));
+      expect(made).not.toHaveProperty('role');
+      expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
+    });
+
+    it('idx_approvals_list and idx_changes_list page with a cursor and a total', async () => {
+      on(r, 'chats');
+      for (let i = 0; i < 3; i++) await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: `m${i}` }));
+      const page = await ok(as('s1', 'idx_changes_list', { limit: 2 }));
+      expect(page).toMatchObject({ total: expect.any(Number) });
+      if ((page.total as number) > 2) expect(page).toMatchObject({ truncated: true, nextCursor: '2' });
+      const approvals = await ok(as('s1', 'idx_approvals_list', {}));
+      expect(approvals).toMatchObject({ total: expect.any(Number), truncated: false, nextCursor: null });
     });
   });
 
