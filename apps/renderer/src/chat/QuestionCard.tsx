@@ -159,7 +159,7 @@ export function QuestionCard({ permission, active, enter }: { permission: Permis
       {total > 1 && step > 0 ? <Button size="md" variant="secondary" data-testid="question-back" onClick={() => go(step - 1)}>{C.back}</Button> : null}
       {!reason ? <Button size="sm" variant="quiet" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
       <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-        {!review && q ? <span data-testid="question-keys" className="type-meta inline-flex items-center gap-1 text-muted-foreground"><Kbd size="sm" keys="1" />–<Kbd size="sm" keys={String(q.options.length + 1)} /> {C.choose} · <Kbd size="sm" keys="Enter" /> {showsSubmit ? C.enterSubmit : C.enterHint}</span> : null}
+        {!review && q ? <span data-testid="question-keys" data-key-hint className="type-meta inline-flex items-center gap-1 text-muted-foreground"><Kbd size="sm" keys="1" />–<Kbd size="sm" keys={String(q.options.length + 1)} /> {C.choose} · <Kbd size="sm" keys="Enter" /> {showsSubmit ? C.enterSubmit : C.enterHint}</span> : null}
         {showsSubmit
           ? <Button key="submit" size="md" variant="primary" data-testid="question-submit" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, () => (review ? submit() : advance(false)))}>{submitLabel}</Button>
           : <Button key="next" size="md" variant="primary" data-testid="question-next" onClick={guardKeyboard(armed, () => advance(false))}>{C.next}</Button>}
