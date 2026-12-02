@@ -385,7 +385,7 @@ export class HostConnection implements HostApi {
     const on = (key: string): boolean => !isObj(r) || r[key] !== false;
     const hour = (key: string): number | null => (isObj(r) && typeof r[key] === 'number' ? r[key] as number : null);
     return {
-      enabled: on('notifyAttention'), sound: isObj(r) && r['notifySound'] === true, finished: isObj(r) && r['notifyFinished'] === true,
+      enabled: on('notifyAttention'), sound: on('notifySound'), finished: on('notifyFinished'),
       approval: on('notifyKindApproval'), question: on('notifyKindQuestion'), failure: on('notifyKindFailure'), limit: on('notifyKindLimit'), worker: on('notifyKindWorker'),
       quietStart: hour('notifyQuietStart'), quietEnd: hour('notifyQuietEnd'),
     };
