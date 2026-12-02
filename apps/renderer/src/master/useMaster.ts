@@ -4,6 +4,7 @@ import { leadIdOf, useNestRev } from '../sidebar/nest';
 import { appMasterIdOf, masterIdOf } from './masterId';
 export { appMasterIdOf, masterIdOf };
 import type { Session, WorkCounts, WorkCountsRow, WorkRow } from '../host/rpc';
+import type { WorkUpdate } from '@idx/protocol/schemas';
 import { useChatSessionId } from '../store/chatScope';
 import { useClientOr, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
@@ -131,4 +132,36 @@ export function useMasterCrumb(sessionId: string | null, projectId: string | nul
   if (!shown || masterId === null) return null;
   const item = Array.isArray(rows) ? rows.find((r) => r.owner?.sessionId === sessionId || r.chats.some((c) => c.sessionId === sessionId)) : undefined;
   return { masterId, itemTitle: item ? item.title : null };
+}
+
+/**
+ * ticket 1602: work items whose owner chat finished its turn today with nothing pending and nothing running ("Ready for review": it never closes the
+ * item). The host's own `work.updates` answer of kind `review`, newest first; refreshed on `work.changed`. Empty while the switch is Off or the host
+ * does not know the method.
+ */
+export function useReadyForReview(since: number, enabled = true): WorkUpdate[] {
+  const client = useClientOr();
+  const [rows, setRows] = useState<WorkUpdate[]>([]);
+  useEffect(() => {
+    if (!client || !enabled) { setRows([]); return undefined; }
+    let alive = true;
+    const read = (): void => {
+      void client.call('work.updates', { since }).then((r) => {
+        if (!alive) return;
+        const seen = new Set<string>();
+        const out: WorkUpdate[] = [];
+        for (const u of r.groups.flatMap((g) => g.updates).sort((a, b) => b.at - a.at)) {
+          if (u.kind !== 'review' || seen.has(u.itemId)) continue;
+          seen.add(u.itemId);
+          out.push(u);
+        }
+        setRows(out);
+      }, () => { if (alive) setRows([]); });
+    };
+    read();
+    const off = client.on('work.changed', read);
+    const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
+    return () => { alive = false; off(); window.clearInterval(poll); };
+  }, [client, enabled, since]);
+  return rows;
 }

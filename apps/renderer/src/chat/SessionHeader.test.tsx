@@ -530,11 +530,11 @@ describe('IDX-1207: the header title never collapses', () => {
     const long = makeSession({ ...s1, title: 'Fix the upload retry that loops forever in Safari' });
     const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: long } } });
     const title = screen.getByTestId('header-title');
-    expect(title.parentElement).toHaveClass('min-w-header-title');
+    expect(title.parentElement).toHaveClass('min-w-header-title-min');
     expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('in Safari');
     unmount();
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
-    expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title');
+    expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title-min');
     expect(screen.getByTestId('header-title').querySelector('[data-middle-title]')).toBeNull();
   });
 });

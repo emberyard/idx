@@ -19,3 +19,6 @@ export function appMasterIdOf(sessions: Readonly<Record<string, Session | undefi
   }
   return best ? best.id : null;
 }
+
+/** ticket 1602: the draft key of the Home box (the all-projects coordinator's composer), apart from the New chat page's. */
+export const COORDINATOR_DRAFT_KEY = 'home-coordinator';

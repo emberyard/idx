@@ -204,7 +204,7 @@ try {
   check('3 a chat that needs you in a closed project is in the Inbox', await until('inbox', () => C.eval(`(() => {
     const title = ${JSON.stringify(String(waitTitle).slice(0, 24))};
     const rail = true;
-    const listed = [...document.querySelectorAll('[data-testid=inbox-row]')].some((e) => (e.innerText || '').includes(title));
+    const listed = [...document.querySelectorAll('[data-testid=home-needs-row]')].some((e) => (e.innerText || '').includes(title));
     return rail && listed ? true : null;
   })()`), 5000).catch(() => false));
   // IDX-1433 (IDX-1259, #1222): "Running in closed projects" is not drawn in the labelled v5 Projects list (`labelled ? null : <ClosedRunning>`), so its check is retired;
@@ -229,8 +229,7 @@ try {
     await shoot('rest', 5120, 2880, 1);
     await shoot('rest', 1280, 800, 2);
   }
-  await C.eval(`([...document.querySelectorAll('[data-testid=inbox-row]')].find((r) => (r.innerText || '').includes(${JSON.stringify(String(waitTitle).slice(0, 24))}))?.querySelector('[data-testid=row-title]') || {}).click?.()`);
-  await C.eval(`document.querySelector('[data-testid=inbox-open]')?.click()`);
+  await C.eval(`([...document.querySelectorAll('[data-testid=home-needs-row]')].find((r) => (r.innerText || '').includes(${JSON.stringify(String(waitTitle).slice(0, 24))}))?.querySelector('[data-testid=home-open]') || {}).click?.()`);
   check('3 opening that Inbox row reopens the project and focuses that chat', await until('reopened', async () => (await winIds(C)).includes(ids.notes) && (await frontId(C)) === ids.notes && (await T(C, `return s.getState().activeSessionByProject[${JSON.stringify(ids.notes)}]`)) === waitingChat, 8000).catch(() => false), { win: await winIds(C), front: await frontId(C) });
   await T(C, `s.setState({ attention: [] }); return 1`);
   await T(C, `return s.actions.openProject(${JSON.stringify(ids.idx)})`);

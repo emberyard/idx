@@ -71,7 +71,7 @@ const T = (C, expr) => C.eval(`(() => { const s = window.__idxTest; ${expr} })()
 const APPLY = `(() => { const s = window.__idxTest; const st = s.getState();
   s.setState({ profiles: [...st.profiles.filter((p) => p.id !== 'agy'), { id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', env: {} }],
     sessions: { ...st.sessions, '${CHATS[2].sid}': { ...st.sessions['${CHATS[2].sid}'], profileId: 'agy' } } });
-  s.prefs.getState().update({ sidebarItems: { cliMark: true } }); return 1; })()`;
+  s.prefs.getState().update({ sidebarItems: { cliMark: true }, chatListPerProject: 10 }); return 1; })()`;
 const marksIn = (C, sel) => C.eval(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => ({ agent: e.dataset.cliMark, brand: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, brandTone: e.querySelector('[data-brand-icon]')?.getAttribute('data-brand-tone') ?? null, name: e.getAttribute('aria-label'), tone: e.dataset.cliTone, colour: getComputedStyle(e).color, h: Math.round(e.getBoundingClientRect().height) }))`);
 const header = (C) => C.eval(`(() => { const h = [...document.querySelectorAll('[aria-label="Chat"]')].find((e) => e.querySelector('button[aria-label^="Rename chat"]')); if (!h) return null; const m = h.querySelector('[data-cli-mark]'); const t = h.querySelector('button[aria-label^="Rename chat"]');
   return { mark: m ? { agent: m.dataset.cliMark, brand: m.querySelector('[data-brand-icon]')?.getAttribute('data-brand-icon') ?? null, name: m.getAttribute('aria-label') } : null, after: !!(m && t && (t.compareDocumentPosition(m) & 4)),

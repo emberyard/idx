@@ -177,10 +177,10 @@ describe('IDX-1163: one number, one list, everywhere', () => {
     expect(store.getState().view).toBe('home');
   });
 
-  it('the old routes are gone from the sidebar: no Home row, no Board row, no Watch list, no approvals rail', () => {
+  it('the old routes are gone from the sidebar: no Board row, no Watch list, no approvals rail; Home is the one bell in the foot', () => {
     renderWithIdx(ui, { state: { ...world, paletteOpen: false } });
     const side = screen.getByRole('navigation', { name: 'Sidebar' });
-    expect(within(side).queryByRole('button', { name: /^Home\b/ })).toBeNull();
+    expect(within(side).getAllByRole('button', { name: /^Home\b/ })).toHaveLength(1);
     expect(within(side).queryByRole('button', { name: /^Board\b/ })).toBeNull();
     expect(screen.queryByTestId('approvals-rail')).toBeNull();
     expect(screen.queryByTestId('needs-you-sheet')).toBeNull();
@@ -192,12 +192,12 @@ describe('IDX-1163: one number, one list, everywhere', () => {
   });
 });
 
-describe('the palette finds the Inbox by its name and its old word', () => {
+describe('the palette finds Home by its name and its old word', () => {
   for (const q of ['inbox', 'home']) {
     it(`"${q}" lists the Inbox command and Enter opens it`, async () => {
       const { user, store } = renderWithIdx(<CommandPalette />, { state: { paletteOpen: true, projects, sessions: { idle: sessions.idle }, activeProjectId: 'p1' } });
       await user.type(screen.getByRole('textbox', { name: 'Search projects, chats and commands' }), q);
-      const first = screen.getAllByRole('option').find((o) => /^Inbox/.test(o.textContent ?? ''));
+      const first = screen.getAllByRole('option').find((o) => /^Home/.test(o.textContent ?? ''));
       expect(first).toBeDefined();
       expect(screen.queryByRole('option', { name: /^Board/ })).toBeNull();
       await user.click(first!);

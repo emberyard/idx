@@ -126,8 +126,8 @@ try {
   check('2 approval: title shows (1)', /^\(1\) /.test(s2.title), s2.title);
   // The amber mark left the project tab and the tabs left the header. The sidebar's Inbox icon carries the count; the Inbox page lists the chat.
   await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
-  await until('inbox row', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session="${ask.id}"]')`), 5000).catch(() => null);
-  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-testid=inbox-row][data-session]')?.getAttribute('data-session') ?? null, inbox: document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
+  await until('inbox row', () => C.eval(`!!document.querySelector('[data-testid=home-needs-row][data-session="${ask.id}"]')`), 5000).catch(() => null);
+  const attn = await C.eval(`(() => ({ row: document.querySelector('[data-testid=home-needs-row][data-session]')?.getAttribute('data-session') ?? null, inbox: document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? null, strip: !!document.querySelector('header [data-strip-tab]') }))()`);
   check('2 approval: the Inbox lists it and the Inbox icon counts it, and the header draws no project tab (IDX-1259)', attn.row === ask.id && attn.inbox === '1' && !attn.strip && !s2.stripInHeader, { attn, s2 });
   check('2 approval: exactly one notification, for the approval', n2.length === 1 && /permission/i.test(n2[0]?.body ?? ''), n2);
   check('2 approval: one Dock bounce', d2.bounce.length === 1, d2.bounce);

@@ -1,37 +1,17 @@
 import { PROJECT_CARDS } from '@idx/protocol/config-project-cards';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { ChevronRight } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
-import { cn } from '../lib/cn';
 import { formatAge } from '../lib/format';
 import { unsavedWhy } from '../projects/cards';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel, sessionLabel } from '../store/selectors';
 import { ChatMark } from '../sidebar/marks';
-import { Button, Row } from '../ui';
+import { Row } from '../ui';
 import { ATTENTION_STATE } from '#config';
 import { lookOf } from '../ui/attentionVisual';
 import type { TicketRow, TicketState, UnsavedRow } from './inboxModel';
 
 const C = HOME_PAGE.copy;
-
-/** A closed fold under Done today: the whole header is the button, the count sits after the name. */
-export function Fold({ id, label, count, hint, children }: { id: string; label: string; count: number; hint?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const panel = useId();
-  if (count === 0) return null;
-  return (
-    <section data-testid={`inbox-fold-${id}`} data-open={open || undefined} className="flex flex-col">
-      <Button variant="quiet" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((v) => !v)} className="justify-start">
-        <ChevronRight aria-hidden className={cn('transition-quick', open && 'rotate-90')} />
-        <span>{label}</span><span className="tabular-nums">{count}</span>
-        {hint ? <span data-fold-hint className="min-w-0 truncate font-normal text-subtle-foreground">{hint}</span> : null}
-      </Button>
-      {open ? <ul id={panel} className="flex flex-col gap-px">{children}</ul> : null}
-    </section>
-  );
-}
 
 export function UnsavedItem({ u, now }: { u: UnsavedRow; now: number }) {
   const actions = useActions();
