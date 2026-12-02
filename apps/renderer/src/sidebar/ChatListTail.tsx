@@ -28,13 +28,13 @@ export function useChatListLimits(): { cap: number } {
  * ticket 1580: "All chats · N", the last line of a project's list and of the Chats list. N is every chat of the scope, the ones started outside the
  * app included when the host knows them. It opens the All chats page in the main area (the sidebar stays).
  */
-export function AllChatsLine({ projectId, nested = false }: { projectId: string | null; nested?: boolean }) {
+export function AllChatsLine({ projectId, nested = false, noProject = false }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean }) {
   const actions = useActions();
-  const n = useAllChatsCount(projectId);
+  const n = useAllChatsCount(projectId, noProject);
   if (n === 0) return null;
   return (
     <Row variant="list" size="sm" title={ALL_CHATS.copy.allChatsRow(n)} leading={<span aria-hidden />}
-      onClick={() => actions.openAllChats(projectId)}
+      onClick={() => actions.openAllChats(projectId, undefined, { noProject })}
       controlProps={{ className: cn(nested && ROW_NESTED, '[&_[data-row-title]]:text-sidebar-subtle-foreground'), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-roving': 'chat' }} />
   );
 }
