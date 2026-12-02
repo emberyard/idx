@@ -35,7 +35,8 @@ export function useIdentity(): (e: RosterEntry) => { agent: string; model: strin
   };
 }
 
-function Facts({ e, at }: { e: RosterEntry; at: number }) {
+/** The row's facts: steps, tokens in and out, time and last activity. `inline` leaves the time out (a compact row already says it). */
+export function Facts({ e, at, inline = false }: { e: RosterEntry; at: number; inline?: boolean }) {
   const active = isActive(e.state);
   const tokens = e.tokensIn !== null || e.tokensOut !== null
     ? P.tokens(e.tokensIn !== null ? formatTokens(e.tokensIn) : null, e.tokensOut !== null ? formatTokens(e.tokensOut) : null)
@@ -45,13 +46,13 @@ function Facts({ e, at }: { e: RosterEntry; at: number }) {
     <div className="flex flex-wrap gap-x-3.5 gap-y-1 type-meta text-muted-foreground" data-roster-facts>
       <span data-roster-steps>{e.steps !== null ? P.steps(e.steps) : P.stepsNone}</span>
       <span data-roster-tokens>{tokens}</span>
-      <span data-roster-ran>{ran}</span>
+      {inline ? null : <span data-roster-ran>{ran}</span>}
       {active ? <span data-roster-last>{e.lastActivityAt !== null ? P.lastActivity(ageOf(Math.max(0, at - e.lastActivityAt))) : P.lastActivityNone}</span> : null}
     </div>
   );
 }
 
-function Keys({ e, projectId, chat }: { e: RosterEntry; projectId: string; chat: string }) {
+export function Keys({ e, projectId, chat }: { e: RosterEntry; projectId: string; chat: string }) {
   const actions = useActions();
   if (!e.ticket && !e.pr) return null;
   return (
@@ -109,6 +110,8 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
             <Keys e={e} projectId={projectId} chat={chat} />
           </>
         )}
+        {/* IDX-1600: a Worker row (it has no in-place detail: its title opens its chat) keeps the panel's facts and keys on the row. */}
+        {compact && e.worker ? <><Facts e={e} at={at} inline /><Keys e={e} projectId={projectId} chat={chat} /></> : null}
         {e.worker ? <WorkerActions row={e.worker} w={w} /> : null}
         {below}
         {expanded ? detail : null}

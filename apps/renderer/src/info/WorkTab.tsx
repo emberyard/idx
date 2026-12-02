@@ -2,11 +2,9 @@ import { AGENT_RUNS, BACKGROUND_WORK, CHAT_INFO } from '#config';
 import { LEAD } from '@idx/protocol/config-lead';
 import { Bot, Ellipsis } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { RosterLine, RosterRow, TokensLine } from '../agentruns/AgentsRoster';
+import { Facts, Keys, RosterLine, RosterRow, TokensLine } from '../agentruns/AgentsRoster';
 import { useAgentsMemory, useAgentsView, useWorkOpen } from '../agentruns/agentsMemory';
 import { isActive, type RosterEntry, rosterLine as rosterLineText } from '../agentruns/roster';
-import { ReasonBox } from '../agentruns/ReasonBox';
-import { runResult } from '../agentruns/runs';
 import { useChatRoster } from '../agentruns/useRoster';
 import { type WorkItem, workModel } from '../chat/backgroundGroups';
 import { lastUserAt, plainJobName } from '../chat/backgroundCount';
@@ -14,9 +12,7 @@ import { FailedJob, Job, useDismissedJobs } from '../chat/BackgroundWork';
 import { ChatAgentRows } from '../chat/ChatAgentRows';
 import { useChatAgents } from '../chat/chatAgents';
 import { failedJobs, jobTitle } from '../chat/jobs';
-import { liveStepText } from '../chat/ToolStep';
 import { chatTasks } from '../chat/timeline';
-import { agentIdentity } from '../details/agentFacts';
 import type { Message } from '../host/rpc';
 import { useLeadSwitch, useWorkers } from '../orchestration/LeadStrip';
 import { copyText } from '../lib/clipboard';
@@ -25,6 +21,7 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
 import { Button, DropdownMenu, IconButton, type MenuEntry, StopConfirm, Truncate, useStopConfirm } from '../ui';
+import { RowDetail } from './RowDetail';
 import { Note, useCapped } from './shared';
 
 /** Stop for one helper, asking first like every Stop (the question names the helper and how long it ran). */
@@ -64,40 +61,6 @@ function JobsOf({ id, jobs, open, onToggle }: { id: string; jobs: readonly WorkI
   return (
     <div className="flex flex-col" data-helper-jobs={id}>
       <div><Button size="sm" variant="quiet" look="text" data-helper-jobs-toggle aria-expanded={open} onClick={onToggle}>{CHAT_INFO.work.jobs(jobs.length, open)}</Button></div>
-    </div>
-  );
-}
-
-const D = CHAT_INFO.work.detail;
-function Part({ label, children, ...rest }: { label: string; children: ReactNode } & Record<`data-${string}`, string | undefined>) {
-  return <div {...rest} className="flex min-w-0 flex-col gap-0.5"><div className="type-caption text-muted-foreground">{label}</div>{children}</div>;
-}
-
-/**
- * IDX-1600: the detail of ONE row, open in place under it (never another panel): what it was asked, what it did (its steps, the last lines),
- * its result, and, when it has them, its jobs. A Worker row shows its last line and result; its actions sit in the row.
- */
-function RowDetail({ e, jobs, sessionId, messages, now }: { e: RosterEntry; jobs: readonly WorkItem[]; sessionId: string; messages: readonly Message[]; now: number }) {
-  const run = e.run;
-  const steps = run ? run.item.steps.filter((s) => s.kind === 'tool') : [];
-  const last = steps.slice(-3).map((s) => (s.kind === 'tool' ? liveStepText(s.call) : ''));
-  const prompt = run ? agentIdentity(run.item).prompt : '';
-  const result = run ? runResult(run) : (e.worker?.result?.text ?? null);
-  const working = isActive(e.state);
-  return (
-    <div data-work-detail={e.key} className="mt-1 flex min-w-0 flex-col gap-2.5 rounded-lg bg-overlay-hover px-3 py-2.5 type-meta text-foreground">
-      {run ? <ReasonBox run={run} sessionId={sessionId} /> : null}
-      {prompt ? <Part label={D.asked} data-work-asked=""><p className="line-clamp-3 whitespace-pre-wrap wrap-anywhere text-muted-foreground">{prompt}</p></Part> : null}
-      <Part label={D.did} data-work-did="">
-        <p className="text-muted-foreground">{e.steps !== null ? D.steps(e.steps) : D.none}</p>
-      </Part>
-      {last.length > 0 ? (
-        <Part label={D.last} data-work-last="">
-          <ul className="flex flex-col">{last.map((t, i) => <li key={i} className="min-w-0 truncate font-mono text-muted-foreground">{t}</li>)}</ul>
-        </Part>
-      ) : e.worker?.lastLine ? <Part label={D.last} data-work-last=""><p className="min-w-0 truncate font-mono text-muted-foreground">{e.worker.lastLine}</p></Part> : null}
-      {result ? <Part label={D.result} data-work-result=""><p className="line-clamp-6 whitespace-pre-wrap wrap-anywhere">{result}</p></Part> : working ? <p className="text-muted-foreground">{D.noResult}</p> : null}
-      {jobs.length > 0 ? <ul data-helper-jobs-list className="flex flex-col">{jobs.map((j) => <ItemRow key={j.id} item={j} sessionId={sessionId} messages={messages} now={now} />)}</ul> : null}
     </div>
   );
 }
@@ -158,7 +121,15 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   useEffect(() => { if (follow && working) useWorkOpen.getState().set(sessionId, working); }, [follow, working, sessionId]);
   const stoppableRows = running.filter((e) => (e.run ? e.run.item.task?.status === 'running' : !!e.worker));
   const empty = entries.length === 0 && failed.length === 0 && model.groups.length + model.other.length + model.finished.length === 0;
-  if (empty) return <Note data-work-empty="">{CHAT_INFO.work.none}</Note>;
+  // Nothing running and nothing finished: the note, and still the tab's menu (the workers switch is reachable on a chat that has none yet).
+  if (empty) {
+    return (
+      <div data-bg-region className="flex flex-col">
+        <div className="flex items-start gap-2"><div className="min-w-0 flex-1"><Note data-work-empty="">{CHAT_INFO.work.none}</Note></div><WorkMenu sessionId={sessionId} stoppable={0} onStopAll={stopAll.ask} list={() => CHAT_INFO.work.none} /></div>
+        {lead.visible && lead.cannot ? <p data-testid="lead-cannot" className="pb-2 type-meta text-muted-foreground">{lead.cannot}</p> : null}
+      </div>
+    );
+  }
   const stoppable = (e: RosterEntry): boolean => !!e.run && e.run.item.task?.status === 'running';
   const doStopAll = () => {
     stopAll.close();
@@ -166,7 +137,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
     if (stoppableRows.some((e) => e.worker)) w.stopAll();
   };
   const listText = (): string => [rosterLineText(counts), ...entries.map((e) => `${e.title} · ${e.word}${e.ranMs !== null ? ` · ${formatDuration(e.ranMs)}` : ''}`)].join('\n');
-  const detailOf = (e: RosterEntry, jobs: readonly WorkItem[]) => <RowDetail e={e} jobs={jobs} sessionId={sessionId} messages={messages} now={now} />;
+  const detailOf = (e: RosterEntry, jobs: readonly WorkItem[]) => <RowDetail e={e} jobs={jobs.map((j) => <ItemRow key={j.id} item={j} sessionId={sessionId} messages={messages} now={now} />)} sessionId={sessionId} projectId={projectId} at={rosterNow} />;
   return (
     <div data-bg-region className="flex flex-col">
       {/* The one line: the same function and words as the line above the message box (`rosterLine`); the tab's own menu sits at its end. */}

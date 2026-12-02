@@ -3003,8 +3003,8 @@ export const CHAT_INFO = {
       last: 'Last lines',
       none: 'Nothing reported yet.',
       noResult: 'No result yet.',
-      steps: (n: number): string => (n === 1 ? '1 step' : `${n} steps`),
-      openChat: 'Open its chat',
+      allSteps: (n: number): string => `Show all ${n} step${n === 1 ? '' : 's'}`,
+      hideSteps: 'Show fewer',
     },
   },
   outputsTab: {
