@@ -1440,4 +1440,22 @@ export const migrations: readonly string[] = [
   ALTER TABLE work_updates_v2 RENAME TO work_updates;
   CREATE INDEX IF NOT EXISTS work_updates_at ON work_updates(at);
   `,
+  // IDX-1519 (cost repair): the figures a ledger row's cost was first stored with, kept beside the corrected ones (a table of its own: no column is added to
+  // a shipped table, which the upgrade guard forbids), and one row per chat whose stored costs
+  // the one-time repair (`apps/host/src/usage/cost-repair.ts`) has rewritten. The rewrite itself runs after start in short chunks, never in this
+  // migration (a large database must not hold the host's start); this step only adds the tables it writes to, so the backup before a pending
+  // migration is taken first. A chat with no row is still read through the corrected view. Additive only: an older build ignores both.
+  `
+  CREATE TABLE IF NOT EXISTS cost_repair_events (
+    event_id TEXT PRIMARY KEY,
+    cost_usd_first REAL
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS cost_repair (
+    session_id TEXT PRIMARY KEY,
+    done_at INTEGER NOT NULL,
+    replies INTEGER NOT NULL,
+    changed INTEGER NOT NULL,
+    rule INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];

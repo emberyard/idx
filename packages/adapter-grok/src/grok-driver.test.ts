@@ -92,6 +92,15 @@ describe('GrokDriver over the fake CLI', () => {
     expect(parts.find((p) => p.type === 'worked')).toMatchObject({ toolCount: 1 })
   })
 
+  it('IDX-1519: a turn Grok reports no cost for stores null (never 0, which would read as free), and no running total until a cost was reported', async () => {
+    const t = make({ FAKE_GROK_NO_COST: '1' })
+    await t.d.start(t.opts())
+    const done = t.settle('done')
+    await t.d.send({ text: 'hello' })
+    await done
+    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 130, outputTokens: 30, costUsd: null, totalCostUsd: null })
+  })
+
   it('not signed in: only a browser method is offered, the start fails with the plain message and never authenticates', async () => {
     const t = make({ FAKE_GROK_AUTH: 'none' })
     await expect(t.d.start(t.opts())).rejects.toThrow(/Run `grok` once in a terminal/)
