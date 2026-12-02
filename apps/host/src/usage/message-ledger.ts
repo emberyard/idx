@@ -168,7 +168,8 @@ export class MessageLedger {
    * milliseconds, a pause between) so a year of rows never holds the host's thread. A figure no reply reported is null, never 0.
    */
   async totals(p: UsageTotalsParams): Promise<UsageTotals> {
-    const slice = 20_000;
+    // INDEXED BY: without table statistics SQLite chooses a plan that is 80 times slower on a large table (measured: 64 s against 0.8 s for 750,000 rows).
+    const slice = 2_000;
     const key = ((): string => {
       switch (p.groupBy) {
         case 'agent': return 'agent';
@@ -184,8 +185,8 @@ export class MessageLedger {
     const agg = `SUM(CASE WHEN in_tokens IS NOT NULL OR out_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END) AS tracked,
       COUNT(*) AS replies, SUM(in_tokens) AS i, SUM(out_tokens) AS o, SUM(cache_write_tokens) AS cw, SUM(cache_read_tokens) AS cr, SUM(est_micros) AS est,
       SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced, SUM(CASE WHEN price_flag = 'floor' THEN 1 ELSE 0 END) AS flr, SUM(includes_helpers) AS inc`;
-    const stmt = this.d.db.prepare(`SELECT ${key} AS k, ${agg} FROM usage_messages WHERE ${where} AND ts >= @from AND ts < @to GROUP BY k`);
-    const edge = this.d.db.prepare(`SELECT ts FROM usage_messages WHERE ${where} AND ts >= @from ORDER BY ts LIMIT 1 OFFSET @skip`);
+    const stmt = this.d.db.prepare(`SELECT ${key} AS k, ${agg} FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @to GROUP BY k`);
+    const edge = this.d.db.prepare(`SELECT ts FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from ORDER BY ts LIMIT 1 OFFSET @skip`);
     const args = { lo: p.from, hi: p.to, agent: p.agent ?? null, acct: p.accountId ?? null, proj: p.projectId ?? null, role: p.role ?? null };
     type Acc = { replies: number; tracked: number; i: number | null; o: number | null; cw: number | null; cr: number | null; est: number | null; unpriced: number; flr: number; inc: number };
     const blank = (): Acc => ({ replies: 0, tracked: 0, i: null, o: null, cw: null, cr: null, est: null, unpriced: 0, flr: 0, inc: 0 });
@@ -226,13 +227,28 @@ export class MessageLedger {
     };
   }
 
-  /** Rows by source and by agent, and the first and last row times. Index-only counts. */
-  health(): { rows: number; bySource: Array<{ source: 'app' | 'file'; rows: number }>; byAgent: Array<{ agent: string; rows: number; last: number | null }>; firstRowAt: number | null; lastLiveRowAt: number | null } {
-    const bySource = (this.d.db.prepare('SELECT source, COUNT(*) AS n FROM usage_messages GROUP BY source').all() as Array<{ source: 'app' | 'file'; n: number }>).map((r) => ({ source: r.source, rows: r.n }));
-    const byAgent = (this.d.db.prepare('SELECT agent, COUNT(*) AS n, MAX(ts) AS last FROM usage_messages GROUP BY agent ORDER BY n DESC').all() as Array<{ agent: string; n: number; last: number | null }>).map((r) => ({ agent: r.agent, rows: r.n, last: r.last }));
+  /** Rows by source and by agent, and the first and last row times. Counted in slices of row ids (a few milliseconds each, a pause between), so a large ledger is never one long scan. */
+  async health(): Promise<{ rows: number; bySource: Array<{ source: 'app' | 'file'; rows: number }>; byAgent: Array<{ agent: string; rows: number; last: number | null }>; firstRowAt: number | null; lastLiveRowAt: number | null }> {
+    const top = (this.d.db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM usage_messages').get() as { m: number }).m;
+    const part = this.d.db.prepare('SELECT agent, source, COUNT(*) AS n, MAX(ts) AS last FROM usage_messages WHERE id > ? AND id <= ? GROUP BY agent, source');
+    const src = new Map<'app' | 'file', number>();
+    const agents = new Map<string, { rows: number; last: number | null }>();
+    const step = 20_000;
+    for (let lo = 0; lo < top; lo += step) {
+      for (const r of part.all(lo, lo + step) as Array<{ agent: string; source: 'app' | 'file'; n: number; last: number | null }>) {
+        src.set(r.source, (src.get(r.source) ?? 0) + r.n);
+        const a = agents.get(r.agent) ?? { rows: 0, last: null };
+        a.rows += r.n;
+        a.last = r.last === null ? a.last : Math.max(a.last ?? 0, r.last);
+        agents.set(r.agent, a);
+      }
+      await yieldTurn();
+    }
     const first = this.d.db.prepare('SELECT MIN(ts) AS t FROM usage_messages').get() as { t: number | null };
     const liveRow = this.d.db.prepare("SELECT MAX(first_seen_at) AS t FROM usage_messages WHERE source = 'app'").get() as { t: number | null }; // covered by usage_messages_source
-    return { rows: bySource.reduce((s, r) => s + r.rows, 0), bySource, byAgent, firstRowAt: first.t, lastLiveRowAt: this.#lastLiveAt ?? liveRow.t };
+    const bySource = [...src.entries()].map(([source, rows]) => ({ source, rows }));
+    const byAgent = [...agents.entries()].map(([agent, a]) => ({ agent, rows: a.rows, last: a.last })).sort((x, y) => y.rows - x.rows);
+    return { rows: bySource.reduce((n, r) => n + r.rows, 0), bySource, byAgent, firstRowAt: first.t, lastLiveRowAt: this.#lastLiveAt ?? liveRow.t };
   }
 
   /** Names a price flag in words (for a row the page shows). */

@@ -32,8 +32,8 @@ export class LastingUsage {
 
   resets(p: UsageResetsParams): UsageResetRow[] { return this.d.resets.list(p); }
 
-  health(): UsageLedgerHealth {
-    const h = this.d.ledger.health();
+  async health(): Promise<UsageLedgerHealth> {
+    const h = await this.d.ledger.health();
     const a = this.d.archive.stats();
     return {
       enabled: this.d.ledger.enabled(), rows: h.rows, bySource: h.bySource, byAgent: h.byAgent, firstRowAt: h.firstRowAt, lastLiveRowAt: h.lastLiveRowAt,

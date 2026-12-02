@@ -11,7 +11,9 @@ import { claudeUsageLine } from '../src/usage/claude-file-lines.js';
 import { FileArchive } from '../src/usage/file-archive.js';
 import { FileScan } from '../src/usage/file-scan.js';
 import { LiveRecorder } from '../src/usage/live-record.js';
+import { LastingUsage } from '../src/usage/lasting-usage.js';
 import { MessageLedger } from '../src/usage/message-ledger.js';
+import { UsageResets } from '../src/usage/usage-resets.js';
 
 // IDX-1595: the lasting per-reply usage record. Hand-written fixtures only: no real chat file or database is ever read here.
 const T0 = Date.UTC(2026, 10, 20, 12, 0, 0);
@@ -380,5 +382,32 @@ describe('reset and export', () => {
     expect(text.trim().split('\n')).toHaveLength(12_000);
     expect(await l.reset()).toBe(12_000);
     expect(l.count()).toBe(0);
+  });
+});
+
+describe('the record as the host serves it', () => {
+  it('health names rows by source and agent, the last live row, the file reader and the archive; export and reset cover the per-reply rows and leave the archive', async () => {
+    const f = join(dir, 's1.jsonl');
+    writeFileSync(f, line({ id: 'm1', out: 5 }) + '\n' + line({ id: 'm2', out: 6 }) + '\n');
+    const l = ledger();
+    const sc = new FileScan({ db, ledger: l, now: () => T0, log, homes: () => { throw new Error('x'); }, list: () => Promise.resolve([chatFile(f)]), sleep, busy: () => false });
+    const ar = new FileArchive({ db, dataDir: join(dir, 'data'), now: () => T0, log, enabled: () => on, capBytes: () => 1e9, homes: () => { throw new Error('x'); }, list: () => Promise.resolve([chatFile(f)]), sleep, busy: () => false });
+    const rs = new UsageResets({ db, now: () => T0, enabled: () => on, log });
+    new LiveRecorder({ ledger: l, db, now: () => T0 }).turn({ id: 'g1', kind: 'grok', projectId: 'p', profileId: 'a' }, 'gm1', { type: 'usage', inputTokens: 10, outputTokens: 2, durationMs: 1, costUsd: null, totalCostUsd: null, totalTokens: 12 }, T0);
+    await sc.passNow();
+    await ar.passNow();
+    const lasting = new LastingUsage({ ledger: l, scan: sc, archive: ar, resets: rs, now: () => T0, archiveOn: () => on, exportDir: () => join(dir, 'exports') });
+    const h = await lasting.health();
+    expect(h).toMatchObject({ enabled: true, rows: 3, backfillDone: true, filesRead: 1, lastLiveRowAt: T0, lastFileScanAt: T0, archive: { on: true, files: 1, capReached: false, line: null } });
+    expect(h.bySource).toEqual(expect.arrayContaining([{ source: 'app', rows: 1 }, { source: 'file', rows: 2 }]));
+    expect(h.byAgent.map((a) => a.agent).sort()).toEqual(['claude', 'grok']);
+    expect(h.archive.bytes).toBe(statSync(f).size);
+    const ex = await lasting.exportMessages();
+    expect(ex.rows).toBe(3);
+    expect(readFileSync(ex.path, 'utf8').trim().split('\n')).toHaveLength(3);
+    expect(readFileSync(ex.path, 'utf8')).not.toMatch(/hello/); // ids and numbers only: no chat text
+    expect(await lasting.reset()).toBe(3);
+    expect(l.count()).toBe(0);
+    expect(ar.stats().files).toBe(1); // Reset never deletes the archive
   });
 });

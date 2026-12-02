@@ -57,9 +57,9 @@ export const USAGE_LEDGER_STORE = {
   /** The background reader and archive: time slice and pauses, so nothing holds the host's thread (the stall watch names anything over 100 ms). */
   work: {
     /** A slice of reading or writing runs at most this long, then yields. */
-    sliceMs: 15,
+    sliceMs: 10,
     /** Rows written per transaction inside a slice. */
-    batchRows: 200,
+    batchRows: 100,
     /** After a slice the work waits this long (more when the Mac is busy). */
     pauseMs: 5,
     busyPauseMs: 2000,
@@ -70,7 +70,7 @@ export const USAGE_LEDGER_STORE = {
     filesPerPass: 4000,
     /** Lines over this many bytes are skipped and counted (`linesTooLong`), never kept in memory. */
     maxLineBytes: 4 << 20,
-    chunkBytes: 1 << 20,
+    chunkBytes: 256 << 10,
     /** A file opened for archiving is copied in pieces of this size. */
     copyChunkBytes: 1 << 20,
   },
