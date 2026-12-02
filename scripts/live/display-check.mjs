@@ -535,6 +535,18 @@ try {
     check('narrow Settings: Back to chats leaves no drawer open over the chat', await hold('drawers stay closed', async () => !(await navUp('Sidebar')) && !(await navUp('Settings')), 800));
     await reset();
   }
+  // ticket 1577: Settings is a page in the content area. At a wide size the main sidebar stays beside it, the section list is a column inside
+  // the content sheet, and a click on a chat row in the sidebar leaves Settings for that chat.
+  if (OTHER_SECTIONS && SHARD_I !== 2 && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(700);
+    await reset(); await key(',', 'metaKey: true,');
+    await until('settings nav in content', () => M.eval(`!!document.querySelector('[data-sheet] [data-testid=settings-nav]')`), 4000);
+    const facts = await M.eval(`(() => { const sb = document.querySelector('nav[aria-label=Sidebar]'); const sheet = document.querySelector('[data-sheet]'); const nav = document.querySelector('[data-testid=settings-nav]'); const r = (e) => e?.getBoundingClientRect(); return { sidebarW: r(sb)?.width ?? 0, navInSheet: !!sheet?.contains(nav), navLeftOfPage: (r(nav)?.right ?? 0) <= (r(document.querySelector('[data-testid=settings-column]'))?.left ?? 0) + 1, pressed: document.querySelector('[data-testid=settings-button]')?.getAttribute('aria-pressed') }; })()`);
+    check('wide Settings: the main sidebar stays, the section list is inside the content sheet, the foot icon is active', facts.sidebarW > 100 && facts.navInSheet && facts.navLeftOfPage && facts.pressed === 'true', facts);
+    const left = await M.eval(`(() => { const row = document.querySelector('nav[aria-label=Sidebar] [data-session-id], nav[aria-label=Sidebar] [data-chat-row]'); if (!row) return 'no-row'; (row.querySelector('button, [role=button]') ?? row).click(); return 'clicked'; })()`);
+    if (left === 'clicked') check('wide Settings: a chat row in the sidebar leaves Settings', await until('settings left', () => M.eval(`!document.querySelector('[data-settings-page]')`), 3000).then(() => true).catch(() => false));
+    await reset();
+  }
   if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
 
   step('shortcut tip toast');

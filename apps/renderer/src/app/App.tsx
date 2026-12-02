@@ -314,14 +314,15 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar />}
         sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}</>}
+        overlay={view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}
         // A page that is not a chat (Activity, Home, Projects, All chats, Archive…) has no panel or Details column; the stored open/closed state and tab are untouched, so they are back with the chat.
-        panel={projectId && hasChatPanel(shown) ? (
+        panel={projectId && hasChatPanel(shown) && view !== 'settings' ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
-        details={projectId && hasChatPanel(shown) ? (
+        details={projectId && hasChatPanel(shown) && view !== 'settings' ? (
           <ErrorBoundary label="Details">
             <DetailsColumn views={paneViews(projectId)} />
           </ErrorBoundary>
