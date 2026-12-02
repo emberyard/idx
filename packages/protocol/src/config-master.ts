@@ -129,6 +129,10 @@ export const MASTER_CHAT = {
       headerTitle: R.teamLead,
       placeholder: 'Ask or hand out work',
       openCount: (n: number): string => `${n} open`,
+      /** IDX-1611: the hover text of every "N open" figure names its scope. The figure itself is the host's `work.counts` (the one count function). */
+      openCountScope: { all: (n: number): string => `${n} open across all projects`, project: (n: number): string => `${n} open in this project` },
+      /** IDX-1613: the word after the figure; the sidebar hides it when narrow (the hover text keeps the words). */
+      openWord: 'open',
       /** The Team Lead chat's name wherever a chat is named (lists, Needs you, search, All chats, the window title): never its first prompt. */
       chatTitle: (project: string): string => (project.trim() ? `${R.teamLead} \u00b7 ${project.trim()}` : R.teamLead),
       rowHover: (project: string): string => `${R.teamLead} chat for ${project}. It hands out work to ${R.workers} and tracks it.`,
@@ -141,7 +145,6 @@ export const MASTER_CHAT = {
       panelOff: 'The work list is switched off in Settings > Labs.',
       panelLoadFailed: 'The work list could not be read. Try again.',
       priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
-      noDid: 'Nothing done yet',
       /** What runs inside a chat now: "2 helpers · 1 job". */
       running: (helpers: number, jobs: number): string => [helpers > 0 ? `${helpers} ${helpers === 1 ? 'helper' : 'helpers'}` : '', jobs > 0 ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'}` : ''].filter(Boolean).join(' \u00b7 '),
       openChat: 'Open chat',

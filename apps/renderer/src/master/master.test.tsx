@@ -43,7 +43,7 @@ describe('IDX-1587 slice 2: the Team Lead row', () => {
     const client = createFakeHost({ 'work.counts': () => ({ open: 7, needsYou: 2, done: 12 }) });
     renderWithIdx(<MasterRow projectId={P} nested />, { client, state: state() });
     const btn = await screen.findByRole('button', { name: /Team Lead/ });
-    await waitFor(() => expect(within(btn).getByText('7 open')).toBeTruthy());
+    await waitFor(() => expect(within(btn).getByLabelText('7 open in this project')).toHaveTextContent('7 open'));
     expect(client.calls.filter((c) => c.method === 'work.counts')).toHaveLength(1);
   });
   it('nothing at all while the switch is off, and no work call is made', async () => {

@@ -7,6 +7,7 @@ import { Row, Tooltip } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { RowActions } from '../sidebar/RowActions';
 import { preload } from '../host/preload';
+import { OpenCount } from './OpenCount';
 import { useCoordinatorRow } from './coordinatorMenu';
 import { ROW_NESTED } from '../sidebar/geometry';
 import { useMasterId, useMasterOn, useWorkCounts } from './useMaster';
@@ -40,7 +41,7 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
       {...(c.poppedViewId || (counts !== null && counts.open > 0) ? { meta: (
         <span className="inline-flex items-center gap-1.5">
           {c.poppedViewId ? <Tooltip bare label="Open in its own window"><PictureInPicture2 aria-label="Open in its own window" data-popped-mark className="size-icon-status shrink-0 text-sidebar-subtle-foreground" /></Tooltip> : null}
-          {counts !== null && counts.open > 0 ? <Tooltip bare label={C.openCount(counts.open)}><span data-master-open={counts.open} aria-description={C.openCount(counts.open)} className="text-xs tabular-nums text-sidebar-subtle-foreground">{C.openCount(counts.open)}</span></Tooltip> : null}
+          {counts !== null && counts.open > 0 ? <OpenCount n={counts.open} scope="project" /> : null}
         </span>
       ) } : {})}
       rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never}

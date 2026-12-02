@@ -5,7 +5,7 @@ import type { WorkRow } from '../host/rpc';
 import { ChatMark } from '../sidebar/marks';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { Button, Row } from '../ui';
+import { Button, Row, Tooltip } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { useMasterOn, useWorkCountsAll, useWorkRows } from './useMaster';
 import { workAttention } from './workLook';
@@ -50,7 +50,7 @@ function Item({ row }: { row: WorkRow }) {
   const bare = row.state === 'open' && !row.newReply;
   return (
     <li>
-      <Row variant="list" size="lg" title={row.title} description={row.did ?? C.noDid}
+      <Row variant="list" size="lg" title={row.title} description={row.did ?? undefined}
         leading={bare ? <span aria-hidden className="size-icon-sm" /> : <ChatMark kind={look.glyph} label={word || C.groupLabel[row.state]} />}
         {...(owner && at ? { onClick: () => void actions.openChat(at, owner) } : { disabled: true })}
         controlProps={{ 'data-work-item': row.id, 'data-work-state': row.state }} />
@@ -85,7 +85,7 @@ export function AppMasterWorkPanel() {
     <aside aria-label={C.panelTitle} data-master-work="all" style={{ width: P.width }} className="flex min-h-0 shrink-0 flex-col border-l border-border bg-background">
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
         <h2 className="card-title">{C.panelTitle}</h2>
-        {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}
+        {counts ? <Tooltip bare label={C.openCountScope.all(counts.open)}><span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span></Tooltip> : null}
         {counts ? <span data-work-done className="ms-auto text-xs text-muted-foreground">{C.doneOf(counts.done, counts.open + counts.done)}</span> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-3">

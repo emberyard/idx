@@ -5,7 +5,7 @@ import type { WorkRow } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { ChatMark } from '../sidebar/marks';
 import { useActions } from '../store/context';
-import { Row } from '../ui';
+import { Row, Tooltip } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { useMasterOn, useWorkCounts, useWorkRows } from './useMaster';
 import { workAttention } from './workLook';
@@ -21,7 +21,7 @@ function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
   const owner = row.owner && !row.owner.missing ? row.owner.sessionId : null;
   return (
     <li>
-      <Row variant="list" size="lg" title={row.title} description={row.did ?? C.noDid}
+      <Row variant="list" size="lg" title={row.title} description={row.did ?? undefined}
         leading={<ChatMark kind={look.glyph} label={word || C.groupLabel[row.state]} />}
         meta={(
           <span className="flex items-center gap-2">
@@ -51,7 +51,7 @@ export function MasterWorkPanel({ projectId, fill = false }: { projectId: string
     <aside aria-label={C.panelTitle} data-master-work={projectId} data-fill={fill || undefined} {...(fill ? {} : { style: { width: P.width } })} className={cn('flex min-h-0 flex-col bg-background', fill ? 'min-w-0 flex-1' : 'shrink-0 border-l border-border')}>
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
         <h2 className="card-title">{C.panelTitle}</h2>
-        {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}
+        {counts ? <Tooltip bare label={C.openCountScope.project(counts.open)}><span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span></Tooltip> : null}
         {counts ? <span data-work-done className="ms-auto text-xs text-muted-foreground">{C.doneOf(counts.done, counts.open + counts.done)}</span> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-3">
