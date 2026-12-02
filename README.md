@@ -87,10 +87,17 @@ checks with fake CLIs) is [docs/DEVELOPING.md](docs/DEVELOPING.md); the architec
 
 - **No IDX server.** IDX has no account, no backend and no cloud service of its own. Projects, chats and settings stay
   in a SQLite file on your Mac.
-- **No telemetry.** IDX sends no analytics, crash reports or usage data anywhere. Its usage and time ledgers are local,
-  can be switched off, and leave the Mac only when you click Export.
+- **Anonymous usage counts, on by default, one switch to turn them off.** Once a day IDX sends one small document of
+  counts (which features were opened, chats started and replies finished per agent, error counts, minutes in front,
+  app version, macOS version, chip, language) with a random install id, to `https://idx.irahulsoni.com/s`. It never
+  contains prompts, replies, titles, file or project names, paths, accounts, emails or model names. Every field is
+  listed in [TELEMETRY.md](TELEMETRY.md); Settings > Data and privacy shows today's document before it is sent.
+  Turn it off in that page, or with `DO_NOT_TRACK=1` or `IDX_SIGNALS=0`. No crash reports or analytics service are
+  used. The usage and time ledgers are separate: they are local, can be switched off, and leave the Mac only when you
+  click Export.
 - **What goes over the network by default:**
   - each agent CLI talks to its own vendor, as it does without IDX;
+  - the daily anonymous usage counts go to `idx.irahulsoni.com` (see above);
   - the app's update check reads the public release feed on GitHub;
   - the agent version check reads `downloads.claude.ai` and `registry.npmjs.org` (20 s after start, then every 6 h);
   - the usage meters ask each vendor with your existing sign-in: Anthropic (through the Agent SDK), xAI

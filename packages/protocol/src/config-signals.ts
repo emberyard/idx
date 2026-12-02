@@ -50,7 +50,7 @@ export const SIGNALS = {
     noticeBody: 'This app sends anonymous usage counts once a day: which features are used and how often, never your chats, files or names. Turn it off in Settings > Data and privacy.',
     noticeAction: 'Settings',
     switchLabel: 'Send anonymous usage counts',
-    switchHelp: 'Counts of which features are used, once a day. Never chats, files, names or paths.',
+    switchHelp: 'Daily counts of features used. Never chats or files.',
     seeLink: 'See exactly what is sent',
     seeHide: 'Hide',
     seeNone: 'Nothing is pending yet today.',
