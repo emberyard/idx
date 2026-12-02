@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Part } from '../src/schemas/index.js';
 import { TURN_ACTUALS } from '../src/config.js';
-import { chatClockLabel, chatMeasure, withCorrectedCosts, chatWallMs, measuredContext, measuredTitle, measureFigures, openTurnStartedAt, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
+import { chatClockLabel, chatCostSince, chatCostTotal, chatMeasure, correctedReplyCosts, withCorrectedCosts, chatWallMs, measuredContext, measuredTitle, measureFigures, openTurnStartedAt, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
 
 const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({ type: 'usage', inputTokens: 1000, outputTokens: 12_400, durationMs: 833_000, costUsd: 0, totalCostUsd: 0, totalTokens: 0, ...o });
 const sys = (...parts: Part[]) => ({ role: 'system', parts });
@@ -128,16 +128,51 @@ describe('IDX-1519 a running total is not one reply\'s cost', () => {
   it('sums to the running total, not more', () => {
     const stored = chat.reduce((n, m) => n + (m.parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd, 0);
     expect(stored).toBeCloseTo(27.4, 6); // before: the chat shows $27.40 for $17.70 of real spend
-    expect(chatMeasure(chat).costUsd).toBeCloseTo(17.7, 6); // after
+    expect(chatMeasure(chat, 'claude').costUsd).toBeCloseTo(17.7, 6); // after
   });
   it('a reply costs the change in the total; a total that went down started over; the first reply of a window keeps its figure', () => {
-    const fixed = withCorrectedCosts([reply(8, 8), reply(40, 50), reply(3, 3), reply(0.5, 3.5)]);
+    const fixed = withCorrectedCosts([reply(8, 8), reply(40, 50), reply(3, 3), reply(0.5, 3.5)], 'claude');
     expect(fixed.map((m) => (m.parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd)).toEqual([8, 42, 3, 0.5]);
   });
   it('keeps what was not reported: no total, a zero total, a null cost stay as stored; tokens are never touched; same array when nothing changes', () => {
     const msgs = [reply(1, 1), sys(usage({ costUsd: null, totalCostUsd: null })), sys(usage({ costUsd: 0, totalCostUsd: 0 })), reply(2, 3)];
-    expect(withCorrectedCosts(msgs)).toBe(msgs);
-    const fixed = withCorrectedCosts([reply(1, 1), reply(9, 4)]);
+    expect(withCorrectedCosts(msgs, 'claude')).toBe(msgs);
+    const fixed = withCorrectedCosts([reply(1, 1), reply(9, 4)], 'claude');
     expect((fixed[1]!.parts.find((p) => p.type === 'usage') as { costUsd: number; outputTokens: number }).outputTokens).toBe(900);
+  });
+  it('only an agent whose total is the CLI\'s restored running total follows the rule; every other agent (and an unknown one) keeps what it stored', () => {
+    // Grok\'s total is IDX\'s own sum per launch: after a resume it restarts at 0, so 7 after 5 is a new 7, not a change of 2.
+    const grok = [reply(5, 5), reply(7, 7)];
+    expect(withCorrectedCosts(grok, 'grok')).toBe(grok);
+    expect(withCorrectedCosts(grok, undefined)).toBe(grok);
+    expect(chatMeasure(grok, 'grok').costUsd).toBe(12);
+    expect(chatMeasure(grok).costUsd).toBe(12);
+  });
+  it('a reply the repair already rewrote passes through: nothing is corrected twice', () => {
+    const repaired = sys(usage({ costUsd: 0.4, totalCostUsd: 10.1, costAsStoredUsd: 10.1 }));
+    const msgs = [reply(9.7, 9.7), repaired, reply(7.6, 17.7)];
+    expect(withCorrectedCosts(msgs, 'claude')).toBe(msgs); // 0.4 is not turned into 0.4 again, and the next reply still counts from 10.1
+    // the same chat, correcting the stored (unrepaired) form, gives the same figures
+    const raw = [reply(9.7, 9.7), reply(10.1, 10.1), reply(7.6, 17.7)];
+    const costs = (l: readonly { parts: readonly Part[] }[]) => l.map((m) => (m.parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd);
+    expect(costs(withCorrectedCosts(raw, 'claude'))).toEqual(costs(msgs));
+    expect(costs(withCorrectedCosts(withCorrectedCosts(raw, 'claude'), 'claude'))).toEqual(costs(msgs)); // running it twice changes nothing
+  });
+  it('correctedReplyCosts: the rule on plain numbers; not reported stays null, 0 stays 0', () => {
+    expect(correctedReplyCosts([{ cost: 1, total: 1 }, { cost: null, total: null }, { cost: 4, total: 5 }, { cost: 0, total: 0 }], 'claude')).toEqual([1, null, 4, 0]);
+    expect(correctedReplyCosts([{ cost: 1, total: 1 }, { cost: 3, total: 3 }], 'claude')).toEqual([1, 2]);
+  });
+  it('chatCostTotal: each reply once; null when no reply reported a cost (never 0)', () => {
+    expect(chatCostTotal(chat, 'claude')).toBeCloseTo(17.7, 6);
+    expect(chatCostTotal(chat, 'grok')).toBeCloseTo(27.4, 6);
+    expect(chatCostTotal([sys(usage({ costUsd: null, totalCostUsd: null }))], 'gemini')).toBeNull();
+    expect(chatCostTotal([], 'claude')).toBeNull();
+  });
+  it('chatCostSince: what the replies after a moment cost; a sliding window does not move it', () => {
+    const at = (ts: number, cost: number, total: number) => ({ ts, parts: [usage({ costUsd: cost, totalCostUsd: total })] });
+    const all = [at(1, 1.4, 1.4), at(2, 5.6, 7.0), at(3, 7.4, 7.4) /* resume */, at(4, 7.6, 15.0)];
+    expect(chatCostSince(all, 'claude', 3)).toBeCloseTo(0.4 + 7.6, 6);
+    expect(chatCostSince(all.slice(1), 'claude', 3)).toBeCloseTo(0.4 + 7.6, 6); // the window dropped the oldest reply
+    expect(chatCostSince(all, 'claude', 99)).toBeNull();
   });
 });

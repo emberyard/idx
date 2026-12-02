@@ -80,7 +80,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSeconds = usePrefs((p) => p.endOfTurnSeconds);
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const rawView = useRawTranscript((s) => (sessionId ? s.raw[sessionId] === true : false));
-  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), [messages, working, endSeconds, endSteps, rawView]);
+  const agentKind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
+  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView, agentKind), [messages, working, endSeconds, endSteps, rawView, agentKind]);
   // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
   const sig = itemsSig(items);
   const stableItems = useMemo(() => items, [sig]);

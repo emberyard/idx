@@ -7,7 +7,8 @@ const NOW = 10_000_000;
 const user = (ts: number) => ({ role: 'user' as const, ts, parts: [{ type: 'text' as const, text: 'go' }] });
 const call = (ts: number, name: string, input: unknown, id = `t${ts}`) => ({ role: 'assistant' as const, ts, parts: [{ type: 'tool_use' as const, id, name, input }] });
 const result = (ts: number, isError: boolean, id = `t${ts}`) => ({ role: 'user' as const, ts, parts: [{ type: 'tool_result' as const, id, output: 'x', isError }] });
-const usage = (ts: number, total: number) => ({ role: 'assistant' as const, ts, parts: [{ type: 'usage' as const, inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0.01, totalCostUsd: total, totalTokens: 2 }] });
+// IDX-1519: a reply's own cost (the chat's cost is the sum of these, each once); `total` is the running total the CLI reported with it.
+const usage = (ts: number, cost: number, total = cost) => ({ role: 'assistant' as const, ts, parts: [{ type: 'usage' as const, inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: cost, totalCostUsd: total, totalTokens: 2 }] });
 const base = (messages: Msgs, over: Partial<SupervisorInput> = {}): SupervisorInput => ({
   sessionId: 's1', who: 'Claude', working: true, messages, lastEventAt: NOW - 1000, budgetUsd: null, off: [], limits: {}, now: NOW, ...over,
 });
@@ -69,8 +70,20 @@ describe('supervisor rules', () => {
     expect(costFacts([usage(NOW - 1000, 1)], NOW).perHour).toBeNull();
     expect(costFacts([usage(NOW - 30_000, 1), usage(NOW - 1000, 1.5)], NOW).perHour).toBeNull();
     const r = costFacts([usage(NOW - 10 * 60_000, 1), usage(NOW - 5 * 60_000, 2)], NOW);
-    expect(r.cost).toBe(2);
-    expect(r.perHour).toBeCloseTo(12, 5);
+    expect(r.cost).toBe(3);
+    expect(r.perHour).toBeCloseTo(24, 5); // the second reply's $2 over the 5 minutes since the first
+  });
+
+  it('IDX-1519: the chat cost counts each reply once, from the ledger figure when the host has one', () => {
+    // A resumed Claude chat: the CLI restored a total of 9.7 and the old driver booked it whole as that reply's cost.
+    const resumed: Msgs = [user(NOW - 9000), usage(NOW - 4000, 9.7, 9.7), usage(NOW - 3000, 10.1, 10.1), usage(NOW - 1000, 7.6, 17.7)];
+    expect(costFacts(resumed, NOW, 'claude').cost).toBeCloseTo(17.7, 6);
+    expect(costFacts(resumed, NOW, 'grok').cost).toBeCloseTo(27.4, 6); // another agent's totals are its own sum: stored costs stand
+    expect(costFacts(resumed, NOW, 'claude', 12.5).cost).toBe(12.5); // the host's whole-chat figure wins over a window
+    expect(costFacts(resumed, NOW, 'claude', null).cost).toBeNull();
+    const flags = superviseChat(base(resumed, { agent: 'claude', budgetUsd: 20 })).flags;
+    expect(flags).toEqual([]); // 17.7 spent, not the 27.4 the stored costs add up to
+    expect(superviseChat(base(resumed, { agent: 'claude', budgetUsd: 15 })).flags.map((f) => f.rule)).toEqual(['budget']);
   });
 
   it('honours off switches and thresholds', () => {

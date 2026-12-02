@@ -733,14 +733,14 @@ export class GeminiAcpDriver implements SessionDriver {
       const inputTokens = tc.input_tokens ?? 0
       const outputTokens = tc.output_tokens ?? 0
       this.#totalTokens += inputTokens + outputTokens
-      // The Gemini CLI reports no cost; 0 means "not reported" (the chat omits it).
+      // The Gemini CLI reports no cost: null = not reported (IDX-1519: never 0, which would read as free).
       // IDX-155: the model that answered: the busiest of the turn's `model_usage`, else the chat's explicit model.
       const model = turnModel(result?._meta?.quota?.model_usage) ?? [this.#currentModel, this.#model].find((m) => m && !isAutoModel(m))
       const reasoning = nat(ru?.thoughtTokens)
       const cacheRead = nat(ru?.cachedReadTokens)
       const cacheWrite = nat(ru?.cachedWriteTokens)
       parts.push({
-        type: 'usage', inputTokens, outputTokens, durationMs, costUsd: 0, totalCostUsd: 0, totalTokens: this.#totalTokens, ...(model ? { model } : {}),
+        type: 'usage', inputTokens, outputTokens, durationMs, costUsd: null, totalCostUsd: null, totalTokens: this.#totalTokens, ...(model ? { model } : {}),
         ...(reasoning !== undefined ? { reasoningTokens: reasoning } : {}), ...(cacheRead !== undefined ? { cacheReadTokens: cacheRead } : {}), ...(cacheWrite !== undefined ? { cacheWriteTokens: cacheWrite } : {}),
       })
     }

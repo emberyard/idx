@@ -26,7 +26,7 @@ export function ChatHeaderMeter({ sessionId, profileId, className }: { sessionId
   const details = useAccountMeta((s) => s.details);
   const clocks = useAccountMeta((s) => Object.keys(s.usage).length > 0);
   const now = useNow(clocks ? USAGE_STRIP.tickMs : 0);
-  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now));
+  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now, s.sessions[sessionId]?.kind));
   const ctxFull = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
   const asked = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).some((m) => m.role === 'user'));
   const windows = useMemo(() => {

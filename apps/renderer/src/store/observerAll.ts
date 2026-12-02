@@ -1,7 +1,8 @@
 import { type ObserverRuleId } from '#config';
 import type { Message, Profile } from '../host/rpc';
 import { agentOfSession } from '../ui/CliMark';
-import { measuredCost, observeChat, trailingFailures, type Failures, type Finding } from './observer';
+import { chatCostSince } from '@idx/protocol/measured';
+import { observeChat, trailingFailures, type Failures, type Finding } from './observer';
 import type { Expectation } from './observerPrefs';
 import type { IdxState } from './store';
 import { turnFor } from './turn';
@@ -46,7 +47,7 @@ export function observeAll(st: State, prefs: ObserverPrefs, now: number, awakeSi
       lastSignalAt: lastSignal(session.id),
       attentionSince: Number.isFinite(since) ? since : null,
       failures: watching ? failuresOf(messages) : { run: 0, times: [] },
-      totalCostUsd: prefs.observerExpect[session.id]?.usd !== undefined ? measuredCost(messages) : null,
+      costSinceUsd: prefs.observerExpect[session.id]?.usd !== undefined ? chatCostSince(messages ?? [], session.kind, prefs.observerExpect[session.id]!.at) : null,
       expect: prefs.observerExpect[session.id],
       off: prefs.observerOff, on: prefs.observerOn, limits: prefs.observerLimits, snoozedUntil: prefs.observerSnooze[session.id],
     });

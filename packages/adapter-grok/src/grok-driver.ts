@@ -142,6 +142,7 @@ export class GrokDriver implements SessionDriver {
   #redirecting = false
   #totalTokens = 0
   #totalCost = 0
+  #costReported = false
   /** IDX-660: "Always allow" remembers a shell command's patterns (aws ec2 describe-*), any other tool by name; `alwaysScope` labels it. */
   #alwaysAllowed = new AlwaysAllowMemory()
   #shipHold: ((tool: string, input: unknown) => string | null) | undefined
@@ -750,11 +751,13 @@ export class GrokDriver implements SessionDriver {
     const tokens = usageOf(result?._meta?.usage)
     if (tokens) {
       this.#totalTokens += tokens.input + tokens.output
-      const cost = tokens.costUsd ?? 0 // 0 = not reported (never "free")
+      // IDX-1519: null = Grok reported no cost for this turn (never 0, which would read as free). `#totalCost` is IDX's own sum of the costs reported since this launch.
+      const cost = tokens.costUsd ?? null
+      if (cost !== null) { this.#totalCost += cost; this.#costReported = true }
       const model = result?._meta?.modelId ?? this.#currentModel ?? this.#model
       // Ticket 499: the effort the turn ran with, as Grok reported it (its own default included), only when the model takes one.
       const effort = this.#modelInfo()?._meta?.supportsReasoningEffort === false ? undefined : asEffort(this.#currentEffort)
-      parts.push({ type: 'usage', ...(effort ? { effort } : {}), ...(tokens.calls !== undefined ? { calls: tokens.calls } : {}), ...(typeof result?._meta?.inputTokens === 'number' && result._meta.inputTokens > 0 ? { lastInputTokens: result._meta.inputTokens } : {}), inputTokens: tokens.input, outputTokens: tokens.output, ...(tokens.cacheRead !== undefined ? { cacheReadTokens: tokens.cacheRead } : {}), ...(tokens.reasoning !== undefined ? { reasoningTokens: tokens.reasoning } : {}), durationMs, costUsd: cost, totalCostUsd: (this.#totalCost += cost), totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
+      parts.push({ type: 'usage', ...(effort ? { effort } : {}), ...(tokens.calls !== undefined ? { calls: tokens.calls } : {}), ...(typeof result?._meta?.inputTokens === 'number' && result._meta.inputTokens > 0 ? { lastInputTokens: result._meta.inputTokens } : {}), inputTokens: tokens.input, outputTokens: tokens.output, ...(tokens.cacheRead !== undefined ? { cacheReadTokens: tokens.cacheRead } : {}), ...(tokens.reasoning !== undefined ? { reasoningTokens: tokens.reasoning } : {}), durationMs, costUsd: cost, totalCostUsd: this.#costReported ? this.#totalCost : null, totalTokens: this.#totalTokens, ...(model ? { model } : {}) })
     }
     // Context meter: the LAST model call's prompt size (`_meta.inputTokens`), not the turn's aggregate `_meta.usage.inputTokens`
     // (a turn with a tool is two calls: the aggregate counts the whole prompt twice, 52,955 vs 26,585 in the 1.0.67 capture).

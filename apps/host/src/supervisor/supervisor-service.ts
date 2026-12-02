@@ -4,7 +4,7 @@ import type { Message } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 
 /** What the service needs to know about a chat to look at it. */
-export interface SupervisedChat { id: string; status: string; lastEventAt: number; who: string }
+export interface SupervisedChat { id: string; kind?: string | undefined; status: string; lastEventAt: number; who: string }
 
 export interface SupervisorDeps {
   now: () => number;
@@ -15,6 +15,8 @@ export interface SupervisorDeps {
   chats: () => SupervisedChat[];
   /** The newest rows of a chat, oldest first. */
   messages: (id: string, limit: number) => Message[];
+  /** IDX-1519: the whole chat's corrected cost from the usage ledger (undefined = the ledger has none). */
+  chatCost?: (id: string) => number | null | undefined;
   settings: () => { off: readonly string[]; limits: Readonly<Record<string, number>>; budgetUsd: number | null };
   /** Project and chat names for a chat; null = gone (no flag listed). */
   names: (id: string) => { project: string; chat: string } | null;
@@ -78,7 +80,7 @@ export class SupervisorService {
         if (!names) continue;
         const t = this.d.time(c.id);
         const r = superviseChat({
-          sessionId: c.id, who: c.who, working: true, messages: this.d.messages(c.id, SUPERVISOR.scanMessages), lastEventAt: c.lastEventAt,
+          sessionId: c.id, who: c.who, agent: c.kind, chatCostUsd: this.d.chatCost?.(c.id), working: true, messages: this.d.messages(c.id, SUPERVISOR.scanMessages), lastEventAt: c.lastEventAt,
           budgetUsd: cfg.budgetUsd, off: cfg.off, limits: cfg.limits, agentMs: t?.agentMs ?? null, waitMs: t?.waitMs ?? null, now,
         });
         if (r.flags.length === 0) continue;
