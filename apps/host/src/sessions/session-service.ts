@@ -1246,8 +1246,21 @@ export class SessionService {
    * user message id = the returned `messageId`), so the host persists it from that event.
    * A session that is not live is resumed first.
    */
+  /**
+   * IDX-1587 (hand-off): who started the turn a chat is in. A window's own send (the person typing) is announced with `expectPerson` right
+   * before `send`; any other send (a notice, a worker report, a scheduled wake, another chat's note) is automatic. A send to an idle chat sets
+   * the origin of the turn it starts; a person's message to a working chat also counts (the person is steering it).
+   */
+  private readonly personNext = new Set<string>();
+  private readonly turnOrigins = new Map<string, 'person' | 'auto'>();
+  expectPerson(id: string): void { this.personNext.add(id); }
+  turnByPerson(id: string): boolean { return this.turnOrigins.get(id) === 'person'; }
+
   async send(id: string, input: UserInput): Promise<{ messageId: string }> {
     const session = this.get(id);
+    const byPerson = this.personNext.delete(id);
+    if (session.status !== 'working' && session.status !== 'needs_you') this.turnOrigins.set(id, byPerson ? 'person' : 'auto');
+    else if (byPerson) this.turnOrigins.set(id, 'person');
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);

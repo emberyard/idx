@@ -11,7 +11,7 @@ import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import type { RpcServer } from '@idx/protocol/rpc/server';
+import { INTERNAL_CLIENT, type RpcServer } from '@idx/protocol/rpc/server';
 import type { AttentionService } from './attention/attention-service.js';
 import type { ClaudeCliService } from './claude/cli-service.js';
 import type { GeminiCliService } from './gemini/gemini-cli-service.js';
@@ -729,7 +729,8 @@ export function registerCoreHandlers(
   server.handle('worktree.choiceGet', (p) => copyCall(() => copies().choiceGet(p.projectId)));
   server.handle('worktree.choiceSet', (p) => copyCall(() => copies().choiceSet(p.projectId, p.mode)));
   server.handle('worktree.keepSet', (p) => copyCall(() => copies().keepSet(p.days)));
-  server.handle('session.send', (p) => s.sessions.send(p.id, p.input));
+  // IDX-1587: a send from a window (not a host-internal call) is the person typing; it decides whether a coordinator may hand a note on this turn.
+  server.handle('session.send', (p, client) => { if (client.clientId !== INTERNAL_CLIENT.clientId) s.sessions.expectPerson(p.id); return s.sessions.send(p.id, p.input); });
   server.handle('session.runShell', (p) => s.sessions.runShell(p.id, p.command));
   server.handle('session.stopShell', async (p) => {
     await s.sessions.stopShell(p.id, p.messageId);

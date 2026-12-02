@@ -113,6 +113,23 @@ describe('IDX-1587 slice 2: the project master chat (host)', () => {
     expect(() => env.master!.setName('nope', 'x')).toThrow();
   });
 
+  it('IDX-1587: a coordinator made before the name was locked gets its role name back (the CEO and a Team Lead); a name the person typed is never touched', async () => {
+    env = makeSessionEnv({ master: true, autoReply: true });
+    const lead = await env.master!.ensure({ projectId: env.projectId });
+    const named = await env.master!.ensure({ projectId: null });
+    const db = env.deps.db;
+    db.prepare("UPDATE sessions SET title = 'Session status check', title_source = NULL WHERE id = ?").run(lead.sessionId);
+    db.prepare("UPDATE sessions SET title = 'Casual catch-up about recent work', title_source = 'auto-local' WHERE id = ?").run(named.sessionId);
+    expect(env.master!.fixDefaultNames()).toBe(2);
+    const name = env.projects.get(env.projectId).name;
+    expect(env.sessions.get(lead.sessionId).title).toBe(MASTER_CHAT.master.copy.chatTitle(name));
+    expect(env.sessions.get(named.sessionId).title).toBe(MASTER_CHAT.appMaster.title);
+    expect(env.master!.fixDefaultNames()).toBe(0);
+    env.master!.setName(lead.sessionId, 'Site boss');
+    db.prepare("UPDATE sessions SET title = 'Something else' WHERE id = ?").run(lead.sessionId);
+    expect(env.master!.fixDefaultNames()).toBe(0);
+  });
+
   it('a master\'s worker gets its work item; the workers of any other chat do not', async () => {
     env = makeSessionEnv({ master: true, autoReply: true });
     const { sessionId } = await env.master!.ensure({ projectId: env.projectId });

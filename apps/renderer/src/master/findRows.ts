@@ -66,7 +66,7 @@ export function parseWorkResult(output: string | null | undefined): FoundRow[] {
       lastActivityAt: num(r.lastActivityAt), chatId,
       excerpt: r.matchedOn === 'text' ? str(r.excerpt) : null, excerptAt: num(r.excerptAt), excerptChatId: str(r.excerptChatId), excerptMessageId: str(r.excerptMessageId),
     });
-    if (out.length >= MASTER_CHAT.results.maxRows) break;
+    if (out.length >= MASTER_CHAT.limits.listMax) break;
   }
   return out;
 }
