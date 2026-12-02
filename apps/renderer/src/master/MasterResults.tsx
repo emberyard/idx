@@ -85,6 +85,7 @@ function ResultRow({ row: raw, now, projectId, items }: { row: FoundRow; now: nu
   const word = row.closed ? GROUP.groupLabel.done : ATTENTION_STATE.states[shown.state].word || GROUP.groupLabel.open;
   const [priority, setPriority] = useState<WorkPriority>(row.priority);
   const [noting, setNoting] = useState(false);
+  const [more, setMore] = useState(false);
   const title = session?.title ?? row.title;
   const facts = useMemo(() => (chatId && session ? chatFacts(store.getState(), chatId, { inFront: false, resume: null }) : null), [store, chatId, session, live]);
   // The three chat controls come from THE chat-actions builder (the sidebar row's list): the same label, the same reason when one cannot apply.
@@ -106,13 +107,13 @@ function ResultRow({ row: raw, now, projectId, items }: { row: FoundRow; now: nu
         <ChatMark kind={look.glyph} label={word} />
         <span data-result-title className="min-w-0 flex-1 truncate font-medium text-foreground-strong">{row.title}</span>
         <span data-result-state className={cn('shrink-0 text-xs', look.text ?? 'text-muted-foreground')}>{word}</span>
-        <span data-result-priority={priority} className={cn('shrink-0 text-xs', priority === 'high' ? 'text-foreground' : 'text-muted-foreground')}>{R.priority[priority]}</span>
+        {priority !== 'normal' ? <span data-result-priority={priority} className={cn('shrink-0 text-xs', priority === 'high' ? 'text-foreground' : 'text-muted-foreground')}>{R.priority[priority]}</span> : <span hidden data-result-priority={priority} />}
         {when ? <span data-result-when className="shrink-0 text-xs tabular-nums text-muted-foreground">{when}</span> : null}
       </div>
       {row.did ? <p data-result-did className="truncate text-sm text-muted-foreground">{row.did}</p> : null}
       {row.excerpt ? (
         <div className="flex flex-col gap-0.5">
-          <blockquote data-result-quote className="text-sm italic text-foreground">{`\u201c${row.excerpt}\u201d`}</blockquote>
+          <blockquote data-result-quote className="truncate text-sm italic text-foreground">{`\u201c${row.excerpt}\u201d`}</blockquote>
           {row.excerptChatId && row.excerptAt !== null ? (
             <TextLink data-result-from className="w-fit text-xs" aria-label={R.fromChatHint(quoteTitle)}
               onClick={() => { const pid = quoteChat?.projectId ?? session?.projectId; if (pid && row.excerptMessageId) void actions.revealMessage({ projectId: pid, sessionId: row.excerptChatId!, messageId: row.excerptMessageId, ts: row.excerptAt! }); else if (pid) void actions.openChat(pid, row.excerptChatId!); }}>
@@ -123,14 +124,31 @@ function ResultRow({ row: raw, now, projectId, items }: { row: FoundRow; now: nu
       ) : null}
       <div className="flex flex-wrap items-center gap-1.5">
         <Control id="open" label={R.openChat} reason={gone} onClick={() => { if (session) void actions.openChat(session.projectId, session.id); }} />
-        <Control id="note" label={R.sendNote} reason={noSend} pressed={noting} onClick={() => setNoting((v) => !v)} />
-        <PriorityControl row={row} priority={priority} disabledReason={row.itemId ? undefined : R.noItem} onChosen={setPriority} />
-        {builderControl('stop')}
-        {builderControl('archive')}
-        {builderControl('pin')}
+        <Button type="button" size="sm" variant="quiet" data-row-more aria-expanded={more} aria-label={R.moreActions} onClick={() => setMore((v) => !v)}>{'\u2026'}</Button>
+        {more ? (
+          <>
+            <Control id="note" label={R.sendNote} reason={noSend} pressed={noting} onClick={() => setNoting((v) => !v)} />
+            <PriorityControl row={row} priority={priority} disabledReason={row.itemId ? undefined : R.noItem} onChosen={setPriority} />
+            {builderControl('stop')}
+            {builderControl('archive')}
+            {builderControl('pin')}
+          </>
+        ) : null}
       </div>
       {noting && chatId ? <NoteBox chatId={chatId} title={title} onDone={() => setNoting(false)} /> : null}
     </li>
+  );
+}
+
+/** IDX-1587: at most `results.maxRows` rows at first, then "Show N more": a question never answers with a wall of cards. */
+function ResultList({ rows, now, projectId, items }: { rows: readonly FoundRow[]; now: number; projectId: string | null; items: ReadonlySet<string> | null }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? rows : rows.slice(0, MASTER_CHAT.results.maxRows);
+  return (
+    <ul aria-label={R.rowsLabel} className="flex flex-col gap-2">
+      {shown.map((row) => <ResultRow key={row.key} row={row} now={now} projectId={projectId} items={items} />)}
+      {rows.length > shown.length ? <li><Button type="button" size="sm" variant="quiet" data-results-more onClick={() => setAll(true)}>{R.showMore(rows.length - shown.length)}</Button></li> : null}
+    </ul>
   );
 }
 
@@ -148,9 +166,7 @@ export function MasterResults({ calls, projectId }: { calls: readonly ToolCall[]
   if (results.length === 0) return null;
   return (
     <div data-master-results className="flex min-w-0 flex-col gap-2">
-      {results.map((r) => (
-        <ul key={r.id} aria-label={R.rowsLabel} className="flex flex-col gap-2">{r.rows.map((row) => <ResultRow key={row.key} row={row} now={now} projectId={projectId} items={items} />)}</ul>
-      ))}
+      {results.map((r) => <ResultList key={r.id} rows={r.rows} now={now} projectId={projectId} items={items} />)}
     </div>
   );
 }

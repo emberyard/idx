@@ -58,6 +58,8 @@ export const MASTER_CHAT = {
   updatesDefaultSinceMs: 24 * HOUR,
   /** Updates kept (the oldest go first). Kept in the database so a restart does not erase what happened while the person was away. */
   updatesKeep: 300,
+  /** IDX-1587 (hand-off): a find answers a few rows, the ones that matter first; older rows only when nothing newer matches or when asked. */
+  find: { defaultRows: 5, olderThanDays: 30, rank: { needs_you: 0, stuck: 0, working: 1, open: 2, done: 3 } as Readonly<Record<string, number>> },
   limits: {
     titleChars: 200,
     /** The optional thread name (`group`) of an item. */
@@ -163,9 +165,11 @@ export const MASTER_CHAT = {
     /** The tool names whose result is drawn as rows (the app's own tool server prefixes its name; matched by suffix). */
     tools: ['idx_work_find', 'idx_work_list'] as readonly string[],
     /** Rows drawn per result (the host already caps what a tool returns). */
-    maxRows: 20,
+    maxRows: 5,
     copy: {
       openChat: 'Open chat',
+      moreActions: 'More actions',
+      showMore: (n: number): string => `Show ${n} more`,
       sendNote: 'Send a note',
       setPriority: 'Set priority',
       /** Why a control is dimmed. */

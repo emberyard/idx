@@ -129,7 +129,8 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_work_find', 'read', 'read', true, 'Find chats and work items', W.copy.tools.find, {
     query: z.string().trim().min(W.limits.queryMinChars).max(W.limits.queryChars).describe('Words to look for.'),
     projectId: projectId.optional().describe('Only this project; empty = every project.'),
-    limit: z.number().int().min(1).max(W.limits.findMax).optional().describe(`Most rows to return (default ${W.limits.findDefault}).`),
+    limit: z.number().int().min(1).max(W.limits.findMax).optional().describe(`Most rows to return (default ${W.find.defaultRows}). Working and waiting first, then newest; the answer says how many more exist.`),
+    includeOlder: z.boolean().optional().describe(`Also rows idle for more than ${W.find.olderThanDays} days (default: only when nothing newer matches).`),
   }),
   t('idx_work_add', 'orchestrate', 'undoable', false, 'Add to the work list', W.copy.tools.add, {
     title: z.string().trim().min(1, W.copy.titleBlank).max(W.limits.titleChars),

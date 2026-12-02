@@ -1355,6 +1355,31 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
     });
   });
 
+  describe('find answers a few rows, the ones that matter first', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const w = (id: string, state: WorkRow['state'], ageDays: number, owner = 's2'): WorkRow => ({
+      id, title: `Ship ${id}`, projectId: P1, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false,
+      createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'person', owner: { sessionId: owner, missing: false, title: id, kind: 'claude', model: null },
+      chats: [{ sessionId: owner, role: 'owner', addedAt: 1, missing: false, title: id, state: 'idle' }], lastActivityAt: env.deps.now() - ageDays * DAY, did: null, needs: null,
+    });
+    beforeEach(() => { on(r, 'chatText'); });
+
+    it('at most 5 by default: working and waiting first, then newest; older than 30 days hidden while newer ones match; the answer counts the rest', async () => {
+      r.app.works.push(w('a', 'open', 40), w('b', 'working', 20), w('c', 'open', 1), w('d', 'needs_you', 25), w('e', 'open', 3), w('f', 'open', 2), w('g', 'open', 5), w('h', 'open', 90));
+      const d = await ok(as('s1', 'idx_work_find', { query: 'Ship' }));
+      expect((d.rows as Array<{ title: string }>).map((x) => x.title)).toEqual(['Ship d', 'Ship b', 'Ship c', 'Ship f', 'Ship e']);
+      expect(d).toMatchObject({ matched: 8, shown: 5, moreCount: 1, olderHidden: 2 });
+      const more = await ok(as('s1', 'idx_work_find', { query: 'Ship', includeOlder: true, limit: 8 }));
+      expect(more).toMatchObject({ shown: 8, moreCount: 0, olderHidden: 0 });
+    });
+
+    it('rows older than a month show when nothing newer matches; the coordinator\'s own chat is never a result', async () => {
+      r.app.works.push(w('old', 'open', 60), w('self', 'working', 0, 's1'));
+      const d = await ok(as('s1', 'idx_work_find', { query: 'Ship' }));
+      expect((d.rows as Array<{ title: string }>).map((x) => x.title)).toEqual(['Ship old']);
+    });
+  });
+
   describe('talking back and forth', () => {
     beforeEach(() => { workers.push(row({ childId: 'w1', sessionId: 's2' })); });
 
