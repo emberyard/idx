@@ -663,7 +663,7 @@
           "maxLength": 40
         },
         "chatId": {
-          "description": "The chat that owns this thread of work. Not this chat itself.",
+          "description": "The chat that owns this piece of work. Not this chat itself.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128

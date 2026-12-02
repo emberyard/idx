@@ -1222,7 +1222,7 @@ export class CliBridge {
       ...(typeof a.projectId === 'string' ? { projectId: a.projectId } : {}), ...(typeof a.priority === 'string' ? { priority: a.priority as 'high' } : {}),
       ...(typeof a.ticket === 'string' ? { ticket: a.ticket } : {}), ...(owner ? { ownerChatId: owner } : {}),
     });
-    const change = this.record({ key: 'idx_work_add', to: row.title, tool: 'idx_work_add', what: 'Added a thread of work to the list', caller, group: 'orchestrate', undo: { kind: 'work', target: row.id, data: { close: true } } });
+    const change = this.record({ key: 'idx_work_add', to: row.title, tool: 'idx_work_add', what: 'Added a piece of work to the list', caller, group: 'orchestrate', undo: { kind: 'work', target: row.id, data: { close: true } } });
     return { ...this.workRow(row, false), changed: true, changeId: change.id };
   }
 

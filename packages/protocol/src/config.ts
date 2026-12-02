@@ -16519,7 +16519,7 @@ export const LABS = {
 {
       // IDX-1587: IDX's own rows only (the work list); rules only, no model. Off answers empty and keeps every row.
       id: 'master.chat', name: 'Work list',
-      what: 'Keeps a list of threads of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends.',
+      what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },

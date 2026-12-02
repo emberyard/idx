@@ -1282,7 +1282,7 @@ A lead chat often starts lanes as separate processes (`nohup claude -p "…" &`,
 
 ## Work list (IDX-1587)
 
-Threads of work kept by the host outside any chat's memory, so a later "master" chat and its screens only read and write through this. Rules only (no model); Labs `master.chat` ships On (Off: reads answer empty, writes are NotEnabled, nothing is written, rows stay). Words, limits and the Labs id: `MASTER_CHAT` (`packages/protocol/src/config-master.ts`). Service: `apps/host/src/work/work-service.ts`; schemas `packages/protocol/src/schemas/work.ts`; tables `work_items`, `work_item_chats` (one owner per item, no foreign keys, a missing chat shows as `missing`) and `work_updates` (migration v64, additive).
+Pieces of work kept by the host outside any chat's memory, so a later "master" chat and its screens only read and write through this. Rules only (no model); Labs `master.chat` ships On (Off: reads answer empty, writes are NotEnabled, nothing is written, rows stay). Words, limits and the Labs id: `MASTER_CHAT` (`packages/protocol/src/config-master.ts`). Service: `apps/host/src/work/work-service.ts`; schemas `packages/protocol/src/schemas/work.ts`; tables `work_items`, `work_item_chats` (one owner per item, no foreign keys, a missing chat shows as `missing`) and `work_updates` (migration v64, additive).
 
 | Part | How |
 |---|---|
