@@ -1280,6 +1280,19 @@ A lead chat often starts lanes as separate processes (`nohup claude -p "…" &`,
 | Limits | macOS only (`ps -E`). macOS shows no environment for system binaries (`/bin/sleep`, `/bin/zsh`), so a bare shell loop is found only through a non-system program it runs (node, the agent CLIs). A chat gets `IDX_CHAT_ID` only when the app's own server or a lead is on for it (`chatLaunch` in `start-host.ts`). |
 | Tests | `packages/protocol/test/chat-agents.test.ts` (real `ps` line shapes, fake ids), `apps/host/test/chat-agents.test.ts`, `apps/renderer/src/chat/chatAgents.test.tsx`; live: `scripts/live/live-lock.sh chatagents node scripts/live/chatagents-check.mjs [outDir]`. |
 
+## Work list (IDX-1587)
+
+Pieces of work kept by the host outside any chat's memory, so a later "master" chat and its screens only read and write through this. Rules only (no model); Labs `master.chat` ships On (Off: reads answer empty, writes are NotEnabled, nothing is written, rows stay). Words, limits and the Labs id: `MASTER_CHAT` (`packages/protocol/src/config-master.ts`). Service: `apps/host/src/work/work-service.ts`; schemas `packages/protocol/src/schemas/work.ts`; tables `work_items`, `work_item_chats` (one owner per item, no foreign keys, a missing chat shows as `missing`) and `work_updates` (migration v64, additive).
+
+| Part | How |
+|---|---|
+| State | Never stored. Derived on every read from the linked chats: needs_you (an attention item permission / question / error, the host's own source; `needs` says approve, answer or error) > stuck (working and silent for `ORCHESTRATION.stuckMs`, the board's rule) > working > open; a closed item is done. An archived or missing chat is ignored. |
+| Row | Owner chat (title, agent kind, model as reported, null = not reported), every linked chat with its own state, last activity, `did` (the owner's latest finished answer, first sentences, from `ChatResultReader`), priority and who set it (`person` / `master`), ticket. |
+| RPC | `work.list {projectId? \| null \| all, includeDone?, limit?}`, `work.get {id}`, `work.counts {projectId?}` (`open` = not closed and includes `needsYou`; `done`), `work.create`, `work.update {title, priority, ticket, closed, by}`, `work.link {id, sessionId, role?}` (a new owner demotes the old one), `work.unlink`, `work.find {query, projectId?, limit?}` (item titles and tickets plus the chat full-text index; a chat with no item comes back as `kind: 'chat'`; text is old data), `work.updates {since, projectId?}`. Event `work.changed {itemIds, at}`, folded to one per `changedDebounceMs`. |
+| Updates | One only when an item BECOMES needs_you, failed (a linked chat ended in error) or done (closed). Working, stuck, idle, retrying, queued never record. What was already true at start, or when the switch comes back on, is not news; making, linking or editing an item records nothing. Returned in digest groups: updates closer than `digestWindowMs` to the one before share a group. Kept in the database (capped at `updatesKeep`) so a restart does not lose what happened while the person was away. |
+| Tools | `idx_work_list`, `idx_work_find` (read; find needs "Chat titles and text"), `idx_work_add`, `idx_work_update` (switch "Let a lead agent start workers"; logged with Undo). A chat never changes an item it owns and never makes itself an owner; the master cannot override a priority the person set. |
+| Tests | `apps/host/test/work-list.test.ts` (migration, derivation, counts, find, updates, switch, debounce), the tool cases in `apps/host/test/cli-bridge.test.ts`, the catalogue snapshot `packages/protocol/test/__snapshots__/control-tools.json`. |
+
 ## Frecency (IDX-539)
 
 "The things I open most come first." Settings ▸ Labs ▸ Frecency (`nav.frecency`, ships Off; Limited = only opens inside the chosen projects). No new screens: it only reorders lists that exist. Constants and words: `FRECENCY` in `packages/protocol/src/config-frecency.ts`.

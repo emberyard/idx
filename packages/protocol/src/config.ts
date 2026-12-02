@@ -16552,6 +16552,13 @@ export const LABS = {
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },
 {
+      // IDX-1587: IDX's own rows only (the work list); rules only, no model. Off answers empty and keeps every row.
+      id: 'master.chat', name: 'Work list',
+      what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends.',
+      writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
+      since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+    },
+{
       // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
       id: 'app.signals', name: 'Anonymous usage counts',
       what: 'Sends one small document of anonymous usage counts a day to the IDX website. Never content.',

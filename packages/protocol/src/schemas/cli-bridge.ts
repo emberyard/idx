@@ -43,7 +43,7 @@ export const CliBridgeChange = z.object({
   what: z.string().optional(),
   caller: z.string().optional(),
   group: z.enum(CONTROL_GROUP_IDS as [string, ...string[]]).optional(),
-  undo: z.object({ kind: z.enum(['setting', 'unarchive', 'archive', 'rename', 'chat', 'alerts']), target: z.string(), data: Value.optional() }).strict().optional(),
+  undo: z.object({ kind: z.enum(['setting', 'unarchive', 'archive', 'rename', 'chat', 'alerts', 'work']), target: z.string(), data: Value.optional() }).strict().optional(),
 }).strict();
 export type CliBridgeChange = z.infer<typeof CliBridgeChange>;
 
