@@ -257,7 +257,7 @@ try {
   await openChat('chat-fuzz');
   // right panels
   // IDX-1433: panes open by their header toggle (nav.pane); the old Panel tablist is gone.
-  for (const [pane, label] of [['files', 'Files'], ['browser', 'Browser'], ['diff', 'Changes'], ['terminal', 'Terminal']]) {
+  for (const [pane, label] of [['files', 'Files'], ['browser', 'Browser'], ['diff', 'Changes'], ['terminal', 'Shell']]) {
     await nav.pane(M, pane);
     await sleep(900);
     await sweep(`panel ${label}`, SIZES.filter((s) => s[0] <= 1920));

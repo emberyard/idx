@@ -220,7 +220,7 @@ try {
   await M.eval(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   if (first_chat) {
     await scene('chat', async () => { await nav.chat(M, first_chat); });
-    for (const [pane, label] of [['files', 'Files'], ['browser', 'Browser'], ['diff', 'Changes'], ['terminal', 'Terminal'], ['info', 'Details'], ['agents', 'Agents'], ['work', 'Work']]) {
+    for (const [pane, label] of [['files', 'Files'], ['browser', 'Browser'], ['diff', 'Changes'], ['terminal', 'Shell'], ['info', 'Details'], ['agents', 'Agents'], ['work', 'Work']]) {
       await scene(`chat + ${label} panel`, async () => { await nav.pane(M, pane).catch(async () => undefined); await sleep(500); });
     }
     // the Details tabs: Work, Outputs, Usage, Context, Tools

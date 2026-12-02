@@ -270,7 +270,7 @@ try {
   // ---------- panels (Files / Browser / Diff / Terminal) at 1440x900 ----------
   await setSize(first.id, SIZES[0]);
   await openChat(M, 'chat-a');
-  for (const panel of ['Files', 'Browser', 'Terminal', 'Changes']) {
+  for (const panel of ['Files', 'Browser', 'Shell', 'Changes']) {
     const opened = await M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find((x) => new RegExp('^' + ${JSON.stringify(panel)} + '$', 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
     if (!opened) continue;
     await sleep(700);

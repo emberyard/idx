@@ -27,7 +27,7 @@ it('every kind is its own group with its own header; Details is not a group', ()
   expect(groupsIn()).toEqual(['browser', 'terminal', 'diff', 'files']);
   // Tabs of different kinds are never mixed in one strip: no tablist holds a kind's name as a tab.
   expect(screen.queryAllByRole('tab')).toEqual([]);
-  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Terminal', 'Changes', 'Files']));
+  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Changes', 'Files']));
   expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
 });

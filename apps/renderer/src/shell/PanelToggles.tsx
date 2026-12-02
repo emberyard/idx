@@ -85,7 +85,7 @@ export function PanelToggles() {
         const attrs = passive ? { 'data-pane-toggle': t } : { 'data-panel-toggle': t };
         const dot = t === 'info' && needs > 0;
         return (
-          <Tooltip key={t} label={dot ? `${name}. ${TOP_BAR.panelMore.needsYou(needs)}` : name} keys={keysFor(KEY[t])} side="bottom">
+          <Tooltip key={t} label={dot ? `${name}. ${TOP_BAR.panelMore.needsYou(needs)}` : t === 'terminal' ? `${name}. ${TOP_BAR.panelMore.what.terminal}` : name} keys={keysFor(KEY[t])} side="bottom">
             {labelled ? (
               <Button variant="quiet" size="sm" aria-label={name} aria-pressed={lit} {...attrs} {...(dot ? { 'aria-description': TOP_BAR.panelMore.needsYou(needs) } : {})}
                 className={cn('shrink-0 gap-1.5', lit ? 'text-foreground' : 'text-muted-foreground')} onClick={() => toggle(t, lit)}>

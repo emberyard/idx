@@ -25,7 +25,7 @@ describe('IDX-1570 header panel group', () => {
     const { store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: true, tab: 'files' } } });
     act(() => usePaneStore.getState().set('project:p1', openPane(EMPTY_LAYOUT, 'files', { cols: 3, rows: 2 })));
     const names = TOP_BAR.panelToggles.map((t) => PANEL_MENU.tabLabel[t]);
-    expect(names).toEqual(['Details', 'Files', 'Browser', 'Terminal']);
+    expect(names).toEqual(['Details', 'Files', 'Browser', 'Shell']);
     expect([...screen.getByTestId('panel-toggles').querySelectorAll('button[data-panel-toggle]')].map((b) => b.getAttribute('aria-label'))).toEqual(names);
     const files = screen.getByRole('button', { name: 'Files' });
     expect(files).toHaveAttribute('aria-pressed', 'true');
@@ -42,7 +42,7 @@ describe('IDX-1570 header panel group', () => {
     setWidth(2560);
     renderWithIdx(<PanelToggles />, { state: base });
     expect(screen.getByTestId('panel-toggles')).toHaveAttribute('data-labelled');
-    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe('Terminal');
+    expect(screen.getByRole('button', { name: 'Shell' }).textContent).toBe('Shell');
     expect(screen.getByTestId('panel-more').textContent).toBe(TOP_BAR.panelMore.label);
   });
   it('a narrow chat header (the toolbar-fit width) gets icons, so the title keeps its room', () => {
