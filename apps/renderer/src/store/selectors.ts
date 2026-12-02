@@ -4,6 +4,7 @@ import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
 import { isTryLane, tryHideRev } from '../compare/tryHide';
+import { chatTucked, type TuckKeep } from './tuckAway';
 import { type WaitFacts, waitingByProject, waitingCount, waitingChats } from './needsYou';
 
 export interface SessionGroups { working: Session[]; idle: Session[]; settled: Session[] }
@@ -415,6 +416,8 @@ export interface ChatSections {
   parked: Session[];
   /** ticket 698: the chats the person snoozed (and that do not wait on them), newest-created first: one "N snoozed" row. */
   snoozed: Session[];
+  /** ticket 1571: idle chats (see `store/tuckAway.ts`), newest-created first: one "N older" row. */
+  tucked: Session[];
   total: number;
 }
 /** Creation time, newest first. A tie uses the stored title in natural order (01, 02, … 10), then the id the same way. */
@@ -430,7 +433,7 @@ export const byActivity = (a: Pick<Session, 'lastActivityAt' | 'createdAt' | 'id
  * `more`; the parked ones are `parked` (a parked chat that works or waits on you is not parked: it is in `active`; the one in front stays in
  * `parked`, so a click there never moves it). Every chat is in exactly one group, so nothing is ever left without a row. Age plays no part.
  */
-export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; /** ticket 698: snoozed chats by id (a chat that waits on you is never snoozed here). */ snoozed?: Readonly<Record<string, unknown>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string }): ChatSections {
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; /** ticket 698: snoozed chats by id (a chat that waits on you is never snoozed here). */ snoozed?: Readonly<Record<string, unknown>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string; /** ticket 1571: idle chats go to `tucked`. `flagged` = chats the person flagged (Come back to this). */ tuck?: { afterMs: number; now: number; flagged?: ReadonlySet<string> } }): ChatSections {
   const sorted = [...chats].sort(opts.sort === 'recent' ? byActivity : byCreated);
   const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
   const calls = (x: Session) => waitingIds.has(x.id) || x.status === 'working';
@@ -442,7 +445,12 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
   const pinned = shown.filter((x) => x.pinned);
   const rest = shown.filter((x) => !x.pinned);
   const parked = rest.filter(isParked);
-  const listed = rest.filter((x) => !isParked(x));
+  const notParked = rest.filter((x) => !isParked(x));
+  // ticket 1571: idle chats (nothing working, waiting, unread, flagged, pinned, snoozed, in front or listed earlier) fold into one "N older" group.
+  const unreadIds = new Set(s.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+  const tuckKeep: TuckKeep = { waiting: waitingIds, unread: unreadIds, flagged: opts.tuck?.flagged ?? new Set(), snoozed: new Set(), front: new Set([...(current ? [current] : []), ...(opts.keep ?? [])]) };
+  const tucked = opts.tuck ? notParked.filter((x) => chatTucked(x, opts.tuck!, tuckKeep)) : [];
+  const listed = tucked.length === 0 ? notParked : notParked.filter((x) => !tucked.includes(x));
   // ticket 925: a chat with a reply you have not read is listed too: the project's tab and folded row show its dot, so the row carrying the same
   // dot must be on screen (it was past the cap, behind See more, and the tab lit up with nothing beside it).
   const unread = new Set(s.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
@@ -454,7 +462,7 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
     if (must(x)) active.push(x);
     else if (room > 0) { room--; active.push(x); } else more.push(x);
   }
-  return { pinned, active, more, parked, snoozed, total: chats.length };
+  return { pinned, active, more, parked, snoozed, tucked, total: chats.length };
 }
 
 export type BrowserSort = 'recent' | 'name' | 'status';

@@ -14,6 +14,9 @@ import { Sidebar } from './Sidebar';
 import { visibleChatIds } from './chatOrder';
 import { resetKept } from './listKeep';
 
+// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
+
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
 const opts = { cap: CHAT_LIST.perProject };

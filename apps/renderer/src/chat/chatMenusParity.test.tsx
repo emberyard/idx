@@ -1,6 +1,7 @@
 import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, type ChatActionId, keysFor } from '#config';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import { formatShortcut } from '../lib/format';
 import { CommandPalette } from '../palette/CommandPalette';
 import { DEFAULT_NAV } from '../store/nav';
@@ -8,6 +9,9 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SessionHeader } from './SessionHeader';
+
+// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 /*
  * ticket 529: the chat header menu, the sidebar chat row menu, a chat with no project's row menu and the command palette all offer

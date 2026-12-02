@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import type { MenuCommand } from '../host/preload';
 import { getPreloadMock as pm } from '../test/preloadMock';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
@@ -14,6 +15,9 @@ import { noteAutoStops, loadLive } from '../store/hydrate';
 import { useToasts } from '../ui/Toast';
 import { StopChatDialogs, useClosingHelp, useStopChatConfirm } from './stopChat';
 import { SessionHeader } from './SessionHeader';
+
+// ticket 1571: this fixture holds chats idle for a long time; the tuck-away rule has its own tests (sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 const now = Date.now();
 const state = (live: Record<string, true>) => ({

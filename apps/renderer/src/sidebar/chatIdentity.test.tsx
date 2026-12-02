@@ -10,6 +10,9 @@ import { SimplerSidebarRows } from '../settings/SidebarSettings';
 import { Sidebar } from './Sidebar';
 import { useTurnFilter } from './turnFilterStore';
 
+// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
+
 /* ticket 599: chat identity on the sidebar row: the about line, the state rail, the cause word, the CLI mark, Your turn first. */
 const now = Date.now();
 const asks = (id: string, ...t: string[]) => t.map((x, i) => makeMessage({ id: `${id}${i}`, sessionId: id, role: 'user', ts: now - 1000 + i, parts: [textPart(x)] }));

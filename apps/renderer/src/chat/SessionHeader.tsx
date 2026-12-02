@@ -488,16 +488,25 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
           Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
-      {toggle.state !== 'hidden' && ((!inBar && !multi) || chatTerm) ? (
+      {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
+          action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
+      {toggle.state !== 'hidden' ? (
         inBar || multi ? (
-          <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
-            <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
-              <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-foreground opacity-(--idx-effect-disabled-opacity)', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
-                {chatTerm ? <MessageSquare /> : <SquareTerminal />}
+          <span role="group" aria-label={CHAT_TERMINAL.copy.switchLabel} data-testid="chat-cli-switch" className={cn('inline-flex shrink-0 items-center gap-px', noDrag)}>
+            <Tooltip label={CHAT_TERMINAL.copy.chatLabel} side="bottom">
+              <IconButton label={CHAT_TERMINAL.copy.chatLabel} size="sm" variant="quiet" data-testid="chat-cli-chat" aria-pressed={!chatTerm} className="shrink-0" onClick={() => { if (chatTerm) switchSurface('chat'); }}>
+                <MessageSquare />
               </IconButton>
-            </span>
-          </Tooltip>
+            </Tooltip>
+            <Tooltip label={terminalHold && !chatTerm ? terminalHold : TOP_BAR.copy.toCli(cliName)} side="bottom">
+              <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
+                <IconButton label={CHAT_TERMINAL.copy.cliLabel(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={!!chatTerm}
+                  aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-foreground opacity-(--idx-effect-disabled-opacity)')} onClick={() => { if (terminalHold !== null && !chatTerm) return; if (!chatTerm) switchSurface('terminal'); }}>
+                  <SquareTerminal />
+                </IconButton>
+              </span>
+            </Tooltip>
+          </span>
         ) : (
         <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
           options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: terminalHold && !chatTerm ? terminalHold : toggle.hint, disabled: terminalHold !== null && !chatTerm }]}
