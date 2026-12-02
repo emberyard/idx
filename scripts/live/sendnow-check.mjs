@@ -464,7 +464,7 @@ try {
     await send(k, `!kokoro:${KOKORO_MS}:120000 make the video`);
     await until('long step running', () => cl(k).some((e) => e.event === 'turn') && status(k).then((x) => x === 'working'));
     await openChat(k.id);
-    await sleep(1500);
+    await until('message box ready', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 5000);
     const ask = 'status and eta?? where you time being spent?';
     await typeInto(ask);
     const tk = Date.now();
