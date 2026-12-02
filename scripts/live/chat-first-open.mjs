@@ -74,9 +74,9 @@ try {
 
   // A neutral chat to leave from, so every measured open is a switch (not the first view of the window).
   for (const c of CHATS.filter((x) => !x.neutral)) {
-    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(proj.id)}, 'c0')`); await sleep(1200);
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(proj.id)}, 'c0')`); await sleep(800);
     const cold = await measure(c.id);
-    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(proj.id)}, 'c0')`); await sleep(1200);
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(proj.id)}, 'c0')`); await sleep(800);
     const warm = await measure(c.id);
     result.chats[c.id] = { ...result.chats[c.id], n: c.n, cold, warm };
     log(c.id, JSON.stringify({ cold: cold && [cold.firstRowMs, cold.settledMs], warm: [warm.firstRowMs, warm.settledMs] }));
