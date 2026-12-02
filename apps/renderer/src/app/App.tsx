@@ -148,6 +148,8 @@ import { RecoveryScreen } from '../startfailure/RecoveryScreen';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { hasChatPanel, shownView } from './chatSurface';
+import { MasterWorkPanel } from '../master/MasterWorkPanel';
+import { useMasterHere } from '../master/useMaster';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
@@ -299,6 +301,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const settingsReturn = useIdx((s) => s.settingsReturn);
   const shown = shownView(view, settingsReturn);
   const drawerOpen = useIdx((s) => s.drawer.open);
+  const masterHere = useMasterHere(); // IDX-1587: a master chat (or its draft) has the Work column beside it
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -323,6 +326,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
             <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
+        side={projectId && masterHere.master && shown === 'chat' && view !== 'settings' ? <ErrorBoundary label="The work list"><MasterWorkPanel projectId={projectId} /></ErrorBoundary> : null}
         details={projectId && hasChatPanel(shown) && view !== 'settings' ? (
           <ErrorBoundary label="Details">
             <DetailsColumn views={paneViews(projectId)} />

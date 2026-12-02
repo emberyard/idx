@@ -29,6 +29,8 @@ import type { ChatAgentProc } from '@idx/protocol/schemas';
 export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
+import type { WorkRow, WorkCounts } from '@idx/protocol/schemas';
+export type { WorkRow, WorkCounts };
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
@@ -563,6 +565,13 @@ export interface RpcMap {
   'acpAgents.add': { params: { catalogId?: string; name?: string; command?: string; args?: string; env?: string; homeEnv?: string }; result: AcpAgentRow };
   'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
+  /** IDX-1587: the work list (rows with a state derived from their chats) and the per-project counts: the ONE count the Master row and panel read. */
+  'work.list': { params: { projectId?: string | null; all?: boolean; includeDone?: boolean; limit?: number }; result: WorkRow[] };
+  'work.counts': { params: { projectId?: string | null }; result: WorkCounts };
+  /** IDX-1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
+  'master.get': { params: { projectId: string }; result: { sessionId: string | null } };
+  'master.list': { params: Empty; result: Array<{ projectId: string; sessionId: string }> };
+  'master.ensure': { params: { projectId: string; kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; profileId?: string; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; meteredConsent?: boolean; asPicked?: boolean }; result: { sessionId: string; created: boolean; session: Session } };
   /** ticket 1399: programs the chats started on their own. */
   'chatAgents.list': { params: Empty; result: ChatAgentProc[] };
   'chatAgents.stop': { params: { sessionId: string; pid: number }; result: { stopped: boolean } };
@@ -716,6 +725,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  'work.changed': { itemIds: string[]; at: number };
   'chatAgents.changed': { items: ChatAgentProc[] };
   'limitResume.changed': { items: LimitResume[] };
   /** Ticket 1382: after a launch, the chats that carried on by themselves. */

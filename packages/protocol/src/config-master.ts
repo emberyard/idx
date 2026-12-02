@@ -97,7 +97,7 @@ export const MASTER_CHAT = {
       groupLabel: { needs_you: 'Needs you', stuck: 'Stuck', working: 'Working', open: 'Open', done: 'Done' } as Readonly<Record<WorkState, string>>,
     },
     /** The Work column beside a master chat: shown only in a window at least this wide (CSS px). */
-    panel: { widthPx: 360, minWindowPx: 1180 },
+    panel: { widthPx: 360, minWindowPx: 1180, /** Closed items listed under Done (the host's count says how many there are in all). */ doneShown: 5 },
   },
   copy: {
     notEnabled: 'The work list is switched off in Settings > Labs. Switch it on to use it.',
