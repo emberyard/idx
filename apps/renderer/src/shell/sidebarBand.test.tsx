@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { SidebarBand } from './TopBar';
+import { WindowChrome } from './TopBar';
 import { Sidebar } from '../sidebar/Sidebar';
 
 /** What waits on you is a worded row in the sidebar ("Inbox" with its count) beside New chat and Search; the top band keeps only window controls. */
@@ -16,8 +16,8 @@ const state = (n: number) => ({
 
 describe('the Inbox icon replaces the bell', () => {
   it('the top band has no bell; the Inbox is the first icon of the foot, not a row', () => {
-    renderWithIdx(<><SidebarBand /><Sidebar /></>, { state: state(1) });
-    expect(within(screen.getByTestId('sidebar-band')).queryByRole('button', { name: /Needs you/ })).toBeNull();
+    renderWithIdx(<><WindowChrome /><Sidebar /></>, { state: state(1) });
+    expect(within(screen.getByTestId('window-chrome')).queryByRole('button', { name: /Needs you/ })).toBeNull();
     const rows = [...document.querySelectorAll('[data-sidebar-edge] [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
     expect(rows.slice(0, 3)).toEqual(['New chat', 'Search', 'Projects']);
     expect(screen.getByTestId('sidebar-footer').querySelector('button')).toBe(screen.getByTestId('nav-inbox'));

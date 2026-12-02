@@ -77,7 +77,8 @@ describe('IDX-1183 R3-27 collapsed header', () => {
   it('hides New chat and search; the … menu has no New chat (one door: the sidebar button, the key, the palette)', async () => {
     const { user } = renderWithIdx(<TopBar />, { state: { ...state, sidebarOpen: false, view: 'chat' } });
     const bar = screen.getByRole('banner');
-    expect(within(bar).getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
+    // ticket 1581: the sidebar button is the window chrome's, not the header's.
+    expect(within(bar).queryByRole('button', { name: 'Toggle sidebar' })).toBeNull();
     expect(within(bar).queryByRole('button', { name: 'New chat' })).toBeNull();
     expect(within(bar).queryByRole('button', { name: 'Search' })).toBeNull();
     // IDX-1259: the panel buttons replace the generic toggle (⌘J still toggles).

@@ -13,6 +13,10 @@ import { useActions, useIdx, useIdxStore } from '../store/context';
 import { focusedProjectId, projectLabel, selectActiveSessionId, selectPanelOpen } from '../store/selectors';
 import { Button, DropdownMenu, IconButton, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { useShell } from './AppShell';
+import { sidebarWidthFor } from './layout';
+import { useWindowSize } from '../lib/useWindowSize';
+
+const RAIL_PX = 56;
 import { useHeaderSlot } from './headerSlot';
 import { crumbProjectOf } from './headerCrumb';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -22,10 +26,7 @@ import { UpdatePill } from './UpdatePill';
 import { LockToggle } from './WindowLock';
 import { useWindowMenuEntries } from './WindowControls';
 
-/**
- * ticket 1176 (W2): the sidebar toggle. With the sidebar docked it sits in the sidebar's own top band beside the window buttons (`SidebarBand`);
- * with the sidebar hidden it stays at the start of the header (after the traffic-light inset).
- */
+/** ticket 1581: the sidebar toggle. Drawn once, by `WindowChrome`, whatever the sidebar does. */
 export function SidebarToggle() {
   const actions = useActions();
   const { wide, rail, overlayOpen, setOverlayOpen } = useShell();
@@ -47,14 +48,17 @@ export function SidebarToggle() {
   );
 }
 
-/** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). What waits on you is the Inbox row in the sidebar. */
-export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
+/**
+ * ticket 1581: the one place of the sidebar button. The window shell draws this once, over the window's top-left corner: the room for the native
+ * window buttons, the sidebar button, then Back / Forward. It is not part of the sidebar and not part of the header, so opening or closing the
+ * sidebar never moves it; only the panel under it changes. It never animates. Pointer events pass through it except on the buttons.
+ */
+export function WindowChrome() {
   return (
-    <div data-testid="sidebar-band" className="app-drag traffic-row flex shrink-0 items-center gap-1 pr-2">
+    <div data-testid="window-chrome" data-window-chrome className="traffic-row pointer-events-none absolute left-0 top-0 layer-popup flex items-center gap-1 pr-2">
       <TrafficInset />
-      <SidebarToggle />
-      {/* A band that is sliding out must not own the Back / Forward slot: the header's own slot has taken it. */}
-      <span ref={exiting ? undefined : useHeaderSlot.getState().setNavEl} data-testid={exiting ? undefined : 'topbar-nav'} className="flex shrink-0 items-center" />
+      <span className="pointer-events-auto flex items-center"><SidebarToggle /></span>
+      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="pointer-events-auto flex shrink-0 items-center" />
     </div>
   );
 }
@@ -71,6 +75,10 @@ export function TopBar() {
   const sidebarShown = useIdx((s) => wide && s.sidebarOpen);
   // ticket 1183 (R2A2): the icon rail is a sidebar too: it holds the toggle, New chat and the Needs you count, so the bar does not repeat them.
   const sidebarHere = sidebarShown || rail;
+  // ticket 1581: the title keeps its place. With the sidebar closed the header leaves the width the sidebar had (never less than the chrome), so the title sits where it sat.
+  const winW = useWindowSize().width;
+  const sidebarPx = useIdx((s) => sidebarWidthFor(s.sizes.sidebar, winW));
+  const headerInset = sidebarShown ? '1rem' : rail ? `calc(max(var(--chrome-w, 0px) - ${RAIL_PX}px, 0px) + 1.25rem)` : wide ? `calc(max(${sidebarPx}px, var(--chrome-w, 0px)) + 0.5rem)` : 'var(--chrome-w, 0px)';
   const store = useIdxStore();
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });
@@ -115,12 +123,10 @@ export function TopBar() {
   ];
   return (
     <header ref={bar} role="banner" data-compact={compact || undefined} data-scrolled={scrolled || undefined}
-      className={cn('app-drag flex h-chat-header min-w-0 shrink-0 items-center gap-1 overflow-x-clip border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border', sidebarShown ? 'pl-4' : rail ? 'pl-5' : 'pl-0')}>
-      {/* Traffic lights live over the sidebar; reserve their inset only when the sidebar is hidden. With it docked, the toggle and Back / Forward sit in the sidebar's top band (SidebarBand). */}
-      {sidebarHere ? null : <TrafficInset />}
-      {sidebarHere ? null : <SidebarToggle />}
+      style={{ paddingLeft: headerInset }}
+      className="app-drag flex h-chat-header min-w-0 shrink-0 items-center gap-1 overflow-x-clip border-b border-transparent bg-background pr-3 transition-quick data-scrolled:border-border">
+      {/* ticket 1581: the window buttons' room, the sidebar button and Back / Forward are the window chrome (drawn once by the shell); this row only leaves them room. */}
       {/* ticket 456: the sidebar row is the one New chat control; this one shows only while the sidebar is hidden. In a project's own window it says which project. */}
-      {sidebarShown ? null : <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="flex shrink-0 items-center" />}
       {/* Ticket 1183 (R3-27): with the sidebar hidden the bar is toggle, title, CLI, one status, … and the panel. New chat is in the … menu (⌘N still works). Project tabs stay so a window with several projects can switch. */}
       {/* ticket 1259 (owner issue 5): the sidebar already lists the open projects, so with it (or its rail) on screen the header names only the
           project in front, as one switcher button (⌘1–9 and the project palette switch too). The tabs show only while the sidebar is closed. */}
