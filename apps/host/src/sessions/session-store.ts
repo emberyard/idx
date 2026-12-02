@@ -7,9 +7,12 @@ import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatS
 import { ACCOUNTS, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
 import { ChatSearchIndex } from '../search/chat-search-index.js';
+
+const APP_MASTER_KEY: string = MASTER_CHAT.appMaster.key;
 
 interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
@@ -190,16 +193,22 @@ export class SessionStore {
     const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
     if (!row) return undefined;
     const s = toSession(row);
-    return this.isMaster(id) ? { ...s, role: 'master' as const } : s;
+    const key = this.masterKey(id);
+    return key === undefined ? s : { ...s, role: 'master' as const, ...(key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}) };
   }
 
   /** IDX-1587: the chat is a project's master chat (a row of `master_chats`; a database without the table reads as no). */
   isMaster(id: string): boolean {
-    try { return this.db.prepare('SELECT 1 FROM master_chats WHERE session_id = ?').get(id) !== undefined; } catch { return false; }
+    return this.masterKey(id) !== undefined;
   }
 
-  private masterIds(): ReadonlySet<string> {
-    try { return new Set((this.db.prepare('SELECT session_id FROM master_chats').all() as Array<{ session_id: string }>).map((r) => r.session_id)); } catch { return new Set(); }
+  /** The `master_chats` key of the chat (a project id, or `APP_MASTER_KEY` for the app-level master); undefined = not a master. */
+  private masterKey(id: string): string | undefined {
+    try { return (this.db.prepare('SELECT project_id AS k FROM master_chats WHERE session_id = ?').get(id) as { k: string } | undefined)?.k; } catch { return undefined; }
+  }
+
+  private masterKeys(): ReadonlyMap<string, string> {
+    try { return new Map((this.db.prepare('SELECT session_id, project_id FROM master_chats').all() as Array<{ session_id: string; project_id: string }>).map((r) => [r.session_id, r.project_id])); } catch { return new Map(); }
   }
 
   listSessions(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined }): Session[] {
@@ -210,8 +219,8 @@ export class SessionStore {
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[];
     for (const r of rows) if (r.preview === null || r.preview === undefined) r.preview = this.backfillPreview(r.id);
-    const masters = this.masterIds();
-    return rows.map((r) => (masters.has(r.id) ? { ...toSession(r), role: 'master' as const } : toSession(r)));
+    const masters = this.masterKeys();
+    return rows.map((r) => { const k = masters.get(r.id); return k === undefined ? toSession(r) : { ...toSession(r), role: 'master' as const, ...(k === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}) }; });
   }
 
   /** IDX-76: records a chat's preview (its first prompt). Empty text leaves it unset. */

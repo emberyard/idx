@@ -770,6 +770,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (!sessionsRef) throw new Error('The session service is not ready');
       return sessionsRef.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]);
     },
+    // Slice 4: the app-level master runs where a chat with no project runs (a throwaway sandbox folder), never in a project's folder.
+    createAll: (p) => {
+      if (!sessionsRef) throw new Error('The session service is not ready');
+      return sessionsRef.quickStart({ ...p, role: 'master', masterAll: true } as unknown as Parameters<SessionService['quickStart']>[0]);
+    },
   });
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
@@ -1257,6 +1262,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       const hits = sessions.search(q, limit);
       return projectId ? hits.filter((h) => h.projectId === projectId) : hits;
     },
+    quick: (id) => { try { return projects.get(id).quick === true; } catch { return false; } },
     changed: (e) => deps.broadcast('work.changed', e),
   });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });

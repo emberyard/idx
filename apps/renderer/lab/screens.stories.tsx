@@ -65,6 +65,8 @@ export const HomeRealShapes: Story = scene('home-real');
 export const DraftInProject: Story = scene('draft-project');
 export const Inbox: Story = scene('inbox');
 export const InboxMany: Story = scene('inbox-many');
+/** ticket 1587 slice 4: Home with the app-level master box and the per-project cards. */
+export const HomeMaster: Story = scene('home-master');
 export const InboxEmpty: Story = scene('inbox-empty');
 export const ProjectsRows: Story = scene('projects-rows');
 export const ProjectsTiles: Story = scene('projects-tiles');
