@@ -25,7 +25,7 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
   if (!on) return null;
   return (
     <Row variant="list" size="sm" title={leadName} leading={<Network aria-hidden />} selected={active} accent={active}
-      {...(counts !== null && counts.open > 0 ? { meta: <span data-master-open={counts.open} className="text-xs tabular-nums text-sidebar-subtle-foreground">{C.openCount(counts.open)}</span> } : {})}
+      {...(counts !== null && counts.open > 0 ? { meta: <span data-master-open={counts.open} title={C.openCount(counts.open)} className="text-xs tabular-nums text-sidebar-subtle-foreground">{C.openCount(counts.open)}</span> } : {})}
       onClick={() => void actions.openMaster(projectId)}
       controlProps={{ className: cn(nested && ROW_NESTED), 'data-master-row': projectId, 'aria-description': C.rowHover(name) }} />
   );

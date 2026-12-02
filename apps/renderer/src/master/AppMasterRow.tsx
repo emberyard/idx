@@ -22,7 +22,7 @@ export function AppMasterRow() {
   const n = counts?.open ?? 0;
   return (
     <Row variant="list" size="md" title={label} leading={<Network aria-hidden />} selected={active} accent={active}
-      meta={<span className="text-xs text-sidebar-subtle-foreground">{n > 0 ? <span data-master-open={n} className="tabular-nums">{MASTER_CHAT.master.copy.openCount(n)}</span> : C.scope}</span>}
+      meta={<span className="text-xs text-sidebar-subtle-foreground">{n > 0 ? <span data-master-open={n} title={MASTER_CHAT.master.copy.openCount(n)} className="tabular-nums">{MASTER_CHAT.master.copy.openCount(n)}</span> : C.scope}</span>}
       onClick={() => void actions.openAppMaster()}
       controlProps={{ 'data-app-master-row': '', 'data-roving': 'nav', 'aria-description': C.hover }} />
   );
