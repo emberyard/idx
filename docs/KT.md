@@ -13,7 +13,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 ## Where config lives
 
 - Words, limits and the shortcut list: `packages/protocol/src/config.ts`. Smaller areas have their own `config-*.ts` beside it.
-- Labs switches: `LABS.features` in that file (22 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
+- Labs switches: `LABS.features` in that file (23 now). A saved switch is a row in the host settings table, key `lab:<id>`. No database migration.
 - Shortcut rows: `SHORTCUTS` in the same file. Menus, Settings and this guide read that list. Do not type a key anywhere else.
 
 ### Labs switches
@@ -38,6 +38,7 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Let agents talk to IDX (`settings.cli-bridge`) ships on
 - Browser chat (`desktop.browser`) ships off
 - Voice notes from the phone (`phone.voice-notes`) ships on
+- Run watch (`run.watch`) ships on
 - Keep the Mac awake for the phone (`phone.keep-awake`) ships off
 - Code Mode (experimental, Claude Code) (`claude.code-mode`) ships off
 
