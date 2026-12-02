@@ -28,7 +28,7 @@ export function useObserverMarks(): {
     },
     expect: (sessionId, what) => {
       const { observerExpect, update } = usePrefs.getState();
-      const e: Expectation = { at: Date.now(), ...('minutes' in what ? { minutes: what.minutes } : { usd: what.usd }), baseUsd: measuredCost(store.getState().messages[sessionId]) };
+      const e: Expectation = { at: Date.now(), ...('minutes' in what ? { minutes: what.minutes } : { usd: what.usd }), baseUsd: measuredCost(store.getState().messages[sessionId], store.getState().sessions[sessionId]?.kind) };
       update({ observerExpect: parseExpectations({ ...observerExpect, [sessionId]: e }) });
     },
     clearExpect: (sessionId) => {

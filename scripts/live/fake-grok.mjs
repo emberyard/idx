@@ -10,7 +10,7 @@
 // Ticket 499 (shapes from the real capture, grok 1.0.67): models carry `_meta.reasoningEfforts`, session/new returns `configOptions`
 // (`model` and `reasoning_effort`, category thought_level), and `session/set_config_option {sessionId, configId, value: "<id>"}` (PLAIN STRING; IDX-503, capture 24 Oct 2026: the docs' nested `{value}` is REJECTED with -32602 "Invalid params ... untagged enum SessionConfigOptionValue") answers the
 // complete updated list and mirrors it as a `config_option_update`. A model without supportsReasoningEffort drops an effort (no change).
-// FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only) · FAKE_GROK_REJECT_CONFIG=1: every set_config_option is refused (-32602).
+// FAKE_GROK_NO_COST=1: the turn usage carries no cost (IDX-1519) · FAKE_GROK_NO_EFFORT=1: no model takes an effort, no reasoning_effort option · FAKE_GROK_NO_CONFIG=1: no configOptions at all (set_model only) · FAKE_GROK_REJECT_CONFIG=1: every set_config_option is refused (-32602).
 // FAKE_GROK_LOSE_ANSWER=1 / FAKE_GROK_LOSE_ALL=1 (IDX-561): a `!lose` prompt never gets its final answer (LOSE_ALL: no end notices either, cancel ignored).
 // IDX-513: `initialize._meta.startupHints.nonInteractive: true` marks the connection headless, as grok's own `-p` sends it (xai-org/grok-build
 // headless.rs; session/handle.rs "spawned non-interactive ... headless -p / SDK"). Then, like the real 1.0.70, a command that needs approval is
@@ -160,7 +160,7 @@ async function handlePrompt(m, promptId) {
     send(next ? { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: st.queue.map(entry), runningPromptId: next.id, runningText: next.text, runningKind: 'prompt' } } : { method: '_x.ai/queue/changed', params: { sessionId: sid, entries: [] } });
     send({ method: '_x.ai/session/prompt_complete', params: { sessionId: sid, promptId, stopReason, agentResult: null } });
     if (text.startsWith('!lose') && LOSE_ANSWER) { log({ event: 'lost_answer' }); return; }
-    send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: last, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: calls * last, outputTokens: 30 * calls, totalTokens: calls * (last + 30), cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: calls, costUsdTicks: 100000000 * calls } } : {}) } } });
+    send({ id: m.id, result: { stopReason, _meta: { sessionId: sid, modelId: sessions.get(sid)?.model, ...(usage ? { inputTokens: last, outputTokens: 30 } : {}), ...(stopReason === 'cancelled' ? { cancellationCategory: 'MidTurnAbort' } : {}), ...(usage ? { usage: { inputTokens: calls * last, outputTokens: 30 * calls, totalTokens: calls * (last + 30), cachedReadTokens: 10, cacheCreationTokens: 0, reasoningTokens: 5, modelCalls: calls, ...(process.env.FAKE_GROK_NO_COST === '1' ? {} : { costUsdTicks: 100000000 * calls }) } } : {}) } } });
     if (next) setTimeout(() => void handlePrompt(next.m, next.id), 20);
   };
     // `!steps`: a many-call turn like a long tool run: the turn aggregate (`usage.inputTokens`) is far larger than the last call's prompt (`_meta.inputTokens`).

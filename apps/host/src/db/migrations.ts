@@ -1418,4 +1418,18 @@ export const migrations: readonly string[] = [
     created_at INTEGER NOT NULL
   );
   `,
+  // IDX-1519 (cost repair): the figures a reply's cost was first stored with, kept beside the corrected ones, and one row per chat whose stored costs
+  // the one-time repair (`apps/host/src/usage/cost-repair.ts`) has rewritten. The rewrite itself runs after start in short chunks, never in this
+  // migration (a large database must not hold the host's start); this step only adds the places it writes to, so the backup before a pending
+  // migration is taken first. A chat with no row is still read through the corrected view. Additive only: an older build ignores both.
+  `
+  ALTER TABLE usage_events ADD COLUMN cost_usd_first REAL;
+  CREATE TABLE IF NOT EXISTS cost_repair (
+    session_id TEXT PRIMARY KEY,
+    done_at INTEGER NOT NULL,
+    replies INTEGER NOT NULL,
+    changed INTEGER NOT NULL,
+    rule INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
