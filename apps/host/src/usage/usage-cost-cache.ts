@@ -30,7 +30,7 @@ function reset(db: Db, imported: number): State {
 const ONE_CHAT = `
   INSERT OR REPLACE INTO temp.${TABLE} (id, cost_usd)
   SELECT f.id, f.delta FROM (
-    SELECT id, ROUND(CASE WHEN tot >= COALESCE(prev, 0) THEN tot - COALESCE(prev, 0) ELSE tot END, 6) AS delta
+    SELECT id, CASE WHEN prev IS NULL THEN NULL ELSE ROUND(CASE WHEN tot >= prev THEN tot - prev ELSE tot END, 6) END AS delta
     FROM (
       SELECT 'turn:' || m.id AS id, json_extract(j.value, '$.totalCostUsd') AS tot,
         LAG(json_extract(j.value, '$.totalCostUsd')) OVER (ORDER BY m.ts, m.rowid) AS prev
@@ -42,7 +42,8 @@ const ONE_CHAT = `
   ) f JOIN usage_events u ON u.id = f.id
   WHERE u.cost_usd IS NOT NULL AND f.delta > 0 AND f.delta IS NOT u.cost_usd`;
 
-const claudeChats = (db: Db): string[] => (db.prepare(`SELECT id FROM sessions WHERE kind = 'claude'`).all() as Array<{ id: string }>).map((r) => r.id);
+/** IDX-1519: a chat the one-time repair has rewritten (`cost_repair`) holds its final figures: it is passed through, never corrected again. The first reply of a chat keeps its stored figure (the shared rule). */
+const claudeChats = (db: Db): string[] => (db.prepare(`SELECT id FROM sessions s WHERE s.kind = 'claude' AND NOT EXISTS (SELECT 1 FROM cost_repair r WHERE r.session_id = s.id)`).all() as Array<{ id: string }>).map((r) => r.id);
 
 /** Works the corrected costs out now, all chats, without giving the event loop back (the first Activity question when nothing warmed it). */
 function buildNow(db: Db, st: State): void {
@@ -78,6 +79,8 @@ export function fixedEvents(db: Db): string {
   let st = states.get(db);
   if (!st || st.imported !== imported) st = reset(db, imported);
   if (!st.done) buildNow(db, st);
+  // IDX-1519: every Claude chat repaired and nothing to correct: the stored rows are final, the join is not needed.
+  if (!st.building && claudeChats(db).length === 0) return 'usage_events';
   const cols = (db.prepare('PRAGMA table_info(usage_events)').all() as Array<{ name: string }>).map((c) => c.name);
   const list = cols.filter((c) => c !== 'cost_usd').map((c) => `ev.${c}`).join(', ');
   return `(SELECT ${list}, COALESCE(fx.cost_usd, ev.cost_usd) AS cost_usd FROM usage_events ev LEFT JOIN temp.${TABLE} fx ON fx.id = ev.id)`;

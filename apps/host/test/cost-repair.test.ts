@@ -7,7 +7,9 @@ import { migrate, migrations, openDatabase, type Db } from '../src/db/database.j
 import { CostRepair, planChat } from '../src/usage/cost-repair.js';
 import { UsageLedger } from '../src/usage/usage-ledger.js';
 import { queryActivity } from '../src/usage/usage-activity.js';
-import { usageEventsFixed } from '../src/usage/usage-cost-fixed.js';
+import { USAGE_EVENTS_FIXED, usageEventsFixed } from '../src/usage/usage-cost-fixed.js';
+import { fixedEvents, forgetFixedEvents } from '../src/usage/usage-cost-cache.js';
+import { appendFileSync } from 'node:fs';
 import { SupervisorService } from '../src/supervisor/supervisor-service.js';
 
 // IDX-1519: the one-time repair of stored cost figures. `total` is the CLI's running total a reply reported, `stored` what the OLD driver booked.
@@ -321,4 +323,57 @@ describe('planChat reads only', () => {
     expect(snapshot(db)).toEqual(before);
     expect(chatCostTotal([], 'claude')).toBeNull();
   });
+});
+
+describe('the Activity cost cache and the repair (IDX-1519)', () => {
+  it('before the repair the cache equals the shared rule; after it the cache passes the final rows through (no second correction, no join)', () => {
+    const db = emptyDb();
+    addChat(db, 'c1', 'claude', C1);
+    addChat(db, 'c2', 'claude', [{ total: 100, stored: 100 }, { total: 100.5, stored: 100.5 }, { total: 101.2, stored: 101.2 }]);
+    const sum = (from: string): number => (db.prepare(`SELECT SUM(cost_usd) AS s FROM ${from} e`).get() as { s: number }).s;
+    forgetFixedEvents(db);
+    expect(sum(fixedEvents(db))).toBeCloseTo(3.1 + 101.2, 6);
+    expect(db.prepare(`SELECT id, cost_usd FROM ${fixedEvents(db)} e ORDER BY id`).all()).toEqual(db.prepare(`SELECT id, cost_usd FROM ${USAGE_EVENTS_FIXED} e ORDER BY id`).all());
+    new CostRepair(db).runAll();
+    forgetFixedEvents(db);
+    expect(fixedEvents(db)).toBe('usage_events'); // every Claude chat repaired: nothing left to correct
+    expect(sum(fixedEvents(db))).toBeCloseTo(3.1 + 101.2, 6);
+    // a chat that is not repaired yet (a new one) is still corrected, and a repaired one is not touched again
+    addChat(db, 'c3', 'claude', [{ total: 1, stored: 1 }, { total: 5, stored: 5 }]);
+    forgetFixedEvents(db);
+    expect(fixedEvents(db)).not.toBe('usage_events');
+    expect(sum(fixedEvents(db))).toBeCloseTo(3.1 + 101.2 + 5, 6);
+  });
+
+  it('on a database of the real shape the repair gives the thread back in short turns (longest block measured)', async () => {
+    const db = openDatabase(':memory:');
+    db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'p', '/x/p1', 'repo', 1, 1)`).run();
+    const filler = 'x'.repeat(1800);
+    db.transaction(() => {
+      for (let c = 0; c < 240; c++) {
+        db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES (?, 'p1', 'personal', 'claude', 't', 'idle', 1, 1, ?)`).run(`b${c}`, c);
+        let total = 0;
+        for (let i = 0; i < 420; i++) {
+          const id = `bm${c}_${i}`; const ts = NOW - (240 - c) * 60_000 + i;
+          if (i % 23 === 0) {
+            total += 0.4;
+            const stored = i % 69 === 0 ? total : 0.4; // every third reply after a resume holds the whole total
+            db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, 'system', ?, ?)`).run(id, `b${c}`, JSON.stringify([{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: stored, totalCostUsd: total, totalTokens: 2 }]), ts);
+            db.prepare(`INSERT INTO usage_events (id, kind, ts, day, cli, origin, account_id, metered, in_total, out, cost_usd, cost_source, session_id, project_id) VALUES (?, 'turn', ?, '2026-12-01', 'claude', 'chat', 'personal', 1, 1, 1, ?, 'cli', ?, 'p1')`).run(`turn:${id}`, ts, stored, `b${c}`);
+          } else db.prepare(`INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)`).run(id, `b${c}`, i % 2 ? 'assistant' : 'user', JSON.stringify([{ type: 'text', text: filler }]), ts);
+        }
+      }
+    })();
+    await new Promise((res) => setTimeout(res, 500)); // let the build of the fixture settle (its garbage collection is not the repair)
+    let gap = 0; let last = Date.now();
+    const iv = setInterval(() => { const n = Date.now(); gap = Math.max(gap, n - last - 5); last = n; }, 5);
+    const r = new CostRepair(db, { startDelayMs: 1, pauseMs: 1 });
+    const t0 = Date.now();
+    r.start();
+    for (let i = 0; i < 2000 && r.status().pending > 0; i++) await new Promise((res) => setTimeout(res, 10));
+    r.stop(); clearInterval(iv);
+    appendFileSync('/tmp/idx1519-gap.txt', `repair of 240 chats / 100,800 messages: ${Date.now() - t0} ms wall, longest timer lateness ${gap} ms\n`);
+    expect(r.status()).toMatchObject({ pending: 0, done: 240 });
+    expect(gap).toBeLessThan(250);
+  }, 120_000);
 });
