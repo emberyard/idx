@@ -155,6 +155,10 @@ export const MASTER_CHAT = {
       newReply: ATTENTION_STATE.states.new_reply.word,
       /** The Work tab of the right panel switch, shown only in a window too narrow for the Work column. */
       workTab: 'Work',
+      /** The CEO's Work column: a project header's counts, and the fold for chats nobody put on the list. */
+      projectCounts: (working: number, needsYou: number): string => [working > 0 ? `${working} working` : '', needsYou > 0 ? `${needsYou} need you` : ''].filter(Boolean).join(' \u00b7 '),
+      showAllChats: (n: number): string => `Show all chats (${n})`,
+      hideOtherChats: 'Show fewer',
       groupLabel: { needs_you: 'Needs you', stuck: 'Stuck', working: 'Working', open: 'Open', done: 'Done' } as Readonly<Record<WorkState, string>>,
     },
     /** The Work column beside a master chat: shown only in a window at least this wide (CSS px). */
