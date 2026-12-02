@@ -4,9 +4,9 @@ import { buildWindowOptions } from './window-options';
 
 describe('buildWindowOptions', () => {
   const opts = buildWindowOptions({ bounds: { x: 10, y: 20, width: 1200, height: 800 }, preloadPath: '/p/index.cjs', windowId: 'w1', backgroundColor: '#000001' });
-  it('uses hiddenInset with traffic lights at (16,19)', () => {
+  it('uses hiddenInset with traffic lights at (16,24)', () => {
     expect(opts.titleBarStyle).toBe('hiddenInset');
-    expect(opts.trafficLightPosition).toEqual({ x: 16, y: 15 });
+    expect(opts.trafficLightPosition).toEqual({ x: 16, y: 24 });
   });
   it('places the window, enforces the minimum size and titles it with the product name', () => {
     expect(opts).toMatchObject({ x: 10, y: 20, width: 1200, height: 800, minWidth: 720, minHeight: 480, show: false, title: 'IDX' });

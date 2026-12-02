@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { trafficGeometry } from '@idx/protocol/config-desktop';
 import { preload } from '../host/preload';
 
 /**
@@ -20,7 +21,30 @@ export function useTrafficInset(): boolean {
   return shown;
 }
 
-/** The gap that clears the window buttons (80 px), or nothing where there are none. */
+const readZoom = (): number => {
+  if (typeof document === 'undefined') return 1;
+  const v = Number.parseFloat(document.documentElement.style.getPropertyValue('--idx-zoom'));
+  return Number.isFinite(v) && v > 0 ? v : 1;
+};
+
+/** The page's Display size zoom (the `--idx-zoom` value the display hook sets); follows its change events. */
+export function usePageZoom(): number {
+  const [zoom, setZoom] = useState(readZoom);
+  useEffect(() => {
+    const on = (): void => setZoom(readZoom());
+    on();
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return zoom;
+}
+
+/**
+ * Ticket 1576: the gap that clears the window buttons. The buttons are native and keep their size when the page zooms, so the gap is
+ * computed from their box and the zoom (`trafficGeometry`), never a fixed CSS width. Nothing where there are none.
+ */
 export function TrafficInset() {
-  return useTrafficInset() ? <div aria-hidden data-traffic-inset className="w-traffic-inset shrink-0" /> : null;
+  const shown = useTrafficInset();
+  const zoom = usePageZoom();
+  return shown ? <div aria-hidden data-traffic-inset style={{ width: trafficGeometry(zoom).insetCss }} className="shrink-0" /> : null;
 }

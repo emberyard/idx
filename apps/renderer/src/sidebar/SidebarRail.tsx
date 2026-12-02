@@ -41,7 +41,7 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
     <nav aria-label="Sidebar (icons)" data-sidebar-rail data-sidebar-edge style={{ width: LAYOUT.sidebar.railWidth }}
       className="surface-grain flex h-full shrink-0 flex-col items-center gap-1 border-r border-sidebar-border bg-sidebar pb-2 text-sidebar-foreground">
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
-      <div aria-hidden className="app-drag h-topbar w-full shrink-0" />
+      <div aria-hidden className="app-drag traffic-row w-full shrink-0" />
       <RailButton label="Open sidebar" keys={keysFor('sidebar.toggle')} testId="rail-expand" onClick={onExpand}><PanelLeft aria-hidden className={icon} /></RailButton>
       <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><SquarePen aria-hidden className={icon} /></RailButton>
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
