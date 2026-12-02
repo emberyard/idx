@@ -124,7 +124,7 @@ try {
     const suggest = await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.getAttribute('data-suggest') ?? null`);
     check(`${z.n}: Switch agent suggests Work`, suggest === work.id, suggest);
     await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`); await until('tray from the bar', trayOpen, 5000);
-    const fromBar = await groups();
+    const fromBar = await until('the first row is highlighted', async () => { const g = await groups(); return g[0]?.firstSelected ? g : null; }, 5000).catch(() => groups());
     check(`${z.n}: the list opens on Work's models, the first one pre-selected`, fromBar[0]?.label === 'Claude' && fromBar[0]?.accounts.includes(work.id) && fromBar[0]?.firstSelected === true, fromBar.slice(0, 3).map((g) => ({ label: g.label, firstSelected: g.firstSelected })));
     await shot(`after-switch-agent-${z.n}.png`);
     await closeTray();
@@ -148,8 +148,9 @@ try {
   for (const z of SIZES) {
     await resizeTo(z);
     await dark(); await openChat(s.id);
-    const chip = await M.eval(`(() => { const b = document.querySelector('[data-picker=model]'); const l = b?.querySelector('[data-picker-label]'); const a = b?.querySelector('[data-picker-account]'); const r = b?.getBoundingClientRect(); return b ? { text: b.innerText.replace(/\\s+/g, ' ').trim(), aria: b.getAttribute('aria-label'), labelCut: l ? l.scrollWidth > l.clientWidth + 1 : null, accountCut: a ? a.scrollWidth > a.clientWidth + 1 : null, rect: r ? [r.left, r.top, r.width, r.height] : null, dpr: devicePixelRatio } : null; })()`);
-    check(`${z.n}: the model chip names the account ("· Work") and nothing in it is cut`, /· Work/.test(chip?.text ?? '') && chip?.labelCut === false && chip?.accountCut === false, chip);
+    // ticket 1573: the account control (left of the model chip) names the account; the model chip names the model and nothing in either is cut.
+    const chip = await M.eval(`(() => { const b = document.querySelector('[data-account-chip]'); const l = b?.querySelector('[data-picker-label]'); const m = document.querySelector('[data-picker=model]'); const r = b?.getBoundingClientRect(); return b ? { text: b.innerText.replace(/\\s+/g, ' ').trim(), aria: b.getAttribute('aria-label'), labelCut: !!l && l.scrollWidth > l.clientWidth + 1, modelHasAccount: !!m?.querySelector('[data-picker-account]'), rect: r ? [r.left, r.top, r.width, r.height] : null, dpr: devicePixelRatio } : null; })()`);
+    check(`${z.n}: the account control names the account ("Work"), nothing in it is cut, and the model chip does not repeat it`, /^Work/.test(chip?.text ?? '') && chip?.labelCut === false && chip?.modelHasAccount === false, chip);
     await shot(`after-chat-on-work-${z.n}.png`);
     writeFileSync(join(OUT, `chip-rect-${z.n}.json`), q(chip));
   }
