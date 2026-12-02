@@ -187,10 +187,10 @@ describe('ticket 1600: Outputs', () => {
     const { user, container } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
     await openTab(user, 'Outputs');
     const list = screen.getByRole('tabpanel');
-    expect([...list.querySelectorAll('[data-output]')].map((b) => b.getAttribute('data-output'))).toEqual(['shots/after.png', 'src/mine.ts', 'cost-report.md']);
+    expect([...list.querySelectorAll('button[data-output]')].map((b) => b.getAttribute('data-output'))).toEqual(['shots/after.png', 'src/mine.ts', 'cost-report.md']);
     expect([...list.querySelectorAll('[data-output-meta]')].map((m) => m.textContent)).toEqual(['Picture · Layout audit', 'Changed file · This chat', 'Report · Cost audit']);
     expect(container.innerHTML).not.toMatch(/\/Users\//);
-    expect(list.querySelector('[data-output="cost-report.md"]')).toHaveAttribute('title', 'Outside the project: ~/elsewhere');
+    expect(list.querySelector('[data-output="cost-report.md"] [data-output-title]')).toHaveAttribute('aria-description', 'cost-report.md \u00b7 Outside the project: ~/elsewhere');
     expect(within(list).queryByText(/No reports or pictures yet/)).toBeNull();
   });
 });

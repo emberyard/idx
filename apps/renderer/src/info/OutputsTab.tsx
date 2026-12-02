@@ -4,10 +4,10 @@ import { useMemo } from 'react';
 import { useChatRoster } from '../agentruns/useRoster';
 import { detailsMemory } from '../details/detailsMemory';
 import { useChatTimeline } from '../details/useChatItems';
-import { compactTime, plainWhen } from '../lib/format';
+import { compactTime } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
-import { Button, Truncate } from '../ui';
+import { Button, Row } from '../ui';
 import { chatOutputs, type OutputKind } from './outputs';
 import { shownPath } from './paths';
 import { useCapped } from './shared';
@@ -39,15 +39,10 @@ export function OutputsTab({ sessionId }: { sessionId: string }) {
           const who = r.by ?? T.thisChat;
           return (
             <li key={r.path}>
-              <Button variant="quiet" size="sm" data-output={shown.name} data-output-kind={r.kind} aria-label={CHAT_INFO.outputs.open(shown.name)} title={shown.hover} onClick={() => open(r.path)}
-                className="h-auto w-full justify-start gap-2.5 py-1.5 font-normal text-muted-foreground hover:text-foreground">
-                <span aria-hidden className="inline-grid size-icon-sm shrink-0 place-items-center text-subtle-foreground [&_svg]:size-icon-sm"><Icon /></span>
-                <span className="flex min-w-0 flex-1 flex-col items-start text-left">
-                  <Truncate text={shown.name} full={shown.hover ? `${shown.name} · ${shown.hover}` : undefined} className="min-w-0 max-w-full text-foreground" />
-                  <span data-output-meta className="type-caption text-subtle-foreground">{T.kinds[r.kind]} {'·'} {who}</span>
-                </span>
-                {r.at !== null ? <span title={plainWhen(r.at, now)} className="shrink-0 type-caption tabular-nums text-subtle-foreground">{compactTime(r.at, now).replace(/^Today /, '')}</span> : null}
-              </Button>
+              <Row size="lg" title={shown.name} {...(shown.hover ? { titleFull: `${shown.name} \u00b7 ${shown.hover}` } : {})} titleData={{ 'data-output-title': '' }} leading={<Icon aria-hidden className="size-icon-sm text-subtle-foreground" />}
+                note={<span data-output-meta className="type-caption text-subtle-foreground">{T.kinds[r.kind]} {'\u00b7'} {who}</span>}
+                meta={r.at !== null ? <span className="type-caption tabular-nums">{compactTime(r.at, now).replace(/^Today /, '')}</span> : undefined}
+                onClick={() => open(r.path)} controlProps={{ 'aria-label': CHAT_INFO.outputs.open(shown.name), 'data-output': shown.name, 'data-output-kind': r.kind }} />
             </li>
           );
         })}

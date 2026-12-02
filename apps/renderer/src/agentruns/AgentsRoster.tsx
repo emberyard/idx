@@ -94,7 +94,7 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
         {compact ? (
           <p className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground" data-roster-identity-line>
             <Truncate text={identity.text} data-roster-identity className="min-w-0" />
-            <span className="shrink-0 tabular-nums" data-roster-ran title={e.ranMs === null ? undefined : isActive(e.state) ? P.running(ageOf(e.ranMs)) : P.ran(ageOf(e.ranMs))}>{e.ranMs === null ? P.timeNone : ageOf(e.ranMs)}</span>
+            <span className="shrink-0 tabular-nums" data-roster-ran aria-label={e.ranMs === null ? undefined : isActive(e.state) ? P.running(ageOf(e.ranMs)) : P.ran(ageOf(e.ranMs))}>{e.ranMs === null ? P.timeNone : ageOf(e.ranMs)}</span>
           </p>
         ) : (
           <>

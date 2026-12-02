@@ -89,7 +89,7 @@ export function ContextTab({ sessionId }: { sessionId: string }) {
           <div role="heading" aria-level={3} className="mb-1 type-caption text-muted-foreground">{C.fills}</div>
           <ul className="flex flex-col">
             {capped.shown.map((it) => (
-              <li key={it.key} data-context-item={it.name} className="flex h-7 min-w-0 items-center gap-2 text-sm" title={it.hover}>
+              <li key={it.key} data-context-item={it.name} className="flex h-7 min-w-0 items-center gap-2 text-sm">
                 <Truncate text={it.name} full={it.hover ? `${it.name} · ${it.hover}` : undefined} className="min-w-0 text-foreground" />
                 <span data-context-item-kind className="shrink-0 type-caption text-subtle-foreground">{it.kind}</span>
                 <span className="ml-auto shrink-0 tabular-nums text-muted-foreground">{formatTokens(it.tokens)}</span>

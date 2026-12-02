@@ -49,9 +49,9 @@ export function ServerList({ sessionId, servers, onChanged }: { sessionId: strin
     <div className="flex flex-col">
       <ul className="flex flex-col">
         {capped.shown.map((s) => (
-          <li key={s.name} data-server={s.name} data-status={s.status} className="flex min-h-control-sm items-center gap-2 text-sm" title={MCP.statusHelp[s.status] ?? s.error}>
+          <li key={s.name} data-server={s.name} data-status={s.status} className="flex min-h-control-sm items-center gap-2 text-sm">
             <span aria-hidden className={cn('size-2 shrink-0 rounded-full', STATUS_DOT[s.status] ?? 'bg-muted-foreground')} />
-            <Truncate text={s.name} className="min-w-0 text-foreground" />
+            <Truncate text={s.name} full={MCP.statusHelp[s.status] ?? s.error ?? undefined} className="min-w-0 text-foreground" />
             <span data-server-state className="shrink-0 type-caption text-subtle-foreground">{T.state[s.status] ?? MCP.statusLabels[s.status] ?? s.status}</span>
             <span className="ml-auto flex shrink-0 items-center gap-2 text-muted-foreground tabular-nums">
               {s.status === 'needs-auth' ? (
