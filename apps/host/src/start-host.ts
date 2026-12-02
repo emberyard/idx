@@ -31,6 +31,7 @@ import { watchOpenCodeConfig } from '@idx/adapter-opencode';
 import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE, OUTSIDE_CHATS } from '@idx/protocol/config';
 import { RECALL } from '@idx/protocol/config-recall';
 import { AccountMetaStore } from './accounts/account-meta.js';
+import { CostRepair } from './usage/cost-repair.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
 import { read as readGrokUsage } from './usage-readers/grok.js';
@@ -596,6 +597,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  // IDX-1519: rewrites cost figures stored before the driver fix, once, in the background after start (see cost-repair.ts).
+  const costRepair = new CostRepair(db, { log });
   // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
   const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
   const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: async () => {
@@ -1194,8 +1197,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const supervisor = new SupervisorService({
     now, log,
     allowed: () => labs.allows(SUPERVISOR.labId),
-    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
     messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    chatCost: (id) => { try { return usage.chatCost(id); } catch { return undefined; } },
     settings: () => {
       const st = settings.get();
       const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;
@@ -1602,6 +1606,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
+    costRepair.start(); // IDX-1519: stored cost figures, once, in short chunks (a no-op when every chat is done)
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
     // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
@@ -1704,6 +1709,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         smokeScheduler.stop();
         usageMonitor.stop();
         supervisor.stop();
+        costRepair.stop();
         chatAgents.dispose();
         projectCards.dispose();
         foundFolders.dispose();

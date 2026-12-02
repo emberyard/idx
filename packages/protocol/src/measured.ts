@@ -75,35 +75,95 @@ export function openTurnStartedAt(messages: readonly { role: string; ts: number;
 }
 
 /**
- * IDX-1519: stored replies written before the driver fix booked the chat's whole running total (`totalCostUsd`) as the first reply's
- * cost after every resume. A reply's cost is the change in the running total since the previous reply that carried one (the total
- * itself when it went down: it started over). The first usage part in the list keeps its stored cost (the list may be a window, the
- * earlier total is unknown). A part with no total, a total of 0 or a non-positive change keeps its stored figure; tokens are never
- * touched. Same rule as the host's `usage-cost-fixed.ts` for the ledger. Returns the same array when nothing changes.
+ * IDX-1519: the ONE cost rule. Claude Code keeps a running `total_cost_usd` for the session and restores it into a resumed or forked call
+ * (https://code.claude.com/docs/en/agent-sdk/cost-tracking), so before the driver fix the first reply after each resume booked the whole
+ * history as its own cost. A reply costs the change in that running total since the previous reply that carried one (the total itself when
+ * it went down: it started over). The first reply in the list keeps its stored figure (the list may be a window: the earlier total is
+ * unknown). A reply with no total, a total of 0, a null cost or a non-positive change keeps its stored figure; tokens are never touched.
+ * A reply the repair already rewrote (`costAsStoredUsd` set) passes through, so nothing is corrected twice. Only agents whose total is
+ * the CLI's own restored running total follow this rule; every other agent keeps what it stored (its total is IDX's own sum per launch).
+ * The host's repair, the host's SQL read for the ledger (`usage-cost-fixed.ts`, same rule, parity-tested) and every reader call this.
  */
-export function withCorrectedCosts<T extends { parts: readonly Part[] }>(messages: readonly T[]): readonly T[] {
+export const RUNNING_TOTAL_AGENTS: readonly string[] = ['claude'];
+
+/** One reply's stored figures, in chat order. */
+export interface CostReply { cost: number | null; total: number | null; repaired?: boolean }
+
+/** The corrected cost of each reply (same length and order); a reply the rule leaves alone returns its stored cost. */
+export function correctedReplyCosts(replies: readonly CostReply[], agent: string | undefined): Array<number | null> {
+  const out = replies.map((r) => r.cost);
+  if (agent === undefined || !RUNNING_TOTAL_AGENTS.includes(agent)) return out;
   let prev: number | null = null;
+  replies.forEach((r, i) => {
+    if (r.total === null || !Number.isFinite(r.total) || r.total <= 0) return;
+    const before = prev;
+    prev = r.total;
+    if (before === null || r.cost === null || r.repaired === true) return;
+    const delta = Math.round((r.total >= before ? r.total - before : r.total) * 1e6) / 1e6;
+    if (delta <= 0 || delta === r.cost) return;
+    out[i] = delta;
+  });
+  return out;
+}
+
+/** Every usage part of the messages, in order, as the rule's input. */
+function costRepliesOf(messages: readonly { parts: readonly Part[] }[]): CostReply[] {
+  const replies: CostReply[] = [];
+  for (const m of messages) for (const p of m.parts) if (p.type === 'usage') replies.push({ cost: p.costUsd, total: p.totalCostUsd, repaired: p.costAsStoredUsd !== undefined });
+  return replies;
+}
+
+/** The messages with each usage part's cost corrected by the rule. Returns the same array when nothing changes. `agent` is the chat's agent (its session kind). */
+export function withCorrectedCosts<T extends { parts: readonly Part[] }>(messages: readonly T[], agent: string | undefined): readonly T[] {
+  if (agent === undefined || !RUNNING_TOTAL_AGENTS.includes(agent)) return messages;
+  const fixed = correctedReplyCosts(costRepliesOf(messages), agent);
+  let n = 0;
   let out: T[] | null = null;
   messages.forEach((m, i) => {
     let parts: Part[] | null = null;
     m.parts.forEach((p, k) => {
-      if (p.type !== 'usage' || p.totalCostUsd === null || !Number.isFinite(p.totalCostUsd) || p.totalCostUsd <= 0) return;
-      const total = p.totalCostUsd;
-      const before = prev;
-      prev = total;
-      if (before === null || p.costUsd === null) return;
-      const delta = Math.round((total >= before ? total - before : total) * 1e6) / 1e6;
-      if (delta <= 0 || delta === p.costUsd) return;
+      if (p.type !== 'usage') return;
+      const cost = fixed[n++]!;
+      if (cost === p.costUsd) return;
       parts ??= [...m.parts];
-      parts[k] = { ...p, costUsd: delta };
+      parts[k] = { ...p, costUsd: cost };
     });
     if (parts) { out ??= [...messages]; out[i] = { ...m, parts }; }
   });
   return out ?? messages;
 }
 
-export function chatMeasure(messages: readonly MessageLike[]): ChatMeasure {
-  const turns = withCorrectedCosts(messages).map(turnMeasure).filter((t): t is TurnMeasure => t !== null);
+/**
+ * The chat's cost so far, each reply counted once: the sum of the corrected costs of the replies that reported one. Null when none did
+ * (never 0). Spend alerts, the Supervisor budget rule and the Observer "Over" rule read this, not a stored running total (which is the
+ * CLI's restored history for Claude and restarts at every launch for the other agents).
+ */
+export function chatCostTotal(messages: readonly { parts: readonly Part[] }[], agent: string | undefined): number | null {
+  const costs = correctedReplyCosts(costRepliesOf(messages), agent);
+  let sum = 0;
+  let any = false;
+  for (const c of costs) if (c !== null && c > 0) { sum += c; any = true; }
+  return any ? Math.round(sum * 1e6) / 1e6 : null;
+}
+
+/**
+ * What the chat's replies since `sinceTs` cost (each counted once, the shared rule), null when none of them reported a cost. The rows may
+ * be a window of the chat: the rule needs only the reply before the first one counted, so a sliding window does not move the answer.
+ * The Observer's "Over" rule reads this against the person's own dollar figure.
+ */
+export function chatCostSince(messages: readonly { ts: number; parts: readonly Part[] }[], agent: string | undefined, sinceTs: number): number | null {
+  const owners: number[] = [];
+  const replies: CostReply[] = [];
+  messages.forEach((m, i) => { for (const p of m.parts) if (p.type === 'usage') { replies.push({ cost: p.costUsd, total: p.totalCostUsd, repaired: p.costAsStoredUsd !== undefined }); owners.push(i); } });
+  const costs = correctedReplyCosts(replies, agent);
+  let sum = 0;
+  let any = false;
+  costs.forEach((c, k) => { if (c !== null && c > 0 && messages[owners[k]!]!.ts >= sinceTs) { sum += c; any = true; } });
+  return any ? Math.round(sum * 1e6) / 1e6 : null;
+}
+
+export function chatMeasure(messages: readonly MessageLike[], agent?: string): ChatMeasure {
+  const turns = withCorrectedCosts(messages, agent).map(turnMeasure).filter((t): t is TurnMeasure => t !== null);
   return sumMeasures(turns);
 }
 

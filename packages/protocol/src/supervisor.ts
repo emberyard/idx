@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SUPERVISOR, resolveSupervisorLimit, supervisorRuleOn, type SupervisorRuleId } from './config-supervisor.js';
+import { chatCostTotal, correctedReplyCosts } from './measured.js';
 import type { Message } from './schemas/entities.js';
 
 /*
@@ -73,6 +74,10 @@ export interface SupervisorInput {
   agentMs?: number | null;
   waitMs?: number | null;
   now: number;
+  /** IDX-1519: the chat's agent (its session kind); decides whether the one cost rule applies to its running totals. */
+  agent?: string | undefined;
+  /** IDX-1519: the whole chat's corrected cost from the usage ledger (the rows are a window, so a sum of them is not the chat). Undefined = the ledger has none: the rows given are summed. */
+  chatCostUsd?: number | null | undefined;
 }
 
 const MIN = 60_000;
@@ -138,18 +143,26 @@ export function repeatedCall(turn: SupervisorInput['messages']): { n: number; to
   return best;
 }
 
-/** The chat's running cost from the newest usage report that has one, and the spend per hour over the burn window (null = cannot say). */
-export function costFacts(messages: SupervisorInput['messages'], now: number): { cost: number | null; perHour: number | null } {
-  const points: Array<{ ts: number; total: number }> = [];
-  for (const m of messages) for (const p of m.parts) if (p.type === 'usage' && p.totalCostUsd !== null && (p.totalCostUsd !== 0 || (p.costUsd ?? 0) !== 0)) points.push({ ts: m.ts, total: p.totalCostUsd });
-  const last = points.at(-1);
-  if (!last) return { cost: null, perHour: null };
+/**
+ * IDX-1519: the chat's cost so far and the spend per hour over the burn window (null = cannot say). Cost counts each reply once (the shared rule
+ * in `measured.ts`), never a stored running total: that is the CLI's restored history for Claude and restarts at every launch for the others.
+ * `chatCostUsd` is the whole chat's figure from the ledger when the host has one; the rows given are only a window.
+ */
+export function costFacts(messages: SupervisorInput['messages'], now: number, agent?: string, chatCostUsd?: number | null): { cost: number | null; perHour: number | null } {
+  const replies: Array<{ ts: number; cost: number | null; total: number | null }> = [];
+  for (const m of messages) for (const p of m.parts) if (p.type === 'usage') replies.push({ ts: m.ts, cost: p.costUsd, total: p.totalCostUsd });
+  const fixed = correctedReplyCosts(replies, agent);
+  const points = replies.map((r, i) => ({ ts: r.ts, cost: fixed[i] ?? null })).filter((p): p is { ts: number; cost: number } => p.cost !== null && p.cost > 0);
+  const cost = chatCostUsd !== undefined ? chatCostUsd : chatCostTotal(messages, agent);
+  if (cost === null) return { cost: null, perHour: null };
   const inWin = points.filter((p) => now - p.ts <= SUPERVISOR.burnWindowMs);
   const first = inWin[0];
-  if (!first || inWin.length < 2) return { cost: last.total, perHour: null };
+  const last = inWin.at(-1);
+  if (!first || !last || inWin.length < 2) return { cost, perHour: null };
   const span = last.ts - first.ts;
-  if (span < SUPERVISOR.burnMinSpanMs || last.total < first.total) return { cost: last.total, perHour: null };
-  return { cost: last.total, perHour: ((last.total - first.total) / span) * 3_600_000 };
+  if (span < SUPERVISOR.burnMinSpanMs) return { cost, perHour: null };
+  // The first reply in the window is the baseline: what the window spent after it, over the time between them.
+  return { cost, perHour: (inWin.slice(1).reduce((s, p) => s + p.cost, 0) / span) * 3_600_000 };
 }
 
 export interface SupervisorResult { flags: SupervisorFlag[]; stats: SupervisorStats }
@@ -161,7 +174,7 @@ export function superviseChat(f: SupervisorInput): SupervisorResult {
   const last = Math.max(f.lastEventAt, newest);
   const fail = failedRun(turn);
   const rep = repeatedCall(turn);
-  const { cost, perHour } = costFacts(f.messages, f.now);
+  const { cost, perHour } = costFacts(f.messages, f.now, f.agent, f.chatCostUsd);
   const stats: SupervisorStats = {
     lastProgressAt: last > 0 ? last : null, failedInRow: fail.run, repeatCalls: rep.n, repeatTool: rep.tool,
     costUsd: cost, burnUsdPerHour: perHour, budgetUsd: f.budgetUsd, agentMs: f.agentMs ?? null, waitMs: f.waitMs ?? null,

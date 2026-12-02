@@ -1,3 +1,4 @@
+import { chatCostTotal } from '@idx/protocol/measured';
 import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, OBSERVER, UNITS, observerRuleOn, resolveObserverLimit, type AgentChoice, type ObserverRuleId } from '#config';
 import type { Message, Session } from '../host/rpc';
 import { formatAge } from '../lib/format';
@@ -33,8 +34,8 @@ export interface ObserverFacts {
   attentionSince: number | null;
   /** The failed tool steps at the end of the current turn, with the time the threshold-th one failed (see `trailingFailures`). */
   failures: Failures;
-  /** The CLI's running cost estimate for the chat; null = the CLI reports none (never zero). */
-  totalCostUsd: number | null;
+  /** ticket 1519: what the chat's replies cost since the person's expectation was set, each reply once (`chatCostSince`); null = no reply since then reported a cost (never zero). */
+  costSinceUsd: number | null;
   expect?: Expectation | undefined;
   off: readonly string[];
   /** ticket 617: the rules that are off by default and the person turned on. */
@@ -72,12 +73,9 @@ export function trailingFailures(messages: readonly Message[] | undefined): Fail
   return { run: times.length, times: times.reverse() };
 }
 
-/** The chat's running cost estimate, from the newest usage footer that reports one; null when no footer does. */
-export function measuredCost(messages: readonly Message[] | undefined): number | null {
-  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) {
-    for (const p of messages![i]!.parts) if (p.type === 'usage' && (p.totalCostUsd !== 0 || p.costUsd !== 0)) return p.totalCostUsd;
-  }
-  return null;
+/** ticket 1519: the chat's cost so far, each reply once (the shared rule in `@idx/protocol/measured`); null when no reply reported one. */
+export function measuredCost(messages: readonly Message[] | undefined, agent: string | undefined): number | null {
+  return chatCostTotal(messages ?? [], agent);
 }
 
 const on = (f: ObserverFacts, id: ObserverRuleId): boolean => observerRuleOn(id, f.off, f.on ?? []);
@@ -111,8 +109,8 @@ export function observeChat(f: ObserverFacts): Finding[] {
     const e = f.expect;
     if (e.minutes !== undefined && e.at <= now && now - e.at >= e.minutes * MIN) {
       push('over', e.at + e.minutes * MIN, e.at, OBSERVER.copy.overTime(formatAge(now - e.at), OBSERVER.copy.expectTime(e.minutes)));
-    } else if (e.usd !== undefined && e.baseUsd !== null && f.totalCostUsd !== null && f.totalCostUsd - e.baseUsd >= e.usd) {
-      push('over', Math.max(e.at, s.lastEventAt), e.at, OBSERVER.copy.overCost(`$${(f.totalCostUsd - e.baseUsd).toFixed(2)}`, OBSERVER.copy.expectCost(e.usd)));
+    } else if (e.usd !== undefined && f.costSinceUsd !== null && f.costSinceUsd >= e.usd) {
+      push('over', Math.max(e.at, s.lastEventAt), e.at, OBSERVER.copy.overCost(`$${f.costSinceUsd.toFixed(2)}`, OBSERVER.copy.expectCost(e.usd)));
     }
   }
 

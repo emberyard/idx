@@ -15,7 +15,7 @@ import { latestUsage, modelsUsed, useMetered } from './usage';
 export function usedModelEntries(a: { requested: string | null | undefined; kind: 'claude' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode'; models: readonly ModelInfo[]; messages: Parameters<typeof modelsUsed>[0] | undefined; metered: boolean }): MenuEntry[] {
   const { models, messages, metered } = a;
   const last = messages ? latestUsage(messages) : null;
-  const used = messages ? modelsUsed(messages) : [];
+  const used = messages ? modelsUsed(messages, a.kind) : [];
   // A Claude chat has nothing to add before its first reply; a Gemini chat names "Auto" as it resolves.
   if (a.kind === 'claude' && !last?.model) return [];
   const requested = a.requested ?? (a.kind !== 'claude' ? MODELS.autoAlias : MODELS.defaultAlias);
@@ -35,7 +35,7 @@ export function useUsedModelEntries(sessionId: string | null): MenuEntry[] {
   const model = useIdx((s) => (sessionId ? s.sessions[sessionId]?.model : undefined));
   const models = useIdx((s) => s.models);
   // Same array and model name while a reply streams, so the model menu does not rebuild on each token.
-  const used = useIdx((s) => modelsUsed(sessionId ? s.messages[sessionId] ?? [] : []));
+  const used = useIdx((s) => modelsUsed(sessionId ? s.messages[sessionId] ?? [] : [], kind));
   const lastModel = useIdx((s) => {
     const list = sessionId ? s.messages[sessionId] : undefined;
     return list && list.length > 0 ? latestUsage(list)?.model : undefined;
