@@ -35,8 +35,7 @@ import { AUDIT, CATS } from './layout-audit.mjs';
  * still exits 0); one that passes is XPASS and fails the run so the list is cleaned up. Nothing else may fail.
  */
 const EXPECTED_FAIL = new Map([
-  ['5 the coordinator chat shows the Worker\'s question itself, so it can be answered there', 'IDX-1587 hand-off: the question card in the coordinator chat (MasterWorkerAsks, data-worker-ask) is added on feat/IDX-1587-handoff'],
-  ['4 a note reaches a chat in Run without asking', 'IDX-1587 hand-off: the mode ceiling refuses a note to a chat in Run without asking (feat/IDX-1587-handoff)'],
+  // ['<exact check name>', 'IDX-n: what is broken on dev and which branch or ticket fixes it'],
 ]);
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-coordinator-'));
@@ -450,14 +449,15 @@ section(7, 'CEO', async () => {
   // Check 4 (second half), here because it needs another chat to start the Team Lead's turn: the CEO sends A's Team Lead a follow-up (not typed by the person); the Team Lead's own send of the note must be refused.
   const lead = await leadOf(W.A);
   const probe = 'probe note sent in a turn the person did not start';
+  const note = (word) => `follow up on ${word}: ${probe}`;
   const p0 = Date.now();
-  await turnOf(W.ceo, `!call idx_chat_send ${JSON.stringify({ chatId: lead, text: `follow up on Donekw: ${probe}` })}`);
+  await turnOf(W.ceo, `!call idx_chat_send ${JSON.stringify({ chatId: lead, text: note('Bypasskw') })}`);
   const lp = await prov(lead);
   await until('the Team Lead ran the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe)), WAIT).catch(() => null);
   const lturn = events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe));
   await until('the Team Lead\'s turn ends', () => events().some((e) => e.event === 'end' && e.sessionId === lp && e.t >= (lturn?.t ?? p0)), WAIT).catch(() => null);
   const lsend = events().find((e) => e.event === 'tool' && e.sessionId === lp && e.tool === 'idx_chat_send' && e.t >= (lturn?.t ?? p0));
-  const adp = await prov(W.aDone.id);
+  const adp = await prov(W.aBypass.id);
   const arrived = events().some((e) => e.event === 'turn' && e.sessionId === adp && e.t >= p0 && plain(e.full).includes(probe));
   // More chats than one answer holds: shown in full, or the answer says how many more there are.
   const bulk = [];
@@ -467,7 +467,7 @@ section(7, 'CEO', async () => {
   const said = /more|cut|truncat|next|page|showing|of \d+/i.test(JSON.stringify({ ...bd, items: undefined, counts: undefined })) || bd?.truncated === true || !!bd?.nextCursor;
   check('7 with more than a hundred chats the overview shows all of them or says how many more there are', (bd?.items?.length ?? 0) >= (bd?.counts?.open ?? Infinity) || said, { shown: bd?.items?.length, counts: bd?.counts, keys: Object.keys(bd ?? {}), note: String(bd?.note ?? '').slice(0, 160) });
   for (const id of bulk) await host.call('session.archive', { id }).catch(() => undefined);
-  check('4 a coordinator\'s note is refused in a turn the person did not start', !!lturn && !!lsend && lsend.isError === true && !arrived, { turnOrigin: lturn?.origin ?? null, send: lsend?.text?.slice(0, 200) ?? null, arrived });
+  check('4 a coordinator\'s note to a chat in Run without asking is refused in a turn the person did not start', !!lturn && !!lsend && lsend.isError === true && !arrived, { turnOrigin: lturn?.origin ?? null, send: lsend?.text?.slice(0, 200) ?? null, arrived });
 });
 
 // =====================================================================================================================

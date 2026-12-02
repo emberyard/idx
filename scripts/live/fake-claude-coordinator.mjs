@@ -19,6 +19,7 @@
 //   overview                   idx_projects_list, idx_work_list (all projects) and idx_chats_list; the reply is grouped by project
 //   hand work to <project>: <task>   that project's Team Lead gets "From the CEO: <task>" by idx_chat_send; none yet: idx_chat_create first
 //   hand a follow up to <project>: <word>: <note>   the Team Lead gets "follow up on <word>: <note>" by idx_chat_send
+// A message that starts with the app's marker line "[From <role>, on the Owner's request]" is read as the text after it.
 // Everyone (also a Worker or an ordinary chat):
 //   !call <tool> <json>        that exact tool call, as a model that tried it would make it; the answer goes to the log
 //   !question                  an AskUserQuestion that waits for the person (a Worker's question)
@@ -264,9 +265,12 @@ async function startTurn(m) {
   state('running');
   replay(m);
   const full = text(m.message?.content).trim();
-  const prompt = stripReminders(full).trim();
+  // A note from another coordinator on the person's request arrives as "[From CEO, on the Owner's request]" and a line break, then its text (the app's own marker).
+  const marked = /^\[(From [^\]]+)\]\n([\s\S]*)$/.exec(stripReminders(full).trim());
+  const from = marked?.[1] ?? null;
+  const prompt = (marked ? marked[2] : stripReminders(full)).trim();
   const origin = m.origin?.kind ?? null;
-  log({ event: 'turn', prompt: prompt.slice(0, 200), full, origin, role });
+  log({ event: 'turn', prompt: prompt.slice(0, 200), full, origin, role, from });
   writeTurn(m.uuid ?? randomUUID(), prompt);
   const t = { phase: null };
   turn = t; aborted = false; REPLY.length = 0;
