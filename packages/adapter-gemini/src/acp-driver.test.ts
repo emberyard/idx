@@ -70,7 +70,7 @@ describe('GeminiAcpDriver (recorded gemini 0.63.0 exchange)', () => {
     expect(summary.parts).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'worked', toolCount: 1 }),
       { type: 'files_changed', files: [{ path: `${CWD}/hello.txt`, add: 1, del: 0 }] },
-      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: 0, model: 'gemini-2.5-pro' }),
+      expect.objectContaining({ type: 'usage', inputTokens: 240, outputTokens: 24, costUsd: null, totalCostUsd: null, model: 'gemini-2.5-pro' }),
     ]))
     const reply = [...t.messages.values()].filter((m) => m.role === 'assistant').map((m) => m.parts.map((x) => ('text' in x ? x.text : x.type)).join(''))
     expect(reply).toEqual(['tool_use', 'Done: write_file finished.'])

@@ -111,6 +111,7 @@ export class AcpHarnessDriver implements SessionDriver {
     try { return this.#shipHold(tool, input) !== null } catch { return true }
   }
   #totalCost = 0
+  #costSeen = false
   #totalTokens = 0
 
   constructor(sessionId: string, cfg: AcpHarnessConfig, deps: AcpHarnessDeps) {
@@ -674,13 +675,14 @@ export class AcpHarnessDriver implements SessionDriver {
     const output = u.outputTokens ?? 0
     if (input + output === 0 && u.contextTokens === undefined) return []
     const model = this.#currentModel
-    const cost = u.costUsd ?? this.#cfg.usage?.estimateCostUsd?.(model, u) ?? 0
-    this.#totalCost += cost
+    // IDX-1519: null = no cost reported or priced (never 0, which would read as free). `#totalCost` is IDX's own sum of the costs it has.
+    const cost = u.costUsd ?? this.#cfg.usage?.estimateCostUsd?.(model, u) ?? null
+    if (cost !== null) { this.#totalCost += cost; this.#costSeen = true }
     this.#totalTokens += input + output
     const out: Part[] = []
     if (input + output > 0) {
       out.push({
-        type: 'usage', inputTokens: input, outputTokens: output, durationMs, costUsd: cost, totalCostUsd: this.#totalCost, totalTokens: this.#totalTokens,
+        type: 'usage', inputTokens: input, outputTokens: output, durationMs, costUsd: cost, totalCostUsd: this.#costSeen ? this.#totalCost : null, totalTokens: this.#totalTokens,
         ...(u.cacheReadTokens !== undefined ? { cacheReadTokens: u.cacheReadTokens } : {}),
         ...(u.reasoningTokens !== undefined ? { reasoningTokens: u.reasoningTokens } : {}),
         ...(u.contextTokens !== undefined ? { lastInputTokens: u.contextTokens } : {}),

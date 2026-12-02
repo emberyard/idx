@@ -746,6 +746,8 @@ export const UsagePart = z.object({
   /** IDX-1167: null = the CLI did not report a cost (Codex never does). Unknown is never 0: 0 would read as free. */
   costUsd: z.number().nonnegative().nullable(),
   totalCostUsd: z.number().nonnegative().nullable(),
+  /** IDX-1519: set only by the one-time repair of old rows: the cost this reply was first stored with, kept beside the corrected `costUsd` so the repair can be audited and undone. Its presence also marks the reply as already corrected. */
+  costAsStoredUsd: z.number().nonnegative().nullable().optional(),
   totalTokens: z.number().int().nonnegative(),
   /**
    * IDX-505: a many-step turn makes several model calls and `inputTokens` adds every call's prompt together, so it can be many times the
