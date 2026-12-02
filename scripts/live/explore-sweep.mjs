@@ -150,7 +150,7 @@ try {
       try { const c = await host.call('session.create', { projectId: projects[0].id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' }); await host.call('session.send', { id: c.id, input: { text } }); live[key] = c.id; } catch (e) { log('live chat', key, String(e.message).slice(0, 120)); }
     }
   }
-  await sleep(2500);
+  await sleep(800); await sleep(800); await sleep(800);
   const setSize = async ([w, h]) => { await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:${w},height:${h}})`); await sleep(700); };
   await M.eval(AUDIT);
   const audit = async () => {
@@ -237,7 +237,7 @@ try {
     await scene('chat in an error state', async () => { await nav.chat(M, chatIds[5] ?? first_chat); });
   }
   for (const [key, label] of [['approval', 'approval waiting'], ['question', 'question waiting'], ['questionDraft', 'question with long drafts']]) {
-    if (live[key]) await scene(`chat ${label}`, async () => { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(first.id)}, ${JSON.stringify(live[key])})`); await sleep(1500); });
+    if (live[key]) await scene(`chat ${label}`, async () => { await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(first.id)}, ${JSON.stringify(live[key])})`); await sleep(800); await sleep(700); });
   }
   if (COND === 'heavy' && projects[0]) {
     await scene('Team Lead chat (25 workers)', async () => { await nav.chat(M, `00000000-0000-4000-8000-${String(800000).padStart(12, '0')}`).catch(() => undefined); await sleep(500); });
