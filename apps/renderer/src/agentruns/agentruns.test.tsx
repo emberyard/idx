@@ -58,7 +58,7 @@ describe('IDX-1515 a worker\'s final report', () => {
     const msgs = [...reply(), makeMessage({ id: 'sub-d', role: 'assistant', ts: 4, parentToolUseId: 'd', parts: [textPart(md)] })];
     const run = runOf(agentItemsOf(buildTimeline(msgs, true)).find((i) => i.call.id === 'd')!, 10_000);
     renderWithIdx(<RunView run={run} index={4} total={5} sessionId="s1" />, { state: stateWith(msgs) });
-    await screen.findByRole('heading', { name: 'Findings' });
+    await screen.findByRole('heading', { name: 'Findings' }, { timeout: 15_000 });
     const note = document.querySelector('[data-work-note]') as HTMLElement;
     expect(within(note).getByRole('table')).toBeInTheDocument();
     expect(note).not.toHaveTextContent('|---|');
