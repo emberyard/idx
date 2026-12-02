@@ -770,6 +770,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
     session: (id) => snoozeStore.getSession(id),
     projectName: (id) => projects.get(id).name,
+    rename: (id, title) => { if (!sessionsRef) throw new Error('The session service is not ready'); return sessionsRef.rename(id, title); },
     create: (p) => {
       if (!sessionsRef) throw new Error('The session service is not ready');
       return sessionsRef.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]);

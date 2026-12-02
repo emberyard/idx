@@ -6,7 +6,7 @@ import type { RulesService } from './rules/rules-service.js';
 import type { AppMemoryService } from './memory/app-memory-service.js';
 import { APP_MEMORY } from '@idx/protocol/config-memory';
 import type { LayeredDefaultsService } from './rules/layered-defaults-service.js';
-import { ACCOUNTS, AGY_CHAT, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
+import { ACCOUNTS, AGY_CHAT, GLOSSARY, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, finishedLab, HOST_BIND_ADDRESS, PHONE_REMOTE, PROTOCOL_VERSION, SEARCH, UNITS } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { VOICE_NOTES } from '@idx/protocol/config-voice';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
@@ -345,9 +345,10 @@ export function registerCoreHandlers(
   server.handle('work.find', (p) => work().find(p));
   server.handle('work.updates', (p) => work().updates(p));
   // IDX-1587 slice 2: the project's master chat. `get` and `list` never create anything; `ensure` is the first send.
-  const master = (): MasterService => { if (!s.master) throw new RpcError(RpcErrorCode.Conflict, 'The master chat is not available'); return s.master; };
+  const master = (): MasterService => { if (!s.master) throw new RpcError(RpcErrorCode.Conflict, `The ${GLOSSARY.roles.teamLead} chat is not available`); return s.master; };
   server.handle('master.get', (p) => ({ sessionId: master().get(p.projectId) }));
   server.handle('master.list', () => master().list());
+  server.handle('master.rename', (p) => master().setName(p.sessionId, p.name));
   server.handle('master.ensure', async (p) => { const r = await master().ensure(p); return { ...r, session: s.sessions.get(r.sessionId) }; });
   // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
   server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);

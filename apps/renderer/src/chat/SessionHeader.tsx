@@ -112,9 +112,9 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode' | 'role' | 'masterScope'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode' | 'role' | 'masterScope' | 'masterName'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, role: s.role, masterScope: s.masterScope, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, role: s.role, masterScope: s.masterScope, masterName: s.masterName, handedOff: s.handoff !== undefined };
 }
 
 /** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
@@ -213,7 +213,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  // ticket 1587: a master chat is titled "Master" with its project; a worker it started shows the crumb "Master › <work item>" and a way back.
+  // ticket 1587: a Team Lead or CEO chat is titled by its role (or the person's own name); a Worker it started shows the crumb "Team Lead › <work item>" and a way back.
   const masterOn = useMasterOn();
   const isMaster = masterOn && session?.role === 'master';
   const crumb = useMasterCrumb(sessionId, session?.projectId ?? null);
@@ -457,10 +457,13 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
             {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate font-medium text-foreground">{crumb.itemTitle}</span> : null}
           </span>
         ) : null}
-        {isMaster ? (
+        {isMaster && editing ? (
+          // IDX-1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
+          <TitleEditor className={noDrag} initial={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
+        ) : isMaster ? (
           <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
-            {session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle}
-            {project && !place && !inBar && session?.masterScope !== 'all' ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
+            {session?.masterName ?? (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle)}
+            {project && !place && !inBar && session?.masterScope !== 'all' && session?.masterName === undefined ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
           </span>
         ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.

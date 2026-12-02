@@ -193,7 +193,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
       makeMessage({ id: 't1r', sessionId: 'm1', role: 'tool', parts: [{ type: 'tool_result', id: 't1', output: found, isError: false }], ts: 3 }),
       makeMessage({ id: 'a2', sessionId: 'm1', role: 'assistant', parts: [textPart('Landing page counters is working.')], ts: 4 }),
     ];
-    const s = { ...state({ ...sessions(), m1: makeSession({ id: 'm1', projectId: P, role: 'master', title: 'Master · site', providerSessionId: 'pm' }) }), activeSessionByProject: { [P]: 'm1' }, messages: { m1: messages }, messagesLoad: { m1: { status: 'ready' as const, error: null } }, live: { w1: true as const } };
+    const s = { ...state({ ...sessions(), m1: makeSession({ id: 'm1', projectId: P, role: 'master', title: 'Team Lead · site', providerSessionId: 'pm' }) }), activeSessionByProject: { [P]: 'm1' }, messages: { m1: messages }, messagesLoad: { m1: { status: 'ready' as const, error: null } }, live: { w1: true as const } };
     const first = renderWithIdx(<MasterChatContext.Provider value><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
     first.unmount();
@@ -374,12 +374,12 @@ describe('IDX-1587 finish: the Work column is not opt-in', () => {
 });
 
 describe('IDX-1587 finish: naming and Pinned', () => {
-  it('a master chat is named "Master", never its first prompt, even one stored before the rule', () => {
+  it('a master chat is named "Team Lead", never its first prompt, even one stored before the rule', () => {
     expect(sessionLabel({ title: 'Make the sidebar calmer', role: 'master' })).toBe(MASTER_CHAT.master.copy.chatTitle(''));
-    expect(sessionLabel({ title: MASTER_CHAT.master.copy.chatTitle('site'), titleSource: 'user', role: 'master' })).toBe('Master · site');
+    expect(sessionLabel({ title: MASTER_CHAT.master.copy.chatTitle('site'), titleSource: 'user', role: 'master' })).toBe('Team Lead · site');
     expect(sessionLabel({ title: 'Make the sidebar calmer' })).toBe('Make the sidebar calmer');
   });
-  it('a pinned master chat is not listed in Pinned (it is the Master row); an ordinary pinned chat is', () => {
+  it('a pinned master chat is not listed in Pinned (it is the Team Lead row); an ordinary pinned chat is', () => {
     const sessions = {
       m1: makeSession({ id: 'm1', projectId: P, role: 'master', pinned: true, providerSessionId: 'a' }),
       c1: makeSession({ id: 'c1', projectId: P, pinned: true, providerSessionId: 'b' }),

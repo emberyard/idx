@@ -1538,7 +1538,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
           });
           set((st) => ({ sessions: { ...st.sessions, [r.session.id]: r.session }, ...(r.project ? { projects: { ...st.projects, [r.project.id]: r.project } } : {}) }));
           id = r.sessionId; projectId = r.session.projectId;
-        } catch (e) { failSend("Couldn't reach the master")(e); return none; }
+        } catch (e) { failSend(`Couldn't reach the ${GLOSSARY.roles.ceo}`)(e); return none; }
       }
       await api.openChat(projectId, id);
       if (selectActiveSessionId(get()) !== id) return none;
@@ -1937,6 +1937,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async renameSession(sessionId, raw) {
       const before = get().sessions[sessionId];
       const title = raw.trim();
+      // IDX-1587 (rename): a CEO or Team Lead chat keeps the person's name with its link (blank = back to the default name); it is never a plain title.
+      if (before?.role === 'master') {
+        if (title === (before.masterName ?? '')) return;
+        try { const s = await client.call('master.rename', { sessionId, name: title === '' ? null : title }); if (s) putSession(s); } catch { /* the name stays as it was */ }
+        return;
+      }
       // Blank or unchanged titles send nothing.
       if (!before || !title || title === before.title) return;
       putSession({ ...before, title });

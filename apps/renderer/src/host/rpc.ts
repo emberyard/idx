@@ -574,6 +574,7 @@ export interface RpcMap {
   'snooze.list': { params: Empty; result: Snooze[] };
   /** ticket 1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
   'master.get': { params: { projectId: string | null }; result: { sessionId: string | null } };
+  'master.rename': { params: { sessionId: string; name: string | null }; result: Session };
   'master.list': { params: Empty; result: Array<{ projectId: string | null; sessionId: string }> };
   'master.ensure': { params: { projectId: string | null; kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; profileId?: string; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; meteredConsent?: boolean; asPicked?: boolean }; result: { sessionId: string; created: boolean; session: Session; project?: Project } };
   /** ticket 1399: programs the chats started on their own. */

@@ -433,7 +433,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
       ? MASTER_WORKERS_BASE.map((w) => (w.id === 'w3' ? { ...w, status: 'idle' as never, state: 'done' as never } : w))
       : MASTER_WORKERS_BASE;
   const masterSessions = masterScene ? [
-    makeSession({ id: 'm1', projectId: 'p1', role: 'master', title: 'Master \u00b7 Composer', status: 'idle', createdAt: ago0(now, 120_000), updatedAt: now - 30_000, lastEventAt: now - 30_000, lastActivityAt: now - 30_000, permissionMode: 'accept-edits' }),
+    makeSession({ id: 'm1', projectId: 'p1', role: 'master', title: 'Team Lead \u00b7 Composer', status: 'idle', createdAt: ago0(now, 120_000), updatedAt: now - 30_000, lastEventAt: now - 30_000, lastActivityAt: now - 30_000, permissionMode: 'accept-edits' }),
     ...MASTER_WORKERS.map((w, i) => makeSession({ id: w.id, projectId: 'p1', title: w.title, status: w.status, ...(masterDigest && w.id === 'w4' ? { lastError: 'The file could not be saved' } : {}), createdAt: ago0(now, 100_000 - i * 5_000), updatedAt: now - 60_000 * (i + 1), lastEventAt: now - 60_000 * (i + 1), lastActivityAt: now - 60_000 * (i + 1) })),
   ] : [];
   const masterRows = MASTER_WORKERS.map((w) => ({

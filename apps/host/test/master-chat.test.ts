@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { GLOSSARY } from '@idx/protocol/config';
 import { adoptMasterWorker } from '../src/work/master-service.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -75,7 +76,7 @@ describe('IDX-1587 slice 2: the project master chat (host)', () => {
     expect(sends[1]!.context ?? '').not.toContain(MASTER_CHAT.master.instructions);
   });
 
-  it('the master is named "Master · <project>" from the copy table; the name is locked: the first prompt never replaces it', async () => {
+  it('the master is named "Team Lead · <project>" from the copy table; the name is locked: the first prompt never replaces it', async () => {
     env = makeSessionEnv({ master: true, autoReply: true });
     const { sessionId } = await env.master!.ensure({ projectId: env.projectId });
     const name = env.projects.get(env.projectId).name;
@@ -86,7 +87,30 @@ describe('IDX-1587 slice 2: the project master chat (host)', () => {
     // an ordinary chat is still named from its first prompt
     const plain = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
     await env.sessions.send(plain.id, { text: 'Fix the flaky upload test' });
-    expect(env.sessions.get(plain.id).title).not.toContain('Master');
+    expect(env.sessions.get(plain.id).title).not.toContain('Team Lead');
+  });
+
+  it('IDX-1587 rename: the standing instructions name the roles; the person can rename a coordinator and go back to the default name', async () => {
+    env = makeSessionEnv({ master: true, autoReply: true });
+    const R = GLOSSARY.roles;
+    expect(MASTER_CHAT.master.instructions).toContain(`You are the ${R.teamLead} of this project. The ${R.owner} is the person. The ${R.ceo} is the coordinator above all projects. Chats you hand work to are your ${R.workers}.`);
+    expect(MASTER_CHAT.appMaster.instructions).toContain(`You are the ${R.ceo}, the coordinator above all projects.`);
+    expect(MASTER_CHAT.appMaster.instructions).toContain(`Each project has a ${R.teamLead}, who hands work to ${R.workers}.`);
+    for (const t of [MASTER_CHAT.master.instructions, MASTER_CHAT.appMaster.instructions]) expect(t).not.toMatch(/master/i);
+    const { sessionId } = await env.master!.ensure({ projectId: env.projectId });
+    const def = MASTER_CHAT.master.copy.chatTitle(env.projects.get(env.projectId).name);
+    expect(def).toBe(`Team Lead \u00b7 ${env.projects.get(env.projectId).name}`);
+    const named = env.master!.setName(sessionId, '  Site   boss ');
+    expect(named.masterName).toBe('Site boss');
+    expect(env.sessions.get(sessionId).title).toBe('Site boss');
+    expect(env.sessions.list({ projectId: env.projectId }).find((s) => s.id === sessionId)?.masterName).toBe('Site boss');
+    // the name does not change what the chat is handed
+    expect(env.master!.restrictionFor(sessionId)?.instructions).toBe(MASTER_CHAT.master.instructions);
+    const back = env.master!.setName(sessionId, null);
+    expect(back.masterName).toBeUndefined();
+    expect(env.sessions.get(sessionId).title).toBe(def);
+    expect(env.master!.setName(sessionId, '   ').masterName).toBeUndefined();
+    expect(() => env.master!.setName('nope', 'x')).toThrow();
   });
 
   it('a master\'s worker gets its work item; the workers of any other chat do not', async () => {
@@ -100,5 +124,30 @@ describe('IDX-1587 slice 2: the project master chat (host)', () => {
     expect(calls).toHaveLength(0);
     adoptMasterWorker(env.master!, work, e(sessionId));
     expect(calls).toEqual([{ sessionId: 'w1', projectId: env.projectId, task: 'Do it', itemId: null }]);
+  });
+});
+
+describe('IDX-1587 rename: the migration', () => {
+  it('adds the name column and rewrites only the default titles the app wrote before (a name the person typed is never touched)', async () => {
+    const { default: Database } = await import('better-sqlite3');
+    const { migrate, migrations } = await import('../src/db/database.js');
+    const at = migrations.findIndex((m) => m.includes('ALTER TABLE master_chats ADD COLUMN name'));
+    expect(at).toBeGreaterThan(0);
+    const db = new Database(':memory:');
+    db.pragma('foreign_keys = OFF');
+    for (let v = 0; v < at; v++) { db.exec(migrations[v]!); db.pragma(`user_version = ${v + 1}`); }
+    db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES ('p1', 'site', '/x/p1', 'repo', 1, 1)`).run();
+    const add = (id: string, key: string, title: string) => {
+      db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES (?, 'p1', 'personal', 'claude', ?, 'idle', 1, 1, 1)`).run(id, title);
+      db.prepare('INSERT INTO master_chats (project_id, session_id, created_at) VALUES (?, ?, 1)').run(key, id);
+    };
+    add('a', 'p1', 'Master · site'); add('b', '*', 'Master · all projects'); add('c', 'p2', 'Master'); add('d', 'p3', 'Master of my domain');
+    db.prepare(`INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at) VALUES ('e', 'p1', 'personal', 'claude', 'Master · notes', 'idle', 1, 1, 1)`).run();
+    expect(migrate(db as never)).toBe(migrations.length);
+    const t = (id: string) => (db.prepare('SELECT title FROM sessions WHERE id = ?').get(id) as { title: string }).title;
+    expect([t('a'), t('b'), t('c')]).toEqual(['Team Lead · site', 'CEO', 'Team Lead']);
+    expect(t('d')).toBe('Master of my domain'); // a name the person typed: untouched
+    expect(t('e')).toBe('Master · notes'); // not a coordinator: untouched
+    expect((db.prepare('PRAGMA table_info(master_chats)').all() as Array<{ name: string }>).map((c) => c.name)).toContain('name');
   });
 });

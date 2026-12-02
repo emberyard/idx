@@ -2613,11 +2613,18 @@ export const GLOSSARY = {
   folder: 'Folder',
   route: 'Route',
   shareMySetup: 'Share my setup',
+  /**
+   * IDX-1587 (Owner, 2 Dec 2026): the ladder of coordinators. The Owner is the person (named only in a sentence about these roles), the CEO
+   * the one coordinator above all projects, a Team Lead the coordinator of one project, Workers the chats they hand work to. The internal
+   * identifiers keep `master`; only the words a person (or an agent) reads use these.
+   */
+  roles: { owner: 'Owner', ceo: 'CEO', teamLead: 'Team Lead', worker: 'Worker', workers: 'Workers' },
   /** Old user-visible terms (regexes). The glossary test fails when one appears in renderer / desktop / protocol copy. */
   banned: [
     /quick chat/i, /All projects/, /projects home/i, /show archived/i, /view archived/i, /\bArchived \(/, /archived chats in this/i,
     /(?:from|under|in) Archived\b/, /Open project(?:…|\\u2026)/, /['"`]From Yantra/, /Add projects from Yantra/, /full access/i, /open here/i, /ask something quick/i, /keep (?:it )?as (?:a )?project/i, /['"`]Idle['"`]/, /\bIdle: ready/,
     /config directory/i, /share your setup/i, /\bLog in\b/, /Accept edits/, // IDX-1406: the mode is Edits only
+    /Master chat/, /Master (?:\u00b7|\\u00b7|›)/, /Back to master/i, /\bthe master\b/i, // IDX-1587: the coordinators are the CEO and Team Leads, their chats Workers
   ] as readonly RegExp[],
 } as const;
 
@@ -3002,6 +3009,8 @@ export type ChatActionSurface = (typeof CHAT_ACTION_SURFACES)[number];
 const ALL_SURFACES = CHAT_ACTION_SURFACES;
 export const CHAT_ACTIONS = {
   rename: { label: 'Rename chat', shortcut: 'session.rename', on: ALL_SURFACES },
+  /** IDX-1587 (rename): a CEO or Team Lead chat the person renamed goes back to its default name (only offered for such a chat). */
+  useDefaultName: { label: 'Use the default name', on: ['header', 'sidebar', 'palette'] },
   pin: { label: 'Pin chat', on: ['header', 'sidebar', 'palette'] },
   unpin: { label: 'Unpin chat', on: ['header', 'sidebar', 'palette'] },
   fork: { label: 'Fork chat', shortcut: 'session.fork', on: ALL_SURFACES },
@@ -16599,7 +16608,7 @@ export const LABS = {
 {
       // IDX-1587: IDX's own rows only (the work list); rules only, no model. Off answers empty and keeps every row.
       id: 'master.chat', name: 'Work list',
-      what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends.',
+      what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends. Also the CEO chat above all projects and a Team Lead chat for each project, which hand work to Workers.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },

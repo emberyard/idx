@@ -3,6 +3,7 @@ import { ArrowUp, Folder, MessageSquare, Network } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { AccountChip } from '../composer/switcher/AccountChip';
 import { SwitchChip, switcherScope } from '../composer/switcher/ModelSwitcher';
+import { appMasterIdOf } from '../master/masterId';
 import { useMasterOn, useWorkCountsByProject } from '../master/useMaster';
 import { type ChatScope, ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
@@ -22,6 +23,7 @@ export function HomeMaster() {
   const actions = useActions();
   const rows = useWorkCountsByProject(on);
   const projects = useIdx((s) => s.projects);
+  const ceoName = useIdx((s) => { const id = appMasterIdOf(s.sessions); return (id !== null ? s.sessions[id]?.masterName : undefined) ?? MASTER_CHAT.appMaster.title; }); // IDX-1587 (rename): the person's own name, else CEO
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -49,7 +51,7 @@ export function HomeMaster() {
       <Card size="sm" className="flex min-w-0 flex-col gap-2">
         <Textarea data-home-master-box aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} disabled={busy} className="border-transparent" />
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <span data-home-master-name className="inline-flex items-center gap-1.5 type-meta text-muted-foreground"><Network aria-hidden className="size-icon-sm" />{MASTER_CHAT.appMaster.title}</span>
+          <span data-home-master-name className="inline-flex items-center gap-1.5 type-meta text-muted-foreground"><Network aria-hidden className="size-icon-sm" />{ceoName}</span>
           <ChatScopeProvider value={DRAFT_SCOPE}>
             <div data-home-master-pickers className="ms-auto flex min-w-0 flex-wrap items-center gap-1">
               <AccountChip scope={switcherScope(null, null)} />
