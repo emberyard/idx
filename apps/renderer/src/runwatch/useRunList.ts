@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useClient } from '../store/context';
 
 /**
- * IDX-1604: the host's one "running now" list, read once and again whenever the host says it changed (`running.changed`, debounced there) and on a slow
+ * ticket 1604: the host's one "running now" list, read once and again whenever the host says it changed (`running.changed`, debounced there) and on a slow
  * timer as a backstop. Null until the host answers or when it cannot (never claims "nothing runs" from a failed read). `reload` reads now.
  */
 export function useRunList(): { list: RunList | null; reload(): void } {

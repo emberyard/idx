@@ -1,4 +1,5 @@
 import { RUN_WATCH, resolveRunLimit, runRuleOn, type RunRuleId } from '@idx/protocol/config-run-watch';
+import { CircleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useClient } from '../store/context';
 import { Input, Switch, toast } from '../ui';
@@ -9,7 +10,7 @@ const C = RUN_WATCH.copy;
 const whole = (id: RunRuleId, v: string): boolean => /^\d+$/.test(v.trim()) && resolveRunLimit(id, Number(v)) === Number(v);
 
 /**
- * IDX-1604: Settings ▸ Diagnostics ▸ Running now: the five rules' switches and thresholds with Reset, and the opt-in "pause and ask at the token cap"
+ * ticket 1604: Settings ▸ Diagnostics ▸ Running now: the five rules' switches and thresholds with Reset, and the opt-in "pause and ask at the token cap"
  * (default Off). The host does the looking; changes apply on its next check.
  */
 export function RunWatchSettings() {
@@ -93,7 +94,7 @@ function LimitInput({ id, value, disabled, onCommit }: { id: RunRuleId; value: s
         <Input size="sm" inputMode="numeric" aria-label={label} aria-invalid={bad} value={draft} placeholder={String(r.defaultValue)} disabled={disabled} className="w-24 text-right tabular-nums"
           onChange={(e) => setDraft(e.target.value)} onFocus={() => { focused.current = true; }} onBlur={() => { focused.current = false; commit(); }} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />
       </div>
-      {bad ? <p role="alert" className="type-meta text-danger-text">{C.invalid(r.limits.min, r.limits.max)}</p> : null}
+      {bad ? <p role="alert" className="type-meta text-danger-text"><CircleAlert aria-hidden className="mr-1 inline size-icon-sm align-text-bottom" />{C.invalid(r.limits.min, r.limits.max)}</p> : null}
     </div>
   );
 }

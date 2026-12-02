@@ -5,7 +5,7 @@ import { useClient, useIdxStore } from '../store/context';
 import { placeOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 
 /**
- * IDX-1604: the in-app side of a no-owner or token-cap flag (the only two that reach the person). The host raises `running.flag` once per thing and rule per
+ * ticket 1604: the in-app side of a no-owner or token-cap flag (the only two that reach the person). The host raises `running.flag` once per thing and rule per
  * cooldown; each window turns it into one local notification (the path a limit-reset reminder uses; a click opens the chat), unless this window is looking at
  * that chat or "Notify when a chat needs me" is off. It is not an item in Needs you. Renders nothing.
  */

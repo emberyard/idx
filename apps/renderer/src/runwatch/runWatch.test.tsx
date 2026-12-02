@@ -19,7 +19,7 @@ const fact = (o: Partial<RunFact> = {}): RunFact => ({
   startedAt: NOW - 1 * H, lastActivityAt: NOW - 60_000, activityObserved: true, tokens: 1_000, parent: 'alive', alive: 'proven', pid: null, turn: false, canStop: true, canClear: false, ...o,
 });
 const listOf = (facts: RunFact[]): RunList => buildRunList(facts, { now: NOW, off: [], limits: {}, asleep: [] }, NOW);
-const procs = { processes: [], terminals: { count: 0, rssBytes: 0 }, totalRssBytes: 0, idleStopMinutes: 45, maxLive: 8, budget: { automatic: false, pressure: 'normal', totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 } };
+const procs = { processes: [], terminals: { count: 0, rssBytes: 0 }, totalRssBytes: 0, idleStopMinutes: 45, maxLive: 8, budget: { automatic: false, pressure: 'normal' as const, totalBytes: 0, availableBytes: 0, perChatBytes: 0, maxBytes: 0 } };
 
 describe('IDX-1604 Home line', () => {
   it('says what is flagged in the person\'s limits, then Review; opens Diagnostics', async () => {
@@ -76,7 +76,7 @@ describe('IDX-1604 Diagnostics ▸ Running now', () => {
       fact({ id: 'task:old', name: 'Stale helper', alive: 'record', canStop: false, canClear: true, projectId: 'p2', project: 'Beta' }),
     ]);
     const client = createFakeHost({
-      'processes.list': () => ({ ...procs, processes: [{ pid: 1, kind: 'claude', sessionId: 's1', title: 'Fix the build', rssBytes: 450 * 1024 * 1024, processCount: 1, startedAt: 1 }], totalRssBytes: 450 * 1024 * 1024 }),
+      'processes.list': () => ({ ...procs, processes: [{ pid: 1, kind: 'claude', sessionId: 's1', title: 'Fix the build', rssBytes: 450 * 1024 * 1024, processCount: 1, startedAt: 1 }], totalRssBytes: 450 * 1024 * 1024 }) as never,
       'running.list': () => list,
       'running.stop': (p) => { calls.push(`stop ${p.id}`); return { stopped: true }; },
       'running.clear': (p) => { calls.push(`clear ${p.id}`); return { cleared: true }; },
@@ -99,7 +99,7 @@ describe('IDX-1604 Diagnostics ▸ Running now', () => {
 
   it('with Run watch Off the old process rows stay exactly as they were', async () => {
     const client = createFakeHost({
-      'processes.list': () => ({ ...procs, processes: [{ pid: 1, kind: 'claude', sessionId: 's1', title: 'Fix the build', rssBytes: 1024, processCount: 1, startedAt: 1 }] }),
+      'processes.list': () => ({ ...procs, processes: [{ pid: 1, kind: 'claude', sessionId: 's1', title: 'Fix the build', rssBytes: 1024, processCount: 1, startedAt: 1 }] }) as never,
       'running.list': () => EMPTY_RUN_LIST,
     });
     renderWithIdx(<RunningNow />, { client });
@@ -111,7 +111,7 @@ describe('IDX-1604 Diagnostics ▸ Running now', () => {
 describe('IDX-1604 rule settings', () => {
   it('switches and thresholds save, Reset puts the defaults back, the pause opt-in starts Off', async () => {
     const saved: Array<Record<string, unknown>> = [];
-    const client = createFakeHost({ 'settings.get': () => ({}), 'settings.set': (p) => { saved.push(p as Record<string, unknown>); return {}; } });
+    const client = createFakeHost({ 'settings.get': () => ({}) as never, 'settings.set': (p) => { saved.push(p as Record<string, unknown>); return {} as never; } });
     const { user } = renderWithIdx(<RunWatchSettings />, { client });
     const sw = await screen.findByRole('switch', { name: `${RUN_WATCH.rules.long.word}: ${RUN_WATCH.rules.long.label}` });
     expect(sw).toBeChecked();
@@ -132,7 +132,7 @@ describe('IDX-1604 a no-owner or token-cap flag reaches the person once, quietly
   it('turns a running.flag into one local notification; not for the chat in front; not when notifications are off', async () => {
     const p = getPreloadMock();
     vi.mocked(p.setReminder).mockClear();
-    const client = createFakeHost({ 'settings.get': () => ({ notifyAttention: true }) });
+    const client = createFakeHost({ 'settings.get': () => ({ notifyAttention: true }) as never });
     const state = { sessions: { s1: { id: 's1', projectId: 'p1', title: 'Fix the build', kind: 'claude' } }, projects: { p1: { id: 'p1', name: 'Alpha', path: '/a', kind: 'repo' } } } as never;
     renderWithIdx(<RunWatchEngine />, { client, state });
     await act(async () => { client.emit('running.flag', { id: 'task:a', name: 'Explore', sessionId: 's1', projectId: 'p1', flag: { rule: 'orphan', text: 'No owner', since: 1 } }); });

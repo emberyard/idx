@@ -23,7 +23,7 @@ export function itemFacts(i: RunItem, now: number, rss?: number): string {
 }
 
 /**
- * IDX-1604: Settings ▸ Diagnostics ▸ Running now: the host's one list, grouped by project and then by chat, each row with its flags, Stop and Clear. Stop and
+ * ticket 1604: Settings ▸ Diagnostics ▸ Running now: the host's one list, grouped by project and then by chat, each row with its flags, Stop and Clear. Stop and
  * Clear go through the host (`running.stop`, `running.clear`); the list reads again when the host says it changed.
  */
 export function RunWatchRows({ list, now, rss, onChanged }: { list: RunList; now: number; rss: ReadonlyMap<string, number>; onChanged(): void }) {
@@ -68,9 +68,9 @@ export function RunWatchRows({ list, now, rss, onChanged }: { list: RunList; now
                 <div className="flex items-baseline gap-2">
                   <Truncate text={i.name} className={i.kind === 'chat' || i.kind === 'worker' ? 'text-sm font-medium' : 'pl-3 text-sm'} />
                   <span className="ml-auto flex shrink-0 items-center gap-1">
-                    {i.sessionId && i.projectId ? <Button size="xs" variant="ghost" onClick={() => void actions.openChat(i.projectId!, i.sessionId!)}>{C.open}</Button> : null}
-                    {i.canStop ? <Button size="xs" variant="ghost" disabled={busy.current.has(i.id)} aria-label={`${C.stop} ${i.name}`} onClick={() => void act(i.id, 'stop')}>{C.stop}</Button> : null}
-                    {i.canClear ? <Button size="xs" variant="ghost" disabled={busy.current.has(i.id)} aria-label={`${C.clear} ${i.name}`} onClick={() => void act(i.id, 'clear')}>{C.clear}</Button> : null}
+                    {i.sessionId && i.projectId ? <Button size="sm" variant="ghost" onClick={() => void actions.openChat(i.projectId!, i.sessionId!)}>{C.open}</Button> : null}
+                    {i.canStop ? <Button size="sm" variant="ghost" disabled={busy.current.has(i.id)} aria-label={`${C.stop} ${i.name}`} onClick={() => void act(i.id, 'stop')}>{C.stop}</Button> : null}
+                    {i.canClear ? <Button size="sm" variant="ghost" disabled={busy.current.has(i.id)} aria-label={`${C.clear} ${i.name}`} onClick={() => void act(i.id, 'clear')}>{C.clear}</Button> : null}
                   </span>
                 </div>
                 <p className="type-meta text-muted-foreground" data-run-facts>{itemFacts(i, now, i.sessionId && (i.kind === 'chat' || i.kind === 'worker') ? rss.get(i.sessionId) : undefined)}</p>

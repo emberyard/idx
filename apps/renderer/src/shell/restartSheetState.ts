@@ -16,7 +16,7 @@ export interface SheetState {
   chats: ActiveChat[];
   /** ticket 1597: background jobs the restart will stop (the CLI's own tracked ones; 0 = none, or none the app knows about). */
   jobsStop: number;
-  /** IDX-1604: detached jobs and agents the restart will NOT stop (one label each). */
+  /** ticket 1604: detached jobs and agents the restart will NOT stop (one label each). */
   keeps: string[];
   /** ticket 1597: chats continue by themselves after the restart (Settings, "Carry on after a restart"; on unless the person turned it off). */
   carryOn: boolean;
@@ -81,7 +81,7 @@ export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: nu
 
 export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
 
-/** IDX-1604: the detached jobs and agents a restart will not stop, from the host's one running list. A host that cannot say gives none. */
+/** ticket 1604: the detached jobs and agents a restart will not stop, from the host's one running list. A host that cannot say gives none. */
 export async function keepsRunning(client: Pick<HostClient, 'call'>): Promise<string[]> {
   try { const l = await client.call('running.list', {}); return l && Array.isArray(l.items) ? keepsRunningLabels(l.items) : []; } catch { return []; }
 }

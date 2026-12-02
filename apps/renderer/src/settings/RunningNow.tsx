@@ -35,7 +35,7 @@ export function RunningNow() {
   const client = useClient();
   const [data, setData] = useState<RunningProcesses | null>(null);
   const [failed, setFailed] = useState(false);
-  // IDX-1604: the host's one list of everything running. Null or Off = the process rows below stay as they were.
+  // ticket 1604: the host's one list of everything running. Null or Off = the process rows below stay as they were.
   const [run, setRun] = useState<RunList | null>(null);
   const stoppingRef = useRef(new Set<string>());
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());

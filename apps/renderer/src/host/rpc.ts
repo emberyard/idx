@@ -434,7 +434,7 @@ export interface RpcMap {
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
   /** ticket 506 */
   'supervisor.list': { params: Record<string, never>; result: SupervisorList };
-  /** IDX-1604 */
+  /** ticket 1604 */
   'running.list': { params: Record<string, never>; result: RunList };
   'running.stop': { params: { id: string }; result: { stopped: boolean } };
   'running.clear': { params: { id: string }; result: { cleared: boolean } };
