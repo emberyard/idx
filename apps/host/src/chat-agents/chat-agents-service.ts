@@ -1,3 +1,4 @@
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { execFile } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -113,13 +114,17 @@ export class ChatAgentsService {
    * Programs running now per chat, the way every surface counts them (`programCounts` + `programRuns`: the Agents panel, the sidebar badge).
    * Synchronous, from the last scan; nothing is scanned here.
    */
-  runningBySession(): Map<string, { agents: number; jobs: number }> {
-    const out = new Map<string, { agents: number; jobs: number }>();
+  runningBySession(): Map<string, { agents: number; jobs: number; stale: number }> {
+    const out = new Map<string, { agents: number; jobs: number; stale: number }>();
     const now = this.d.now();
     for (const { item: p } of this.entries.values()) {
-      if (!programCounts(p) || !programRuns(programState({ alive: p.alive, statusLine: p.statusLine ?? null, statusAt: p.statusAt ?? null }, now).state)) continue;
-      const c = out.get(p.sessionId) ?? { agents: 0, jobs: 0 };
-      if (p.kind === 'agent') c.agents += 1; else c.jobs += 1;
+      if (!programCounts(p)) continue;
+      const st = programState({ alive: p.alive, statusLine: p.statusLine ?? null, statusAt: p.statusAt ?? null }, now);
+      if (!programRuns(st.state)) continue;
+      const c = out.get(p.sessionId) ?? { agents: 0, jobs: 0, stale: 0 };
+      // IDX-1587: a program quiet for longer than the stale limit is a leftover (listed apart, never working).
+      if (st.quietMs > MASTER_CHAT.staleAfterMs) c.stale += 1;
+      else if (p.kind === 'agent') c.agents += 1; else c.jobs += 1;
       out.set(p.sessionId, c);
     }
     return out;

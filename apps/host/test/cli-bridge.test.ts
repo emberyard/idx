@@ -723,6 +723,39 @@ describe('IDX-1271 orchestration over the agent server', () => {
     owner: null, chats: [], lastActivityAt: null, did: null, needs: null, ...o,
   });
 
+  it('IDX-1587 one state word: idx_chats_list, idx_chat_status, idx_workers, idx_swarm and idx_brief agree for every kind of chat, and title and link come from one lookup', async () => {
+    const app = r.app;
+    const P = app.projects[0]!.id;
+    app.sessions.push(
+      app.chat({ id: 'dead', projectId: P, title: 'Dead job', status: 'idle', lastEventAt: 9 }),
+      app.chat({ id: 'live', projectId: P, title: 'Live job', status: 'idle', lastEventAt: 8 }),
+      app.chat({ id: 'fin', projectId: P, title: 'Finished unread', status: 'idle', lastEventAt: 7 }),
+    );
+    const run: Record<string, { helpers: number; jobs: number; leftover?: number; stale?: number }> = { dead: { helpers: 0, jobs: 0, leftover: 1, stale: 2 }, live: { helpers: 0, jobs: 1 } };
+    for (const [i, c] of ['dead', 'live'].entries()) workers.push({ childId: `wx${i}`, sessionId: c, mainId: 's3', task: 't', cli: 'claude', profileId: 'personal', model: null, state: 'working', createdAt: 1 } as unknown as OrchRow);
+    const b2 = new CliBridge({ ...(r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, identity: id, audit, memoryItems: mem, orchestration: orch, running: (c) => run[c] ?? { helpers: 0, jobs: 0 } });
+    const call = (tool: string, a: Record<string, unknown> = {}) => b2.call(tool, a, 's3', id.token('s3'));
+    const expected: Record<string, string> = { s1: 'needs_you', s2: 'working', dead: 'idle', live: 'working', fin: 'idle' };
+    const list = ((await ok(call('idx_chats_list', { projectId: P }))).chats as Array<Record<string, unknown>>);
+    for (const [cid, st] of Object.entries(expected)) {
+      const row = list.find((x) => x.id === cid)!;
+      expect(row.state, `chats_list ${cid}`).toBe(st);
+      expect((await ok(call('idx_chat_status', { chatId: cid }))).state, `chat_status ${cid}`).toBe(st);
+      expect(row.title && String(row.link)).toContain(String(row.title)); // title and link come from the same row
+      expect(String(row.link)).toContain(cid);
+    }
+    // A dead job record is a quiet count, never state.
+    expect(list.find((x) => x.id === 'dead')).toMatchObject({ leftoverJobs: 1, staleJobs: 2 });
+    expect(list.find((x) => x.id === 'live')).not.toHaveProperty('leftoverJobs');
+    const swarm = ((await ok(call('idx_swarm', { projectId: P }))).rows as Array<Record<string, unknown>>);
+    for (const [cid, st] of Object.entries(expected)) expect(swarm.find((x) => x.chatId === cid)?.state, `swarm ${cid}`).toBe(st);
+    const ws = (await ok(call('idx_workers'))).workers as Array<Record<string, unknown>>;
+    expect(ws.find((w) => w.chatId === 'dead')).toMatchObject({ state: 'idle', workerState: 'working', title: 'Dead job' });
+    expect(ws.find((w) => w.chatId === 'live')).toMatchObject({ state: 'working', title: 'Live job' });
+    expect(String(ws.find((w) => w.chatId === 'live')!.link)).toContain('live');
+    workers.length = 0;
+  });
+
   it('IDX-1587 security: a named item is checked BEFORE any worker starts: unknown, closed, another project, no project, or one the caller owns is refused', async () => {
     const app = r.app;
     const callerProject = (app as unknown as { s(id: string): { projectId: string } }).s('s3').projectId;

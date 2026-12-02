@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { detectDetached, jobCpuPercent, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
@@ -136,6 +137,8 @@ export class BackgroundJobs {
   private readonly lastStatus = new Map<string, TaskPart['status']>();
   /** IDX-699: SDK background tasks seen running (task id -> chat), until a row says otherwise. */
   private readonly sdkRunning = new Map<string, string>();
+  /** IDX-1587: when each SDK task was last seen running (its record is the only proof; there is no process to look at). */
+  private readonly sdkSeenAt = new Map<string, number>();
   private timer: unknown = null;
   private ticking = false;
   /** IDX-758: latest processor sample per task id, taken on the liveness poll. */
@@ -160,12 +163,13 @@ export class BackgroundJobs {
         if (p.isError !== true) void this.started(call, p.id, typeof p.output === 'string' ? p.output : '');
       } else if (p.type === 'task' && !p.detached) {
         if (p.background && p.status === 'running') {
+          this.sdkSeenAt.set(p.taskId, this.d.now());
           if (!this.sdkRunning.has(p.taskId)) {
             this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.();
             if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });
           }
         }
-        else if (this.sdkRunning.delete(p.taskId)) this.d.changed?.();
+        else if (this.sdkRunning.delete(p.taskId)) { this.sdkSeenAt.delete(p.taskId); this.d.changed?.(); }
         const prev = this.lastStatus.get(p.taskId);
         this.lastStatus.set(p.taskId, p.status);
         if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') {
@@ -187,11 +191,21 @@ export class BackgroundJobs {
     return n;
   }
 
-  /** Background jobs running now per chat (the same two sources as `runningCount`). */
-  runningBySession(): Map<string, number> {
-    const out = new Map<string, number>();
-    for (const w of this.watched.values()) out.set(w.sessionId, (out.get(w.sessionId) ?? 0) + 1);
-    for (const sid of this.sdkRunning.values()) if (this.d.isLive?.(sid) ?? true) out.set(sid, (out.get(sid) ?? 0) + 1);
+  /**
+   * Background jobs per chat, split by what can be proven (IDX-1587). `live`: a detached job whose process exists now, or an SDK task seen active
+   * within `MASTER_CHAT.unconfirmedJobMs` on a chat whose CLI is up. `leftover`: a record nothing confirms (pid gone before the next pass, or an
+   * SDK task not seen for a while). `stale`: no sign of life for `MASTER_CHAT.staleAfterMs`. Only `live` may make a chat Working.
+   */
+  runningBySession(): Map<string, { live: number; leftover: number; stale: number }> {
+    const out = new Map<string, { live: number; leftover: number; stale: number }>();
+    const bump = (sid: string, k: 'live' | 'leftover' | 'stale'): void => { const c = out.get(sid) ?? { live: 0, leftover: 0, stale: 0 }; c[k] += 1; out.set(sid, c); };
+    const now = this.d.now();
+    for (const w of this.watched.values()) bump(w.sessionId, this.alive(w.pid) ? 'live' : 'leftover');
+    for (const [taskId, sid] of this.sdkRunning) {
+      if (!(this.d.isLive?.(sid) ?? true)) continue;
+      const age = now - (this.sdkSeenAt.get(taskId) ?? now);
+      bump(sid, age > MASTER_CHAT.staleAfterMs ? 'stale' : age > MASTER_CHAT.unconfirmedJobMs ? 'leftover' : 'live');
+    }
     return out;
   }
 

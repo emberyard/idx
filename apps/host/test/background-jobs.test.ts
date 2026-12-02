@@ -1,3 +1,4 @@
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { describe, expect, it } from 'vitest';
 import { Message as MessageSchema, type Message } from '@idx/protocol/schemas';
 import type { JobCpuRow } from '@idx/protocol/jobs';
@@ -266,6 +267,29 @@ describe('IDX-699 running count (keeps the Mac awake)', () => {
     expect(jobs.runningCount()).toBe(0);
     jobs.observe('s1', part('completed'));
     expect(changes).toHaveLength(2);
+  });
+});
+
+describe('IDX-1587 what counts as running', () => {
+  const mk = (alivePids: Set<number>, clock: { t: number }) => {
+    const stored = new Map<string, Message>();
+    const jobs = new BackgroundJobs({
+      now: () => clock.t, put: (_s, m) => { stored.set(m.id, m); }, folder: () => '/w', getMessage: (id) => stored.get(id), recentMessages: () => [],
+      onEnded: () => undefined, log: () => undefined, changed: () => undefined, isLive: () => true, alive: (pid) => alivePids.has(pid),
+      setInterval: () => 1, clearInterval: () => undefined,
+    });
+    const task = (id: string) => MessageSchema.parse({ id: `m-${id}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_bash', description: 'd', status: 'running', background: true, startedAt: 1 }] });
+    return { jobs, task };
+  };
+  it('an SDK job seen lately is live; unconfirmed for a while it is a leftover; for a day it is stale. Neither of the last two is live', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock);
+    jobs.observe('s1', task('a'));
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 1, leftover: 0, stale: 0 });
+    clock.t += MASTER_CHAT.unconfirmedJobMs + 1;
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 1, stale: 0 });
+    clock.t += MASTER_CHAT.staleAfterMs;
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 0, stale: 1 });
   });
 });
 

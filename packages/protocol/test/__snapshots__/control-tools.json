@@ -177,7 +177,12 @@
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
-      "properties": {},
+      "properties": {
+        "includeStale": {
+          "description": "Also list stale background agents.",
+          "type": "boolean"
+        }
+      },
       "additionalProperties": false
     }
   },
