@@ -39,7 +39,7 @@ import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity,
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
-import { masterIdOf } from '../master/masterId';
+import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
@@ -258,6 +258,8 @@ export interface Actions {
   newChatInProject(projectId: string): Promise<void>;
   /** ticket 1587 slice 2: the project's Master row: opens its master chat, or (none yet) a draft whose first send creates it. */
   openMaster(projectId: string): Promise<void>;
+  /** Slice 4: the Home box. The first send makes the app-level master from the Home pickers and opens it; later ones send to it and open it. */
+  askAppMaster(text: string): Promise<SendResult>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
   placeNewChat(projectId: string | null): void;
   /**
@@ -1520,6 +1522,27 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (id !== null) { await api.openChat(projectId, id); return; }
       await beginInProject(projectId);
       set({ masterPending: { projectId } });
+    },
+    async askAppMaster(text) {
+      // ticket 1587 slice 4: the one app-level master. The chat when it exists (the store, else the host), else made now from the pickers of the box.
+      const none: SendResult = { sent: false, cliMissing: false };
+      let id = appMasterIdOf(get().sessions);
+      if (id === null) { try { id = (await client.call('master.get', { projectId: null })).sessionId; } catch { id = null; } }
+      let projectId = id !== null ? get().sessions[id]?.projectId ?? null : null;
+      if (id === null || projectId === null) {
+        const d = get().draft;
+        const profile = get().profiles.find((p) => p.id === d.profileId);
+        try {
+          const r = await client.call('master.ensure', {
+            projectId: null, asPicked: true, ...(d.profileId ? { profileId: d.profileId } : {}), kind: profile?.provider ?? 'claude', permissionMode: d.mode, ...(d.model ? { model: d.model } : {}),
+          });
+          set((st) => ({ sessions: { ...st.sessions, [r.session.id]: r.session }, ...(r.project ? { projects: { ...st.projects, [r.project.id]: r.project } } : {}) }));
+          id = r.sessionId; projectId = r.session.projectId;
+        } catch (e) { failSend("Couldn't reach the master")(e); return none; }
+      }
+      await api.openChat(projectId, id);
+      if (selectActiveSessionId(get()) !== id) return none;
+      return api.send({ text, attachments: [], mode: 'send' });
     },
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new

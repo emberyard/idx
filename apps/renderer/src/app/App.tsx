@@ -149,6 +149,7 @@ import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { hasChatPanel, shownView } from './chatSurface';
 import { MasterWorkPanel } from '../master/MasterWorkPanel';
+import { AppMasterWorkPanel } from '../master/AppMasterWorkPanel';
 import { useMasterHere } from '../master/useMaster';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
@@ -326,7 +327,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
             <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
-        side={projectId && masterHere.master && shown === 'chat' && view !== 'settings' ? <ErrorBoundary label="The work list"><MasterWorkPanel projectId={projectId} /></ErrorBoundary> : null}
+        side={projectId && masterHere.master && shown === 'chat' && view !== 'settings' ? <ErrorBoundary label="The work list">{masterHere.all ? <AppMasterWorkPanel /> : <MasterWorkPanel projectId={projectId} />}</ErrorBoundary> : null}
         details={projectId && hasChatPanel(shown) && view !== 'settings' ? (
           <ErrorBoundary label="Details">
             <DetailsColumn views={paneViews(projectId)} />
