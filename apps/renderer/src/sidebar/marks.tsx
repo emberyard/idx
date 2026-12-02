@@ -83,7 +83,7 @@ export function SectionLabel({ label, count }: { label: string; count?: ReactNod
  */
 export function SectionHead({ label, actions, testId, sticky = false }: { label: string; actions?: ReactNode; testId?: string; /** ticket 1580: stays at the top of the scrolling sidebar while its rows pass under it. */ sticky?: boolean }) {
   return (
-    <div data-section-head={testId ?? label} className={cn('relative mt-5 mb-1.5 flex h-4 items-center gap-1.5 pl-2 pr-0', sticky && 'sticky top-0 z-10 -mb-0 h-6 bg-sidebar')}>
+    <div data-section-head={testId ?? label} className={cn('relative mt-5 mb-1.5 flex h-4 items-center gap-1.5 pl-2 pr-0', sticky && 'sticky top-0 layer-sticky h-6 bg-sidebar')}>
       <span data-testid={testId} className="sidebar-head min-w-0 truncate text-sidebar-header-foreground">{label}</span>
       {actions ? <span className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</span> : null}
     </div>
