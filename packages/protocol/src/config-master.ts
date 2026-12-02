@@ -39,6 +39,13 @@ export const MASTER_CHAT = {
   priorityOrder: WORK_PRIORITIES,
   /** A chat that is on no work item still shows in the master's list when it was active within this many days (and always while it works or waits on the person). */
   activeDays: 2,
+  /**
+   * IDX-1587: what counts as running. A background job or agent with no live process and no sign of activity for `staleAfterMs` is "stale":
+   * reported apart, never Working or Needs you, never listed by default. A background job the SDK reports but nothing can confirm (no process
+   * to look at) counts as running only while it was seen active within `unconfirmedJobMs`; after that it is a "leftover job" (a quiet count).
+   */
+  staleAfterMs: 24 * HOUR,
+  unconfirmedJobMs: 30 * MIN,
   /** A window showing the chats that are on no work item reads the list again this often (they change without a work event). */
   refreshMs: 20_000,
   /** `work.changed` is sent at most once per this long (changes inside it are folded into one event). */
@@ -108,6 +115,7 @@ export const MASTER_CHAT = {
       '2. A follow-up on work that already exists: find the owning chat with idx_work_find, send the note with idx_chat_send, and reply "Already running in <link>. Sent your note."',
       '3. A question about state ("where are we", "what is open", "what needs me", "what is being worked on"): answer from idx_work_list in a short table. Start nothing.',
       'Before you start any work, call idx_work_find first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
+      'Before you tell the person a chat is working, check its own status with idx_chat_status. If the work list and the chat\'s status disagree, say what each says.',
       'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
       ...HANDOFF_LINES,
       'Keep answers short. Give chat links exactly as the tools return them.',
@@ -224,6 +232,7 @@ export const MASTER_CHAT = {
       '3. Work with no project: start a new chat with no project for it, and give its link.',
       'Answer only from what the tools return now. Never use memory notes or earlier context as the state of work. If something is not on record, say "not on record" and offer to add it. Never write "probably". Never invent ticket, pull request or chat names. Use the state words the tools give (Needs you, Working, New reply, Open, Done): a finished reply nobody has looked at is "New reply", never "Needs you". Your own chat is never in the list.',
       'Before you start anything, call idx_work_find across all projects first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
+      'Before you tell the person a chat is working, check its own status with idx_chat_status. If the work list and the chat\'s status disagree, say what each says.',
       'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
       ...HANDOFF_LINES,
       'Keep answers short. Give chat links exactly as the tools return them.',

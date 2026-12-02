@@ -25,7 +25,7 @@ export const WorkChatRef = z.object({
   missing: z.boolean(),
   title: z.string().nullable(),
   /** The chat's own state, same words as the item's but only these four. Null = missing. */
-  state: z.enum(['needs_you', 'stuck', 'working', 'idle']).nullable(),
+  state: z.enum(['needs_you', 'stuck', 'working', 'stopped', 'idle']).nullable(),
 }).strict();
 export type WorkChatRef = z.infer<typeof WorkChatRef>;
 
@@ -64,7 +64,8 @@ const rowShape = {
   /** False for a chat that is on no work item (its row stands for the chat itself: `id` is `chat:<chat id>`, never an item id). */
   onList: z.boolean(),
   /** Helpers (sub-agents, workers, detached agents) and background jobs running now in the linked chats, from the host's own counts. A chat with any of them is never idle. */
-  running: z.object({ helpers: z.number().int().nonnegative(), jobs: z.number().int().nonnegative() }).strict(),
+  /** `helpers` and `jobs` are verifiably running now (they make a chat Working). `leftover` = a job record nothing confirms; `stale` = no sign of life for a day or more. Neither is state. */
+  running: z.object({ helpers: z.number().int().nonnegative(), jobs: z.number().int().nonnegative(), leftover: z.number().int().nonnegative().optional(), stale: z.number().int().nonnegative().optional() }).strict(),
   /** The owner chat finished its turn and the reply has not been looked at yet (the app's "New reply", never "Needs you"). */
   newReply: z.boolean(),
 };

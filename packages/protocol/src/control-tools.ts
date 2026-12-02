@@ -61,7 +61,9 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_chat_wait', 'read', 'read', true, 'Wait for a chat', `Wait until a chat stops working (finished, needs the person, or stopped), or the time runs out; then its status. Waiting never stops the chat.`, {
     chatId, timeoutSec: z.number().int().min(1).max(L.waitMaxSec).optional().describe(`Seconds to wait at most (default ${L.waitDefaultSec}).`),
   }),
-  t('idx_jobs_list', 'read', 'read', true, 'List background jobs', 'Running chat programs (CLI processes, with memory and why each keeps running) and Claude background agents (when that Labs feature is on).', {}),
+  t('idx_jobs_list', 'read', 'read', true, 'List background jobs', 'Running chat programs (CLI processes, with memory and why each keeps running) and Claude background agents (when that Labs feature is on). An agent with no sign of life for a day or more reads "stale" and is left out unless includeStale is true.', {
+    includeStale: z.boolean().optional().describe('Also list stale background agents.'),
+  }),
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text".', { limit }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
   t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state, plan usage and percent left as last reported, and the models each can run now (ids, effort levels) from the model list the app holds. Never keys, tokens or environment values.', {

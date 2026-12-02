@@ -74,7 +74,7 @@ describe('WorkService', () => {
     const needs = new Map<string, WorkNeed>();
     const dids = new Map<string, string>();
     const finished = new Set<string>();
-    const busy = new Map<string, { helpers: number; jobs: number }>();
+    const busy = new Map<string, { helpers: number; jobs: number; leftover?: number; stale?: number }>();
     const state = { allowed: true };
     const changed: Array<{ itemIds: string[]; at: number }> = [];
     const idx = new ChatSearchIndex(db);
@@ -624,6 +624,19 @@ describe('WorkService', () => {
       // the header counts come from the one counts function and include these rows
       expect(svc.counts({ projectId: 'p1' })).toEqual({ open: 0, needsYou: 0, done: 0 });
       expect(svc.counts({ projectId: 'p1', withChats: true })).toEqual({ open: 5, needsYou: 1, done: 0 });
+    });
+
+    it('IDX-1587: a job record nothing confirms never makes a chat Working; it is a separate count. A live job still does', () => {
+      const { svc, chat, busy } = make();
+      const now = env.deps.now();
+      chat('dead', { status: 'idle', lastEventAt: now });
+      chat('live', { status: 'idle', lastEventAt: now });
+      busy.set('dead', { helpers: 0, jobs: 0, leftover: 1, stale: 3 });
+      busy.set('live', { helpers: 0, jobs: 1 });
+      const rows = svc.list({ projectId: 'p1', withChats: true });
+      const by = (id: string) => rows.find((r) => r.id === `chat:${id}`)!;
+      expect(by('dead')).toMatchObject({ state: 'open', running: { helpers: 0, jobs: 0, leftover: 1, stale: 3 } });
+      expect(by('live').state).toBe('working');
     });
 
     it('never the asking chat, a master chat, a shell, an archived chat, or a chat of another project; a chat on an open item is its item\'s row, not a second one', () => {
