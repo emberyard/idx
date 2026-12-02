@@ -99,3 +99,22 @@ describe('ticket 1580: the Projects header buttons', () => {
     expect(head.querySelectorAll('.absolute')).toHaveLength(0);
   });
 });
+
+describe('ticket 1580: the sidebar side follows the chat in front', () => {
+  const st = (extra: object = {}) => ({ ...seed(2, 1), ...extra });
+  it('a chat with no project coming to the front switches Projects to Chats; a project chat switches back; never on its own later; stored', async () => {
+    useSwitchPlace.setState({ dropped: true });
+    usePrefs.getState().update({ sidebarSide: 'projects' });
+    const { store } = renderWithIdx(<Sidebar />, { state: { ...st(), view: 'chat', activeProjectId: 'repo', activeSessionByProject: { repo: 'r0' } } });
+    expect(usePrefs.getState().sidebarSide).toBe('projects'); // the first chat in front is not a change
+    act(() => { store.setState({ activeProjectId: 'q0', activeSessionByProject: { q0: 's0' } }); });
+    expect(usePrefs.getState().sidebarSide).toBe('chats');
+    act(() => { usePrefs.getState().update({ sidebarSide: 'projects' }); }); // the person picks the other side by hand: it stays
+    expect(usePrefs.getState().sidebarSide).toBe('projects');
+    act(() => { store.setState({ activeProjectId: 'repo', activeSessionByProject: { repo: 'r0', q0: 's0' } }); });
+    expect(usePrefs.getState().sidebarSide).toBe('projects');
+    act(() => { usePrefs.getState().update({ sidebarSide: 'chats' }); store.setState({ activeProjectId: 'q1', activeSessionByProject: { q1: 's1' } }); });
+    act(() => { store.setState({ activeProjectId: 'repo', activeSessionByProject: { repo: 'r0' } }); });
+    expect(usePrefs.getState().sidebarSide).toBe('projects');
+  });
+});
