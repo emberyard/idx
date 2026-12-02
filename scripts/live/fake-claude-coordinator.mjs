@@ -215,7 +215,9 @@ function bad(p) {
 }
 
 /** A Worker (or an ordinary chat): directives anywhere in the brief. */
-async function runWorker(p, t) {
+async function runWorker(full, t) {
+  // The app hands a Worker a record first (Goal, Decisions, Instructions) and then "Task:" and the brief; only the brief carries directives.
+  const p = full.includes('\n\nTask:\n') ? full.split('\n\nTask:\n').pop() : full;
   if (p.includes('!question')) {
     const questions = [{ question: 'Which images should I fix?', header: 'Images', multiSelect: false, options: [{ label: 'The unit PDFs (Recommended)', description: 'Add labelled diagrams.' }, { label: 'A different project', description: 'Tell me which folder.' }] }];
     const id = `toolu_${randomUUID()}`;

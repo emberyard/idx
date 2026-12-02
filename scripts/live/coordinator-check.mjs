@@ -271,6 +271,7 @@ section(2, 'Team Lead state question', async () => {
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(W.tlA)})`);
   await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-item]')`), WAIT);
   const c = await counts(W.A.id);
+  log('master row html:', await M.eval(`(document.querySelector('[data-master-row="${W.A.id}"]')?.closest('[data-kit=row]') ?? document.querySelector('[data-master-row="${W.A.id}"]'))?.outerHTML.slice(0, 700)`));
   const ui = async () => ({
     rows: await M.eval(`[...document.querySelectorAll('[data-master-work="${W.A.id}"] [data-work-group]:not([data-work-group=done]) [data-work-item]')].map((e) => e.getAttribute('data-work-item'))`),
     head: await q(`[data-master-work="${W.A.id}"] [data-work-head]`),
@@ -301,7 +302,7 @@ section(3, 'Team Lead hands out work', async () => {
   const item = rows.find((r) => r.onList && r.chats.some((c) => c.sessionId === W.worker?.id));
   check('3 a work item exists, linked to the Worker as its owner', !!item && item.owner?.sessionId === W.worker?.id && item.projectId === W.A.id, item && { id: item.id, owner: item.owner?.sessionId, title: item.title });
   const wp = await until('the Worker CLI', async () => (await prov(W.worker.id)), WAIT);
-  const got = await until('the Worker received its task', () => events().find((e) => e.event === 'turn' && e.sessionId === wp && plain(e.full).includes('Write the cache warmer')), WAIT).catch(() => null);
+  const got = await until('the Worker received its task', () => events().find((e) => e.event === 'turn' && e.sessionId === wp && plain(e.full).endsWith(`Task:\n${task}`)), WAIT).catch(() => null);
   check('3 the Worker received the task text', !!got, got ? null : events().filter((e) => e.sessionId === wp).map((e) => e.event));
   W.workerItem = item;
   // The screens: the chip in the answer, and the crumb back from the Worker.
@@ -390,7 +391,7 @@ section(6, 'Worker finishes', async () => {
   const done = await until('the Ready for review update', async () => { const u = await mine(); return u.some((x) => x.kind === 'review') ? u : null; }, WAIT).catch(() => mine());
   await sleep(2500); // a second update, if one is going to come, comes now
   const all = await mine();
-  check('6 exactly one update reaches the coordinator, Ready for review', all.length === 1 && all[0].kind === 'review', { done: done.map((u) => u.kind), all: all.map((u) => u.kind) });
+  check('6 exactly one update reaches the coordinator, Ready for review', all.length === 1 && all[0].kind === 'review', { done: done.map((u) => u.kind), all: all.map((u) => u.kind), worker: await sess(wid).then((x) => ({ status: x?.status, lastError: x?.lastError })), attention: (await host.call('attention.list', {})).filter((a) => a.sessionId === wid) });
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
   const rows = await until('the card', () => M.eval(`[...document.querySelectorAll('[data-master-digest-card] [data-digest-update]')].filter((e) => e.innerText.includes('Quick lookup job')).map((e) => e.getAttribute('data-digest-update'))`).then((r) => (r.length > 0 ? r : null)), WAIT).catch(() => []);
   check('6 the coordinator chat shows that one update once, as Ready for review', rows.length === 1 && rows[0] === 'review', rows);
@@ -514,11 +515,13 @@ section(9, 'restart', async () => {
   const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
   if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
   const t0 = Date.now();
-  const fin = await handOut(lead, 'Restart finished job');
+  // Started through the host (`orchestration.delegate`, what the tool calls): a Team Lead may start only 4 Workers a minute and sections 3, 5 and 6 used its share.
+  const delegate = async (task) => { const r = await host.call('orchestration.delegate', { mainId: lead, task, cli: 'claude' }); return { chatId: r.row.sessionId ?? null }; };
+  const fin = await delegate('Restart finished job');
   const finItem = await until('the finished job\'s item', async () => (await wl(W.A.id)).find((r) => r.onList && r.chats.some((c) => c.sessionId === fin.chatId)), WAIT);
   const updatesOf = async () => (await host.call('work.updates', { since: t0 - 1, projectId: W.A.id })).groups.flatMap((g) => g.updates).filter((u) => u.itemId === finItem.id);
   await until('the finished job reported', async () => ((await updatesOf()).length > 0 ? true : null), WAIT);
-  const run_ = await handOut(lead, 'Restart running job !hold:600000');
+  const run_ = await delegate('Restart running job !hold:600000');
   await until('the running job works', async () => (await sess(run_.chatId))?.status === 'working', WAIT);
   const lp = await prov(lead); const rp = await prov(run_.chatId);
   const snap = { updates: (await updatesOf()).map((u) => u.id).sort(), turns: events().filter((e) => e.event === 'turn' && e.sessionId === lp).length, msgs: (await msgs(lead)).messages.length };
