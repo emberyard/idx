@@ -4393,6 +4393,8 @@ export const RENDERER = {
   ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
+  /** IDX-1606: while the reader's wheel, touch, key or pointer moved the transcript this recently (ms), the pin waits instead of writing scrollTop against them. */
+  pinQuietMs: 140,
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */

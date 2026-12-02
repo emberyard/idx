@@ -13,6 +13,9 @@
 //   e. a fold opened/closed in the middle of the chat keeps its header where it was;
 //   g. Find (cmd+F) open with a match far above, and the answer streams while the reader is at the bottom: the view stays at the bottom;
 //   f. switch to another chat while it streams and back: back at the bottom, still pinned.
+//   h. (IDX-1606) the reader comes down to the bottom while an answer streams, from 30 to 70 px above it: over 3 s scrollTop never changes
+//      direction more than once without the content growing, and the viewport (the Latest band) never toggles more than once.
+//      IDX_SCROLL_ONLY=h runs only this.
 // Env IDX_SCROLL_LIB=<dir of another checkout's scripts/live> runs the same scenarios against another build (for before/after traces).
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -100,6 +103,41 @@ try {
     return /Working/.test(document.querySelector('main')?.innerText ?? '');
   })()`);
   const watchStream = (maxMs) => watchUntilEnds('answer still streaming', working, { startMs: 15000, minMs: 300, maxMs });
+
+  // h. the reader arrives at the bottom of a running turn: nothing shakes
+  for (const dist of [30, 44, 52, 60, 70]) {
+    await toBottom(); await sleep(500);
+    await M.eval(`(() => { const s = ${sc}; const t0 = performance.now(); const rec = { samples: [], stop: false };
+      const sample = () => { rec.samples.push([Math.round(performance.now() - t0), s.scrollTop, s.scrollHeight, s.clientHeight]); if (!rec.stop) requestAnimationFrame(step); };
+      const step = () => setTimeout(sample, 0); requestAnimationFrame(step); window.__rec = rec; })()`);
+    await sendHost('long', `stream h ${dist}`);
+    await until('streaming h', working, 15000);
+    await sleep(500);
+    await M.eval(`(() => { const s = ${sc}; s.scrollTop = s.scrollHeight - s.clientHeight - ${dist}; })()`);
+    await sleep(3000);
+    const r = await M.eval(`(() => { const r = window.__rec; r.stop = true; return r.samples; })()`);
+    const win = r.filter((x) => x[0] >= 700);
+    let flips = 0; let lastDir = 0; let bandToggles = 0;
+    for (let i = 1; i < win.length; i++) {
+      const dTop = win[i][1] - win[i - 1][1]; const grew = win[i][2] > win[i - 1][2];
+      if (win[i][3] !== win[i - 1][3]) bandToggles++;
+      if (Math.abs(dTop) < 0.5 || grew) continue;
+      const dir = Math.sign(dTop);
+      if (lastDir !== 0 && dir !== lastDir) flips++;
+      lastDir = dir;
+    }
+    obs[`h-${dist}`] = { frames: win.length, flips, bandToggles };
+    check(`h. arriving ${dist}px above the bottom of a running turn: no up/down shake`, flips <= 1 && bandToggles <= 1, { frames: win.length, flips, bandToggles });
+    await waitDone();
+  }
+  if (process.env.IDX_SCROLL_ONLY === 'h') {
+    writeFileSync(join(OUT, 'scroll-check.json'), JSON.stringify({ obs, checks }, null, 2));
+    const failedH = checks.filter((x) => !x.ok);
+    console.log(`scroll-check: ${checks.length - failedH.length}/${checks.length} passed`);
+    if (failedH.length) process.exitCode = 1;
+    await run.close().catch(() => {}); run = undefined;
+    process.exit(process.exitCode ?? 0);
+  }
 
   // a. at the bottom while streaming
   await toBottom(); await sleep(500);
