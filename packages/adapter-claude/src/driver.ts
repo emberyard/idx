@@ -17,6 +17,7 @@ import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { MidRunTracker } from './midrun.js';
+import { apiUsageOf } from './api-usage.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
@@ -584,6 +585,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     // IDX-155: the model that answers this turn (main thread only; a subagent may run another model).
     if (msg.type === 'assistant' && msg.parent_tool_use_id === null) { this.#turn.noteModel(msg.message.model); this.#turn.noteCall(msg.message.usage); }
+    // IDX-1595: every reply's own usage (main thread and helpers), for the lasting per-message ledger. A message streams on several lines with the same id.
+    if (msg.type === 'assistant') { const u = apiUsageOf(msg); if (u) this.events.emit('apiUsage', u); }
     if (msg.type === 'stream_event' && msg.parent_tool_use_id === null) {
       const live = this.#turn.noteStream(msg.event);
       if (live) this.events.emit('turnUsage', live);
