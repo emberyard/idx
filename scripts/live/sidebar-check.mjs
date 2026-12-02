@@ -33,6 +33,9 @@ const PREFS = opt('prefs');
 // IDX-1537: `--sidebar=<px>` sets the sidebar width for the pictures; `--limit` seeds an account at 15% left so the Activity icon shows its dot.
 const SIDEBAR_W = opt('sidebar') ? Number(opt('sidebar')) : null;
 const SEED_LIMIT = args.includes('--limit');
+// IDX-1580: `--quickchats=<n>` seeds n more chats with no project; `--side=chats|projects` picks the sidebar side for the pictures.
+const QUICK_N = Number(opt('quickchats') ?? 0);
+const SIDE = opt('side');
 const SIZES = opt('sizes')?.split(',').map((t) => t.split('x').map(Number));
 const DIR = mkdtempSync(join(tmpdir(), 'idx-sidebar-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -87,6 +90,13 @@ async function seed() {
     mkdirSync(path, { recursive: true });
     db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, ?, ?, 'sandbox', ?, ?, 0, 0, 0, 1)`).run(i, q, path, now - H, now - H);
     sess(u(Number(i.slice(-2)) + 20), i, q, H);
+  }
+  for (let k = 0; k < QUICK_N; k++) {
+    const i = u(5000 + k);
+    const path = join(DIR, 'sandboxes', i);
+    mkdirSync(path, { recursive: true });
+    db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, ?, ?, 'sandbox', ?, ?, 0, 0, 0, 1)`).run(i, `Chat ${k + 1}`, path, now - H - k * 60_000, now - H - k * 60_000);
+    sess(u(9000 + k), i, `Chat ${k + 1}: ${['Name a theme', 'Quick regex question', 'Why is the build slow', 'Draft the launch email'][k % 4]}`, H + k * 60_000);
   }
   db.close();
   return { alpha, beta, gamma, delta, eps };
@@ -185,6 +195,7 @@ try {
       s.setState({ sessions: { ...st.sessions, ...set('00000000-0000-4000-8000-000000000001', 'working'), ...set('00000000-0000-4000-8000-000000000003', 'done'), ...set('00000000-0000-4000-8000-000000000008', 'error') } });
       s.actions.setNav({ otherOpen: true, quickOpen: true, expanded: [${JSON.stringify(ids.beta)}, ${JSON.stringify(ids.delta)}] }); return 1`);
     if (PREFS) await C.eval(`window.__idxTest.prefs.getState().update(${PREFS})`);
+    if (SIDE) await C.eval(`document.querySelector('[data-testid=sidebar-switch-${SIDE}]')?.click()`);
     if (SIDEBAR_W) await T(C, `s.setState({ sizes: { ...s.getState().sizes, sidebar: ${SIDEBAR_W} } }); return 1`);
     await sleep(800);
     for (const [w, h, dpr] of SIZES ?? [[2560, 1440, 2], [3840, 2160, 1], [5120, 2880, 1], [1440, 900, 2], [1280, 800, 2]]) await shoot(`${LABEL}-${w}`, w, h, dpr);

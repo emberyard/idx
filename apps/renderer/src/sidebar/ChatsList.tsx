@@ -21,6 +21,8 @@ import { PROJECT_MIME } from '../shell/drag';
 import { placeMenu, placeTargets } from '../shell/placeMenu';
 import { ShowAllChats } from './ProjectRow';
 import { AllChatsLine, ChatListTail, useChatListLimits } from './ChatListTail';
+import { useAllChatsCount } from '../browse/outside';
+import { Button } from '../ui';
 import { effectiveChatSort } from '../store/nav';
 import { RowActions, disarmDrag, pressToDrag } from './RowActions';
 import { dragEndAsClick, dragSlop } from '../lib/clickSlop';
@@ -136,7 +138,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
  * open, it shows the last `RENDERER.nav.quickChatsVisible` until "Show all". A quick chat waiting on you is always
  * listed, collapsed or not, and counted on the header. Open/closed and "Show all" persist per window.
  */
-export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
+export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580: the Chats side of the sidebar: the list owns the column, scrolls in it and loads `CHAT_LIST.chatsSide.pageSize` more rows as the end nears; "All chats · N" is also in the header. */ fill?: boolean; /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
@@ -156,7 +158,10 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   // ticket 563: Recent (default) = the chat last sent to or answered in is first; Manual = the order you set. Switching shows at once.
   const manual = sort === 'manual' ? set : undefined;
   const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
-  const { cap } = useChatListLimits();
+  const { cap: perProjectCap } = useChatListLimits();
+  // ticket 1580: on the Chats side the per-project number does not apply: first page, then a page more each time the end of the list nears the edge.
+  const [pages, setPages] = useState(0);
+  const cap = fill ? CHAT_LIST.chatsSide.firstPage + pages * CHAT_LIST.chatsSide.pageSize : perProjectCap;
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
   const parkedIds = usePrefs((p) => p.parked);
@@ -202,19 +207,36 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   const total = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id)).length, [sessions, hideRev]);
+  const allCount = useAllChatsCount(null, true);
+  const endRef = useRef<HTMLLIElement | null>(null);
+  const moreRows = fill && moreCount > 0;
+  // ticket 1580: the sentinel row at the end of the loaded rows asks for the next page when it nears the visible edge (watched again after every page).
+  useEffect(() => {
+    const el = endRef.current;
+    if (!moreRows || !el || typeof IntersectionObserver === 'undefined') return;
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setPages((n) => n + 1); }, { rootMargin: CHAT_LIST.chatsSide.rootMargin });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [moreRows, shown.length]);
   if (labelled) {
     if (shown.length === 0 && total === 0) return null;
     return (
       <section aria-label={ALL_CHATS.copy.recentsGroup} data-sidebar-section="quick-chats" className="flex flex-col">
-        {shown.length > 0 ? <SectionHead label={ALL_CHATS.copy.recentsGroup} testId="recents-head" /> : <div aria-hidden className="mt-3" />}
+        {shown.length > 0 ? (
+          <SectionHead label={ALL_CHATS.copy.recentsGroup} testId="recents-head" sticky={fill}
+            actions={fill && allCount > 0 ? (
+              <Button size="xs" variant="quiet" data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{ALL_CHATS.copy.allChatsRow(allCount)}</Button>
+            ) : null} />
+        ) : <div aria-hidden className="mt-3" />}
         <ul ref={listRef} aria-label={ALL_CHATS.copy.recentsGroup} className="flex flex-col gap-0">
           {shown.map((row) => (
             <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
               onOpen={() => void actions.openChat(row.project.id)} />
           ))}
+          {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
         </ul>
         {/* ticket 1580: the one plain line after the newest few: every chat, the ones started outside the app included when known. */}
-        <AllChatsLine projectId={null} />
+        <AllChatsLine projectId={null} noProject />
       </section>
     );
   }
