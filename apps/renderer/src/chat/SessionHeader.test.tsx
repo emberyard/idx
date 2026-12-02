@@ -80,16 +80,33 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
       }
     }
   });
-  it('IDX-1259: in the top bar a chat shown as a chat has no terminal icon (Show terminal is in ⋯, dimmed with its reason)', () => {
+  it('ticket 1570: in the top bar the Chat | Terminal switch is always there; a chat that cannot go to the terminal now keeps it dimmed with the reason', () => {
     const slot = document.createElement('div');
     document.body.appendChild(slot);
     useHeaderSlot.getState().setEl(slot);
     try {
       const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
-      expect(slot.querySelector('[data-terminal-hold]')).toBeNull();
-      expect(slot.querySelector('[data-testid="chat-cli-toggle"], [data-testid="chat-cli-slot"]')).toBeNull();
+      const group = within(slot).getByRole('group', { name: CHAT_TERMINAL.copy.switchLabel });
+      expect(within(group).getByRole('button', { name: CHAT_TERMINAL.copy.chatLabel })).toHaveAttribute('aria-pressed', 'true');
+      const term = within(group).getByTestId('chat-cli-toggle');
+      expect(term).toHaveAttribute('aria-disabled', 'true');
+      expect(slot.querySelector('[data-terminal-hold]')).not.toBeNull();
       expect(within(slot).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
+    } finally {
+      useHeaderSlot.getState().setEl(null);
+      slot.remove();
+    }
+  });
+  it('ticket 1570: the terminal icon runs the same action as the menu entry (the handoff heads-up, then the terminal)', async () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    useHeaderSlot.getState().setEl(slot);
+    try {
+      const { user, store } = renderWithIdx(<SessionHeader />, { state });
+      await user.click(within(slot).getByTestId('chat-cli-toggle'));
+      await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
+      expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false });
     } finally {
       useHeaderSlot.getState().setEl(null);
       slot.remove();
