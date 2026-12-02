@@ -73,7 +73,10 @@ export function Appearance() {
         <SwitchRow k="sidebarItems.modeBadge" />
         <SwitchRow k="sidebarItems.cliMark" />
         <SwitchRow k="sidebarItems.emptyChats" />
+        <SwitchRow k="sidebarItems.chatsSection" />
+        <SwitchRow k="sidebarItems.projectsSection" />
         <NumberRow k="chatListPerProject" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.perProject.min} max={CHAT_LIST.limits.perProject.max} placeholder={String(CHAT_LIST.perProject)} />
+        <NumberRow k="chatsSectionShown" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.chatsSection.min} max={CHAT_LIST.limits.chatsSection.max} placeholder={String(CHAT_LIST.chatsSection.shown)} />
         <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
       </Section>
       <Section name="Window">

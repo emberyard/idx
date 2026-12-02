@@ -176,6 +176,8 @@ export const MASTER_CHAT = {
     key: '*',
     /** The name of the chat wherever a chat is named. */
     title: 'Master \u00b7 all projects',
+    /** IDX-1563: the pinned row at the top of the sidebar column: its name, the small words beside it, and its hover text. */
+    row: { label: 'Master', scope: 'all projects', hover: 'The master chat above every project, with the chats that have no project. It hands out work and tracks it.' },
     instructions: [
       'You are the master above all projects. You know every project, every chat and every working agent, including chats with no project. You only delegate and keep track.',
       'Never edit files and never run commands.',

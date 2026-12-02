@@ -1,4 +1,4 @@
-import { ALL_CHATS, CHAT_LIST, SNOOZE, resolveChatListPerProject } from '#config';
+import { ALL_CHATS, CHAT_LIST, SNOOZE, resolveChatListPerProject, resolveChatsSectionShown } from '#config';
 import { AlarmClock, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
@@ -19,9 +19,10 @@ import { useSnoozeOps } from '../store/useSnooze';
 export function chatListLimits(): { cap: number } {
   return { cap: resolveChatListPerProject(usePrefs.getState().chatListPerProject) };
 }
-export function useChatListLimits(): { cap: number } {
+export function useChatListLimits(): { cap: number; chatsShown: number } {
   const perProject = usePrefs((p) => p.chatListPerProject);
-  return { cap: resolveChatListPerProject(perProject) };
+  const chatsShown = usePrefs((p) => p.chatsSectionShown);
+  return { cap: resolveChatListPerProject(perProject), chatsShown: resolveChatsSectionShown(chatsShown) };
 }
 
 /**
