@@ -89,6 +89,14 @@ export const WorkCounts = z.object({
 }).strict();
 export type WorkCounts = z.infer<typeof WorkCounts>;
 
+/** The counts of one project, or of "no project" (`projectId` null: items with no project and items of a chat with no project). */
+export const WorkCountsRow = WorkCounts.extend({
+  projectId: Id.nullable(),
+  /** Items whose chats are running: state working or stuck (a subset of `open`). */
+  working: z.number().int().nonnegative(),
+}).strict();
+export type WorkCountsRow = z.infer<typeof WorkCountsRow>;
+
 export const WorkUpdate = z.object({
   id: Id,
   itemId: Id,
@@ -115,6 +123,8 @@ export const workMethods = {
   },
   'work.get': { params: z.object({ id: Id }).strict(), result: WorkRow },
   'work.counts': { params: z.object({ projectId: ProjectFilter }).strict(), result: WorkCounts },
+  /** The ONE per-project count (Home cards): one row per project that has items, plus one row with `projectId` null for chats with no project (always present). */
+  'work.countsByProject': { params: z.object({}).strict(), result: z.array(WorkCountsRow) },
   'work.create': {
     params: z.object({ title, projectId: Id.nullable().optional(), priority: WorkPriority.optional(), ticket: ticket.optional(), ownerChatId: Id.optional(), by: WorkBy.optional() }).strict(),
     result: WorkRow,

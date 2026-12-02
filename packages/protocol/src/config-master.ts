@@ -99,6 +99,41 @@ export const MASTER_CHAT = {
     /** The Work column beside a master chat: shown only in a window at least this wide (CSS px). */
     panel: { /** CSS px */ width: 360, /** CSS px */ minWindow: 1180, /** Closed items listed under Done (the host's count says how many there are in all). */ doneShown: 5 },
   },
+  /**
+   * IDX-1587 slice 4: the app-level master. At most ONE, above every project; it knows every project, chat and working agent, including chats
+   * with no project. It runs in a throwaway sandbox folder (the one a chat with no project uses), never a project folder. The link is a
+   * `master_chats` row under `key` (no project id can equal it). Same tool limits as a project master.
+   */
+  appMaster: {
+    /** The `master_chats.project_id` value of the app-level master. */
+    key: '*',
+    /** The name of the chat wherever a chat is named. */
+    title: 'Master \u00b7 all projects',
+    instructions: [
+      'You are the master above all projects. You know every project, every chat and every working agent, including chats with no project. You only delegate and keep track.',
+      'Never edit files and never run commands.',
+      'For each message from the person, pick one route.',
+      '1. A question about state ("what is everyone doing", "what needs me"): read idx_work_list for all projects and idx_chats_list. Answer in a short table grouped by project. Start nothing.',
+      '2. Work in a project: pass it to THAT project\'s master chat with idx_chat_send, and give its link. When the project has no master chat, create one with idx_chat_create. The project master starts the worker.',
+      '3. Work with no project: start a new chat with no project for it, and give its link.',
+      'Before you start anything, call idx_work_find across all projects first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
+      'Keep answers short. Give chat links exactly as the tools return them.',
+    ].join('\n'),
+  },
+  /** The Home page block of the app-level master (renderer). Shown only while Labs `master.chat` is On. */
+  home: {
+    copy: {
+      boxLabel: 'Ask the master across all projects, or hand out work',
+      boxPlaceholder: 'Ask the master across all projects, or hand out work',
+      send: 'Send to the master',
+      sendFailed: 'Could not reach the master. Try again.',
+      cardsLabel: 'By project',
+      noProject: 'Chats with no project',
+      cardLine: (working: number, needsYou: number, done: number, total: number): string => `${working} working \u00b7 ${needsYou} need you \u00b7 Done ${done} of ${total}`,
+      cardHover: (name: string): string => `Open the master chat for ${name}.`,
+      noProjectHover: 'Open the chats that have no project.',
+    },
+  },
   /** Slice 3: the Work view on the All chats page (renderer). */
   workView: {
     /** Where the person's Chats | Work choice is kept. */

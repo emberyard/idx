@@ -25,6 +25,7 @@ import { isLimitText } from '../accounts/limitText';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
+import { HomeMaster } from '../home/HomeMaster';
 import { Fold, TicketItem, UnsavedItem } from './InboxFolds';
 import { handoffText } from './handoff';
 import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
@@ -524,6 +525,7 @@ function Body({ width }: { width: number | null }) {
           <h1 className="page-title mr-auto">{C.title}</h1>
           <InboxLimitsLine inline />
         </header>
+        <HomeMaster />
         <CalmEmpty />
       </div>
     );
@@ -549,6 +551,7 @@ function Body({ width }: { width: number | null }) {
             </div>
             <InboxLimitsLine inline />
           </header>
+          <HomeMaster />
           {twoUp ? (
             <div data-inbox-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-stretch">
               <div className="flex min-w-0 flex-col gap-6 pr-10">{needs}<KeyHints /></div>

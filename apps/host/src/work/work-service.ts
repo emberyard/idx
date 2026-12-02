@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT as M, WORK_PRIORITIES, WORK_STATES, type WorkPriority, type WorkState, type WorkUpdateKind } from '@idx/protocol/config-master';
 import { childState } from '@idx/protocol/config-orchestration';
-import type { MethodParams, Session, SessionSearchHit, WorkBy, WorkChatRef, WorkCounts, WorkFindRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
+import type { MethodParams, Session, SessionSearchHit, WorkBy, WorkChatRef, WorkCounts, WorkCountsRow, WorkFindRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 
 /** The part of a chat the work list reads. */
@@ -24,6 +24,8 @@ export interface WorkDeps {
   did: (sessionId: string) => string | null;
   /** The chat full-text index (`ChatSearchIndex`, or its fallback scan). Hits of chats that are not IDX chats are dropped here. */
   searchChats: (query: string, projectId: string | undefined, limit: number) => SessionSearchHit[];
+  /** Slice 4: the project is a chat with no project (a quick sandbox). Its items count under `projectId: null`. Absent = only items with no project id. */
+  quick?: ((projectId: string) => boolean) | undefined;
   /** Folded `work.changed`. */
   changed: (e: { itemIds: string[]; at: number }) => void;
 }
@@ -39,6 +41,11 @@ type ChatState = 'needs_you' | 'stuck' | 'working' | 'idle';
 const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const norm = (s: string | undefined | null): string | null => { const t = (s ?? '').trim(); return t === '' ? null : t; };
+/** The one counting rule: `open` = not closed (the ones that need you are inside it), `needsYou` = needs_you, `done` = closed. */
+const countOf = (rows: readonly WorkRow[]): WorkCounts => ({
+  open: rows.filter((r) => !r.closed).length, needsYou: rows.filter((r) => r.state === 'needs_you').length, done: rows.filter((r) => r.closed).length,
+});
+const workingOf = (rows: readonly WorkRow[]): number => rows.filter((r) => !r.closed && (r.state === 'working' || r.state === 'stuck')).length;
 const stateRank = (s: WorkState): number => WORK_STATES.indexOf(s);
 const prioRank = (p: WorkPriority): number => WORK_PRIORITIES.indexOf(p);
 
@@ -192,7 +199,22 @@ export class WorkService {
     const now = this.d.now();
     const needs = this.d.needs();
     const rows = this.items(p.projectId).map((i) => this.row(i, needs, now));
-    return { open: rows.filter((r) => !r.closed).length, needsYou: rows.filter((r) => r.state === 'needs_you').length, done: rows.filter((r) => r.closed).length };
+    return countOf(rows);
+  }
+
+  /** Slice 4: the per-project counts of the Home cards, by the same rule as `counts` (one function, `countOf`). Chats with no project: always one row, `projectId: null`. */
+  countsByProject(): WorkCountsRow[] {
+    if (!this.on()) return [{ projectId: null, ...countOf([]), working: 0 }];
+    const now = this.d.now();
+    const needs = this.d.needs();
+    const groups = new Map<string | null, WorkRow[]>([[null, []]]);
+    for (const i of this.items(undefined)) {
+      const key = i.project_id !== null && this.d.quick?.(i.project_id) === true ? null : i.project_id;
+      const list = groups.get(key) ?? [];
+      list.push(this.row(i, needs, now));
+      groups.set(key, list);
+    }
+    return [...groups].map(([projectId, rows]) => ({ projectId, ...countOf(rows), working: workingOf(rows) }));
   }
 
   /** Chats and items by words: item titles and tickets, plus the chat text index. Read-only. Chats with no item are included. */
