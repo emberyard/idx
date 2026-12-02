@@ -1232,6 +1232,10 @@ export const SENDING = {
     edit: 'Edit',
     cancel: 'Cancel',
     cancelled: 'Cancelled · not sent',
+    /** IDX-1606: Edit on a message this window cannot read back: it stays queued. */
+    nothingToEdit: 'Could not read this message back, so it stays queued.',
+    /** IDX-1606: putting the message back in the box failed: it was queued again. */
+    editFailed: 'Could not put the message back in the box, so it was queued again.',
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
