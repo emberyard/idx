@@ -479,6 +479,8 @@ export const Session = z.object({
   labels: ChatLabels.optional(),
   /** IDX-1132: model title, description and tags. Absent until a smart update succeeds. A user title still wins on screen. */
   smart: ChatSmart.optional(),
+  /** IDX-1587: `master` = the project's master chat (it only delegates and tracks). Absent = an ordinary chat. */
+  role: z.literal('master').optional(),
 });
 export type Session = z.infer<typeof Session>;
 

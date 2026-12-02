@@ -297,6 +297,8 @@ export interface StartOptions {
   chatOptions?: ChatOptions | undefined;
   /** IDX-547 (Claude): the Working rules pack, appended to the system prompt (SDK `systemPrompt.append`). Other CLIs get it as `SendInput.context` on the first message. */
   rulesAppend?: string | undefined;
+  /** IDX-1587 (Claude): built-in tools removed from this chat (SDK `disallowedTools`). A project's master chat loses the edit and shell tools. */
+  disallowedTools?: readonly string[] | undefined;
   /**
    * IDX-1519 (Claude): the chat's running `total_cost_usd` as last stored, for a resume or fork. Claude Code restores the session's earlier
    * spend into a resumed call's totals, so the first reply's cost is its total minus this, not the whole total. Absent = 0 (a new chat).

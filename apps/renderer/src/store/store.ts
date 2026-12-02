@@ -214,6 +214,8 @@ export interface IdxState {
   carryBySession: Record<string, CarriedChat>;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
   ticketPending: { projectId: string; key: string } | null;
+  /** ticket 1587 slice 2: the draft open in `projectId` is the project's master chat; its first send is `master.ensure`, not `session.create`. */
+  masterPending: { projectId: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
   seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
@@ -360,6 +362,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     forkPending: null,
     carryBySession: {},
     ticketPending: null,
+    masterPending: null,
     seenMidTurn: {},
     phone: {},
     live: {},

@@ -22,6 +22,7 @@ import { toolboxMethods } from './toolbox.js';
 import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
 import { workMethods } from './work.js';
+import { masterMethods } from './master.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1460,6 +1461,8 @@ export const methods = {
   ...scheduleMethods,
   /** IDX-1587: the work list (threads of work kept outside any chat; state derived from the linked chats). */
   ...workMethods,
+  /** IDX-1587 slice 2: the project's master chat. */
+  ...masterMethods,
   /** The app reports what a browser drive did. */
   'browser.driveResult': { params: BrowserDriveResultParams, result: Ok },
 } as const satisfies Record<string, MethodSpec>;

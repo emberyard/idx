@@ -9,6 +9,7 @@ import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
+import type { MasterService } from '../work/master-service.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -209,6 +210,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
+  /** IDX-1587: the project's master chat: its link, and what it starts with. Absent in tests that do not use it. */
+  readonly master?: Pick<MasterService, 'link' | 'restrictionFor'> | undefined;
   /**
    * Notes the app keeps, handed to every agent with no extra step. Claude gets them in the system prompt; the others get them
    * once, ahead of the first message. Absent in tests that do not use it, so a chat starts exactly as before.
@@ -322,6 +325,8 @@ const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<Ph
 
 export interface CreateSessionInput {
   projectId: string;
+  /** IDX-1587: the chat is the project's master chat (the link is written before its CLI starts, so the start already reads the role). */
+  role?: 'master' | undefined;
   kind: SessionKind;
   profileId?: string | undefined;
   title?: string | undefined;
@@ -865,6 +870,7 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    if (input.role === 'master') this.deps.master?.link(project.id, session.id);
     if (input.worker === true) this.workerSessions.add(session.id);
     if (session.permissionMode === 'bypass') this.noteBypassFromPhone(session.id, input.phoneName);
     this.rememberLastUsed(session.kind, { ...(input.model !== undefined && session.model ? { model: session.model } : {}), ...(input.permissionMode !== undefined ? { mode: session.permissionMode } : {}), ...(input.chatOptions?.effort ? { effort: input.chatOptions.effort } : {}) });
@@ -1292,7 +1298,9 @@ export class SessionService {
       // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
       const note = this.review.pendingNote(id);
       const noteInContext = note !== null && driver.acceptsContext === true;
-      const context = [rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      // IDX-1587: a master chat on another agent gets its instructions once, hidden, with the first message (it cannot be limited to reading there).
+      const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
+      const context = [masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
@@ -3818,7 +3826,10 @@ export class SessionService {
     const claudeRules = session.kind === 'claude' ? this.deps.rules?.pack(session.projectId) : undefined;
     // The same channel carries the notes the app keeps. Rules stay first, so a rules-only launch is unchanged.
     const mem = this.memoryFor(session);
-    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : ''].filter((t) => t !== '').join('\n\n');
+    // IDX-1587: a master chat on Claude loses the edit and shell tools for real (SDK `disallowedTools`) and gets its standing instructions here.
+    const master = this.deps.master?.restrictionFor(session.id) ?? null;
+    if (master && session.kind === 'claude') opts.disallowedTools = [...master.disallowedTools];
+    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : '', master && session.kind === 'claude' ? master.instructions : ''].filter((t) => t !== '').join('\n\n');
     if (append !== '') opts.rulesAppend = append;
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.

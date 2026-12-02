@@ -33,6 +33,9 @@ import type { Message, Part } from '@idx/protocol/schemas';
  * later `update` merges the stored blob and puts the old dismissal back. `update` writes the scene's own value, and the
  * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
  */
+/** ticket 1587: a time `ms` before `now`. */
+const ago0 = (now: number, ms: number): number => now - ms;
+
 export function seedLabPrefs(scene: LabScene): void {
   // Ticket 1384: the "New things are on" notice shows only in its own scene.
   if (MISSING_SCENES.includes(scene)) { try { if (scene === 'missing-notice') localStorage.removeItem(CAPABILITIES_SEEN_KEY); else localStorage.setItem(CAPABILITIES_SEEN_KEY, CAPABILITIES_REVISION); } catch { /* lab only */ } }
@@ -45,6 +48,7 @@ export function seedLabPrefs(scene: LabScene): void {
 }
 
 export type LabScene =
+  | 'master-chat'
   | 'new-chat'
   | 'answer'
   | 'work'
@@ -404,6 +408,30 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running' || isAgentsScene(scene);
   const thread = scene === 'thread' || scene === 'thread-running' || scene === 'thread-bgjob' || panes;
   const sidebar = scene === 'sidebar';
+  // ticket 1587 slice 2: the project's master chat with the Work column (invented names and numbers).
+  const masterScene = scene === 'master-chat';
+  const MASTER_WORKERS = [
+    { id: 'w1', title: 'Sidebar redesign', status: 'working' as const, did: 'Changed row spacing in the project list', prio: 'high' as const, state: 'working' as const },
+    { id: 'w2', title: 'Landing page counters', status: 'working' as const, did: 'Added two counters, running the page test', prio: 'high' as const, state: 'working' as const },
+    { id: 'w3', title: 'Limits panel', status: 'needs_you' as const, did: 'Asks which daily cap to plan for', prio: 'high' as const, state: 'needs_you' as const },
+    { id: 'w4', title: 'Export to CSV', status: 'needs_you' as const, did: 'Asks where the file should be saved', prio: 'normal' as const, state: 'needs_you' as const },
+    { id: 'w5', title: 'Onboarding copy', status: 'working' as const, did: 'Drafted three wording options', prio: 'normal' as const, state: 'working' as const },
+    { id: 'w6', title: 'Row height test', status: 'done' as const, did: 'Ran the layout checks, all pass', prio: 'normal' as const, state: 'done' as const },
+  ];
+  const masterSessions = masterScene ? [
+    makeSession({ id: 'm1', projectId: 'p1', role: 'master', title: 'Make the sidebar calmer', status: 'idle', createdAt: ago0(now, 120_000), updatedAt: now - 30_000, lastEventAt: now - 30_000, lastActivityAt: now - 30_000, permissionMode: 'accept-edits' }),
+    ...MASTER_WORKERS.map((w, i) => makeSession({ id: w.id, projectId: 'p1', title: w.title, status: w.status, createdAt: ago0(now, 100_000 - i * 5_000), updatedAt: now - 60_000 * (i + 1), lastEventAt: now - 60_000 * (i + 1), lastActivityAt: now - 60_000 * (i + 1) })),
+  ] : [];
+  const masterRows = MASTER_WORKERS.map((w) => ({
+    id: `i-${w.id}`, projectId: 'p1', title: w.title, state: w.state, closed: w.state === 'done', priority: w.prio, priorityBy: 'person' as const, ticket: null, createdAt: now - 100_000, updatedAt: now - 60_000, closedAt: null,
+    createdBy: 'master' as const, owner: { sessionId: w.id, missing: false, title: w.title, kind: 'claude', model: null }, chats: [], lastActivityAt: now - 60_000, did: w.did, needs: w.state === 'needs_you' ? ('answer' as const) : null,
+  }));
+  const masterMessages = masterScene ? [
+    makeMessage({ id: 'mu1', sessionId: 'm1', role: 'user', parts: [textPart('Make the sidebar calmer and add counters to the landing page.')], ts: now - 110_000 }),
+    makeMessage({ id: 'ma1', sessionId: 'm1', role: 'assistant', parts: [textPart('Two threads of work. Started two workers.\n\n[Sidebar redesign](idx://chat/w1)\n\n[Landing page counters](idx://chat/w2)')] as never, ts: now - 100_000 }),
+    makeMessage({ id: 'mu2', sessionId: 'm1', role: 'user', parts: [textPart('Anything blocked?')], ts: now - 60_000 }),
+    makeMessage({ id: 'ma2', sessionId: 'm1', role: 'assistant', parts: [textPart('Two need you.\n\n[Limits panel](idx://chat/w3)\n\n[Export to CSV](idx://chat/w4)')] as never, ts: now - 30_000 }),
+  ] : [];
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : labDemo() ? 'Listing page: keep rows still' : 'Composer',
     kind: offChat ? 'grok' as never : agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
@@ -434,9 +462,9 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ] : [];
   const groups = groupFixture(scene, now);
   const demo = labDemo() && !sidebar ? demoWorld(now) : null;
-  const sessions = [session, ...sidebarSessions, ...recentSessions, ...groups.sessions, ...(demo?.sessions ?? [])];
-  const projects = { ...(sidebar || fresh ? { p1: project, p2: project2 } : { p1: project }), ...(demo?.projects ?? {}) };
-  const winIds = sidebar ? ['p1', 'p2'] : ['p1', ...(demo?.ids ?? [])];
+  const sessions = [session, ...masterSessions, ...sidebarSessions, ...recentSessions, ...groups.sessions, ...(demo?.sessions ?? [])];
+  const projects = { ...(sidebar || fresh || masterScene ? { p1: project, p2: project2 } : { p1: project }), ...(demo?.projects ?? {}) };
+  const winIds = sidebar || masterScene ? ['p1', 'p2'] : ['p1', ...(demo?.ids ?? [])];
   const sidebarAttention = [{ sessionId: 's4', projectId: 'p1', kind: 'done' as const, since: ago(180_000) }];
   const user = makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Make the message box flat and keep the time on the row.')], ts: now - CAPTURE_FIXTURE.twoMinMs });
   const assistant = makeMessage({
@@ -507,7 +535,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     });
   }
   const host = createFakeHost({
-    'project.list': () => (sidebar ? [project, project2] : demo ? Object.values(projects) : [project]),
+    'project.list': () => (sidebar || masterScene ? [project, project2] : demo ? Object.values(projects) : [project]),
     ...(missing ? { 'settings.get': () => ({ agentsOff: ['grok'], agentsOffMigrated: true }) as never } : {}),
     'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : ownerLimits ? ownerLimitProfiles() : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
@@ -520,10 +548,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: winIds, activeProjectId: 'p1',
-      layout: { sidebarOpen: scene !== 'sidebar-hidden', activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : demo ? { nav: demo.nav } : {}) },
+      layout: { sidebarOpen: scene !== 'sidebar-hidden', activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : masterScene ? 'm1' : 's1' }, rightPanel: 'closed', windowRole: 'detached', ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'] } } : demo ? { nav: demo.nav } : {}) },
     } as never],
     'session.list': () => sessions,
-    'session.messages': () => ({ messages, pendingPermissions: permission ? [permission] : isAgentsScene(scene) ? [agentsAsk(now)] : [] }),
+    ...(masterScene ? { 'work.list': () => masterRows, 'work.counts': () => ({ open: 5, needsYou: 2, done: 1 }), 'master.get': () => ({ sessionId: 'm1' }), 'orchestration.links': () => ({ rows: MASTER_WORKERS.slice(0, 5).map((w) => ({ childId: `c-${w.id}`, mainId: 'm1', sessionId: w.id, task: w.title })) }) } : {}),
+    'session.messages': (p: { sessionId: string }) => ({ messages: masterScene && p.sessionId === 'm1' ? masterMessages : messages, pendingPermissions: masterScene && p.sessionId === 'm1' ? [] : permission ? [permission] : isAgentsScene(scene) ? [agentsAsk(now)] : [] }),
     ...(panes ? {
       'session.contextMap': () => (codex ? { sessionId: 's1', cli: 'codex', level: 'total', slices: [], takenAt: now } : LAB_CONTEXT_MAP(now)) as never,
       'mcp.status': () => ({ sessionId: 's1', servers: LAB_SERVERS }) as never,
@@ -542,12 +571,12 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     // IDX-1574: the Agents panel also lists the workers this chat leads, with the facts their chats reported.
     ...(isAgentsScene(scene) ? { 'orchestration.board': () => agentsBoard(now) } : {}),
     'labs.get': () => ({
-      features: [...(isAgentsScene(scene) ? [{ id: 'orchestration', name: 'Orchestration', what: 'w', writes: 'w', since: '0.1.80', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), ...(limitWait ? [{ id: 'chats.limit-card', name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), {
+      features: [...(masterScene ? [{ id: 'master.chat', name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), ...(isAgentsScene(scene) ? [{ id: 'orchestration', name: 'Orchestration', what: 'w', writes: 'w', since: '0.1.80', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), ...(limitWait ? [{ id: 'chats.limit-card', name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), {
         id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
     }),
-    'attention.list': () => [...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [])), ...(demo?.attention ?? [])] as never,
+    'attention.list': () => [...(masterScene ? [{ sessionId: 'w3', projectId: 'p1', kind: 'permission', since: now - 120_000 }, { sessionId: 'w4', projectId: 'p1', kind: 'question', since: now - 200_000 }] as never : []), ...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : [])), ...(demo?.attention ?? [])] as never,
   });
   const store = createIdxStore('w1', {
     connection: 'open',
@@ -558,12 +587,12 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     activeProjectId: 'p1',
     ...(scene === 'claude-missing' ? { claudeNotice: { key: 'p1', cli: 'claude' as const } } : {}),
     sessions: Object.fromEntries(sessions.map((s) => [s.id, s])),
-    activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : 's1' },
+    activeSessionByProject: sidebar ? { p1: 's5', p2: 's6' } : { p1: fresh ? null : masterScene ? 'm1' : 's1' },
     ...(sidebar ? { nav: { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true } } : demo ? { nav: demo.nav } : {}),
-    messages: { s1: messages, ...groups.messages },
-    messagesLoad: { s1: { status: 'ready', error: null }, ...Object.fromEntries(Object.keys(groups.messages).map((k) => [k, { status: 'ready' as const, error: null }])) },
+    messages: { s1: messages, ...(masterScene ? { m1: masterMessages } : {}), ...groups.messages },
+    messagesLoad: { s1: { status: 'ready', error: null }, ...(masterScene ? { m1: { status: 'ready' as const, error: null } } : {}), ...Object.fromEntries(Object.keys(groups.messages).map((k) => [k, { status: 'ready' as const, error: null }])) },
     permissions: { ...(demo?.permissions ?? {}), ...(deckWait ? { r1: [deckWait] } : permission ? { s1: [permission] } : isAgentsScene(scene) ? { s1: [agentsAsk(now)] } : groups.permissions) },
-    attention: [...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never)), ...(demo?.attention ?? [])] as never,
+    attention: [...(masterScene ? [{ sessionId: 'w3', projectId: 'p1', kind: 'permission', since: now - 120_000 }, { sessionId: 'w4', projectId: 'p1', kind: 'question', since: now - 200_000 }] as never : []), ...(deckAttention ?? (sidebar ? sidebarAttention as never : permission ? [{ sessionId: 's1', projectId: 'p1', kind: 'permission', since: permission.ts }] as never : groups.attention as never)), ...(demo?.attention ?? [])] as never,
     sidebarOpen: scene !== 'sidebar-hidden',
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'capabilities' as never : 'general',
@@ -578,6 +607,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 
 /** How long a scene waits after boot before a picture is taken. Search types its own query first. */
 const READY_MS: Partial<Record<LabScene, number>> = {
+  'master-chat': 1000,
   inbox: 700, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   'panes-details': 900, 'panes-details-total': 900, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
