@@ -25,6 +25,7 @@ import { ACROSS_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, 
 import { CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY } from '@idx/protocol/config-default-on';
 import { usePaneStore } from '../src/panes/paneStore';
 import { useAgentsMemory } from '../src/agentruns/agentsMemory';
+import { useInfoTab } from '../src/info/infoTab';
 import { useDigest } from '../src/master/digestStore';
 import type { PaneLayout } from '../src/panes/paneLayout';
 import type { Message, Part } from '@idx/protocol/schemas';
@@ -128,6 +129,11 @@ export type LabScene =
   | 'panes-groups-4'
   | 'panes-agents'
   | 'panes-agents-run'
+  | 'panes-info-work'
+  | 'panes-info-outputs'
+  | 'panes-info-usage'
+  | 'panes-info-context'
+  | 'panes-info-tools'
   | 'agy-new'
   | 'limit-wait'
   | DictationScene
@@ -538,7 +544,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('The check finished. One real finding from a long run: the retry waits too long.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
     makeMessage({ id: 't2', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 13000, costUsd: 0 }] as never, ts: now - CAPTURE_FIXTURE.minuteMs + 1 }),
   ] : null;
-  const baseMessages = scene === 'carry-draft' ? [] : twoReplies ? twoReplies : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, (scene === 'thread-running' || scene === 'running-typed')), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const baseMessages = scene === 'carry-draft' ? [] : twoReplies ? twoReplies : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now, isInfoScene(scene)) : thread ? [...threadMessages(now, (scene === 'thread-running' || scene === 'running-typed')), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   const messages = demo && !carried && baseMessages.length > 0 && baseMessages.length <= 3 ? [...demoPrelude(now, 's1'), ...baseMessages] : baseMessages;
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
@@ -646,7 +652,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     view: SETTINGS.has(scene) ? 'settings' : scene === 'remove' || scene === 'all-chats' || scene === 'all-chats-saved' ? 'projects' : scene === 'quiet' || scene === 'inbox-approval' ? 'home' : 'chat',
     settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'capabilities' as never : 'general',
     projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
+    rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
       : { model: localNames ? LOCAL_CURRENT : sw || missing ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: localNames ? 'ollama' : sw ? 'work' : 'personal' },
@@ -659,7 +665,7 @@ const READY_MS: Partial<Record<LabScene, number>> = {
   'master-chat': 1000, 'master-find': 1200, 'master-digest': 1200,
   inbox: 700, 'home-master': 900, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-info-work': 1400, 'panes-info-outputs': 1400, 'panes-info-usage': 1400, 'panes-info-context': 1400, 'panes-info-tools': 1400, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
   labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -686,7 +692,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           settingsSection: scene === 'appearance' ? 'appearance' : scene === 'labs' ? 'labs' : scene === 'picker-settings' || scene === 'off-accounts' ? 'profiles' : scene === 'missing-capabilities' || scene === 'off-capabilities' ? 'capabilities' as never : 'general',
           activeProjectId: scene === 'all-chats' || scene === 'all-chats-saved' ? null : 'p1',
           projectsTab: scene === 'all-chats' ? 'idx' as const : scene === 'all-chats-saved' ? 'past' as const : 'projects' as const,
-          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
+          rightPanel: scene.startsWith('panes-') ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : scene === 'files-code' || scene === 'files-binary' ? { open: true, tab: 'files' as const } : boot.store.getState().rightPanel,
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),
           // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
@@ -901,6 +907,11 @@ function seedPanes(scene: LabScene, now: number): void {
   const layouts: Partial<Record<LabScene, PaneLayout>> = {
     'panes-details': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-details-total': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-info-work': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-info-outputs': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-info-usage': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-info-context': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-info-tools': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-limits': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-two': { columns: [{ id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.6, stacks: [stack('s2', ['diff'])] }] },
     'panes-four': { columns: [
@@ -918,6 +929,7 @@ function seedPanes(scene: LabScene, now: number): void {
     'panes-agents-run': { columns: [{ id: 'c1', size: 0.3, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.7, stacks: [stack('s2', ['agents'])] }] },
     'panes-tabs-narrow': { columns: [{ id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.6, stacks: [{ id: 's2', tabs: ['diff', 'files', 'browser', 'reports', 'terminal'], active: 'files', size: 1 }] }] },
   };
+  if (isInfoScene(scene)) useInfoTab.getState().set(INFO_SCENE_TAB[scene]);
   useAgentsMemory.setState({ byChat: scene === 'panes-agents-run' ? { s1: { tabs: ['ag-s'], active: 'ag-s', filter: 'all', follow: false } } : {} });
   usePaneStore.setState({ byChat: scene.startsWith('panes-groups-') ? groupLayouts(scene) : { 'chat:s1': layouts[scene]! }, hidden: {} });
   useAccountMeta.setState({
@@ -962,7 +974,10 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
   return out;
 }
 
-const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run';
+/** ticket 1600: the chat column's five tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
+const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-outputs': 'outputs', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'tools' } as const;
+const isInfoScene = (scene: LabScene): scene is keyof typeof INFO_SCENE_TAB => scene in INFO_SCENE_TAB;
+const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run' || isInfoScene(scene);
 
 /** IDX-1574: four invented workers: working, Stuck, Failing (one reports no tokens or model) and queued. Everything an agent did not report is left out. */
 function agentsBoard(now: number): OrchBoard {
@@ -983,7 +998,7 @@ function agentsBoard(now: number): OrchBoard {
 const agentsAsk = (now: number): Permission => makePermission({ id: 'ag-ask', sessionId: 's1', tool: 'Bash', title: 'Run the docs link check?', toolUseId: 'ag-n-step', input: { command: 'pnpm docs:links' }, ts: now - 30_000 });
 
 /** One reply that started six agents: two working, one waiting on the person, one stopped by the person's own rule, two done. */
-function agentsWork(now: number): Message[] {
+function agentsWork(now: number, info = false): Message[] {
   const use = (id: string, description: string, prompt: string): Part => ({ type: 'tool_use', id, name: 'Agent', input: { description, subagent_type: 'general-purpose', prompt, ...(id === 'ag-w' ? { model: 'sonnet' } : {}) } }) as Part;
   const task = (id: string, o: Record<string, unknown>): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', ts: now - 60_000,
     parts: [{ type: 'task', taskId: `k-${id}`, toolUseId: id, taskType: 'local_agent', status: 'running', background: true, startedAt: now - 60_000, ...o }] as never });
@@ -1006,6 +1021,17 @@ function agentsWork(now: number): Message[] {
     task('ag-d', { description: 'Open items for 2.4', status: 'completed', summary: 'Done \u00b7 12 open, 3 overdue', tokens: 64_000, durationMs: 242_000, endedAt: now - 20_000, startedAt: now - 262_000 }),
     makeMessage({ id: 'tool:ag-f', sessionId: 's1', role: 'tool', ts: now - 30_000, parts: [{ type: 'tool_result', id: 'ag-f', output: 'Done \u00b7 6 pictures saved', isError: false }] as never }),
     makeMessage({ id: 'tool:ag-d', sessionId: 's1', role: 'tool', ts: now - 20_000, parts: [{ type: 'tool_result', id: 'ag-d', output: 'Done \u00b7 12 open, 3 overdue', isError: false }] as never }),
+    // ticket 1600: the chat column's tabs. A job of one helper, the files the helpers wrote (one outside the project), and what the replies used.
+    ...(info ? [
+      makeMessage({ id: 'task:ag-job', sessionId: 's1', role: 'system', ts: now - 50_000, parts: [{ type: 'task', taskId: 'job-1', taskType: 'local_bash', description: 'pnpm test packages/protocol', status: 'running', background: true, startedAt: now - 45_000, parentTaskId: 'k-ag-w' }] as never }),
+      makeMessage({ id: 'task:ag-job2', sessionId: 's1', role: 'system', ts: now - 50_000, parts: [{ type: 'task', taskId: 'job-2', taskType: 'local_bash', description: 'node scripts/links.mjs', status: 'running', background: true, startedAt: now - 40_000, parentTaskId: 'k-ag-w' }] as never }),
+      makeMessage({ id: 'ag-sub-f', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag-f', ts: now - 200_000, parts: [{ type: 'tool_use', id: 'ag-f-w1', name: 'Write', input: { file_path: '/private/tmp/idx-lab/repo/shots/changelog-dark.png', content: 'x' } }, { type: 'tool_use', id: 'ag-f-w2', name: 'Write', input: { file_path: '/srv/shared/changelog-light.png', content: 'x' } }] as never }),
+      makeMessage({ id: 'ag-sub-f-r', sessionId: 's1', role: 'tool', parentToolUseId: 'ag-f', ts: now - 190_000, parts: [{ type: 'tool_result', id: 'ag-f-w1', output: 'ok', isError: false }, { type: 'tool_result', id: 'ag-f-w2', output: 'ok', isError: false }] as never }),
+      makeMessage({ id: 'ag-sub-w2', sessionId: 's1', role: 'assistant', parentToolUseId: 'ag-w2', ts: now - 40_000, parts: [{ type: 'tool_use', id: 'ag-w2-w', name: 'Write', input: { file_path: '/private/tmp/idx-lab/repo/docs/release-notes-2.4.md', content: 'x' } }] as never }),
+      makeMessage({ id: 'ag-sub-w2-r', sessionId: 's1', role: 'tool', parentToolUseId: 'ag-w2', ts: now - 35_000, parts: [{ type: 'tool_result', id: 'ag-w2-w', output: 'ok', isError: false }] as never }),
+      makeMessage({ id: 'ag-own', sessionId: 's1', role: 'assistant', ts: now - 15_000, parts: [{ type: 'tool_use', id: 'ag-own-w', name: 'Edit', input: { file_path: '/private/tmp/idx-lab/repo/src/export.ts', old_string: 'a', new_string: 'b' } }, { type: 'usage', inputTokens: 14_400_000, outputTokens: 31_800, durationMs: 1000, costUsd: 18.35, totalCostUsd: 18.35, totalTokens: 14_431_800, model: 'claude-opus' }] as never }),
+      makeMessage({ id: 'ag-own-r', sessionId: 's1', role: 'tool', ts: now - 14_000, parts: [{ type: 'tool_result', id: 'ag-own-w', output: 'ok', isError: false }] as never }),
+    ] : []),
   ];
 }
 
