@@ -47,6 +47,8 @@ const rowShape = {
   priority: WorkPriority,
   priorityBy: WorkBy,
   ticket: z.string().nullable(),
+  /** The thread the item belongs to (a short name the master or the person gave). Null = none. */
+  group: z.string().nullable(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
   closedAt: z.number().int().nullable(),
@@ -59,6 +61,12 @@ const rowShape = {
   did: z.string().nullable(),
   /** Why it needs the person, when it does. */
   needs: WorkNeed.nullable(),
+  /** False for a chat that is on no work item (its row stands for the chat itself: `id` is `chat:<chat id>`, never an item id). */
+  onList: z.boolean(),
+  /** Helpers (sub-agents, workers, detached agents) and background jobs running now in the linked chats, from the host's own counts. A chat with any of them is never idle. */
+  running: z.object({ helpers: z.number().int().nonnegative(), jobs: z.number().int().nonnegative() }).strict(),
+  /** The owner chat finished its turn and the reply has not been looked at yet (the app's "New reply", never "Needs you"). */
+  newReply: z.boolean(),
 };
 
 export const WorkRow = z.object({ id: Id, ...rowShape }).strict();
@@ -75,6 +83,8 @@ export const WorkFindRow = z.object({
   excerptAt: z.number().int().nullable(),
   /** The chat the excerpt is from. */
   excerptSessionId: Id.nullable(),
+  /** The message the excerpt is from (the window can scroll to it). */
+  excerptMessageId: Id.nullable(),
   /** Where the match sits inside `excerpt` (for highlighting). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])),
 }).strict();
@@ -114,23 +124,24 @@ export const WorkUpdates = z.object({ asOf: z.number().int(), groups: z.array(Wo
 export type WorkUpdates = z.infer<typeof WorkUpdates>;
 
 const title = z.string().trim().min(1, M.copy.titleBlank).max(M.limits.titleChars);
+const group = z.string().trim().min(1).max(M.limits.groupChars);
 const ticket = z.string().trim().min(1).max(M.limits.ticketChars);
 
 export const workMethods = {
   'work.list': {
-    params: z.object({ projectId: ProjectFilter, all: z.boolean().optional(), includeDone: z.boolean().optional(), limit: z.number().int().min(1).max(M.limits.listMax).optional() }).strict(),
+    params: z.object({ projectId: ProjectFilter, all: z.boolean().optional(), includeDone: z.boolean().optional(), withChats: z.boolean().optional().describe('Also the chats that are working, waiting on the person or active lately and are on no item.'), exceptChatId: Id.optional().describe('A chat left out of the rows (the asking master).'), limit: z.number().int().min(1).max(M.limits.listMax).optional() }).strict(),
     result: z.array(WorkRow),
   },
   'work.get': { params: z.object({ id: Id }).strict(), result: WorkRow },
-  'work.counts': { params: z.object({ projectId: ProjectFilter }).strict(), result: WorkCounts },
+  'work.counts': { params: z.object({ projectId: ProjectFilter, withChats: z.boolean().optional(), exceptChatId: Id.optional() }).strict(), result: WorkCounts },
   /** The ONE per-project count (Home cards): one row per project that has items, plus one row with `projectId` null for chats with no project (always present). */
   'work.countsByProject': { params: z.object({}).strict(), result: z.array(WorkCountsRow) },
   'work.create': {
-    params: z.object({ title, projectId: Id.nullable().optional(), priority: WorkPriority.optional(), ticket: ticket.optional(), ownerChatId: Id.optional(), by: WorkBy.optional() }).strict(),
+    params: z.object({ title, projectId: Id.nullable().optional(), priority: WorkPriority.optional(), ticket: ticket.optional(), group: group.optional(), ownerChatId: Id.optional(), by: WorkBy.optional() }).strict(),
     result: WorkRow,
   },
   'work.update': {
-    params: z.object({ id: Id, title: title.optional(), priority: WorkPriority.optional(), ticket: ticket.nullable().optional(), closed: z.boolean().optional(), by: WorkBy.optional() }).strict(),
+    params: z.object({ id: Id, title: title.optional(), priority: WorkPriority.optional(), ticket: ticket.nullable().optional(), group: group.nullable().optional(), closed: z.boolean().optional(), by: WorkBy.optional() }).strict(),
     result: WorkRow,
   },
   'work.link': { params: z.object({ id: Id, sessionId: Id, role: WorkRole.optional() }).strict(), result: WorkRow },

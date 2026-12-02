@@ -6,7 +6,7 @@ import type { MethodParams, Session, SessionSearchHit, WorkBy, WorkChatRef, Work
 import type { Db } from '../db/database.js';
 
 /** The part of a chat the work list reads. */
-export type WorkSession = Pick<Session, 'id' | 'projectId' | 'title' | 'kind' | 'status' | 'archived' | 'createdAt' | 'lastEventAt'> & Partial<Pick<Session, 'model' | 'lastActivityAt'>>;
+export type WorkSession = Pick<Session, 'id' | 'projectId' | 'title' | 'kind' | 'status' | 'archived' | 'createdAt' | 'lastEventAt'> & Partial<Pick<Session, 'model' | 'lastActivityAt' | 'role'>>;
 /** Why a chat waits on the person: approve (a permission), answer (a question) or error (it ended in error). */
 export type WorkNeed = 'approve' | 'answer' | 'error';
 
@@ -20,6 +20,12 @@ export interface WorkDeps {
   session: (id: string) => WorkSession | undefined;
   /** The host's own needs-you source: the attention items of kind permission / question / error, by chat (`AttentionService.list`). */
   needs: () => ReadonlyMap<string, WorkNeed>;
+  /** Chats whose last turn ended with nothing pending and not yet looked at: the host's `done` attention item (the one behind the New reply mark and the phone's finished alert). */
+  finished?: (() => ReadonlySet<string>) | undefined;
+  /** The chats of a project (every project when undefined), archived ones left out: the source of the rows for chats that are on no work item. */
+  chats?: ((projectId: string | null | undefined) => WorkSession[]) | undefined;
+  /** What runs inside a chat right now: helpers (sub-agents, workers, detached agents) and background jobs, from the host's own counts. */
+  busy?: ((sessionId: string) => { helpers: number; jobs: number }) | undefined;
   /** One line of what a chat last did (`ChatResultReader`, rules only), or null. */
   did: (sessionId: string) => string | null;
   /** The chat full-text index (`ChatSearchIndex`, or its fallback scan). Hits of chats that are not IDX chats are dropped here. */
@@ -31,7 +37,7 @@ export interface WorkDeps {
 }
 
 interface ItemRow {
-  id: string; project_id: string | null; title: string; closed: number; priority: WorkPriority; priority_by: WorkBy; ticket: string | null;
+  id: string; project_id: string | null; title: string; closed: number; priority: WorkPriority; priority_by: WorkBy; ticket: string | null; grp: string | null;
   created_at: number; updated_at: number; closed_at: number | null; created_by: WorkBy;
 }
 interface LinkRow { work_item_id: string; session_id: string; role: 'owner' | 'helper'; added_at: number }
@@ -112,7 +118,13 @@ export class WorkService {
     if (need) return 'needs_you';
     if (s.status === 'needs_you') return 'needs_you';
     if (s.status === 'working') return childState({ queued: false, stopped: false, finished: null, status: 'working', lastEventAt: s.lastEventAt, now }) === 'stuck' ? 'stuck' : 'working';
-    return 'idle';
+    // Helpers or background jobs running inside the chat: it is working, never idle (the count the Agents panel and the sidebar badge read).
+    const b = this.busyOf(s.id);
+    return b.helpers + b.jobs > 0 ? 'working' : 'idle';
+  }
+
+  private busyOf(id: string): { helpers: number; jobs: number } {
+    try { return this.d.busy?.(id) ?? { helpers: 0, jobs: 0 }; } catch { return { helpers: 0, jobs: 0 }; }
   }
 
   private links(itemId: string): LinkRow[] {
@@ -126,7 +138,7 @@ export class WorkService {
   }
 
   /** One row, state derived now. `needs` is the host's needs-you map taken once for the whole pass. */
-  private row(item: ItemRow, needs: ReadonlyMap<string, WorkNeed>, now: number, withDid = true): WorkRow {
+  private row(item: ItemRow, needs: ReadonlyMap<string, WorkNeed>, now: number, withDid = true, fin: ReadonlySet<string> = new Set()): WorkRow {
     const links = this.links(item.id);
     const chats: WorkChatRef[] = [];
     let best: ChatState = 'idle';
@@ -134,12 +146,15 @@ export class WorkService {
     let last: number | null = null;
     let did: string | null = null;
     let ownerRef: NonNullable<WorkRow['owner']> | null = null;
+    const running = { helpers: 0, jobs: 0 };
     for (const l of links) {
       const s = this.d.session(l.session_id);
       const st = s ? this.chatState(s, needs.get(l.session_id), now) : null;
       chats.push({ sessionId: l.session_id, role: l.role, addedAt: l.added_at, missing: !s, title: s ? s.title : null, state: st });
       if (l.role === 'owner') ownerRef = this.ownerOf(s, l.session_id);
       if (!s) continue;
+      const busy = this.busyOf(l.session_id);
+      running.helpers += busy.helpers; running.jobs += busy.jobs;
       const a = this.activityOf(s);
       if (last === null || a > last) last = a;
       if (st === 'needs_you' && best !== 'needs_you') { best = 'needs_you'; why = needs.get(l.session_id) ?? 'answer'; }
@@ -151,8 +166,9 @@ export class WorkService {
     const state: WorkState = item.closed ? 'done' : best === 'idle' ? 'open' : best;
     return {
       id: item.id, title: item.title, projectId: item.project_id, state, closed: item.closed === 1, priority: item.priority, priorityBy: item.priority_by,
-      ticket: item.ticket, createdAt: item.created_at, updatedAt: item.updated_at, closedAt: item.closed_at, createdBy: item.created_by,
+      ticket: item.ticket, group: item.grp, createdAt: item.created_at, updatedAt: item.updated_at, closedAt: item.closed_at, createdBy: item.created_by,
       owner: ownerRef, chats, lastActivityAt: last, did, needs: state === 'needs_you' ? why : null,
+      onList: true, running, newReply: ownerRef !== null && !ownerRef.missing && fin.has(ownerRef.sessionId) && state !== 'needs_you' && state !== 'working' && state !== 'stuck',
     };
   }
 
@@ -188,9 +204,45 @@ export class WorkService {
     if (!this.on()) return [];
     const now = this.d.now();
     const needs = this.d.needs();
+    const fin = this.fin();
     const scope = p.all === true ? undefined : p.projectId;
-    const rows = this.items(scope, p.includeDone !== false).map((i) => this.row(i, needs, now));
-    return this.sorted(rows).slice(0, p.limit ?? M.limits.listDefault);
+    const rows = this.items(scope, p.includeDone !== false).map((i) => this.row(i, needs, now, true, fin));
+    if (p.withChats === true) rows.push(...this.activityRows(scope, needs, fin, now, p.exceptChatId));
+    // The one costly part of a chat row (what it did: a read of its stored rows) is read only for the rows that are returned, never for every chat.
+    return this.sorted(rows).slice(0, p.limit ?? M.limits.listDefault).map((r) => (r.onList || r.did !== null ? r : { ...r, did: this.didOf(r.owner?.sessionId ?? '') }));
+  }
+
+  private fin(): ReadonlySet<string> {
+    try { return this.d.finished?.() ?? new Set<string>(); } catch { return new Set<string>(); }
+  }
+
+  /**
+   * The chats of a project that are on NO open work item but are working (or have helpers or jobs running), wait on the person, hold a reply nobody
+   * looked at, or were active within `activeDays`: the master sees real work from the first second, whether or not anyone added an item. Never a
+   * master chat (the asking one included), never a shell, never an archived chat.
+   */
+  private activityRows(scope: string | null | undefined, needs: ReadonlyMap<string, WorkNeed>, fin: ReadonlySet<string>, now: number, except?: string): WorkRow[] {
+    if (!this.d.chats || scope === null) return [];
+    const onList = new Set((this.d.db.prepare('SELECT DISTINCT c.session_id AS id FROM work_item_chats c JOIN work_items i ON i.id = c.work_item_id WHERE i.closed = 0').all() as Array<{ id: string }>).map((r) => r.id));
+    const since = now - M.activeDays * 24 * 60 * 60 * 1000;
+    const out: WorkRow[] = [];
+    for (const s of this.d.chats(scope)) {
+      if (s.archived || s.kind === 'shell' || s.role === 'master' || s.id === except || onList.has(s.id)) continue;
+      const st = this.chatState(s, needs.get(s.id), now);
+      const fresh = fin.has(s.id) && st === 'idle';
+      if (st === 'idle' && !fresh && this.activityOf(s) < since) continue;
+      const busy = this.busyOf(s.id);
+      const state: WorkState = st === 'idle' ? 'open' : st;
+      const last = this.activityOf(s);
+      out.push({
+        id: `chat:${s.id}`, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null,
+        createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
+        chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
+        lastActivityAt: last, did: null, needs: state === 'needs_you' ? (needs.get(s.id) ?? 'answer') : null,
+        onList: false, running: busy, newReply: fresh,
+      });
+    }
+    return out;
   }
 
   /** The ONE count every surface calls. `open` = not closed (the ones that need you are inside it), `needsYou` = state needs_you, `done` = closed. */
@@ -198,7 +250,9 @@ export class WorkService {
     if (!this.on()) return { open: 0, needsYou: 0, done: 0 };
     const now = this.d.now();
     const needs = this.d.needs();
-    const rows = this.items(p.projectId).map((i) => this.row(i, needs, now));
+    const fin = this.fin();
+    const rows = this.items(p.projectId).map((i) => this.row(i, needs, now, false, fin));
+    if (p.withChats === true) rows.push(...this.activityRows(p.projectId, needs, fin, now, p.exceptChatId));
     return countOf(rows);
   }
 
@@ -212,6 +266,13 @@ export class WorkService {
       const key = i.project_id !== null && this.d.quick?.(i.project_id) === true ? null : i.project_id;
       const list = groups.get(key) ?? [];
       list.push(this.row(i, needs, now));
+      groups.set(key, list);
+    }
+    // The chats on no open item count too (the same rule as the project master's own count), per project, a chat of a quick sandbox under `null`.
+    for (const r of this.activityRows(undefined, needs, this.fin(), now)) {
+      const key = r.projectId !== null && this.d.quick?.(r.projectId) === true ? null : r.projectId;
+      const list = groups.get(key) ?? [];
+      list.push(r);
       groups.set(key, list);
     }
     return [...groups].map(([projectId, rows]) => ({ projectId, ...countOf(rows), working: workingOf(rows) }));
@@ -230,7 +291,7 @@ export class WorkService {
     const out = new Map<string, WorkFindRow>();
     const base = (r: WorkRow, matchedOn: 'title' | 'text', hit?: SessionSearchHit): WorkFindRow => {
       const ex = hit ? this.excerpt(hit) : null;
-      return { kind: 'item', ...r, matchedOn, excerpt: ex?.text ?? null, excerptAt: hit ? hit.ts : null, excerptSessionId: hit ? hit.sessionId : null, matches: ex?.matches ?? [] };
+      return { kind: 'item', ...r, matchedOn, excerpt: ex?.text ?? null, excerptAt: hit ? hit.ts : null, excerptSessionId: hit ? hit.sessionId : null, excerptMessageId: hit ? hit.messageId : null, matches: ex?.matches ?? [] };
     };
     // Chat text hits first (ranked), grouped by chat, best hit per chat.
     const bySession = new Map<string, SessionSearchHit>();
@@ -244,7 +305,8 @@ export class WorkService {
       const hay = `${i.title} ${i.ticket ?? ''}`.toLowerCase();
       if (words.every((w) => hay.includes(w))) titleHits.add(i.id);
     }
-    const itemRows = new Map(itemsInScope.map((i) => [i.id, this.row(i, needs, now)] as const));
+    const fin = this.fin();
+    const itemRows = new Map(itemsInScope.map((i) => [i.id, this.row(i, needs, now, true, fin)] as const));
     // Title hits (items), carrying the best chat excerpt among their own chats.
     const titleRows = [...titleHits].map((id) => itemRows.get(id)!);
     for (const r of this.sorted(titleRows)) {
@@ -280,11 +342,12 @@ export class WorkService {
     const last = this.activityOf(s);
     const state: WorkState = st === 'idle' ? 'open' : st;
     return {
-      kind: 'chat', id: null, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null,
+      kind: 'chat', id: null, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null,
       createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
       chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
       lastActivityAt: last, did: this.didOf(s.id), needs: state === 'needs_you' ? (need ?? 'answer') : null,
-      matchedOn: 'text', excerpt: ex.text, excerptAt: hit.ts, excerptSessionId: s.id, matches: ex.matches,
+      onList: false, running: this.busyOf(s.id), newReply: false,
+      matchedOn: 'text', excerpt: ex.text, excerptAt: hit.ts, excerptSessionId: s.id, excerptMessageId: hit.messageId, matches: ex.matches,
     };
   }
 
@@ -298,13 +361,19 @@ export class WorkService {
     if (open >= M.limits.itemsMax) throw new RpcError(RpcErrorCode.Conflict, M.copy.tooMany);
     const owner = p.ownerChatId ? this.d.session(p.ownerChatId) : undefined;
     if (p.ownerChatId && !owner) throw new RpcError(RpcErrorCode.NotFound, M.copy.chatNotFound);
+    // A chat owns one open item at a time. A second add for an owner that already has one is refused (never a second item, and never a result the
+    // caller could treat as new: the tool path records an Undo that closes what it made). The app's own adoption of a worker is the only path that
+    // makes an item for a fresh chat, and a fresh chat owns none.
+    if (p.ownerChatId && this.d.db.prepare("SELECT 1 FROM work_item_chats c JOIN work_items i ON i.id = c.work_item_id WHERE c.session_id = ? AND c.role = 'owner' AND i.closed = 0 LIMIT 1").get(p.ownerChatId)) {
+      throw new RpcError(RpcErrorCode.Conflict, M.copy.ownerHasItem, { code: 'owner_has_item' });
+    }
     const by: WorkBy = p.by ?? 'person';
     const now = this.d.now();
     const id = randomUUID();
     const project = p.projectId !== undefined ? p.projectId : owner?.projectId ?? null;
     this.d.db.transaction(() => {
-      this.d.db.prepare(`INSERT INTO work_items (id, project_id, title, closed, priority, priority_by, ticket, created_at, updated_at, created_by) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`)
-        .run(id, project, title, p.priority ?? 'normal', p.priority ? by : 'person', norm(p.ticket), now, now, by);
+      this.d.db.prepare(`INSERT INTO work_items (id, project_id, title, closed, priority, priority_by, ticket, grp, created_at, updated_at, created_by) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, project, title, p.priority ?? 'normal', p.priority ? by : 'person', norm(p.ticket), norm(p.group), now, now, by);
       if (p.ownerChatId) this.d.db.prepare("INSERT INTO work_item_chats (work_item_id, session_id, role, added_at) VALUES (?, ?, 'owner', ?)").run(id, p.ownerChatId, now);
     })();
     return this.after(id, { silent: true });
@@ -321,6 +390,7 @@ export class WorkService {
       sets.push('priority = ?', 'priority_by = ?'); args.push(p.priority, by);
     }
     if (p.ticket !== undefined && norm(p.ticket) !== item.ticket) { sets.push('ticket = ?'); args.push(norm(p.ticket)); }
+    if (p.group !== undefined && norm(p.group) !== item.grp) { sets.push('grp = ?'); args.push(norm(p.group)); }
     const now = this.d.now();
     let closing = false;
     if (p.closed !== undefined && p.closed !== (item.closed === 1)) {
@@ -364,7 +434,30 @@ export class WorkService {
   /** One item as a row (a tool reads it to decide what it may change). */
   get(id: string): WorkRow {
     this.need();
-    return this.row(this.itemOf(id), this.d.needs(), this.d.now());
+    return this.row(this.itemOf(id), this.d.needs(), this.d.now(), true, this.fin());
+  }
+
+  /**
+   * A worker a master chat started: the app adds its item (title = the task's first line, cut) and links the worker as owner, unless the master named
+   * an existing item of the same project, which the worker then joins as owner. Never throws; a worker without an item is only a missing row.
+   */
+  adoptWorker(e: { sessionId: string; projectId: string; task: string; itemId?: string | null | undefined }): WorkRow | null {
+    if (!this.on()) return null;
+    try {
+      // A named item must be open and in the worker's own project (never a no-project item). It never loses an owner it has: the worker takes the
+      // owner place only when the item has none (or its owner chat is gone); otherwise it joins as a helper.
+      const named = e.itemId ? this.d.db.prepare('SELECT * FROM work_items WHERE id = ? AND closed = 0').get(e.itemId) as ItemRow | undefined : undefined;
+      if (named && named.project_id === e.projectId) {
+        const owner = this.d.db.prepare("SELECT session_id FROM work_item_chats WHERE work_item_id = ? AND role = 'owner'").get(named.id) as { session_id: string } | undefined;
+        const free = owner === undefined || this.d.session(owner.session_id) === undefined;
+        return this.link({ id: named.id, sessionId: e.sessionId, role: free ? 'owner' : 'helper' });
+      }
+      const first = oneLine(e.task.split('\n').find((l) => l.trim() !== '') ?? e.task);
+      return this.create({ title: clip(first, M.limits.titleChars) || e.task.slice(0, M.limits.titleChars), projectId: e.projectId, ownerChatId: e.sessionId, by: 'master' });
+    } catch (err) {
+      this.d.log('work item for a worker failed', err);
+      return null;
+    }
   }
 
   // ── the attention rule ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -388,9 +481,15 @@ export class WorkService {
     return { asOf, groups };
   }
 
-  private kindOf(r: WorkRow): { kind: WorkUpdateKind | null; sessionId: string | null } {
+  private kindOf(r: WorkRow, finished: ReadonlySet<string>): { kind: WorkUpdateKind | null; sessionId: string | null } {
     if (r.state === 'done') return { kind: 'done', sessionId: null };
-    if (r.state !== 'needs_you') return { kind: null, sessionId: null };
+    if (r.state !== 'needs_you') {
+      // Ready for review: the owner chat finished its turn, nothing is pending and nothing is running. It never closes the item.
+      const o = r.owner;
+      const ownerChat = o && !o.missing ? r.chats.find((c) => c.sessionId === o.sessionId) : undefined;
+      if (ownerChat && ownerChat.state === 'idle' && r.state !== 'working' && r.state !== 'stuck' && finished.has(ownerChat.sessionId)) return { kind: 'review', sessionId: ownerChat.sessionId };
+      return { kind: null, sessionId: null };
+    }
     const who = r.chats.find((c) => c.state === 'needs_you');
     return { kind: r.needs === 'error' ? 'failed' : 'needs_you', sessionId: who?.sessionId ?? null };
   }
@@ -404,17 +503,18 @@ export class WorkService {
     if (!this.on()) { this.seeded = false; this.kinds.clear(); this.looks.clear(); return; }
     const now = this.d.now();
     const needs = this.d.needs();
+    const finished = this.d.finished?.() ?? new Set<string>();
     const seeding = !this.seeded;
     const seen = new Set<string>();
     for (const item of this.items(undefined)) {
       seen.add(item.id);
       const row = this.row(item, needs, now, false);
-      const { kind, sessionId } = this.kindOf(row);
+      const { kind, sessionId } = this.kindOf(row, finished);
       const had = this.kinds.has(item.id);
       const before = this.kinds.get(item.id) ?? null;
       this.kinds.set(item.id, kind);
       if (!seeding && !opts.silent?.has(item.id) && kind !== null && (!had ? true : kind !== before)) this.record(row, kind, sessionId, now);
-      const look = `${row.state}|${row.needs ?? ''}|${row.chats.map((c) => `${c.sessionId}:${c.state ?? 'x'}`).join(',')}|${row.title}|${row.priority}|${row.ticket ?? ''}`;
+      const look = `${row.state}|${row.needs ?? ''}|${row.chats.map((c) => `${c.sessionId}:${c.state ?? 'x'}`).join(',')}|${row.title}|${row.priority}|${row.ticket ?? ''}|${row.group ?? ''}`;
       if (this.looks.get(item.id) !== look) { if (this.looks.has(item.id)) this.pending.add(item.id); this.looks.set(item.id, look); }
     }
     for (const id of [...this.kinds.keys()]) if (!seen.has(id)) { this.kinds.delete(id); this.looks.delete(id); }
@@ -435,7 +535,7 @@ export class WorkService {
     try { this.sync(opts.silent ? { silent: new Set([id]) } : {}); } catch (err) { this.d.log('work list sync failed', err); }
     this.schedule();
     const r = this.d.db.prepare('SELECT * FROM work_items WHERE id = ?').get(id) as ItemRow;
-    return this.row(r, this.d.needs(), this.d.now());
+    return this.row(r, this.d.needs(), this.d.now(), true, this.fin());
   }
 
   /** At most one `work.changed` per debounce window. */

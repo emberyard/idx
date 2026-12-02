@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, type ScanRow } from '@idx/protocol/chat-agents';
+import { classify, lastStatusLine, parseLsofCwd, parseScan, pickChatPrograms, programCounts, programRuns, programState, type ScanRow } from '@idx/protocol/chat-agents';
 import { plainCommand } from '@idx/protocol/jobs';
 import { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 import { CLI_MARK } from '@idx/protocol/config';
@@ -107,6 +107,22 @@ export class ChatAgentsService {
   async list(): Promise<ChatAgentProc[]> {
     if (!this.scanned) await this.scan();
     return this.items();
+  }
+
+  /**
+   * Programs running now per chat, the way every surface counts them (`programCounts` + `programRuns`: the Agents panel, the sidebar badge).
+   * Synchronous, from the last scan; nothing is scanned here.
+   */
+  runningBySession(): Map<string, { agents: number; jobs: number }> {
+    const out = new Map<string, { agents: number; jobs: number }>();
+    const now = this.d.now();
+    for (const { item: p } of this.entries.values()) {
+      if (!programCounts(p) || !programRuns(programState({ alive: p.alive, statusLine: p.statusLine ?? null, statusAt: p.statusAt ?? null }, now).state)) continue;
+      const c = out.get(p.sessionId) ?? { agents: 0, jobs: 0 };
+      if (p.kind === 'agent') c.agents += 1; else c.jobs += 1;
+      out.set(p.sessionId, c);
+    }
+    return out;
   }
 
   private items(): ChatAgentProc[] {

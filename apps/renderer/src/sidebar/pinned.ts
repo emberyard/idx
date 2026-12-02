@@ -1,3 +1,5 @@
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { labs } from '../store/labs';
 import { byActivity } from '../store/selectors';
 import type { IdxState } from '../store/store';
 
@@ -7,8 +9,10 @@ import type { IdxState } from '../store/store';
  * Pure, for the walk keys and tests.
  */
 export function pinnedChatIds(st: Pick<IdxState, 'sessions' | 'projects' | 'pendingArchive'>, waiting: ReadonlySet<string>, openId: string | null = null, only: string | null = null): string[] {
+  // ticket 1587: a pinned master chat is already first under its project (the Master row): it is not listed a second time here.
+  const masters = labs.allows(MASTER_CHAT.labId);
   return Object.values(st.sessions)
-    .filter((x) => x.pinned && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell' && st.projects[x.projectId] !== undefined && !st.projects[x.projectId]!.archived
+    .filter((x) => x.pinned && !(masters && x.role === 'master') && !x.archived && !st.pendingArchive[x.id] && x.kind !== 'shell' && st.projects[x.projectId] !== undefined && !st.projects[x.projectId]!.archived
       && (only === null || x.projectId === only) && (x.id === openId || !waiting.has(x.id)))
     .sort(byActivity)
     .map((x) => x.id);

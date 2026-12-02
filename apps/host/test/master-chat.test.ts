@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { adoptMasterWorker } from '../src/work/master-service.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
 let env: SessionEnv;
@@ -72,5 +73,32 @@ describe('IDX-1587 slice 2: the project master chat (host)', () => {
     const sends = d.calls.filter((c) => c.method === 'send').map((c) => c.args[0] as { text: string; context?: string });
     expect(sends[0]!.context).toContain(MASTER_CHAT.master.instructions);
     expect(sends[1]!.context ?? '').not.toContain(MASTER_CHAT.master.instructions);
+  });
+
+  it('the master is named "Master · <project>" from the copy table; the name is locked: the first prompt never replaces it', async () => {
+    env = makeSessionEnv({ master: true, autoReply: true });
+    const { sessionId } = await env.master!.ensure({ projectId: env.projectId });
+    const name = env.projects.get(env.projectId).name;
+    expect(env.sessions.get(sessionId).title).toBe(MASTER_CHAT.master.copy.chatTitle(name));
+    expect(env.sessions.get(sessionId).titleSource).toBe('user');
+    await env.sessions.send(sessionId, { text: 'Make the sidebar calmer and add counters to the landing page.' });
+    expect(env.sessions.get(sessionId).title).toBe(MASTER_CHAT.master.copy.chatTitle(name));
+    // an ordinary chat is still named from its first prompt
+    const plain = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(plain.id, { text: 'Fix the flaky upload test' });
+    expect(env.sessions.get(plain.id).title).not.toContain('Master');
+  });
+
+  it('a master\'s worker gets its work item; the workers of any other chat do not', async () => {
+    env = makeSessionEnv({ master: true, autoReply: true });
+    const { sessionId } = await env.master!.ensure({ projectId: env.projectId });
+    const plain = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    const calls: unknown[] = [];
+    const work = { adoptWorker: (e: unknown) => { calls.push(e); } };
+    const e = (mainId: string) => ({ mainId, sessionId: 'w1', projectId: env.projectId, task: 'Do it', itemId: null });
+    adoptMasterWorker(env.master!, work, e(plain.id));
+    expect(calls).toHaveLength(0);
+    adoptMasterWorker(env.master!, work, e(sessionId));
+    expect(calls).toEqual([{ sessionId: 'w1', projectId: env.projectId, task: 'Do it', itemId: null }]);
   });
 });
