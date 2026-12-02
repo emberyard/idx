@@ -47,7 +47,7 @@ import { scrollParent } from './useHistoryPaging';
  * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
  * A user message, a divider or a shell run starts a new turn.
  */
-/** IDX-1579: a finished answer carries an action row; the row after it must never be pulled up over it. */
+/** ticket 1579: a finished answer carries an action row; the row after it must never be pulled up over it. */
 function hasAnswerActions(it: { kind: string }): boolean {
   return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
 }

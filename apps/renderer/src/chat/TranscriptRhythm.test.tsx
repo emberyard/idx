@@ -142,7 +142,7 @@ describe('IDX-1579: an answer action row never sits over the next row', () => {
     const msgs = [
       makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 }),
       makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('first answer')], ts: 2 }),
-      makeMessage({ id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0 }], ts: 3 }),
+      makeMessage({ id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0, totalCostUsd: 0, totalTokens: 2 }], ts: 3 }),
       makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('second reply by itself')], ts: 4 }),
     ];
     renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));

@@ -17,7 +17,7 @@ import { TurnFooter } from './TurnFooter';
  * aligned to the prose edge. ticket 1177 T7: visible at rest on the latest answer of the chat; on earlier answers hidden until the answer is hovered or holds focus. Every button stays in
  * the tab order, so focus reveals the row.
  */
-export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** IDX-1579: a row follows with no person message between: keep the buttons in the flow so they never sit over it. */ inFlow?: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
+export function AnswerActions({ sessionId, answer, latest, inFlow = false, ended = false }: { sessionId: string; answer: Answer; latest: boolean; /** ticket 1579: a row follows with no person message between: keep the buttons in the flow so they never sit over it. */ inFlow?: boolean; /** ticket 1177 1b-24: the reply just finished here, so the row fades in (opacity only). */ ended?: boolean }) {
   const sa = useSessionActions();
   const actions = useActions();
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');

@@ -65,7 +65,7 @@ interface RowProps {
   sessionId: string;
   /** The newest finished answer keeps its actions visible. */
   latest: boolean;
-  /** IDX-1579: another agent row follows this answer without a person message between, so its action row keeps its own space (never drawn over the next row). */
+  /** ticket 1579: another agent row follows this answer without a person message between, so its action row keeps its own space (never drawn over the next row). */
   actionsInFlow?: boolean | undefined;
   /**
    * ticket 61: the row arrived live (after the transcript loaded), so a sent message rises in. Read once at mount: a
