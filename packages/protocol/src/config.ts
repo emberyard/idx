@@ -2671,7 +2671,7 @@ export const PANEL_EMPTY = {
 
 export const PANEL_MENU = {
   label: 'Panel menu',
-  popOutWhat: { agents: 'Agents have no window of their own', info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
+  popOutWhat: { agents: 'Agents have no window of their own', work: 'The work list has no window of its own', info: 'Details has no window of its own', files: 'Opens the file shown in its own window', browser: 'Opens this browser tab in its own window', diff: 'Opens the changes in their own window', terminal: 'Opens this terminal in its own window', details: 'Opens this item in its own window', reports: 'Opens this report in its own window' },
   /**
    * IDX-1247 (owner issue 3): the panel's tabs are words, never a row of bare icons. Changes first (what the agent did), then the project's
    * Files, the Browser (web pages only), Reports (the HTML reports the agent wrote, apart from the browser), the Terminal, and Opened (what you
@@ -2679,8 +2679,8 @@ export const PANEL_MENU = {
    */
   /** IDX-1403: the drag handle on the Details column's left edge. */
   resizeDetails: 'Resize Details',
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents' },
-  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents'] as const,
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents', work: 'Work' },
+  tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
   moreTabs: 'More',
@@ -13398,6 +13398,8 @@ export const HEALTH = {
   labId: 'diagnostics.health',
   /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
   dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
+  /** IDX-1601: a second thread watches the host's own heartbeat. A stall this long is written to the host log with the name of the call or task that held the thread (while it is still stuck, so a kill cannot hide it). */
+  loopWatch: { blockedMs: 2_000, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
   /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
   notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
   /** The two ranges the panel offers. */

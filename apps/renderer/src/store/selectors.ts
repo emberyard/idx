@@ -127,6 +127,8 @@ export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => 
 export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & Partial<Pick<Session, 'role' | 'masterScope'>> & { preview?: string | undefined }): string => {
   if (x.role === 'master' && x.masterScope === 'all') return MASTER_CHAT.appMaster.title; // slice 4: named from config wherever a chat is named
   const t = smartDisplayTitle(x).trim();
+  // ticket 1587: a master chat is named from the copy table ("Master · <project>", set when it is made), never by its first prompt, even one made before that.
+  if (x.role === 'master' && !t.startsWith(MASTER_CHAT.master.copy.rowLabel)) return MASTER_CHAT.master.copy.chatTitle('');
   // ticket 1264 (sweep 20): a title that is a folder id ("chat-egem77 · Antigravity 10:13", an import's name) is not a name: the first message is.
   if (RAW_ID_TITLE.test(t)) return x.preview?.trim() || DEFAULT_SESSION_TITLE;
   return !t || LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? DEFAULT_SESSION_TITLE : t;

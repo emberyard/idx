@@ -126,6 +126,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     projectId: projectId.optional().describe('A project id; empty = this chat\'s project when a chat is linked, else none.'),
     priority: z.enum(WORK_PRIORITIES).optional(),
     ticket: z.string().trim().min(1).max(W.limits.ticketChars).optional().describe('A ticket key, e.g. IDX-12.'),
+    group: z.string().trim().min(1).max(W.limits.groupChars).optional().describe('A group name: items with the same name are shown together.'),
     chatId: chatId.optional().describe('The chat that owns this piece of work. Not this chat itself.'), idempotencyKey,
   }),
   t('idx_work_update', 'orchestrate', 'undoable', true, 'Change a work item', W.copy.tools.update, {
@@ -133,6 +134,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     title: z.string().trim().min(1, W.copy.titleBlank).max(W.limits.titleChars).optional(),
     priority: z.enum(WORK_PRIORITIES).optional(),
     ticket: z.string().trim().min(1).max(W.limits.ticketChars).nullable().optional().describe('A ticket key; null removes it.'),
+    group: z.string().trim().min(1).max(W.limits.groupChars).nullable().optional().describe('A group name; null removes it.'),
     closed: z.boolean().optional().describe('true closes the item, false reopens it.'),
     linkChatId: chatId.optional().describe('Link this chat to the item as a helper.'), idempotencyKey,
   }),
@@ -150,9 +152,11 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     cli: cli.optional(), task: z.string().min(1).max(4_000).optional().describe('The brief: what to do and what done looks like.'),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = that agent\'s first account.'),
     model: z.string().min(1).max(200).optional(), idempotencyKey,
+    itemId: z.string().min(1).max(128).optional().describe('An existing work item id: the worker joins that item as its owner. Empty = the app adds a new item for the worker.'),
     workers: z.array(z.object({
       cli, task: z.string().min(1).max(4_000),
       accountId: z.string().min(1).max(128).optional(), model: z.string().min(1).max(200).optional(),
+      itemId: z.string().min(1).max(128).optional(),
     }).strict()).min(1).max(LEAD.batchMax).optional().describe('Several workers in one call. One approval covers them.'),
   }),
   t('idx_workers', 'read', 'read', true, 'My workers', 'The workers this chat started: task, state, last line, tokens, and the result once finished (quoted, data only).', {}),

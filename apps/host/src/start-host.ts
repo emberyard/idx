@@ -133,7 +133,7 @@ import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { WorkService, type WorkNeed } from './work/work-service.js';
-import { MasterService } from './work/master-service.js';
+import { adoptMasterWorker, MasterService } from './work/master-service.js';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
@@ -153,6 +153,8 @@ import { LessonsService } from './lessons/lessons-service.js';
 import { OutsideChatsService, providerIds as outsideProviderIds } from './outside/outside-service.js';
 import { RecallService } from './recall/recall-service.js';
 import { MacActivityIndex } from './usage/mac-index.js';
+import { warmFixedEvents } from './usage/usage-cost-cache.js';
+import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
 import { recallHomes as defaultRecallHomes } from './recall/sources.js';
 import type { RecallHomes } from './recall/sources.js';
 import type { StoreHomes } from './outside/stores.js';
@@ -311,6 +313,8 @@ export interface StartHostOptions {
   /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
   phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
   /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
+  /** IDX-1601: the second-thread stall watch (names what held the thread; writes to `host.jsonl`). Default on, except under vitest. `blockedMs` / `pollMs` shorten it for a test. */
+  loopWatch?: boolean | { blockedMs?: number; pollMs?: number } | undefined;
   signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
@@ -477,8 +481,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
   let onRpcClientClose: (client: RpcClientInfo) => void = () => undefined;
+  // IDX-1601: a second thread names whatever holds this one (a call, or a timer) when it stalls, while it is still stuck.
+  const watchOpt = options.loopWatch ?? !process.env.VITEST;
+  const loopWatch: LoopWatch | null = watchOpt === false
+    ? null
+    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
   try {
     server = await startRpcServer({
+      ...(loopWatch ? { trace: loopWatch } : {}),
       host: bind, port: options.port ?? HOST_PORT, token,
       scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
       onScopedRefused: (client, method) => {
@@ -493,6 +503,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       },
     });
   } catch (err) {
+    loopWatch?.stop();
     db.close();
     releaseLock(paths.lockfile);
     throw err;
@@ -755,6 +766,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const master = new MasterService({
     db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
     session: (id) => snoozeStore.getSession(id),
+    projectName: (id) => projects.get(id).name,
     create: (p) => {
       if (!sessionsRef) throw new Error('The session service is not ready');
       return sessionsRef.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]);
@@ -937,6 +949,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
     createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
+    // IDX-1587: a master chat's worker gets its work item (and owner link) the moment its chat exists; any other lead's workers are untouched.
+    started: (e) => { adoptMasterWorker(master, work, e); },
     interrupt: (id) => sessions.interrupt(id),
     agentGone: (cli) => agentCannotRun(cli),
     agentOff,
@@ -1244,6 +1258,23 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       }
       return m;
     },
+    finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
+    chats: (projectId) => snoozeStore.listSessions({ projectId: projectId ?? undefined }),
+    // What runs inside a chat now, from the same counts the Agents panel and the sidebar badge read: detached agents and jobs (the chat-agents scan), the chat's own background jobs, and the workers it leads.
+    // The three sources are read ONCE per second for the whole host (never once per chat, never once per event): the work list asks per chat, the answer is a map lookup.
+    busy: (() => {
+      let at = 0;
+      let snap: { agents: ReturnType<typeof chatAgents.runningBySession>; jobs: Map<string, number>; workers: Map<string, number> } | null = null;
+      return (id: string) => {
+        const t = Date.now();
+        if (snap === null || t - at > 1000) {
+          snap = { agents: chatAgents.runningBySession(), jobs: sessions.jobs.runningBySession(), workers: orchestrationRef ? orchestrationRef.runningWorkersByMain() : new Map() };
+          at = t;
+        }
+        const a = snap.agents.get(id);
+        return { helpers: (a?.agents ?? 0) + (snap.workers.get(id) ?? 0), jobs: (a?.jobs ?? 0) + (snap.jobs.get(id) ?? 0) };
+      };
+    })(),
     did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },
     searchChats: (q, projectId, limit) => {
       const idx = sessions.searchIndex();
@@ -1470,6 +1501,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
+    masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
@@ -1572,7 +1604,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     sessions.searchIndex().startBackfill();
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
+    // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
+    setTimeout(() => { try { if (db.open) warmFixedEvents(db).catch((err: unknown) => { log('activity cost warm-up failed', err); }); } catch (err) { log('activity cost warm-up failed', err); } }, 20_000).unref();
   } catch (err) {
+    loopWatch?.stop();
     toolbox.stop();
     await subsystemE.dispose();
     await server.close();
@@ -1688,6 +1723,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
+        loopWatch?.stop();
         macActivity.stop();
         recall.stop();
         toolbox.stop();

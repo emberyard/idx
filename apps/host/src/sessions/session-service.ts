@@ -872,7 +872,11 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
-    if (input.role === 'master') this.deps.master?.link(project.id, session.id, input.masterAll === true);
+    if (input.role === 'master') {
+      this.deps.master?.link(project.id, session.id, input.masterAll === true);
+      // IDX-1587: the master's name is the app's word for it (the caller sets it): no first prompt and no CLI title replaces it.
+      if (input.title?.trim()) { this.store.updateSession(session.id, { titleSource: 'user' }); session.titleSource = 'user'; }
+    }
     if (input.worker === true) this.workerSessions.add(session.id);
     if (session.permissionMode === 'bypass') this.noteBypassFromPhone(session.id, input.phoneName);
     this.rememberLastUsed(session.kind, { ...(input.model !== undefined && session.model ? { model: session.model } : {}), ...(input.permissionMode !== undefined ? { mode: session.permissionMode } : {}), ...(input.chatOptions?.effort ? { effort: input.chatOptions.effort } : {}) });
@@ -1255,6 +1259,11 @@ export class SessionService {
     await this.syncFromStore(id);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
+    // IDX-1601: a start or resume still running is waited for first. The driver is registered before it is ready, so a second send (a retry, or
+    // a message sent while the host restarts the chat) found it "live" and failed with "Cannot send: the chat is new". A launch that failed is
+    // not an answer here: the checks below decide again.
+    const starting = this.launching.get(id) ?? this.resuming.get(id);
+    if (starting) await starting.then(() => undefined, () => undefined);
     if (this.needsLaunch(id)) {
       // IDX-713: the start inside `create` just failed and nothing has started since: that failure is the answer (one wait, not two).
       if (this.takeCreateFailure(id)) {
