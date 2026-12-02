@@ -56,7 +56,8 @@ describe('the context figure after a compaction', () => {
   });
 
   it('Details shows updating, not the live breakdown (161.6k) nor the old 565k', async () => {
-    renderWithIdx(<ChatInfo sessionId="s1" />, { state: state([reading(565_100), compact]), client: host() });
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { state: state([reading(565_100), compact]), client: host() });
+    await user.click(screen.getByRole('tab', { name: 'Context' }));
     expect(await screen.findByTestId('info-context-empty')).toHaveTextContent(CHAT_INFO.context.updating);
     expect(screen.queryByTestId('info-context')).toBeNull();
     expect(document.body).not.toHaveTextContent(/161\.6k|565/);

@@ -2969,6 +2969,92 @@ export const CHAT_INFO = {
   },
   /** Rows shown before Show more (tool servers, used tools, outputs). */
   listMax: 6,
+  /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
+  tabs: {
+    label: 'Details sections',
+    work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    /** The window's own memory of the open tab (sessionStorage key). */
+    memoryKey: 'idx.info.tab',
+    /** Rows listed before the one "Show all (N)" link. */
+    listMax: 5,
+    showAll: (n: number): string => `Show all (${n})`,
+    showLess: 'Show less',
+  },
+  work: {
+    none: 'Nothing is running and nothing has finished.',
+    jobs: (n: number, open: boolean): string => `${n} job${n === 1 ? '' : 's'}${open ? ' \u25be' : ' \u203a'}`,
+    finished: (n: number): string => `Finished (${n})`,
+    stop: 'Stop',
+    stopLabel: (name: string): string => `Stop ${name}`,
+    helpers: 'Helpers',
+  },
+  outputsTab: {
+    lead: 'From this chat and its helpers, newest first',
+    none: 'No reports, pictures or changed files yet.',
+    kinds: { report: 'Report', picture: 'Picture', changed: 'Changed file' } as const,
+    thisChat: 'This chat',
+    pathNote: 'Paths are shown from the project folder.',
+    /** Hover text of a file outside the project: its folder (the row shows the file name only). */
+    outside: (folder: string): string => `Outside the project: ${folder}`,
+    /** A helper's work files are listed from what it reported; nothing else is read. */
+    time: 'Time written',
+  },
+  usageTab: {
+    thisChat: 'This chat',
+    planEstimate: 'list-price estimate, not billed on a plan',
+    notReported: 'Not reported',
+    limitsHead: (account: string): string => `${account} limits`,
+    limitsHeadThis: 'This chat\u2019s account limits',
+    otherAccounts: (n: number): string => `Show all (${n} other account${n === 1 ? '' : 's'})`,
+    hideOthers: 'Show less',
+    noLimits: 'This account reports no plan limits.',
+  },
+  contextTab: {
+    windowUsed: (pct: string): string => `${pct} of the window is used`,
+    fills: 'What fills the context, biggest first',
+    byKind: 'By kind',
+    kinds: { memory: 'Memory file', server: 'Tool server', agent: 'Custom agent', skill: 'Skill' } as Readonly<Record<string, string>>,
+    free: (tokens: string): string => `Free: ${tokens}`,
+    quietFolder: (folder: string): string => `In ${folder}`,
+  },
+  toolsTab: {
+    lead: 'Tool servers and their tools',
+    state: { connected: 'connected', 'needs-auth': 'needs sign-in', failed: 'failed', pending: 'starting', disabled: 'off' } as Readonly<Record<string, string>>,
+    tools: (n: number): string => `${n} tool${n === 1 ? '' : 's'}`,
+    noToolsYet: 'no tools yet',
+    total: (n: number): string => `${n} tool${n === 1 ? '' : 's'} in total.`,
+    usedSteps: (n: number): string => `Used in this chat: ${n} step${n === 1 ? '' : 's'}`,
+    openHint: 'Tools of a server open with one click on its row.',
+  },
+} as const;
+
+/**
+ * ticket 1600: the chat column's tabs, one row each: its id, its words and whether it shows by default. The person can reorder them and hide
+ * them (right-click a tab); the preferences keep only the differences (`infoTabOrder`, `infoTabHidden`), the first tab in the order opens first,
+ * and Reset (Settings > Chats) clears both. Same pattern as `SIDEBAR_ITEMS`.
+ */
+export const INFO_TAB_ITEMS = [
+  { id: 'work', label: 'Work', default: true },
+  { id: 'outputs', label: 'Outputs', default: true },
+  { id: 'usage', label: 'Usage', default: true },
+  { id: 'context', label: 'Context', default: true },
+  { id: 'tools', label: 'Tools', default: true },
+] as const;
+export type InfoTabId = (typeof INFO_TAB_ITEMS)[number]['id'];
+export const INFO_TAB_IDS: readonly InfoTabId[] = INFO_TAB_ITEMS.map((t) => t.id);
+export const INFO_TABS_LAYOUT = {
+  copy: {
+    moveLeft: 'Move left',
+    moveRight: 'Move right',
+    hide: 'Hide this tab',
+    /** The one entry that brings a hidden tab back: it lists them. */
+    showHidden: (n: number): string => `Show hidden tabs (${n})`,
+    showOne: (label: string): string => `Show ${label}`,
+    menuLabel: (label: string): string => `${label} tab`,
+    settingsLabel: 'Details tabs',
+    settingsHelp: 'Right-click a tab in Details to move it or hide it. The first tab opens first.',
+    reset: 'Reset',
+  },
 } as const;
 
 /**
@@ -16095,6 +16181,8 @@ export const SETTINGS_RESET = {
       { keys: ['chatsSectionShown'], label: CHAT_LIST.copy.chatsSectionLabel, show: resetNumber('chatsSectionShown', CHAT_LIST.chatsSection.shown) },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
+      { keys: ['infoTabOrder', 'infoTabHidden'], label: INFO_TABS_LAYOUT.copy.settingsLabel,
+        show: (v) => { const o = Array.isArray(v.infoTabOrder) ? v.infoTabOrder.length : 0; const h = Array.isArray(v.infoTabHidden) ? v.infoTabHidden.length : 0; return o === 0 && h === 0 ? 'Default' : `${o > 0 ? 'Reordered' : 'Default order'}, ${h} hidden`; } },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
       { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
       { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },

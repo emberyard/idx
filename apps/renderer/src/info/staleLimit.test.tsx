@@ -7,6 +7,7 @@ import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixt
 import { renderWithIdx } from '../test/render';
 import { useAccountMeta } from '../accounts/meta';
 import { ChatInfo } from './ChatInfoView';
+import { resetInfoTab } from './infoTab';
 
 const H = 3_600_000;
 const D = 24 * H;
@@ -21,7 +22,7 @@ const refusal = (ts: number, extra: Record<string, unknown> = {}, id = 'lim') =>
 const reply = (ts: number, text = 'Done, everything is merged.', extra: Record<string, unknown> = {}) => makeMessage({ id: `r${ts}`, sessionId: 's1', role: 'assistant', ts, parts: [{ type: 'text', text }] as never, ...extra });
 const status = () => section('Status').querySelector('[data-info-status-word]')?.textContent;
 
-beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } act(() => useAccountMeta.setState({ usage: {}, details: {}, loaded: true })); });
+beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); act(() => useAccountMeta.setState({ usage: {}, details: {}, loaded: true })); });
 
 describe('IDX-1541: a refusal ends when it is over, on every surface that reads the chat', () => {
   it('still current (no reset passed, no newer reading, no later reply): Limit reached, with its reset', () => {
@@ -80,7 +81,9 @@ describe('IDX-1541: other accounts after a reset', () => {
       room: { accountId: 'room', updatedAt: now, windows: [{ id: 'seven_day', percent: 30, resetsAt: now + D, at: now }] },
     } as never }));
     const profiles = ['a', 'afterReset', 'oldFull', 'current', 'room'].map((id) => makeProfile({ id, label: id, provider: 'claude', kind: 'claude-subscription' }));
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: state([], profiles) });
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: state([], profiles) });
+    await user.click(screen.getByRole('tab', { name: 'Usage' }));
+    await user.click(screen.getByRole('button', { name: /^Show all \(/ }));
     const figure = (id: string) => document.querySelector(`[data-limits-account="${id}"] [data-limit-value]`)?.textContent;
     // A reading past its reset, or a full one with no reset read long ago, is "Not reported" (still listed); a current one still counts.
     expect(['afterReset', 'oldFull'].map((id) => document.querySelector(`[data-limits-account="${id}"] [data-limits-note]`)?.textContent)).toEqual(['Not reported', 'Not reported']);
@@ -103,11 +106,12 @@ describe('IDX-1541: the one limit rule in the protocol', () => {
 });
 
 describe('IDX-1541: the context bar is never in a warning colour at 40%', () => {
-  it('no segment uses an attention, warning or danger colour', () => {
+  it('no segment uses an attention, warning or danger colour', async () => {
     const now = Date.now();
     const ctx = makeMessage({ id: 'c', sessionId: 's1', role: 'system', ts: now, parts: [{ type: 'context', usedTokens: 240_000, maxTokens: 600_000, percentage: 40 }] as never });
-    renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: state([ctx]) });
-    const bar = section('Context').querySelector('[data-context-level]')!;
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: NO_SERVERS(), state: state([ctx]) });
+    await user.click(screen.getByRole('tab', { name: 'Context' }));
+    const bar = screen.getByRole('tabpanel').querySelector('[data-context-level]')!;
     expect(bar.getAttribute('data-context-level')).toBe('ok');
     for (const seg of bar.querySelectorAll('[data-bucket]')) expect(seg.className).not.toMatch(/attn|warning|danger/);
   });

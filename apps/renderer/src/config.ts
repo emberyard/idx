@@ -150,4 +150,6 @@ export type { TaskEndVerb } from '@idx/protocol/config';
 export { BACKGROUND_CALM } from '@idx/protocol/config';
 export { SIGNALS } from '@idx/protocol/config-signals';
 export { MASTER_CHAT, type WorkPriority } from '@idx/protocol/config-master';
+export { INFO_TAB_ITEMS, INFO_TAB_IDS, INFO_TABS_LAYOUT } from '@idx/protocol/config';
+export type { InfoTabId } from '@idx/protocol/config';
 export { STEP_ROWS } from '@idx/protocol/config';

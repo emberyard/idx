@@ -24,8 +24,8 @@ describe('one border per edge (design v4)', () => {
     expect(lineOf(src('./chat/CodeBlock.tsx'), 'data-testid="code-block"')).not.toMatch(/border-well-border/);
     expect(lineOf(src('./chat/StreamingMarkdown.tsx'), 'data-testid="code-block-streaming"')).not.toMatch(/border-well-border/);
   });
-  it('Details sections are split by space, not a rule', () => {
-    expect(lineOf(src('./info/ChatInfoView.tsx'), 'data-info-section={id}')).not.toMatch(/border-b/);
+  it('Details tab rows are split by space, not a rule', () => {
+    expect(lineOf(src('./info/ChatInfoView.tsx'), 'data-info-tabpanel')).not.toMatch(/border-b/);
   });
   it('the sheet layer is in the stylesheet: desk, sheet, gutter, lifted secondary ink on selected rows', () => {
     const css = src('./styles.css');

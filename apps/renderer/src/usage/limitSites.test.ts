@@ -110,7 +110,7 @@ describe('one limit view', () => {
   });
 
   it('the Details limits row reads the one view and never the words of a kept notice with a figure in them', () => {
-    const text = readFileSync(join(ROOT, 'info/ChatInfoView.tsx'), 'utf8');
+    const text = readFileSync(join(ROOT, 'info/UsageTab.tsx'), 'utf8');
     expect(text).toMatch(/limitView\(/);
     expect(text).toMatch(/limitBarOf\(/);
     expect(text).toMatch(/<LimitRow\b/);
