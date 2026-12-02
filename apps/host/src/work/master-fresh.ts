@@ -48,7 +48,7 @@ export class MasterFresh {
   constructor(private readonly d: FreshDeps) {}
 
   private lastFresh(sessionId: string): FreshRow | undefined {
-    return this.d.db.prepare('SELECT * FROM master_fresh WHERE session_id = ? ORDER BY created_at DESC, id DESC LIMIT 1').get(sessionId) as FreshRow | undefined;
+    return this.d.db.prepare('SELECT * FROM master_fresh WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1').get(sessionId) as FreshRow | undefined;
   }
 
   /**
@@ -168,7 +168,7 @@ export class MasterFresh {
    */
   takeBrief(id: string): { text: string; commit: (messageId: string) => void } | undefined {
     if (this.d.scopeOf(id) === null) return undefined;
-    const row = this.d.db.prepare('SELECT * FROM master_fresh WHERE session_id = ? AND delivered_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1').get(id) as FreshRow | undefined;
+    const row = this.d.db.prepare('SELECT * FROM master_fresh WHERE session_id = ? AND delivered_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1').get(id) as FreshRow | undefined;
     if (!row) return undefined;
     const text = this.brief(id);
     this.d.addRow(id, this.notice(id, row.notice_id, row.created_at, row.reason, text, false));

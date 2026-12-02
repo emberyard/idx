@@ -7,7 +7,9 @@ import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
 import { Button, Row } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
-import { useMasterOn, useWorkCountsAll, useWorkRows } from './useMaster';
+import { AsksGroup } from './AsksGroup';
+import { useAppMasterId, useMasterOn, useWorkCountsAll, useWorkRows } from './useMaster';
+import { WorkMenu } from './WorkMenu';
 import { workAttention } from './workLook';
 
 const C = MASTER_CHAT.master.copy;
@@ -76,6 +78,7 @@ function ProjectHead({ projectId, working, needsYou }: { projectId: string | nul
  */
 export function AppMasterWorkPanel() {
   const on = useMasterOn();
+  const chatId = useAppMasterId();
   const counts = useWorkCountsAll(on);
   const rows = useWorkRows(MASTER_CHAT.appMaster.key, on, true);
   const [all, setAll] = useState(false);
@@ -86,9 +89,11 @@ export function AppMasterWorkPanel() {
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
         <h2 className="card-title">{C.panelTitle}</h2>
         {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}
-        {counts ? <span data-work-done className="ms-auto text-xs text-muted-foreground">{C.doneOf(counts.done, counts.open + counts.done)}</span> : null}
+        {counts ? <span data-work-done className="ms-auto text-xs text-muted-foreground">{C.doneOf(counts.done, counts.open + counts.done)}</span> : <span className="ms-auto" />}
+        {chatId ? <WorkMenu sessionId={chatId} /> : null}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto px-1 pb-3">
+        <AsksGroup sessionId={chatId} projectId={MASTER_CHAT.appMaster.key} enabled={on} />
         {rows === 'failed' ? <p role="status" className="px-3 py-2 text-sm text-muted-foreground">{C.panelLoadFailed}</p>
           : rows !== null && groups.length === 0 ? <p data-work-empty className="px-3 py-2 text-sm text-muted-foreground">{C.panelEmpty}</p>
           : groups.map((g) => (

@@ -1606,7 +1606,7 @@ export class CliBridge {
     const C = MASTER_CHAT.asks.copy;
     const change = this.record({
       key: 'idx_ask_note', to: r.row.text, tool: 'idx_ask_note', what: r.repeated ? C.changeRepeat : C.changeNote, caller, group: 'orchestrate',
-      undo: { kind: 'ask', target: r.row.id, data: { before: (r.repeated ? { ...this.askBefore(r.row, r.before) } : r.row) as unknown as Json, remove: !r.repeated, afterUpdatedAt: r.row.updatedAt } },
+      undo: { kind: 'ask', target: r.row.id, data: { before: (r.repeated ? { ...this.askBefore(r.row, r.before) } : r.row) as unknown as Json, remove: !r.repeated, after: r.row as unknown as Json } },
     });
     return { ...this.askRowOut(r.row), repeated: r.repeated, changed: true, changeId: change.id };
   }
@@ -1632,7 +1632,7 @@ export class CliBridge {
     if (sameJson(r.row as unknown as Json, r.before as unknown as Json)) return { ...this.askRowOut(r.row), changed: false };
     const change = this.record({
       key: 'idx_ask_update', from: r.before.state, to: r.row.state, tool: 'idx_ask_update', what: MASTER_CHAT.asks.copy.changeUpdate, caller, group: 'orchestrate',
-      undo: { kind: 'ask', target: id, data: { before: r.before as unknown as Json, afterUpdatedAt: r.row.updatedAt } },
+      undo: { kind: 'ask', target: id, data: { before: r.before as unknown as Json, after: r.row as unknown as Json } },
     });
     return { ...this.askRowOut(r.row), changed: true, changeId: change.id };
   }
@@ -1759,10 +1759,12 @@ export class CliBridge {
         break;
       }
       case 'ask': {
-        const data = (u.data ?? {}) as { before: AskRow; remove?: boolean; afterUpdatedAt: number };
+        const data = (u.data ?? {}) as { before: AskRow; remove?: boolean; after: AskRow };
         const cur = (await this.rpc()('asks.list', { sessionId: data.before.sessionId, limit: MASTER_CHAT.asks.listMax })).rows.find((r) => r.id === u.target)
           ?? (await this.rpc()('asks.list', { sessionId: data.before.sessionId, state: 'dropped', limit: MASTER_CHAT.asks.listMax })).rows.find((r) => r.id === u.target);
-        if (!cur || cur.updatedAt !== data.afterUpdatedAt) stale();
+        // Undo only while the ask is exactly as that change left it (a later change to it makes this one stale).
+        const same = (x: AskRow, y: AskRow): boolean => x.state === y.state && x.repeatCount === y.repeatCount && x.lastAskedAt === y.lastAskedAt && sameJson(x.handed as unknown as Json, y.handed as unknown as Json) && sameJson(x.answered as unknown as Json, y.answered as unknown as Json);
+        if (!cur || !same(cur, data.after)) stale();
         await this.rpc()('asks.restore', { before: data.before, ...(data.remove === true ? { remove: true } : {}) });
         break;
       }

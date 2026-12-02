@@ -99,7 +99,7 @@ export class AsksService {
     if (!this.on()) return { rows: [], answeredCount: 0, droppedCount: 0 };
     this.scope(p.sessionId);
     const limit = Math.min(p.limit ?? A.listDefault, A.listMax);
-    const all = this.d.db.prepare('SELECT * FROM asks WHERE session_id = ? ORDER BY created_at DESC, id DESC').all(p.sessionId) as AskDb[];
+    const all = this.d.db.prepare('SELECT * FROM asks WHERE session_id = ? ORDER BY created_at DESC, rowid DESC').all(p.sessionId) as AskDb[];
     const keep = (r: AskDb): boolean => (p.projectId === undefined || r.project_id === p.projectId) && (p.state === undefined || r.state === p.state);
     const open = all.filter((r) => keep(r) && (r.state === 'open' || r.state === 'handed'));
     const answeredAll = all.filter((r) => keep(r) && r.state === 'answered');
@@ -113,7 +113,7 @@ export class AsksService {
   /** Open and handed asks, oldest first, for the fresh-start brief. */
   openFor(sessionId: string): AskRow[] {
     if (!this.on()) return [];
-    const rows = this.d.db.prepare("SELECT * FROM asks WHERE session_id = ? AND state IN ('open','handed') ORDER BY created_at ASC, id ASC").all(sessionId) as AskDb[];
+    const rows = this.d.db.prepare("SELECT * FROM asks WHERE session_id = ? AND state IN ('open','handed') ORDER BY created_at ASC, rowid ASC").all(sessionId) as AskDb[];
     return rows.map((r) => this.row(r));
   }
 
@@ -196,7 +196,7 @@ export class AsksService {
   /** The lines of one scope, newest first. */
   decisionsOf(scope: string): DecisionRow[] {
     if (!this.on()) return [];
-    return (this.d.db.prepare('SELECT * FROM decision_notes WHERE scope = ? ORDER BY created_at DESC, id DESC').all(scope) as DecisionDb[]).map((r) => this.decision(r));
+    return (this.d.db.prepare('SELECT * FROM decision_notes WHERE scope = ? ORDER BY created_at DESC, rowid DESC').all(scope) as DecisionDb[]).map((r) => this.decision(r));
   }
 
   decisionsList(p: MethodParams<'decisions.list'>): { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } {

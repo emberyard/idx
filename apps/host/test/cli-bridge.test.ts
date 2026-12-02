@@ -7,6 +7,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { methods, type LabRow, type Message, type WorkRow, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
+import { AsksService } from '../src/work/asks-service.js';
 import { cliBridgeCommand, idxServerSpec, shellPath } from '../src/cli-bridge/command.js';
 import { HIDDEN } from '../src/cli-bridge/guard.js';
 import { CallerIdentity, McpAudit, MemoryItems } from '../src/cli-bridge/orchestrate.js';
@@ -46,6 +47,8 @@ class FakeApp {
     if (!w) throw new RpcError(RpcErrorCode.NotFound, 'That item is not in the work list.');
     return w;
   }
+  /** IDX-1591: the real asks service over the test database (set by the tests that use it). */
+  asksSvc: AsksService | undefined;
   /** IDX-1587 (hand-off): the model list the app holds per account, and the person's default mode for new chats. */
   models: Record<string, Array<Record<string, unknown>>> = {};
   leads: Record<string, string> = {};
@@ -136,6 +139,13 @@ class FakeApp {
       }
       case 'work.link': { const w = this.work(p.id as string); const x = this.s(p.sessionId as string); w.chats.push({ sessionId: x.id, role: 'helper', addedAt: 1, missing: false, title: x.title, state: 'idle' }); return w; }
       case 'work.unlink': { const w = this.work(p.id as string); w.chats = w.chats.filter((c) => c.sessionId !== p.sessionId); return w; }
+      case 'asks.list': return this.asksSvc!.list(p as never);
+      case 'asks.note': return this.asksSvc!.note(p as never);
+      case 'asks.update': return this.asksSvc!.update(p as never);
+      case 'asks.restore': return this.asksSvc!.restore(p as never);
+      case 'decisions.list': return this.asksSvc!.decisionsList(p as never);
+      case 'decisions.note': return this.asksSvc!.decisionNote(p as never);
+      case 'decisions.remove': return this.asksSvc!.decisionRemove(p.id as string);
       default: throw new Error(`fake app has no ${m}`);
     }
   }
@@ -193,6 +203,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_browser: { op: 'read' },
   idx_team_lead: { projectId: P1 }, idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
+  idx_ask_note: { text: 'Ship it' }, idx_ask_update: { id: 'a1', state: 'dropped' }, idx_decision_note: { text: 'Never on Fridays', who: 'person_said' },
 };
 const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 
@@ -846,6 +857,76 @@ describe('IDX-1271 orchestration over the agent server', () => {
       role = { s1: 'all' };
       expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }))).toMatchObject({ chatId: 's3' });
       expect((await asM('s1', 'idx_chat_status', { chatId: 's3' })).ok).toBe(true);
+    });
+
+    describe('asks and decisions (IDX-1591, IDX-1608)', () => {
+      beforeEach(() => {
+        r.app.asksSvc = new AsksService({
+          db: env.deps.db, now: env.deps.now, allowed: () => true, scopeOf: (c) => (role[c] === 'project' ? P1 : role[c] === 'all' ? '*' : null), projectName: () => 'Alpha project',
+          messages: (c) => r.app.msgs[c] ?? [], item: () => undefined, chatExists: (c) => r.app.sessions.some((x) => x.id === c), changed: () => undefined,
+        });
+        r.app.msgs.s1 = [
+          { id: 'um1', sessionId: 's1', role: 'user', ts: 5, parts: [{ type: 'text', text: 'Please ship the pricing page' }] },
+          { id: 'am1', sessionId: 's1', role: 'assistant', ts: 6, parts: [{ type: 'text', text: 'Started a Worker.' }] },
+        ];
+      });
+
+      it('notes an ask, notes a repeat with sameAs (no new row), lists open first, and logs each change with Undo', async () => {
+        const first = await ok(asM('s1', 'idx_ask_note', {}));
+        expect(first).toMatchObject({ text: 'Please ship the pricing page', state: 'open', repeatCount: 1, repeated: false, changed: true, jump: { kind: 'asked', chatId: 's1', messageId: 'um1' } });
+        const again = await ok(asM('s1', 'idx_ask_note', { sameAs: first.id }));
+        expect(again).toMatchObject({ id: first.id, repeatCount: 2, repeated: true });
+        const list = await ok(asM('s1', 'idx_asks_list', {}));
+        expect((list.asks as unknown[]).length).toBe(1);
+        expect(list).toMatchObject({ answeredCount: 0 });
+        expect(bm.state().changes[0]).toMatchObject({ tool: 'idx_ask_note', group: 'orchestrate', caller: 's1', undo: { kind: 'ask' } });
+        // Undo of the repeat puts the old count back; Undo of the first note removes the row
+        await ok(asM('s1', 'idx_undo', { changeId: bm.state().changes[0]!.id }));
+        expect(((await ok(asM('s1', 'idx_asks_list', {}))).asks as Array<{ repeatCount: number }>)[0]!.repeatCount).toBe(1);
+        await ok(asM('s1', 'idx_undo', { changeId: bm.state().changes[1]!.id }));
+        expect((await ok(asM('s1', 'idx_asks_list', {}))).asks).toEqual([]);
+      });
+
+      it('updates an ask (handed, answered) and Undo puts it back; a stale Undo is refused', async () => {
+        const ask = await ok(asM('s1', 'idx_ask_note', { text: 'Ship the page' }));
+        r.app.works.push(item({ id: 'i1', title: 'Pricing page', projectId: P1 }));
+        const a = r.app.asksSvc as unknown as { d: { item: unknown } };
+        a.d.item = (i: string) => (i === 'i1' ? { title: 'Pricing page', ownerChatId: 's2', state: 'working', closed: false, newReply: false, projectId: P1 } : undefined);
+        const handed = await ok(asM('s1', 'idx_ask_update', { id: ask.id, state: 'handed', itemId: 'i1' }));
+        expect(handed).toMatchObject({ state: 'handed', handed: { itemId: 'i1', itemTitle: 'Pricing page', chatId: 's2' }, linked: 'working', jump: { kind: 'handed', chatId: 's2' } });
+        const done = await ok(asM('s1', 'idx_ask_update', { id: ask.id, state: 'answered' }));
+        expect(done).toMatchObject({ state: 'answered', answered: { chatId: 's1', messageId: 'am1' } });
+        expect(await ok(asM('s1', 'idx_ask_update', { id: ask.id, state: 'answered' }))).toMatchObject({ changed: false });
+        const chg = bm.state().changes;
+        expect(await err(asM('s1', 'idx_undo', { changeId: chg[1]!.id }), 'conflict')).toBeTruthy(); // an older change of that ask: stale
+        await ok(asM('s1', 'idx_undo', { changeId: chg[0]!.id }));
+        expect(((await ok(asM('s1', 'idx_asks_list', {}))).asks as Array<{ state: string }>)[0]!.state).toBe('handed');
+        expect(await err(asM('s1', 'idx_ask_update', { id: 'nope', state: 'dropped' }), 'not_found')).toBe(MASTER_CHAT.asks.copy.notFound);
+      });
+
+      it('a decision line is noted with who said it, listed with the asks, and Undo removes it', async () => {
+        const d = await ok(asM('s1', 'idx_decision_note', { text: 'Never deploy on Fridays', who: 'person_said' }));
+        expect(d).toMatchObject({ who: 'person_said', scope: P1, changed: true });
+        await ok(asM('s1', 'idx_decision_note', { text: 'Likes tables', who: 'inferred', scope: 'all' }));
+        const list = await ok(asM('s1', 'idx_asks_list', {}));
+        expect(list.decisions).toMatchObject({ project: [{ text: 'Never deploy on Fridays', who: 'person_said' }], all: [{ text: 'Likes tables', who: 'inferred' }] });
+        await ok(asM('s1', 'idx_undo', { changeId: bm.state().changes[1]!.id }));
+        expect(((await ok(asM('s1', 'idx_asks_list', {}))).decisions as { project: unknown[] }).project).toHaveLength(0);
+      });
+
+      it('only a coordinator chat keeps asks: an ordinary chat is refused, and one coordinator never reads or changes another\'s ask', async () => {
+        for (const [tool, a] of [['idx_ask_note', { text: 'x' }], ['idx_asks_list', {}], ['idx_decision_note', { text: 'x', who: 'inferred' }], ['idx_ask_update', { id: 'x', state: 'dropped' }]] as Array<[string, Record<string, unknown>]>) {
+          expect(await err(asM('s2', tool, a), 'not_allowed'), tool).toBe(MASTER_CHAT.asks.copy.notCoordinator);
+        }
+        const ask = await ok(asM('s1', 'idx_ask_note', { text: 'Mine' }));
+        role = { s1: 'project', s3: 'all' };
+        expect((await ok(asM('s3', 'idx_asks_list', {}))).asks).toEqual([]);
+        expect(await err(asM('s3', 'idx_ask_update', { id: ask.id, state: 'dropped' }), 'not_found')).toBe(MASTER_CHAT.asks.copy.notFound);
+      });
+
+      it('a project coordinator may not file an ask under another project', async () => {
+        expect(await err(asM('s1', 'idx_ask_note', { text: 'x', projectId: P2 }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
+      });
     });
 
     it('a tool outside the list (archive, rename, interrupt, open, set) is refused for a coordinator at default switches, as for an ordinary chat', async () => {
