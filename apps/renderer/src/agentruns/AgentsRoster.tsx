@@ -1,5 +1,5 @@
 import { AGENT_CHOICE_LABEL, AGENT_RUNS } from '#config';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { ModelInfo } from '../host/rpc';
 import { modelLabel } from '../composer/models';
 import { cn } from '../lib/cn';
@@ -64,7 +64,11 @@ function Keys({ e, projectId, chat }: { e: RosterEntry; projectId: string; chat:
   );
 }
 
-function Row({ e, chat, projectId, w, at, onOpen }: { e: RosterEntry; chat: string; projectId: string; w: ReturnType<typeof useWorkers>; at: number; onOpen(id: string): void }) {
+/**
+ * One roster row. `compact` (ticket 1600, the chat column's Work tab) keeps the Agents panel's own row but trims it for a narrow column: the agent and
+ * model move to a second line with the time, the facts and keys lines are left out, and `end` (Stop) and `below` (the helper's jobs) are placed by the caller.
+ */
+export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, end, below }: { e: RosterEntry; chat: string; projectId: string; w: ReturnType<typeof useWorkers>; at: number; onOpen(id: string): void; compact?: boolean; end?: ReactNode; below?: ReactNode }) {
   const identity = useIdentity()(e);
   const mark = { kind: e.cli, profileId: e.profileId, model: e.model ?? undefined };
   const verb = e.state === 'working' && e.flag === 'stuck' ? AGENT_RUNS.panel.stateWord.working : e.word;
@@ -77,18 +81,29 @@ function Row({ e, chat, projectId, w, at, onOpen }: { e: RosterEntry; chat: stri
         <RunDot state={dotState(e)} label={e.word} />
         <CliMark session={mark as never} always bare size="sm" surface="panel" />
         {e.run
-          ? <Button look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className="min-w-0 justify-start text-foreground" aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => onOpen(e.key)}><Truncate text={e.title} /></Button>
+          ? <Button look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className={cn('min-w-0 justify-start text-foreground', compact && 'flex-1 shrink')} aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => onOpen(e.key)}><Truncate text={e.title} /></Button>
           : <Truncate text={e.title} data-run-title className="min-w-0 text-foreground" />}
-        <span className="shrink-0 type-meta text-muted-foreground" data-roster-identity>{identity.text}</span>
-        <span className="flex-1" />
+        {compact ? null : <span className="shrink-0 type-meta text-muted-foreground" data-roster-identity>{identity.text}</span>}
+        {compact ? null : <span className="flex-1" />}
         {e.flag === 'stuck' ? <span data-roster-mark="stuck" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.stuck}</span> : null}
         {e.flag === 'failing' ? <span data-roster-mark="failing" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.failing(e.failedSteps)}</span> : null}
+        {end}
       </div>
       <div className="flex min-w-0 flex-col gap-1.5 pl-6">
         <p className="min-w-0 truncate" data-run-line><span className={cn('font-medium', tone)}>{verb}</span>{e.line ? <span className="text-muted-foreground">{` · ${e.line}`}</span> : null}</p>
-        <Facts e={e} at={at} />
-        <Keys e={e} projectId={projectId} chat={chat} />
+        {compact ? (
+          <p className="flex min-w-0 items-center gap-1.5 type-meta text-muted-foreground" data-roster-identity-line>
+            <Truncate text={identity.text} data-roster-identity className="min-w-0" />
+            <span className="shrink-0 tabular-nums" data-roster-ran title={e.ranMs === null ? undefined : isActive(e.state) ? P.running(ageOf(e.ranMs)) : P.ran(ageOf(e.ranMs))}>{e.ranMs === null ? P.timeNone : ageOf(e.ranMs)}</span>
+          </p>
+        ) : (
+          <>
+            <Facts e={e} at={at} />
+            <Keys e={e} projectId={projectId} chat={chat} />
+          </>
+        )}
         {e.worker ? <WorkerActions row={e.worker} w={w} /> : null}
+        {below}
       </div>
     </div>
   );
@@ -146,13 +161,13 @@ export function AgentsRoster({ chat, projectId, entries, counts, now: at, onOpen
       ) : null}
       {stop.asking ? <StopConfirm className="px-3 pb-1.5" question={P.stopAllAsk(stoppable.length)} onConfirm={stopAll} onCancel={stop.close} /> : null}
       <div role="list" aria-label={AGENT_RUNS.pane.listLabel} className="flex flex-col">
-        {running.map((e) => <Row key={e.key} e={e} chat={chat} projectId={projectId} w={w} at={at} onOpen={onOpen} />)}
+        {running.map((e) => <RosterRow key={e.key} e={e} chat={chat} projectId={projectId} w={w} at={at} onOpen={onOpen} />)}
         {finished.length > 0 ? (
           <div className="px-3 py-2">
             <Button look="text" size="sm" variant="quiet" data-roster-fold aria-expanded={showFinished} onClick={() => setOpen(!showFinished)}>{P.finishedFold(finished.length, showFinished)}</Button>
           </div>
         ) : null}
-        {showFinished ? finished.map((e) => <Row key={e.key} e={e} chat={chat} projectId={projectId} w={w} at={at} onOpen={onOpen} />) : null}
+        {showFinished ? finished.map((e) => <RosterRow key={e.key} e={e} chat={chat} projectId={projectId} w={w} at={at} onOpen={onOpen} />) : null}
       </div>
       <div className="flex items-center gap-2 px-4 pb-3 pt-2 type-meta text-muted-foreground" data-roster-footer><RosterLine counts={counts} /></div>
     </div>

@@ -2930,6 +2930,64 @@ export const CHAT_INFO = {
   },
   /** Rows shown before Show more (tool servers, used tools, outputs). */
   listMax: 6,
+  /** IDX-1600: the chat column as five flat tabs, one open at a time (remembered per window). No fold sits inside a fold in it. */
+  tabs: {
+    label: 'Details sections',
+    work: 'Work', outputs: 'Outputs', usage: 'Usage', context: 'Context', tools: 'Tools',
+    /** The window's own memory of the open tab (sessionStorage key). */
+    memoryKey: 'idx.info.tab',
+    /** Rows listed before the one "Show all (N)" link. */
+    listMax: 5,
+    showAll: (n: number): string => `Show all (${n})`,
+    showLess: 'Show less',
+  },
+  work: {
+    none: 'Nothing is running and nothing has finished.',
+    backgroundJobs: (n: number): string => `${n} background job${n === 1 ? '' : 's'}`,
+    jobs: (n: number, open: boolean): string => `${n} job${n === 1 ? '' : 's'}${open ? ' \u25be' : ' \u203a'}`,
+    finished: (n: number): string => `Finished (${n})`,
+    stop: 'Stop',
+    stopLabel: (name: string): string => `Stop ${name}`,
+    helpers: 'Helpers',
+  },
+  outputsTab: {
+    lead: 'From this chat and its helpers, newest first',
+    none: 'No reports, pictures or changed files yet.',
+    kinds: { report: 'Report', picture: 'Picture', changed: 'Changed file' } as const,
+    thisChat: 'This chat',
+    pathNote: 'Paths are shown from the project folder.',
+    /** Hover text of a file outside the project: its folder (the row shows the file name only). */
+    outside: (folder: string): string => `Outside the project: ${folder}`,
+    /** A helper's work files are listed from what it reported; nothing else is read. */
+    time: 'Time written',
+  },
+  usageTab: {
+    thisChat: 'This chat',
+    planEstimate: 'list-price estimate, not billed on a plan',
+    notReported: 'Not reported',
+    limitsHead: (account: string): string => `${account} limits`,
+    limitsHeadThis: 'This chat\u2019s account limits',
+    otherAccounts: (n: number): string => `Show all (${n} other account${n === 1 ? '' : 's'})`,
+    hideOthers: 'Show less',
+    noLimits: 'This account reports no plan limits.',
+  },
+  contextTab: {
+    windowUsed: (pct: string): string => `${pct} of the window is used`,
+    fills: 'What fills the context, biggest first',
+    byKind: 'By kind',
+    kinds: { memory: 'Memory file', server: 'Tool server', agent: 'Custom agent', skill: 'Skill' } as Readonly<Record<string, string>>,
+    free: (tokens: string): string => `Free: ${tokens}`,
+    quietFolder: (folder: string): string => `In ${folder}`,
+  },
+  toolsTab: {
+    lead: 'Tool servers and their tools',
+    state: { connected: 'connected', 'needs-auth': 'needs sign-in', failed: 'failed', pending: 'starting', disabled: 'off' } as Readonly<Record<string, string>>,
+    tools: (n: number): string => `${n} tool${n === 1 ? '' : 's'}`,
+    noToolsYet: 'no tools yet',
+    total: (n: number): string => `${n} tool${n === 1 ? '' : 's'} in total.`,
+    usedSteps: (n: number): string => `Used in this chat: ${n} step${n === 1 ? '' : 's'}`,
+    openHint: 'Tools of a server open with one click on its row.',
+  },
 } as const;
 
 /**

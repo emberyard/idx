@@ -40,7 +40,10 @@ describe('ticket 1399 agents a chat started on its own', () => {
     // The bare job (no STATUS.log) is listed but never counts as the chat's work (a daemon would keep it Working forever).
     expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(1));
     expect(status).not.toHaveTextContent(/Nothing needs you/);
-    expect(screen.getByRole('region', { name: 'Background work' }).querySelector('[data-info-background]')).toHaveTextContent('1 running · 1 finished');
+    // ticket 1600: the Work tab (open first) counts what runs behind the chat as background jobs, and keeps the finished count on the element.
+    const line = document.querySelector('[data-info-background]')!;
+    expect(line).toHaveTextContent(/^\d+ background jobs?$/);
+    expect(line.getAttribute('data-finished')).toBe('1');
     expect(screen.queryByRole('region', { name: 'Agents in this chat' })).toBeNull();
     info.unmount();
     const { user } = renderWithIdx(<BackgroundBoth />, { client: host(), state: state(agents) });
