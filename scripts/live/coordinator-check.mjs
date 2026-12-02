@@ -411,7 +411,7 @@ section(7, 'CEO', async () => {
   await M.eval(`document.querySelector('[data-app-master-row]').click()`);
   await until('the CEO box on Home', () => M.eval(`!!document.querySelector('[data-home-master-box]')`), WAIT);
   const t0 = Date.now();
-  await typeAndSend('overview', '[data-home-master-box]');
+  await typeAndSend('overview', '[data-home-master-box] textarea[aria-label=Message]');
   W.ceo = await until('the CEO exists', async () => (await host.call('master.get', { projectId: null })).sessionId, WAIT);
   approve.add(W.ceo);
   const t = await turnOf(W.ceo, 'overview', { via: 'ui', since: t0 });

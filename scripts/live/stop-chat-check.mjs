@@ -161,8 +161,8 @@ try {
   const hdr = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); const items = [...(m?.querySelectorAll('[role=menuitem], [role=listbox] [role=option]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); return { items }; })()`);
   // ticket 639: What closing means… left the chat menu for Help (menu bar); Stop chat stays at the end of the top level while the chat runs.
   await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
-  const more = await M.eval(`[...(document.querySelector('[role=menu][aria-label=Chat]')?.querySelectorAll('[role=menuitem], [role=listbox] [role=option]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
-  check('chat menu: Stop chat is under More; What closing means is not in it (Help has it)', more.some((t) => /^Stop\b/.test(t) && /memory|Stays in the list/.test(t)) && !hdr.items.some((t) => t.startsWith('What closing means')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
+  const more = await M.eval(`[...document.querySelectorAll('[role=option], [role=menu][aria-label=Chat] [role=menuitem]')].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
+  check('chat menu: Stop chat is under All actions; What closing means is not in it (Help has it)', more.some((t) => /^Stop\b/.test(t) && /memory|Stays in the list/.test(t)) && !hdr.items.some((t) => t.startsWith('What closing means')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
   await key('Escape'); await sleep(300);
   const helpItem = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help' || i.label === 'Help'); const it = help.submenu.items.find((i) => /^What Closing Means/.test(i.label)); if (it) it.click(); return it ? it.label : null; })()`).catch((e) => String(e));
   check('Help ▸ What Closing Means… is in the menu bar', helpItem === 'What Closing Means…', helpItem);

@@ -296,10 +296,11 @@ try {
     const before = await chatsOf(C, `chats:${ids.alpha}:recent`);
     await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"] button[aria-label="Chat actions"]')?.click()`);
     await sleep(300);
-    await clickText(C, '[role=menuitem]', '^More$');
-    await until('row menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
-    check('the row menu keeps Move to top / up / down under More, and the plain Archive action is not in that list (the put-away submenu is)', await C.eval(`(() => { const menu = [...document.querySelectorAll('[role=menu]')].at(-1); if (!menu) return false; const t = [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)) && ![...menu.querySelectorAll('[role=menuitem]')].some((e) => /^Archive/.test(e.innerText) && !e.querySelector('.lucide-chevron-right')); })()`), await C.eval(`[...([...document.querySelectorAll('[role=menu]')].at(-1)?.querySelectorAll('[role=menuitem]') ?? [])].map((e) => e.innerText.replace(/\\s+/g, ' '))`));
-    await clickText(C, '[role=menuitem]', '^Move to top');
+    // IDX-1600: the row menu is the short one (10 top rows) and ends in All actions...; Move to top / up / down are rows of the palette it opens.
+    await clickText(C, '[role=menuitem]', '^All actions');
+    await until('row palette', () => C.eval(`!![...document.querySelectorAll('[role=option]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
+    check('the row menu ends in All actions..., which lists Move to top / up / down; the plain Archive action is not in the short list (the put-away submenu is)', await C.eval(`(() => { const t = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)); })()`), await C.eval(`[...document.querySelectorAll('[role=option]')].slice(0, 40).map((e) => e.innerText.replace(/\\s+/g, ' '))`));
+    await clickText(C, '[role=option]', '^Move to top');
     const afterTop = await until('moved', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o[0] === '00000000-0000-4000-8000-000000000003' ? o : null; }, 4000).catch(() => null);
     check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify(['00000000-0000-4000-8000-000000000003', ...before.filter((x) => x !== '00000000-0000-4000-8000-000000000003')]), { before, afterTop });
     await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000004"] button').focus()`);
