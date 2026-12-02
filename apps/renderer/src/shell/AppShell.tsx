@@ -143,13 +143,13 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay }: { t
         {/* One work area: the chat, Details and the panes are ONE rounded sheet (radius on its four outer corners, one rim); between them only straight hairlines. */}
         <div data-sheet data-work-area className="flex min-h-0 min-w-0 flex-1">
         <div ref={shellColumn} data-testid="shell-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className={cn('contents', overlay && 'invisible')} inert={overlay ? true : undefined}>{topBar}</div>
+          <div className={cn('contents', overlay != null && 'invisible')} inert={overlay ? true : undefined}>{topBar}</div>
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlaySidebarMounted ? (
               <OverlaySidebar closing={overlaySidebarClosing}>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
-            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} inert={overlay ? true : undefined} className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', overlay && 'invisible')}>{main}</main>
+            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} inert={overlay ? true : undefined} className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', overlay != null && 'invisible')}>{main}</main>
             {asideFullHeight ? null : aside}
           </div>
           {overlay}
