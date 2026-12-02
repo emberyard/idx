@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, INTERRUPT, PROVENANCE, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -131,6 +131,16 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
   return entries;
 }
 
+/** IDX-1605: the CLI's "can't use thinking from another organization" after an account switch: a quiet info line, the CLI's own words in the detail. */
+const switchCache = new WeakMap<NoticePart, NoticePart>();
+function quietSwitch(part: NoticePart): NoticePart {
+  const raw = `${part.title}\n${part.detail ?? ''}`;
+  if (!THINKING_SWITCH.patterns.some((re) => re.test(raw))) return part;
+  let out = switchCache.get(part);
+  if (!out) { out = { ...part, kind: 'info', tone: 'info', title: THINKING_SWITCH.title, detail: raw.trim() }; switchCache.set(part, out); }
+  return out;
+}
+
 function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const { parts } = turn;
   let lastWork = -1;
@@ -140,7 +150,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   while (lead < parts.length && ['notice', 'task', 'context'].includes(parts[lead]!.part.type)) lead += 1;
   const items: TimelineItem[] = [];
   const notice = ({ part, messageId }: { part: Part; messageId: string }) => {
-    if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part });
+    if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part: quietSwitch(part) });
   };
   parts.slice(0, lead).forEach(notice);
   /** The prose that answers the turn: what the agent wrote after its last step (Copy answer, the footer, sent files). */
@@ -586,7 +596,8 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if ('synced' in grp) out.push(grp.synced);
     else {
       const live = i === lastTurn && working;
-      out.push(...withLead(groupItems(grp, live, working, side, taskMsgs, names, summaryLimits), grp.prompt === null, replyModels[i], live));
+      const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
+      out.push(...(!live && grp.prompt === null ? foldEmptyReply(items) : withLead(items, grp.prompt === null, replyModels[i], live)));
     }
   });
   foldCompactions(out);
@@ -684,6 +695,19 @@ function foldHelperJobs(out: TimelineItem[], tasks: readonly TaskPart[]): void {
  * ticket 823: marks the first work or prose row of a turn as its lead, with the turn's usage (the model that answered) when it is known.
  * Copied once per source row and lead (the turn memo hands back the same rows), so an unchanged turn stays the same objects.
  */
+/**
+ * IDX-1605: the whole reply to an automatic notice is an empty acknowledgement ("No response requested."): one quiet "Continued on its own" row
+ * that opens to the text, never an answer bubble. Anything else in the turn (a tool step, a second text, a summary) keeps the turn as it is.
+ */
+const emptyReplyCache = new WeakMap<TimelineItem, TimelineItem>();
+function foldEmptyReply(items: TimelineItem[]): TimelineItem[] {
+  const only = items.length === 1 ? items[0]! : undefined;
+  if (only?.kind !== 'text' || only.streaming || !EMPTY_REPLIES.isEmpty(only.text)) return items;
+  let row = emptyReplyCache.get(only);
+  if (!row) { row = { kind: 'notice', id: only.id, part: { type: 'notice', kind: 'info', title: PROVENANCE.copy.onItsOwn, ...(only.text.trim() ? { detail: only.text.trim() } : {}) } }; emptyReplyCache.set(only, row); }
+  return [row];
+}
+
 const leadCache = new WeakMap<TimelineItem, Map<string, TimelineItem>>();
 function withLead(items: TimelineItem[], self: boolean, model?: ReplyModel, live = false): TimelineItem[] {
   const at = items.findIndex((i) => i.kind === 'work' || i.kind === 'text');

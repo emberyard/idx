@@ -58,6 +58,9 @@ export function runOf(item: AgentItem, now: number, asks: readonly Permission[] 
   let line: string | null;
   if (ask) {
     runState = 'needs'; word = AGENT_RUNS.states.needs; reason = { kind: 'asks', what: askText(ask) }; line = AGENT_RUNS.asks(askText(ask));
+  } else if (!item.live && item.task?.status === 'stopped' && item.task.error === AGENT_RUNS.restartReason) {
+    // IDX-1605: cut by an app restart: never Done. A resumed helper is a new running row (the roster drops this one).
+    runState = 'stopped'; word = AGENT_RUNS.stoppedByRestart; reason = { kind: 'stopped' }; line = agentResultLine(item);
   } else if (state.glyph === 'working') {
     runState = 'working'; word = AGENT_RUNS.states.working; line = agentResultLine(item) ?? AGENT_RUNS.startingLine;
   } else if (denial || (item.call.isError && isHookDenied(item.call))) {
