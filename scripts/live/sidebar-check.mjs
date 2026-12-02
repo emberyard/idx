@@ -200,6 +200,7 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
+    await C.eval(`window.__idxTest.prefs.getState().update({ chatListPerProject: 10 })`); // IDX-1593: the list caps at 4 rows now; the seed has more
     // IDX-1433: design v5 has no Needs you section and no "This project" section in a main window: a pinned chat is listed once in Pinned (all projects), then Projects (every open project, the one in front included), then Chats.
     // ticket 1563: one column, no switch: Needs you only while a chat waits, then Pinned, then the Chats section, then the Projects section (each folds, remembered).
     check('no Chats | Projects switch', await C.eval(`!document.querySelector('[data-testid=sidebar-switch], [data-testid=sidebar-switch-chats], [data-testid=sidebar-switch-projects]')`), null);
@@ -208,7 +209,8 @@ try {
     // Each section folds and remembers; folding Projects lets Chats fill the column, and the folded header is one line.
     await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
     await until('projects folded', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false'`), 4000).catch(() => null);
-    check('Projects folded: one header line, Chats still listed', await C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false' && !document.querySelector('[data-sidebar-section=other-projects] [data-project-row]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), null);
+    await until('project rows hidden', () => C.eval(`![...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].some((e) => e.getBoundingClientRect().height > 0)`), 4000).catch(() => null); // IDX-1593: the fold animates
+    check('Projects folded: one header line, Chats still listed', await C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false' && ![...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].some((e) => e.getBoundingClientRect().height > 0) && /* IDX-1593: a folded section keeps its rows in the page, hidden */ document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await C.eval(`({ exp: document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded'), rows: document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]').length, quick: document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length, sections: [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section')) })`));
     await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
     await until('projects open', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'true'`), 4000).catch(() => null);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
@@ -258,9 +260,10 @@ try {
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.beta)}, true); return 1`);
     check('a waiting chat is counted on the sidebar Inbox icon and is a row with the needs mark under its own project (no Needs you section)', await until('counted', async () => {
       const bellCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
-      const mark = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] [data-row-mark-kind=needs]')?.getAttribute('aria-label') ?? ''`);
+      // IDX-1593: ticket 1563 brought the Needs you section back (only while a chat waits): the chat is a row there (and under its project when that project is open).
+      const mark = await C.eval(`document.querySelector('[data-chat-row="${waitId}"] [data-row-mark-kind=needs]')?.getAttribute('aria-label') ?? ''`);
       const section = (await sections(C)).includes('needs-you');
-      return bellCount === '1' && mark && !section ? true : null;
+      return bellCount === '1' && mark && section ? true : null;
     }, 5000).catch(() => false));
     await T(C, `return s.actions.openChat(${JSON.stringify(ids.beta)}, ${JSON.stringify(waitId)}).then(() => 1)`);
     check('opening that chat brings its project to the front', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
