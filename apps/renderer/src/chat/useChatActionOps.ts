@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { preload } from '../host/preload';
 import { useRewind } from '../rewind/rewindStore';
 import { useActions, useClient, useIdxStore } from '../store/context';
+import { popOutSpecOf } from '../store/selectors';
 import { useSessionActions } from '../store/sessionActions';
 import type { ChatActionOps } from './chatActions';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
@@ -59,7 +60,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
           toast({ title, tone: r.status === 'ok' ? 'success' : 'error' });
         }, () => toast({ title: C.failed, tone: 'error' }));
       },
-      popOut: () => { const s = session(); if (s) void actions.popOut({ kind: 'session', projectId: s.projectId, ref: { sessionId } }); },
+      popOut: () => { const s = session(); if (s) void actions.popOut(popOutSpecOf(s)); },
       dockBack: (viewId) => void (viewId ? actions.dockBack(viewId) : actions.dockBack()),
       goToWindow: (viewId) => void preload().views.focus(viewId),
       // The Chat | Terminal switch: a started chat asks once before the CLI takes it (one writer at a time).

@@ -14,6 +14,8 @@ import { createIdxStore } from '../store/store';
 import { useLabsStore } from '../store/labs';
 import { MasterChatContext } from './MasterChatContext';
 import { MasterRow } from './MasterRow';
+import { AppMasterRow } from './AppMasterRow';
+import { getPreloadMock } from '../test/preloadMock';
 import { MasterWorkPanel } from './MasterWorkPanel';
 import { MasterWorkerAsks } from './MasterWorkerAsks';
 import { masterIdOf } from './masterId';
@@ -271,6 +273,50 @@ describe('IDX-1587 rename: the role names', () => {
     };
     expect(ids({ m1: named })).toContain('useDefaultName');
     expect(ids({ m1: master })).not.toContain('useDefaultName');
+  });
+});
+
+describe('IDX-1587: the CEO and Team Lead rows have the chat row menu', () => {
+  const open = async (user: ReturnType<typeof renderWithIdx>['user'], name: RegExp) => {
+    await user.pointer({ keys: '[MouseRight]', target: await screen.findByRole('button', { name }) });
+    return await screen.findByRole('menu');
+  };
+  it('a Team Lead with a chat: Pop out and Rename are there; Pin and Archive are not; Pop out sends the role, not the chat id', async () => {
+    const client = createFakeHost({ 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const { user } = renderWithIdx(<MasterRow projectId={P} nested />, { client, state: { ...state({ m1: master }), live: { m1: true } } });
+    const menu = await open(user, /Team Lead/);
+    expect(within(menu).getByRole('menuitem', { name: /Pop out to new window/ })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: /^Rename/ })).toBeTruthy();
+    expect(within(menu).queryByRole('menuitem', { name: /^Pin/ })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Archive' })).toBeNull();
+  });
+  it('a Team Lead with NO chat yet can still be popped out: no session is made, the window is asked for by role', async () => {
+    const popOut = getPreloadMock().views.popOut;
+    const client = createFakeHost({ 'master.get': () => ({ sessionId: null }), 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const { user } = renderWithIdx(<MasterRow projectId={P} nested />, { client, state: state() });
+    const menu = await open(user, /Team Lead/);
+    expect(within(menu).queryByRole('menuitem', { name: /^Rename/ })).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: /Pop out to new window/ }));
+    expect(popOut).toHaveBeenCalledWith({ kind: 'session', projectId: P, ref: { master: 'project' } });
+    expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'master.ensure')).toBe(false);
+  });
+  it('the CEO row has the same menu; with no chat it pops out by role', async () => {
+    const popOut = getPreloadMock().views.popOut;
+    const client = createFakeHost({ 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const { user } = renderWithIdx(<AppMasterRow />, { client, state: state() });
+    const menu = await open(user, /CEO/);
+    await user.click(within(menu).getByRole('menuitem', { name: /Pop out to new window/ }));
+    expect(popOut).toHaveBeenCalledWith({ kind: 'session', projectId: P, ref: { master: 'app' } });
+  });
+  it('a coordinator in its own window shows the usual mark and a click focuses that window', async () => {
+    const focus = getPreloadMock().views.focus;
+    const client = createFakeHost({ 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const views = { v1: { id: 'v1', kind: 'session' as const, projectId: P, ref: { master: 'project' as const }, windowId: 'vw1', homeWindowId: 'w1', createdAt: 1 } };
+    const { user } = renderWithIdx(<MasterRow projectId={P} nested />, { client, state: { ...state({ m1: master }), views } });
+    const btn = await screen.findByRole('button', { name: /Team Lead/ });
+    expect(within(btn).getByLabelText('Open in its own window')).toBeTruthy();
+    await user.click(btn);
+    expect(focus).toHaveBeenCalledWith('v1');
   });
 });
 

@@ -3190,6 +3190,11 @@ export const CHAT_ACTIONS = {
     answerFirst: 'Answer the request first',
     noShellBlock: 'No shell command in the last answer',
     nothingToSummarise: 'Nothing said yet',
+    /** IDX-1587: a CEO or Team Lead chat is not archived from its row. */
+    coordinatorArchive: 'A CEO or Team Lead chat is not archived from here',
+    /** IDX-1587: a CEO or Team Lead with no chat yet (a draft until the first send). */
+    draftRename: 'Send a first message to name it',
+    draftBeside: 'Send a first message to put it beside another chat',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;

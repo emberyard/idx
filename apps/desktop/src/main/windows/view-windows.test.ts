@@ -226,6 +226,14 @@ describe('restore (IDX-7)', () => {
     assertInvariant(s);
   });
 
+  it('IDX-1587: a CEO or Team Lead window (a view by role, no chat id) restores after a relaunch, even with no chat yet', async () => {
+    const lead: ViewSpec = { kind: 'session', projectId: 'p1', ref: { master: 'project' } };
+    const s = await setup([win('w1', ['p1']), vw('vw1')], [view('v1', 'vw1', lead)]);
+    expect(s.open().map((h) => h.windowId).sort()).toEqual(['vw1', 'w1']);
+    expect(s.host.views.map((v) => v.id)).toEqual(['v1']);
+    assertInvariant(s);
+  });
+
   it('a view window restores even when its home window does not; dock back then opens the project', async () => {
     const s = await setup([vw('vw1')], [view('v1', 'vw1')]);
     expect(s.wm.kindOf('vw1')).toBe('view');

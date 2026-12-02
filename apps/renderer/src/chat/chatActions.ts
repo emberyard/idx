@@ -66,6 +66,10 @@ export interface ChatFacts {
   forkToCli?: boolean;
   /** ticket 1587 (rename): a CEO or Team Lead chat that carries the person's own name (Use the default name is offered). */
   masterNamed?: boolean;
+  /** ticket 1587: a CEO or Team Lead chat: always pinned (no Pin row), not archived from a menu. */
+  coordinator?: boolean;
+  /** ticket 1587: a CEO or Team Lead with no chat yet (a draft until the first send): it can leave for its own window; nothing else applies. */
+  draft?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
@@ -175,6 +179,16 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     simpler: isSimpler(),
     forkToCli: labs.allows(CHAT_MEMORY.labId, { projectId: session.projectId }),
     masterNamed: session.role === 'master' && session.masterName !== undefined,
+    ...(session.role === 'master' ? { coordinator: true } : {}),
+  };
+}
+
+/** ticket 1587: the facts of a CEO or Team Lead that has no chat yet. `poppedViewId` is the window it already has, if any. */
+export function coordinatorDraftFacts(o: { inFront: boolean; poppedViewId: string | null; inViewWindow: boolean }): ChatFacts {
+  return {
+    sessionId: '', cli: null, started: false, live: false, pinned: true, working: false, inFront: o.inFront, inViewWindow: o.inViewWindow, poppedViewId: o.poppedViewId, chatTerm: false,
+    toggle: { state: 'hidden' } as ChatTerminalToggle, hasMessages: false, lastPromptId: null, hasAnswer: false, hasShellBlock: false, hasResume: false, flagged: false, turn: null, turnCause: null,
+    coordinator: true, draft: true,
   };
 }
 
@@ -199,9 +213,9 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
       ...(DANGER[id] ? { destructive: true as const } : {}),
     });
   };
-  add('rename', ops.rename);
+  add('rename', ops.rename, f.draft ? { disabled: true, reason: R.draftRename } : {});
   if (f.masterNamed && ops.useDefaultName) add('useDefaultName', ops.useDefaultName);
-  add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned));
+  if (!f.coordinator) add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned)); // a CEO / Team Lead is always pinned: it has its own row
   addPutAway(f, ops, add);
   addTail(f, ops, add);
   return out;
@@ -243,7 +257,7 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   add('rewind', ops.rewind, { disabled: rewindReason !== undefined, ...(rewindReason ? { reason: rewindReason } : {}) });
   // ticket 232: frees this chat's memory and keeps it in the list; a busy chat asks first.
   add('stop', ops.stop, { disabled: !f.live, ...(f.live ? {} : { reason: CHAT_STOP.copy.menuAlready }) });
-  add('archive', ops.archive);
+  add('archive', ops.archive, f.coordinator ? { disabled: true, reason: R.coordinatorArchive } : {});
   if (ops.summarise) {
     const ready = f.hasMessages || f.started;
     add('summarise', ops.summarise, { disabled: !ready, ...(ready ? {} : { reason: R.nothingToSummarise }) });
@@ -265,7 +279,8 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   const nothingToCopy = !f.hasMessages && !f.started;
   if (ops.copyTranscript) add('copyTranscript', ops.copyTranscript, { disabled: nothingToCopy, reason: R.copyEmpty });
   if (ops.copyMarkdown) add('copyMarkdown', ops.copyMarkdown, { disabled: nothingToCopy, reason: R.copyEmpty });
-  if (ops.openColumn) add('openColumn', ops.openColumn);
+  if (f.draft) add('openColumn', () => undefined, { disabled: true, reason: R.draftBeside });
+  else if (ops.openColumn) add('openColumn', ops.openColumn);
   if (ops.copyId) add('copyId', ops.copyId);
   if (ops.copyResume && f.hasResume) add('copyResume', ops.copyResume);
 }
