@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Part } from '../src/schemas/index.js';
 import { TURN_ACTUALS } from '../src/config.js';
-import { chatClockLabel, chatMeasure, chatWallMs, measuredContext, measuredTitle, measureFigures, openTurnStartedAt, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
+import { chatClockLabel, chatMeasure, withCorrectedCosts, chatWallMs, measuredContext, measuredTitle, measureFigures, openTurnStartedAt, overExpectation, parseExpectation, sumMeasures, turnMeasure, withoutExpectation } from '../src/measured.js';
 
 const usage = (o: Partial<Extract<Part, { type: 'usage' }>> = {}): Part => ({ type: 'usage', inputTokens: 1000, outputTokens: 12_400, durationMs: 833_000, costUsd: 0, totalCostUsd: 0, totalTokens: 0, ...o });
 const sys = (...parts: Part[]) => ({ role: 'system', parts });
@@ -118,5 +118,26 @@ describe('IDX-739 the Expected line is display-only', () => {
     const t = 'a\nExpected: soon\nExpected: 5 min\nb';
     expect(parseExpectation(t)?.label).toBe('5 min');
     expect(withoutExpectation(t)).toBe('a\nExpected: soon\nb');
+  });
+});
+
+describe('IDX-1519 a running total is not one reply\'s cost', () => {
+  // Shape found in a real chat: after a resume the CLI restored the earlier total, and the old driver booked it as that reply's cost.
+  const reply = (cost: number, total: number) => sys({ type: 'worked', durationMs: 10_000, toolCount: 1 }, usage({ costUsd: cost, totalCostUsd: total, outputTokens: 900 }));
+  const chat = [reply(1.4, 1.4), reply(5.6, 7.0), reply(2.7, 9.7), reply(10.1, 10.1) /* resumed: restored total booked whole, real reply 0.4 */, reply(7.6, 17.7)];
+  it('sums to the running total, not more', () => {
+    const stored = chat.reduce((n, m) => n + (m.parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd, 0);
+    expect(stored).toBeCloseTo(27.4, 6); // before: the chat shows $27.40 for $17.70 of real spend
+    expect(chatMeasure(chat).costUsd).toBeCloseTo(17.7, 6); // after
+  });
+  it('a reply costs the change in the total; a total that went down started over; the first reply of a window keeps its figure', () => {
+    const fixed = withCorrectedCosts([reply(8, 8), reply(40, 50), reply(3, 3), reply(0.5, 3.5)]);
+    expect(fixed.map((m) => (m.parts.find((p) => p.type === 'usage') as { costUsd: number }).costUsd)).toEqual([8, 42, 3, 0.5]);
+  });
+  it('keeps what was not reported: no total, a zero total, a null cost stay as stored; tokens are never touched; same array when nothing changes', () => {
+    const msgs = [reply(1, 1), sys(usage({ costUsd: null, totalCostUsd: null })), sys(usage({ costUsd: 0, totalCostUsd: 0 })), reply(2, 3)];
+    expect(withCorrectedCosts(msgs)).toBe(msgs);
+    const fixed = withCorrectedCosts([reply(1, 1), reply(9, 4)]);
+    expect((fixed[1]!.parts.find((p) => p.type === 'usage') as { costUsd: number; outputTokens: number }).outputTokens).toBe(900);
   });
 });

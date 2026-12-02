@@ -1,4 +1,5 @@
 import { PRICE_TABLE } from '#config';
+import { withCorrectedCosts } from '@idx/protocol/measured';
 import type { Message } from '../host/rpc';
 
 type Row = (typeof PRICE_TABLE.rows)[number];
@@ -59,7 +60,7 @@ export function chatTotals(messages: readonly Message[], now: number): ChatTotal
     return hit.totals;
   }
   const t: ChatTotals = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, estimated: false, reported: false, unpriced: 0, pricedAs: undefined, unpricedModel: undefined };
-  for (const m of messages) {
+  for (const m of withCorrectedCosts(messages)) {
     for (const p of m.parts) {
       if (p.type !== 'usage') continue;
       t.turns += 1;
