@@ -52,9 +52,9 @@ export const HOME_PAGE = {
   /** Longest reason / summary line (characters) kept for a row. */
   summaryChars: 180,
   copy: {
-    title: 'Inbox',
-    navLabel: 'Inbox',
-    paletteCommand: 'Inbox',
+    title: 'Home',
+    navLabel: 'Home',
+    paletteCommand: 'Home',
     countsNothing: 'Nothing needs you',
     /** IDX-1259 (pages): the page's keys, said once under Needs you. The card's own keys sit on its buttons. */
     keyHints: [
@@ -66,7 +66,39 @@ export const HOME_PAGE = {
     ],
     /** The working and done pieces of the counts line, after the needs-you piece. */
     countsRest: (working: number, done: number) => ` · ${working} working · ${done} done today`,
-    columns: { needs: 'Needs you', working: 'Working', done: 'Done today', failed: 'Failed' },
+    columns: { needs: 'Needs you', working: 'Working', done: 'Finished today', failed: 'Failed' },
+    /** IDX-1602: the one list. Three plain groups, each an empty line when it has nothing (no icon over it). */
+    list: {
+      emptyNeeds: 'Nothing needs you',
+      emptyWorking: 'Nothing is working',
+      emptyDone: 'Nothing finished yet today',
+      answer: 'Answer',
+      open: 'Open',
+      review: 'Review',
+      hideAnswer: 'Hide',
+      working: 'Working now',
+      helpers: (n: number) => (n === 1 ? '1 helper' : `${n} helpers`),
+      /** The agent and model line of a working row: reported names only; nothing reported = nothing said. */
+      agentModel: (agent: string, model: string | null) => (model ? `${agent} · ${model}` : agent),
+      /** A finished chat that wrote nothing readable. */
+      noSummary: 'Finished without a written answer',
+      /** The ask of a row that waits on you, when the request names nothing more. */
+      askPlan: 'Plan ready for your OK',
+      askForm: 'A form waits for your answer',
+      askQuestions: 'Several questions wait for you',
+      askTerminal: 'Waiting for you in the terminal',
+      askLoading: 'Loading the request…',
+      askLimit: 'Stopped at a usage limit',
+      askFailed: 'Stopped with an error',
+      /** The two quiet links under the list. */
+      unsavedLink: (n: number) => (n === 1 ? '1 project has unsaved work' : `${n} projects have unsaved work`),
+      ticketsLink: (n: number) => (n === 1 ? '1 ticket in your chats' : `${n} tickets in your chats`),
+      listClose: 'Close',
+      /** The limit line under the title: "<account> 82% used this week · resets Fri 03:30". */
+      limitLine: (account: string, used: string, window: string, resets: string) => `${account} ${used} used ${window} · ${resets}`,
+      limitWindowWeek: 'this week',
+      limitWindowOther: (name: string) => `in the ${name} window`,
+    },
     empty: {
       needs: 'All clear',
       working: 'No chat is working',
@@ -89,7 +121,7 @@ export const HOME_PAGE = {
       explain: [
         { id: 'needs', word: 'Needs you', line: 'A request waiting for your OK or an answer' },
         { id: 'working', word: 'Working', line: 'Chats that are busy right now' },
-        { id: 'done', word: 'Done today', line: 'What finished, with a way into the changes' },
+        { id: 'done', word: 'Finished today', line: 'What finished, with a way into the changes' },
       ],
       /** ticket 1259 (large display): the small invented Inbox drawn beside the empty state. */
     },

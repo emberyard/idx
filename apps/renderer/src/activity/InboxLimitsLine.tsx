@@ -1,6 +1,6 @@
-import { limitPercentText, limitUsed } from '@idx/protocol/limit-view';
+import { HOME_PAGE } from '@idx/protocol/config-home';
+import { limitUsed } from '@idx/protocol/limit-view';
 import { LIMIT_VIEW, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
-import { CircleAlert, TriangleAlert } from 'lucide-react';
 import { useMemo } from 'react';
 import { useAccountMeta } from '../accounts/meta';
 import { useNow } from '../lib/useNow';
@@ -11,12 +11,14 @@ import { Button, limitTextTone } from '../ui';
 import { cn } from '../lib/cn';
 
 const L = USAGE_ACTIVITY.page.copy.limits;
+const HOME = HOME_PAGE.copy.list;
 
 /**
- * ticket 1165 (wave 4): the one line the Inbox shows, at its right, only while an account's headline limit is at the warn line (80%) or over:
- * "Near limit · Claude Max · weekly 91% · resets Thu 09:00", or "Limit reached" in the failure colour. Click opens Activity. Nothing otherwise.
+ * IDX-1602: the one quiet line Home shows under its title, only while an account's headline limit is at the warn line (80%) or over:
+ * an amber dot and "Account A 82% used this week · resets Fri 03:30". Used, never left. A reached limit is the same line in the failure colour.
+ * Click opens Activity. Nothing otherwise.
  */
-export function InboxLimitsLine({ inline = false }: { /** ticket 1259 (pages): drawn in the Inbox header, at the title's right, instead of a strip above the page. */ inline?: boolean } = {}) {
+export function InboxLimitsLine() {
   const actions = useActions();
   const profiles = useIdx((s) => s.profiles);
   const usage = useAccountMeta((s) => s.usage);
@@ -26,13 +28,14 @@ export function InboxLimitsLine({ inline = false }: { /** ticket 1259 (pages): d
   if (!worst) return null;
   const { account, window: w, state } = worst;
   const reached = state === 'reached';
-  const parts = [account.label, `${w.short.toLowerCase()}${w.percent !== undefined ? ` ${limitPercentText(limitUsed(w.percent))}` : ''}`, w.resetsAt === undefined ? L.resetsUnknown : `resets ${clockText(w.resetsAt, now)}`];
-  const button = (
-      <Button variant="quiet" size="sm" data-testid="inbox-limits-line" data-state={state} onClick={() => actions.openActivity()} className="max-w-full gap-2 tabular-nums">
-        {reached ? <CircleAlert aria-hidden className={cn('size-icon-sm shrink-0', limitTextTone(state))} /> : <TriangleAlert aria-hidden className={cn('size-icon-sm shrink-0', limitTextTone(state))} />}
-        <span className={cn('shrink-0 font-medium', limitTextTone(state))}>{reached ? LIMIT_VIEW.copy.reached : LIMIT_VIEW.copy.low}</span>
-        <span className="truncate">{parts.join(' · ')}</span>
-      </Button>
+  const used = limitUsed(w.percent);
+  const week = /week|seven|weekly/i.test(`${w.short} ${w.role ?? ''}`);
+  const text = HOME.limitLine(account.label, used === undefined ? LIMIT_VIEW.copy.notReported : `${used}%`, week ? HOME.limitWindowWeek : HOME.limitWindowOther(w.short.toLowerCase()),
+    w.resetsAt === undefined ? L.resetsUnknown : `resets ${clockText(w.resetsAt, now)}`);
+  return (
+    <Button look="text" variant="quiet" size="sm" data-testid="inbox-limits-line" data-state={state} onClick={() => actions.openActivity()} className="-ml-2 max-w-full self-start gap-2 tabular-nums">
+      <span aria-hidden data-testid="home-limit-dot" className={cn('size-1.5 shrink-0 rounded-full', reached ? 'bg-danger' : 'bg-attn')} />
+      <span className={cn('truncate', limitTextTone(state))}>{text}</span>
+    </Button>
   );
-  return inline ? button : <div className="flex justify-end px-page-gutter pt-3">{button}</div>;
 }

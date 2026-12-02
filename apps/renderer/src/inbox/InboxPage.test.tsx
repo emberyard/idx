@@ -33,15 +33,18 @@ const result = (sessionId: string, o: Partial<ChatResult> = {}): ChatResult => (
   files: { count: 3, add: 12, del: 2, list: [], diff: true }, workedMs: 60_000, steps: 4, ...o,
 } as ChatResult);
 
-function seed(extra: { chatAgents?: Record<string, unknown[]>; sessions?: ReturnType<typeof makeSession>[]; permissions?: ReturnType<typeof makePermission>[]; attention?: ReturnType<typeof makeAttention>[]; results?: ChatResult[]; handlers?: Parameters<typeof createFakeHost>[0] } = {}) {
+function seed(extra: { chatAgents?: Record<string, unknown[]>; sessions?: ReturnType<typeof makeSession>[]; permissions?: ReturnType<typeof makePermission>[]; attention?: ReturnType<typeof makeAttention>[]; results?: ChatResult[]; handlers?: Parameters<typeof createFakeHost>[0]; keepClosed?: boolean } = {}) {
   const sessions = extra.sessions ?? [];
   const perms: Record<string, ReturnType<typeof makePermission>[]> = {};
   for (const p of extra.permissions ?? []) (perms[p.sessionId] ??= []).push(p);
   const client = createFakeHost({ 'session.results': () => extra.results ?? [], ...extra.handlers });
-  return renderWithIdx(<InboxPage />, {
+  const view = renderWithIdx(<InboxPage />, {
     client,
     state: { connection: 'open', projects: P, windowProjectIds: ['p1', 'p2'], sessions: Object.fromEntries(sessions.map((s) => [s.id, s])), permissions: perms, attention: extra.attention ?? [], view: 'home', ...(extra.chatAgents ? { chatAgents: extra.chatAgents as never } : {}) },
   });
+  // IDX-1602: a waiting chat is one line; Answer opens its request card under it. Most of these tests are about the card, so open every one.
+  if (!extra.keepClosed) for (const b of screen.queryAllByTestId('home-answer')) fireEvent.click(b);
+  return view;
 }
 
 afterEach(() => { vi.useRealTimers(); });
@@ -60,15 +63,12 @@ describe('IDX-1478: every running agent across projects in one place', () => {
     const row = within(col).getAllByTestId('inbox-working-row').find((r) => r.getAttribute('data-session') === 'lead')!;
     expect(row).toBeTruthy();
     expect(within(row).getByTestId('row-agents-count')).toHaveTextContent(CHAT_AGENTS.copy.count(1));
-    const agents = within(row).getAllByTestId('inbox-working-agent');
-    expect(agents).toHaveLength(1);
-    expect(agents[0]).toHaveTextContent('Fix lane 11');
-    expect(within(agents[0]!).getByTestId('inbox-working-agent-state')).toHaveTextContent(CHAT_AGENTS.copy.working);
-    // No turn to stop on this row: each agent's own Stop lives in Details.
-    expect(within(row).queryByTestId('row-stop')).toBeNull();
+    // IDX-1602: the row names the program it runs in one line; the ended lane is not listed.
+    expect(within(row).getByTestId('row-step')).toHaveTextContent('Fix lane 11');
+    expect(row).not.toHaveTextContent('Fix lane 12');
     // Idle versus waiting on you read differently: the waiting chat is in Needs you, never in Working.
     expect(within(col).queryAllByTestId('inbox-working-row').map((r) => r.getAttribute('data-session'))).not.toContain('w1');
-    expect(within(screen.getByTestId('inbox-col-needs')).getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toContain('w1');
+    expect(within(screen.getByTestId('inbox-col-needs')).getAllByTestId('home-needs-row').map((r) => r.getAttribute('data-session'))).toContain('w1');
   });
 });
 
@@ -81,8 +81,8 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(screen.getByTestId('inbox-col-needs')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-working')).toBeInTheDocument();
     expect(screen.getByTestId('inbox-col-done')).toBeInTheDocument();
-    expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.calm.title);
-    await waitFor(() => expect(screen.getByTestId('inbox-empty-done')).toHaveTextContent(HOME_PAGE.copy.empty.done));
+    expect(screen.getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.list.emptyNeeds);
+    await waitFor(() => expect(screen.getByTestId('inbox-empty-done')).toHaveTextContent(HOME_PAGE.copy.list.emptyDone));
     expect(screen.getByTestId('inbox-counts')).toHaveTextContent('Nothing needs you · 1 working · 0 done today');
   });
 
@@ -345,7 +345,7 @@ describe('the Inbox page (IDX-1163)', () => {
         sessions: { ...s.sessions, z: waiting('z', 60) }, permissions: { ...s.permissions, z: [ask('z', 60)] }, attention: [...s.attention, item('z', 60)],
       }));
     });
-    expect(screen.getAllByTestId('inbox-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a', 'z']);
+    expect(screen.getAllByTestId('home-needs-row').map((r) => r.getAttribute('data-session'))).toEqual(['b', 'a', 'z']);
   });
 
   it('keyboard: J and K move between rows across columns, Enter opens the chat, 1 allows and 3 denies the active row', async () => {
@@ -375,7 +375,7 @@ describe('the Inbox page (IDX-1163)', () => {
     await waitFor(() => expect(store.getState().view).toBe('chat'));
   });
 
-  it('a allows the focused row and d denies it; a long run is its own line and leaves Done', async () => {
+  it('a allows the focused row and d denies it; a long run is a line under Finished today', async () => {
     const answered = vi.fn(() => ({}));
     const long = result('long', { workedMs: 11 * 60_000, spokenSummary: 'A long edit.', finishedAt: NOW - 2 * MIN });
     // Low risk holds the answer for undo, and Deny stays on the row, so a then d is one card.
@@ -395,9 +395,10 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(within(rowOf('a')).getByTestId('approval-undo')).toBeInTheDocument();
     key('d');
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', decision: 'deny' }));
-    await waitFor(() => expect(screen.getByTestId('inbox-extra')).toHaveAttribute('data-kind', 'longRun'));
-    expect(screen.getByTestId('inbox-extra')).toHaveTextContent('A long edit.');
-    expect(screen.queryByTestId('inbox-done-row')).toBeNull();
+    // IDX-1602: a long run is an ordinary line in Finished today (one list, three groups).
+    await waitFor(() => expect(screen.getByTestId('inbox-done-row')).toHaveAttribute('data-session', 'long'));
+    expect(screen.getByTestId('inbox-done-row')).toHaveTextContent('A long edit.');
+    expect(screen.queryByTestId('inbox-extra')).toBeNull();
   });
 
   it('keys do nothing while typing in a field', async () => {
@@ -425,7 +426,7 @@ describe('the Inbox page (IDX-1163)', () => {
     } finally { ro.restore(); }
   });
 
-  it('Working: a plain "Working" with elapsed time when nothing is known; the host note when it has one; Stop asks the host', async () => {
+  it('Working: a plain "Working" with elapsed time when nothing is known; the host note when it has one; Open leads to the chat', async () => {
     const release = vi.fn(() => ({ stopped: true }));
     const started = NOW - 125_000;
     const { user, store } = seed({
@@ -435,12 +436,13 @@ describe('the Inbox page (IDX-1163)', () => {
     act(() => { store.setState({ activity: { w2: { kind: 'compacting' } } }); });
     const rows = screen.getAllByTestId('inbox-working-row');
     expect(rows.map((r) => r.getAttribute('data-session'))).toEqual(['w1', 'w2']);
-    expect(within(rows[0]!).queryByTestId('row-step')).toBeNull(); // no data: nothing after the title, never a filler word
+    expect(within(rows[0]!).getByTestId('row-step')).toHaveTextContent('Build it'); // nothing known about the step: the chat's own name, never a filler word
     expect(within(rows[0]!).getByTestId('row-elapsed')).toHaveTextContent(/^2m/);
     // The step is read at the shared one-second tick, not subscribed to: it shows within a second.
     await waitFor(() => expect(within(screen.getAllByTestId('inbox-working-row')[1]!).getByTestId('row-step')).toHaveTextContent(/\S/), { timeout: 3000 });
-    await user.click(within(rows[0]!).getByTestId('row-stop'));
-    expect(release).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'w1' }));
+    expect(within(rows[0]!).getByTestId('home-open')).toHaveTextContent('Open');
+    expect(release).not.toHaveBeenCalled(); // IDX-1602: Home never stops a chat; Open leads to it
+    void user;
   });
 
   it('Working shows 12 and then "Show n more"', async () => {
@@ -459,10 +461,8 @@ describe('the Inbox page (IDX-1163)', () => {
     const rows = screen.getAllByTestId('inbox-done-row');
     expect(rows.map((r) => r.getAttribute('data-session')).slice(0, 3)).toEqual(['d0', 'd1', 'd3']);
     expect(within(rows[0]!).getByTestId('row-outcome')).toHaveTextContent('Renamed the button.');
-    expect(within(rows[0]!).getByTestId('row-files')).toHaveTextContent('3 files +12 −2');
     expect(rows[0]).toHaveAttribute('data-unread');
-    expect(within(rows[1]!).getByTestId('row-outcome')).toHaveTextContent(HOME_PAGE.copy.noWrittenAnswer);
-    expect(within(rows[1]!).queryByTestId('row-files')).toBeNull();
+    expect(within(rows[1]!).getByTestId('row-outcome')).toHaveTextContent(HOME_PAGE.copy.list.noSummary);
     expect(within(rows[1]!).queryByTestId('row-review')).toBeNull();
     expect(rows.every((r) => r.getAttribute('data-session') !== 'd2')).toBe(true);
     await user.click(within(rows[0]!).getByTestId('row-review'));
@@ -478,18 +478,20 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(screen.queryAllByTestId('inbox-done-row')).toHaveLength(0);
   });
 
-  it('Unsaved work and My tickets are closed folds under Done today', async () => {
+  it('Unsaved work and My tickets are two quiet links under the list; each opens its own list, no fold on the page (IDX-1602)', async () => {
     const card = { projectId: 'p2', description: null, descriptionSource: null, stack: [], monorepo: false, git: true, remote: null, branch: 'main', dirty: 3, unpushed: 0, chats: 0, lastActivityAt: NOW - 120 * 86_400_000, lastActivitySource: 'commit', state: 'dormant', unsaved: true, unsavedReasons: ['dirty'], suggestArchive: false, folderMissing: false, sampled: false, computedAt: NOW };
     const client = createFakeHost({ 'session.results': () => [] });
     const { user } = renderWithIdx(<InboxPage />, {
       client, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], view: 'home', projectCards: { p2: card as never }, sessions: { t: makeSession({ id: 't', projectId: 'p1', lastActivityAt: NOW - MIN, labels: { ticket: 'IDX-9' } }) } },
     });
-    const unsaved = screen.getByTestId('inbox-fold-unsaved');
-    expect(unsaved).not.toHaveAttribute('data-open');
+    expect(screen.getByTestId('home-link-unsaved')).toHaveTextContent(HOME_PAGE.copy.list.unsavedLink(1));
+    expect(screen.getByTestId('home-link-tickets')).toHaveTextContent(HOME_PAGE.copy.list.ticketsLink(1));
+    expect(document.querySelector('[aria-expanded]')).toBeNull();
     expect(screen.queryByTestId('inbox-unsaved-row')).toBeNull();
-    await user.click(within(unsaved).getByRole('button'));
+    await user.click(screen.getByTestId('home-link-unsaved'));
     expect(screen.getByTestId('inbox-unsaved-row')).toHaveAttribute('data-project', 'p2');
-    await user.click(within(screen.getByTestId('inbox-fold-tickets')).getByRole('button'));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByTestId('home-link-tickets'));
     expect(screen.getByTestId('inbox-ticket-row')).toHaveAttribute('data-ticket', 'IDX-9');
   });
 });
@@ -520,7 +522,7 @@ describe('polish: card and Inbox (IDX-1179)', () => {
   it('with nothing waiting but other rows, Needs you is one quiet line above them (IDX-1183: one column, no calm block)', () => {
     seed({ sessions: [makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
     const col = screen.getByTestId('inbox-col-needs');
-    expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.empty.needs);
+    expect(within(col).getByTestId('inbox-empty-needs')).toHaveTextContent(HOME_PAGE.copy.list.emptyNeeds);
   });
 
   it('the counts line is read aloud but only drawn when the page is stacked; the three heads share one height', () => {
@@ -529,22 +531,19 @@ describe('polish: card and Inbox (IDX-1179)', () => {
       seed({ sessions: [ makeSession({ id: 'w', projectId: 'p1', status: 'working', lastActivityAt: NOW - MIN })] });
       ro.resizeAll(1926);
       expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/);
-      const heads = ['needs', 'working', 'done'].map((c) => screen.getByTestId(`inbox-col-${c}`).querySelector('h2')!.parentElement!);
+      const heads = ['needs', 'working', 'done'].map((c) => screen.getByTestId(`inbox-col-${c}`).querySelector('h2')!);
       for (const h of heads) expect(h.className).toMatch(/\bh-8\b/);
       ro.resizeAll(1184);
       expect(screen.getByTestId('inbox-counts').className).toMatch(/sr-only/); // IDX-1183: each head carries its count, the line is never drawn
     } finally { ro.restore(); }
   });
 
-  it('Working: elapsed reads 4m 07s under ten minutes and 16m after, and Stop sits over it rather than beside it', () => {
+  it('Working: elapsed reads 4m 07s under ten minutes and 16m after', () => {
     seed({ sessions: [makeSession({ id: 'a', projectId: 'p1', title: 'A', status: 'working', lastActivityAt: NOW - 247_000 }), makeSession({ id: 'b', projectId: 'p1', title: 'B', status: 'working', lastActivityAt: NOW - 16 * MIN - 17_000 })] });
     const rows = screen.getAllByTestId('inbox-working-row');
     const el = (id: string) => within(rows.find((r) => r.getAttribute('data-session') === id)!).getByTestId('row-elapsed');
     expect(el('a')).toHaveTextContent(/^4m \d{2}s$/);
     expect(el('b')).toHaveTextContent(/^16m$/);
-    // ticket 1339: the kit Row's trailing slot is the meta's column; while it shows, the title narrows (it never sits on the words).
-    expect(within(rows[0]!).getByTestId('row-stop').closest('[data-row-trailing]')).toHaveAttribute('data-reveal');
-    expect(el('a')).toHaveAttribute('data-reveal-rest');
   });
 
   it('Done: Review is a quiet action (hover or an unread row), a failed row has the X in the glyph column and Failed on line two', async () => {
@@ -552,8 +551,8 @@ describe('polish: card and Inbox (IDX-1179)', () => {
     seed({ sessions, results: [result('d0', { finishedAt: NOW - MIN }), result('d1', { finishedAt: NOW - 2 * MIN }), result('d2', { finishedAt: NOW - 3 * MIN, outcome: 'failed' })], attention: [item('d1', 2, 'done')] });
     await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(2));
     const row = (id: string) => screen.getAllByTestId('inbox-done-row').find((r) => r.getAttribute('data-session') === id)!;
-    expect(within(row('d0')).getByTestId('row-review')).not.toHaveAttribute('data-shown'); // ticket 1339: revealed on hover or focus
-    expect(within(row('d1')).getByTestId('row-review')).toHaveAttribute('data-shown');
+    expect(within(row('d0')).getByTestId('row-review')).toBeVisible(); // IDX-1602: Review is a plain action where a review exists
+    expect(within(row('d1')).getByTestId('row-review')).toBeVisible();
     expect(screen.queryAllByTestId('inbox-done-row').some((r) => r.getAttribute('data-session') === 'd2')).toBe(false);
   });
 
@@ -603,23 +602,12 @@ describe('the Inbox is the one landing place', () => {
 
   /* ── ticket 1183 round 2: approval cards, working rows, answered cards ── */
 
-  it('R2-26: a chat silent for six minutes says "No output 6m" in plain ink (never amber); a short silence says nothing', () => {
-    // The signal is read when the row draws, so it is set before the page opens.
-    noteSignals([{ type: 'delta', sessionId: 'q1' } as never], Date.now() - 6 * MIN - 5000);
-    noteSignals([{ type: 'delta', sessionId: 'q2' } as never], Date.now() - 40_000);
-    seed({ sessions: [makeSession({ id: 'q1', projectId: 'p1', title: 'Quiet', status: 'working', lastActivityAt: NOW - 7 * MIN }), makeSession({ id: 'q2', projectId: 'p1', title: 'Fresh', status: 'working', lastActivityAt: NOW - 3 * MIN })] });
-    try {
-      const rows = screen.getAllByTestId('inbox-working-row');
-      const row = (id: string) => rows.find((r) => r.getAttribute('data-session') === id)!;
-      const q = within(row('q1')).getByTestId('row-quiet');
-      expect(q).toHaveTextContent('No new output for 6 min');
-      expect(q.className).not.toMatch(/attn|amber|danger|error/);
-      expect(within(row('q1')).queryByTestId('row-elapsed')).toBeNull();
-      expect(row('q1')).toHaveAttribute('data-stalled', 'true');
-      expect(within(row('q1')).getByTestId('row-stop')).toBeVisible();
-      expect(within(row('q1')).getByTestId('row-stop')).toHaveTextContent('Stop'); // N10-81-07: a labelled Stop, not a bare square
-      expect(within(row('q2')).queryByTestId('row-quiet')).toBeNull();
-    } finally { clearSignal('q1'); clearSignal('q2'); }
+  it('IDX-1602: a working row says what it does now, in one line, with the time running and no Stop', () => {
+    seed({ sessions: [makeSession({ id: 'q1', projectId: 'p1', title: 'Quiet', status: 'working', lastActivityAt: NOW - 7 * MIN })] });
+    const row = screen.getByTestId('inbox-working-row');
+    expect(within(row).getByTestId('row-step')).toHaveTextContent('Quiet');
+    expect(within(row).getByTestId('row-elapsed')).toHaveTextContent(/^7m/);
+    expect(within(row).queryByTestId('row-stop')).toBeNull();
   });
 
   it('R2-27: the project is not repeated on cards when one project waits, and every card has the filled Allow (IDX-1259)', async () => {
