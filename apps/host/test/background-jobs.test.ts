@@ -285,11 +285,20 @@ describe('IDX-1587 what counts as running', () => {
     const clock = { t: 1_000 };
     const { jobs, task } = mk(new Set(), clock);
     jobs.observe('s1', task('a'));
-    expect(jobs.runningBySession().get('s1')).toEqual({ live: 1, leftover: 0, stale: 0 });
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 1, leftover: 0, stale: 0, helpers: 0 });
     clock.t += MASTER_CHAT.unconfirmedJobMs + 1;
-    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 1, stale: 0 });
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 1, stale: 0, helpers: 0 });
     clock.t += MASTER_CHAT.staleAfterMs;
-    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 0, stale: 1 });
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 0, stale: 1, helpers: 0 });
+  });
+  it('IDX-1620: a live sub-agent (task_type local_agent) is counted as a helper, a shell as a job', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock);
+    const agent = (id: string) => MessageSchema.parse({ id: `m-${id}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_agent', description: 'd', status: 'running', background: true, startedAt: 1 }] });
+    jobs.observe('s1', task('sh'));
+    jobs.observe('s1', agent('ag1'));
+    jobs.observe('s1', agent('ag2'));
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 3, leftover: 0, stale: 0, helpers: 2 });
   });
 });
 

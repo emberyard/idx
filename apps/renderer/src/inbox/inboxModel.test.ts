@@ -81,6 +81,17 @@ describe('IDX-1163 Inbox model (pure)', () => {
     // Without the scan the old rule holds.
     expect(workingRows({ sessions, projects: P, pendingArchive: {}, waiting: new Set() }).map((r) => r.session.id)).toEqual(['own']);
   });
+  it('IDX-1620: a chat the host calls Working (a helper, Worker or job alive in it) is in Working even with an idle turn and no scanned program; a waiting chat still is not', () => {
+    const sessions = {
+      job: makeSession({ id: 'job', projectId: 'p1', status: 'idle', lastActivityAt: NOW - 3 * MIN }),
+      ask: makeSession({ id: 'ask', projectId: 'p1', status: 'idle' }),
+      none: makeSession({ id: 'none', projectId: 'p1', status: 'idle' }),
+    };
+    const rows = workingRows({ sessions, projects: P, pendingArchive: {}, waiting: new Set(['ask']), hostWorking: new Set(['job', 'ask']) });
+    expect(rows.map((r) => r.session.id)).toEqual(['job']);
+    expect(rows[0]).toMatchObject({ agentsOnly: true, agents: [], exact: false });
+    expect(workingRows({ sessions, projects: P, pendingArchive: {}, waiting: new Set(['ask']) })).toEqual([]);
+  });
   it('quiet shows after 30 s of silence and not before; unknown is not invented', () => {
     expect(quietMs(undefined, NOW)).toBeNull();
     expect(quietMs(NOW - 10_000, NOW)).toBeNull();

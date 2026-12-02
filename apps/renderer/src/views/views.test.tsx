@@ -173,7 +173,7 @@ describe('the view window (ticket 7)', () => {
 
   it('ticket 1602: a project card in a popped-out CEO window opens that project where the window rules put it (the main window), and never makes a draft here', async () => {
     ceoLab('on');
-    const counts = [{ projectId: 'p1', open: 1, needsYou: 0, working: 0, done: 0 }];
+    const counts = [{ projectId: 'p1', open: 1, needsYou: 0, working: 0, done: 0, workingChats: [] }];
     // Main says the project is not in this window: it opens elsewhere, and this window stays the CEO window.
     vi.mocked(getPreloadMock().openPlace).mockResolvedValue({ here: false });
     const lead = makeSession({ id: 'm1', projectId: 'p1', title: 'Team Lead \u00b7 idx', role: 'master' });

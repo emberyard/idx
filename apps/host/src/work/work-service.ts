@@ -53,6 +53,8 @@ const countOf = (rows: readonly WorkRow[]): WorkCounts => ({
   open: rows.filter((r) => !r.closed).length, needsYou: rows.filter((r) => r.state === 'needs_you').length, done: rows.filter((r) => r.closed).length,
 });
 const workingOf = (rows: readonly WorkRow[]): number => rows.filter((r) => !r.closed && (r.state === 'working' || r.state === 'stuck')).length;
+/** IDX-1620: the chats of the working rows (the same rows `workingOf` counts), each once. */
+const workingChatsOf = (rows: readonly WorkRow[]): string[] => [...new Set(rows.filter((r) => !r.closed && (r.state === 'working' || r.state === 'stuck')).flatMap((r) => r.chats.filter((c) => !c.missing && (c.state === 'working' || c.state === 'stuck')).map((c) => c.sessionId)))];
 const stateRank = (s: WorkState): number => WORK_STATES.indexOf(s);
 const prioRank = (p: WorkPriority): number => WORK_PRIORITIES.indexOf(p);
 
@@ -263,7 +265,7 @@ export class WorkService {
 
   /** Slice 4: the per-project counts of the Home cards, by the same rule as `counts` (one function, `countOf`). Chats with no project: always one row, `projectId: null`. */
   countsByProject(): WorkCountsRow[] {
-    if (!this.on()) return [{ projectId: null, ...countOf([]), working: 0 }];
+    if (!this.on()) return [{ projectId: null, ...countOf([]), working: 0, workingChats: [] }];
     const now = this.d.now();
     const needs = this.d.needs();
     const groups = new Map<string | null, WorkRow[]>([[null, []]]);
@@ -280,7 +282,7 @@ export class WorkService {
       list.push(r);
       groups.set(key, list);
     }
-    return [...groups].map(([projectId, rows]) => ({ projectId, ...countOf(rows), working: workingOf(rows) }));
+    return [...groups].map(([projectId, rows]) => ({ projectId, ...countOf(rows), working: workingOf(rows), workingChats: workingChatsOf(rows) }));
   }
 
   /** Chats and items by words: item titles and tickets, plus the chat text index. Read-only. Chats with no item are included. */

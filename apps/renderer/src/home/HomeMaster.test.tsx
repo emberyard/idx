@@ -18,9 +18,9 @@ const api = makeProject({ id: 'p2', name: 'api', kind: 'repo', path: '/code/api'
 const sandbox = makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox', path: '/tmp/q1', quick: true });
 const state = { activeProjectId: null, view: 'home' as const, windowProjectIds: ['p1', 'p2', 'q1'], projects: { p1: site, p2: api, q1: sandbox }, sessions: {}, profiles: [makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' })], draft: { model: null, mode: 'ask' as const, profileId: 'personal' } };
 const counts = [
-  { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3 },
-  { projectId: 'p2', open: 0, needsYou: 0, working: 0, done: 2 },
-  { projectId: null, open: 1, needsYou: 0, working: 1, done: 0 },
+  { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3, workingChats: [] },
+  { projectId: 'p2', open: 0, needsYou: 0, working: 0, done: 2, workingChats: [] },
+  { projectId: null, open: 1, needsYou: 0, working: 1, done: 0, workingChats: [] },
 ];
 
 beforeEach(() => { useLabsStore.setState({ snapshot: lab(true), load: 'ready' }); });

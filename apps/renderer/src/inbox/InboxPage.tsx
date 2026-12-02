@@ -30,7 +30,7 @@ import { HomeMaster } from '../home/HomeMaster';
 import { HomeLinks } from './HomeLinks';
 import { ExtraLine, FinishedLine, GroupHead, NeedsLine, QuietLine, ReadyLine, WorkingLine } from './HomeRows';
 import type { WorkUpdate } from '@idx/protocol/schemas';
-import { useMasterOn, useReadyForReview } from '../master/useMaster';
+import { useMasterOn, useReadyForReview, useWorkCountsByProject } from '../master/useMaster';
 import { handoffText } from './handoff';
 import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { type FeedItem, feedOf, type WorkerStamp } from './inboxFeed';
@@ -315,13 +315,16 @@ function Body() {
   }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
   const chatAgents = useIdx((s) => s.chatAgents);
-  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds, agents: chatAgents }), [sessions, projects, pendingArchive, waitingIds, queuedIds, chatAgents]);
+  // IDX-1620: the host's own list of working chats (the one the project cards count), read once here and handed to the Home box, so the two cannot disagree.
+  const masterOn = useMasterOn();
+  const countRows = useWorkCountsByProject(masterOn);
+  const hostWorking = useMemo(() => new Set((countRows ?? []).flatMap((r) => r.workingChats)), [countRows]);
+  const working = useMemo(() => workingRows({ sessions, projects, pendingArchive, waiting: waitingIds, queued: queuedIds, agents: chatAgents, hostWorking }), [sessions, projects, pendingArchive, waitingIds, queuedIds, chatAgents, hostWorking]);
   const busy = useMemo(() => new Set([...waitingIds, ...working.map((w) => w.session.id)]), [waitingIds, working]);
   const snoozes = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
   const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
   // ticket 1602: work items whose owner chat finished its turn today with nothing pending and nothing running are "Ready for review" in Finished today (the host's own word, `work.updates`). A chat already listed there keeps its own row and its Review.
-  const masterOn = useMasterOn();
   const readyAll = useReadyForReview(startOfLocalDay(now), masterOn);
   const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away]);
   const ready = useMemo(() => readyAll.filter((u) => u.sessionId === null || (!doneList.some((d) => d.session.id === u.sessionId) && !busy.has(u.sessionId) && sessions[u.sessionId]?.archived !== true)), [readyAll, doneList, busy, sessions]);
@@ -443,7 +446,7 @@ function Body() {
           <InboxLimitsLine />
           <RunWatchLine />
         </header>
-        <HomeMaster />
+        <HomeMaster rows={countRows} />
         <CalmEmpty />
       </div>
     );
@@ -458,7 +461,7 @@ function Body() {
             <InboxLimitsLine />
           <RunWatchLine />
           </header>
-          <HomeMaster />
+          <HomeMaster rows={countRows} />
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">
             <NeedsGroup list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} onCopied={markCopied} copied={copied} />
             <WorkingGroup rows={working} activeKey={live} />

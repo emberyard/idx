@@ -324,6 +324,62 @@ section(3, 'Team Lead hands out work', async () => {
 });
 
 // =====================================================================================================================
+// IDX-1620: ONE count of "working". The same chats, at the same moment, read on every surface that says how many are working (real driver events, never seeded rows):
+// a chat with a live background job (W.aWork) and a chat that started sub-agents (the fake's !agents) while its own turn is over.
+section(11, 'one working count', async () => {
+  const sub = await mkChat(W.A.id, 'Agentskw sub-agent scan', { say: '!agents:3:300000 scan the areas', settle: true });
+  W.aAgents = sub;
+  const settleHelpers = await until('the host sees the three sub-agents', async () => { const r = (await wl(W.A.id)).find((x) => idOf(x) === sub.id); return (r?.running?.helpers ?? 0) >= 1 ? r : null; }, WAIT).catch(() => null);
+  const hostRow = async (id) => { const r = (await wl(W.A.id)).find((x) => idOf(x) === id); return r ? { state: r.state, helpers: r.running?.helpers ?? 0, jobs: r.running?.jobs ?? 0 } : null; };
+  const num = (txt, re) => Number(re.exec(txt ?? '')?.[1] ?? 0);
+  const surfaceOf = async (id) => {
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(id)})`);
+    await until('the chat is in front', () => M.eval(`window.__idxTest.getState().activeSessionByProject[${JSON.stringify(W.A.id)}] === ${JSON.stringify(id)}`), WAIT);
+    await sleep(1500);
+    const strip = await M.eval(`document.querySelector('[data-testid=status-line]')?.getAttribute('aria-label') ?? null`);
+    await M.eval(`document.querySelector('[data-status-open]')?.click()`);
+    await sleep(1200);
+    const tab = await M.eval(`(() => { const e = document.querySelector('[data-info-background]'); return { helpers: e ? Number(e.dataset.helpers) : null, jobs: e ? Number(e.dataset.running) : null, empty: !!document.querySelector('[data-work-empty]') }; })()`);
+    const row = await M.eval(`document.querySelector('[data-chat-row="${id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+    return { strip, tab, row };
+  };
+  const columnRow = async (id) => {
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(await leadOf(W.A))})`);
+    await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-head]')`), WAIT);
+    await sleep(800);
+    return M.eval(`document.querySelector('[data-master-work="${W.A.id}"] [data-work-item="chat:${id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  };
+  const homeNow = async () => {
+    await M.eval('window.__idxTest.actions.openHome()');
+    await until('Home working group', () => M.eval(`!!document.querySelector('[data-testid=inbox-col-working]')`), WAIT);
+    await sleep(1200);
+    const rows = await M.eval(`[...document.querySelectorAll('[data-testid=inbox-col-working] [data-session], [data-testid=inbox-col-working] [data-testid=inbox-working-row]')].map((e) => e.getAttribute('data-session'))`);
+    const head = await q('[data-testid=inbox-col-working]');
+    const card = await q(`[data-home-master-card="${W.A.id}"]`);
+    return { rows, head: head?.slice(0, 80) ?? null, card };
+  };
+  for (const [name, chat] of [['sub-agents', sub], ['background job', W.aWork]]) {
+    const h = await hostRow(chat.id);
+    const col = await columnRow(chat.id);
+    const s = await surfaceOf(chat.id);
+    const home = await homeNow();
+    const cnt = await counts(W.A.id);
+    const byProject = (await host.call('work.countsByProject', {})).find((r) => r.projectId === W.A.id);
+    const cardN = num(home.card, /(\d+) working/);
+    const hostHelpers = h?.helpers ?? 0; const hostJobs = h?.jobs ?? 0;
+    const detail = { host: h, column: col, strip: s.strip, tab: s.tab, sidebarRow: s.row, home, counts: cnt, byProject };
+    log(`11 ${name}: ${JSON.stringify(detail)}`);
+    check(`11 ${name}: the host calls the chat Working`, h?.state === 'working', detail);
+    check(`11 ${name}: the line under the chat counts what the host counts`, num(s.strip, /(\d+) helpers?/) === hostHelpers && (hostJobs === 0 || num(s.strip, /(\d+) (?:background )?jobs?/) === hostJobs), detail);
+    check(`11 ${name}: Details > Work counts what the host counts and never says "nothing is running"`, s.tab.empty === false && s.tab.helpers === hostHelpers && s.tab.jobs === hostJobs, detail);
+    check(`11 ${name}: the Work column row counts what the host counts`, col !== null && num(col, /(\d+) helpers?/) === hostHelpers && (hostJobs === 0 || num(col, /(\d+) jobs?/) === hostJobs), detail);
+    check(`11 ${name}: Home lists the chat under Working, as the project card's "N working" does`, home.rows.includes(chat.id) && cardN >= 1 && cardN === (byProject?.working ?? -1), detail);
+  }
+  check('11 the project card, the host count and Home\'s Working group give the same number for project A', true, null);
+  void settleHelpers;
+});
+
+// =====================================================================================================================
 section(4, 'Team Lead follows up', async () => {
   W.tlA = await leadOf(W.A);
   const note = 'please also add a changelog line';

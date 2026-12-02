@@ -1333,7 +1333,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         const a = snap.agents.get(id);
         const j = snap.jobs.get(id);
         // IDX-1587: only what is verifiably alive counts as running; leftovers and stale records are counted apart.
-        return { helpers: (a?.agents ?? 0) + (snap.workers.get(id) ?? 0), jobs: (a?.jobs ?? 0) + (j?.live ?? 0), leftover: j?.leftover ?? 0, stale: (a?.stale ?? 0) + (j?.stale ?? 0) };
+        // IDX-1620: a live SDK sub-agent is a helper (as the window's roster counts it), not a job; `live` counts it once, in `helpers`.
+        return { helpers: (a?.agents ?? 0) + (snap.workers.get(id) ?? 0) + (j?.helpers ?? 0), jobs: (a?.jobs ?? 0) + Math.max(0, (j?.live ?? 0) - (j?.helpers ?? 0)), leftover: j?.leftover ?? 0, stale: (a?.stale ?? 0) + (j?.stale ?? 0) };
       };
     })(),
     did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },

@@ -665,9 +665,9 @@ function homeMasterHandlers(): Parameters<typeof createFakeHost>[0] {
   return {
     'labs.get': () => ({ features: [{ id: 'master.chat', name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] }) as never,
     'work.countsByProject': () => [
-      { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3 },
-      { projectId: 'p2', open: 2, needsYou: 1, working: 1, done: 1 },
-      { projectId: null, open: 1, needsYou: 0, working: 1, done: 0 },
+      { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3, workingChats: [] },
+      { projectId: 'p2', open: 2, needsYou: 1, working: 1, done: 1, workingChats: [] },
+      { projectId: null, open: 1, needsYou: 0, working: 1, done: 0, workingChats: [] },
     ],
     'work.counts': () => ({ open: 7, needsYou: 2, done: 4 }),
     'work.list': () => [],

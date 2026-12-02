@@ -100,9 +100,9 @@ describe('IDX-1587 slice 4: work.countsByProject (the one per-project count)', (
     svc.create({ title: 'e', projectId: null });
     const rows = svc.countsByProject();
     const by = (id: string | null) => rows.find((r) => r.projectId === id);
-    expect(by('p1')).toEqual({ projectId: 'p1', open: 2, needsYou: 1, working: 1, done: 0 });
-    expect(by('p2')).toEqual({ projectId: 'p2', open: 0, needsYou: 0, working: 0, done: 1 });
-    expect(by(null)).toEqual({ projectId: null, open: 2, needsYou: 0, working: 1, done: 0 });
+    expect(by('p1')).toEqual({ projectId: 'p1', open: 2, needsYou: 1, working: 1, done: 0, workingChats: expect.any(Array) });
+    expect(by('p2')).toEqual({ projectId: 'p2', open: 0, needsYou: 0, working: 0, done: 1, workingChats: expect.any(Array) });
+    expect(by(null)).toEqual({ projectId: null, open: 2, needsYou: 0, working: 1, done: 0, workingChats: expect.any(Array) });
     expect(rows.find((r) => r.projectId === 'q1')).toBeUndefined();
     // the same rule as work.counts for any one project
     expect(svc.counts({ projectId: 'p1' })).toEqual({ open: 2, needsYou: 1, done: 0 });
@@ -143,9 +143,9 @@ describe('IDX-1587 slice 4: work.countsByProject (the one per-project count)', (
 
   it('always has the no-project row; switched off it is empty counts', () => {
     const { svc } = make(false);
-    expect(svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, working: 0, done: 0 }]);
+    expect(svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, working: 0, done: 0, workingChats: [] }]);
     const on = make(true);
-    expect(on.svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, working: 0, done: 0 }]);
+    expect(on.svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, working: 0, done: 0, workingChats: [] }]);
   });
 
   it('IDX-1587 rename: the CEO can be renamed and goes back to its default name', async () => {

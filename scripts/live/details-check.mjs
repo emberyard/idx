@@ -521,6 +521,20 @@ try {
     check(`13 IDX-1544 a New chat draft keeps Details ${want ? 'open' : 'closed'} when the project changes (no open, close or flicker write)`, writes.length === 0 && seen.every((o) => o === want), { want, seen, writes });
   }
 
+  // 14. IDX-1621: the five Details tabs (Work, Outputs, Usage, Context, Tools) fit the narrowest docked panel: none is cut mid-word, the row never scrolls.
+  {
+    await openChat('Outputs check', 'Run the tests and fix');
+    const tabsAt = {};
+    for (const [w, h] of [[1200, 700], [1440, 900], [2560, 1440]]) {
+      await setBounds(w, h);
+      await M.eval(`__idxTest.actions.openPanel('info')`);
+      await until('the Details tabs', () => M.eval(`!!document.querySelector('[data-info-tabs] [role=tablist]')`), 8000).catch(() => undefined);
+      await sleep(500);
+      tabsAt[`${w}x${h}`] = await M.eval(`(() => { const l = document.querySelector('[data-info-tabs] [role=tablist]'); if (!l) return null; const r = l.getBoundingClientRect(); const tabs = [...l.querySelectorAll('[role=tab]')].map((t) => { const b = t.getBoundingClientRect(); return { name: t.textContent.trim(), cut: b.right > r.right + 1 || b.left < r.left - 1 || t.scrollWidth > t.clientWidth + 1 }; }); return { panelW: Math.round(document.querySelector('aside[aria-label=Panel]')?.getBoundingClientRect().width ?? 0), listScrolls: l.scrollWidth > l.clientWidth + 1, tabs }; })()`);
+    }
+    check('14 the five Details tabs are whole at the narrowest docked panel and wider: none cut, the row does not scroll', Object.values(tabsAt).every((t) => t && t.tabs.length === 5 && !t.listScrolls && t.tabs.every((x) => !x.cut)), tabsAt);
+  }
+
   const guard = await run.screenGuard();
   check('screen guard: nothing reached the real screen', guard.dialogs.length === 0 && guard.visible.length === 0, guard);
 } catch (err) {
