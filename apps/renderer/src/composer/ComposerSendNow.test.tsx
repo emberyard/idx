@@ -1,6 +1,6 @@
-import { SENDING, sendingCopyFor } from '#config';
+import { SENDING, SEND_MENU, sendingCopyFor } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeMessage, makePermission, makeProfile, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
@@ -56,14 +56,45 @@ describe('ticket 199: Send, Send now and Redirect on a working Claude chat', () 
     expect(calls(client.calls)).toEqual([{ method: 'session.send', params: { sessionId: 's1', text: 'change of plan', attachments: [], delivery: 'now' } }]);
     expect(box()).toHaveValue('');
   });
-  it('the Send now button does the same and has a plain tooltip', async () => {
+  it('IDX-1579: exactly two round buttons (Send, Stop) while a reply runs; Send now sits in the Send menu (right-click) and does the same as ⌃↵', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
-    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull(); // nothing to send yet
     await user.type(box(), 'now please');
-    await user.hover(screen.getByRole('button', { name: 'Send now' }));
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(SENDING.explain.sendNow);
-    await user.click(screen.getByRole('button', { name: 'Send now' }));
+    const group = document.querySelector('[data-actions]') as HTMLElement;
+    expect(within(group).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Send', 'Stop']);
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    await user.hover(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(`${SEND_MENU.copy.holdHint}: ${SENDING.names.sendNow}`);
+    await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: 'Send' }) });
+    const menu = await screen.findByRole('menu', { name: SEND_MENU.copy.label });
+    expect(within(menu).getByRole('menuitem', { name: new RegExp(SENDING.names.sendNow) })).toBeEnabled();
+    expect(within(menu).getByRole('menuitem', { name: /Correct course/ })).toBeInTheDocument();
+    await user.click(within(menu).getByRole('menuitem', { name: new RegExp(SENDING.names.sendNow) }));
     expect(calls(client.calls)[0]).toMatchObject({ params: { delivery: 'now' } });
+  });
+  it('IDX-1579: pressing and holding Send opens the menu and sends nothing; a plain click still sends', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
+      await user.type(box(), 'hold test');
+      const send = screen.getByRole('button', { name: 'Send' });
+      await user.pointer({ keys: '[MouseLeft>]', target: send });
+      await act(async () => { await vi.advanceTimersByTimeAsync(SEND_MENU.holdMs + 50); });
+      await user.pointer({ keys: '[/MouseLeft]' });
+      expect(await screen.findByRole('menu', { name: SEND_MENU.copy.label })).toBeInTheDocument();
+      expect(calls(client.calls)).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+  it('IDX-1579: no menu on an idle chat; Gemini keeps Send now in the menu, dimmed with the reason', async () => {
+    const idle = renderWithIdx(<Composer />, { state: state('idle') });
+    await idle.user.type(box(), 'hello');
+    await idle.user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: 'Send' }) });
+    expect(screen.queryByRole('menu')).toBeNull();
+    idle.unmount();
+    const g = renderWithIdx(<Composer />, { state: state('working', {}, 'gemini') });
+    await g.user.type(box(), 'later');
+    await g.user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name: 'Queue' }) });
+    const item = within(await screen.findByRole('menu')).getByRole('menuitem', { name: new RegExp(SENDING.names.sendNow) });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
   });
   it('⌘↵ redirects: stops the turn, then sends with delivery "redirect"', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });

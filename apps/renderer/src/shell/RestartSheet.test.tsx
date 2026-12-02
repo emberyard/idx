@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QUIT_GUARD, UPDATE_RESTART_SHEET } from '#config';
+import { PRODUCT_NAME, QUIT_GUARD, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
 import type { Session } from '@idx/protocol/schemas';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
@@ -51,13 +51,16 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
     const list = await screen.findByTestId('restart-sheet-chats');
     expect(within(list).getByText('Chat a')).toBeTruthy();
-    expect(within(list).getByText(S.stateWorking)).toBeTruthy();
+    expect(within(list).getByText(S.stateWorking(true))).toBeTruthy();
     expect(within(list).getByText('Chat b')).toBeTruthy();
     expect(within(list).getByText(S.stateWaiting)).toBeTruthy();
     expect(within(list).queryByText('Chat c')).toBeNull();
-    expect(screen.getByText(QUIT_GUARD.message(2))).toBeTruthy();
-    expect(screen.getByRole('button', { name: S.whenFinish })).toBeTruthy();
-    expect(screen.getByRole('button', { name: S.updateNow })).toBeTruthy();
+    // IDX-1597: the confirm has two buttons, Restart now (primary, not red) and Cancel; "When they finish" lives on the card.
+    expect(screen.queryByRole('button', { name: UPDATE_READY.whenFinish })).toBeNull();
+    expect(screen.getByRole('heading', { name: S.title(PRODUCT_NAME) })).toBeTruthy();
+    expect(screen.getByRole('button', { name: S.restartNow }).className).not.toMatch(/danger/);
+    expect(screen.getByTestId('restart-sheet-after')).toHaveTextContent(S.afterOn);
+    expect(screen.getByRole('button', { name: S.restartNow })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByTestId('restart-sheet-cancel'));
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByTestId('restart-sheet')).toBeNull());
@@ -67,7 +70,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
   it('Update now installs, and tells main the window already asked (no native box)', async () => {
     const { p } = setup(() => [row('a', 'working')]);
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
-    await userEvent.click(await screen.findByRole('button', { name: S.updateNow }));
+    await userEvent.click(await screen.findByRole('button', { name: S.restartNow }));
     expect(p.update.install).toHaveBeenCalledTimes(1);
     expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
   });
@@ -83,7 +86,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
     expect(await screen.findByText(QUIT_GUARD.unknownMessage)).toBeTruthy();
     expect(screen.getByRole('button', { name: S.retry })).toBeTruthy();
-    expect(screen.getByRole('button', { name: S.updateAnyway })).toBeTruthy();
+    expect(screen.getByRole('button', { name: S.restartAnyway })).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByTestId('restart-sheet-cancel'));
     expect(p.update.install).not.toHaveBeenCalled();
     await userEvent.click(screen.getByTestId('restart-sheet-cancel'));
@@ -104,7 +107,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     expect(screen.getByTestId('restart-sheet').getAttribute('data-stage')).toBe('checking');
     await act(async () => { await vi.advanceTimersByTimeAsync(QUIT_GUARD.checkTimeoutMs + 50); });
     expect(p.update.install).not.toHaveBeenCalled();
-    await act(async () => { screen.getByRole('button', { name: S.updateAnyway }).click(); });
+    await act(async () => { screen.getByRole('button', { name: S.restartAnyway }).click(); });
     expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
   });
 
@@ -115,7 +118,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
       const { p } = setup(() => rows);
       await act(async () => { requestRestart(document.body); });
       await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-      await act(async () => { screen.getByRole('button', { name: S.whenFinish }).click(); });
+      await act(async () => { armUpdate(); });
       expect(sheetState()).toMatchObject({ armed: true, stage: 'closed' });
       await act(async () => { await vi.advanceTimersByTimeAsync(S.armedPollMs * 3); });
       expect(p.update.install).not.toHaveBeenCalled();
@@ -137,7 +140,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(QUIT_GUARD.checkTimeoutMs + 50); });
       await act(async () => { screen.getByRole('button', { name: S.retry }).click(); mode = 'working'; });
       await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-      await act(async () => { screen.getByRole('button', { name: S.whenFinish }).click(); });
+      await act(async () => { armUpdate(); });
       mode = 'silent';
       await act(async () => { await vi.advanceTimersByTimeAsync(QUIT_GUARD.checkTimeoutMs * 3); });
       expect(p.update.install).not.toHaveBeenCalled();
@@ -153,7 +156,7 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
       const { p } = setup(() => rows);
       await act(async () => { requestRestart(document.body); });
       await act(async () => { await vi.advanceTimersByTimeAsync(10); });
-      await act(async () => { screen.getByRole('button', { name: S.whenFinish }).click(); });
+      await act(async () => { armUpdate(); });
       const { disarmUpdate } = await import('./restartSheetState');
       await act(async () => { disarmUpdate(); });
       rows = [];
@@ -162,14 +165,16 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     });
   });
 
-  it('while armed the footer shows a quiet row with Cancel update; Cancel stops it', async () => {
+  it('while armed the card says why it waits and offers Restart now and Cancel; Cancel stops it', async () => {
     const { p } = setup(() => [row('a', 'working')]);
-    renderWithIdx(<UpdateProgress />);
+    const ui = renderWithIdx(<UpdateProgress />, { state: { sessions: { a: row('a', 'working') } } });
     await act(async () => { armUpdate(); });
-    expect(await screen.findByText(S.armed)).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', { name: S.armedCancel }));
+    const card = await ui.findByTestId('update-progress');
+    expect(card.getAttribute('data-waiting')).toBe('true');
+    expect(within(card).getByTestId('update-ready-reason')).toHaveTextContent('Waiting: 1 chat working.');
+    expect(within(card).getByRole('button', { name: UPDATE_READY.restartNow })).toBeTruthy();
+    await userEvent.click(within(card).getByTestId('update-ready-cancel'));
     expect(sheetState().armed).toBe(false);
-    expect(screen.queryByText(S.armed)).toBeNull();
     expect(p.update.install).not.toHaveBeenCalled();
   });
 });

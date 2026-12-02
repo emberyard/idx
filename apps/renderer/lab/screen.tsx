@@ -112,6 +112,7 @@ export type LabScene =
   | 'files-binary'
   | 'thread'
   | 'thread-running'
+  | 'running-typed'
   | 'thread-bgjob'
   | 'two-replies'
   | 'panes-details'
@@ -415,8 +416,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const limitWait = scene === 'limit-wait';
   const limitProfiles = [profile, makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }), makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' })];
   const limitAt = now + 3 * CAPTURE_FIXTURE.hourMs;
-  const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running' || isAgentsScene(scene);
-  const thread = scene === 'thread' || scene === 'thread-running' || scene === 'thread-bgjob' || panes;
+  const running = scene === 'turn-empty' || scene === 'quiet' || (scene === 'thread-running' || scene === 'running-typed') || isAgentsScene(scene);
+  const thread = scene === 'thread' || (scene === 'thread-running' || scene === 'running-typed') || scene === 'thread-bgjob' || panes;
   const sidebar = scene === 'sidebar';
   // ticket 1587 slice 2: the project's master chat with the Work column (invented names and numbers).
   // ticket 1587 (finish): the digest remembers where it was on this Mac; the lab starts it an hour back so its three updates show.
@@ -543,7 +544,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('The check finished. One real finding from a long run: the retry waits too long.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
     makeMessage({ id: 't2', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 13000, costUsd: 0 }] as never, ts: now - CAPTURE_FIXTURE.minuteMs + 1 }),
   ] : null;
-  const baseMessages = scene === 'carry-draft' ? [] : twoReplies ? twoReplies : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now, isInfoScene(scene)) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const baseMessages = scene === 'carry-draft' ? [] : twoReplies ? twoReplies : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now, isInfoScene(scene)) : thread ? [...threadMessages(now, (scene === 'thread-running' || scene === 'running-typed')), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   const messages = demo && !carried && baseMessages.length > 0 && baseMessages.length <= 3 ? [...demoPrelude(now, 's1'), ...baseMessages] : baseMessages;
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
@@ -695,6 +696,8 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
           ...(scene === 'bypass' ? { draft: { ...boot.store.getState().draft, model: null, mode: 'bypass' as const, profileId: 'personal' } } : {}),
           ...(scene.startsWith('panes-groups-') ? { columns: boot.store.getState().columns.p1 ? boot.store.getState().columns : { p1: groupFixture(scene, Date.now()).columns! }, activeSessionByProject: { p1: groupFixture(scene, Date.now()).columns!.slots[groupFixture(scene, Date.now()).columns!.focus] ?? 's1' } } : {}),
           // ticket 1266: a new chat that continues another agent's chat, before the first message: the carried exchanges and the hand-over line.
+          // IDX-1579: a reply running with a message typed: the send group shows Send and Stop only.
+          ...(scene === 'running-typed' ? { composerPut: { key: 's1', text: 'Also check the logs for the upload step.', nonce: 1 } } : {}),
           ...(scene === 'carry-draft' ? {
             carryBySession: { s1: { text: carriedPack('r1'), chars: 2_200, turns: 1, omitted: 3, title: 'Fix the flaky upload test', cli: 'Gemini', model: 'Gemini Argon' } },
             composerPut: { key: 's1', text: 'Add a test for the 30 second cap.', nonce: 1 },

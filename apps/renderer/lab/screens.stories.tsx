@@ -19,6 +19,7 @@ export const ChatWithAnswer: Story = scene('answer');
 export const WorkSteps: Story = scene('work');
 export const Thread: Story = scene('thread');
 export const ThreadRunning: Story = scene('thread-running');
+export const RunningTyped: Story = scene('running-typed');
 export const ThreadBgJob: Story = scene('thread-bgjob');
 export const TwoReplies: Story = scene('two-replies');
 export const ApprovalSafe: Story = scene('approval-safe');
