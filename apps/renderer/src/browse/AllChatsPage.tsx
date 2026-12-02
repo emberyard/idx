@@ -1,5 +1,5 @@
 import { ALL_CHATS, ATTENTION_STATE, LISTS, MASTER_CHAT, RECALL, RENDERER, SEARCH, type AllChatsFilter, type WorkPriority } from '#config';
-import { MessagesSquare, Pin, PinOff, SquareArrowOutUpRight } from 'lucide-react';
+import { ListPlus, MessagesSquare, Pin, PinOff, SquareArrowOutUpRight } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RecallHit } from '../host/rpc';
 import { openPastChat } from '../recall/pastChat';
@@ -91,7 +91,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
     void client.call('work.create', { title: sessionLabel(c.session), projectId: c.quick ? null : c.session.projectId, ownerChatId: c.id, by: 'person' })
       .then(() => toast({ title: W.added }), () => toast({ title: W.addFailed, tone: 'error' }));
   };
-  const extra: MenuEntry[] = workOn && !link ? [{ kind: 'item', id: 'add-to-work', label: W.addToWork, onSelect: addToWork }] : [];
+  const extra: MenuEntry[] = workOn && !link ? [{ kind: 'item', id: 'add-to-work', label: W.addToWork, icon: ListPlus, onSelect: addToWork }] : [];
   return (
     <div id={domId} role="option" aria-selected={active} data-all-chat={c.id} data-kind={c.kind} data-active={active || undefined}
       onMouseEnter={() => onHover(idx)} onClick={() => onOpen(idx)}

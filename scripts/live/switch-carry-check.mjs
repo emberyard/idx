@@ -159,7 +159,7 @@ try {
   grokSession.model = 'fake-grok-b';
   await sleep(800);
   const stored = await M.eval(`localStorage.getItem('idx.modelByProject')`);
-  check('4. the Grok model is stored under the Grok key, not Claude\'s', stored !== null && JSON.parse(stored)[`${alpha.id}#grok`] === grokSession.model && JSON.parse(stored)[alpha.id] === undefined, stored);
+  check('4. the Grok model is stored under the Grok key, not Claude\'s', stored !== null && JSON.parse(stored)[`${alpha.id}#grok`] === grokSession.model && JSON.parse(stored)[alpha.id] !== grokSession.model /* IDX-1593: Claude's own entry may exist ("default"); the rule is that the Grok model never lands under it */, stored);
   const lastModel = await M.eval(`window.__idxTest.prefs.getState().lastModel`);
   check('4. the app-wide last model is not the Grok pick', lastModel !== grokSession.model, lastModel);
   await newChatIn(M, alpha.id);
