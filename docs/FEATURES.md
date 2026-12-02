@@ -826,6 +826,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Labs page: three states | Each feature Off, Limited to chosen projects, or On; Off keeps what it made | ✅ done | apps/renderer/src/settings/LabsSettings.tsx | IDX-1101 |
 | Finished Labs list | 36 former Labs switches graduated and are no longer rows | ✅ done | packages/protocol/src/config.ts (FINISHED_LABS) | IDX-785 |
 | Work list (host) | Pieces of work kept by the app outside any chat, tied to chats; state read from them (needs you, stuck, working, open, done); find; counts; a short update feed when one needs you, fails or closes. Host and tools only: no screen yet. | 🟡 partial | apps/host/src/work/work-service.ts | IDX-1587 |
+| Work view (All chats) | A Chats \| Work switch next to the All chats search (Labs `master.chat`). Chats view adds Priority and Ticket from the linked work item. Work view groups the same rows under one plain group row per thread of work, with a last group for chats on no list. Priority pill opens High / Normal / Low and writes it as the person's; a chat on no list offers Add to work list in its row menu. Search and filters work in both; it follows `work.changed`. No "Master suggests" pill yet: the host stores one priority, so a master suggestion cannot be told apart from a set value. | ✅ done | apps/renderer/src/browse/AllChatsPage.tsx | IDX-1587 |
 
 ## Diagnostics
 

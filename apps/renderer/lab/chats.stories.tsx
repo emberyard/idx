@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { CAPTURE_FIXTURE } from '#config';
+import { CAPTURE_FIXTURE, MASTER_CHAT } from '#config';
 import { useEffect, useState, type ReactNode } from 'react';
 import { App } from '../src/app/App';
 import { installCapturePreload } from '../harness/preloadStub';
@@ -18,7 +18,7 @@ const meta = { title: 'Chats' } satisfies Meta;
 export default meta;
 type Story = StoryObj;
 
-type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big' | 'sections';
+type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big' | 'sections' | 'all-chats-work';
 
 const PROJECTS = ['idx', 'billing-service', 'marketing-site', 'ios-app', 'data-pipeline', 'design-system', 'infra', 'docs'];
 const TITLES = [
@@ -97,6 +97,20 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: `${sessionId}-4`, sessionId, role: 'assistant', parts: [textPart('Done: the selection follows the chat, not the row index. Tests cover hover, keyboard focus and a re-sort during both.')], ts: ago(18) }),
   ];
   const ids = PROJECTS.map((_, i) => `p${i}`);
+  // IDX-1587: the Work view scene: a few threads of work over the first chats, the Lab on, the view remembered as Work.
+  const wid = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
+  const wref = (sessionId: string, role: 'owner' | 'helper' = 'owner') => ({ sessionId, role, addedAt: ago(90), missing: false, title: null, state: 'idle' as const });
+  const witem = (n: number, title: string, chats: ReturnType<typeof wref>[], state: string, priority: string, ticket: string | null, needs: string | null = null) => ({
+    id: wid(n), title, projectId: null, state, closed: state === 'done', priority, priorityBy: 'person', ticket, createdAt: ago(300), updatedAt: ago(5), closedAt: null,
+    createdBy: 'person', owner: null, chats, lastActivityAt: ago(2), did: null, needs,
+  });
+  const workRows = [
+    witem(1, 'Sidebar calm-down', [wref('s0'), wref('s1', 'helper')], 'working', 'high', 'IDX-101'),
+    witem(2, 'Limits and exports', [wref('s2'), wref('s6', 'helper')], 'needs_you', 'high', 'IDX-102', 'answer'),
+    witem(3, 'Landing page', [wref('s4'), wref('s8', 'helper')], 'working', 'normal', 'IDX-103'),
+    witem(4, 'Small fixes', [wref('s9'), wref('s11', 'helper')], 'working', 'low', null),
+  ];
+  if (scene === 'all-chats-work') { try { localStorage.setItem(MASTER_CHAT.workView.viewKey, 'work'); } catch { /* lab only */ } }
   const nav = { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true };
   const host = createFakeHost({
     'project.list': () => Object.values(projects),
@@ -109,6 +123,10 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     'session.search': () => [],
     'session.mergedPrs': () => [],
     'attention.list': () => attention,
+    ...(scene === 'all-chats-work' ? {
+      'labs.get': () => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.86', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }),
+      'work.list': () => workRows, 'work.counts': () => ({ open: 4, needsYou: 1, done: 0 }),
+    } : {}),
   } as never);
   const store = createIdxStore('w1', {
     connection: 'open', projects, profiles: [personal, gemini], windowProjectIds: ids.slice(0, 4), activeProjectId: 'p0',
@@ -172,5 +190,6 @@ export const AllChatsSelected: Story = scene('selected');
 export const AllChatsNoMatch: Story = scene('empty');
 export const AllChatsArchived: Story = scene('archived');
 export const AllChats2000: Story = scene('big');
+export const AllChatsWork: Story = scene('all-chats-work');
 export const SidebarPinnedSettled: Story = scene('sidebar');
 export const SidebarSections: Story = scene('sections');

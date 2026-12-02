@@ -149,3 +149,4 @@ export { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 export type { TaskEndVerb } from '@idx/protocol/config';
 export { BACKGROUND_CALM } from '@idx/protocol/config';
 export { SIGNALS } from '@idx/protocol/config-signals';
+export { MASTER_CHAT, type WorkPriority } from '@idx/protocol/config-master';
