@@ -16468,7 +16468,7 @@ export const LABS = {
 {
       // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
       id: 'app.signals', name: 'Anonymous usage counts',
-      what: 'Sends one small document of anonymous usage counts a day to idx.irahulsoni.com. Never content.',
+      what: 'Sends one small document of anonymous usage counts a day to the IDX website. Never content.',
       writes: 'Writes signals.json in the IDX data folder (a random install id and the day\'s counts). Sends one HTTPS request a day. Off by DO_NOT_TRACK=1 or IDX_SIGNALS=0.',
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },

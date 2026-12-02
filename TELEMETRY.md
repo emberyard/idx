@@ -74,16 +74,16 @@ Prompts, replies, chat titles, file names, project names, paths, account names o
 
 ## See exactly what is sent
 
-Settings > Data > Anonymous usage counts > "See exactly what is sent" shows today's document as it would be sent.
+Settings > Data and privacy > Anonymous usage counts > "See exactly what is sent" shows today's document as it would be sent.
 
 ## Turn it off
 
 Any one of these is enough, and each is checked every time something is counted or sent:
 
-- Settings > Data > Anonymous usage counts: switch off. Counts held on this Mac and the install id are deleted at once.
-- Settings > Labs > Anonymous usage counts: switch off.
+- Settings > Data and privacy > Anonymous usage counts: switch off. Counts held on this Mac and the install id are deleted at once.
+- The switch on the "What IDX can do" page: Anonymous usage counts.
 - Environment `DO_NOT_TRACK=1` or `IDX_SIGNALS=0` (always off).
 
 It is also always off in tests, in the live checks, under `IDX_FAKE_DRIVER=1`, on anything but macOS, and in an unpackaged development run unless `IDX_SIGNALS=1`.
 
-The usage ledger and the time ledger (Settings > Data > Recorded activity) are separate: they stay on this Mac and have their own switch.
+The usage ledger and the time ledger (Settings > Data and privacy > Recorded activity) are separate: they stay on this Mac and have their own switch.

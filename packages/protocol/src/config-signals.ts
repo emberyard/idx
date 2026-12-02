@@ -18,7 +18,7 @@ export type SignalError = (typeof SIGNAL_ERRORS)[number];
 export const SIGNAL_DOC_KEYS = ['v', 'install', 'day', 'app', 'channel', 'os', 'chip', 'locale', 'agents', 'chats', 'replies', 'features', 'errors', 'minutes'] as const;
 
 export const SIGNALS = {
-  /** Settings > Labs row (ships On: the owner's decision of 2 Dec 2026). */
+  /** The Labs row (ships On: the owner's decision of 2 Dec 2026); its switch is on the capabilities page, the Settings > Data switch is the host setting `usageSignals`. */
   labId: 'app.signals',
   /** The one address the document is posted to. */
   endpoint: 'https://idx.irahulsoni.com/s',
@@ -47,7 +47,7 @@ export const SIGNALS = {
   copy: {
     /** The one quiet line, shown once after first run and once after updating. */
     noticeTitle: 'Anonymous usage counts',
-    noticeBody: 'This app sends anonymous usage counts once a day: which features are used and how often, never your chats, files or names. Turn it off in Settings > Data.',
+    noticeBody: 'This app sends anonymous usage counts once a day: which features are used and how often, never your chats, files or names. Turn it off in Settings > Data and privacy.',
     noticeAction: 'Settings',
     switchLabel: 'Send anonymous usage counts',
     switchHelp: 'Counts of which features are used, once a day. Never chats, files, names or paths.',
@@ -56,7 +56,7 @@ export const SIGNALS = {
     seeNone: 'Nothing is pending yet today.',
     seeOff: 'Off: nothing is sent.',
     seeIntro: 'This is the document for today, as it would be sent:',
-    labDescription: 'Sends one small document of anonymous usage counts a day to idx.irahulsoni.com. Never content.',
+    labDescription: 'Sends one small document of anonymous usage counts a day to the IDX website. Never content.',
     labWrites: 'Writes signals.json in the IDX data folder (a random install id and the day\'s counts). Sends one HTTPS request a day. Off by DO_NOT_TRACK=1 or IDX_SIGNALS=0.',
   },
 } as const;

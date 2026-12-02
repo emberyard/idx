@@ -2,6 +2,12 @@
   "why": "IDX-1188: a test that lives in one package but reads the files of another (a lint over source text, a fixture, a manifest). The quick route tests only the packages a pull request touches, so such a test never ran when only the scanned package changed (IDX-1166: constantsLint scans host, a host-only change merged green and broke dev). `scans` = repo paths the test reads (a path ending in / is a directory prefix). scripts/classify-changes.mjs adds the test to the quick route when a changed file is under one of them and the test's own package is not already being tested. packages/protocol/test/guard-map.test.ts fails when a test reads another package and is in neither list.",
   "guards": [
     {
+      "test": "packages/protocol/test/signals.test.ts",
+      "scans": [
+        "TELEMETRY.md"
+      ]
+    },
+    {
       "test": "apps/renderer/src/keys/noHardcodedKeys.test.ts",
       "scans": [
         "apps/desktop/src/"
