@@ -120,7 +120,7 @@ function themeMapping(): string[] {
     decl('container-chat', 'var(--idx-size-chat)'),
     decl('container-chat-wide', 'var(--idx-size-chat-wide)'),
     // IDX-1613: the sidebar is a container; below this width its "N open" figures show the bare number.
-    decl('container-sidebar-narrow', 'var(--idx-size-sidebar-narrow)'),
+    decl('container-sidebar-narrow', '15rem'), // a literal on purpose: a container-query width cannot be a var()
     decl('container-chat-fluid', 'clamp(var(--idx-size-chat), var(--idx-size-chat-share), var(--idx-size-chat-max))'),
     // IDX-1161: Auto is the one measure plus the side gutters, or the whole column when that is narrower.
     decl('container-chat-auto', 'min(100%, calc(var(--chat-measure) + 2 * var(--idx-size-gutter)))'),

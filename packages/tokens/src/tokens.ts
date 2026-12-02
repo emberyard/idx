@@ -548,7 +548,7 @@ export const size = {
   'chat-measure': '680px',
   /** Ticket 1161: the widest a table or code block grows past the prose measure (same left edge, to the right), as far as its content needs. */
   'chat-wide-block': '1100px',
-  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', 'sidebar-narrow': '240px', gutter: '20px', 'prose-gap': '12px',
+  chat: '736px', 'chat-share': '62cqw', 'chat-max': '960px', 'chat-wide': '1152px', 'chat-auto-max': '1152px', gutter: '20px', 'prose-gap': '12px',
   /**
    * Transcript rhythm (IDX-27): `transcript` is the one gap between rows (turns, work folds, cards); `block-gap` above and below code
    * blocks and cards inside an answer; the user bubble tops out at `bubble-max` of the reading width; attachments in
