@@ -185,7 +185,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
     /^(?:browse\/Browser|orchestration\/ChildrenBoard|orchestration\/LeadStrip|chat\/ChildResultRow|compare\/CompareDialog|schedules\/ScheduledPage|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
     // A run that waits on the person: the amber dot, the amber line, and the reason box.
-    /^agentruns\/(?:RunDot|RunView)\.tsx$/,
+    /^agentruns\/(?:RunDot|ReasonBox)\.tsx$/, // ticket 1600: RunView's reason box became ReasonBox (the Work list draws it in a row's detail)
     /^agentruns\/AgentsRoster\.tsx$/, // ticket 1574: the roster's Needs you row state word and the amber part of its count line (the agent waits on you)
     /^compare\/TryPage\.tsx$/, // ticket 1330: the dot on a try lane's tab shows only while that lane waits on you (status needs_you)
     /^composer\/WorkersLine\.tsx$/, // ticket 1330: the amber part of the workers line is the count of workers that need you
@@ -216,7 +216,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'ui/Textarea.tsx': 'the invalid edge only shows beside the Field error text',
     'ui/DateTime.tsx': 'the error sentence is the words (unreadable or out of range) and the field is marked aria-invalid',
     'agentruns/RunDot.tsx': 'the red dot is a run that stopped or failed; the word beside the dot says the same',
-    'agentruns/RunView.tsx': 'the red box is a run that failed, was stopped, hit a limit, or was blocked; the sentence in the box says which',
+    'agentruns/ReasonBox.tsx': 'the red box is a run that failed, was stopped, hit a limit, or was blocked; the sentence in the box says which',
     'schedules/ScheduledPage.tsx': 'a failed run is red beside the word Failed from the schedule copy; Delete is the danger button',
   };
   it('detects the new classes (self-test)', () => {
