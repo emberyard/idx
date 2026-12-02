@@ -110,7 +110,7 @@ import type { UsageLedger } from '../usage/usage-ledger.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { AGENT_RUNS, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -1246,8 +1246,21 @@ export class SessionService {
    * user message id = the returned `messageId`), so the host persists it from that event.
    * A session that is not live is resumed first.
    */
+  /**
+   * IDX-1587 (hand-off): who started the turn a chat is in. A window's own send (the person typing) is announced with `expectPerson` right
+   * before `send`; any other send (a notice, a worker report, a scheduled wake, another chat's note) is automatic. A send to an idle chat sets
+   * the origin of the turn it starts; a person's message to a working chat also counts (the person is steering it).
+   */
+  private readonly personNext = new Set<string>();
+  private readonly turnOrigins = new Map<string, 'person' | 'auto'>();
+  expectPerson(id: string): void { this.personNext.add(id); }
+  turnByPerson(id: string): boolean { return this.turnOrigins.get(id) === 'person'; }
+
   async send(id: string, input: UserInput): Promise<{ messageId: string }> {
     const session = this.get(id);
+    const byPerson = this.personNext.delete(id);
+    if (session.status !== 'working' && session.status !== 'needs_you') this.turnOrigins.set(id, byPerson ? 'person' : 'auto');
+    else if (byPerson) this.turnOrigins.set(id, 'person');
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
@@ -1401,7 +1414,8 @@ export class SessionService {
   /** IDX-662: the chat's measured totals over every stored turn (the header shows them). */
   measured(id: string): ChatMeasure {
     const session = this.get(id);
-    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })), session.kind);
+    // IDX-1606: the total can never exceed the time since the chat was created.
+    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })), session.kind, { maxMs: Math.max(0, this.deps.now() - session.createdAt) });
   }
 
   /**
@@ -3278,7 +3292,7 @@ export class SessionService {
       }
     }
     // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
-    for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
+    for (const m of this.store.stopStaleTasks(AGENT_RUNS.restartReason, this.deps.now())) {
       if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
     }
     // IDX-357: a `!` command that was still running when the host went away did not finish.

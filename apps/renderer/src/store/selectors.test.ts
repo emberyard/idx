@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useLabsStore } from './labs';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
 import type { IdxState } from './store';
 import { activityAt, activityOf, byActivity, byCreated, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, isProjectBusy, placeOf, projectLabel, UNTITLED_SANDBOX, viewWindowTitle, popOutSpecOf, poppedSession } from './selectors';
@@ -83,6 +85,24 @@ describe('sidebarChats (D1)', () => {
     const rows = sidebarChats({ projects, sessions, pendingArchive: { s3: true } });
     expect(rows.map((r) => r.project.id)).toEqual(['old', 'mid', 'fresh']);
     expect(rows.map(chatTitle)).toEqual(['Regex for SRT', 'Draft invoice', 'chat-fresh']);
+  });
+});
+
+describe('IDX-1587: the CEO is listed once', () => {
+  const lab = (on: boolean) => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: on ? ('on' as const) : ('off' as const), projects: [], cap: null }] });
+  afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+  const st = () => ({
+    projects: { c: makeProject({ id: 'c', kind: 'sandbox' }), o: makeProject({ id: 'o', kind: 'sandbox' }) },
+    sessions: { ceo: makeSession({ id: 'ceo', projectId: 'c', role: 'master', masterScope: 'all' }), other: makeSession({ id: 'other', projectId: 'o' }) },
+    pendingArchive: {},
+  });
+  it('with the work list on, the CEO\'s sandbox is not a row of the Chats section (it has its pinned row); other chats stay', () => {
+    useLabsStore.setState({ snapshot: lab(true), load: 'ready' });
+    expect(sidebarChats(st()).map((r) => r.project.id)).toEqual(['o']);
+  });
+  it('with it off the chat is an ordinary chat and is listed', () => {
+    useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
+    expect(sidebarChats(st()).map((r) => r.project.id).sort()).toEqual(['c', 'o']);
   });
 });
 

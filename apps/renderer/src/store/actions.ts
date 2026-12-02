@@ -465,9 +465,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
-  const putBack = (key: string, sent: string, nonce: number | undefined) => {
+  const putBack = (key: string, sent: string, nonce: number | undefined, after = false) => {
     const { text, pasted } = draftPartsOf(sent);
-    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}) };
+    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}), ...(after ? { after: true } : {}) };
   };
   /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
   const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
@@ -2304,7 +2304,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!out) return;
       set((s) => ({
         outgoing: removeOutgoing(s.outgoing, key, id),
-        composerPut: putBack(key, out.text, s.composerPut?.nonce),
+        composerPut: putBack(key, out.text, s.composerPut?.nonce, true),
         composerFocus: s.composerFocus + 1,
         ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
       }));
@@ -2354,6 +2354,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async withdrawQueued(sessionId, messageId, edit) {
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
+      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
+      // ticket 1606: the pictures go back with the text. A message with pictures and no words is still a message.
+      const paths = msg?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
+      // Nothing to put back (this window does not hold the message): it stays queued rather than being taken out and lost.
+      if (edit && text.trim() === '' && paths.length === 0) { toast({ title: SENDING.withdraw.nothingToEdit, tone: 'warning' }); return false; }
       let cancelled = false;
       try {
         cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
@@ -2364,10 +2369,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 839: Cancel always answers. Too late (the agent already has it) is said, never a click that does nothing.
       if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
       set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
-      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
-      if (edit && text) {
-        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-      } else if (!edit) toast({ title: SENDING.withdraw.cancelled });
+      if (edit) {
+        try {
+          // After what is already typed, with a blank line between; the pictures are added to the box's own.
+          set((s) => ({
+            composerPut: putBack(sessionId, text, s.composerPut?.nonce, true),
+            composerFocus: s.composerFocus + 1,
+            ...(paths.length > 0 ? { composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+          }));
+        } catch {
+          // Putting it back failed: it is queued again, never dropped.
+          await sendNow(sessionId, text, paths.map((path) => ({ path, kind: 'image' as const })));
+          toast({ title: SENDING.withdraw.editFailed, tone: 'warning' });
+          return false;
+        }
+      } else toast({ title: SENDING.withdraw.cancelled });
       return true;
     },
     async answerWithQueued(sessionId, messageId) {
