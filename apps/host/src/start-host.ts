@@ -760,6 +760,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       if (!sessionsRef) throw new Error('The session service is not ready');
       return sessionsRef.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]);
     },
+    // Slice 4: the app-level master runs where a chat with no project runs (a throwaway sandbox folder), never in a project's folder.
+    createAll: (p) => {
+      if (!sessionsRef) throw new Error('The session service is not ready');
+      return sessionsRef.quickStart({ ...p, role: 'master', masterAll: true } as unknown as Parameters<SessionService['quickStart']>[0]);
+    },
   });
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
@@ -1266,6 +1271,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       const hits = sessions.search(q, limit);
       return projectId ? hits.filter((h) => h.projectId === projectId) : hits;
     },
+    quick: (id) => { try { return projects.get(id).quick === true; } catch { return false; } },
     changed: (e) => deps.broadcast('work.changed', e),
   });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
@@ -1484,7 +1490,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
-    masterOf: (id) => master.restrictionFor(id) !== null,
+    masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.

@@ -327,6 +327,8 @@ export interface CreateSessionInput {
   projectId: string;
   /** IDX-1587: the chat is the project's master chat (the link is written before its CLI starts, so the start already reads the role). */
   role?: 'master' | undefined;
+  /** IDX-1587 slice 4: with `role: 'master'`, the chat is the app-level master (linked under the app key, not its sandbox project). */
+  masterAll?: boolean | undefined;
   kind: SessionKind;
   profileId?: string | undefined;
   title?: string | undefined;
@@ -871,7 +873,7 @@ export class SessionService {
     };
     this.store.insertSession(session);
     if (input.role === 'master') {
-      this.deps.master?.link(project.id, session.id);
+      this.deps.master?.link(project.id, session.id, input.masterAll === true);
       // IDX-1587: the master's name is the app's word for it (the caller sets it): no first prompt and no CLI title replaces it.
       if (input.title?.trim()) { this.store.updateSession(session.id, { titleSource: 'user' }); session.titleSource = 'user'; }
     }

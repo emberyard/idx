@@ -1,9 +1,9 @@
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useEffect, useState } from 'react';
 import { leadIdOf, useNestRev } from '../sidebar/nest';
-import { masterIdOf } from './masterId';
-export { masterIdOf };
-import type { Session, WorkCounts, WorkRow } from '../host/rpc';
+import { appMasterIdOf, masterIdOf } from './masterId';
+export { appMasterIdOf, masterIdOf };
+import type { Session, WorkCounts, WorkCountsRow, WorkRow } from '../host/rpc';
 import { useChatSessionId } from '../store/chatScope';
 import { useClientOr, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
@@ -17,20 +17,55 @@ export const useMasterOn = (): boolean => useLab(MASTER_CHAT.labId).allows();
 /** A master chat is hidden from the project's chat lists (it has its own row) only while the switch is On. */
 export const isMasterShown = (s: Pick<Session, 'role'> | undefined, on: boolean): boolean => on && s?.role === 'master';
 
+export const useAppMasterId = (): string | null => useIdx((s) => appMasterIdOf(s.sessions));
+
+/** Slice 4: the open and needs-you counts of every project together (`work.counts` with no project), from the host. */
+export function useWorkCountsAll(enabled = true): WorkCounts | null {
+  const client = useClientOr();
+  const [counts, setCounts] = useState<WorkCounts | null>(null);
+  useEffect(() => {
+    if (!client || !enabled) { setCounts(null); return undefined; }
+    let alive = true;
+    const read = (): void => { void client.call('work.counts', { withChats: true }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
+    read();
+    const off = client.on('work.changed', read);
+    const poll = window.setInterval(read, MASTER_CHAT.refreshMs); // chats on no work item change without a work event
+    return () => { alive = false; off(); window.clearInterval(poll); };
+  }, [client, enabled]);
+  return counts;
+}
+
+/** Slice 4: the host's per-project counts for the Home cards (`work.countsByProject`, the one function), refreshed on `work.changed`. Null until read, and while the switch is Off. */
+export function useWorkCountsByProject(enabled = true): WorkCountsRow[] | null {
+  const client = useClientOr();
+  const [rows, setRows] = useState<WorkCountsRow[] | null>(null);
+  useEffect(() => {
+    if (!client || !enabled) { setRows(null); return undefined; }
+    let alive = true;
+    const read = (): void => { void client.call('work.countsByProject', {}).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows(null); }); };
+    read();
+    const off = client.on('work.changed', read);
+    const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
+    return () => { alive = false; off(); window.clearInterval(poll); };
+  }, [client, enabled]);
+  return rows;
+}
+
 export const useMasterId = (projectId: string): string | null => useIdx((s) => masterIdOf(s.sessions, projectId));
 
 /** What the chat in front is: a master chat (existing, or the draft that will become one) and the agent it runs on. */
-export function useMasterHere(): { master: boolean; draft: boolean; kind: string | null; projectId: string | null } {
+export function useMasterHere(): { master: boolean; draft: boolean; kind: string | null; projectId: string | null; all: boolean } {
   const on = useMasterOn();
   const sessionId = useChatSessionId();
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionRole = useIdx((s) => (sessionId ? s.sessions[sessionId]?.role : undefined));
   const sessionKind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
+  const sessionAll = useIdx((s) => (sessionId ? s.sessions[sessionId]?.masterScope === 'all' : false));
   const pending = useIdx((s) => s.masterPending !== null && s.masterPending.projectId === s.activeProjectId);
   const draftKind = useIdx((s) => s.profiles.find((p) => p.id === s.draft.profileId)?.provider);
-  if (!on) return { master: false, draft: false, kind: null, projectId };
-  if (sessionId) return { master: sessionRole === 'master', draft: false, kind: sessionKind ?? null, projectId };
-  return { master: pending, draft: pending, kind: pending ? draftKind ?? 'claude' : null, projectId };
+  if (!on) return { master: false, draft: false, kind: null, projectId, all: false };
+  if (sessionId) return { master: sessionRole === 'master', draft: false, kind: sessionKind ?? null, projectId, all: sessionRole === 'master' && sessionAll };
+  return { master: pending, draft: pending, kind: pending ? draftKind ?? 'claude' : null, projectId, all: false };
 }
 
 /** The open and needs-you counts of a project, from the host, refreshed on `work.changed`. Null until read, and while the switch is Off. */
@@ -50,14 +85,14 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
   return counts;
 }
 
-/** The project's work rows (closed ones too), from the host, refreshed on `work.changed`. `null` = not read; `'failed'` = the host did not answer. */
+/** The project's work rows (closed ones too; `MASTER_CHAT.appMaster.key` = every project), from the host, refreshed on `work.changed`. `null` = not read; `'failed'` = the host did not answer. */
 export function useWorkRows(projectId: string | null, enabled = true, withChats = false): WorkRow[] | 'failed' | null {
   const client = useClientOr();
   const [rows, setRows] = useState<WorkRow[] | 'failed' | null>(null);
   useEffect(() => {
     if (!client || !enabled || !projectId) { setRows(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.list', { projectId, includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
+    const read = (): void => { void client.call('work.list', { ...(projectId === MASTER_CHAT.appMaster.key ? { all: true as const } : { projectId }), includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
     read();
     const off = client.on('work.changed', read);
     const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;

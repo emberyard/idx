@@ -63,7 +63,7 @@ function world() {
     db, now: env.deps.now, log: (m, e) => { if (process.env.BRIDGE_DEBUG) console.error(m, e); }, allowed: () => true, labs: () => ({ features: [] }), settings,
     projects: { list: () => projects.map((p) => ({ id: p.id, name: p.name })) },
     sessions: { list: () => [...sessions.values()].map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
-    attention: { list: () => attention }, version: '9.9.9', command: () => 'x', rpc, masterOf: (id) => sessions.get(id)?.role === 'master',
+    attention: { list: () => attention }, version: '9.9.9', command: () => 'x', rpc, masterOf: (id) => (sessions.get(id)?.role === 'master' ? (sessions.get(id)!.masterScope === 'all' ? 'all' : 'project') : null),
   });
   return { bridge, chat, needs, finished, busy, attention, now, settings };
 }
