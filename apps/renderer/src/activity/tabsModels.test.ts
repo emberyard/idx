@@ -90,23 +90,21 @@ describe('ticket 1602: the Limits table', () => {
   });
 });
 
-describe('ticket 1602: Used before each reset', () => {
-  const row = (acc: string, weeksAgo: number, used: number, earlyMs: number) => ({ accountId: acc, windowId: 'seven_day', resetsAt: NOW - weeksAgo * 7 * DAY, usedPercent: used, readAt: NOW - weeksAgo * 7 * DAY - earlyMs });
-  it('newest first, last eight weeks, "at least" only for a reading more than an hour early, summary figures over the lines', () => {
-    const rows = [...Array.from({ length: 10 }, (_, i) => row('a', i + 1, 50 + i * 5, 0)), row('a', 1, 99, 3 * HOUR)];
-    const [a] = historyOf({ rows: rows.slice(0, 10), firstReadingAt: { a: NOW - 80 * DAY } }, ['a']);
+describe('ticket 1602: Used before each reset (from the stored resets)', () => {
+  const row = (acc: string, weeksAgo: number, used: number | null, earlyMs: number, atLeast = false) => ({ accountId: acc, windowId: 'seven_day', windowStart: NOW - (weeksAgo + 1) * 7 * DAY, resetAt: NOW - weeksAgo * 7 * DAY, lastPercent: used, lastReadAt: used === null ? null : NOW - weeksAgo * 7 * DAY - earlyMs, readings: 3, atLeast, source: 'live' as const });
+  it('newest first, last eight weeks, "at least" from the stored flag, summary figures over the lines, a week with no percent left out', () => {
+    const rows = Array.from({ length: 10 }, (_, i) => row('a', i + 1, 50 + i * 5, 0));
+    const [a] = historyOf(rows, ['a']);
     expect(a!.lines).toHaveLength(8);
     expect(a!.lines[0]!.resetsAt).toBeGreaterThan(a!.lines[7]!.resetsAt);
-    expect(a!.lines.every((l) => !l.atLeast)).toBe(true);
-    const [b] = historyOf({ rows: [row('b', 1, 95, 2 * HOUR), row('b', 2, 62, 30 * 60_000), row('b', 3, 40, 0)], firstReadingAt: { b: NOW - 30 * DAY } }, ['b']);
+    expect(coverageNote(a!)).toBeNull();
+    const [b] = historyOf([row('b', 1, 95, 2 * HOUR, true), row('b', 2, 62, 30 * 60_000), row('b', 3, 40, 0), row('b', 4, null, 0)], ['b']);
     expect(b!.lines.map((l) => [l.usedPercent, l.atLeast, l.unusedPercent])).toEqual([[95, true, 5], [62, false, 38], [40, false, 60]]);
     expect(b).toMatchObject({ average: 66, high: 1, low: 2 });
-    expect(coverageNote(b!, NOW)).toEqual({ since: NOW - 30 * DAY });
-    expect(coverageNote(a!, NOW)).toBeNull();
+    expect(coverageNote(b!)).toEqual({ since: NOW - 5 * 7 * DAY });
   });
-  it('an account with no ended week and no reading is left out; early words', () => {
-    expect(historyOf({ rows: [], firstReadingAt: {} }, ['x'])).toEqual([]);
-    expect(historyOf({ rows: [], firstReadingAt: { x: NOW } }, ['x'])).toHaveLength(1);
+  it('an account with no stored week is left out; early words', () => {
+    expect(historyOf([], ['x'])).toEqual([]);
     expect(earlyWords(10 * 60_000)).toBe('at the reset');
     expect(earlyWords(5 * HOUR)).toBe('5 hours before the reset');
     expect(earlyWords(3 * DAY)).toBe('3 days before the reset');

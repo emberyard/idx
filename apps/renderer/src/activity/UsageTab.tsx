@@ -12,6 +12,7 @@ import { RefreshLine } from './RefreshLine';
 import { useLive } from './useLive';
 import { barShare, cacheShare, noThreads, numbersOf, tableOf } from './usageModel';
 import { Cell, Daily, nameCell } from './usageParts';
+import { LedgerHealth } from './LedgerHealth';
 
 const T = ACTIVITY_TABS;
 const A = USAGE_ACTIVITY;
@@ -136,6 +137,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled }: { filters
       </section>
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
+      <LedgerHealth nonce={nonce} now={now} />
       {data && !empty && t && t.costCliUsd === null && t.turns > 0 ? <p className="type-meta text-muted-foreground"><NotReported /> {C.noneReported}</p> : null}
     </div>
   );

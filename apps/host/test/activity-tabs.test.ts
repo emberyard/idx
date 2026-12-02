@@ -2,11 +2,10 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import { openDatabase } from '../src/db/database.js';
 import { forgetFixedEvents, warmFixedEvents } from '../src/usage/usage-cost-cache.js';
 import { queryActivity } from '../src/usage/usage-activity.js';
-import { UsageSamples } from '../src/usage/usage-samples.js';
+import { UsageResets } from '../src/usage/usage-resets.js';
 
 /**
  * ticket 1602: the two host questions of the Activity tabs. (1) the Usage tab's "by thread of work" breakdown, (2) the Limits tab's "Used before each
@@ -62,42 +61,23 @@ describe('usage.activity grouped by thread of work', () => {
   });
 });
 
-describe('usage.resetHistory: the share used at the last reading before each weekly reset', () => {
+describe('usage.resets (the stored reset history, IDX-1595) as the Limits tab reads it', () => {
   const db = fresh();
-  const samples = new UsageSamples({ db, now: () => NOW, enabled: () => true, log: () => undefined });
+  const resets = new UsageResets({ db, now: () => NOW, enabled: () => true, log: () => undefined });
   const ins = db.prepare('INSERT INTO usage_samples (account_id, window_id, percent, resets_at, source, basis, measured_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
   const reset1 = NOW - 10 * DAY;
   const reset2 = NOW - 3 * DAY;
-  // Week 1: readings climb to 82 by 3 hours before the reset; a later reading of the NEXT week (other reset time) must not count; the reset time moves by 4 s.
   ins.run('a', 'seven_day', 40, reset1 + 4000, 'sdk-usage', 'measured', reset1 - 2 * DAY);
   ins.run('a', 'seven_day', 82, reset1, 'sdk-usage', 'measured', reset1 - 3 * HOUR);
-  ins.run('a', 'seven_day', 5, reset1 + 7 * DAY, 'sdk-usage', 'measured', reset1 + HOUR);
-  // Week 2: the last reading is 20 minutes before the reset.
   ins.run('a', 'seven_day', 91, reset2, 'chat-event', 'measured', reset2 - 20 * 60_000);
-  // A five-hour window, a window that has not ended and an account with no weekly readings never appear.
   ins.run('a', 'five_hour', 99, reset2, 'sdk-usage', 'measured', reset2 - HOUR);
   ins.run('a', 'seven_day', 50, NOW + 2 * DAY, 'sdk-usage', 'measured', NOW - HOUR);
-  ins.run('b', 'five_hour', 10, reset2, 'sdk-usage', 'measured', reset2 - HOUR);
-  // A Cursor-style weekly pool is a weekly window too.
-  ins.run('c', 'composer_weekly', 30, reset2, 'sdk-usage', 'measured', reset2 - 5 * HOUR);
+  resets.sweep();
 
-  it('one row per account and ended week, newest first by the caller; the last reading wins; other windows and open weeks are left out', () => {
-    const h = samples.resetHistory(8);
-    const a = h.rows.filter((r) => r.accountId === 'a').sort((x, y) => y.resetsAt - x.resetsAt);
-    expect(a.map((r) => r.usedPercent)).toEqual([91, 82]);
-    expect(a[0]).toMatchObject({ windowId: 'seven_day', resetsAt: reset2, readAt: reset2 - 20 * 60_000 });
-    expect(a[1]!.readAt).toBe(reset1 - 3 * HOUR);
-    expect(h.rows.some((r) => r.accountId === 'b')).toBe(false);
-    expect(h.rows.find((r) => r.accountId === 'c')).toMatchObject({ windowId: 'composer_weekly', usedPercent: 30 });
-    expect(h.firstReadingAt['a']).toBe(reset1 - 2 * DAY);
-    expect(h.firstReadingAt['b']).toBeUndefined();
-  });
-
-  it('writes nothing and a week with no reading before its reset has no row (never an invented figure)', () => {
-    const before = (db.prepare('SELECT COUNT(*) AS n FROM usage_samples').get() as { n: number }).n;
-    const h = samples.resetHistory(1);
-    expect(h.rows.every((r) => r.resetsAt >= NOW - 7 * DAY)).toBe(true);
-    expect((db.prepare('SELECT COUNT(*) AS n FROM usage_samples').get() as { n: number }).n).toBe(before);
+  it('one row per ended weekly window with the last percent before the reset; "at least" for a reading more than an hour early; an open week has none', () => {
+    const rows = resets.list({ accountId: 'a', windowId: 'seven_day', sinceMs: NOW - 8 * 7 * DAY });
+    expect(rows.map((r) => [Math.round(r.resetAt / 60_000) * 60_000, r.lastPercent, r.atLeast])).toEqual([[reset2, 91, false], [reset1, 82, true]]);
+    expect(resets.list({ accountId: 'a', windowId: 'five_hour' })).toHaveLength(1);
   });
 });
 
@@ -140,10 +120,11 @@ describe('budgets at the owner\'s size', () => {
     expect(asked.gap).toBeLessThan(1500);
   }, 120_000);
 
-  it('the reset history answers inside 800 ms with eight weeks of readings of twelve accounts', async () => {
-    const samples = new UsageSamples({ db, now: () => NOW, enabled: () => true, log: () => undefined });
-    const r = await withGap(() => samples.resetHistory(ACTIVITY_TABS.history.weeks));
-    expect(r.value.rows.length).toBeGreaterThan(50);
+  it('the stored reset history answers inside 800 ms at the owner\'s size (eight weeks of readings of twelve accounts, already swept)', async () => {
+    const resets = new UsageResets({ db, now: () => NOW, enabled: () => true, log: () => undefined });
+    resets.sweep();
+    const r = await withGap(() => ['seven_day', 'weekly'].flatMap((windowId) => resets.list({ windowId, sinceMs: NOW - 8 * 7 * DAY, limit: 2000 })));
+    expect(r.value.length).toBeGreaterThan(20);
     expect(r.ms).toBeLessThan(800);
     expect(r.gap).toBeLessThan(800);
   }, 120_000);

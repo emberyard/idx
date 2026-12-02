@@ -80,6 +80,19 @@ export const ACTIVITY_TABS = {
   },
   perDay: { title: 'Replies per day' },
 
+  /** One small line under the Usage tab: how healthy the lasting record is (from `usage.ledgerHealth`). */
+  ledger: {
+    label: 'Usage record',
+    line: (rows: string, live: string, scan: string, files: string) => `${rows} replies recorded · ${live} · ${scan} · ${files}`,
+    lastLive: (ago: string) => `last live reply ${ago}`,
+    noLive: 'no live reply yet',
+    lastScan: (ago: string) => `files scanned ${ago}`,
+    noScan: 'no file scan yet',
+    scanning: 'scanning files now',
+    archived: (n: string) => (n === '1' ? '1 file archived' : `${n} files archived`),
+    off: 'recording is off',
+  },
+
   /** Loading and failure, every tab: the frame and the last figures stay; a small mark says it is updating. */
   status: {
     updating: 'Updating',
@@ -118,13 +131,6 @@ export const ACTIVITY_TABS = {
     weeks: 8,
     /** A reading taken more than this long before the reset reads "at least N%". */
     earlyMs: 60 * 60 * 1000,
-    /** The weekly windows of the readings (an id equal to one of these, or ending in the suffix: Cursor's pools). Read-only. */
-    windowIds: ['seven_day', 'weekly'] as readonly string[],
-    windowSuffix: '_weekly',
-    /** Two readings of one window whose reset times are within this belong to the same week (a reset time moves by seconds). */
-    bucketMs: 60 * 60 * 1000,
-    /** The most weeks read for the whole host, and the most rows the query may return. */
-    maxRows: 4000,
     columns: { reset: 'Reset', used: 'Used', reading: 'Last reading', unused: 'Unused' },
     atLeast: (pct: number) => `at least ${pct}%`,
     before: (when: string) => `${when} before the reset`,

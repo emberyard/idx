@@ -553,10 +553,10 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
     'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: emptyActivity ? null : '2026-09-12' }),
     'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : q.groupBy === 'account' ? accountRows : cliRows, emptyActivity),
-    'usage.resetHistory': () => ({ since: now - 8 * 7 * DAY, firstReadingAt: { personal: now - 40 * DAY, work: now - 70 * DAY }, rows: [
-      ...[0, 1, 2, 3, 4, 5].map((i) => ({ accountId: 'work', windowId: 'seven_day', resetsAt: now - (i + 1) * 7 * DAY + 3 * DAY, usedPercent: [96, 88, 100, 71, 93, 64][i]!, readAt: now - (i + 1) * 7 * DAY + 3 * DAY - [0.1, 0.3, 0.2, 4, 0.2, 9][i]! * HOUR })),
-      ...[0, 1, 2].map((i) => ({ accountId: 'personal', windowId: 'seven_day', resetsAt: now - (i + 1) * 7 * DAY + 2 * DAY, usedPercent: [42, 55, 38][i]!, readAt: now - (i + 1) * 7 * DAY + 2 * DAY - 0.2 * HOUR })),
-    ] }),
+    'usage.resets': (p) => (p.windowId === 'seven_day' ? [
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({ accountId: 'work', windowId: 'seven_day', windowStart: now - (i + 2) * 7 * DAY + 3 * DAY, resetAt: now - (i + 1) * 7 * DAY + 3 * DAY, lastPercent: [96, 88, 100, 71, 93, 64][i]!, lastReadAt: now - (i + 1) * 7 * DAY + 3 * DAY - [0.1, 0.3, 0.2, 4, 0.2, 9][i]! * HOUR, readings: 40, atLeast: [4, 9].includes([0.1, 0.3, 0.2, 4, 0.2, 9][i]!), source: 'live' as const })),
+      ...[0, 1, 2].map((i) => ({ accountId: 'personal', windowId: 'seven_day', windowStart: now - (i + 2) * 7 * DAY + 2 * DAY, resetAt: now - (i + 1) * 7 * DAY + 2 * DAY, lastPercent: [42, 55, 38][i]!, lastReadAt: now - (i + 1) * 7 * DAY + 2 * DAY - 0.2 * HOUR, readings: 30, atLeast: false, source: 'live' as const })),
+    ] : []),
     'usage.daily': () => [],
     'time.summary': (p) => summarizeSpans(
       emptyActivity ? [] : [{ id: 't1', kind: 'focus', start: p.from + HOUR, end: p.from + 2 * HOUR, projectId: 'p1', sessionId: 's-cost-1', cli: 'claude', ticketKey: 'IDX-1192', windowId: null, basis: 'exact', cause: null, endCause: null, closedByRestart: false }],

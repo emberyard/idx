@@ -197,6 +197,24 @@ describe('ticket 1602: the Usage tab', () => {
     expect(screen.getByTestId('activity-number-cost')).toHaveTextContent('Not reported');
     expect(screen.getByTestId('activity-number-cost')).not.toHaveTextContent('$0');
   });
+  it('a small Usage record line says how many replies are recorded, when the last live reply and the last file scan were, and how many files are archived (usage.ledgerHealth)', async () => {
+    const health = { enabled: true, rows: 12480, bySource: [], byAgent: [], firstRowAt: NOW - 90 * 24 * HOUR, lastLiveRowAt: NOW - 5 * 60_000, lastFileScanAt: NOW - 2 * HOUR, fileScanRunning: false, backfillDone: true, filesRead: 900, linesTooLong: 0, resetRows: 4, archive: { on: true, files: 1204, bytes: 1, capBytes: 2, capReached: false, line: null, lastRunAt: null } };
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
+    const line = await screen.findByTestId('ledger-health');
+    expect(line).toHaveTextContent('12,480 replies recorded');
+    expect(line).toHaveTextContent('last live reply');
+    expect(line).toHaveTextContent('files scanned');
+    expect(line).toHaveTextContent('1,204 files archived');
+  });
+  it('no Usage record line when the host cannot answer; and one that never scanned says so', async () => {
+    const { unmount } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    await screen.findByTestId('activity-breakdown-table');
+    expect(screen.queryByTestId('ledger-health')).toBeNull();
+    unmount();
+    const health = { enabled: true, rows: 3, bySource: [], byAgent: [], firstRowAt: null, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: false, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 1, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } };
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
+    expect(await screen.findByTestId('ledger-health')).toHaveTextContent('3 replies recorded · no live reply yet · no file scan yet · 1 file archived');
+  });
   it('a failed refresh keeps the last figures and says so in one line with Try again; the frame is never empty', async () => {
     let fail = false;
     const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => { if (fail) throw new Error('boom'); return result(); } }), state });
@@ -270,15 +288,13 @@ describe('ticket 1602: the Limits tab', () => {
     expect(paused).toHaveAttribute('data-inferred');
     expect(within(paused).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
   });
-  it('Used before each reset: per account and ended week, "at least N%" for an early reading, one summary line per account, newest first', async () => {
+  it('Used before each reset reads the stored history (usage.resets): per account and ended week, "at least N%" from the stored flag, one summary line per account, newest first', async () => {
     openTab('limits');
     const R = (n: number): number => NOW - n * 7 * 24 * HOUR;
-    const history = { since: NOW - 8 * 7 * 24 * HOUR, firstReadingAt: { max: NOW - 20 * 24 * HOUR }, rows: [
-      { accountId: 'max', windowId: 'seven_day', resetsAt: R(1), usedPercent: 95, readAt: R(1) - 10 * 60_000 },
-      { accountId: 'max', windowId: 'seven_day', resetsAt: R(2), usedPercent: 62, readAt: R(2) - 5 * HOUR },
-      { accountId: 'max', windowId: 'seven_day', resetsAt: R(3), usedPercent: 80, readAt: R(3) - HOUR / 2 },
-    ] };
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.resetHistory': () => history }), state });
+    const stored = (accountId: string, n: number, lastPercent: number | null, earlyH: number, atLeast: boolean) => ({ accountId, windowId: 'seven_day', windowStart: R(n) - 7 * 24 * HOUR, resetAt: R(n), lastPercent, lastReadAt: lastPercent === null ? null : R(n) - earlyH * HOUR, readings: 9, atLeast, source: 'live' as const });
+    const rows = [stored('max', 1, 95, 0.1, false), stored('max', 2, 62, 5, true), stored('max', 3, 80, 0.5, false), stored('max', 4, null, 0, false)];
+    const calls: unknown[] = [];
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.resets': (p) => { calls.push(p); return p.windowId === 'seven_day' ? rows : []; } }), state });
     const section = await screen.findByTestId('reset-history');
     await waitFor(() => expect(within(section).getAllByTestId('reset-history-row')).toHaveLength(3));
     const rowsOf = within(section).getAllByTestId('reset-history-row');
@@ -288,10 +304,11 @@ describe('ticket 1602: the Limits tab', () => {
     expect(within(rowsOf[1]!).getByTestId('reset-history-unused')).toHaveTextContent('38% or less');
     expect(within(section).getByTestId('reset-history-summary')).toHaveTextContent('Claude Max: 79% used on average · 1 week at 90% or more · 1 week under 70%');
     expect(within(section).getByTestId('reset-history-since')).toHaveTextContent('No readings before');
+    expect(calls.map((c) => (c as { windowId: string }).windowId).sort()).toEqual(['seven_day', 'weekly']);
   });
-  it('with no stored reading the section says so; a failing host keeps the page and shows one line', async () => {
+  it('with no stored reset the section says so; a failing host keeps the page and shows one line', async () => {
     openTab('limits');
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.resetHistory': () => { throw new Error('nope'); } }), state });
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.resets': () => { throw new Error('nope'); } }), state });
     const status = await screen.findByTestId('reset-history-status');
     await waitFor(() => expect(status).toHaveAttribute('data-state', 'failed'));
     expect(screen.getByTestId('limits-table')).toBeInTheDocument();

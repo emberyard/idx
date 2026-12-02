@@ -17,16 +17,17 @@ const day = (ms: number): string => `${COMPACT_TIME.weekdays[new Date(ms).getDay
  */
 export function ResetHistory({ nonce, accounts, now }: { nonce: number; accounts: ReadonlyArray<{ id: string; label: string }>; now: number }) {
   const client = useClient();
-  const res = useLive(() => client.call('usage.resetHistory', { weeks: H.weeks }), [client, nonce]);
+  // The two weekly window ids of the stored history; one call each, so the many 5-hour rows never push a week out of the host's row limit.
+  const res = useLive(() => Promise.all(['seven_day', 'weekly'].map((windowId) => client.call('usage.resets', { windowId, sinceMs: Date.now() - (H.weeks + 1) * 7 * 86_400_000, limit: 500 }))).then((l) => l.flatMap((x) => (Array.isArray(x) ? x : []))), [client, nonce]);
   const key = accounts.map((a) => a.id).join(',');
   const list = useMemo(() => (res.data ? historyOf(res.data, accounts.map((a) => a.id)) : []), [res.data, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const name = (id: string): string => accounts.find((a) => a.id === id)?.label ?? id;
   return (
     <section aria-label={H.title} data-testid="reset-history" className="flex min-w-0 flex-col gap-3">
       <div className="flex items-center gap-3"><h2 className="section-title">{H.title}</h2><RefreshLine testId="reset-history-status" updating={res.updating && res.data === null} failed={res.failed} onRetry={res.retry} /></div>
-      {res.data && list.length === 0 ? <p data-testid="reset-history-none" className="type-meta text-muted-foreground">{res.data.rows.length === 0 && Object.keys(res.data.firstReadingAt).length === 0 ? H.none(null) : H.noWeeks}</p> : null}
+      {res.data && list.length === 0 ? <p data-testid="reset-history-none" className="type-meta text-muted-foreground">{res.data.length === 0 ? H.none(null) : H.noWeeks}</p> : null}
       {list.map((a) => {
-        const note = coverageNote(a, now);
+        const note = coverageNote(a);
         return (
           <div key={a.accountId} data-testid="reset-history-account" data-account={a.accountId} className="flex min-w-0 flex-col gap-1">
             <h3 className="card-title">{name(a.accountId)}</h3>

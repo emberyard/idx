@@ -27,6 +27,7 @@ export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/sc
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
 export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
 import type { ChatAgentProc } from '@idx/protocol/schemas';
+import type { UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from '@idx/protocol/schemas';
 export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
@@ -407,11 +408,13 @@ export interface RpcMap {
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
   'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
-  /** ticket 1602: per account and ended weekly window, the share used at the last reading before the reset. Read-only. */
-  'usage.resetHistory': { params: { weeks?: number }; result: import('@idx/protocol/observability').ResetHistory };
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
-  'usage.export': { params: Empty; result: { path: string; rows: number } };
+  'usage.export': { params: Empty; result: { path: string; rows: number; messagesPath?: string; messageRows?: number } };
+  /** ticket 1595: the lasting per-reply record: totals, limit-reset history, health. */
+  'usage.messages.totals': { params: UsageTotalsParams; result: UsageTotals };
+  'usage.resets': { params: UsageResetsParams; result: UsageResetRow[] };
+  'usage.ledgerHealth': { params: Empty; result: UsageLedgerHealth };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
   'usage.macStatus': { params: Empty; result: MacActivityStatus };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };

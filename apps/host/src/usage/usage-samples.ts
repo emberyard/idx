@@ -1,6 +1,5 @@
 import { DAY_MS, USAGE_SAMPLES, type UsageSampleSource } from '@idx/protocol/config';
-import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import type { ResetHistory } from '@idx/protocol/observability';
+import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import type { UsageSample, UsageWindow } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 
@@ -10,6 +9,8 @@ export interface SamplesDeps {
   /** Recording follows the one `usageTracking` switch (same as the usage ledger). */
   enabled: () => boolean;
   log: (msg: string, err?: unknown) => void;
+  /** IDX-1595: a window's reset time moved forward (the window before it ended). The lasting record writes that window's row. */
+  onRollover?: ((accountId: string, windowId: string) => void) | undefined;
 }
 
 interface Row { account_id: string; window_id: string; percent: number | null; resets_at: number | null; source: string; basis: string; measured_at: number }
@@ -25,6 +26,7 @@ export class UsageSamples {
   record(accountId: string, windows: readonly UsageWindow[], source: UsageSampleSource, measuredAt: number, basis: 'measured' | 'estimated' = 'measured'): number {
     if (!this.d.enabled()) return 0;
     let n = 0;
+    const rolled: string[] = [];
     try {
       const last = this.d.db.prepare('SELECT percent, resets_at, measured_at FROM usage_samples WHERE account_id = ? AND window_id = ? ORDER BY measured_at DESC, id DESC LIMIT 1');
       const ins = this.d.db.prepare('INSERT INTO usage_samples (account_id, window_id, percent, resets_at, source, basis, measured_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -34,8 +36,10 @@ export class UsageSamples {
         if (prev && prev.percent === (w.percent ?? null) && prev.resets_at === (w.resetsAt ?? null) && measuredAt - prev.measured_at < USAGE_SAMPLES.dedupeMs) continue;
         ins.run(accountId, w.id, w.percent ?? null, w.resetsAt ?? null, source, basis, measuredAt);
         n++;
+        if (prev && prev.resets_at !== null && w.resetsAt !== undefined && w.resetsAt - prev.resets_at > USAGE_LEDGER_STORE.reset.sameWindowToleranceMs) rolled.push(w.id);
       }
     } catch (e) { this.d.log('usage samples: write failed', e); }
+    for (const id of rolled) { try { this.d.onRollover?.(accountId, id); } catch (e) { this.d.log('usage samples: reset row failed', e); } }
     return n;
   }
 
@@ -52,37 +56,6 @@ export class UsageSamples {
         source: r.source as UsageSampleSource, basis: r.basis as 'measured' | 'estimated', measuredAt: r.measured_at,
       }));
     } catch (e) { this.d.log('usage samples: read failed', e); return []; }
-  }
-
-  /**
-   * ticket 1602: for every account and every weekly window that ENDED in the last `weeks` weeks, the share used at the last reading taken at or
-   * before the reset. Two aggregate queries over the indexed table (bounded by the time window and `maxRows`); a reset time that moved by seconds
-   * between readings is one week (bucketed to the hour). Read-only. A week with no reading has no row.
-   */
-  resetHistory(weeks: number = ACTIVITY_TABS.history.weeks): ResetHistory {
-    const H = ACTIVITY_TABS.history;
-    const now = this.d.now();
-    const since = now - Math.max(1, weeks) * 7 * DAY_MS;
-    const ids = H.windowIds;
-    const where = `(window_id IN (${ids.map(() => '?').join(', ')}) OR window_id LIKE ? ESCAPE '\\')`;
-    const args = [...ids, `%\\${H.windowSuffix}`];
-    try {
-      const last = this.d.db.prepare(
-        `SELECT account_id, window_id, MAX(resets_at) AS resets_at, MAX(measured_at) AS at, CAST((resets_at + ?) / ? AS INTEGER) AS bucket
-         FROM usage_samples
-         WHERE ${where} AND resets_at IS NOT NULL AND resets_at < ? AND resets_at >= ? AND measured_at <= resets_at AND measured_at >= ? AND percent IS NOT NULL
-         GROUP BY account_id, window_id, bucket ORDER BY resets_at DESC LIMIT ?`,
-      ).all(Math.floor(H.bucketMs / 2), H.bucketMs, ...args, now, since, since - DAY_MS, H.maxRows) as Array<{ account_id: string; window_id: string; resets_at: number; at: number }>;
-      const pick = this.d.db.prepare('SELECT percent FROM usage_samples WHERE account_id = ? AND window_id = ? AND measured_at = ? AND percent IS NOT NULL ORDER BY id DESC LIMIT 1');
-      const rows: ResetHistory['rows'] = [];
-      for (const r of last) {
-        const p = pick.get(r.account_id, r.window_id, r.at) as { percent: number } | undefined;
-        if (p) rows.push({ accountId: r.account_id, windowId: r.window_id, resetsAt: r.resets_at, usedPercent: Math.max(0, Math.min(100, Math.round(p.percent))), readAt: r.at });
-      }
-      const firstReadingAt: Record<string, number> = {};
-      for (const f of this.d.db.prepare(`SELECT account_id, MIN(measured_at) AS first FROM usage_samples WHERE ${where} GROUP BY account_id`).all(...args) as Array<{ account_id: string; first: number }>) firstReadingAt[f.account_id] = f.first;
-      return { rows, firstReadingAt, since };
-    } catch (e) { this.d.log('usage samples: reset history failed', e); return { rows: [], firstReadingAt: {}, since }; }
   }
 
   /** Drops samples older than `keepDays`. */
