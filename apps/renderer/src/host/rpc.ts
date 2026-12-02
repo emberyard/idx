@@ -6,7 +6,7 @@ import type { VoiceEngine } from '@idx/protocol/config-voice';
  */
 import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow, AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
-import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
@@ -405,6 +405,7 @@ export interface RpcMap {
   'usage.reset': { params: Empty; result: { deleted: number } };
   'usage.export': { params: Empty; result: { path: string; rows: number } };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
+  'usage.macStatus': { params: Empty; result: MacActivityStatus };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
   'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
   'schedules.save': { params: ScheduleDraft; result: ScheduleItem };

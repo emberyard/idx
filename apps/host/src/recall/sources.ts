@@ -62,7 +62,7 @@ export function recallHomes(home: string, env: Record<string, string | undefined
 export interface WholeChat { cli: RecallCli; key: string; nativeId: string; folder: string; title: string; startedAt: number; updatedAt: number; fingerprint: string; read(): Promise<Said[]> }
 /** The outcome of listing one whole-chat store: `complete` = every chat it has was listed (under the cap), so one missing from it is gone. */
 export interface WholeList { chats: WholeChat[]; unreadable: Array<{ cli: RecallCli; reason: string }>; complete: Set<RecallCli> }
-export async function listWholeChats(h: RecallHomes): Promise<WholeList> {
+export async function listWholeChats(h: RecallHomes, skip?: ReadonlySet<string>): Promise<WholeList> {
   const chats: WholeChat[] = [];
   const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
   const complete = new Set<RecallCli>();
@@ -91,12 +91,12 @@ export async function listWholeChats(h: RecallHomes): Promise<WholeList> {
       if (listed.length < OUTSIDE_CHATS.scanLimit) complete.add(cli); // at the cap, older chats are simply not listed: none is dropped
     } catch (err) { unreadable.push({ cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' }); }
   };
-  if (h.kimi) {
+  if (h.kimi && !skip?.has('kimi')) {
     const indexFile = join(h.kimi, 'session_index.jsonl');
     await add('kimi', async () => { if (!(await statOf(fsOf(h), indexFile))) return 'absent'; await readFile(indexFile, { encoding: 'utf8', flag: 'r' }).then(() => undefined); return 'ok'; },
       () => listKimi(stores, null), parseKimi as never, (f) => f.size > OUTSIDE_CHATS.maxParseBytes);
   }
-  if (h.opencode) {
+  if (h.opencode && !skip?.has('opencode')) {
     const dbFile = opencodeDbPath(stores);
     await add('opencode', async () => {
       if (!(await statOf(fsOf(h), dbFile))) return 'absent';
@@ -198,11 +198,13 @@ export async function listFolderFiles(h: RecallHomes, folder: string): Promise<C
 }
 
 /** Every chat file of every CLI, as found now. A store that fails to list is reported in `unreadable`; the rest still work. */
-export async function listChatFiles(h: RecallHomes): Promise<{ files: ChatFile[]; unreadable: Array<{ cli: RecallCli; reason: string }> }> {
+export async function listChatFiles(h: RecallHomes, skip?: ReadonlySet<string>): Promise<{ files: ChatFile[]; unreadable: Array<{ cli: RecallCli; reason: string }> }> {
   const io = fsOf(h);
   const files: ChatFile[] = [];
   const unreadable: Array<{ cli: RecallCli; reason: string }> = [];
   const guard = async (cli: RecallCli, fn: () => Promise<void>): Promise<void> => {
+    // Ticket 1526: an agent in `skip` is never listed, so its folder is never opened.
+    if (skip?.has(cli)) return;
     try { await fn(); } catch (err) { unreadable.push({ cli, reason: err instanceof Error ? err.message.slice(0, RECALL.text.reasonChars) : 'unreadable' }); }
   };
   const S = RECALL.stores;
