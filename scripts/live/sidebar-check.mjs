@@ -206,9 +206,11 @@ try {
     check('One column: Pinned, then Chats, then Projects (no This project section)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['pinned', 'quick-chats', 'other-projects']), await sections(C));
     check('Chats: the chats with no project in one list under a folding header with an All action', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-all-chats]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
     // Each section folds and remembers; folding Projects lets Chats fill the column, and the folded header is one line.
-    await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`); await sleep(400);
+    await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
+    await until('projects folded', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false'`), 4000).catch(() => null);
     check('Projects folded: one header line, Chats still listed', await C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false' && !document.querySelector('[data-sidebar-section=other-projects] [data-project-row]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), null);
-    await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`); await sleep(400);
+    await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
+    await until('projects open', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'true'`), 4000).catch(() => null);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
     await until('alpha chats listed', () => C.eval(`!!document.querySelector('[data-project-row="${ids.alpha}"] [data-chat-row]')`), 5000).catch(() => undefined);
     const pinnedRows = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=pinned] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
