@@ -27,8 +27,8 @@ import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { NeedsYouSection } from './NeedsYouSection';
-import { SidebarSwitchRow, useSidebarSide } from './SidebarSwitch';
-import { useFollowFrontChatSide } from './followSide';
+import { AppMasterRow } from '../master/AppMasterRow';
+import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { NestEngine } from './NestRows';
@@ -77,8 +77,8 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
-  const side = useSidebarSide();
-  useFollowFrontChatSide(focused !== null);
+  // ticket 1563: one column, two sections. The chat in front opens its folded section once (never stored); a window of one project has no sections.
+  useFrontChatOpensSection();
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
   const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
@@ -112,8 +112,6 @@ export function Sidebar() {
     <SidebarHold.Provider value={hold}>
       <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
-        {/* ticket 1563: the Chats | Projects switch, in its own row only when it did not fit in the window's top row (the shell says so). */}
-        {focused ? null : <SidebarSwitchRow />}
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col pr-2 pl-3 pt-2">
             {/* ticket 1388: New chat is always the start screen the app opens on (no project, with Recent), the same as ⌘N and the rail button; a project's own
@@ -123,7 +121,8 @@ export function Sidebar() {
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* ticket 1563: the top is New chat and Search; the Projects page link is the Projects label of the Projects side (⌘0 and ⌘K still open the page). Inbox and Activity are icons in the foot. */}
+            {/* ticket 1563: the top is New chat and Search; the Projects page link is in the Projects section's header (⌘0 and ⌘K still open the page). Inbox and Activity are icons in the foot. */}
+            <AppMasterRow />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -152,17 +151,7 @@ export function Sidebar() {
                 <EmptyChatsOffer />
               </>
             ) : (
-              <>
-                {/* ticket 1563: one side at a time. Projects = every open project (one row: its chevron and name; the one with the chat on screen is open); Chats = the chats with no
-                    project, one plain recent list ending in the "All chats · N" line. */}
-                {side === 'projects' ? <OtherProjects currentId={null} labelled /> : (
-                  <>
-                    <ChatsList labelled fill />
-                    {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
-                    <EmptyChatsOffer />
-                  </>
-                )}
-              </>
+              <ColumnSections />
             )}
           </div>
         </div>
@@ -198,6 +187,27 @@ export function Sidebar() {
         </footer>
       </nav>
     </SidebarHold.Provider>
+  );
+}
+
+/**
+ * ticket 1563: the main window's one column under Needs you: the Chats and Projects sections in the order the person set (default Chats, Projects). Chats fills the column and
+ * pages in more rows while Projects is folded or hidden; with Projects open beside it, it lists the newest few (Settings ▸ Chats shown under Chats).
+ */
+function ColumnSections() {
+  const order = useSectionOrder();
+  const chatsShown = useSectionShown('chats');
+  const projectsShown = useSectionShown('projects');
+  const projectsOpen = useSectionOpen('projects').open;
+  const fill = !projectsShown || !projectsOpen;
+  return (
+    <>
+      {order.map((id) => (id === 'chats'
+        ? (chatsShown ? <ChatsList key={id} section fill={fill} /> : null)
+        : (projectsShown ? <OtherProjects key={id} currentId={null} labelled /> : null)))}
+      {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
+      <EmptyChatsOffer />
+    </>
   );
 }
 

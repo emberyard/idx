@@ -1,6 +1,6 @@
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { focusedProjectId, selectPanelOpen } from '../store/selectors';
-import { LAYOUT, PANES, RENDERER, SIDEBAR_SWITCH } from '#config';
+import { LAYOUT, PANES, RENDERER } from '#config';
 import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
 import { hasPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
@@ -14,7 +14,6 @@ import { useFlipOnChange } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
 import { WindowChrome } from './TopBar';
-import { SidebarSwitch, useSwitchPlace } from '../sidebar/SidebarSwitch';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
 import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor, undraggedPaneWidth } from './layout';
@@ -110,20 +109,15 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   // ticket 1581: the width of the window chrome, as one CSS variable for every row that must clear it (header, Settings).
   const desk = useRef<HTMLDivElement>(null);
   const chromeBox = useRef<HTMLDivElement>(null);
-  const [chromeW, setChromeW] = useState(0);
   useLayoutEffect(() => {
     const el = chromeBox.current?.firstElementChild as HTMLElement | null | undefined;
-    const set = (): void => { if (el && desk.current) { desk.current.style.setProperty('--chrome-w', `${el.offsetWidth}px`); setChromeW(el.offsetWidth); } };
+    const set = (): void => { if (el && desk.current) { desk.current.style.setProperty('--chrome-w', `${el.offsetWidth}px`); } };
     set();
     if (!el || typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(set);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  // ticket 1563: the Chats | Projects switch sits at the right end of the sidebar's top row when it fits beside the window chrome; else the sidebar draws it in its own row.
-  const ownWindow = useIdx((s) => focusedProjectId(s) !== null);
-  const switchFits = !ownWindow && sidebarDocked && !sidebarClosing && sidebarWidth - chromeW >= SIDEBAR_SWITCH.minRoomPx;
-  useEffect(() => { useSwitchPlace.setState({ dropped: !switchFits }); }, [switchFits]);
   const panelReplaces = panelOpen && !!panel && placement === 'replace' && !maximized;
   const panelDocked = panelOpen && !!panel && placement === 'dock' && !maximized;
   const wideRef = useRef(wide);
@@ -152,7 +146,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
         {sidebarDocked ? (
           <SidebarColumn width={sidebarWidth} closing={sidebarClosing}>
             {/* ticket 1176 (W2, W4): the sidebar's top band is the header's height and holds the window buttons' inset, the sidebar toggle and Back / Forward. The edge is the fill step alone in dark; light keeps the hairline. */}
-            <div data-testid="sidebar-top-strip" data-sidebar-edge className="app-drag traffic-row surface-grain flex shrink-0 items-center justify-end border-r border-sidebar-border bg-sidebar pr-2">{switchFits ? <SidebarSwitch /> : null}</div>
+            <div data-testid="sidebar-top-strip" data-sidebar-edge className="app-drag traffic-row surface-grain flex shrink-0 items-center justify-end border-r border-sidebar-border bg-sidebar pr-2" />
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}

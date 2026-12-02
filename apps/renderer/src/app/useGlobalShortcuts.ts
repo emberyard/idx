@@ -36,6 +36,7 @@ import { usePanelPopOut } from '../panel/panelPopOut';
 import { useHistoryStep } from '../chat/useHistoryNav';
 import { hasChatPanel, shownView } from './chatSurface';
 import { focusMainSoon, focusWaitingCardSoon, stepRegion } from './regions';
+import { jumpSidebarSection } from '../sidebar/sectionJump';
 
 /**
  * ticket 53 / ticket 633: the area ⌘W and ⌘T act on: the focused element's, else the last area focused or clicked (a click on
@@ -273,6 +274,7 @@ export function useGlobalShortcuts() {
     },
     'archive.go': () => actions.openArchive(),
     // ticket 1183 (R2A2, UX-60): keyboard resizing without Tab stops on the handles.
+    'sidebar.section': () => jumpSidebarSection(),
     'sidebar.wider': () => nudgeSize('sidebar', 1),
     'sidebar.narrower': () => nudgeSize('sidebar', -1),
     'panel.wider': () => nudgeSize('panel', 1),

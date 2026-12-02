@@ -168,8 +168,8 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^info\/ChatInfoView\.tsx$/,
     // Ticket 1264: a folded sidebar group's roll-up dots; the amber one says a chat inside waits on you.
     /^sidebar\/RollupMark\.tsx$/,
-    // ticket 1563: the dot on the hidden side of the Chats | Projects switch; amber says a chat there waits on you.
-    /^sidebar\/SidebarSwitch\.tsx$/,
+    // ticket 1563: the dot on a folded sidebar section header; amber says a chat inside waits on you.
+    /^sidebar\/SectionFold\.tsx$/,
     // Ticket 1264: All chats colours the line of a chat that waits on you (what it asks) amber.
     /^browse\/AllChatsPage\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
