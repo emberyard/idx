@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { USAGE_LEDGER_STORE } from '../config-usage-ledger.js';
+import { ActivityResult } from '../observability.js';
 
 /**
  * IDX-1595: answers of the lasting usage record (`usage.messages.*`, `usage.resets`, `usage.ledgerHealth`). Read-only and bounded.
@@ -97,3 +98,55 @@ export const UsageLedgerHealth = z.object({
   }),
 });
 export type UsageLedgerHealth = z.infer<typeof UsageLedgerHealth>;
+
+/**
+ * IDX-1595: what the Activity > Usage tab reads. ONE call over the per-reply ledger: the grouped rows, the totals, the per-day bars and what the
+ * ledger covers. The answer reuses the `ActivityResult` shape, with these meanings: `turns` = replies (each counted once), `costCliUsd` = the
+ * list-price ESTIMATE of the replies that have one (never a bill, never summed with another source), `unpricedTurns` = replies with no estimate,
+ * `reasoning`, `durationMs` = null (the ledger keeps neither), `chats` = distinct chats (saved chats outside the app count by their file's id).
+ * `previous` is always null and `options` is empty (the page offers no filter menus here).
+ */
+export const UsageLedgerActivityParams = z.object({
+  /** Reply time range, ms; `to` is exclusive. */
+  from: z.number().int().nonnegative(),
+  to: z.number().int().nonnegative(),
+  groupBy: z.enum(USAGE_LEDGER_STORE.activityGroups),
+  /** `app` = chats run in the app; `mac` = also the saved chats the agents wrote on this Mac. Absent = `app`. */
+  scope: z.enum(['app', 'mac']).optional(),
+  /** Every list is an "any of"; '' stands for "not recorded". */
+  cli: z.array(z.string().max(60)).max(40).optional(),
+  projectId: z.array(z.string().max(80)).max(40).optional(),
+  model: z.array(z.string().max(120)).max(40).optional(),
+  accountId: z.array(z.string().max(80)).max(40).optional(),
+  limit: z.number().int().min(1).max(1000).optional(),
+});
+export type UsageLedgerActivityParams = z.infer<typeof UsageLedgerActivityParams>;
+
+export const UsageLedgerCoverage = z.object({
+  from: z.number(), to: z.number(),
+  /** The first reply the ledger holds, over all time; null = the ledger is empty. */
+  firstRowAt: z.number().nullable(),
+  /** The first and last local day (YYYY-MM-DD) that has a reply inside the range; null = none. */
+  coveredFrom: z.string().nullable(),
+  coveredTo: z.string().nullable(),
+  /** The range starts before the ledger did: the day (YYYY-MM-DD) the record begins; null = the whole range is covered. */
+  notRecordedBefore: z.string().nullable(),
+  /** Agents with replies in the range that reported no token figure at all. */
+  notReportedBy: z.array(z.string()),
+  /** Replies on a plan account (a list-price estimate is not a bill) and on a pay-per-token account, in the range. */
+  planReplies: z.number().int().nonnegative(),
+  meteredReplies: z.number().int().nonnegative(),
+  /** What only the OLDER source holds for the part of the range the ledger does not cover (before it began, or an agent it holds no reply of). May count one reply more than once; never added to the ledger's figures. */
+  older: z.object({
+    until: z.number().nullable(), replies: z.number().int().nonnegative(), chats: z.number().int().nonnegative(),
+    out: z.number().nullable(), estimateUsd: z.number().nullable(), agents: z.array(z.string()),
+  }).nullable(),
+  priceVersion: z.string(),
+  generatedAt: z.number(),
+  /** The group list was cut at `limit`; the totals still cover every group. */
+  truncated: z.boolean(),
+});
+export type UsageLedgerCoverage = z.infer<typeof UsageLedgerCoverage>;
+
+export const UsageLedgerActivity = ActivityResult.extend({ ledger: UsageLedgerCoverage });
+export type UsageLedgerActivity = z.infer<typeof UsageLedgerActivity>;

@@ -55,7 +55,7 @@ import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 import { ContextLayers, ContextLayersParams } from './context-layers.js';
 import { WORKTREE_TASK } from '../config-worktree.js';
-import { UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from './usage-ledger.js';
+import { UsageLedgerActivity, UsageLedgerActivityParams, UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from './usage-ledger.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -1322,6 +1322,8 @@ export const methods = {
   'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative(), /** IDX-1595: the per-reply ledger, one JSON line per reply, beside the file above. */ messagesPath: z.string().optional(), messageRows: z.number().int().nonnegative().optional() }) },
   /** IDX-1595: what replies used (tokens by kind, list-price estimate) over a time range, grouped by agent, account, model, project, work item, day or month. Read only, bounded. */
   'usage.messages.totals': { params: UsageTotalsParams, result: UsageTotals },
+  // IDX-1595: the Activity > Usage tab's one question over the per-reply ledger (grouped rows, totals, per-day bars, coverage).
+  'usage.messages.activity': { params: UsageLedgerActivityParams, result: UsageLedgerActivity },
   /** IDX-1595: every limit window at its reset: the last percent read before it, when, how many readings (history for "how much headroom went unused"). Read only. */
   'usage.resets': { params: UsageResetsParams, result: z.array(UsageResetRow) },
   /** IDX-1595: the lasting record's health: rows by source and agent, last live row, last file scan, files archived and bytes. Read only. */

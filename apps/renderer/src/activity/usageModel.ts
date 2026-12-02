@@ -1,5 +1,6 @@
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import type { ActivityResult, ActivityRow } from '@idx/protocol/observability';
+import type { ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
+import type { UsageLedgerActivity, UsageLedgerActivityParams } from '@idx/protocol/schemas';
 
 /*
  * ticket 1602: what the Usage tab shows, worked out from one `usage.activity` answer. Pure. A figure no reply reported is null and is shown as
@@ -40,3 +41,24 @@ export function tableOf(res: Pick<ActivityResult, 'rows' | 'rowCount'>, all: boo
 
 /** A breakdown by thread of work where no chat is linked to one: every row is the unknown row. The page says so instead of showing a lone "outside" line. */
 export const noThreads = (res: Pick<ActivityResult, 'rows'>): boolean => res.rows.every((r) => r.key === '');
+
+/**
+ * IDX-1595: the Usage tab's question for the per-reply record. The range and the narrowing filters carry over from the page's query; the filters only
+ * the older source knew (billing, state, ticket, errors, Bypass, long turns, spend) have no meaning for a reply and are not sent. `to` is exclusive
+ * (up to now when the range is open).
+ */
+export function ledgerParams(q: ActivityQuery, group: ActivityQuery['groupBy'], now: number, limit: number): UsageLedgerActivityParams {
+  const by = group === 'day' ? 'cli' : group;
+  return {
+    from: q.sinceMs, to: q.untilMs ?? now + 1, groupBy: by, scope: q.scope ?? 'app', limit,
+    ...(q.cli?.length ? { cli: q.cli } : {}), ...(q.projectId?.length ? { projectId: q.projectId } : {}),
+    ...(q.model?.length ? { model: q.model } : {}), ...(q.accountId?.length ? { accountId: q.accountId } : {}),
+  };
+}
+
+/** What the figures leave out, as plain facts for the lines under the table. Each is null (nothing to say) or already measured by the host. */
+export interface CoverageLines { covered: [string, string] | null; notBefore: string | null; notReportedBy: string[]; older: NonNullable<UsageLedgerActivity['ledger']['older']> | null }
+export function coverageOf(d: Pick<UsageLedgerActivity, 'ledger'>): CoverageLines {
+  const l = d.ledger;
+  return { covered: l.coveredFrom && l.coveredTo ? [l.coveredFrom, l.coveredTo] : null, notBefore: l.notRecordedBefore, notReportedBy: l.notReportedBy, older: l.older };
+}

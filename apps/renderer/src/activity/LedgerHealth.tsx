@@ -1,18 +1,14 @@
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import { useClient } from '../store/context';
+import type { UsageLedgerHealth } from '@idx/protocol/schemas';
 import { relativeAge } from '../lib/format';
-import { useLive } from './useLive';
 
 const G = ACTIVITY_TABS.ledger;
 
 /**
- * ticket 1602: one small line under the Usage tab, from the host's `usage.ledgerHealth`: replies recorded, when the last live reply and the last file scan
+ * ticket 1602: one small line under the Usage tab, from the host's `usage.ledgerHealth` (IDX-1595: read once by the page, which also needs its first-reply time): replies recorded, when the last live reply and the last file scan
  * were, and how many agent files are archived. A host that cannot answer (the record is not available) leaves the line out; nothing is invented.
  */
-export function LedgerHealth({ nonce, now }: { nonce: number; now: number }) {
-  const client = useClient();
-  const h = useLive(() => client.call('usage.ledgerHealth', {}), [client, nonce]);
-  const d = h.data;
+export function LedgerHealth({ health: d, now }: { health: UsageLedgerHealth | null; now: number }) {
   if (!d) return null;
   const ago = (t: number | null, none: string, f: (a: string) => string): string => (t === null ? none : f(relativeAge(Math.max(0, now - t))));
   const line = d.enabled

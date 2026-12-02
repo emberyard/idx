@@ -403,6 +403,10 @@ export function registerCoreHandlers(
     if (!s.lastingUsage) throw new RpcError(RpcErrorCode.Conflict, 'The usage record is not available');
     return s.lastingUsage.totals(p);
   });
+  server.handle('usage.messages.activity', (p) => {
+    if (!s.lastingUsage) throw new RpcError(RpcErrorCode.Conflict, 'The usage record is not available');
+    return s.lastingUsage.activity(p);
+  });
   server.handle('usage.resets', (p) => s.lastingUsage?.resets(p) ?? []);
   server.handle('usage.ledgerHealth', () => {
     if (!s.lastingUsage) throw new RpcError(RpcErrorCode.Conflict, 'The usage record is not available');

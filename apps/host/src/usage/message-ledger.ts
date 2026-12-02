@@ -57,6 +57,7 @@ const COLS = 'dedupe_key, ts, day, agent, account_id, plan, model, in_tokens, ou
 
 export class MessageLedger {
   #lastLiveAt: number | null = null;
+  #revision = 0;
   readonly #find;
   readonly #insert;
   readonly #update;
@@ -81,6 +82,7 @@ export class MessageLedger {
     let added = 0;
     try {
       this.d.db.transaction(() => { for (const r of rows) if (this.#one(r)) added++; })();
+      this.#revision++;
       if (rows.some((r) => r.source === 'app')) this.#lastLiveAt = this.d.now();
     } catch (e) { this.d.log('usage messages: write failed', e); }
     return added;
@@ -127,8 +129,14 @@ export class MessageLedger {
    * to the same time, so the turn is not counted twice. Only rows written as whole-turn rows (`includes_helpers = 1`, source app) go.
    */
   dropTurnRows(chatId: string, upToTs: number): number {
+    this.#revision++;
     try { return this.d.db.prepare("DELETE FROM usage_messages WHERE chat_id = ? AND source = 'app' AND includes_helpers = 1 AND dedupe_key LIKE 'app:claude-turn:%' AND ts <= ?").run(chatId, upToTs).changes; } catch { return 0; }
   }
+
+  /** Counts every write and reset; a kept answer is valid only while this has not moved. */
+  revision(): number { return this.#revision; }
+
+  get db(): Db { return this.d.db; }
 
   count(): number { return (this.d.db.prepare('SELECT COUNT(*) AS n FROM usage_messages').get() as { n: number }).n; }
 
@@ -137,6 +145,7 @@ export class MessageLedger {
   /** Deletes every row, in small pieces so the host's thread is never held. The archive and the file cursors stay. */
   async reset(): Promise<number> {
     let n = 0;
+    this.#revision++;
     const del = this.d.db.prepare('DELETE FROM usage_messages WHERE id IN (SELECT id FROM usage_messages LIMIT ?)');
     for (;;) {
       const c = del.run(5000).changes;
@@ -181,13 +190,13 @@ export class MessageLedger {
         case 'work': return 'COALESCE(work_item_id, (SELECT c.work_item_id FROM work_item_chats c WHERE c.session_id = usage_messages.chat_id ORDER BY (c.role = \'owner\') DESC LIMIT 1))';
       }
     })();
-    const where = ['ts >= @lo', 'ts < @hi', '(@agent IS NULL OR agent = @agent)', '(@acct IS NULL OR account_id = @acct)', '(@proj IS NULL OR project_id = @proj)', '(@role IS NULL OR role = @role)'].join(' AND ');
+    const where = ['(@agent IS NULL OR agent = @agent)', '(@acct IS NULL OR account_id = @acct)', '(@proj IS NULL OR project_id = @proj)', '(@role IS NULL OR role = @role)'].join(' AND ');
     const agg = `SUM(CASE WHEN in_tokens IS NOT NULL OR out_tokens IS NOT NULL OR cache_write_tokens IS NOT NULL OR cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END) AS tracked,
       COUNT(*) AS replies, SUM(in_tokens) AS i, SUM(out_tokens) AS o, SUM(cache_write_tokens) AS cw, SUM(cache_read_tokens) AS cr, SUM(est_micros) AS est,
       SUM(CASE WHEN est_micros IS NULL THEN 1 ELSE 0 END) AS unpriced, SUM(CASE WHEN price_flag = 'floor' THEN 1 ELSE 0 END) AS flr, SUM(includes_helpers) AS inc`;
     const stmt = this.d.db.prepare(`SELECT ${key} AS k, ${agg} FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @to GROUP BY k`);
-    const edge = this.d.db.prepare(`SELECT ts FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from ORDER BY ts LIMIT 1 OFFSET @skip`);
-    const args = { lo: p.from, hi: p.to, agent: p.agent ?? null, acct: p.accountId ?? null, proj: p.projectId ?? null, role: p.role ?? null };
+    const edge = this.d.db.prepare(`SELECT ts FROM usage_messages INDEXED BY usage_messages_ts WHERE ${where} AND ts >= @from AND ts < @hi ORDER BY ts LIMIT 1 OFFSET @skip`);
+    const args = { hi: p.to, agent: p.agent ?? null, acct: p.accountId ?? null, proj: p.projectId ?? null, role: p.role ?? null };
     type Acc = { replies: number; tracked: number; i: number | null; o: number | null; cw: number | null; cr: number | null; est: number | null; unpriced: number; flr: number; inc: number };
     const blank = (): Acc => ({ replies: 0, tracked: 0, i: null, o: null, cw: null, cr: null, est: null, unpriced: 0, flr: 0, inc: 0 });
     const add = (a: number | null, b: unknown): number | null => (typeof b === 'number' ? (a ?? 0) + b : a);
