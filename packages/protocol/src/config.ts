@@ -2991,6 +2991,35 @@ export const CHAT_INFO = {
 } as const;
 
 /**
+ * ticket 1600: the chat column's tabs, one row each: its id, its words and whether it shows by default. The person can reorder them and hide
+ * them (right-click a tab); the preferences keep only the differences (`infoTabOrder`, `infoTabHidden`), the first tab in the order opens first,
+ * and Reset (Settings > Chats) clears both. Same pattern as `SIDEBAR_ITEMS`.
+ */
+export const INFO_TAB_ITEMS = [
+  { id: 'work', label: 'Work', default: true },
+  { id: 'outputs', label: 'Outputs', default: true },
+  { id: 'usage', label: 'Usage', default: true },
+  { id: 'context', label: 'Context', default: true },
+  { id: 'tools', label: 'Tools', default: true },
+] as const;
+export type InfoTabId = (typeof INFO_TAB_ITEMS)[number]['id'];
+export const INFO_TAB_IDS: readonly InfoTabId[] = INFO_TAB_ITEMS.map((t) => t.id);
+export const INFO_TABS_LAYOUT = {
+  copy: {
+    moveLeft: 'Move left',
+    moveRight: 'Move right',
+    hide: 'Hide this tab',
+    /** The one entry that brings a hidden tab back: it lists them. */
+    showHidden: (n: number): string => `Show hidden tabs (${n})`,
+    showOne: (label: string): string => `Show ${label}`,
+    menuLabel: (label: string): string => `${label} tab`,
+    settingsLabel: 'Details tabs',
+    settingsHelp: 'Right-click a tab in Details to move it or hide it. The first tab opens first.',
+    reset: 'Reset',
+  },
+} as const;
+
+/**
  * ticket 639 (menus audit, ticket 635): the project menu's own words. One builder (`apps/renderer/src/shell/placeMenu.ts`) makes the
  * menu for the sidebar row (⋯ and right-click), the project tab (⌄ and right-click), the Projects page and the Project menu in the
  * menu bar; ⌘K lists the same rows. Settings of the project sit under Project settings ▸, the rare rows under More ▸.
@@ -16050,6 +16079,8 @@ export const SETTINGS_RESET = {
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
+      { keys: ['infoTabOrder', 'infoTabHidden'], label: INFO_TABS_LAYOUT.copy.settingsLabel,
+        show: (v) => { const o = Array.isArray(v.infoTabOrder) ? v.infoTabOrder.length : 0; const h = Array.isArray(v.infoTabHidden) ? v.infoTabHidden.length : 0; return o === 0 && h === 0 ? 'Default' : `${o > 0 ? 'Reordered' : 'Default order'}, ${h} hidden`; } },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
       { keys: ['displaySize'], label: 'Display size, everywhere', show: resetLabel('displaySize', DISPLAY.labels) },
       { keys: ['displaySizeByWindow'], label: DISPLAY.copy.thisWindow, show: (v) => { const n = Object.keys((v.displaySizeByWindow as Record<string, unknown>) ?? {}).length; return n === 0 ? DISPLAY.copy.sameEverywhere : `${n} window(s) with their own size`; } },

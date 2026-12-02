@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, LIMIT_REACHED, MCP, type AgentChoice } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_AGENTS, CHAT_INFO, CLI_MARK, COMPOSER, INFO_TABS_LAYOUT, LIMIT_REACHED, MCP, type AgentChoice } from '#config';
 import { plainStop } from '../lib/plainError';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { isAutoModel } from '@idx/protocol/model-names';
@@ -7,7 +7,7 @@ import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
 import { latestUsage } from '../chat/usage';
 import { modelLabel } from '../composer/models';
 import { Copy, GitBranch, Laptop, Smartphone } from 'lucide-react';
-import { type ReactNode, useMemo } from 'react';
+import { type MouseEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { resetText } from '../accounts/meta';
 import { accountTag, withAccount } from '../accounts/shortName';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
@@ -25,9 +25,14 @@ import { agentLine } from '../agentruns/agentName';
 import { runningChatAgents, useChatAgents } from '../chat/chatAgents';
 import { liveStepText } from '../chat/ToolStep';
 import { isMasterShown, useMasterOn } from '../master/useMaster';
-import { IconButton, Switch, TextLink, Tabs, Truncate } from '../ui';
+import { Button, IconButton, Switch, TextLink, Tabs, Truncate } from '../ui';
+import { DropdownMenu, type MenuEntry } from '../ui/DropdownMenu';
+import { menuModel } from '../ui/menuModel';
+import { useChatRoster } from '../agentruns/useRoster';
+import { useBackgroundFailed } from '../chat/BackgroundWork';
+import { usePrefs } from '../theme/prefs';
 import { ContextTab } from './ContextTab';
-import { INFO_TABS, type InfoTab, useInfoTab } from './infoTab';
+import { type InfoTab, hiddenTabs, hideInfoTab, moveInfoTab, shownTabs, showInfoTab, useInfoTab } from './infoTab';
 import { OutputsTab } from './OutputsTab';
 import { limitIsReached, useChatCli } from './shared';
 import { ToolsTab } from './ToolsTab';
@@ -216,22 +221,60 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
 
 // ---------------------------------------------------------------- Tabs
 
-/** The five tabs. A master chat shows its own Work column (the master panel), so its Work tab is left out here. */
+/**
+ * The five tabs, in the person's order (right-click a tab: Move left, Move right, Hide this tab; "Show hidden tabs" brings one back). A master
+ * chat shows its own Work column (the master panel), so its Work tab is left out here; Work cannot be hidden while something in it needs you.
+ */
 function InfoTabs({ sessionId }: { sessionId: string }) {
   const session = useIdx((s) => s.sessions[sessionId]);
   const masterOn = useMasterOn();
   const stored = useInfoTab((s) => s.tab);
   const set = useInfoTab((s) => s.set);
+  const order = usePrefs((p) => p.infoTabOrder);
+  const hiddenIds = usePrefs((p) => p.infoTabHidden);
+  const { counts } = useChatRoster(sessionId);
+  const failedJobs = useBackgroundFailed(sessionId);
+  const [menu, setMenu] = useState<{ kind: 'tab'; id: InfoTab } | { kind: 'hidden' } | null>(null);
+  const anchor = useRef<HTMLElement | null>(null);
   const masterWork = isMasterShown(session, masterOn);
-  const tabs = INFO_TABS.filter((t) => !(t === 'work' && masterWork));
-  const tab: InfoTab = tabs.includes(stored) ? stored : tabs[0]!;
+  const workNeedsYou = counts.needs > 0 || failedJobs > 0;
+  const layout = { infoTabOrder: order, infoTabHidden: hiddenIds };
+  const tabs = shownTabs(layout, { masterWork, workNeedsYou });
+  const hidden = hiddenTabs(layout, tabs, masterWork);
+  const tab: InfoTab = stored !== null && tabs.includes(stored) ? stored : tabs[0]!;
   if (!session) return null;
   const T = CHAT_INFO.tabs;
+  const L = INFO_TABS_LAYOUT.copy;
+  const label = (t: InfoTab): string => T[t];
+  const entries: MenuEntry[] = menu === null ? [] : menu.kind === 'hidden'
+    ? menuModel(hidden.map((t): MenuEntry => ({ kind: 'item', id: `show-${t}`, label: L.showOne(label(t)), onSelect: () => { showInfoTab(t); set(t); } })))
+    : (() => {
+      const at = tabs.indexOf(menu.id);
+      const lockedWork = menu.id === 'work' && workNeedsYou;
+      const id = menu.id;
+      return menuModel([
+        { kind: 'item', id: 'left', label: L.moveLeft, disabled: at <= 0, onSelect: () => moveInfoTab(id, -1, tabs) },
+        { kind: 'item', id: 'right', label: L.moveRight, disabled: at < 0 || at >= tabs.length - 1, onSelect: () => moveInfoTab(id, 1, tabs) },
+        { kind: 'item', id: 'hide', label: L.hide, disabled: lockedWork || tabs.length <= 1, onSelect: () => hideInfoTab(id) },
+      ]);
+    })();
+  const onContextMenu = (e: MouseEvent<HTMLElement>) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>('[data-info-tab]');
+    if (!el) return;
+    e.preventDefault();
+    anchor.current = el;
+    setMenu({ kind: 'tab', id: el.getAttribute('data-info-tab') as InfoTab });
+  };
   return (
     <section data-info-tabs className="border-t border-separator pt-1.5">
-      <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="gap-0 [&_[role=tab]]:px-1.5 [&_[role=tab]]:text-[length:var(--idx-text-meta)]"
-      
-        items={tabs.map((t) => ({ value: t, label: T[t], testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
+      <div onContextMenu={onContextMenu}>
+        <Tabs label={T.label} variant="underline" idBase="info" value={tab} onValueChange={set} className="gap-0 [&_[role=tab]]:px-1.5 [&_[role=tab]]:text-[length:var(--idx-text-meta)]"
+          items={tabs.map((t) => ({ value: t, label: label(t), testId: `info-tab-${t}`, attrs: { 'data-info-tab': t } }))} />
+      </div>
+      {hidden.length > 0 ? (
+        <div className="pt-1"><Button size="sm" variant="quiet" data-info-show-hidden aria-haspopup="menu" onClick={(e) => { anchor.current = e.currentTarget; setMenu({ kind: 'hidden' }); }}>{L.showHidden(hidden.length)}</Button></div>
+      ) : null}
+      {menu ? <DropdownMenu label={menu.kind === 'tab' ? L.menuLabel(label(menu.id)) : L.showHidden(hidden.length)} entries={entries} anchorRef={anchor} open onOpenChange={(o) => { if (!o) setMenu(null); }} /> : null}
       <div role="tabpanel" id={`info-panel-${tab}`} aria-labelledby={`info-tab-${tab}`} data-info-tabpanel={tab} tabIndex={0} className="pt-3 focus-visible:outline-2 focus-visible:outline-ring">
         {tab === 'work' ? <WorkTab sessionId={sessionId} projectId={session.projectId} />
           : tab === 'outputs' ? <OutputsTab sessionId={sessionId} />
@@ -242,4 +285,3 @@ function InfoTabs({ sessionId }: { sessionId: string }) {
     </section>
   );
 }
-

@@ -1,8 +1,9 @@
-import { CHAT_IDENTITY, CHAT_LABELS, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '#config';
+import { CHAT_IDENTITY, CHAT_LABELS, CHAT_LIST, INFO_TABS_LAYOUT, resolveAboutChars, resolveChatListPerProject } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { PrefRow } from './BrowserSettings';
 import { Button, Segmented, Switch } from '../ui';
 import { Row } from './parts';
+import { isDefaultInfoTabs, resetInfoTabs } from '../info/infoTab';
 
 const whole = (v: string, resolve: (n: number) => number): boolean => /^\d+$/.test(v.trim()) && resolve(Number(v)) === Number(v);
 
@@ -15,6 +16,7 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
   const aboutChars = usePrefs((p) => p.chatAboutChars);
   const headerLabels = usePrefs((p) => p.chatHeaderLabels);
   const update = usePrefs((p) => p.update);
+  const tabsDefault = usePrefs((p) => isDefaultInfoTabs(p));
   const I = CHAT_IDENTITY.copy;
   const ac = CHAT_IDENTITY.limits.aboutChars;
   const { perProject: pp } = CHAT_LIST.limits;
@@ -36,6 +38,10 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
           <Button size="xs" variant="secondary" disabled={headerLabels === null} onClick={() => update({ chatHeaderLabels: null })}>{CHAT_LABELS.copy.reset}</Button>
           <Switch aria-label={CHAT_LABELS.copy.settingsLabel} checked={headerLabels !== false} onChange={(e) => update({ chatHeaderLabels: e.target.checked ? null : false })} />
         </div>
+      </Row>
+      {/* ticket 1600: the Details tabs' order and hidden tabs; Reset puts them back. */}
+      <Row label={INFO_TABS_LAYOUT.copy.settingsLabel} description={INFO_TABS_LAYOUT.copy.settingsHelp}>
+        <Button size="xs" variant="secondary" data-info-tabs-reset disabled={tabsDefault} onClick={resetInfoTabs}>{INFO_TABS_LAYOUT.copy.reset}</Button>
       </Row>
       {/* ticket 599 */}
       {simpler ? null : <>

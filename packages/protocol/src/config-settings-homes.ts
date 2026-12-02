@@ -261,6 +261,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   'sidebarItems.turnFilter': retired('The Inbox and the Needs-you group do this job. The stored value is kept and ignored.'),
   'sidebarItems.rowMeta': retired('The Line under each chat replaced it. The stored value is kept and ignored.'),
   sidebarFolds: state('Which sidebar sections are open. Reset with the sidebar.'),
+  infoTabOrder: state('The order of the Details tabs, when you moved one (right-click a tab). Reset: Settings > Chats > Details tabs.'),
+  infoTabHidden: state('The Details tabs you hid (right-click a tab). "Show hidden tabs" in Details or Reset in Settings > Chats brings them back.'),
   nestFolds: state('Which lead chats and tries show their workers and runs in the sidebar.'),
   chatSections: state('The sections you made in the sidebar chat list and which chats are in them. Managed from the sidebar.'),
   observerLimits: state('Thresholds of the Watch rules; Over, Waiting and the like have no control and their stored values are honoured.'),

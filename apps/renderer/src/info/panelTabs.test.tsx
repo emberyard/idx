@@ -8,11 +8,12 @@ import { agentItemsOf } from '../details/useChatItems';
 import type { Message, OrchBoard, OrchRow } from '../host/rpc';
 import { useAccountMeta } from '../accounts/meta';
 import { useLabsStore } from '../store/labs';
+import { usePrefs } from '../theme/prefs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ChatInfo } from './ChatInfoView';
-import { resetInfoTab, useInfoTab } from './infoTab';
+import { isDefaultInfoTabs, resetInfoTab, resetInfoTabs, useInfoTab } from './infoTab';
 import { chatOutputs } from './outputs';
 import { shownPath } from './paths';
 
@@ -71,7 +72,7 @@ const host = (rows: OrchRow[] = []) => createFakeHost({
 const openTab = (user: ReturnType<typeof renderWithIdx>['user'], name: string) => user.click(screen.getByRole('tab', { name }));
 const nestedFolds = (el: ParentNode) => el.querySelectorAll('[data-kit="fold"] [data-kit="fold"]').length;
 
-beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); useAccountMeta.setState({ usage: {}, details: {} }); });
+beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } resetInfoTab(); usePrefs.getState().update({ infoTabOrder: [], infoTabHidden: [] }); useAccountMeta.setState({ usage: {}, details: {} }); });
 afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('ticket 1600: five flat tabs', () => {
@@ -276,5 +277,67 @@ describe('ticket 1600: "Runs on" names the chat\'s own model', () => {
     const s = base([reply1], { models });
     renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: s });
     expect(current()).toMatch(/Sonnet 9/);
+  });
+});
+
+describe('ticket 1600: the person places the tabs', () => {
+  const names = () => screen.getAllByRole('tab').map((t) => t.textContent);
+  const menuItem = (name: string) => screen.findByRole('menuitem', { name });
+
+  it('right-click a tab: Move left puts it first, it opens first, and only the difference from the default is stored; moving it back stores nothing', async () => {
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' }));
+    await user.click(await menuItem('Move left'));
+    expect(names()).toEqual(['Outputs', 'Work', 'Usage', 'Context', 'Tools']);
+    expect(usePrefs.getState().infoTabOrder).toEqual(['outputs', 'work', 'usage', 'context', 'tools']);
+    expect(screen.getByRole('tab', { name: 'Outputs' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Outputs' }));
+    await user.click(await menuItem('Move right'));
+    expect(names()).toEqual(['Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(usePrefs.getState().infoTabOrder).toEqual([]);
+    expect(isDefaultInfoTabs(usePrefs.getState())).toBe(true);
+  });
+
+  it('Hide this tab removes it; "Show hidden tabs" lists it and brings it back; the first tab has no Move left', async () => {
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Context' }));
+    await user.click(await menuItem('Hide this tab'));
+    expect(names()).toEqual(['Work', 'Outputs', 'Usage', 'Tools']);
+    expect(usePrefs.getState().infoTabHidden).toEqual(['context']);
+    await user.click(screen.getByRole('button', { name: 'Show hidden tabs (1)' }));
+    await user.click(await menuItem('Show Context'));
+    expect(names()).toEqual(['Work', 'Outputs', 'Usage', 'Context', 'Tools']);
+    expect(usePrefs.getState().infoTabHidden).toEqual([]);
+    expect(screen.queryByRole('button', { name: /Show hidden tabs/ })).toBeNull();
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Work' }));
+    await screen.findByRole('menuitem', { name: 'Move right' });
+    expect(screen.queryByRole('menuitem', { name: 'Move left' })).toBeNull();
+  });
+
+  it('Work cannot be hidden while something in it needs you', async () => {
+    const { user } = renderWithIdx(<ChatInfo sessionId="s1" />, { client: host([row(1, 'needs_you')]), state: base() });
+    await waitFor(() => expect(document.querySelector(`[data-roster-row="${U(1)}"]`)).not.toBeNull());
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'Work' }));
+    // The menu rule: a row that cannot work here is left out, not dimmed.
+    await screen.findByRole('menuitem', { name: 'Move right' });
+    expect(screen.queryByRole('menuitem', { name: 'Hide this tab' })).toBeNull();
+    await user.keyboard('{Escape}');
+    // A stored hidden Work still shows while it needs you.
+    usePrefs.getState().update({ infoTabHidden: ['work'] });
+    expect(await screen.findByRole('tab', { name: 'Work' })).toBeInTheDocument();
+  });
+
+  it('Reset (Settings > Chats) puts the order and the hidden tabs back', () => {
+    usePrefs.getState().update({ infoTabOrder: ['tools', 'work', 'outputs', 'usage', 'context'], infoTabHidden: ['usage'] });
+    expect(isDefaultInfoTabs(usePrefs.getState())).toBe(false);
+    resetInfoTabs();
+    expect(usePrefs.getState().infoTabOrder).toEqual([]);
+    expect(usePrefs.getState().infoTabHidden).toEqual([]);
+  });
+
+  it('a stored order with unknown or repeated ids is cleaned on load, and a tab missing from it is put last in the default order', () => {
+    usePrefs.getState().update({ infoTabOrder: ['usage', 'nope', 'usage', 'work'] });
+    renderWithIdx(<ChatInfo sessionId="s1" />, { client: host(), state: base() });
+    expect(names()).toEqual(['Usage', 'Work', 'Outputs', 'Context', 'Tools']);
   });
 });
