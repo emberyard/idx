@@ -233,6 +233,29 @@
     }
   },
   {
+    "name": "idx_running_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "flaggedOnly": {
+          "description": "Only things with a flag (long run, silent, no owner, token cap, leftover).",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_approvals_list",
     "group": "read",
     "effect": "read",

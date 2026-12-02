@@ -1,4 +1,4 @@
-import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { useWorkOpen } from '../agentruns/agentsMemory';
 import { CLI_MARK, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -142,8 +142,8 @@ describe('ticket 62 rendering', () => {
     expect(row).not.toHaveTextContent('29.5k tokens');
     expect(row).not.toHaveTextContent('find .'); // the steps live in the opened run, not in the thread
     await user.click(row);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
-    expect(useAgentsMemory.getState().get('s1').active).toBe('toolu_A');
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' }); // ticket 1600: the Agents group is the Work tab of Details
+    expect(useWorkOpen.getState().byChat['s1']).toBe('toolu_A');
   });
 
   it('ticket 518: a running worker keeps its live line at Summary level, and says Background and failed steps', async () => {

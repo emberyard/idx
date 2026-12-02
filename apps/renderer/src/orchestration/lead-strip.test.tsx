@@ -5,9 +5,8 @@ import type { OrchBoard, OrchRow } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { AGENT_RUNS } from '#config';
+import { AGENT_RUNS, CHAT_INFO } from '#config';
 import { AgentsPane } from '../agentruns/AgentsPane';
-import { LeadChoice } from './LeadStrip';
 
 const NOW = Date.now();
 const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
@@ -23,11 +22,15 @@ const state = {
 const board = (patch: Partial<OrchBoard> = {}): OrchBoard => ({ mainId: U(0), perMain: 4, rows: [], tokens: null, leadOn: true, via: 'tools', cannot: null, child: false, ...patch });
 
 describe('agents view workers', () => {
-  it('puts the switch at the top and says nothing when there are no workers', async () => {
-    const client = createFakeHost({ 'orchestration.board': () => board() });
-    renderWithIdx(<LeadChoice sessionId={U(0)} />, { client, state: state as never });
-    expect(await screen.findByTestId('lead-choice')).toHaveAttribute('data-lead-on', 'on');
-    expect(screen.getByRole('switch', { name: LEAD.switchLabel })).toBeChecked();
+  /** The switch is a row of the Work tab's own ... menu (IDX-1600). */
+  const openMenu = async (user: ReturnType<typeof renderWithIdx>['user']) => { await user.click(await screen.findByRole('button', { name: 'Work options' })); };
+
+  it('has the switch in the tab menu and says nothing when there are no workers', async () => {
+    const client = createFakeHost({ 'orchestration.board': () => board(), });
+    const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { client, state: state as never });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
+    await openMenu(user);
+    expect(await screen.findByRole('menuitemcheckbox', { name: LEAD.switchLabel })).toHaveAttribute('aria-checked', 'true');
     expect(screen.queryByTestId('lead-cannot')).toBeNull();
     expect(screen.queryByTestId('lead-hand')).toBeNull();
     expect(screen.queryByText(LEAD.empty)).toBeNull();
@@ -39,11 +42,12 @@ describe('agents view workers', () => {
       'orchestration.board': () => board({ leadOn: false, via: 'hand', cannot: LEAD.cannotCodex }),
       'orchestration.setLead': (p) => ({ on: (p as { on: boolean }).on }),
     });
-    const { user } = renderWithIdx(<LeadChoice sessionId={U(0)} />, { client, state: state as never });
+    const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { client, state: state as never });
     expect(await screen.findByTestId('lead-cannot')).toHaveTextContent(LEAD.cannotCodex);
-    expect(screen.getByTestId('lead-choice')).toHaveAttribute('data-lead-on', 'off');
-    expect(screen.queryByText(LEAD.switchOff)).toBeNull();
-    await user.click(screen.getByRole('switch', { name: LEAD.switchLabel }));
+    await openMenu(user);
+    const sw = await screen.findByRole('menuitemcheckbox', { name: LEAD.switchLabel });
+    expect(sw).toHaveAttribute('aria-checked', 'false');
+    await user.click(sw);
     expect(client.calls.find((c) => c.method === 'orchestration.setLead')?.params).toEqual({ mainId: U(0), on: true });
   });
 
@@ -61,7 +65,6 @@ describe('agents view workers', () => {
     });
     const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { client, state: state as never });
     expect(await screen.findByText(/Reading src\/a\.ts/)).toBeInTheDocument();
-    await user.click(document.querySelector('[data-roster-fold]')!);
     const working = document.querySelector('[data-worker-row="' + U(1) + '"]')!;
     await user.click(working.querySelector('[data-worker-steer]')!);
     await user.type(screen.getByPlaceholderText(LEAD.notePlaceholder), 'check the edge');
@@ -69,7 +72,8 @@ describe('agents view workers', () => {
     expect(client.calls.find((c) => c.method === 'orchestration.note')?.params).toEqual({ childId: U(1), text: 'check the edge' });
     await user.click(document.querySelector('[data-worker-stop]')!);
     expect(client.calls.find((c) => c.method === 'orchestration.stop')?.params).toEqual({ childId: U(1) });
-    await user.click(document.querySelector('[data-agents-stop-all]')!);
+    await openMenu(user);
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop all helpers' }));
     await user.click(within(screen.getByRole('group', { name: /Stop the 1/ })).getByRole('button', { name: 'Stop' }));
     expect(client.calls.find((c) => c.method === 'orchestration.stopAll')?.params).toEqual({ mainId: U(0) });
     await user.click(document.querySelector('[data-worker-rerun]')!);
@@ -80,9 +84,10 @@ describe('agents view workers', () => {
 
   it('hides on a worker chat, and shows the same rows once the board loads', async () => {
     const hidden = createFakeHost({ 'orchestration.board': () => board({ child: true, rows: [row(1)] }) });
-    const { unmount } = renderWithIdx(<><LeadChoice sessionId={U(0)} /><AgentsPane projectId="p1" /></>, { client: hidden, state: state as never });
+    const { unmount, user } = renderWithIdx(<AgentsPane projectId="p1" />, { client: hidden, state: state as never });
     await waitFor(() => expect(hidden.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
-    expect(screen.queryByTestId('lead-choice')).toBeNull();
+    await openMenu(user);
+    expect(screen.queryByRole('menuitemcheckbox', { name: LEAD.switchLabel })).toBeNull();
     expect(screen.queryByTestId('worker-row')).toBeNull();
     unmount();
     const client = createFakeHost({ 'orchestration.board': () => board({ rows: [row(1, { doing: 'Editing b.ts' })] }) });
@@ -93,17 +98,17 @@ describe('agents view workers', () => {
   it('IDX-1574: the Agents tab counts what runs (working, waiting, queued); finished workers fold away', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board({ rows: [row(1, { sessionId: U(1) }), row(2, { state: 'done', sessionId: U(2) }), row(3, { state: 'failed', sessionId: U(3) }), row(4, { state: 'queued' })] }) });
     renderWithIdx(<AgentsPane projectId="p1" />, { client, state: { ...state, activeSessionByProject: { p1: U(0) } } as never });
-    await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(4));
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '2');
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveTextContent(AGENT_RUNS.pane.all(2));
-    expect(document.querySelector('[data-roster-fold]')).toHaveTextContent('Show 2 finished');
-    expect(document.querySelector('[data-roster-line-head]')).toHaveTextContent('2 helpers working');
-    expect(screen.queryByText(AGENT_RUNS.pane.emptyTitle)).toBeNull();
+    expect(document.querySelector('[data-bg-finished]')).toHaveAttribute('data-bg-finished', '2');
+    expect(document.querySelector('[data-info-background]')).toHaveTextContent('2 helpers working');
+    expect(screen.queryByText(CHAT_INFO.work.none)).toBeNull();
   });
   it('IDX-1329: with no agents and no workers the Agents pane says so once', async () => {
     const client = createFakeHost({ 'orchestration.board': () => board() });
     renderWithIdx(<AgentsPane projectId="p1" />, { client, state: { ...state, activeSessionByProject: { p1: U(0) } } as never });
-    expect(await screen.findByText(AGENT_RUNS.pane.emptyTitle)).toBeInTheDocument();
+    expect(await screen.findByText(CHAT_INFO.work.none)).toBeInTheDocument();
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '0');
   });
 });
@@ -118,7 +123,7 @@ describe('IDX-1408: workers and sub-agents are one list, one scroll column', () 
     const client = createFakeHost({ 'orchestration.board': () => board({ rows: [1, 2, 3, 4, 5].map((n) => row(n, { sessionId: U(n), doing: `Step ${n}` })) }) });
     renderWithIdx(<AgentsPane projectId="p1" />, { client, state: { ...state, activeSessionByProject: { p1: U(0) }, messages: { [U(0)]: reply }, messagesLoad: { [U(0)]: { status: 'ready', error: null } } } as never });
     await waitFor(() => expect(screen.getAllByTestId('worker-row')).toHaveLength(5));
-    const all = document.querySelector('[data-agents-all]')!;
+    const all = document.querySelector('[data-bg-region]')!;
     expect(all.querySelectorAll('[data-roster-row]')).toHaveLength(6);
     expect(all.querySelector('[role="list"]')!.className).not.toMatch(/overflow-y-auto|min-h-0/);
   });

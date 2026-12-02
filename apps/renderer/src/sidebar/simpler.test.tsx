@@ -9,7 +9,7 @@ import { resetKept } from './listKeep';
 import { Sidebar } from './Sidebar';
 import { CommandPalette } from '../palette/CommandPalette';
 import { buildChatActions, type ChatActionOps, type ChatFacts } from '../chat/chatActions';
-import { buildChatMenu } from '../chat/chatMenu';
+import { buildChatMenu, buildFullChatMenu } from '../chat/chatMenu';
 import { archiveMigrationPlan } from '../store/putAway';
 import { isSimpler, setSimplerForTest } from '../store/labs';
 import { effectiveChatSort, DEFAULT_NAV } from '../store/nav';
@@ -68,13 +68,22 @@ describe('one lifecycle verb (pure)', () => {
     expect(ids(facts({ parked: true }))).toEqual(expect.arrayContaining(['bringBack']));
     expect(ids(facts())).not.toContain('bringBack');
   });
-  it('the chat menu keeps at most SIMPLER.maxMenuRows rows at the top; every copy action is under Copy', () => {
-    const menu = buildChatMenu(buildChatActions('header', facts(), ops()), { inFront: true });
-    const top = menu.filter((e) => e.kind === 'item');
+  it('ticket 1600: the chat menu keeps at most SIMPLER.maxMenuRows rows at the top (three groups) plus Panels and ONE All actions row; every copy action is in the palette', () => {
+    const acts = buildChatActions('header', facts(), ops());
+    const all = () => undefined;
+    const menu = buildChatMenu(acts, { inFront: true, surface: 'header', allActions: all, panels: [{ kind: 'item', id: 'more-diff', label: 'Changes', onSelect: all }] });
+    const items = menu.filter((e) => e.kind === 'item');
+    const labels = items.map((e) => (e.kind === 'item' ? e.label : ''));
+    expect(labels.at(-1)).toBe('All actions\u2026');
+    expect(labels).toContain('Changes');
+    // The top rows are everything before Panels' first row and the last row.
+    const top = labels.slice(0, labels.indexOf('Changes'));
     expect(top.length).toBeLessThanOrEqual(SIMPLER.maxMenuRows);
-    const copy = top.find((e) => e.kind === 'item' && e.id === 'copy-group');
-    expect(copy && copy.kind === 'item' ? copy.submenu!.map((e) => (e.kind === 'item' ? e.label : '')) : []).toEqual(expect.arrayContaining(['Copy last answer', 'Copy transcript', 'Copy chat ID', 'Copy resume command']));
-    for (const e of top) expect(['Copy last answer', 'Copy transcript', 'Copy chat ID'].includes(e.kind === 'item' ? e.label : '')).toBe(false);
+    expect(menu.filter((e) => e.kind === 'label').map((e) => (e.kind === 'label' ? e.label : ''))).toEqual(['This chat', 'View', 'Work', 'Panels']);
+    for (const copy of ['Copy last answer', 'Copy transcript', 'Copy chat ID']) expect(labels, copy).not.toContain(copy);
+    const full = buildFullChatMenu(acts, { inFront: true });
+    const group = full.find((e) => e.kind === 'item' && e.id === 'copy-group');
+    expect(group && group.kind === 'item' ? group.submenu!.map((e) => (e.kind === 'item' ? e.label : '')) : []).toEqual(expect.arrayContaining(['Copy last answer', 'Copy transcript', 'Copy chat ID', 'Copy resume command']));
   });
 });
 
@@ -140,9 +149,10 @@ describe('Put away in the sidebar', () => {
     const { user } = renderWithIdx(<Sidebar />, { state: base(three()) });
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    await screen.findByRole('textbox', { name: 'Actions for this chat' }, { timeout: 15_000 });
     for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
-      expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
+      expect(screen.queryByRole('option', { name: gone }), gone).toBeNull();
     }
   });
 

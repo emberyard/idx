@@ -1,7 +1,7 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -63,7 +63,9 @@ import type { PhoneState } from '../host/rpc';
 
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
-import { buildChatMenu } from './chatMenu';
+import { buildChatMenu, buildFullChatMenu, type ChatMenuExtras } from './chatMenu';
+import { openChatPalette } from './paletteChat';
+import { usePanelMenu } from '../shell/PanelToggles';
 import { chatChecklist } from './checklist';
 import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
@@ -245,6 +247,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }
   };
   const [menuOpen, setMenuOpen] = useState(false);
+  const panelMenu = usePanelMenu(); // ticket 1600: the Panels group of the one ... menu
   // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
   const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
@@ -366,7 +369,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     // ticket 632 (menus audit ticket 635): the one chat menu (buildChatMenu), the same list the sidebar row shows; this header adds only its
     // own rows under Copy ▸ and More ▸. Chat width and Detail level sit under More (⌃⌘W, ⌘⌥L and ⌘K too); Fast mode and Output style
     // left this menu (the composer's Chat settings has them).
-    const chatMenu = buildChatMenu(acts, {
+    const x: ChatMenuExtras = {
       inFront: true,
       surface: 'header',
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
@@ -413,7 +416,15 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(measuredRow ? [{ kind: 'item', id: 'measured', label: measuredRow.label, tooltip: measuredRow.title, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
         ...(awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
       ],
-    });
+    };
+    // ticket 1600: the menu is the short one (This chat, View, Work), then Panels (Changes, Work, This Mac, Phone), then All actions..., which opens
+    // the palette on everything the long menu held (`x`: Copy, More, Commit...), with the same words and keys.
+    const phoneRows = (x.more ?? []).filter((e) => e.kind === 'item' && ['phone', 'phone-open', 'phone-terminal'].includes(e.id));
+    const panels: MenuEntry[] = [
+      ...panelMenu.entries(),
+      ...(phoneRows.length > 0 ? [{ kind: 'item', id: 'phone-group', label: CHAT_MENU.phone, icon: Smartphone, submenu: phoneRows, onSelect: () => undefined } satisfies MenuEntry] : []),
+    ];
+    const chatMenu = buildChatMenu(acts, { ...x, panels, allActions: () => openChatPalette(actions, sessionId, buildFullChatMenu(acts, x)) });
     // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
     // ticket 1335 (finding 7): Run without asking where the CLI's own skip-all flag is used (Gemini or Antigravity in a terminal, Antigravity's
     // chat view): one plain line first, so nobody assumes the hold list applies. It asks nothing.

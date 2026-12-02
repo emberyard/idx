@@ -982,8 +982,8 @@ try {
     const btnState = () => M.eval(`document.querySelector('[data-placement]')?.dataset.chatWidth ?? 'none'`);
     const pick = async (label) => {
       await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
     };
@@ -1012,8 +1012,8 @@ try {
     check(`width control: the palette command "Chat width: Wide" applies the Wide clamp (up to ${CHAT_WIDTH.wideMax}px), or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - autoColPx(await availW(), 'wide')) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
     check('width control: the chat menu ▸ More has a Chat width entry', inMenu);
     await key('Escape'); await sleep(200);
     // another project keeps its own (default) width; this one is remembered after a reload

@@ -5,6 +5,7 @@ import { usePaneStore } from '../panes/paneStore';
 import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
 import { afterEach, describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
+import { SessionHeader } from '../chat/SessionHeader';
 import { PanelToggles } from './PanelToggles';
 
 const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
@@ -43,7 +44,7 @@ describe('IDX-1570 header panel group', () => {
     renderWithIdx(<PanelToggles />, { state: base });
     expect(screen.getByTestId('panel-toggles')).toHaveAttribute('data-labelled');
     expect(screen.getByRole('button', { name: 'Shell' }).textContent).toBe('Shell');
-    expect(screen.getByTestId('panel-more').textContent).toBe(TOP_BAR.panelMore.label);
+    expect(screen.queryByTestId('panel-more')).toBeNull(); // ticket 1600: no More button
   });
   it('a narrow chat header (the toolbar-fit width) gets icons, so the title keeps its room', () => {
     setWidth(2560);
@@ -51,29 +52,30 @@ describe('IDX-1570 header panel group', () => {
       renderWithIdx(<header><PanelToggles /></header>, { state: base });
       expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
       expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('');
-      expect(screen.getByTestId('panel-more').textContent).toBe('');
+      expect(screen.queryByTestId('panel-more')).toBeNull();
     });
   });
-  it('More is a menu: Changes with its one line and key, the machine row, and Changes opens and closes its pane', async () => {
+  const withChat = { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'x', providerSessionId: 'prov' }) } };
+  it('ticket 1600: Changes and the machine row are the chat menu\'s Panels group (no More button); Changes opens and closes its pane', async () => {
     usePaneStore.setState({ byChat: {} });
-    const { user, store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: false, tab: 'files' } } });
-    await user.click(screen.getByTestId('panel-more'));
-    const menu = screen.getByRole('menu', { name: TOP_BAR.panelMore.menuLabel });
+    const { user, store } = renderWithIdx(<SessionHeader />, { state: { ...withChat, rightPanel: { open: false, tab: 'files' } } });
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    const menu = screen.getByRole('menu', { name: 'Chat' });
     const changes = within(menu).getByRole('menuitemcheckbox', { name: /Changes/ });
     expect(changes).toHaveTextContent(TOP_BAR.panelMore.what.diff!);
     expect(within(menu).getByRole('menuitem', { name: /This Mac|Where this chat runs/ })).toBeInTheDocument();
     await user.click(changes);
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
-    await user.click(screen.getByTestId('panel-more'));
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     expect(within(screen.getByRole('menu')).getByRole('menuitemcheckbox', { name: /Changes/ })).toHaveAttribute('aria-checked', 'true');
   });
-  it('Agents is a More row only while the chat has agents, with no running count anywhere in the group', async () => {
-    const { user } = renderWithIdx(<PanelToggles />, { state: base });
-    await user.click(screen.getByTestId('panel-more'));
-    expect(within(screen.getByRole('menu')).queryByRole('menuitemcheckbox', { name: /Agents/ })).toBeNull();
+  it('Work is a Panels row only while the chat has agents, with no running count anywhere in the group', async () => {
+    const { user } = renderWithIdx(<SessionHeader />, { state: withChat });
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    expect(within(screen.getByRole('menu')).queryByRole('menuitemcheckbox', { name: /^Work/ })).toBeNull();
     expect(document.querySelector('[data-agents-count]')).toBeNull();
   });
-  it('Needs you is the only count: one signal, the count in the amber ink, no dot beside it, no badge (IDX-1617); nothing waiting shows none', () => {
+  it('Needs you is the only count: an amber dot before the word and the count in plain text, no badge; nothing waiting shows none', () => {
     setWidth(2560);
     const waiting = makeSession({ id: 's1', projectId: 'p1', title: 'x', status: 'needs_you' });
     const perm = { id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 };

@@ -87,19 +87,19 @@ try {
     // The row's … is "Chat actions". Stop chat sits under More. The hint is the row's tooltip, not a second line.
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button[aria-label="Chat actions"]')?.click()`);
     await sleep(350);
-    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').trim().startsWith('All actions'))?.click()`);
     await sleep(300);
     return M.eval(`(() => {
       const row = document.querySelector('[data-chat-row="${id}"]');
       const buttons = row ? [...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')) : ['no-row'];
-      const items = [...document.querySelectorAll('[role=menuitem]')].map((x) => (x.innerText || '').trim().slice(0, 60));
-      const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Stop$/.test((x.innerText || '').trim().split('\\n')[0]));
+      const items = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].map((x) => (x.innerText || '').trim().slice(0, 60));
+      const i = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^Stop$/.test((x.innerText || '').trim().split('\\n')[0]));
       if (!i) return { disabled: true, text: '', buttons, items };
       const text = (i.innerText + ' ' + (i.getAttribute('title') || '') + ' ' + (i.getAttribute('aria-description') || '')).replace(/\\s+/g, ' ').trim();
       return { disabled: i.getAttribute('aria-disabled') === 'true' || i.hasAttribute('data-disabled'), text, buttons, items };
     })()`);
   };
-  const clickMenuItem = (re) => M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => new RegExp(${JSON.stringify(re)}).test((x.innerText || '').trim().split('\\n')[0])); i?.click(); return !!i; })()`);
+  const clickMenuItem = (re) => M.eval(`(() => { const i = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => new RegExp(${JSON.stringify(re)}).test((x.innerText || '').trim().split('\\n')[0])); i?.click(); return !!i; })()`);
   const closeMenu = async () => { await key('Escape'); await sleep(250); };
   const dialogText = () => M.eval(`(() => { const d = document.querySelector('[role=dialog]'); return d ? d.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
   const rows = async (id) => (await host.call('session.list', {})).find((x) => x.id === id);
@@ -158,10 +158,10 @@ try {
   // ---- 3. the other ways in ----
   await openChat(alpha.id, C.id);
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
-  const hdr = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); const items = [...(m?.querySelectorAll('[role=menuitem]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); return { items }; })()`);
+  const hdr = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); const items = [...(m?.querySelectorAll('[role=menuitem], [role=listbox] [role=option]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim()); return { items }; })()`);
   // ticket 639: What closing means… left the chat menu for Help (menu bar); Stop chat stays at the end of the top level while the chat runs.
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-  const more = await M.eval(`[...(document.querySelector('[role=menu][aria-label=Chat]')?.querySelectorAll('[role=menuitem]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+  const more = await M.eval(`[...(document.querySelector('[role=menu][aria-label=Chat]')?.querySelectorAll('[role=menuitem], [role=listbox] [role=option]') ?? [])].map((x) => x.innerText.replace(/\\s+/g, ' ').trim())`);
   check('chat menu: Stop chat is under More; What closing means is not in it (Help has it)', more.some((t) => /^Stop\b/.test(t) && /memory|Stays in the list/.test(t)) && !hdr.items.some((t) => t.startsWith('What closing means')) && !more.some((t) => t.startsWith('What closing means')), { hdr, more });
   await key('Escape'); await sleep(300);
   const helpItem = await run.main.eval(`(() => { const { Menu } = process.mainModule.require('electron'); const help = Menu.getApplicationMenu().items.find((i) => i.role === 'help' || i.label === 'Help'); const it = help.submenu.items.find((i) => /^What Closing Means/.test(i.label)); if (it) it.click(); return it ? it.label : null; })()`).catch((e) => String(e));

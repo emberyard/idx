@@ -290,8 +290,8 @@ try {
   check('201: a connected server shows its tools', await M.eval(`/create_issue, list_prs/.test(${mcpRow('github')}?.innerText)`));
   const mcpReconnect = async (name) => {
     await M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => /: more$/.test(x.getAttribute('aria-label') || '')); b?.click(); return !!b; })()`);
-    await until(`${name} menu`, () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^Reconnect/.test(e.innerText.trim()))`), 4000);
-    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /^Reconnect/.test(e.innerText.trim()))?.click()`);
+    await until(`${name} menu`, () => M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => /^Reconnect/.test(e.innerText.trim()))`), 4000);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /^Reconnect/.test(e.innerText.trim()))?.click()`);
   };
   await mcpReconnect('figma');
   check('201: Reconnect turns the failed server connected (the CLI got mcp_reconnect)', await until('figma connected', async () => (await mcpState('figma')) === 'connected', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_reconnect' && e.name === 'figma'));
@@ -307,11 +307,11 @@ try {
   // ticket 632: one way into the chat menu (⋯); Tool servers sits under More ▸ and shows only while the chat runs.
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   // IDX-1225 (#1081) renamed the row; read it from the word list (MCP.copy.menuEntry).
   const mcpEntry = JSON.stringify(MCP.copy.menuEntry);
-  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
+  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 
@@ -338,7 +338,7 @@ try {
   check('202: the chat menu has no Fast mode / Output style rows', !(await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => /Fast mode|Output style/.test(e.innerText))`)));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
   // v5: the sliders chip left the message box row; the chat's options open from the "+" menu.
-  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover 2', () => M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]')`), 4000);
   check('202: Chat settings has Fast mode and Output style', await M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]') && !!document.querySelector('[data-testid=chat-setting-style]')`));
   const fastRow = await M.eval(`document.querySelector('[data-testid=chat-setting-fast]')?.innerText ?? ''`);
@@ -374,7 +374,7 @@ try {
   await send(c, 'settings check'); await calm(c);
   const chipThere = await until('plus menu button', () => M.eval(`!!document.querySelector('[data-plus]')`), 8000).catch(() => false);
   check('504: the composer has the one "+" menu that opens Chat options', chipThere);
-  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-popover]')`), 4000);
   const ids = await M.eval(`[...document.querySelectorAll('[data-testid=chat-settings-popover] [data-testid^=chat-setting-]')].map((e) => e.dataset.testid.replace('chat-setting-', ''))`);
   // ticket 793: Remember for this project left the mode menu and sits with the other chat settings.
@@ -398,8 +398,8 @@ try {
   check('200: a waited-on task gets no header chip (one count: work left running)', await hold('no running badge', async () => (await q('[data-testid=running-badge]')) === null, 1500), await q('[data-testid=running-badge]'));
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
+  check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
   check(`200: listed under "${TASKS_CHIP.inTurn}"`, await M.eval(`(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '').includes(${JSON.stringify(TASKS_CHIP.inTurn)})`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
@@ -417,10 +417,10 @@ try {
   await calm(k);
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  const chk = await until('to-do row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^To-do /.test(x.innerText.trim())); return e ? e.innerText.trim() : null; })()`), 6000).catch(() => null);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
+  const chk = await until('to-do row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^To-do /.test(x.innerText.trim())); return e ? e.innerText.trim() : null; })()`), 6000).catch(() => null);
   check('243: the chat menu shows the checklist progress "To-do 1 of 2"', chk === 'To-do 1 of 2', chk);
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /^To-do /.test(x.innerText.trim()))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^To-do /.test(x.innerText.trim()))?.click()`);
   const listText = await until('checklist list', () => q('[data-testid=todos-view]'), 6000).catch(() => null);
   check('243: its list says each item and its status in words, with the item in hand working', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText) && /Working on it|Done|To do/.test(listText), listText);
   await pressKey('Escape', 'Escape', 27);

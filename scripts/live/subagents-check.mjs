@@ -112,7 +112,7 @@ try {
   await section('D', async () => {
     await M.eval(`document.querySelector('[data-board-chat="${a.id}"] [data-sub-row^="agent:"] button')?.click()`);
     // IDX-1433 (IDX-1259): a run opens on its own page in the Agents pane (`agent-run`); the board stays in Details beside it, so "the board steps aside" is retired.
-    const ok = await until('agent run page', () => M.eval(`!!document.querySelector('[data-testid=agent-run]')`), 10000).catch(() => false);
+    const ok = await until('agent run page', () => M.eval(`!!document.querySelector('[data-work-detail]')`), 10000).catch(() => false);
     check('D: a board row opens its chat and the sub-agent on its own page in the Agents pane', ok === true, await panel());
     check('D: the Details header has no Sub-agents toggle', (await M.eval(`!document.querySelector('[data-testid=subagent-board-toggle]')`)) === true);
     await M.eval('window.__idxTest.actions.setPaletteOpen(true)');

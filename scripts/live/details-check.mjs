@@ -230,9 +230,9 @@ try {
   step('open');
   await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
   await clickChip('ag1');
-  await until('agent run page', () => M.eval(`!!document.querySelector('[data-testid=agent-run]')`));
+  await until('agent run page', () => M.eval(`!!document.querySelector('[data-work-detail]')`)); // IDX-1600: the run's detail opens in place in the Work list
   const afterClick = await M.eval(active);
-  const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-run]'); return { title: v.querySelector('[data-testid=agent-title]')?.innerText, prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText ?? '' }; })()`);
+  const view = await M.eval(`(() => { const v = document.querySelector('[data-work-detail]'); return { title: v.closest('[data-roster-row]')?.querySelector('[data-run-title]')?.innerText, prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText ?? '' }; })()`);
   check('2 a click on a finished sub-agent row opens its run page (title, prompt, result) in the Agents group and focus stays out of the panel (IDX-1259)', /Map every caller/.test(view.title) && /Find every caller/.test(view.prompt) && /Two callers swallow/.test(view.result) && !afterClick.header, { view, afterClick });
   await M.eval(`__idxTest.actions.closePanel()`);
 
@@ -285,12 +285,12 @@ try {
   // IDX-272: the To-do list left the header chips for the chat … menu. That row opens the same list at full size, live, in Details.
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await clickUntil('todos from the header', async () => {
-    const item = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^To-do /.test(e.innerText.trim()))`);
+    const item = await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => /^To-do /.test(e.innerText.trim()))`);
     if (!item) {
-      const more = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.trim().startsWith('More'))`);
-      if (more) await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('More')).click()`);
+      const more = await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => e.innerText.trim().startsWith('All actions'))`);
+      if (more) await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions')).click()`);
       else await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
-    } else await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /^To-do /.test(e.innerText.trim())).click()`);
+    } else await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /^To-do /.test(e.innerText.trim())).click()`);
   }, () => M.eval(`!!document.querySelector('[data-testid=todos-view]')`));
   check('8 the To-do row in the chat menu opens the list at full size in Details', /1 of 2 done/.test(await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`)), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
@@ -410,9 +410,9 @@ try {
   await openChat('Gemini check', 'Plan and build the thing');
   await sleep(500);
   await mouseClick(`[data-run-row="g-agent"]`);
-  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')`));
-  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')?.innerText ?? '' })`);
-  check('11 a Gemini sub-agent is a chip and opens its run page with the plain "Nothing else ran" (ACP sends no steps; words changed with IDX-1259)', ga.title === 'codebase_investigator' && /Nothing else ran/.test(ga.text), ga);
+  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-work-detail], [data-testid=agent-view]')`));
+  const ga = await M.eval(`({ title: document.querySelector('[data-work-detail]')?.closest('[data-roster-row]')?.querySelector('[data-run-title]')?.innerText, text: document.querySelector('[data-work-detail], [data-testid=agent-view]')?.innerText ?? '' })`);
+  check('11 a Gemini sub-agent is a chip and opens its run page with the plain "Nothing else ran" (ACP sends no steps; words changed with IDX-1259)', ga.title === 'codebase_investigator' && /Not reported|No result/.test(ga.text), ga);
   await mouseClick(`[data-detail-chip="plan:g-plan"]`); await sleep(400);
   const gp = await M.eval(`document.querySelector('[data-testid=plan-body]')?.innerText ?? ''`);
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(400);

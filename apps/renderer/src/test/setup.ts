@@ -5,7 +5,7 @@ import { installPreloadMock } from './preloadMock';
 import { resetRestoreMemoryForTests } from '../store/restoreMemory';
 import { resetFoldMemoryForTests } from '../store/foldMemory';
 import { resetDetailsMemoryForTests } from '../details/detailsMemory';
-import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { useAgentsMemory, useWorkOpen } from '../agentruns/agentsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { SETTLE_RULE } from '../sidebar/settled';
 import { resetNest } from '../sidebar/nest';
@@ -41,6 +41,7 @@ beforeEach(() => {
   resetFoldMemoryForTests();
   resetDetailsMemoryForTests();
   useAgentsMemory.setState({ byChat: {} });
+  useWorkOpen.setState({ byChat: {} });
   installPreloadMock();
 });
 afterEach(() => {
