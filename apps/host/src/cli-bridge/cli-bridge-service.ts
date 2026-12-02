@@ -1201,7 +1201,7 @@ export class CliBridge {
   private workRow(r: WorkRow, titles: boolean): Data {
     const o = r.owner;
     return {
-      id: r.onList ? r.id : null, itemId: r.onList ? r.id : null, onList: r.onList, title: clip(r.title, L.titleMaxChars), projectId: r.projectId, state: r.state, stateWord: r.newReply ? MASTER_CHAT.master.copy.newReply : MASTER_CHAT.copy.state[r.state], newReply: r.newReply, running: r.running, priority: r.priority, priorityBy: r.priorityBy, ticket: r.ticket, group: r.group,
+      id: r.onList ? r.id : null, itemId: r.onList ? r.id : null, onList: r.onList, title: r.onList || titles ? clip(r.title, L.titleMaxChars) : null, projectId: r.projectId, state: r.state, stateWord: r.newReply ? MASTER_CHAT.master.copy.newReply : MASTER_CHAT.copy.state[r.state], newReply: r.newReply, running: r.running, priority: r.priority, priorityBy: r.priorityBy, ticket: r.ticket, group: r.group,
       closed: r.closed, needs: r.needs, createdBy: r.createdBy, lastActivityAt: r.lastActivityAt,
       owner: o ? { chatId: o.sessionId, missing: o.missing, cli: o.kind, model: o.model, ...(titles && o.title !== null ? { title: clip(o.title, L.titleMaxChars) } : {}) } : null,
       chats: r.chats.map((c) => ({ chatId: c.sessionId, role: c.role, missing: c.missing, state: c.state, ...(titles && c.title !== null ? { title: clip(c.title, L.titleMaxChars) } : {}) })),

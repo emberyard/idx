@@ -65,7 +65,7 @@ function world() {
     sessions: { list: () => [...sessions.values()].map((s) => ({ id: s.id, projectId: s.projectId, title: s.title, status: s.status, kind: s.kind })) },
     attention: { list: () => attention }, version: '9.9.9', command: () => 'x', rpc, masterOf: (id) => sessions.get(id)?.role === 'master',
   });
-  return { bridge, chat, needs, finished, busy, attention, now };
+  return { bridge, chat, needs, finished, busy, attention, now, settings };
 }
 const ok = async (p: Promise<R>): Promise<Record<string, any>> => { const r = await p; expect(r.ok, JSON.stringify(r)).toBe(true); return (r as { data: Record<string, any> }).data; };
 
@@ -98,6 +98,25 @@ describe('IDX-1587: the master\'s list is not opt-in, and speaks the app\'s word
     expect(items.find((r) => r.owner.chatId === 'reply')).toMatchObject({ stateWord: 'New reply', newReply: true, state: 'open' });
     expect(items.find((r) => r.owner.chatId === 'asks')).toMatchObject({ stateWord: 'Needs you', state: 'needs_you' });
     expect(d.counts).toEqual({ open: 3, needsYou: 1, done: 0 });
+  });
+
+  it('privacy: with "Chat titles and text" off a row for a chat on no work item carries no title, no what-it-did line and no chat title anywhere; the state and counts still show', async () => {
+    const w = world();
+    w.chat('m1', { role: 'master', status: 'idle' });
+    w.chat('secret', { title: 'Quarterly layoffs plan', status: 'working', lastEventAt: w.now });
+    w.settings.set({ mcpReadChats: false });
+    const d = await ok(w.bridge.call('idx_work_list', {}, 'm1'));
+    const row = (d.items as Array<Record<string, any>>)[0]!;
+    expect(row).toMatchObject({ onList: false, state: 'working', title: null });
+    expect(JSON.stringify(d)).not.toContain('Quarterly layoffs');
+    expect(row.did).toBeUndefined();
+    expect(d.counts.open).toBe(1);
+    // find needs the same switch: refused outright, nothing quoted
+    const f = await w.bridge.call('idx_work_find', { query: 'layoffs' }, 'm1');
+    expect(f.ok).toBe(false);
+    // and back on, the title is there
+    w.settings.set({ mcpReadChats: true });
+    expect(((await ok(w.bridge.call('idx_work_list', {}, 'm1'))).items as Array<Record<string, any>>)[0]!.title).toBe('Quarterly layoffs plan');
   });
 
   it('naming: a master chat is never listed under its first prompt: the chat listing hands the fixed name', async () => {
