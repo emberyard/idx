@@ -32,7 +32,8 @@ function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?
   const posted: Message[] = [];
   const changed: string[] = [];
   const interrupted: string[] = [];
-  const created: Array<{ kind: SessionKind; profileId: string; permissionMode: string; projectId: string; meteredConsent: boolean }> = [];
+  const created: Array<{ kind: SessionKind; profileId: string; permissionMode: string; projectId: string; meteredConsent: boolean; effort?: string | undefined }> = [];
+  const sentImages: Array<string[] | undefined> = [];
   const sent: Array<[string, string]> = [];
   let n = 0;
   const mk = (id: string, patch: Partial<Session> = {}): Session => {
@@ -49,10 +50,10 @@ function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?
     recent: (id) => rows.get(id) ?? [],
     createChild: async (p) => {
       if (opts.failCreate) throw new Error('Claude Code is not installed');
-      created.push({ kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, projectId: p.projectId, meteredConsent: p.meteredConsent });
+      created.push({ kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, projectId: p.projectId, meteredConsent: p.meteredConsent, ...(p.effort ? { effort: p.effort } : {}) });
       return mk(`child${++n}`, { kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, title: p.title });
     },
-    send: async (id, text) => { sent.push([id, text]); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
+    send: async (id, text, images) => { sent.push([id, text]); sentImages.push(images); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
     interrupt: async (id) => { interrupted.push(id); },
     accounts: () => accounts,
     post: (_m, message) => { posted.push(message); },
@@ -72,7 +73,7 @@ function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?
     mk(id, { ...sessions.get(id)!, status });
     svc.statusChanged(id, status);
   };
-  return { svc, db, posted, changed, interrupted, created, sent, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
+  return { svc, db, posted, changed, interrupted, created, sent, sentImages, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
 }
 
 const task = (extra: object = {}) => ({ mainId: 'main', task: 'Write the parser tests', cli: 'claude' as const, ...extra });
@@ -88,6 +89,40 @@ describe('OrchestrationService', () => {
     expect(board.rows).toHaveLength(1);
     expect(board.rows[0]).toMatchObject({ state: 'working', cli: 'claude', sessionId: 'child1' });
     expect(h.changed).toContain('main');
+  });
+
+  // IDX-1587 (hand-off): what the lead chose (effort, a stricter mode, pictures and files it was given) reaches the worker's chat, also when the worker waits in the queue first.
+  it('IDX-1587: effort, a stricter mode, pictures and files reach the worker; the mode never exceeds the lead\'s own', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ effort: 'high', mode: 'plan', images: ['/img/a.png'], files: ['/docs/My Spec.pdf'] }));
+    expect(h.created[0]).toMatchObject({ permissionMode: 'plan', effort: 'high' });
+    expect(h.sent[0]).toEqual(['child1', 'Write the parser tests\n\n@/docs/My Spec.pdf']);
+    expect(h.sentImages[0]).toEqual(['/img/a.png']);
+    // a mode above the lead's own (accept-edits) is lowered to it
+    await h.svc.delegate(task({ mode: 'bypass' }));
+    h.finish('child1', 'ok');
+    await Promise.resolve();
+    expect(h.created[1]).toMatchObject({ permissionMode: 'accept-edits' });
+  });
+
+  it('IDX-1587: a queued worker keeps what the lead chose until it starts, and a note can carry pictures and files', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task());
+    const q = await h.svc.delegate(task({ effort: 'low', images: ['/img/b.png'], files: ['/docs/x.txt'] }));
+    expect(q.status).toBe('queued');
+    expect(h.created).toHaveLength(1);
+    h.finish('child1', 'ok');
+    await h.svc.pump();
+    expect(h.created[1]).toMatchObject({ effort: 'low' });
+    expect(h.sent.at(-1)).toEqual(['child2', 'Write the parser tests\n\n@/docs/x.txt']);
+    expect(h.sentImages.at(-1)).toEqual(['/img/b.png']);
+    const row = h.svc.board('main').rows.find((r) => r.sessionId === 'child2')!;
+    await h.svc.note(row.childId, 'Also this', { images: ['/img/c.png'], files: ['/docs/y.md'] });
+    expect(h.sent.at(-1)).toEqual(['child2', 'Also this\n\n@/docs/y.md']);
+    expect(h.sentImages.at(-1)).toEqual(['/img/c.png']);
+    await h.svc.note(row.childId, 'Plain');
+    expect(h.sent.at(-1)).toEqual(['child2', 'Plain']);
+    expect(h.sentImages.at(-1)).toBeUndefined();
   });
 
   // IDX-1574: the Agents panel reads more per worker: the model that answered, tokens in and out, steps, last activity, effort and the failed run.
