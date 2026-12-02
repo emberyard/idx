@@ -1502,6 +1502,7 @@ export const migrations: readonly string[] = [
   CREATE INDEX IF NOT EXISTS usage_messages_ts ON usage_messages(ts);
   CREATE INDEX IF NOT EXISTS usage_messages_agent_ts ON usage_messages(agent, ts);
   CREATE INDEX IF NOT EXISTS usage_messages_chat ON usage_messages(chat_id) WHERE chat_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS usage_messages_source ON usage_messages(source, first_seen_at);
   CREATE TABLE IF NOT EXISTS usage_file_cursor (
     file_key TEXT PRIMARY KEY,
     agent TEXT NOT NULL,
