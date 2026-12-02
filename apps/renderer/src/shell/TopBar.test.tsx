@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
-import { CHAT_ACTIONS, TOP_BAR } from '#config';
+import { CHAT_ACTIONS, SIDEBAR_SWITCH, TOP_BAR } from '#config';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
@@ -25,7 +25,8 @@ it('IDX-1191: one project keeps its name in the bar, beside the chat title, with
   const bar = screen.getByRole('banner');
   expect(screen.getByTestId('topbar-project')).toHaveTextContent('site');
   expect(within(bar).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-  expect(screen.queryByRole('tablist')).toBeNull();
+  // ticket 1563: the Chats | Projects switch is a tablist too; the strip of project tabs is what must be absent.
+  expect(screen.queryAllByRole('tablist').filter((t) => t.getAttribute('aria-label') !== SIDEBAR_SWITCH.label)).toHaveLength(0);
   expect(screen.queryByRole('button', { name: 'Open a project' })).toBeNull();
 });
 

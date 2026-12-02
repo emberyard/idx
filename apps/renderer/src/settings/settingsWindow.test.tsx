@@ -1,16 +1,12 @@
 import { SETTINGS_NAV } from '#config';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePrefs } from '../theme/prefs';
+import { describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createIdxStore } from '../store/store';
 import { SettingsShell } from './SettingsView';
-
-// ticket 1571: this fixture holds an old chat; the tuck-away rule has its own tests (sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('../app/App');

@@ -1,175 +1,122 @@
-import { type AgentChoice, ALL_CHATS, type AllChatsFilter, type AllChatsSort } from '#config';
-import type { Profile, Project, Session } from '../host/rpc';
+import { type AgentChoice, ALL_CHATS, type AllChatsFilter } from '#config';
+import type { Profile, Project, RecallHit, Session } from '../host/rpc';
 import { agentOfSession } from '../ui/CliMark';
 import { isTryLane } from '../compare/tryHide';
 import { activityAt, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
 
 /**
- * ticket 1264: the All chats page's model, pure (tested without React). One item per chat in every project; filters, sort and the
- * multi-select rules live here so the page, the keys and the tests agree.
+ * ticket 1580: the All chats page's model, pure (tested without React). One row per chat: the app's own chats (every project, or one) and, beside them,
+ * the chats started outside the app (read from the whole-Mac index). Filters, newest-first order and the one line of "what it did" live here so the page,
+ * the keys and the tests agree.
  */
-
-/** The project filter: a project id, `NO_PROJECT` (the chats with no project), or null (every project). */
-export const NO_PROJECT = '__none__';
 const NONE: ReadonlySet<string> = new Set();
 
 export interface AllChatItem {
   id: string;
-  session: Session;
-  project: Project;
+  /** Where the chat started: in the app, or directly in an agent's own tool (outside). */
+  kind: 'app' | 'outside';
+  /** The app's own chat; absent for an outside one. */
+  session?: Session;
+  project?: Project;
+  /** The outside chat as the index holds it. */
+  hit?: RecallHit;
   /** A chat with no project (a quick chat's own sandbox). */
   quick: boolean;
   title: string;
+  /** The one line of what the chat did (the smart-title summary, else the stored preview); '' when there is none: never invented. */
+  summary: string;
   projectName: string;
   /** Newest real activity (else creation). */
   lastAt: number;
   pinned: boolean;
-  archived: boolean;
   working: boolean;
   waiting: boolean;
-  /** ticket 1264: finished and quiet (sidebar/settled.ts): in the sidebar's Settled group. */
-  settled: boolean;
   agent: AgentChoice | null;
 }
 
-export function toItem(session: Session, project: Project, waiting: ReadonlySet<string>, profiles: readonly Profile[], settled: ReadonlySet<string> = NONE): AllChatItem {
+export function toItem(session: Session, project: Project, waiting: ReadonlySet<string>, profiles: readonly Profile[]): AllChatItem {
   const quick = isQuickChat(project);
   return {
-    id: session.id, session, project, quick,
+    id: session.id, kind: 'app', session, project, quick,
     title: sessionLabel(session),
+    summary: plainPreview(session.smart?.summary ?? session.preview ?? '').split('\n')[0] ?? '',
     projectName: quick ? ALL_CHATS.copy.noProject : projectLabel(project),
     lastAt: activityAt(session),
     pinned: session.pinned,
-    archived: session.archived,
     working: session.status === 'working',
     waiting: waiting.has(session.id),
-    settled: settled.has(session.id),
     agent: agentOfSession(session, profiles),
   };
 }
 
-/** Every chat the app lists (not archived, not about to be, not a plain terminal), in a project the window knows. */
-export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[] }, waiting: ReadonlySet<string>, settled: ReadonlySet<string> = NONE): AllChatItem[] {
+/** The last part of a folder path, for an outside chat's project column. */
+const folderLast = (folder: string): string => folder.split('/').filter(Boolean).at(-1) ?? ALL_CHATS.copy.noProject;
+
+/** One chat from the whole-Mac index. A chat the app also holds is the app's row, never this one (the host marks it `held`). */
+export function toOutsideItem(hit: RecallHit): AllChatItem {
+  return {
+    id: `outside:${hit.id}`, kind: 'outside', hit, quick: false,
+    title: hit.title.trim() || ALL_CHATS.copy.noProject,
+    // The index holds the matching message, not a summary of the chat: no line is better than a made-up one.
+    summary: '',
+    projectName: folderLast(hit.folder),
+    lastAt: hit.updatedAt,
+    pinned: false, working: false, waiting: false,
+    agent: hit.cli as AgentChoice,
+  };
+}
+
+/** Every chat the app lists (not archived, not about to be, not a plain terminal), in a project the window knows; `projectId` limits it to one project. */
+export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[] }, waiting: ReadonlySet<string>, projectId: string | null = null): AllChatItem[] {
   const out: AllChatItem[] = [];
   for (const x of Object.values(st.sessions)) {
     if (x.archived || st.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
+    if (projectId !== null && x.projectId !== projectId) continue;
     const p = st.projects[x.projectId];
     if (!p || p.archived) continue;
-    out.push(toItem(x, p, waiting, st.profiles, settled));
+    out.push(toItem(x, p, waiting, st.profiles));
   }
   return out;
 }
 
-export interface ChatQuery {
-  filter: AllChatsFilter;
-  /** null = every project. */
-  projectId: string | null;
-  /** null = every CLI. */
-  agent: AgentChoice | null;
-  query: string;
-  /** Chats whose messages matched the query (the search index), with the matching line. */
-  hits?: ReadonlyMap<string, string>;
-}
+export interface ChatQuery { filter: AllChatsFilter; query: string }
 
 export const matchesFilter = (c: AllChatItem, f: AllChatsFilter): boolean =>
-  f === 'archived' ? c.archived
-    : c.archived ? false
-      : f === 'active' ? c.working || c.waiting
-        : f === 'needsYou' ? c.waiting
-          : f === 'pinned' ? c.pinned
-            : f === 'settled' ? c.settled
-            : true;
+  f === 'app' ? c.kind === 'app'
+    : f === 'outside' ? c.kind === 'outside'
+      : f === 'needsYou' ? c.waiting
+        : f === 'pinned' ? c.pinned
+          : true;
 
-const blob = (c: AllChatItem): string => `${c.title}\n${c.projectName}\n${c.session.preview ?? ''}\n${c.session.model ?? ''}\n${c.agent ?? ''}`.toLowerCase();
+const blob = (c: AllChatItem): string => `${c.title}\n${c.summary}`.toLowerCase();
 
-/** The chats a query shows, unsorted. Words must all match (any order), in the title, project, first message, model or CLI; a message hit counts too. */
-export function filterChats(items: readonly AllChatItem[], q: ChatQuery): AllChatItem[] {
+/** The chats a query shows: every word must match (any order) in the title or the one line of what the chat did. Newest first. */
+export function listChats(items: readonly AllChatItem[], q: ChatQuery): AllChatItem[] {
   const words = q.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return items.filter((c) => {
-    if (!matchesFilter(c, q.filter)) return false;
-    if (q.projectId !== null && (q.projectId === NO_PROJECT ? !c.quick : c.project.id !== q.projectId)) return false;
-    if (q.agent !== null && c.agent !== q.agent) return false;
-    if (words.length === 0) return true;
-    if (q.hits?.has(c.id)) return true;
-    const b = blob(c);
-    return words.every((w) => b.includes(w));
-  });
+  return items
+    .filter((c) => matchesFilter(c, q.filter) && (words.length === 0 || words.every((w) => blob(c).includes(w))))
+    .sort((a, b) => b.lastAt - a.lastAt || a.id.localeCompare(b.id));
 }
-
-export function sortChats(items: AllChatItem[], sort: AllChatsSort): AllChatItem[] {
-  const recent = (a: AllChatItem, b: AllChatItem) => b.lastAt - a.lastAt || a.id.localeCompare(b.id);
-  if (sort === 'name') return items.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }) || recent(a, b));
-  if (sort === 'project') return items.sort((a, b) => Number(a.quick) - Number(b.quick) || a.projectName.localeCompare(b.projectName, undefined, { sensitivity: 'base' }) || recent(a, b));
-  return items.sort(recent);
-}
-
-export const listChats = (items: readonly AllChatItem[], q: ChatQuery, sort: AllChatsSort): AllChatItem[] => sortChats(filterChats(items, q), sort);
 
 /**
- * How many chats each top filter would show (the counts on the filter tabs): the same project, agent and search the list applies, so a tab's
- * number and the list under it never disagree (ticket 1504). Archived chats are counted from `archivedItems` (null = not loaded yet: no number).
+ * The number on each filter pill: the same search the list applies, so a pill and the list under it never disagree. `outsideTotal` is the index's own
+ * count, used for the Outside pill (and All) while the outside chats are still being read page by page; null = use the rows in hand.
  */
-export function filterCounts(items: readonly AllChatItem[], projectId: string | null, agent: AgentChoice | null, search: { query: string; hits?: ReadonlyMap<string, string> | undefined; archivedItems?: readonly AllChatItem[] | null } = { query: '' }): Record<AllChatsFilter, number> {
-  const out = { all: 0, active: 0, needsYou: 0, pinned: 0, settled: 0, archived: 0 } as Record<AllChatsFilter, number>;
-  for (const f of ALL_CHATS.filters) {
-    const pool = f === 'archived' ? search.archivedItems ?? [] : items;
-    out[f] = filterChats(pool, { filter: f, projectId, agent, query: search.query, ...(search.hits ? { hits: search.hits } : {}) }).length;
+export function filterCounts(items: readonly AllChatItem[], search = '', outsideTotal: number | null = null): Record<AllChatsFilter, number> {
+  const out = {} as Record<AllChatsFilter, number>;
+  for (const f of ALL_CHATS.filters) out[f] = listChats(items, { filter: f, query: search }).length;
+  if (outsideTotal !== null && search.trim() === '') {
+    const loaded = out.outside;
+    const extra = Math.max(0, outsideTotal - loaded);
+    out.outside += extra;
+    out.all += extra;
   }
   return out;
 }
 
-// ---- selection ----
+export const EMPTY_WAITING: ReadonlySet<string> = NONE;
 
-export interface Selection { ids: ReadonlySet<string>; anchor: string | null }
-export const EMPTY_SELECTION: Selection = { ids: new Set(), anchor: null };
-
-/** Click on a box (or Space, or ⌘-click): one chat in or out; it becomes the anchor of the next range. */
-export function toggleOne(sel: Selection, id: string): Selection {
-  const ids = new Set(sel.ids);
-  if (ids.has(id)) ids.delete(id); else ids.add(id);
-  return { ids, anchor: id };
-}
-
-/** Shift-click: every chat between the anchor and `id` in the order shown joins (the anchor stays). No anchor = just `id`. */
-export function selectRange(sel: Selection, order: readonly string[], id: string): Selection {
-  const to = order.indexOf(id);
-  const from = sel.anchor ? order.indexOf(sel.anchor) : -1;
-  if (to < 0) return sel;
-  if (from < 0) return toggleOne(sel, id);
-  const ids = new Set(sel.ids);
-  for (let i = Math.min(from, to); i <= Math.max(from, to); i++) ids.add(order[i]!);
-  return { ids, anchor: sel.anchor };
-}
-
-/** ⌘A: every chat shown; again when all are in = none. */
-export function selectAll(sel: Selection, order: readonly string[]): Selection {
-  const all = order.length > 0 && order.every((id) => sel.ids.has(id));
-  return all ? EMPTY_SELECTION : { ids: new Set(order), anchor: order[0] ?? null };
-}
-
-/** A filter or search change keeps only the chats still shown (never acts on rows you cannot see). */
-export function keepShown(sel: Selection, order: readonly string[]): Selection {
-  if (sel.ids.size === 0) return sel;
-  const shown = new Set(order);
-  const ids = new Set([...sel.ids].filter((id) => shown.has(id)));
-  if (ids.size === sel.ids.size) return sel;
-  return { ids, anchor: sel.anchor && ids.has(sel.anchor) ? sel.anchor : null };
-}
-
-/** What the bulk bar can do with the chats picked: each action lists only the chats it applies to. Working chats are never archived in bulk. */
-export interface BulkPlan { pin: string[]; unpin: string[]; archive: string[]; restore: string[]; workingLeft: number }
-export function bulkPlan(items: readonly AllChatItem[], ids: ReadonlySet<string>): BulkPlan {
-  const plan: BulkPlan = { pin: [], unpin: [], archive: [], restore: [], workingLeft: 0 };
-  for (const c of items) {
-    if (!ids.has(c.id)) continue;
-    if (c.archived) { plan.restore.push(c.id); continue; }
-    (c.pinned ? plan.unpin : plan.pin).push(c.id);
-    if (c.working) plan.workingLeft++; else plan.archive.push(c.id);
-  }
-  return plan;
-}
-
-/** ticket 1264 (sweep D43): a message as plain text for the preview: no heading marks, emphasis, code ticks, fences or link syntax. Pure. */
+/** ticket 1264 (sweep D43): a message as plain text for a line: no heading marks, emphasis, code ticks, fences or link syntax. Pure. */
 export function plainPreview(markdown: string): string {
   return markdown
     .replace(/^\s*(```|~~~)[^\n]*$/gm, '')

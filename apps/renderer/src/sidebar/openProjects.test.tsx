@@ -36,7 +36,7 @@ describe('ticket 415: the sidebar lists open projects only', () => {
   it('the strip and the sidebar show the same set in the same order, in Recent and in Manual', () => {
     const s = { ...state, windowProjectIds: ['p2', 'p3', 'p1'], activeProjectId: null };
     const { store } = renderWithIdx(<><ProjectStrip /><Sidebar /></>, { state: s });
-    const tabs = () => screen.getAllByRole('tab').map((t) => t.getAttribute('data-strip-tab'));
+    const tabs = () => screen.getAllByRole('tab').filter((t) => t.hasAttribute('data-strip-tab')).map((t) => t.getAttribute('data-strip-tab'));
     expect(tabs()).toEqual(rowsOf());
     act(() => store.getState().nav.projectSort === null && store.setState({ nav: { ...store.getState().nav, projectSort: 'manual', order: { projects: ['p1', 'p3'], chats: {} } } }));
     expect(tabs()).toEqual(rowsOf());
@@ -75,19 +75,20 @@ describe('ticket 415: the sidebar lists open projects only', () => {
     const working = { ...sessions, n: { ...sessions.n, status: 'working' as const } };
     renderWithIdx(<Sidebar />, { state: { ...state, sessions: working, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })], windowProjectIds: ['p1'] } });
     expect(rowsOf()).toEqual(['p1']);
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    // ticket 1563: Needs you lists the waiting chat (its row reopens the project); the project list does not.
+    expect(within(screen.getByRole('region', { name: 'Needs you' })).getAllByRole('button').length).toBeGreaterThan(0);
     expect(document.querySelector('[data-closed-running]')).toBeNull();
     expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
   });
 
-  it('with nothing else open it says so; Projects (top row) is the one way to the full list (ticket 456: no Go to project… / All projects… rows or menu copies)', async () => {
+  it('with nothing else open it says so; the Projects list button is the one way to the full list (ticket 456: no Go to project… / All projects… rows or menu copies)', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...state, windowProjectIds: ['p1'] } });
     // ticket 817: with a project in front the empty list says nothing (Projects above and ⌘P open more).
     expect(document.querySelector('[data-open-projects-empty]')).toBeNull();
     expect(document.querySelector('[data-open-project]')).toBeNull();
     expect(document.querySelector('[data-all-projects]')).toBeNull();
     expect(screen.queryByRole('button', { name: /All projects/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: /^Projects/ }));
+    await user.click(screen.getByTestId('projects-page'));
     expect(store.getState().view).toBe('projects');
   });
 });

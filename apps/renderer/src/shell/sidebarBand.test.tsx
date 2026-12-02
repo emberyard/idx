@@ -19,7 +19,7 @@ describe('the Inbox icon replaces the bell', () => {
     renderWithIdx(<><WindowChrome /><Sidebar /></>, { state: state(1) });
     expect(within(screen.getByTestId('window-chrome')).queryByRole('button', { name: /Needs you/ })).toBeNull();
     const rows = [...document.querySelectorAll('[data-sidebar-edge] [data-kit="row"][data-variant="nav"]')].map((r) => r.querySelector('[data-row-title]')?.textContent);
-    expect(rows.slice(0, 3)).toEqual(['New chat', 'Search', 'Projects']);
+    expect(rows.slice(0, 2)).toEqual(['New chat', 'Search']);
     expect(screen.getByTestId('sidebar-footer').querySelector('button')).toBe(screen.getByTestId('nav-inbox'));
   });
   it('shows the one Needs you count in words on hover, and no count at zero', () => {

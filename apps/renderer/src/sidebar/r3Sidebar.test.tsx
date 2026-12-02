@@ -1,15 +1,11 @@
 import { screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { usePrefs } from '../theme/prefs';
+import { describe, expect, it } from 'vitest';
 import { TOP_BAR } from '#config';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from './Sidebar';
 import { TopBar } from '../shell/TopBar';
-
-// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 const now = Date.now();
 const state = {
@@ -36,7 +32,7 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     );
     const newChat = screen.getByTestId('sidebar-new-chat');
     const search = screen.getByRole('button', { name: /^Search/ });
-    const projects = screen.getByTestId('projects-head'); // the Projects label is a plain heading (the Projects row opens the page)
+    const projects = screen.getByTestId('projects-head'); // the Projects label is a plain heading (the list button next to it opens the page)
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
@@ -50,11 +46,9 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     newChat.focus();
     await user.keyboard('{ArrowDown}');
     expect(search).toHaveFocus();
+    // The nav is New chat and Search (ticket 1563); arrows stop at Search.
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-projects')).toHaveFocus();
-    // The nav is New chat, Search and Projects; arrows stop at Projects.
-    await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-projects')).toHaveFocus();
+    expect(search).toHaveFocus();
     await user.tab();
     expect(alpha).toHaveFocus();
     await user.keyboard('{ArrowDown}');

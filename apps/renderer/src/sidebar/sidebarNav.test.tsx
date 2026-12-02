@@ -1,15 +1,12 @@
 import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { usePrefs } from '../theme/prefs';
+import { describe, expect, it } from 'vitest';
 import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
 import { Sidebar } from './Sidebar';
-
-// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
+import { usePrefs } from '../theme/prefs';
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
@@ -40,13 +37,13 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('design v5: no Needs you section; Pinned, then Projects (the one in front included); Recents only when a chat has no project', () => {
+  it('ticket 1563: Needs you first, then Pinned, then the side showing (Projects here; the one in front included)', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
     // ticket 1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
-    expect(names).toEqual(['pinned', 'other-projects', 'quick-chats']); // quick-chats holds only the All chats row here
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    expect(names).toEqual(['needs-you', 'pinned', 'other-projects']); // the Chats side is the other half of the switch
+    expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
   });
 
   it('design v5: the project in front is open in the Projects list; its pinned chat is in Pinned (ticket 1264), not repeated in it; the other project is one folded row', () => {
@@ -148,19 +145,22 @@ describe('IDX-249 sidebar folds', () => {
     expect(store.getState().nav.expanded).not.toContain('p2');
   });
 
-  it('design v5: a quick chat that waits on you is listed in Recents with the amber dot', () => {
+  it('design v5: a quick chat that waits on you is listed in Chats with the amber dot', () => {
+    usePrefs.getState().update({ sidebarSide: 'chats' });
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
-    expect(screen.getByRole('region', { name: 'Recents' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Chats' })).toBeInTheDocument();
     expect(document.querySelector('[data-quick-chat="c1"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('design v5: opening a chat with no project folds nothing (the projects keep their state)', async () => {
+    usePrefs.getState().update({ sidebarSide: 'chats' });
     const quick = { ...state, nav: navFromSaved({ expanded: ['p2'] }), projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Loose chat', lastEventAt: now }) } };
     const { user, store } = renderWithIdx(<Sidebar />, { state: quick as never });
     const before = [...store.getState().nav.expanded];
     await user.click(screen.getByText('Loose chat'));
     expect(store.getState().activeProjectId).toBe('c1');
     expect(store.getState().nav.expanded).toEqual(expect.arrayContaining(before));
+    act(() => usePrefs.getState().update({ sidebarSide: 'projects' }));
     expect(document.querySelector('[data-project-row="p2"]')).toHaveAttribute('data-expanded');
   });
 
