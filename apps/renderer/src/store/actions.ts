@@ -1937,7 +1937,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async renameSession(sessionId, raw) {
       const before = get().sessions[sessionId];
       const title = raw.trim();
-      // IDX-1587 (rename): a CEO or Team Lead chat keeps the person's name with its link (blank = back to the default name); it is never a plain title.
+      // ticket 1587 (rename): a CEO or Team Lead chat keeps the person's name with its link (blank = back to the default name); it is never a plain title.
       if (before?.role === 'master') {
         if (title === (before.masterName ?? '')) return;
         try { const s = await client.call('master.rename', { sessionId, name: title === '' ? null : title }); if (s) putSession(s); } catch { /* the name stays as it was */ }

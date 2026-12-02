@@ -19,7 +19,7 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
   const actions = useActions();
   const masterId = useMasterId(projectId);
   const counts = useWorkCounts(projectId, on, true);
-  const leadName = useIdx((s) => (masterId !== null ? s.sessions[masterId]?.masterName : undefined) ?? C.rowLabel); // IDX-1587 (rename): the person's own name, else Team Lead
+  const leadName = useIdx((s) => (masterId !== null ? s.sessions[masterId]?.masterName : undefined) ?? C.rowLabel); // ticket 1587 (rename): the person's own name, else Team Lead
   const name = useIdx((s) => { const p = s.projects[projectId]; return p ? projectLabel(p) : ''; });
   const active = useIdx((s) => s.activeProjectId === projectId && s.view === 'chat' && (masterId !== null ? selectActiveSessionId(s) === masterId : s.masterPending?.projectId === projectId && selectActiveSessionId(s) === null));
   if (!on) return null;

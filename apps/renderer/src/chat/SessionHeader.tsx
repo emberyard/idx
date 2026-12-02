@@ -462,7 +462,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           </span>
         ) : null}
         {isMaster && editing ? (
-          // IDX-1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
+          // ticket 1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
           <TitleEditor className={noDrag} initial={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
         ) : isMaster ? (
           <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>

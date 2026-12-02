@@ -23,7 +23,7 @@ export function HomeMaster() {
   const actions = useActions();
   const rows = useWorkCountsByProject(on);
   const projects = useIdx((s) => s.projects);
-  const ceoName = useIdx((s) => { const id = appMasterIdOf(s.sessions); return (id !== null ? s.sessions[id]?.masterName : undefined) ?? MASTER_CHAT.appMaster.title; }); // IDX-1587 (rename): the person's own name, else CEO
+  const ceoName = useIdx((s) => { const id = appMasterIdOf(s.sessions); return (id !== null ? s.sessions[id]?.masterName : undefined) ?? MASTER_CHAT.appMaster.title; }); // ticket 1587 (rename): the person's own name, else CEO
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);

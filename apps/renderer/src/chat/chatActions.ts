@@ -64,14 +64,14 @@ export interface ChatFacts {
   simpler?: boolean;
   /** ticket 460 A3: Labs ▸ Chat memory record allows this chat's project (Fork to another CLI is offered). */
   forkToCli?: boolean;
-  /** IDX-1587 (rename): a CEO or Team Lead chat that carries the person's own name (Use the default name is offered). */
+  /** ticket 1587 (rename): a CEO or Team Lead chat that carries the person's own name (Use the default name is offered). */
   masterNamed?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
 export interface ChatActionOps {
   rename(): void;
-  /** IDX-1587 (rename): clear the person's own name of a coordinator chat. */
+  /** ticket 1587 (rename): clear the person's own name of a coordinator chat. */
   useDefaultName?(): void;
   pin(pinned: boolean): void;
   fork(): void;

@@ -69,7 +69,7 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
         else void actions.openChatTerminal(sessionId);
       },
       showChat: () => void actions.returnToChat(sessionId),
-      // IDX-1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.
+      // ticket 1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.
       useDefaultName: () => void client.call('master.rename', { sessionId, name: null }).catch(() => undefined),
       // ticket 502: whose turn it is.
       comeBack: (reminderId) => marks.flag(sessionId, reminderId),
