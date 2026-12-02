@@ -20,6 +20,7 @@ export const WorkSteps: Story = scene('work');
 export const Thread: Story = scene('thread');
 export const ThreadRunning: Story = scene('thread-running');
 export const ThreadBgJob: Story = scene('thread-bgjob');
+export const TwoReplies: Story = scene('two-replies');
 export const ApprovalSafe: Story = scene('approval-safe');
 export const ApprovalCaution: Story = scene('approval-caution');
 export const ApprovalSerious: Story = scene('approval-serious');
