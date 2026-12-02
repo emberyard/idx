@@ -15,7 +15,7 @@ const P = MASTER_CHAT.master.panel;
 const NO_PROJECT = MASTER_CHAT.home.copy.noProject;
 
 /**
- * IDX-1587: the CEO's column shows what matters per project: working, needs you, a new reply, and items somebody put on the list. Every other
+ * ticket 1587: the CEO's column shows what matters per project: working, needs you, a new reply, and items somebody put on the list. Every other
  * chat (a greeting, an idle chat on no item) waits behind "Show all chats". Closed items are cut to what the panel shows, in total.
  */
 const matters = (r: WorkRow): boolean => r.state === 'working' || r.state === 'needs_you' || r.state === 'stuck' || r.newReply || r.onList;
@@ -64,7 +64,7 @@ function ProjectHead({ projectId, working, needsYou }: { projectId: string | nul
   const counts = C.projectCounts(working, needsYou);
   return (
     <h3 data-work-project-head className="group-label flex min-w-0 items-baseline gap-2 px-2 py-1">
-      <span className="min-w-0 flex-1 truncate" title={name}>{name}</span>
+      <span className="min-w-0 flex-1 break-words">{name}</span>
       {counts ? <span className="shrink-0 text-xs font-normal text-muted-foreground">{counts}</span> : null}
     </h3>
   );

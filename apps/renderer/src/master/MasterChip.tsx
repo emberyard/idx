@@ -25,7 +25,7 @@ export function MasterChip({ id, href, children, onOpen, onAuxOpen, onKeyOpen }:
   const attn = useChatAttention(id);
   const look = lookOf(attn);
   const word = ATTENTION_STATE.states[attn.state].word;
-  // IDX-1587 (hand-off): the agent and model the Worker runs on, so the person sees what the coordinator chose. No model written = the agent alone.
+  // ticket 1587 (hand-off): the agent and model the Worker runs on, so the person sees what the coordinator chose. No model written = the agent alone.
   const agent = useAgentName(id);
   const model = useIdx((s) => s.sessions[id]?.model);
   const exists = useIdx((s) => s.sessions[id] !== undefined);

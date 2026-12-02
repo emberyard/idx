@@ -140,7 +140,7 @@ function ResultRow({ row: raw, now, projectId, items }: { row: FoundRow; now: nu
   );
 }
 
-/** IDX-1587: at most `results.maxRows` rows at first, then "Show N more": a question never answers with a wall of cards. */
+/** ticket 1587: at most `results.maxRows` rows at first, then "Show N more": a question never answers with a wall of cards. */
 function ResultList({ rows, now, projectId, items }: { rows: readonly FoundRow[]; now: number; projectId: string | null; items: ReadonlySet<string> | null }) {
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, MASTER_CHAT.results.maxRows);

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { CODEX_CLI } from '@idx/protocol/config';
 import { channelFor } from '@idx/protocol/working-rules';
 import type { PermissionMode, SessionKind } from '@idx/protocol/schemas';
 import { OrchestrationService } from '../src/orchestration/orchestration-service.js';
@@ -17,7 +18,7 @@ afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
 function wire(): { orch: OrchestrationService; lead: string } {
   let orch!: OrchestrationService;
   env = makeSessionEnv({
-    agents: AGENTS, autoReply: true, labs: { allows: () => true } as never, // Codex needs its Labs switch
+    agents: AGENTS, autoReply: true, labs: { allows: (id: string) => id === CODEX_CLI.labId }, // only Codex's own Labs switch
      rulesSettings: { sandboxCleanupDays: 0 },
     orchestration: { statusChanged: (id, st) => orch.statusChanged(id, st), isChild: (id) => orch.isChild(id) },
   });

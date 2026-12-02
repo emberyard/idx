@@ -101,7 +101,7 @@ let sidebarChatCache: { masterOn: boolean; projects: IdxState['projects']; sessi
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
   const hide = tryHideRev();
   const hit = sidebarChatCache;
-  // IDX-1587: the CEO runs in its own sandbox; with the work list on it has its pinned row and is not listed again among the chats.
+  // ticket 1587: the CEO runs in its own sandbox; with the work list on it has its pinned row and is not listed again among the chats.
   const masterOn = labs.allows(MASTER_CHAT.labId);
   if (hit && hit.masterOn === masterOn && hit.projects === s.projects && hit.sessions === s.sessions && hit.pendingArchive === s.pendingArchive && hit.hide === hide) return hit.rows;
   const newest = new Map<string, Session>();

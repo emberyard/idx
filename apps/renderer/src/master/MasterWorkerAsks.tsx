@@ -9,7 +9,7 @@ import { useNeedsYouList } from '../store/attention';
 import { useMasterOn, useWorkRows } from './useMaster';
 
 /**
- * IDX-1587 (hand-off): when a Worker of this coordinator waits on a question or an approval, the person answers it HERE, on the app's own card,
+ * ticket 1587 (hand-off): when a Worker of this coordinator waits on a question or an approval, the person answers it HERE, on the app's own card,
  * under a line that says which Worker asks and for which piece of work. The answer goes straight to the Worker's chat
  * (`answerPermission` with the Worker's id): the coordinator model never sees, answers or approves it. Which chats wait is the one Needs you list
  * (`useNeedsYouList`); a request this window has not loaded yet is fetched with the same read the Inbox uses. The cards are never `active`, so the
