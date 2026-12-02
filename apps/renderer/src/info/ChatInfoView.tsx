@@ -602,7 +602,7 @@ function LimitsBlock({ sessionId }: { sessionId: string }) {
 /** This chat's own usage: tokens read and written and the cost, as the CLI reported them per reply (nothing estimated without saying so). */
 function ChatUsage({ sessionId, cliName }: { sessionId: string; cliName: string }) {
   const now = useNow(0);
-  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now));
+  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now, s.sessions[sessionId]?.kind));
   if (totals.turns === 0) return <Note>{CHAT_INFO.usage.none}</Note>;
   const cost = totals.reported || totals.estimated ? `${formatUsd(totals.costUsd)}${totals.estimated && !totals.reported ? ` (${CHAT_INFO.usage.estimate})` : ''}` : undefined;
   const rows: [string, string, string?][] = [

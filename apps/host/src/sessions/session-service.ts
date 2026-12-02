@@ -1400,8 +1400,8 @@ export class SessionService {
 
   /** IDX-662: the chat's measured totals over every stored turn (the header shows them). */
   measured(id: string): ChatMeasure {
-    this.get(id);
-    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })));
+    const session = this.get(id);
+    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })), session.kind);
   }
 
   /**

@@ -34,7 +34,7 @@ describe('migration v64 (IDX-1587)', () => {
 
   it('v66 (finish): a thread name, the item a worker joins and a review update kind; old updates and rows are kept', () => {
     const db = new Database(':memory:');
-    const V66 = migrations.length - 1;
+    const V66 = 66; // index of the v67 migration (a later one may follow)
     for (let v = 0; v < V66; v++) db.exec(migrations[v]!);
     db.prepare("INSERT INTO work_items (id, title, created_at, updated_at) VALUES ('i1', 'Old', 1, 1)").run();
     db.prepare("INSERT INTO work_updates (id, item_id, kind, at, project_id, session_id, title) VALUES ('u1', 'i1', 'needs_you', 5, NULL, NULL, 'Old')").run();

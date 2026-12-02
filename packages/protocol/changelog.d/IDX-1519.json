@@ -1,9 +1,10 @@
 {
-  "headline": "Activity cost counts each Claude reply once",
+  "headline": "Chat costs no longer count a resumed chat's history again",
   "fixed": [
-    "The Estimated cost on the Activity page no longer adds a chat's whole earlier spend again each time the chat is resumed, so Claude chats stop showing several times their real pay-per-use cost. Chats already recorded read correctly too; nothing in your data is changed."
+    "Old chats showed a reply's cost as the whole running total after every resume. The app now repairs those stored figures once, in the background after you open it, and every cost, alert and budget reads the corrected ones. Token counts are not changed.",
+    "Replies from Gemini and Grok that reported no cost now read as not reported, not as 0."
   ],
   "behind": [
-    "The Claude result's running total_cost_usd includes the session's earlier spend on a resume. The driver now starts from the stored total, and the Activity page recomputes each reply from the stored totals."
+    "The first stored figure is kept beside the corrected one, so the repair can be checked and undone. The database is backed up before the update changes it."
   ]
 }
