@@ -4690,8 +4690,8 @@ export const CHAT_LIST = {
   perProject: 4,
   /** How many more rows one "See more" adds (the settled group). */
   pageSize: 10,
-  /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMarginPx` early). Not the per-project number. */
-  chatsSide: { firstPage: 40, pageSize: 40, rootMarginPx: 320 },
+  /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
+  chatsSide: { firstPage: 40, pageSize: 40, rootMargin: '320px 0px' },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 } },
   /**

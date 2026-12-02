@@ -138,7 +138,7 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
  * open, it shows the last `RENDERER.nav.quickChatsVisible` until "Show all". A quick chat waiting on you is always
  * listed, collapsed or not, and counted on the header. Open/closed and "Show all" persist per window.
  */
-export function ChatsList({ labelled = false, fill = false }: { /** IDX-1580: the Chats side of the sidebar: the list owns the column, scrolls in it and loads `CHAT_LIST.chatsSide.pageSize` more rows as the end nears; "All chats · N" is also in the header. */ fill?: boolean; /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
+export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580: the Chats side of the sidebar: the list owns the column, scrolls in it and loads `CHAT_LIST.chatsSide.pageSize` more rows as the end nears; "All chats · N" is also in the header. */ fill?: boolean; /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
@@ -159,7 +159,7 @@ export function ChatsList({ labelled = false, fill = false }: { /** IDX-1580: th
   const manual = sort === 'manual' ? set : undefined;
   const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
   const { cap: perProjectCap } = useChatListLimits();
-  // IDX-1580: on the Chats side the per-project number does not apply: first page, then a page more each time the end of the list nears the edge.
+  // ticket 1580: on the Chats side the per-project number does not apply: first page, then a page more each time the end of the list nears the edge.
   const [pages, setPages] = useState(0);
   const cap = fill ? CHAT_LIST.chatsSide.firstPage + pages * CHAT_LIST.chatsSide.pageSize : perProjectCap;
   const [extra, setExtra] = useState(0);
@@ -210,11 +210,11 @@ export function ChatsList({ labelled = false, fill = false }: { /** IDX-1580: th
   const allCount = useAllChatsCount(null, true);
   const endRef = useRef<HTMLLIElement | null>(null);
   const moreRows = fill && moreCount > 0;
-  // IDX-1580: the sentinel row at the end of the loaded rows asks for the next page when it nears the visible edge (watched again after every page).
+  // ticket 1580: the sentinel row at the end of the loaded rows asks for the next page when it nears the visible edge (watched again after every page).
   useEffect(() => {
     const el = endRef.current;
     if (!moreRows || !el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setPages((n) => n + 1); }, { rootMargin: `${CHAT_LIST.chatsSide.rootMarginPx}px 0px` });
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) setPages((n) => n + 1); }, { rootMargin: CHAT_LIST.chatsSide.rootMargin });
     io.observe(el);
     return () => io.disconnect();
   }, [moreRows, shown.length]);
@@ -225,7 +225,7 @@ export function ChatsList({ labelled = false, fill = false }: { /** IDX-1580: th
         {shown.length > 0 ? (
           <SectionHead label={ALL_CHATS.copy.recentsGroup} testId="recents-head" sticky={fill}
             actions={fill && allCount > 0 ? (
-              <Button size="xs" variant="quiet" data-testid="chats-head-all-chats" title={ALL_CHATS.copy.allChatsRow(allCount)} onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{ALL_CHATS.copy.allChatsRow(allCount)}</Button>
+              <Button size="xs" variant="quiet" data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{ALL_CHATS.copy.allChatsRow(allCount)}</Button>
             ) : null} />
         ) : <div aria-hidden className="mt-3" />}
         <ul ref={listRef} aria-label={ALL_CHATS.copy.recentsGroup} className="flex flex-col gap-0">

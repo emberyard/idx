@@ -154,7 +154,7 @@ export function AllChatsPage() {
   return <AllChatsBody key={`${opened}:${startProject ?? ''}:${noProject}`} projectId={startProject} noProject={noProject && startProject === null} back={() => actions.openBrowser(null)} />;
 }
 
-function AllChatsBody({ projectId, noProject = false, back }: { projectId: string | null; /** IDX-1580: only the chats with no project (opened from the Chats side). */ noProject?: boolean; back(): void }) {
+function AllChatsBody({ projectId, noProject = false, back }: { projectId: string | null; /** ticket 1580: only the chats with no project (opened from the Chats side). */ noProject?: boolean; back(): void }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const sessions = useIdx((s) => s.sessions);

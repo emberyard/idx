@@ -94,7 +94,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
         {/* ticket 1563: the sidebar has no Projects row any more; the Projects page opens from the list button here (⌘0 and ⌘K too). */}
         <SectionHead label={GLOSSARY.projects} testId="projects-head"
           actions={<>
-            <span data-reveal="" className="absolute top-1/2 right-6 -translate-y-1/2 transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
+            <span data-reveal="" className="flex shrink-0 items-center transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
             <Tooltip label={shortcutInfo('projects.go').label} keys={keysFor('projects.go')}>
               <IconButton label={shortcutInfo('projects.go').label} size="xs" variant="quiet" data-testid="projects-page" onClick={() => actions.openProjects()}><LayoutList /></IconButton>
             </Tooltip>

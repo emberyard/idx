@@ -265,7 +265,7 @@ export interface IdxState {
   unlockFor: string | null;
   /** ticket 112 / ticket 1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
   chatsFor: string | null;
-  /** IDX-1580: the page opened from the Chats side of the sidebar lists only the chats with no project. */
+  /** ticket 1580: the page opened from the Chats side of the sidebar lists only the chats with no project. */
   chatsNoProject: boolean;
   /** ticket 1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
   chatsOpened: number;

@@ -86,3 +86,16 @@ describe('IDX-1580: the Chats side fills its column and pages on scroll', () => 
     expect(document.querySelectorAll('[data-chat-row^="r"]').length).toBeLessThanOrEqual(CHAT_LIST.perProject);
   });
 });
+
+describe('ticket 1580: the Projects header buttons', () => {
+  it('the Projects page button draws exactly one glyph and nothing is laid over it (the sort menu sits beside it, not on it)', () => {
+    useSwitchPlace.setState({ dropped: true });
+    usePrefs.getState().update({ sidebarSide: 'projects' });
+    renderWithIdx(<Sidebar />, { state: seed(3, 2) });
+    const btn = screen.getByTestId('projects-page');
+    expect(btn.querySelectorAll('svg')).toHaveLength(1);
+    const head = screen.getByTestId('projects-head').parentElement!;
+    // no header action is absolutely positioned: nothing can sit on top of another button
+    expect(head.querySelectorAll('.absolute')).toHaveLength(0);
+  });
+});
