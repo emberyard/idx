@@ -336,6 +336,7 @@ export const MASTER_HANDOFF = {
     settingsNone: 'Give model, effort or both.',
     changedWorker: 'Changed a Worker\'s model or effort',
     askedBy: (worker: string, item: string | null): string => (item ? `${worker} \u00b7 ${item}` : worker),
+    asks: (who: string): string => `${who} asks`,
     chosen: (agent: string, model: string | null): string => (model ? `${agent} \u00b7 ${model}` : agent),
   },
 } as const;
