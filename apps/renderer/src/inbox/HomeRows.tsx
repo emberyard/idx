@@ -15,6 +15,7 @@ import { Button, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { usePr } from '../ship/usePr';
 import { chipWord } from '../ship/model';
 import { liveStepOf } from './liveStep';
+import type { WorkUpdate } from '@idx/protocol/schemas';
 import { type DoneRow as DoneModel, finishedLine, needsAsk, type NeedsKind, type WorkingRow as WorkingModel } from './inboxModel';
 
 const L = HOME_PAGE.copy.list;
@@ -142,6 +143,33 @@ export const WorkingLine = memo(function WorkingLine({ row, now, active }: { row
         <span className="flex items-center justify-end gap-3">
           {row.agentsOnly ? <span data-testid="row-agents-count" className="shrink-0 type-meta text-muted-foreground">{CHAT_AGENTS.copy.count(row.agents.length)}</span> : <HelpersCount sessionId={session.id} />}
           <Button size="sm" variant="secondary" data-testid="home-open" onClick={() => void actions.openChat(row.projectId, session.id)}>{L.open}</Button>
+        </span>
+      </Line>
+    </li>
+  );
+});
+
+/* ── Ready for review (work items) ──────────────────────────────────────────────────────────────────────── */
+
+/** A work item whose owner chat finished its turn with nothing pending: it never closes the item. Review opens the chat and its changes where there are any. */
+export const ReadyLine = memo(function ReadyLine({ update, now }: { update: WorkUpdate; now: number }) {
+  const actions = useActions();
+  const project = useIdx((s) => (update.projectId ? s.projects[update.projectId] : undefined));
+  const chat = useIdx((s) => (update.sessionId ? s.sessions[update.sessionId] : undefined));
+  const go = (): Promise<void> => (update.projectId && update.sessionId ? actions.openChat(update.projectId, update.sessionId) : Promise.resolve());
+  return (
+    <li data-testid="home-ready-row" data-item={update.itemId} data-session={update.sessionId ?? undefined}>
+      <Line testId="home-ready-line" session={update.sessionId ?? update.itemId}>
+        <StatusGlyph kind="done" label={L.ready} />
+        <span className="flex min-w-0 items-center gap-2">
+          <span data-testid="row-ready-word" className="shrink-0 text-sm font-medium text-foreground">{L.ready}</span>
+          <Truncate text={update.title} className="min-w-0 text-sm text-foreground" data-testid="row-outcome" />
+        </span>
+        <Cell col="project"><Truncate text={placeOf(project) || HOME_PAGE.copy.noProject} /></Cell>
+        <Cell col="who"><Truncate text={chat ? sessionLabel(chat) : ''} /></Cell>
+        <Cell col="time"><time dateTime={new Date(update.at).toISOString()}>{formatAge(Math.max(0, now - update.at))}</time></Cell>
+        <span className="flex items-center justify-end gap-2">
+          <Button size="sm" variant="secondary" data-testid="row-review" disabled={!update.sessionId} onClick={() => void go()}>{L.review}</Button>
         </span>
       </Line>
     </li>

@@ -27,11 +27,13 @@ import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
 import { HomeMaster } from '../home/HomeMaster';
 import { HomeLinks } from './HomeLinks';
-import { ExtraLine, FinishedLine, GroupHead, NeedsLine, QuietLine, WorkingLine } from './HomeRows';
+import { ExtraLine, FinishedLine, GroupHead, NeedsLine, QuietLine, ReadyLine, WorkingLine } from './HomeRows';
+import type { WorkUpdate } from '@idx/protocol/schemas';
+import { useMasterOn, useReadyForReview } from '../master/useMaster';
 import { handoffText } from './handoff';
 import { attentionBadge, inboxCounts } from '@idx/protocol/chat-facts';
 import { type FeedItem, feedOf, type WorkerStamp } from './inboxFeed';
-import { doneRows, listed, needsKind, quietMs, riskTier, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
+import { doneRows, listed, needsKind, quietMs, riskTier, startOfLocalDay, ticketRows, unsavedRows, walkOrder, workingRows } from './inboxModel';
 import { lastSignal } from '../store/liveSignal';
 import { NeedsRow } from './NeedsRow';
 import { useDoneToday } from './useDoneToday';
@@ -218,7 +220,7 @@ function WorkingGroup({ rows, activeKey }: { rows: ReturnType<typeof workingRows
   );
 }
 
-function DoneGroup({ rows, now, activeKey }: { rows: ReturnType<typeof doneRows>; now: number; activeKey: string | null }) {
+function DoneGroup({ rows, ready, now, activeKey }: { rows: ReturnType<typeof doneRows>; ready: readonly WorkUpdate[]; now: number; activeKey: string | null }) {
   const held = useHeld(rows, (r) => r.session.id);
   const [all, setAll] = useState(false);
   const shown = all ? held : held.slice(0, HOME_PAGE.doneShown);
@@ -227,9 +229,10 @@ function DoneGroup({ rows, now, activeKey }: { rows: ReturnType<typeof doneRows>
   useListFlip(listRef, shown.map((r) => r.session.id).join(','));
   return (
     <section aria-label={C.columns.done} data-testid="inbox-col-done" className="flex min-w-0 flex-col">
-      <GroupHead id="done" label={C.columns.done} count={rows.length} />
-      {rows.length === 0 ? <QuietLine id="done" text={C.list.emptyDone} /> : (
+      <GroupHead id="done" label={C.columns.done} count={rows.length + ready.length} />
+      {rows.length === 0 && ready.length === 0 ? <QuietLine id="done" text={C.list.emptyDone} /> : (
         <ul ref={listRef} className="flex flex-col">
+          {ready.map((u) => <ReadyLine key={`ready:${u.itemId}`} update={u} now={now} />)}
           {shown.map((r) => <FinishedLine key={r.session.id} row={r} now={now} active={activeKey === `d:${r.session.id}`} />)}
           {hidden > 0 || all ? <li><Row variant="list" size="sm" title={all ? C.less : C.more(hidden)} leading={<span aria-hidden />} onClick={() => setAll((v) => !v)} controlProps={{ 'data-testid': 'inbox-done-more' }} /></li> : null}
         </ul>
@@ -316,7 +319,11 @@ function Body() {
   const snoozes = useIdx((s) => s.snoozes);
   const parked = usePrefs((p) => p.parked);
   const away = useMemo(() => new Set([...Object.keys(snoozes), ...Object.keys(parked)]), [snoozes, parked]);
+  // ticket 1602: work items whose owner chat finished its turn today with nothing pending and nothing running are "Ready for review" in Finished today (the host's own word, `work.updates`). A chat already listed there keeps its own row and its Review.
+  const masterOn = useMasterOn();
+  const readyAll = useReadyForReview(startOfLocalDay(now), masterOn);
   const doneList = useMemo(() => doneRows(done.results, { sessions, projects, pendingArchive, attention, busy, queued: queuedIds, away }), [done.results, sessions, projects, pendingArchive, attention, busy, queuedIds, away]);
+  const ready = useMemo(() => readyAll.filter((u) => u.sessionId === null || (!doneList.some((d) => d.session.id === u.sessionId) && !busy.has(u.sessionId) && sessions[u.sessionId]?.archived !== true)), [readyAll, doneList, busy, sessions]);
   const extras = useMemo(() => feedOf({
     needs: sortedNeeds,
     results: done.results,
@@ -424,9 +431,9 @@ function Body() {
     return () => window.removeEventListener('keydown', onKey);
   }, [actions, allowAll, markCopied, store]);
 
-  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
+  const nothing = needsList.length === 0 && working.length === 0 && doneList.length === 0 && ready.length === 0 && unsaved.length === 0 && tickets.length === 0 && extras.length === 0;
   const badge = attentionBadge(needsList.length, failedList.length);
-  const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length);
+  const counts = inboxCounts(badge.count, failedList.length, working.length, doneList.length + ready.length);
   if (nothing && done.loaded) {
     return (
       <div className="flex min-h-0 w-full flex-1 flex-col px-page-gutter pb-12 pt-8">
@@ -452,7 +459,7 @@ function Body() {
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">
             <NeedsGroup list={sortedNeeds} extras={extras} fetched={fetched} now={now} activeKey={live} keysLive={keysLive} onCopied={markCopied} copied={copied} />
             <WorkingGroup rows={working} activeKey={live} />
-            <DoneGroup rows={doneList} now={now} activeKey={live} />
+            <DoneGroup rows={doneList} ready={ready} now={now} activeKey={live} />
           </div>
           <HomeLinks unsaved={unsaved} tickets={tickets} now={now} />
         </div>

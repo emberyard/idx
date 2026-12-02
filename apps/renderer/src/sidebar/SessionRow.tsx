@@ -2,7 +2,7 @@ import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, 
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
-import { activityAt, isUnread, poppedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, isUnread, poppedSession, popOutSpecOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
@@ -209,7 +209,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       </div>
     );
   }
-  const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
+  const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.

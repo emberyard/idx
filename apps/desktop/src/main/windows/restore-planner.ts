@@ -66,7 +66,7 @@ export function planRestore(
   }
   const deadReason = (view: ViewRecord): string | null => {
     if (!liveProjectIds.has(view.projectId)) return `project ${view.projectId} is missing or archived`;
-    if (view.kind === 'session' && v.liveSessionIds !== null && !v.liveSessionIds.has(view.ref.sessionId ?? '')) return `session ${view.ref.sessionId ?? '?'} is archived or gone`;
+    if (view.kind === 'session' && view.ref.master === undefined && v.liveSessionIds !== null && !v.liveSessionIds.has(view.ref.sessionId ?? '')) return `session ${view.ref.sessionId ?? '?'} is archived or gone`;
     return null;
   };
   const restoredViewWindows = new Set<string>();

@@ -76,6 +76,8 @@ export const HOME_PAGE = {
       open: 'Open',
       review: 'Review',
       hideAnswer: 'Hide',
+      /** A work item whose owner chat finished its turn with nothing pending (it does not close the item). */
+      ready: 'Ready for review',
       working: 'Working now',
       helpers: (n: number) => (n === 1 ? '1 helper' : `${n} helpers`),
       /** The agent and model line of a working row: reported names only; nothing reported = nothing said. */
