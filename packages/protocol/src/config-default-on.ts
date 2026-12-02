@@ -36,6 +36,7 @@ export const CAPABILITIES_PAGE = {
 export const LAB_HOMES = {
   'agents.codex': 'profiles',
   'chats.auto-park': 'data',
+  'run.watch': 'diagnostics',
   'chats.gemini-terminal': 'profiles',
   'chats.started-elsewhere': 'data',
   'app.signals': 'data',
@@ -124,6 +125,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'kimi', agent: 'kimi', name: 'Kimi', line: 'Kimi is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'kimiEnabled' }, defaultOn: true, show: show('profiles', 'kimiEnabled') },
   { id: 'opencode', agent: 'opencode', name: 'OpenCode', line: 'OpenCode is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'opencodeEnabled' }, defaultOn: true, show: show('profiles', 'opencodeEnabled') },
   { id: 'deepseek', name: 'DeepSeek Harness', line: 'Listed with the other agents. A key is needed before a chat can run.', group: 'needs', control: { kind: 'note' }, defaultOn: false, reason: 'Save a DeepSeek key on Accounts before a chat runs.', show: show('profiles') },
+  { id: 'run-watch', name: 'Run watch', line: 'One list of what runs, flagging long runs, silence and no owner.', group: 'chats', control: { kind: 'lab', labId: 'run.watch' }, defaultOn: true, show: show('diagnostics') },
   { id: 'gemini-terminal', name: 'Gemini runs commands here', line: 'Gemini’s shell commands run here, after the usual approval.', group: 'agents', control: { kind: 'lab', labId: 'chats.gemini-terminal' }, defaultOn: true, show: show('profiles') },
   { id: 'past-chats', name: 'Chats can look up past chats', line: 'A chat can search and read past chats on this Mac.', group: 'chats', control: { kind: 'setting', key: 'recallTools' }, defaultOn: true, show: show('connections', 'recallTools') },
   { id: 'search', name: 'Search all past chats', line: 'Past chats are indexed on this Mac so search can find them.', group: 'chats', control: { kind: 'setting', key: 'recallIndex' }, defaultOn: true, show: { kind: 'past' } },

@@ -336,3 +336,45 @@ describe('IDX-1410 the full log for Details', () => {
     expect(r.jobs.tail('s1', 'detached-tu61-0', true)).toEqual({ lines: ['one', 'two'] });
   });
 });
+
+describe('IDX-1604 the running list reads the watcher', () => {
+  const mk = (alivePids: Set<number>, clock: { t: number }, live = true) => {
+    const stored = new Map<string, Message>();
+    const jobs = new BackgroundJobs({
+      now: () => clock.t, put: (_s, m) => { stored.set(m.id, m); }, folder: () => '/w', getMessage: (id) => stored.get(id), recentMessages: () => [],
+      onEnded: () => undefined, log: () => undefined, changed: () => undefined, isLive: () => live, alive: (pid) => alivePids.has(pid),
+      setInterval: () => 1, clearInterval: () => undefined,
+    });
+    const task = (id: string, extra: Record<string, unknown> = {}) => MessageSchema.parse({ id: `m-${id}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_bash', description: 'npm run dev', purpose: 'Start the dev server', status: 'running', background: true, startedAt: 500, tokens: 1200, ...extra }] });
+    return { jobs, task };
+  };
+
+  it('snapshot: an SDK task seen lately is proven with its plain name, start and tokens; unseen for a while it is a record only; a helper is told apart', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock);
+    jobs.observe('s1', task('a'));
+    jobs.observe('s1', task('h', { taskType: 'local_agent', purpose: undefined, description: 'Explore the repo' }));
+    const snap = () => jobs.snapshot();
+    expect(snap().find((j) => j.id === 'a')).toMatchObject({ kind: 'sdk', helper: false, name: 'Start the dev server', startedAt: 500, tokens: 1200, proven: true, sessionId: 's1' });
+    expect(snap().find((j) => j.id === 'h')).toMatchObject({ helper: true, name: 'Explore the repo' });
+    clock.t += MASTER_CHAT.unconfirmedJobMs + 1;
+    expect(snap().every((j) => !j.proven)).toBe(true);
+  });
+
+  it('snapshot: a task of a chat whose CLI is gone is a record only (the leftover that used to show as live work)', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock, false);
+    jobs.observe('s1', task('a'));
+    expect(jobs.snapshot()).toEqual([expect.objectContaining({ id: 'a', proven: false })]);
+  });
+
+  it('clearRecord removes a stale SDK record and nothing else; an unknown id is refused; the list no longer has it', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock, false);
+    jobs.observe('s1', task('a'));
+    expect(jobs.clearRecord('nope')).toBe(false);
+    expect(jobs.clearRecord('a')).toBe(true);
+    expect(jobs.snapshot()).toEqual([]);
+    expect(jobs.runningBySession().size).toBe(0);
+  });
+});
