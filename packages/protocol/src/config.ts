@@ -13108,6 +13108,44 @@ export const ACTIVITY_TEACH = {
   action: 'Start a chat',
 } as const;
 
+/**
+ * Ticket 1526 / 1559: the whole-Mac activity index. Counts, ids and times only, read from the agents' own saved chats (read-only, never
+ * message text). Numbers and words live here; the host and the Activity page read them.
+ */
+export const MAC_ACTIVITY = {
+  /** Chat files read per tick, bytes read per tick (a big file counts whole), the pause between ticks while work is left, the slow pass. */
+  perTick: 60, bytesPerTick: 96 * 1024 * 1024, tickGapMs: 250, slowEveryMs: 10 * 60_000,
+  /** A file bigger than this is not read whole (Gemini's whole-file shape); it is listed and named "not counted". */
+  maxWholeFileBytes: 32 * 1024 * 1024,
+  /** Pause while the 1-minute load average is above the core count: wait this long, look again at most this many times, then do one tick. */
+  busyBackoffMs: 2000, busyBackoffMax: 3,
+  /** The agents whose saved chats are never read here. Cursor keeps its chats under a folder this page never opens. */
+  neverRead: ['cursor'] as readonly string[],
+  /** What each agent's own store records (the only things counted). Anything else reads "Not reported". */
+  records: {
+    claude: { turns: true, tokens: true }, gemini: { turns: true, tokens: true }, codex: { turns: true, tokens: false }, grok: { turns: true, tokens: false },
+    kimi: { turns: true, tokens: false }, opencode: { turns: true, tokens: false }, antigravity: { turns: false, tokens: false },
+  } as Readonly<Record<string, { turns: boolean; tokens: boolean }>>,
+  /** The page asks for the index's progress this often while it reads. */
+  pollMs: 2500,
+  copy: {
+    app: 'This app', mac: 'Whole Mac', switchLabel: 'What Activity covers',
+    scopeApp: 'This page covers chats run in this app.',
+    scopeMac: 'This page covers chats run in this app and the chats the agents saved on this Mac.',
+    outside: 'outside', outsideHint: 'Saved by the agent outside this app',
+    reading: (done: number, total: number) => `Reading saved chats: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`,
+    ready: (n: number) => (n === 1 ? '1 saved chat counted.' : `${n.toLocaleString('en-US')} saved chats counted.`),
+    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Labs.', labOffOpen: 'Open Labs',
+    unreadable: (names: string) => `Could not read: ${names}.`,
+    noTokens: (n: number, names: string) => `${n.toLocaleString('en-US')} saved ${n === 1 ? 'chat' : 'chats'} (${names}) do not record tokens, so tokens read Not reported for them.`,
+    noCost: 'Saved chats do not record a price, so cost counts chats run in this app only.',
+    cursor: 'Cursor is not read: its saved chats are not counted.',
+    narrowed: 'A filter on state, account, billing or ticket counts chats run in this app only.',
+    savedChat: 'Saved chat', outTokens: 'Output', outsideCount: (n: number) => `${n.toLocaleString('en-US')} outside`, outsideCountHint: (n: number) => `${n.toLocaleString('en-US')} of these chats were saved by the agent outside this app.`,
+    openSaved: (name: string) => `Open saved chat ${name}`, notOpenable: 'This saved chat is not in the Past chats index yet.',
+  },
+} as const;
+
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
@@ -13181,7 +13219,7 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
-      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', notReported: 'Not reported' },
+      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', out: 'Output tokens', notReported: 'Not reported' },
       cost: {
         /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
         dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),

@@ -1,6 +1,6 @@
 import { USAGE_ACTIVITY } from '#config';
 import type { ActivityQuery } from '@idx/protocol/observability';
-import { formatUsd } from '../lib/format';
+import { formatTokens, formatUsd } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 
@@ -27,11 +27,12 @@ export function StatTiles({ query, nonce }: { query: ActivityQuery; nonce: numbe
   const t = res.data?.totals;
   if (!t || t.turns === 0) return null;
   return (
-    <section aria-label={S.label} data-testid="activity-stats" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-3">
+    <section aria-label={S.label} data-testid="activity-stats" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-4">
       {/* ticket 1259 round 2 (owner sweep): the figure is an estimate at pay-per-use prices; a subscription does not pay it, so it says so. */}
       <Tile id="cost" label={S.cost} hint={S.costHint} value={t.costCliUsd === null ? null : formatUsd(t.costCliUsd)} />
       <Tile id="chats" label={S.chats} value={t.chats.toLocaleString('en-US')} />
       <Tile id="replies" label={S.replies} value={t.turns.toLocaleString('en-US')} />
+      <Tile id="out" label={S.out} value={t.out === null ? null : formatTokens(t.out)} />
     </section>
   );
 }

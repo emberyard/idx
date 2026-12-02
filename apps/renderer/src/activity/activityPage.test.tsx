@@ -1,6 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LAYOUT, USAGE_ACTIVITY } from '#config';
+import { LAYOUT, MAC_ACTIVITY, USAGE_ACTIVITY } from '#config';
+import type { MacActivityStatus } from '@idx/protocol/observability';
+import { usePastChat } from '../recall/pastChat';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -201,10 +203,10 @@ describe('Activity page: cost (ticket 1165)', () => {
     const cell = (r: Element, i: number): string => r.querySelectorAll('[role=cell]')[i]?.textContent ?? '';
     const usd = (t: string): number | null => (t.startsWith('$') ? Number(t.slice(1).replace('*', '')) : null);
     const cli = await screen.findByTestId('activity-by-cli-table');
-    const cliSum = [...cli.querySelectorAll('[data-cli]')].map((r) => usd(cell(r, 3))).reduce<number>((n, v) => n + (v ?? 0), 0);
+    const cliSum = [...cli.querySelectorAll('[data-cli]')].map((r) => usd(cell(r, 5))).reduce<number>((n, v) => n + (v ?? 0), 0);
     expect(usd(within(screen.getByTestId('activity-by-cli-total')).getByText(/\$/).textContent ?? '')).toBeCloseTo(cliSum);
     const table = await screen.findByTestId('activity-breakdown-table');
-    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 3))).reduce<number>((n, v) => n + (v ?? 0), 0);
+    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 4))).reduce<number>((n, v) => n + (v ?? 0), 0);
     expect(usd(screen.getByTestId('activity-total-cost').textContent ?? '')).toBeCloseTo(sum);
     expect(sumColumn(chatRows(), (r) => r.costCliUsd)).toBeCloseTo(5.3);
     expect(sumColumn(result().rows, (r) => r.costCliUsd)).toBeCloseTo(result().totals.costCliUsd!);
@@ -425,6 +427,7 @@ describe('Daily chart axis and series colours (30 days)', () => {
 });
 
 describe('Activity page: scope line (IDX-1559)', () => {
+  beforeEach(() => { window.localStorage.setItem(USAGE_ACTIVITY.storageKey, JSON.stringify({ scope: 'app' })); });
   const recallStatus = (o: Record<string, unknown>) => ({ enabled: true, state: 'ready' as const, chats: 0, messages: 0, bytes: 0, lastPassAt: null, unreadable: [], ...o });
   it('says the page covers chats run in this app and how many chats the agents saved on this Mac', async () => {
     renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': () => recallStatus({ chats: 1234 }) }), state });
@@ -448,5 +451,54 @@ describe('Activity page: scope line (IDX-1559)', () => {
     await user.click(await screen.findByTestId('activity-scope-open'));
     expect(store.getState().view).toBe('projects');
     expect(store.getState().projectsTab).toBe('past');
+  });
+});
+
+describe('Activity page: This app | Whole Mac (ticket 1526)', () => {
+  const M = MAC_ACTIVITY.copy;
+  const status = (o: Partial<MacActivityStatus> = {}): MacActivityStatus => ({ state: 'ready', done: 7981, total: 7981, lastPassAt: NOW, unreadable: [], ...o });
+  const macRows = (): ActivityRow[] => [
+    row('outside:claude:abc', 'Rename the helpers', { projectId: null, projectName: 'scratch', cli: 'claude', status: null, costCliUsd: null, out: 120, durationMs: null, outside: true, openId: '42' }),
+    row('outside:codex:def', null, { projectId: null, projectName: 'scratch', cli: 'codex', status: null, costCliUsd: null, out: null, durationMs: null, outside: true }),
+  ];
+  it('defaults to Whole Mac, asks for scope mac, and says what the page covers', async () => {
+    const queries: ActivityQuery[] = [];
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status() }, queries), state });
+    await waitFor(() => expect(queries.length).toBeGreaterThan(0));
+    expect(queries.every((q) => q.scope === 'mac')).toBe(true);
+    expect(screen.getByRole('radio', { name: M.mac })).toBeChecked();
+    expect(screen.getByTestId('activity-scope-mac')).toHaveTextContent(M.scopeMac);
+    expect(await screen.findByTestId('activity-mac-ready')).toHaveTextContent('7,981 saved chats counted.');
+  });
+  it('remembers the choice: switching to This app asks for scope app and survives a reload', async () => {
+    const queries: ActivityQuery[] = [];
+    const { user, unmount } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status() }, queries), state });
+    await user.click(screen.getByRole('radio', { name: M.app }));
+    await waitFor(() => expect(queries.some((q) => q.scope === 'app')).toBe(true));
+    expect(screen.getByTestId('activity-scope')).toHaveTextContent(C.scope);
+    unmount();
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status() }), state });
+    expect(screen.getByRole('radio', { name: M.app })).toBeChecked();
+  });
+  it('shows reading progress in words while the index runs, and never blocks the figures', async () => {
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status({ state: 'reading', done: 1240 }) }), state });
+    expect(await screen.findByTestId('activity-mac-progress')).toHaveTextContent('Reading saved chats: 1,240 of 7,981');
+    expect(await screen.findByTestId('activity-headline')).toBeInTheDocument();
+  });
+  it('says so, with a link to the switch, when Chats started elsewhere is off', async () => {
+    const { user, store } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status({ state: 'labs-off', done: null, total: null }) }), state });
+    expect(await screen.findByTestId('activity-mac-labs-off')).toHaveTextContent(M.labOff);
+    await user.click(screen.getByTestId('activity-mac-labs-open'));
+    expect(store.getState().view).toBe('settings');
+  });
+  it('marks saved chats "outside", reads Not reported where the agent records no tokens, and opens one in the reader', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status(), 'usage.activity': (q) => (q.groupBy === 'chat' ? result({ rows: macRows(), rowCount: 2, mac: { outsideChats: 2, withoutTokens: { codex: 1 } } }) : result({ mac: { outsideChats: 2, withoutTokens: { codex: 1 } } })) }), state });
+    const table = await screen.findByTestId('activity-breakdown-table');
+    expect(within(table).getAllByTestId('activity-outside')).toHaveLength(2);
+    const codex = within(table).getByRole('button', { name: M.openSaved(M.savedChat) });
+    expect(codex).toBeDisabled();
+    expect(within(codex.closest('[role=row]') as HTMLElement).getAllByText('Not reported').length).toBeGreaterThan(0);
+    await user.click(within(table).getByRole('button', { name: M.openSaved('Rename the helpers') }));
+    expect(usePastChat.getState().open).toMatchObject({ id: '42' });
   });
 });

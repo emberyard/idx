@@ -9,6 +9,8 @@ export type ActivityRangeId = (typeof A.ranges)[number]['id'];
 
 /** Everything the filter bar holds. Plain values so it can be stored and compared. */
 export interface ActivityFilters {
+  /** Ticket 1526: chats run in this app, or the whole Mac (those plus the chats the agents saved). Not a filter. */
+  scope: 'app' | 'mac';
   /** The Breakdown's group (Chat, CLI, Account, Project, Model). */
   group: ActivityGroupId;
   range: ActivityRangeId;
@@ -45,7 +47,7 @@ export const parseDay = (s: string): number => {
 };
 
 export function defaultFilters(now: number): ActivityFilters {
-  return { group: A.defaultGroup, range: A.defaultRange, offset: 0, from: dayString(now - 7 * DAY_MS), to: dayString(now), cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' };
+  return { scope: 'mac', group: A.defaultGroup, range: A.defaultRange, offset: 0, from: dayString(now - 7 * DAY_MS), to: dayString(now), cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '', errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '' };
 }
 
 /** The range the page shows. */
@@ -100,7 +102,7 @@ export function buildQuery(f: ActivityFilters, now: number, extra: Partial<Activ
   const { sinceMs, untilMs } = periodOf(f, now);
   const cost = costNumber(f.minCost);
   return {
-    sinceMs, ...(untilMs === null ? {} : { untilMs }), groupBy: groupOf(f),
+    sinceMs, ...(untilMs === null ? {} : { untilMs }), groupBy: groupOf(f), scope: f.scope,
     ...(f.cli.length > 0 ? { cli: f.cli } : {}),
     ...(f.project !== '' ? { projectId: [f.project === '__none' ? '' : f.project] } : {}),
     ...(f.model !== '' ? { model: [f.model === '__none' ? '' : f.model] } : {}),
@@ -195,6 +197,7 @@ export function sanitizeFilters(raw: unknown, now: number): ActivityFilters {
   if (typeof raw !== 'object' || raw === null) return d;
   const r = raw as Record<string, unknown>;
   const out: ActivityFilters = { ...d };
+  if (r['scope'] === 'app' || r['scope'] === 'mac') out.scope = r['scope'];
   if (A.groups.some((g) => g.id === r['group'])) out.group = r['group'] as ActivityGroupId;
   if (A.ranges.some((v) => v.id === r['range'])) out.range = r['range'] as ActivityRangeId;
   if (typeof r['from'] === 'string' && Number.isFinite(parseDay(r['from']))) out.from = r['from'];

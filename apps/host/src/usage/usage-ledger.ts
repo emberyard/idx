@@ -136,7 +136,7 @@ export class UsageLedger {
   activity(q: ActivityQuery): ActivityResult { return queryActivity(this.d.db, q, this.d.now()); }
 
   /** IDX-972: the same rows as CSV or JSON in the Downloads folder. */
-  exportActivity(p: ActivityExportParams): { path: string; rows: number } { return exportActivity(this.d.db, p.query, p.format, p.filterText, this.d.exportDir(), this.d.now()); }
+  exportActivity(p: ActivityExportParams, run?: (q: ActivityQuery) => ActivityResult): { path: string; rows: number } { return exportActivity(this.d.db, p.query, p.format, p.filterText, this.d.exportDir(), this.d.now(), run); }
 
   /** Deletes every row (recording stays as the switch has it). */
   reset(): number { return this.d.db.prepare('DELETE FROM usage_events').run().changes; }

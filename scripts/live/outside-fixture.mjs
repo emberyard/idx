@@ -208,3 +208,65 @@ export function writeEverywhereFixture(home, folders, base = Date.parse('2026-11
     db.close();
   }
 }
+
+/**
+ * Ticket 1526: hand-written stores that carry token figures, for the whole-Mac Activity index. Under `home` only (a scratch HOME).
+ * Claude: one chat in `cwd` with a reply written on two lines (one reply, counted once), a second reply on the next day, a sub-agent file whose tokens
+ * join its parent, and a held chat id (`held`). Gemini: one chat whose reply carries a `tokens` block. Codex and Grok record no tokens.
+ * All words are made up; the ids are fixed so a test can name them.
+ */
+export const MAC_IDS = {
+  claude: 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa',
+  claudeHeld: 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb',
+  gemini: 'cccccccc-3333-4333-8333-cccccccccccc',
+  codex: 'dddddddd-4444-4444-8444-dddddddddddd',
+  grok: 'eeeeeeee-5555-4555-8555-eeeeeeeeeeee',
+  cursor: 'ffffffff-6666-4666-8666-ffffffffffff',
+};
+export function writeMacUsageFixture(home, cwd, base = Date.parse('2026-11-20T12:00:00Z')) {
+  const iso = (ms) => new Date(ms).toISOString();
+  const day2 = base + 24 * 3_600_000;
+  const c = MAC_IDS.claude;
+  const common = { sessionId: c, cwd, version: '2.1.295', isSidechain: false };
+  const assistant = (uuid, at, id, usage, model = 'fixture-model') => ({ ...common, type: 'assistant', uuid, timestamp: iso(at), message: { id, type: 'message', role: 'assistant', model, content: [{ type: 'text', text: 'fixture reply' }], usage } });
+  const dir = join(home, '.claude', 'projects', claudeDirName(cwd));
+  put(join(dir, `${c}.jsonl`), jsonl([
+    { ...common, type: 'user', uuid: 'u1', timestamp: iso(base), message: { role: 'user', content: 'fixture prompt one' } },
+    assistant('a1', base + 1000, 'msg_one', { input_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 10, output_tokens: 3 }),
+    assistant('a1b', base + 2000, 'msg_one', { input_tokens: 5, cache_read_input_tokens: 100, cache_creation_input_tokens: 10, output_tokens: 40 }),
+    { ...common, type: 'user', uuid: 'u2', timestamp: iso(day2), message: { role: 'user', content: 'fixture prompt two' } },
+    assistant('a2', day2 + 1000, 'msg_two', { input_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 7 }),
+    assistant('a3', day2 + 2000, 'msg_syn', { input_tokens: 0, output_tokens: 0 }, '<synthetic>'),
+  ]), base);
+  put(join(dir, c, 'subagents', 'agent-x1.jsonl'), jsonl([
+    { ...common, isSidechain: true, type: 'assistant', uuid: 'sa1', timestamp: iso(base + 3000), message: { id: 'msg_sub', type: 'message', role: 'assistant', model: 'fixture-model', content: [{ type: 'text', text: 'fixture sub-agent' }], usage: { input_tokens: 1, output_tokens: 11 } } },
+  ]), base + 3000);
+  const h = MAC_IDS.claudeHeld;
+  put(join(dir, `${h}.jsonl`), jsonl([
+    { ...common, sessionId: h, type: 'user', uuid: 'hu1', timestamp: iso(base), message: { role: 'user', content: 'fixture held prompt' } },
+    { ...common, sessionId: h, type: 'assistant', uuid: 'ha1', timestamp: iso(base + 1000), message: { id: 'msg_held', type: 'message', role: 'assistant', model: 'fixture-model', content: [{ type: 'text', text: 'fixture' }], usage: { input_tokens: 9, output_tokens: 900 } } },
+  ]), base);
+  const g = MAC_IDS.gemini;
+  put(join(home, '.gemini', 'projects.json'), JSON.stringify({ projects: { [cwd]: 'fixture-mac' } }, null, 2));
+  put(join(home, '.gemini', 'tmp', 'fixture-mac', '.project_root'), cwd);
+  put(join(home, '.gemini', 'tmp', 'fixture-mac', 'chats', `session-2026-11-20T12-00-${g.slice(0, 8)}.jsonl`), jsonl([
+    { sessionId: g, projectHash: createHash('sha256').update(cwd).digest('hex'), startTime: iso(base), lastUpdated: iso(base + 5000), kind: 'main' },
+    { id: 'g-u1', timestamp: iso(base), type: 'user', content: [{ text: 'fixture gemini prompt' }] },
+    { id: 'g-a1', timestamp: iso(base + 5000), type: 'gemini', content: 'fixture gemini reply', model: 'fixture-gemini', tokens: { input: 50, output: 8, cached: 20, thoughts: 4, tool: 0, total: 62 } },
+  ]), base + 5000);
+  const x = MAC_IDS.codex;
+  const cd = new Date(base);
+  put(join(home, '.codex', 'sessions', String(cd.getUTCFullYear()), String(cd.getUTCMonth() + 1).padStart(2, '0'), String(cd.getUTCDate()).padStart(2, '0'), `rollout-${iso(base).slice(0, 19).replace(/:/g, '-')}-${x}.jsonl`), jsonl([
+    { timestamp: iso(base), type: 'session_meta', payload: { id: x, cwd, timestamp: iso(base), originator: 'codex_cli_rs', source: 'cli' } },
+    { timestamp: iso(base + 1000), type: 'event_msg', payload: { type: 'user_message', message: 'fixture codex prompt' } },
+    { timestamp: iso(base + 2000), type: 'response_item', payload: { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'fixture codex reply' }] } },
+  ]), base + 2000);
+  const k = MAC_IDS.grok;
+  const gdir = join(home, '.grok', 'sessions', encodeURIComponent(cwd), k);
+  put(join(gdir, 'summary.json'), JSON.stringify({ info: { id: k, cwd }, created_at: iso(base), updated_at: iso(base + 1000), generated_title: 'fixture' }), base + 1000);
+  put(join(gdir, 'chat_history.jsonl'), jsonl([
+    { type: 'user', prompt_index: 0, content: '<user_query>fixture grok prompt</user_query>' },
+    { type: 'assistant', content: 'fixture grok reply', tool_calls: [] },
+  ]), base + 1000);
+  return { ids: MAC_IDS, base };
+}
