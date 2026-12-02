@@ -68,6 +68,20 @@ export const MASTER_CHAT = {
    * IDX-1587 slice 2: the project's master chat. One per project, an ordinary agent chat that only delegates and tracks. The app adds no
    * model call: this text and the tool list are all the app contributes.
    */
+  /**
+   * IDX-1587: the exact tools a coordinator chat (a project master or the all-projects master) may use while the person has NEVER set the
+   * switch of that tool's group in Settings > Toolbox. Its job is to send notes to chats, start Workers, steer its own Workers, and read and
+   * track work, so it cannot wait on a switch. By tool name, never by group: archive, rename, set, interrupt, stop job, open, settings and
+   * alerts stay behind the person's switch as for any chat. A switch the person set (on or off) always wins, and `chatText` (titles) is never
+   * overridden. Groups touched: `chats` (idx_chat_send, idx_chat_create), `orchestrate` (worker and work tools), `read` (default On anyway).
+   */
+  toolNames: [
+    'idx_chat_send', 'idx_chat_create',
+    'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_review', 'idx_workers',
+    'idx_chats_list', 'idx_chat_status', 'idx_chat_wait',
+    'idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update',
+    'idx_search', 'idx_read_chat',
+  ] as readonly string[],
   master: {
     /**
      * Claude tools removed from a master chat (`disallowedTools`: removed from the model's context, cannot be used). Names checked against the
@@ -87,9 +101,12 @@ export const MASTER_CHAT = {
       '2. A follow-up on work that already exists: find the owning chat with idx_work_find, send the note with idx_chat_send, and reply "Already running in <link>. Sent your note."',
       '3. A question about state ("where are we", "what is open", "what needs me", "what is being worked on"): answer from idx_work_list in a short table. Start nothing.',
       'Before you start any work, call idx_work_find first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
+      'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
       'Keep answers short. Give chat links exactly as the tools return them.',
     ].join('\n'),
     copy: {
+      /** Settings > Toolbox, under the group switches. */
+      toolboxNote: `${R.teamLead} and ${R.ceo} chats can always do this; it is their job. Only a switch you turned off yourself stops them.`,
       rowLabel: R.teamLead,
       headerTitle: R.teamLead,
       placeholder: 'Ask or hand out work',
@@ -199,6 +216,7 @@ export const MASTER_CHAT = {
       '3. Work with no project: start a new chat with no project for it, and give its link.',
       'Answer only from what the tools return now. Never use memory notes or earlier context as the state of work. If something is not on record, say "not on record" and offer to add it. Never write "probably". Never invent ticket, pull request or chat names. Use the state words the tools give (Needs you, Working, New reply, Open, Done): a finished reply nobody has looked at is "New reply", never "Needs you". Your own chat is never in the list.',
       'Before you start anything, call idx_work_find across all projects first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
+      'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
       'Keep answers short. Give chat links exactly as the tools return them.',
     ].join('\n'),
   },
@@ -254,6 +272,7 @@ export const MASTER_CHAT = {
     ownerHasItem: 'That chat already owns an item. Change that item instead of adding another.',
     itemNotOpen: 'That item is closed. Start the worker without an item, or reopen the item first.',
     itemElsewhere: 'That item is not in this chat\'s project.',
+    otherProject: `A ${R.teamLead} works only in its own project. Ask the ${R.ceo} for work in another project.`,
     // The app's own attention words (ATTENTION_STATE) where it has one, so the master repeats the app's vocabulary.
     state: { needs_you: ATTENTION_STATE.states.needs_you.word, stuck: 'Stuck', working: ATTENTION_STATE.states.running.word, open: 'Open', done: 'Done' } as Readonly<Record<WorkState, string>>,
     update: { needs_you: 'Needs you', failed: 'Failed', review: 'Ready for review', done: 'Done' } as Readonly<Record<WorkUpdateKind, string>>,

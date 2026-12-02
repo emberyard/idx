@@ -758,6 +758,55 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated.at(-1)).not.toHaveProperty('itemId');
   });
 
+  describe('IDX-1587: a coordinator chat needs no Toolbox switch for its job', () => {
+    let role: Record<string, 'project' | 'all'>;
+    let bm: CliBridge;
+    const asM = (chat: string, tool: string, a: Record<string, unknown> = {}) => bm.call(tool, a, chat, id.token(chat));
+    beforeEach(() => {
+      role = { s1: 'project' };
+      bm = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: (c) => role[c] ?? null });
+    });
+
+    it('with the switches never set, a project coordinator sends to a chat and starts a worker; an ordinary chat is refused as before', async () => {
+      expect(r.settings.get().mcpControlChats).toBeUndefined();
+      expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'status?' }))).toMatchObject({ chatId: 's2' });
+      expect(await ok(asM('s1', 'idx_worker_start', { cli: 'claude', task: 'Check', accountId: 'personal' }))).toMatchObject({ status: 'started' });
+      expect(await err(asM('s2', 'idx_chat_send', { chatId: 's1', text: 'x' }), 'switch_off')).toContain('Run chats');
+    });
+
+    it('a switch the person set to Off still wins, and the titles switch is not overridden', async () => {
+      r.settings.set({ mcpControlChats: false });
+      expect(await err(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'switch_off')).toContain('Run chats');
+      r.settings.set({ mcpReadChats: false });
+      const rows = (await ok(asM('s1', 'idx_chats_list', {}))).chats as Array<Record<string, unknown>>;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((x) => x.title === undefined || x.title === null)).toBe(true);
+    });
+
+    it('a project coordinator acts only in its own project on every elevated tool; the all-projects coordinator may go anywhere', async () => {
+      const other = MASTER_CHAT.copy.otherProject;
+      workers.push({ ...workers[0], childId: 'wx', sessionId: 's3', mainId: 's2', task: 'x', cli: 'claude', profileId: 'personal', model: null, state: 'working', createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '' } as unknown as OrchRow);
+      const cross: Array<[string, Record<string, unknown>]> = [
+        ['idx_chat_send', { chatId: 's3', text: 'x' }], ['idx_chat_create', { projectId: P2, cli: 'claude' }],
+        ['idx_chat_status', { chatId: 's3' }], ['idx_chat_wait', { chatId: 's3', timeoutSec: 1 }], ['idx_chats_list', { projectId: P2 }],
+        ['idx_worker_review', { chatId: 's3' }], ['idx_worker_note', { workerId: 'wx', text: 'x' }], ['idx_worker_stop', { workerId: 'wx' }],
+        ['idx_work_add', { title: 't', projectId: P2 }], ['idx_work_add', { title: 't', chatId: 's3' }], ['idx_work_update', { id: 'elsewhere', title: 'z' }],
+      ];
+      r.app.works.push(item({ id: 'elsewhere', projectId: P2 }));
+      for (const [tool, args] of cross) expect(await err(asM('s1', tool, args), 'not_allowed'), tool).toBe(other);
+      role = { s1: 'all' };
+      expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }))).toMatchObject({ chatId: 's3' });
+      expect((await asM('s1', 'idx_chat_status', { chatId: 's3' })).ok).toBe(true);
+    });
+
+    it('a tool outside the list (archive, rename, interrupt, open, set) is refused for a coordinator at default switches, as for an ordinary chat', async () => {
+      for (const [tool, args] of [['idx_chat_archive', { chatId: 's2' }], ['idx_chat_rename', { chatId: 's2', title: 'x' }], ['idx_chat_interrupt', { chatId: 's2' }], ['idx_chat_open', { chatId: 's2' }], ['idx_chat_set', { chatId: 's2', mode: 'ask' }]] as Array<[string, Record<string, unknown>]>) {
+        expect(await err(asM('s1', tool, args), 'switch_off'), tool).toContain('Run chats');
+        expect(await err(asM('s2', tool, args), 'switch_off'), tool).toContain('Run chats');
+      }
+    });
+  });
+
   it('workers: on for this chat without the connection switches; off when this chat\'s switch is off; own workers only; no grandchildren', async () => {
     r.lab.on = false;
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));

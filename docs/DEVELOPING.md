@@ -1307,6 +1307,9 @@ Pieces of work kept by the host outside any chat's memory, so a later "master" c
 
 One master chat per project: an ordinary agent chat that only delegates and tracks. The work happens in ordinary worker chats the person can open and type into. Labs `master.chat` (ships On; Off = today's UI: no Team Lead row, no Work column, the master chat is a plain chat). The app adds no model call. Words, the tool list and the standing instructions: `MASTER_CHAT.master` in `packages/protocol/src/config-master.ts`.
 
+**Master chats and the Toolbox switches (IDX-1587).** A master chat (project or all-projects, verified caller) gets the groups in the tools in `MASTER_CHAT.toolNames` (send, start a chat or Worker, steer its own Workers, list, status, wait, the work tools, search, read) ON while the person never set their group switch (`CliBridge.switchesFor`, the one place a group switch is read); a switch the person set, on or off, still decides, and `chatText` (titles) is never overridden. Ordinary chats are unchanged.
+A project master sends to and starts chats only in its own project (`inOwnProject`, one check in the dispatcher: every chat, Worker, project or item a call names); the all-projects master may go anywhere. Every other guard (not on itself, idempotency, change log with Undo, held list, caps, quota) stays; Settings > Toolbox says so (`MASTER_CHAT.master.copy.toolboxNote`).
+
 | Part | How |
 |---|---|
 | Link | Table `master_chats` (migration v65; `project_id` primary key, `session_id` unique; no column on `sessions`). `Session.role` is `'master'` or absent, read from that table by `SessionStore` (`getSession`, `listSessions`). |
