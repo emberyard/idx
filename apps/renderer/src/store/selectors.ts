@@ -5,6 +5,7 @@ import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
 import { isTryLane, tryHideRev } from '../compare/tryHide';
+import { labs } from './labs';
 import { type WaitFacts, waitingByProject, waitingCount, waitingChats } from './needsYou';
 
 export interface SessionGroups { working: Session[]; idle: Session[]; settled: Session[] }
@@ -96,11 +97,13 @@ export function windowPlaces(ids: readonly string[], projects: Record<string, Pr
 /** One row of the sidebar's Quick chats: a quick chat (ticket 110), its newest session and when it last moved. */
 export interface ChatRow { project: Project; session: Session | undefined; lastAt: number; /** ticket 76: sort key (never bumped by a click). */ activity?: number }
 /** Every live quick chat, newest activity first (Claude Desktop Recents); sessions mid-Undo are skipped. */
-let sidebarChatCache: { projects: IdxState['projects']; sessions: IdxState['sessions']; pendingArchive: IdxState['pendingArchive']; hide: number; rows: ChatRow[] } | null = null;
+let sidebarChatCache: { masterOn: boolean; projects: IdxState['projects']; sessions: IdxState['sessions']; pendingArchive: IdxState['pendingArchive']; hide: number; rows: ChatRow[] } | null = null;
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
   const hide = tryHideRev();
   const hit = sidebarChatCache;
-  if (hit && hit.projects === s.projects && hit.sessions === s.sessions && hit.pendingArchive === s.pendingArchive && hit.hide === hide) return hit.rows;
+  // IDX-1587: the CEO runs in its own sandbox; with the work list on it has its pinned row and is not listed again among the chats.
+  const masterOn = labs.allows(MASTER_CHAT.labId);
+  if (hit && hit.masterOn === masterOn && hit.projects === s.projects && hit.sessions === s.sessions && hit.pendingArchive === s.pendingArchive && hit.hide === hide) return hit.rows;
   const newest = new Map<string, Session>();
   for (const x of Object.values(s.sessions)) {
     if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
@@ -108,14 +111,14 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     if (!cur || activityAt(x) > activityAt(cur)) newest.set(x.projectId, x);
   }
   const rows = Object.values(s.projects)
-    .filter((p) => isQuickChat(p) && !p.archived)
+    .filter((p) => isQuickChat(p) && !p.archived && !(masterOn && newest.get(p.id)?.role === 'master'))
     .map((project) => {
       const session = newest.get(project.id);
       return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session ? activityAt(session) : 0) };
     })
     // ticket 76 / ticket 653: ordered by genuine activity (a message sent or a reply, or creation), never by the last click or a status change.
     .sort((a, b) => b.activity - a.activity || b.project.createdAt - a.project.createdAt);
-  sidebarChatCache = { projects: s.projects, sessions: s.sessions, pendingArchive: s.pendingArchive, hide, rows };
+  sidebarChatCache = { masterOn, projects: s.projects, sessions: s.sessions, pendingArchive: s.pendingArchive, hide, rows };
   return rows;
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
