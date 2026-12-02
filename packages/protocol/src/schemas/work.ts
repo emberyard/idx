@@ -47,6 +47,8 @@ const rowShape = {
   priority: WorkPriority,
   priorityBy: WorkBy,
   ticket: z.string().nullable(),
+  /** The thread the item belongs to (a short name the master or the person gave). Null = none. */
+  group: z.string().nullable(),
   createdAt: z.number().int(),
   updatedAt: z.number().int(),
   closedAt: z.number().int().nullable(),
@@ -75,6 +77,8 @@ export const WorkFindRow = z.object({
   excerptAt: z.number().int().nullable(),
   /** The chat the excerpt is from. */
   excerptSessionId: Id.nullable(),
+  /** The message the excerpt is from (the window can scroll to it). */
+  excerptMessageId: Id.nullable(),
   /** Where the match sits inside `excerpt` (for highlighting). */
   matches: z.array(z.tuple([z.number().int().nonnegative(), z.number().int().positive()])),
 }).strict();
@@ -106,6 +110,7 @@ export const WorkUpdates = z.object({ asOf: z.number().int(), groups: z.array(Wo
 export type WorkUpdates = z.infer<typeof WorkUpdates>;
 
 const title = z.string().trim().min(1, M.copy.titleBlank).max(M.limits.titleChars);
+const group = z.string().trim().min(1).max(M.limits.groupChars);
 const ticket = z.string().trim().min(1).max(M.limits.ticketChars);
 
 export const workMethods = {
@@ -116,11 +121,11 @@ export const workMethods = {
   'work.get': { params: z.object({ id: Id }).strict(), result: WorkRow },
   'work.counts': { params: z.object({ projectId: ProjectFilter }).strict(), result: WorkCounts },
   'work.create': {
-    params: z.object({ title, projectId: Id.nullable().optional(), priority: WorkPriority.optional(), ticket: ticket.optional(), ownerChatId: Id.optional(), by: WorkBy.optional() }).strict(),
+    params: z.object({ title, projectId: Id.nullable().optional(), priority: WorkPriority.optional(), ticket: ticket.optional(), group: group.optional(), ownerChatId: Id.optional(), by: WorkBy.optional() }).strict(),
     result: WorkRow,
   },
   'work.update': {
-    params: z.object({ id: Id, title: title.optional(), priority: WorkPriority.optional(), ticket: ticket.nullable().optional(), closed: z.boolean().optional(), by: WorkBy.optional() }).strict(),
+    params: z.object({ id: Id, title: title.optional(), priority: WorkPriority.optional(), ticket: ticket.nullable().optional(), group: group.nullable().optional(), closed: z.boolean().optional(), by: WorkBy.optional() }).strict(),
     result: WorkRow,
   },
   'work.link': { params: z.object({ id: Id, sessionId: Id, role: WorkRole.optional() }).strict(), result: WorkRow },

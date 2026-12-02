@@ -133,7 +133,7 @@ import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
 import { WorkService, type WorkNeed } from './work/work-service.js';
-import { MasterService } from './work/master-service.js';
+import { adoptMasterWorker, MasterService } from './work/master-service.js';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
@@ -755,6 +755,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const master = new MasterService({
     db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
     session: (id) => snoozeStore.getSession(id),
+    projectName: (id) => projects.get(id).name,
     create: (p) => {
       if (!sessionsRef) throw new Error('The session service is not ready');
       return sessionsRef.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]);
@@ -932,6 +933,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
     createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
     send: (id, text) => sessions.send(id, { text }),
+    // IDX-1587: a master chat's worker gets its work item (and owner link) the moment its chat exists; any other lead's workers are untouched.
+    started: (e) => { adoptMasterWorker(master, work, e); },
     interrupt: (id) => sessions.interrupt(id),
     agentGone: (cli) => agentCannotRun(cli),
     agentOff,
@@ -1239,6 +1242,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       }
       return m;
     },
+    finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
     did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },
     searchChats: (q, projectId, limit) => {
       const idx = sessions.searchIndex();

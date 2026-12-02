@@ -488,6 +488,7 @@ const paneViews: PaneViews = (projectId) => ({
   terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
   details: <DetailsView projectId={projectId} />,
   agents: <AgentsPane projectId={projectId} />,
+  work: <MasterWorkPanel projectId={projectId} fill />, // ticket 1587: the work list as a tab, shown only where the Work column does not fit
   info: <ChatInfoView />,
 });
 

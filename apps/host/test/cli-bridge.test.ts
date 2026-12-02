@@ -94,12 +94,12 @@ class FakeApp {
       case 'work.list': return this.works.filter((w) => p.includeDone === true || !w.closed);
       case 'work.counts': return { open: this.works.filter((w) => !w.closed).length, needsYou: this.works.filter((w) => w.state === 'needs_you').length, done: this.works.filter((w) => w.closed).length };
       case 'work.get': return this.work(p.id as string);
-      case 'work.find': return this.works.filter((w) => w.title.includes(p.query as string)).map((w) => ({ ...w, id: w.id, kind: 'item' as const, matchedOn: 'title' as const, excerpt: 'old text', excerptAt: 5, excerptSessionId: 's3', matches: [] }));
+      case 'work.find': return this.works.filter((w) => w.title.includes(p.query as string)).map((w) => ({ ...w, id: w.id, kind: 'item' as const, matchedOn: 'title' as const, excerpt: 'old text', excerptAt: 5, excerptSessionId: 's3', excerptMessageId: 'm9', matches: [] }));
       case 'work.create': {
         const owner = p.ownerChatId ? this.s(p.ownerChatId as string) : undefined;
         const w: WorkRow = {
           id: `w${this.nextId++}`, title: p.title as string, projectId: (p.projectId as string | undefined) ?? owner?.projectId ?? null, state: 'open', closed: false,
-          priority: (p.priority as 'high' | undefined) ?? 'normal', priorityBy: p.priority ? (p.by as 'master') : 'person', ticket: (p.ticket as string | undefined) ?? null,
+          priority: (p.priority as 'high' | undefined) ?? 'normal', priorityBy: p.priority ? (p.by as 'master') : 'person', ticket: (p.ticket as string | undefined) ?? null, group: (p.group as string | undefined) ?? null,
           createdAt: 1, updatedAt: 1, closedAt: null, createdBy: (p.by as 'master') ?? 'person',
           owner: owner ? { sessionId: owner.id, missing: false, title: owner.title, kind: owner.kind, model: owner.model ?? null } : null,
           chats: owner ? [{ sessionId: owner.id, role: 'owner', addedAt: 1, missing: false, title: owner.title, state: 'idle' }] : [], lastActivityAt: null, did: null, needs: null,
@@ -111,6 +111,7 @@ class FakeApp {
         const w = this.work(p.id as string);
         if (p.title !== undefined) w.title = p.title as string;
         if (p.ticket !== undefined) w.ticket = p.ticket as string | null;
+        if (p.group !== undefined) w.group = p.group as string | null;
         if (p.priority !== undefined) { w.priority = p.priority as 'high'; w.priorityBy = p.by as 'master'; }
         if (p.closed !== undefined) { w.closed = p.closed as boolean; w.state = w.closed ? 'done' : 'open'; }
         return w;
@@ -443,10 +444,17 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(await err(r.bridge.call('idx_work_find', { query: 'Ship' }), 'switch_off')).toContain(CONTROL_GROUPS.chatText.label);
     });
 
+    it('a thread name rides idx_work_add and idx_work_update (and a null removes it)', async () => {
+      const added = await ok(r.bridge.call('idx_work_add', { title: 'Counters', group: 'Landing page' }));
+      expect(added).toMatchObject({ group: 'Landing page' });
+      expect(await ok(r.bridge.call('idx_work_update', { id: added.id as string, group: 'Home page' }))).toMatchObject({ changed: true, group: 'Home page' });
+      expect(await ok(r.bridge.call('idx_work_update', { id: added.id as string, group: null }))).toMatchObject({ changed: true, group: null });
+    });
+
     it('find quotes the text with its time and chat', async () => {
       await ok(r.bridge.call('idx_work_add', { title: 'Ship the thing' }));
       const d = await ok(r.bridge.call('idx_work_find', { query: 'Ship' }));
-      expect((d.rows as Array<Record<string, unknown>>)[0]).toMatchObject({ kind: 'item', matchedOn: 'title', excerpt: 'old text', excerptAt: 5, excerptChatId: 's3' });
+      expect((d.rows as Array<Record<string, unknown>>)[0]).toMatchObject({ kind: 'item', matchedOn: 'title', excerpt: 'old text', excerptAt: 5, excerptChatId: 's3', excerptMessageId: 'm9' });
     });
 
     it('update: close, reopen, ticket and link are logged and Undo puts them back; unchanged input changes nothing', async () => {
@@ -706,6 +714,14 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(await err(b.call('idx_worker_start', { cli: 'claude', task: 'x' }, 's3'), 'not_verified')).toBe(ORCH_MCP.notVerified);
     expect(await err(b.call('idx_worker_start', { cli: 'claude', task: 'x' }, 's3', id.token('s1')), 'not_verified')).toBeTruthy();
     expect(delegated).toEqual([]);
+  });
+
+  it('IDX-1587: idx_worker_start passes the item to join (one worker, and in a list); no item named passes nothing', async () => {
+    await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Join', accountId: 'personal', itemId: 'item-1' }));
+    expect(delegated.at(-1)).toMatchObject({ task: 'Join', itemId: 'item-1' });
+    await ok(as('s3', 'idx_worker_start', { workers: [{ cli: 'claude', task: 'A', itemId: 'item-2' }, { cli: 'claude', task: 'B' }] }));
+    expect(delegated.at(-2)).toMatchObject({ task: 'A', itemId: 'item-2' });
+    expect(delegated.at(-1)).not.toHaveProperty('itemId');
   });
 
   it('workers: on for this chat without the connection switches; off when this chat\'s switch is off; own workers only; no grandchildren', async () => {

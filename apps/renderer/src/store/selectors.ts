@@ -1,3 +1,4 @@
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE, smartDisplayTitle } from '#config';
 import { naturalCompare, storedTitle } from '@idx/protocol/chat-facts';
 import type { Project, Session, View } from '../host/rpc';
@@ -123,8 +124,10 @@ export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => 
   return t && t !== DEFAULT_SESSION_TITLE ? t : projectLabel(row.project) || DEFAULT_SESSION_TITLE;
 };
 /** ticket 66: a chat's title on screen. A pre-rename default ("New session") or a blank title reads "New chat". */
-export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & { preview?: string | undefined }): string => {
+export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & { preview?: string | undefined; role?: Session['role'] }): string => {
   const t = smartDisplayTitle(x).trim();
+  // ticket 1587: a master chat is named from the copy table ("Master · <project>", set when it is made), never by its first prompt, even one made before that.
+  if (x.role === 'master' && !t.startsWith(MASTER_CHAT.master.copy.rowLabel)) return MASTER_CHAT.master.copy.chatTitle('');
   // ticket 1264 (sweep 20): a title that is a folder id ("chat-egem77 · Antigravity 10:13", an import's name) is not a name: the first message is.
   if (RAW_ID_TITLE.test(t)) return x.preview?.trim() || DEFAULT_SESSION_TITLE;
   return !t || LEGACY_DEFAULT_SESSION_TITLES.includes(t) ? DEFAULT_SESSION_TITLE : t;

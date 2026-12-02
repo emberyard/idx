@@ -11,7 +11,15 @@ export interface MasterDeps {
   /** The chat, or undefined when it is gone. */
   session: (id: string) => Pick<Session, 'id' | 'archived'> | undefined;
   /** Makes the chat and its link in one step, BEFORE its CLI starts (so the start already reads the master role). */
-  create: (p: { projectId: string; kind?: string | undefined; profileId?: string | undefined; model?: string | undefined; permissionMode?: string | undefined; chatOptions?: unknown; meteredConsent?: boolean | undefined; asPicked?: boolean | undefined }) => Promise<Session>;
+  /** The project's name for the master chat's title (empty when unknown). */
+  projectName?: ((projectId: string) => string) | undefined;
+  create: (p: { title?: string | undefined; projectId: string; kind?: string | undefined; profileId?: string | undefined; model?: string | undefined; permissionMode?: string | undefined; chatOptions?: unknown; meteredConsent?: boolean | undefined; asPicked?: boolean | undefined }) => Promise<Session>;
+}
+
+/** The orchestration `started` hook: a worker of a MASTER chat gets its work item (and owner link) by itself; the workers of any other lead are untouched. */
+export function adoptMasterWorker(master: Pick<MasterService, 'restrictionFor'>, work: { adoptWorker(e: { sessionId: string; projectId: string; task: string; itemId?: string | null }): unknown }, e: { mainId: string; sessionId: string; projectId: string; task: string; itemId: string | null }): void {
+  if (master.restrictionFor(e.mainId) === null) return;
+  work.adoptWorker({ sessionId: e.sessionId, projectId: e.projectId, task: e.task, itemId: e.itemId });
 }
 
 /** What a master chat starts with: the tools taken away (Claude) and the standing instructions (every agent). */
@@ -61,7 +69,9 @@ export class MasterService {
     const run = (async () => {
       // A stale link (chat deleted or archived) is dropped so the new chat can take its place.
       this.d.db.prepare('DELETE FROM master_chats WHERE project_id = ?').run(p.projectId);
-      const s = await this.d.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, model: p.model, permissionMode: p.permissionMode, chatOptions: p.chatOptions, meteredConsent: p.meteredConsent, asPicked: p.asPicked });
+      // The master is named from the copy table ("Master · <project>"); the session service locks that name (no first prompt, no CLI title replaces it).
+      const name = (() => { try { return this.d.projectName?.(p.projectId) ?? ''; } catch { return ''; } })();
+      const s = await this.d.create({ title: M.master.copy.chatTitle(name), projectId: p.projectId, kind: p.kind, profileId: p.profileId, model: p.model, permissionMode: p.permissionMode, chatOptions: p.chatOptions, meteredConsent: p.meteredConsent, asPicked: p.asPicked });
       return { sessionId: s.id, created: true };
     })().finally(() => { this.inflight.delete(p.projectId); });
     this.inflight.set(p.projectId, run);

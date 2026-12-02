@@ -1,5 +1,5 @@
 import { ATTENTION_STATE } from '#config';
-import { MASTER_CHAT, WORK_STATES, type WorkState } from '@idx/protocol/config-master';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMemo } from 'react';
 import type { WorkRow } from '../host/rpc';
 import { cn } from '../lib/cn';
@@ -9,17 +9,10 @@ import { Row } from '../ui';
 import { lookOf } from '../ui/attentionVisual';
 import { useMasterOn, useWorkCounts, useWorkRows } from './useMaster';
 import { workAttention } from './workLook';
+import { workGroups } from './workGroups';
 
 const C = MASTER_CHAT.master.copy;
 const P = MASTER_CHAT.master.panel;
-
-/** Rows by state, in the host's own order inside each state. Closed items are cut to what the panel shows. */
-function grouped(rows: readonly WorkRow[]): Array<{ state: WorkState; rows: WorkRow[] }> {
-  return WORK_STATES.map((state) => {
-    const mine = rows.filter((r) => r.state === state);
-    return { state, rows: state === 'done' ? mine.slice(0, P.doneShown) : mine };
-  }).filter((g) => g.rows.length > 0);
-}
 
 function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
   const actions = useActions();
@@ -39,17 +32,17 @@ function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
 
 /**
  * ticket 1587 slice 2: the project's work list beside its master chat. Rows come from `work.list` (state derived by the host from the linked chats)
- * and refresh on `work.changed`; the header figures are `work.counts`, the one count. A row opens its owner chat. Grouped by state, the host's
- * order inside each group (the mock groups by thread of work; the list has no thread concept yet).
+ * and refresh on `work.changed`; the header figures are `work.counts`, the one count. A row opens its owner chat. Grouped by thread name
+ * (`group`) when any item has one, else by state; the host's order inside each group (`workGroups`).
  */
-export function MasterWorkPanel({ projectId }: { projectId: string }) {
+export function MasterWorkPanel({ projectId, fill = false }: { projectId: string; /** In the right panel's Work tab (a narrow window): fills the pane instead of a fixed column. */ fill?: boolean }) {
   const on = useMasterOn();
   const counts = useWorkCounts(projectId, on);
   const rows = useWorkRows(projectId, on);
-  const groups = useMemo(() => (Array.isArray(rows) ? grouped(rows) : []), [rows]);
+  const groups = useMemo(() => (Array.isArray(rows) ? workGroups(rows, P.doneShown) : []), [rows]);
   if (!on) return null;
   return (
-    <aside aria-label={C.panelTitle} data-master-work={projectId} style={{ width: P.width }} className="flex min-h-0 shrink-0 flex-col border-l border-border bg-background">
+    <aside aria-label={C.panelTitle} data-master-work={projectId} data-fill={fill || undefined} {...(fill ? {} : { style: { width: P.width } })} className={cn('flex min-h-0 flex-col bg-background', fill ? 'min-w-0 flex-1' : 'shrink-0 border-l border-border')}>
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
         <h2 className="card-title">{C.panelTitle}</h2>
         {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}
@@ -59,8 +52,8 @@ export function MasterWorkPanel({ projectId }: { projectId: string }) {
         {rows === 'failed' ? <p role="status" className="px-3 py-2 text-sm text-muted-foreground">{C.panelLoadFailed}</p>
           : rows !== null && groups.length === 0 ? <p data-work-empty className="px-3 py-2 text-sm text-muted-foreground">{C.panelEmpty}</p>
           : groups.map((g) => (
-            <section key={g.state} data-work-group={g.state} aria-label={C.groupLabel[g.state]} className="mt-2">
-              <h3 className="group-label px-2 py-1">{C.groupLabel[g.state]}</h3>
+            <section key={g.key} data-work-group={g.state ?? g.label} aria-label={g.label} className="mt-2">
+              <h3 className="group-label px-2 py-1">{g.label}</h3>
               <ul className="flex flex-col">{g.rows.map((r) => <WorkItem key={r.id} row={r} projectId={projectId} />)}</ul>
             </section>
           ))}

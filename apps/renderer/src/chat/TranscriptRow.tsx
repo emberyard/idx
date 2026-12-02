@@ -51,6 +51,8 @@ import { EMPTY_MESSAGES } from '../store/store';
 import { isRunningWork } from './runningWork';
 import { lastSignal } from '../store/liveSignal';
 import { LiveItemsContext } from './liveItems';
+import { useInMasterChat } from '../master/MasterChatContext';
+import { MasterResults } from '../master/MasterResults';
 import { isStatusQuestion, queueWait, type QueueWait } from './liveStatus';
 
 type WorkItem = Extract<TimelineItem, { kind: 'work' }>;
@@ -426,6 +428,7 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
   const wasLive = useRef(false);
   if ((item.kind === 'work' && item.live) || (item.kind === 'text' && item.streaming)) wasLive.current = true;
   const ended = wasLive.current;
+  const inMaster = useInMasterChat(); // ticket 1587: a master's work-list answers are drawn as rows from the tool result
   switch (item.kind) {
     case 'synced':
       return <SyncedDivider item={item} sessionId={sessionId} />;
@@ -440,7 +443,10 @@ function Row({ item, sessionId, latest, enter: enterProp }: RowProps) {
       // ticket 926: a finished run with nothing in it (its steps were sub-agents, shown on their own rows) said a bare "Worked": no row.
       const bare = !item.live && item.entries.length === 0 && !item.durationMs && !item.fileCount && !item.footer && !item.turnEnd && !item.expected;
       const row = bare ? null : item.live ? <LiveWorkRow item={item} metered={metered} /> : <WorkRow item={item} now={0} metered={metered} sessionId={sessionId} ended={ended} />;
-      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{row}</div> : row;
+      // ticket 1587 slice 5: the rows of the master's own idx_work_find / idx_work_list calls, from the stored tool result (never the prose).
+      const found = inMaster ? <MasterResults calls={item.entries.flatMap((e) => (e.kind === 'tool' ? [e.call] : []))} /> : null;
+      const body = found ? <div className="flex min-w-0 flex-col gap-2">{row}{found}</div> : row;
+      return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} />{body}</div> : body;
     }
     case 'text':
       return item.lead ? <div className="flex min-w-0 flex-col gap-1"><TurnAuthor sessionId={sessionId} lead={item.lead} /><TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} /></div> : <TextRow item={item} sessionId={sessionId} latest={latest} ended={ended} />;
