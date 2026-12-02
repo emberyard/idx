@@ -50,7 +50,7 @@ function Item({ row }: { row: WorkRow }) {
   const bare = row.state === 'open' && !row.newReply;
   return (
     <li>
-      <Row variant="list" size="lg" title={row.title} description={row.did ?? undefined}
+      <Row variant="list" size="lg" title={row.title} {...(row.did ? { description: row.did } : {})}
         leading={bare ? <span aria-hidden className="size-icon-sm" /> : <ChatMark kind={look.glyph} label={word || C.groupLabel[row.state]} />}
         {...(owner && at ? { onClick: () => void actions.openChat(at, owner) } : { disabled: true })}
         controlProps={{ 'data-work-item': row.id, 'data-work-state': row.state }} />

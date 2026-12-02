@@ -33,7 +33,7 @@ describe('ticket 1563: the pinned app master row', () => {
     renderWithIdx(<AppMasterRow />, { client, state: ready });
     // first read is still in flight; an event read answers first
     await waitFor(() => expect(n).toBe(1));
-    act(() => { client.emit('work.changed', {}); });
+    act(() => { client.emit('work.changed', { itemIds: [], at: 0 }); });
     const row = await screen.findByRole('button', { name: new RegExp(MASTER_CHAT.appMaster.row.label) });
     await waitFor(() => expect(within(row).getByLabelText('9 open across all projects')).toBeTruthy());
     await act(async () => { slow[0]!({ open: 297, needsYou: 0, done: 0 }); await Promise.resolve(); });

@@ -597,11 +597,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-instant] { transition: none; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
-[data-permission-card] kbd { opacity: 0 !important; }
-[data-permission-card]:focus-within kbd { opacity: 1 !important; }
 /* IDX-1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
-[data-permission-card] [data-key-hint] { opacity: 0; }
-[data-permission-card]:focus-within [data-key-hint] { opacity: 1; }
+[data-permission-card] :is(kbd, [data-key-hint]) { opacity: 0 !important; }
+[data-permission-card]:focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }

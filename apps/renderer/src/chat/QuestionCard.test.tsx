@@ -30,8 +30,8 @@ describe('question card steps (ticket 1582)', () => {
     expect(hint).toHaveAttribute('data-key-hint');
     expect(hint.textContent).toMatch(/choose/);
     const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
-    expect(css).toMatch(/\[data-permission-card\] \[data-key-hint\] \{ opacity: 0; \}/);
-    expect(css).toMatch(/\[data-permission-card\]:focus-within \[data-key-hint\] \{ opacity: 1; \}/);
+    expect(css).toContain('[data-permission-card] :is(kbd, [data-key-hint]) { opacity: 0 !important; }');
+    expect(css).toContain('[data-permission-card]:focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }');
   });
   it('shows one question at a time with the count and dots; Next is the only way on and the review is reachable', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={card('s1a')} active />);

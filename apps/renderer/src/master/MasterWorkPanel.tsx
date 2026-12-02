@@ -21,7 +21,7 @@ function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
   const owner = row.owner && !row.owner.missing ? row.owner.sessionId : null;
   return (
     <li>
-      <Row variant="list" size="lg" title={row.title} description={row.did ?? undefined}
+      <Row variant="list" size="lg" title={row.title} {...(row.did ? { description: row.did } : {})}
         leading={<ChatMark kind={look.glyph} label={word || C.groupLabel[row.state]} />}
         meta={(
           <span className="flex items-center gap-2">
