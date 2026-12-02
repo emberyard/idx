@@ -1375,7 +1375,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const sessionId = selectActiveSessionId(s);
       if (s.windowKind === 'view' || !s.activeProjectId || !sessionId) return;
       const own = s.sessions[sessionId];
-      await popOut(own ? popOutSpecOf(own) : { kind: 'session', projectId: s.activeProjectId, ref: { sessionId } }); // IDX-1587: a CEO / Team Lead leaves by role
+      await popOut(own ? popOutSpecOf(own) : { kind: 'session', projectId: s.activeProjectId, ref: { sessionId } }); // ticket 1587: a CEO / Team Lead leaves by role
     },
     async dockBack(viewId) {
       if (viewId) { await preload().views.dock(viewId).catch(fail("Couldn't dock back")); return; }
