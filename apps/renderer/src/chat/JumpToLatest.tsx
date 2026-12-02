@@ -43,7 +43,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const [unseen, setUnseen] = useState(false);
 
   /**
-   * IDX-1606: the ONE writer of the bottom pin (`pinWriter.ts`). Every trigger asks;  it writes at once, never when already at
+   * ticket 1606: the ONE writer of the bottom pin (`pinWriter.ts`). Every trigger asks;  it writes at once, never when already at
    * the bottom, and never against the reader's own wheel / touch / key. The scroll event a write causes is not read as the reader (lastTop).
    */
   /** True only while the write below runs (an environment that fires the scroll event at once must not read it as the reader). */

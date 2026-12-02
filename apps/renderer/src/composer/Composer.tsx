@@ -382,7 +382,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     idxStore.setState({ composerPut: null });
     // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
     if (put.key === draftKey.current) {
-      // IDX-1606: an Edit adds after what is typed (a blank line between) and is never dropped as a duplicate.
+      // ticket 1606: an Edit adds after what is typed (a blank line between) and is never dropped as a duplicate.
       if (put.after) setText((now) => (now.trim() ? `${now.replace(/\s+$/, '')}\n\n${put.text}` : put.text));
       else setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
       for (const p of put.pasted ?? []) addPastedText(p);

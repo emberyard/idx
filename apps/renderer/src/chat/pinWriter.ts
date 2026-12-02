@@ -1,5 +1,5 @@
 /**
- * IDX-1606: the ONE writer of the transcript's "stay at the bottom" scroll. Every trigger (a scroll event, a resize, a content commit, the
+ * ticket 1606: the ONE writer of the transcript's "stay at the bottom" scroll. Every trigger (a scroll event, a resize, a content commit, the
  * visibility probe) only asks; the writer
  *  - writes at once (before paint) but only while the view is not already at the bottom, so many asks in a frame are one write,
  *  - writes nothing when already at the bottom (a no-op write still fires a scroll event and feeds the next ask),

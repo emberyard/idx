@@ -114,7 +114,7 @@ try {
     await until('streaming h', working, 15000);
     await sleep(500);
     await M.eval(`(() => { const s = ${sc}; s.scrollTop = s.scrollHeight - s.clientHeight - ${dist}; })()`);
-    await sleep(3000);
+    for (let k = 0; k < 6; k++) await sleep(500); // 3 s of samples
     const r = await M.eval(`(() => { const r = window.__rec; r.stop = true; return r.samples; })()`);
     const win = r.filter((x) => x[0] >= 700);
     let flips = 0; let lastDir = 0; let bandToggles = 0;

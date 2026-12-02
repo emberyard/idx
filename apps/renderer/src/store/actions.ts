@@ -2354,7 +2354,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async withdrawQueued(sessionId, messageId, edit) {
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
       const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
-      // IDX-1606: the pictures go back with the text. A message with pictures and no words is still a message.
+      // ticket 1606: the pictures go back with the text. A message with pictures and no words is still a message.
       const paths = msg?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
       // Nothing to put back (this window does not hold the message): it stays queued rather than being taken out and lost.
       if (edit && text.trim() === '' && paths.length === 0) { toast({ title: SENDING.withdraw.nothingToEdit, tone: 'warning' }); return false; }
