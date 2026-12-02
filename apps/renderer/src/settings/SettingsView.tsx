@@ -243,7 +243,7 @@ export function SettingsShell() {
       </div>
       <div className="flex min-h-0 flex-1">
         {topNav ? null : (
-          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-separator">
+          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
             <SettingsNav />
           </div>
         )}
