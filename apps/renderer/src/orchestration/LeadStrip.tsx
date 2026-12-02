@@ -34,7 +34,7 @@ export function useWorkers(sessionId: string) {
   };
 }
 
-/** What can be done with one worker: open it, steer it, stop it, run it again, bring its work in. The row's facts are the roster row's (IDX-1574). */
+/** What can be done with one worker: open it, steer it, stop it, run it again, bring its work in. The row's facts are the roster row's (ticket 1574). */
 export function WorkerActions({ row, w }: { row: OrchRow; w: Pick<ReturnType<typeof useWorkers>, 'stop' | 'rerun' | 'bringIn' | 'note'> }) {
   const actions = useActions();
   const projectId = useIdx((s) => s.sessions[row.mainId]?.projectId ?? '');

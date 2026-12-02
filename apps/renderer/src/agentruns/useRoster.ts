@@ -13,7 +13,7 @@ const NO_ROWS: readonly OrchRow[] = [];
 export interface ChatRoster { entries: RosterEntry[]; counts: RosterCounts; runs: AgentRun[]; board: OrchBoard | null; now: number }
 
 /**
- * IDX-1574: THE list of what works for a chat, and THE count over it. The Agents panel (rows, tab, footer), the chat header's Agents button and
+ * ticket 1574: THE list of what works for a chat, and THE count over it. The Agents panel (rows, tab, footer), the chat header's Agents button and
  * the line under the chat each call this and read `counts`; none counts on its own. Workers are listed only for a chat that leads them.
  */
 export function useChatRoster(chat: string | null): ChatRoster {

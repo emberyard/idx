@@ -41,7 +41,7 @@ export function AgentsPane({ projectId }: { projectId: string }) {
   const [sub, setSub] = useState<{ key: string; kind: Sub }>({ key: '', kind: 'run' });
   const [menu, setMenu] = useState(false);
   const menuAnchor = useRef<HTMLSpanElement>(null);
-  // IDX-1574: the tab, the header badge, the footer, the chat header's button and the line under the chat all read `counts` (one function).
+  // ticket 1574: the tab, the header badge, the footer, the chat header's button and the line under the chat all read `counts` (one function).
   const tabs = view.tabs.filter((id) => runs.some((r) => r.id === id));
   const front = view.active !== 'all' && tabs.includes(view.active) ? view.active : 'all';
   const frontRun = front === 'all' ? undefined : runs.find((r) => r.id === front);

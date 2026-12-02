@@ -7,7 +7,7 @@ import { usePaneCommands } from '../panel/RightPanel';
 import { Button } from '../ui';
 
 /**
- * One quiet line above the context row, only while this chat has an agent. Click opens Agents. IDX-1574: it says what the panel's footer says,
+ * One quiet line above the context row, only while this chat has an agent. Click opens Agents. ticket 1574: it says what the panel's footer says,
  * from the same roster (`rosterCounts`), so the two cannot differ.
  */
 export function WorkersLine({ sessionId }: { sessionId: string }) {

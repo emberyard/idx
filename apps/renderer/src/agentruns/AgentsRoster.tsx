@@ -6,7 +6,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens } from '../lib/format';
 import { useActions, useIdx } from '../store/context';
 import { WorkerActions, useWorkers } from '../orchestration/LeadStrip';
-import { Button, EmptyState, StopConfirm, useStopConfirm } from '../ui';
+import { Button, EmptyState, StopConfirm, Truncate, useStopConfirm } from '../ui';
 import { CliMark, agentOfSession } from '../ui/CliMark';
 import { agentLine } from './agentName';
 import { RunDot } from './RunDot';
@@ -77,8 +77,8 @@ function Row({ e, chat, projectId, w, at, onOpen }: { e: RosterEntry; chat: stri
         <RunDot state={dotState(e)} label={e.word} />
         <CliMark session={mark as never} always bare size="sm" surface="panel" />
         {e.run
-          ? <button type="button" data-run-row={e.key} data-run-state={e.run?.state} data-run-title className="min-w-0 truncate text-left font-semibold text-foreground hover:underline" aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => onOpen(e.key)}>{e.title}</button>
-          : <span data-run-title className="min-w-0 truncate font-semibold text-foreground" title={e.title}>{e.title}</span>}
+          ? <Button look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className="min-w-0 justify-start font-semibold text-foreground" aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => onOpen(e.key)}><Truncate text={e.title} /></Button>
+          : <Truncate text={e.title} data-run-title className="min-w-0 font-semibold text-foreground" />}
         <span className="shrink-0 type-meta text-muted-foreground" data-roster-identity>{identity.text}</span>
         <span className="flex-1" />
         {e.flag === 'stuck' ? <span data-roster-mark="stuck" className="shrink-0 rounded-full border border-danger px-2 type-meta text-danger-text">{P.stuck}</span> : null}

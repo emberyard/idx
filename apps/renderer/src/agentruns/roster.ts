@@ -5,7 +5,7 @@ import { agentFailedCount } from '../details/agentFacts';
 import type { AgentRun } from './runs';
 
 /**
- * IDX-1574: the roster. One list of everything that works for a chat: the agents its replies started (`AgentRun`) and the workers it leads
+ * ticket 1574: the roster. One list of everything that works for a chat: the agents its replies started (`AgentRun`) and the workers it leads
  * (`OrchRow`). One count over that list (`rosterCounts`); the panel, its tab, the chat header button and the line under the chat all read it,
  * so they cannot say different numbers. Pure: no store, no clock (the caller passes `now`).
  */

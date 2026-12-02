@@ -20,7 +20,7 @@ const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', brow
 function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
   const panes = usePaneCommands();
   const chat = useChatSessionId();
-  // IDX-1574: the same count as the pane's tab and footer and the line under the chat: one roster, one function. Shown while the chat has any agent, finished ones included.
+  // ticket 1574: the same count as the pane's tab and footer and the line under the chat: one roster, one function. Shown while the chat has any agent, finished ones included.
   const { counts } = useChatRoster(chat);
   const n = counts.running;
   if (counts.total === 0 || !chat) return null;
