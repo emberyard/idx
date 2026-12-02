@@ -1,12 +1,16 @@
 import { act, createEvent, fireEvent, screen, within } from '@testing-library/react';
 import { shortcutCollisions } from '#config';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
 import { moveInList, reorderTargetNow } from './reorder';
 import { createActions } from '../store/actions';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
+
+// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 function Probe() { useGlobalShortcuts(); return null; }
 

@@ -4740,6 +4740,28 @@ export const CHAT_LIST = {
 } as const;
 
 /**
+ * IDX-1571 (owner, 2 Dec 2026): a chat idle for longer than `defaultDays`, with nothing working in it, is listed inside one closed "N older" fold at the end
+ * of its list; a project whose every chat is tucked away shows closed. A display rule from the chat's last activity: no flag is written, nothing is stopped,
+ * archived or deleted, and a chat with new activity is back in its list by itself. Never tucked: working, waiting on you, an unread reply, flagged,
+ * pinned, snoozed, in front, or listed earlier in this window's life. Settings > Appearance > Chat list > "Tuck away chats idle for"; 0 = Never.
+ */
+export const TUCK_AWAY = {
+  defaultDays: 1,
+  /** The choices Settings offers, in order. 0 = Never. */
+  choices: [0, 1, 3, 7] as readonly number[],
+  copy: {
+    label: 'Tuck away chats idle for',
+    help: 'Chats with no activity for this long, and nothing working in them, move into one closed older fold at the end of their list. A project whose chats are all tucked away shows closed. Nothing is stopped, archived or deleted, and a chat comes back by itself on its next activity.',
+    never: 'Never',
+    days: (d: number) => (d === 1 ? '1 day' : `${d} days`),
+    row: (n: number) => `${n} older`,
+    rowHint: 'Chats with no activity for a while. Click to list them.',
+  },
+} as const;
+/** The days in effect: a stored choice, else the default. 0 = Never. */
+export const resolveTuckAwayDays = (raw: number | null | undefined): number => (typeof raw === 'number' && TUCK_AWAY.choices.includes(raw) ? raw : TUCK_AWAY.defaultDays);
+
+/**
  * IDX-1264: the All chats page (main window, never a dialog) and the sidebar's Pinned group. One list of every chat in every project: search,
  * filters, sort, select many and act on them. Chats are never deleted here (only archived, as everywhere else).
  */
@@ -14461,6 +14483,8 @@ export const CHAT_TERMINAL = {
   copy: {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',
+    /** ticket 1570: the name of the two-icon Chat | Terminal switch in the top bar and in a chat column. */
+    switchLabel: 'Show this chat as',
     chatHint: 'This conversation in the chat view',
     cliLabel: (name: string): string => `${name} agent`,
     hint: (cli: string): string => `Continue this same conversation in the ${cli} agent's own terminal`,
@@ -15839,6 +15863,7 @@ export const SETTINGS_RESET = {
       { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['tuckAwayDays'], label: TUCK_AWAY.copy.label, show: (v) => { const d = resolveTuckAwayDays(v.tuckAwayDays as number | null | undefined); return d === 0 ? TUCK_AWAY.copy.never : TUCK_AWAY.copy.days(d); } },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
@@ -15857,7 +15882,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit', 'tuckOpened'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',

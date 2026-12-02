@@ -1,4 +1,4 @@
-import { CHAT_LIST, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DISPLAY, DISPLAY_SIZE_IDS, keysFor, SETTING_HOMES, type AgentChoice, type DisplaySizeId } from '#config';
+import { CHAT_LIST, TUCK_AWAY, resolveTuckAwayDays, CHAT_WIDTH, CHAT_WIDTH_IDS, CLI_MARK, DETAIL_LEVEL, DETAIL_LEVEL_IDS, DISPLAY, DISPLAY_SIZE_IDS, keysFor, SETTING_HOMES, type AgentChoice, type DisplaySizeId } from '#config';
 import { preload } from '../../host/preload';
 import { CliMark } from '../../ui/CliMark';
 import { formatShortcut } from '../../lib/format';
@@ -18,6 +18,8 @@ const WIDTHS: readonly Choice<(typeof CHAT_WIDTH_IDS)[number]>[] = CHAT_WIDTH_ID
 const DETAILS: readonly Choice<(typeof DETAIL_LEVEL_IDS)[number]>[] = DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }));
 const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.map((id) => ({ value: id, label: CHAT_LIST.copy.orderChoices[id] }));
 
+const TUCKS: readonly Choice<string>[] = TUCK_AWAY.choices.map((d) => ({ value: String(d), label: d === 0 ? TUCK_AWAY.copy.never : TUCK_AWAY.copy.days(d) }));
+const TUCK = { read: (raw: unknown) => String(resolveTuckAwayDays(typeof raw === 'number' ? raw : null)), write: (v: string) => (Number(v) === TUCK_AWAY.defaultDays ? null : Number(v)), default: String(TUCK_AWAY.defaultDays) };
 const MARK_COLOUR = { read: (raw: unknown) => (raw === false ? 'mono' : 'colour') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'mono' ? false : null), default: 'colour' as const };
 const PER_PROJECT = { read: (raw: unknown) => (typeof raw === 'number' ? raw : null), write: (v: number | null) => v, default: null };
 const ORDER = { read: (raw: unknown) => (raw === 'created' ? 'created' : CHAT_LIST.defaultSort) as 'recent' | 'created', write: (v: 'recent' | 'created') => (v === CHAT_LIST.defaultSort ? null : v), default: CHAT_LIST.defaultSort as 'recent' | 'created' };
@@ -75,6 +77,7 @@ export function Appearance() {
         <SwitchRow k="sidebarItems.emptyChats" />
         <NumberRow k="chatListPerProject" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.perProject.min} max={CHAT_LIST.limits.perProject.max} placeholder={String(CHAT_LIST.perProject)} />
         <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
+        <SegmentedRow<string> k="tuckAwayDays" enc={TUCK} options={TUCKS} />
       </Section>
       <Section name="Window">
         <SwitchRow k="chatColumns" />

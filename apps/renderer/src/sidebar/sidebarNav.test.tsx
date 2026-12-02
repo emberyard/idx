@@ -1,11 +1,15 @@
 import { homeTargetProject } from '../store/selectors';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { usePrefs } from '../theme/prefs';
 import { GLOSSARY, NEEDS_YOU, SIDEBAR_NAV } from '#config';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { navFromSaved } from '../store/nav';
 import { Sidebar } from './Sidebar';
+
+// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };

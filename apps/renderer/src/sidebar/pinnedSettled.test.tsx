@@ -9,6 +9,9 @@ import { pinnedChatIds } from './pinned';
 import { isSettled, SETTLE_RULE, type SettleFacts } from './settled';
 import { Sidebar } from './Sidebar';
 
+// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
+beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
+
 const now = Date.now();
 const DAY = 24 * 60 * 60_000;
 const ready = { recentLoad: { status: 'ready' as const, error: null } };

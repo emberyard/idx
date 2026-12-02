@@ -35,6 +35,7 @@ import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
 import { keepIds } from './listKeep';
+import { chatTucked, tuckMsOf } from '../store/tuckAway';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
@@ -161,6 +162,8 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   const [olderOpen, setOlderOpen] = useState(false);
   const parkedIds = usePrefs((p) => p.parked);
   const snoozeIds = useIdx((s) => s.snoozes);
+  const tuckDays = usePrefs((p) => p.tuckAwayDays);
+  const marks = usePrefs((p) => p.turnMarks);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const hideRev = useTryHideRev();
   const rows = useMemo(() => {
@@ -175,7 +178,7 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   const byProject = useAttentionByProject();
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
-  const { wanted, moreCount, older, snoozedRows } = useMemo(() => {
+  const { wanted, moreCount, older, snoozedRows, tuckedRows } = useMemo(() => {
     // Design v5: a chat that waits on you stays in this list and wears the amber dot.
     const calls = (r: ChatRow) => r.session?.status === 'working';
     const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId ? [r.project.id] : [])));
@@ -184,13 +187,20 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
     const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
-    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r));
+    const listed0 = rows.filter((r) => !isParked(r) && !isSnoozed(r));
     const olderRows = rows.filter(isParked);
-    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
+    // ticket 1571: idle chats fold into one "N older" row (the same rule as every project list: store/tuckAway.ts).
+    const afterMs = tuckMsOf(tuckDays);
+    const unread = new Set(store.getState().attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
+    const tuckKeep = { waiting: new Set(waitingAll.map((w) => w.sessionId)), unread, flagged: new Set(Object.keys(marks).filter((id) => marks[id]?.flagAt !== undefined)), snoozed: new Set<string>(), front: new Set<string>() };
+    const isTucked = (r: ChatRow) => afterMs !== null && r.session !== undefined && !must(r) && !isParked(r) && !isSnoozed(r) && chatTucked(r.session, { afterMs, now: Date.now() }, tuckKeep);
+    const tuckedRows = open ? rows.filter(isTucked) : [];
+    const listed = listed0.filter((r) => !tuckedRows.includes(r));
+    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[], tuckedRows: [] as ChatRow[] };
     let room = Math.max(0, cap + extra - listed.filter(must).length);
     const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
-    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows };
-  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds]);
+    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows, tuckedRows };
+  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds, tuckDays, marks, waitingAll, now]);
   // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
   const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`, { newOnTop: true });
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
@@ -239,7 +249,7 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
           </ul>
         ) : null}
         {open ? (
-          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
+          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} tucked={tuckedRows} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />

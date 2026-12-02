@@ -74,13 +74,14 @@ async function seed() {
   // IDX-474: a Grok and a Cursor chat beside the Claude and Gemini ones, so the CLI identity mark shows in a mixed list.
   sess('00000000-0000-4000-8000-000000000010', alpha, 'Port the parser to Grok', 4 * H, 0, 'idle', { kind: 'grok' });
   sess('00000000-0000-4000-8000-000000000011', alpha, 'Cursor: tidy the settings page copy', 6 * H, 0, 'idle', { kind: 'cursor' });
-  sess('00000000-0000-4000-8000-000000000004', alpha, 'Why is the build slow when nothing changed since yesterday afternoon', 26 * H);
+  // ticket 1571: kept under 24 h so the default tuck-away rule leaves these rows listed.
+  sess('00000000-0000-4000-8000-000000000004', alpha, 'Why is the build slow when nothing changed since yesterday afternoon', 22 * H);
   sess('00000000-0000-4000-8000-000000000005', beta, 'Hero copy', 40 * 60_000, 0, 'needs_you');
   sess('00000000-0000-4000-8000-000000000006', beta, 'Pricing page', 5 * H, 0, 'idle', { kind: 'gemini', mode: 'auto', preview: 'Compare the three tiers and suggest a name for the middle one' });
   for (let i = 0; i < EXTRA.length; i++) for (let k = 0; k < 4; k++) sess(u(100 + i * 4 + k), ids[NAMES.length + i], ['Plan the week', 'Fix the flaky test', 'Draft the email', 'What changed here?'][k], (i * 4 + k + 1) * 0.7 * H);
-  sess('00000000-0000-4000-8000-000000000007', gamma, 'Meeting summary', 30 * H);
+  sess('00000000-0000-4000-8000-000000000007', gamma, 'Meeting summary', 23 * H);
   sess('00000000-0000-4000-8000-000000000008', delta, 'Invoice export', 3 * H);
-  sess('00000000-0000-4000-8000-000000000009', eps, 'Changelog', 50 * H);
+  sess('00000000-0000-4000-8000-000000000009', eps, 'Changelog', 23.5 * H);
   db.prepare('UPDATE projects SET last_opened_at = ? WHERE id = ?').run(now - 60_000, alpha);
   for (const [i, q] of [[u(21), 'Name a theme'], [u(22), 'Quick regex question']]) {
     const path = join(DIR, 'sandboxes', i);
