@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeMessage } from '../test/fixtures';
 import { contextUpdating, latestContext } from './timeline';
 
-/** IDX-1608: after a fresh start the meter shows the new conversation, never the old one's share. */
+/** ticket 1608: after a fresh start the meter shows the new conversation, never the old one's share. */
 const ctx = (id: string, pct: number, ts: number) => makeMessage({ id, role: 'system', ts, parts: [{ type: 'context', usedTokens: pct * 10, maxTokens: 1000, percentage: pct }] });
 const fresh = makeMessage({ id: 'fresh:1', role: 'system', ts: 20, parts: [{ type: 'notice', kind: 'info', title: 'Fresh start', detail: 'brief', fresh: { reason: 'share', at: 20, delivered: false } }] });
 

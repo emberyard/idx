@@ -560,7 +560,7 @@ export interface RpcMap {
   'work.create': { params: MethodParams<'work.create'>; result: WorkRow };
   'work.update': { params: MethodParams<'work.update'>; result: WorkRow };
   'work.updates': { params: MethodParams<'work.updates'>; result: WorkUpdates };
-  /** IDX-1591 / IDX-1608: the asks list, the decisions note and the fresh start of a coordinator chat. */
+  /** Tickets 1591 and 1608: the asks list, the decisions note and the fresh start of a coordinator chat. */
   'asks.list': { params: MethodParams<'asks.list'>; result: AsksList };
   'asks.update': { params: MethodParams<'asks.update'>; result: { row: AskRow; before: AskRow } };
   'decisions.list': { params: MethodParams<'decisions.list'>; result: { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } };

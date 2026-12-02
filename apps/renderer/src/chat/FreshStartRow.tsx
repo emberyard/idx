@@ -5,7 +5,7 @@ import { Button, FoldChevron, useFold } from '../ui';
 type WithFresh = NoticePart & { fresh: NonNullable<NoticePart['fresh']> };
 
 /**
- * IDX-1608: the one quiet divider where a coordinator chat (the CEO or a Team Lead) began a new conversation by rule. The transcript stays one continuous chat; everything
+ * ticket 1608: the one quiet divider where a coordinator chat (the CEO or a Team Lead) began a new conversation by rule. The transcript stays one continuous chat; everything
  * above stays here and is searchable. The row opens to the brief exactly as it was (or will be) handed to the new conversation, so the person can see what the coordinator
  * knows. Reads only the stored row; every word is in `MASTER_FRESH.copy`.
  */
@@ -16,7 +16,7 @@ export function FreshStartRow({ part, id }: { part: WithFresh; id?: string | und
     <div data-fresh-start data-fresh-reason={part.fresh.reason} data-fresh-delivered={part.fresh.delivered || undefined} className="text-xs text-muted-foreground">
       <div className="flex min-w-0 items-center gap-2">
         <span aria-hidden className="h-px w-6 shrink-0 bg-border" />
-        <p data-fresh-title className="min-w-0" title={why}>{part.title}</p>
+        <p data-fresh-title className="min-w-0">{part.title}</p>
         <span aria-hidden className="h-px min-w-6 flex-1 bg-border" />
         {part.detail ? (
           <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} className="shrink-0 justify-start gap-1.5" data-fresh-toggle>

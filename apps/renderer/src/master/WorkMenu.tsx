@@ -6,7 +6,7 @@ import { DropdownMenu, IconButton, toast, type MenuEntry } from '../ui';
 import { useDecisions } from './useMaster';
 
 /**
- * IDX-1608: the Work column's menu. "Start fresh now" asks the host to start a new conversation for this coordinator chat (the host refuses mid-turn, while a question waits,
+ * ticket 1608: the Work column's menu. "Start fresh now" asks the host to start a new conversation for this coordinator chat (the host refuses mid-turn, while a question waits,
  * and for an agent that cannot; the reason is shown). Below it, the decisions the coordinator noted for this project and for all projects: choosing one removes it.
  */
 export function WorkMenu({ sessionId }: { sessionId: string }) {

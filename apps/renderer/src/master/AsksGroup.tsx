@@ -30,13 +30,13 @@ function AskItem({ row, projectId }: { row: AskRow; projectId: string }) {
   return (
     <li>
       <Row variant="list" size="lg" title={row.text} description={askLine(row, now)} onClick={go}
-        controlProps={{ 'data-ask': row.id, 'data-ask-state': row.state, title: hover, ...(row.linked ? { 'data-ask-linked': row.linked } : {}) }} />
+        controlProps={{ 'data-ask': row.id, 'data-ask-state': row.state, 'aria-description': hover, ...(row.linked ? { 'data-ask-linked': row.linked } : {}) }} />
     </li>
   );
 }
 
 /**
- * IDX-1591: "Your asks", above the work rows of a coordinator's Work column. Open and handed asks, oldest first, one line each (age, a repeat count over 1, and the
+ * ticket 1591: "Your asks", above the work rows of a coordinator's Work column. Open and handed asks, oldest first, one line each (age, a repeat count over 1, and the
  * state of the item it went to); a click jumps to where it was handed or answered. Answered ones sit behind "Show answered (N)". Nothing here marks an ask
  * answered: only the coordinator or the person does. Words from `MASTER_ASKS`; renders nothing while there is nothing to show.
  */

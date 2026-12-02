@@ -13,7 +13,7 @@ import { AsksGroup, askLine } from './AsksGroup';
 import { MasterWorkPanel } from './MasterWorkPanel';
 import { WorkMenu } from './WorkMenu';
 
-/** IDX-1591 / IDX-1608: the asks group and the Work menu in the coordinator's Work column, and the fresh-start divider. */
+/** ticket 1591 / ticket 1608: the asks group and the Work menu in the coordinator's Work column, and the fresh-start divider. */
 
 const P = 'p1';
 const lab = (on: boolean) => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: on ? ('on' as const) : ('off' as const), projects: [], cap: null }] }) as never;

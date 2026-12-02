@@ -984,7 +984,7 @@ type ContextPart = Extract<Part, { type: 'context' }>;
 interface ContextRead { ctx: ContextPart | null; updating: boolean }
 const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
-// IDX-1608: a fresh start of a coordinator chat ends the old conversation's window just as a compaction does: the old reading is dropped until the agent reports again.
+// ticket 1608: a fresh start of a coordinator chat ends the old conversation's window just as a compaction does: the old reading is dropped until the agent reports again.
 const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined);
 const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 

@@ -118,7 +118,7 @@ export function useMasterCrumb(sessionId: string | null, projectId: string | nul
 }
 
 /**
- * IDX-1591: the person's asks kept by a coordinator chat (`asks.list`), from the host, read again on `work.changed` (the host sends one when an ask changes) and now and then.
+ * ticket 1591: the person's asks kept by a coordinator chat (`asks.list`), from the host, read again on `work.changed` (the host sends one when an ask changes) and now and then.
  * Null until read and while the switch is Off; `'failed'` when the host did not answer.
  */
 export function useAsks(sessionId: string | null, enabled = true): AsksList | 'failed' | null {
@@ -136,7 +136,7 @@ export function useAsks(sessionId: string | null, enabled = true): AsksList | 'f
   return list;
 }
 
-/** IDX-1608: the decisions the coordinator noted for this chat's scope (and for all projects), with a way to read them again after a removal. */
+/** ticket 1608: the decisions the coordinator noted for this chat's scope (and for all projects), with a way to read them again after a removal. */
 export function useDecisions(sessionId: string | null, enabled = true): { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } | null {
   const client = useClientOr();
   const [list, setList] = useState<{ project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } | null>(null);
