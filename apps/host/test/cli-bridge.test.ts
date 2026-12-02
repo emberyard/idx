@@ -1126,6 +1126,8 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
   const files = new Map<string, number>();
   const STORE = '/data/images';
   const as = (chat: string, tool: string, a: Record<string, unknown> = {}) => b.call(tool, a, chat, id.token(chat));
+  let person = true;
+  const rows: Array<{ chatId: string; message: Message }> = [];
   const sent = (): Array<{ id: string; input: { text: string; images?: string[] } }> => r.app.calls.filter((c) => c.method === 'session.send').map((c) => c.params as never);
   const row = (o: Partial<OrchRow> = {}): OrchRow => ({ childId: `w${workers.length + 1}`, sessionId: 's2', mainId: 's1', task: 'T', cli: 'claude', profileId: 'personal', model: null, state: 'working', createdAt: 1, startedAt: 2, finishedAt: null, lastLine: '', ...o });
   const orch = {
@@ -1147,10 +1149,10 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
   };
   const model = (value: string, o: Record<string, unknown> = {}) => ({ value, displayName: value.toUpperCase(), ...o });
   beforeEach(() => {
-    env = makeTestEnv(); r = rig(env); workers.length = 0; delegated.length = 0; notes.length = 0; files.clear();
+    env = makeTestEnv(); r = rig(env); workers.length = 0; delegated.length = 0; notes.length = 0; files.clear(); person = true; rows.length = 0;
     id = new CallerIdentity(env.deps.db);
     const d = (r.bridge as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d;
-    b = new CliBridge({ ...d, identity: id, orchestration: orch, masterOf: (c) => (c === 's1' ? 'project' : null), stat: async (p) => (files.has(p) ? { size: files.get(p)!, file: true } : null) });
+    b = new CliBridge({ ...d, identity: id, orchestration: orch, masterOf: (c) => (c === 's1' ? 'project' : null), turnByPerson: () => person, addRow: (chatId, message) => { rows.push({ chatId, message }); }, stat: async (p) => (files.has(p) ? { size: files.get(p)!, file: true } : null) });
     // The coordinator is s1 (project P1). The person gave it a picture and a PDF in message u1; s3's own message holds another picture.
     files.set(`${STORE}/a.png`, 1200); files.set('/Users/x/Spec Doc.pdf', 5000);
     r.app.msgs.s1 = [
@@ -1179,7 +1181,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       on(r, 'chats');
       const d = await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'Look at these', attachments: ['u1:p0', 'u1:f0'] }));
       expect(d).toMatchObject({ chatId: 's2', attached: ['a.png', 'Spec Doc.pdf'] });
-      expect(sent().at(-1)).toMatchObject({ id: 's2', input: { text: 'Look at these\n\n@/Users/x/Spec Doc.pdf', images: [`${STORE}/a.png`] } });
+      expect(sent().at(-1)).toMatchObject({ id: 's2', input: { text: "[From Team Lead, on the Owner's request]\nLook at these\n\n@/Users/x/Spec Doc.pdf", images: [`${STORE}/a.png`] } });
     });
 
     it('refuses anything that is not an id of the caller\'s own chat, before anything is sent', async () => {
@@ -1315,6 +1317,41 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await err(as('s1', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toContain('never answers an approval');
       expect(r.app.calls.slice(before).filter((c) => c.method === 'session.answerPermission')).toEqual([]);
       expect(r.app.pending.find((x) => x.id === 'perm1')?.resolvedAs).toBeUndefined();
+    });
+  });
+
+  describe('a note to a chat that runs without asking (the ceiling is for starting chats, not for notes)', () => {
+    const runsFree = (): void => { r.app.sessions.find((x) => x.id === 's2')!.permissionMode = 'bypass'; };
+
+    it('in a turn the person started: delivered, marked as from the coordinator on the person\'s behalf, and the target\'s mode is untouched', async () => {
+      on(r, 'chats'); runsFree();
+      const d = await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'Are the reachouts running?' }));
+      expect(d).toMatchObject({ chatId: 's2' });
+      expect(sent().at(-1)?.input.text).toBe("[From Team Lead, on the Owner's request]\nAre the reachouts running?");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ chatId: 's2', message: { role: 'system', parts: [{ type: 'notice', title: "From Team Lead, on the Owner's request" }] } });
+      expect(r.app.sessions.find((x) => x.id === 's2')?.permissionMode).toBe('bypass');
+      expect(r.app.calls.some((c) => c.method === 'session.setMode')).toBe(false);
+    });
+
+    it('in a turn the person did not start (a notice, a worker report, a wake): refused, with the clearer message; nothing sent', async () => {
+      on(r, 'chats'); runsFree(); person = false;
+      const before = sent().length;
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'not_allowed')).toContain('turn the person started');
+      expect(sent().length).toBe(before);
+      expect(rows).toEqual([]);
+    });
+
+    it('the project scope still holds: a Team Lead cannot send to a chat of another project, even in a person turn', async () => {
+      on(r, 'chats'); r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'bypass';
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
+    });
+
+    it('starting a chat and changing a mode keep the ceiling in a person turn: a new chat is never freer than the default', async () => {
+      on(r, 'chats');
+      expect(await err(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'bypass' }), 'switch_off')).toContain('Act for me');
+      expect(await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', mode: 'accept-edits' }))).toMatchObject({ modeLowered: { asked: 'accept-edits', used: 'ask' } });
+      expect(await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'x', accountId: 'personal', mode: 'bypass' }))).toMatchObject({ modeLowered: { asked: 'bypass', used: 'ask' } });
     });
   });
 

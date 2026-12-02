@@ -62,6 +62,10 @@ export interface CliBridgeDeps {
   audit?: McpAudit | undefined;
   /** IDX-1271: memory items the app owns (agents suggest, the person keeps). */
   memoryItems?: MemoryItems | undefined;
+  /** IDX-1587: did the person start this chat's current turn (a message typed in a window)? Absent = never, so the old ceiling holds. */
+  turnByPerson?: ((chatId: string) => boolean) | undefined;
+  /** IDX-1587: a quiet row in a chat's transcript (the "on the Owner's request" line). */
+  addRow?: ((chatId: string, message: import('@idx/protocol/schemas').Message) => void) | undefined;
   /** IDX-1587 (hand-off): whether a stored file is there and how big (tests pass a fake; default = the file system). */
   stat?: StatFn | undefined;
   /** IDX-1587: true for a project's master chat. Its work tools default to its own project and leave its own chat out. */
@@ -851,11 +855,23 @@ export class CliBridge {
     // No verified caller gets the default (Ask first) unless "Act for me" is on; a Plan chat's earlier mode is not stored, so Plan counts as Plan.
     const ceiling = await this.modeCeiling(sw, verified);
     const target = x.permissionMode ?? DEFAULT_MODE;
-    if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', verified ? CONTROL_COPY.targetMorePermissive : CONTROL_COPY.targetNeedsActForMe);
+    // IDX-1587: a coordinator may pass a note to any chat of its scope whatever that chat's mode, but only in a turn the person started. The note
+    // never changes the target's mode, and the target's own held list still holds there. Starting chats and changing modes keep the ceiling.
+    const kind = verified ? this.d.masterOf?.(verified) ?? null : null;
+    let onBehalf: 'all' | 'project' | null = null;
+    if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) {
+      if (kind && this.d.turnByPerson?.(verified!) === true) onBehalf = kind;
+      else throw new ControlError('not_allowed', kind ? CONTROL_COPY.targetMorePermissiveAuto : verified ? CONTROL_COPY.targetMorePermissive : CONTROL_COPY.targetNeedsActForMe);
+    }
+    if (kind && onBehalf === null && this.d.turnByPerson?.(verified!) === true) onBehalf = kind;
     // IDX-1587: pictures and files the caller was given, handed on as if the person had attached them to the target (checked before anything is sent).
     const att = await this.takeAttachments(verified, attach);
     this.brake('send');
-    const body = att.files.length > 0 ? `${text}\n\n${mentionsText(att.files)}` : text;
+    const marked = onBehalf ? `[${H.copy.onBehalf(onBehalf)}]\n${text}` : text;
+    const body = att.files.length > 0 ? `${marked}\n\n${mentionsText(att.files)}` : marked;
+    if (onBehalf && this.d.addRow) {
+      try { this.d.addRow(chatId, { id: randomUUID(), sessionId: chatId, role: 'system', ts: this.d.now(), parts: [{ type: 'notice', kind: 'info', title: H.copy.onBehalf(onBehalf), tone: 'info' }] }); } catch (e) { this.d.log('on-behalf line failed', e); }
+    }
     const r = await this.rpc()('session.send', { id: chatId, input: { text: body, ...(att.images.length > 0 ? { images: att.images } : {}), ...(delivery ? { delivery } : {}) } });
     this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters${att.names.length > 0 ? `, ${att.names.length} attached` : ''})`, caller, group: 'chats' });
     return { chatId, messageId: r.messageId, delivery: delivery ?? 'queue', ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}) };

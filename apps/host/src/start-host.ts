@@ -1509,6 +1509,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
     running: (id) => work.runningOf(id),
+    turnByPerson: (id) => sessions.turnByPerson(id), addRow: (id, m) => { sessions.addRow(id, m); },
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,

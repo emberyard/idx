@@ -325,6 +325,8 @@ export const MASTER_HANDOFF = {
   /** Models listed per account in one answer. */
   modelsPerAccountMax: 80,
   copy: {
+    /** The quiet line in the target's transcript, and the first line of the note it reads. */
+    onBehalf: (who: 'all' | 'project'): string => `From ${who === 'all' ? R.ceo : R.teamLead}, on the ${R.owner}'s request`,
     noApprove: 'A coordinator never answers an approval. The person answers on the card in the coordinator\'s chat.',
     needVerified: 'Attachments come from your own chat. This call is not from a chat the app started.',
     unknown: (id: string): string => `No attachment ${id} in this chat. List them with idx_my_attachments.`,
