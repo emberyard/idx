@@ -309,7 +309,6 @@ section(3, 'Team Lead hands out work', async () => {
   const wp = await until('the Worker CLI', async () => (await prov(W.worker.id)), WAIT);
   const got = await until('the Worker received its task', () => events().find((e) => e.event === 'turn' && e.sessionId === wp && plain(e.full).endsWith(`Task:\n${task}`)), WAIT).catch(() => null);
   check('3 the Worker received the task text', !!got, got ? null : events().filter((e) => e.sessionId === wp).map((e) => e.event));
-  W.workerItem = item;
   // The screens: the chip in the answer, and the crumb back from the Worker.
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(W.tlA)})`);
   const chip = await until('the chip in the answer', () => M.eval(`!!document.querySelector('a[data-master-chip][data-chat-link="${W.worker.id}"]')`), WAIT).catch(() => false);
@@ -345,9 +344,6 @@ section(4, 'Team Lead follows up', async () => {
   const s2 = toolOf(t2, 'idx_chat_send');
   check('4 a note reaches a chat in Run without asking', !!s2 && !s2.isError && (await noteArrived(W.aBypass.id, `${note} again`)), s2?.text?.slice(0, 300));
 });
-
-// =====================================================================================================================
-// 4b needs another chat to start a coordinator turn, so it runs after the CEO exists (section 7).
 
 // =====================================================================================================================
 section(5, 'Worker question', async () => {
@@ -451,16 +447,14 @@ section(7, 'CEO', async () => {
   const c = await turnOf(W.ceo, 'hand work to gamma: Start the C thing');
   const made = await until('a Team Lead in C', async () => (await host.call('master.get', { projectId: W.C.id })).sessionId, 4000).catch(() => null);
   check('7 for a project with no Team Lead the CEO creates one, and the work goes through it', !!made, { create: toolOf(c, 'idx_chat_create')?.text?.slice(0, 200), reply: c.reply.slice(0, 200) });
-  // 4 (b): a coordinator turn the person did not start. The CEO sends B... no: the CEO sends A's Team Lead a follow-up; A's Team Lead's own send must be refused.
+  // Check 4 (second half), here because it needs another chat to start the Team Lead's turn: the CEO sends A's Team Lead a follow-up (not typed by the person); the Team Lead's own send of the note must be refused.
   const lead = await leadOf(W.A);
   const probe = 'probe note sent in a turn the person did not start';
   const p0 = Date.now();
-  const r = await turnOf(W.ceo, `!call idx_chat_send ${JSON.stringify({ chatId: lead, text: `follow up on Donekw: ${probe}` })}`);
-  void r;
+  await turnOf(W.ceo, `!call idx_chat_send ${JSON.stringify({ chatId: lead, text: `follow up on Donekw: ${probe}` })}`);
   const lp = await prov(lead);
-  const lt = await until('the Team Lead ran the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe)), WAIT).catch(() => null);
+  await until('the Team Lead ran the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe)), WAIT).catch(() => null);
   const lturn = events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe));
-  void lt;
   await until('the Team Lead\'s turn ends', () => events().some((e) => e.event === 'end' && e.sessionId === lp && e.t >= (lturn?.t ?? p0)), WAIT).catch(() => null);
   const lsend = events().find((e) => e.event === 'tool' && e.sessionId === lp && e.tool === 'idx_chat_send' && e.t >= (lturn?.t ?? p0));
   const adp = await prov(W.aDone.id);
@@ -479,7 +473,6 @@ section(7, 'CEO', async () => {
 // =====================================================================================================================
 section(8, 'guards', async () => {
   const lead = await leadOf(W.A); W.tlA = lead;
-  const leadB = await leadOf(W.B);
   const called = async (chat, tool, args) => {
     const t = await turnOf(chat, `!call ${tool} ${JSON.stringify(args)}`);
     const e = t.tools.find((x) => x.tool === tool);
@@ -497,7 +490,6 @@ section(8, 'guards', async () => {
   const title0 = (await sess(W.bDone.id)).title;
   const rn = await called(lead, 'idx_chat_rename', { chatId: W.bDone.id, title: 'renamed from project A' });
   check('8 a Team Lead cannot rename a chat of another project', rn.ran && rn.isError && (await sess(W.bDone.id)).title === title0, rn);
-  void leadB;
   // An ordinary chat still needs the person's tool switch.
   approve.add(W.aDone.id); // its tool call is a card like any other: the person allows it, then the app's switch decides
   const o = await called(W.aDone.id, 'idx_chat_send', { chatId: W.aUnread.id, text: 'a note from an ordinary chat' });
