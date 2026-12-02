@@ -19,11 +19,12 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
   const actions = useActions();
   const masterId = useMasterId(projectId);
   const counts = useWorkCounts(projectId, on, true);
+  const leadName = useIdx((s) => (masterId !== null ? s.sessions[masterId]?.masterName : undefined) ?? C.rowLabel); // ticket 1587 (rename): the person's own name, else Team Lead
   const name = useIdx((s) => { const p = s.projects[projectId]; return p ? projectLabel(p) : ''; });
   const active = useIdx((s) => s.activeProjectId === projectId && s.view === 'chat' && (masterId !== null ? selectActiveSessionId(s) === masterId : s.masterPending?.projectId === projectId && selectActiveSessionId(s) === null));
   if (!on) return null;
   return (
-    <Row variant="list" size="sm" title={C.rowLabel} leading={<Network aria-hidden />} selected={active} accent={active}
+    <Row variant="list" size="sm" title={leadName} leading={<Network aria-hidden />} selected={active} accent={active}
       {...(counts !== null && counts.open > 0 ? { meta: <span data-master-open={counts.open} className="text-xs tabular-nums text-sidebar-subtle-foreground">{C.openCount(counts.open)}</span> } : {})}
       onClick={() => void actions.openMaster(projectId)}
       controlProps={{ className: cn(nested && ROW_NESTED), 'data-master-row': projectId, 'aria-description': C.rowHover(name) }} />

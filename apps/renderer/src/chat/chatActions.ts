@@ -64,11 +64,15 @@ export interface ChatFacts {
   simpler?: boolean;
   /** ticket 460 A3: Labs ▸ Chat memory record allows this chat's project (Fork to another CLI is offered). */
   forkToCli?: boolean;
+  /** ticket 1587 (rename): a CEO or Team Lead chat that carries the person's own name (Use the default name is offered). */
+  masterNamed?: boolean;
 }
 
 /** What each action does. Optional ones are left out of the list when a surface cannot run them. */
 export interface ChatActionOps {
   rename(): void;
+  /** ticket 1587 (rename): clear the person's own name of a coordinator chat. */
+  useDefaultName?(): void;
   pin(pinned: boolean): void;
   fork(): void;
   /** Fork where the agent cannot copy a chat: a new chat on the same account with the hand-off summary in the box. */
@@ -170,6 +174,7 @@ export function chatFacts(st: IdxState, sessionId: string, o: { inFront: boolean
     chatSnoozed: st.snoozes[sessionId] !== undefined,
     simpler: isSimpler(),
     forkToCli: labs.allows(CHAT_MEMORY.labId, { projectId: session.projectId }),
+    masterNamed: session.role === 'master' && session.masterName !== undefined,
   };
 }
 
@@ -195,6 +200,7 @@ export function buildChatActions(surface: ChatActionSurface, f: ChatFacts, ops: 
     });
   };
   add('rename', ops.rename);
+  if (f.masterNamed && ops.useDefaultName) add('useDefaultName', ops.useDefaultName);
   add(f.pinned ? 'unpin' : 'pin', () => ops.pin(!f.pinned));
   addPutAway(f, ops, add);
   addTail(f, ops, add);

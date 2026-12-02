@@ -152,7 +152,7 @@ export function makeSessionEnv(opts: {
     root: env.deps.paths.root, home: join(env.root, 'home'), now: env.deps.now, log: () => undefined,
     projectPath: (id) => { try { return projects.get(id).path; } catch { return undefined; } },
   }) : undefined;
-  const master = opts.master ? new MasterService({ db: env.deps.db, now: env.deps.now, allowed: () => true, session: (id) => sessions.get(id), projectName: (id) => projects.get(id).name, create: (p) => sessions.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]),
+  const master = opts.master ? new MasterService({ db: env.deps.db, now: env.deps.now, allowed: () => true, session: (id) => sessions.get(id), projectName: (id) => projects.get(id).name, rename: (id, title) => sessions.rename(id, title), create: (p) => sessions.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]),
     createAll: (p) => sessions.quickStart({ ...p, role: 'master', masterAll: true } as unknown as Parameters<SessionService['quickStart']>[0]) }) : undefined;
   sessions = new SessionService({
     ...env.deps, drivers, ...(master ? { master } : {}), ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),

@@ -193,8 +193,8 @@ export class SessionStore {
     const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
     if (!row) return undefined;
     const s = toSession(row);
-    const key = this.masterKey(id);
-    return key === undefined ? s : { ...s, role: 'master' as const, ...(key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}) };
+    const m = this.masterLink(id);
+    return m === undefined ? s : { ...s, role: 'master' as const, ...(m.key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}), ...(m.name === null ? {} : { masterName: m.name }) };
   }
 
   /** IDX-1587: the chat is a project's master chat (a row of `master_chats`; a database without the table reads as no). */
@@ -207,8 +207,13 @@ export class SessionStore {
     try { return (this.db.prepare('SELECT project_id AS k FROM master_chats WHERE session_id = ?').get(id) as { k: string } | undefined)?.k; } catch { return undefined; }
   }
 
-  private masterKeys(): ReadonlyMap<string, string> {
-    try { return new Map((this.db.prepare('SELECT session_id, project_id FROM master_chats').all() as Array<{ session_id: string; project_id: string }>).map((r) => [r.session_id, r.project_id])); } catch { return new Map(); }
+  /** IDX-1587 (rename): the link with the person's own name for the coordinator (null = the default name). */
+  private masterLink(id: string): { key: string; name: string | null } | undefined {
+    try { const r = this.db.prepare('SELECT project_id AS k, name AS n FROM master_chats WHERE session_id = ?').get(id) as { k: string; n: string | null } | undefined; return r === undefined ? undefined : { key: r.k, name: r.n }; } catch { return undefined; }
+  }
+
+  private masterLinks(): ReadonlyMap<string, { key: string; name: string | null }> {
+    try { return new Map((this.db.prepare('SELECT session_id, project_id, name FROM master_chats').all() as Array<{ session_id: string; project_id: string; name: string | null }>).map((r) => [r.session_id, { key: r.project_id, name: r.name }])); } catch { return new Map(); }
   }
 
   listSessions(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined }): Session[] {
@@ -219,8 +224,8 @@ export class SessionStore {
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[];
     for (const r of rows) if (r.preview === null || r.preview === undefined) r.preview = this.backfillPreview(r.id);
-    const masters = this.masterKeys();
-    return rows.map((r) => { const k = masters.get(r.id); return k === undefined ? toSession(r) : { ...toSession(r), role: 'master' as const, ...(k === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}) }; });
+    const masters = this.masterLinks();
+    return rows.map((r) => { const m = masters.get(r.id); return m === undefined ? toSession(r) : { ...toSession(r), role: 'master' as const, ...(m.key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}), ...(m.name === null ? {} : { masterName: m.name }) }; });
   }
 
   /** IDX-76: records a chat's preview (its first prompt). Empty text leaves it unset. */

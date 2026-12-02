@@ -124,7 +124,8 @@ export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => 
   return t && t !== DEFAULT_SESSION_TITLE ? t : projectLabel(row.project) || DEFAULT_SESSION_TITLE;
 };
 /** ticket 66: a chat's title on screen. A pre-rename default ("New session") or a blank title reads "New chat". */
-export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & Partial<Pick<Session, 'role' | 'masterScope'>> & { preview?: string | undefined }): string => {
+export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & Partial<Pick<Session, 'role' | 'masterScope' | 'masterName'>> & { preview?: string | undefined }): string => {
+  if (x.role === 'master' && x.masterName) return x.masterName; // ticket 1587 (rename): the person's own name wins everywhere a chat is named
   if (x.role === 'master' && x.masterScope === 'all') return MASTER_CHAT.appMaster.title; // slice 4: named from config wherever a chat is named
   const t = smartDisplayTitle(x).trim();
   // ticket 1587: a master chat is named from the copy table ("Master · <project>", set when it is made), never by its first prompt, even one made before that.

@@ -15,6 +15,8 @@ export interface MasterDeps {
   projectName?: ((projectId: string) => string) | undefined;
   /** Slice 4: makes the app-level master (a chat with no project: a throwaway sandbox folder, never a project's) linked under `MASTER_CHAT.appMaster.key`. */
   createAll?: ((p: { kind?: string | undefined; profileId?: string | undefined; model?: string | undefined; permissionMode?: string | undefined; chatOptions?: unknown; meteredConsent?: boolean | undefined; asPicked?: boolean | undefined }) => Promise<{ session: Session; project: Project }>) | undefined;
+  /** IDX-1587 (rename): puts a title on the chat (the session service's rename: the person's word, never replaced by a first prompt) and tells every window. */
+  rename?: ((sessionId: string, title: string) => Session) | undefined;
   create: (p: { title?: string | undefined; projectId: string; kind?: string | undefined; profileId?: string | undefined; model?: string | undefined; permissionMode?: string | undefined; chatOptions?: unknown; meteredConsent?: boolean | undefined; asPicked?: boolean | undefined }) => Promise<Session>;
 }
 
@@ -87,6 +89,24 @@ export class MasterService {
     })().finally(() => { this.inflight.delete(key); });
     this.inflight.set(key, run);
     return run;
+  }
+
+  /**
+   * IDX-1587 (rename): the person's own name for a coordinator chat (CEO or Team Lead), or null to go back to the default name. The name is kept with
+   * the link and also put on the chat as its title, so every list, search and window title shows it; the standing instructions keep the role words.
+   */
+  setName(sessionId: string, name: string | null): Session {
+    if (!this.d.allowed()) throw new RpcError(RpcErrorCode.Conflict, M.copy.notEnabled, { code: 'not_enabled' });
+    const r = this.d.db.prepare('SELECT project_id AS k FROM master_chats WHERE session_id = ?').get(sessionId) as { k: string } | undefined;
+    if (!r || !this.d.rename) throw new RpcError(RpcErrorCode.NotFound, M.copy.chatNotFound);
+    const clean = name === null ? '' : name.replace(/\s+/g, ' ').trim().slice(0, M.rename.maxChars);
+    this.d.db.prepare('UPDATE master_chats SET name = ? WHERE session_id = ?').run(clean === '' ? null : clean, sessionId);
+    let title = clean;
+    if (title === '') {
+      const project = r.k === ALL ? '' : (() => { try { return this.d.projectName?.(r.k) ?? ''; } catch { return ''; } })();
+      title = r.k === ALL ? M.appMaster.title : M.master.copy.chatTitle(project);
+    }
+    return this.d.rename(sessionId, title);
   }
 
   /** What the chat starts with, or null for an ordinary chat (and for every chat while the switch is Off). */

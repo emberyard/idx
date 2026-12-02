@@ -25,6 +25,8 @@ export const masterMethods = {
     /** `project` is set for the app-level master: the throwaway folder it runs in (the window has not seen it yet). */
     result: z.object({ sessionId: Id, created: z.boolean(), session: Session, project: Project.optional() }).strict(),
   },
+  /** IDX-1587 (rename): the person's own name for a coordinator chat (CEO or Team Lead); `null` = back to the default name. Answers the chat as renamed. */
+  'master.rename': { params: z.object({ sessionId: Id, name: z.string().max(200).nullable() }).strict(), result: Session },
   /** Every master chat (project id to chat id; null = the app-level master): the window marks them in its lists. */
   'master.list': { params: z.object({}).strict(), result: z.array(z.object({ projectId: Id.nullable(), sessionId: Id }).strict()) },
 } as const;

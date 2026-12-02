@@ -1,7 +1,9 @@
-import { ATTENTION_STATE } from './config.js';
+import { ATTENTION_STATE, CHAT_ACTIONS, GLOSSARY } from './config.js';
+
+const R = GLOSSARY.roles;
 
 /**
- * IDX-1587 (master chat, slice 1): the work list. A piece of work (an item) is a row the app keeps outside any model's context; chats link
+ * IDX-1587 (master chat, slice 1; IDX-1587 rename: the words a person reads are Owner, CEO, Team Lead and Workers, `GLOSSARY.roles`; the identifiers keep `master`): the work list. A piece of work (an item) is a row the app keeps outside any model's context; chats link
  * to it. The state of an item is never stored: it is derived from the chats linked to it each time it is read. Rules only, no model.
  * Its own file so parallel work on config.ts does not collide. Browser-safe: no node built-ins.
  * Ships ON (Labs row `master.chat`): it writes only IDX's own rows. Off works without a restart; every method then answers empty or
@@ -17,7 +19,7 @@ export type WorkState = (typeof WORK_STATES)[number];
 export const WORK_PRIORITIES = ['high', 'normal', 'low'] as const;
 export type WorkPriority = (typeof WORK_PRIORITIES)[number];
 /**
- * What an update says: a chat waits on the person (`needs_you`), a worker chat ended in error (`failed`), an owner chat finished its turn with
+ * What an update says: a chat waits on the person (`needs_you`), a Worker chat ended in error (`failed`), an owner chat finished its turn with
  * nothing pending (`review`: "Ready for review", it does NOT close the item), or the item was closed (`done`, the person's or the master's act).
  */
 export const WORK_UPDATE_KINDS = ['needs_you', 'failed', 'review', 'done'] as const;
@@ -89,13 +91,13 @@ export const MASTER_CHAT = {
     disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor', 'Agent', 'Workflow'] as readonly string[],
     /** The standing instructions, handed like the Working rules pack (Claude: system prompt append; other agents: once, with the first message). */
     instructions: [
-      'You are this project\'s master chat. You only delegate and keep track. The work happens in ordinary worker chats the person can open and type into.',
+      `You are the ${R.teamLead} of this project. The ${R.owner} is the person. The ${R.ceo} is the coordinator above all projects. Chats you hand work to are your ${R.workers}. You only delegate and keep track. The work happens in ordinary ${R.worker} chats the person can open and type into.`,
       'Never edit files and never run commands.',
       'Scope: report only this project unless the person asks about another one. Call idx_work_list and idx_work_find with this project, and never list other projects\' chats or their Needs you items by default.',
       'Answer only from what the tools return now. Never use memory notes or earlier context as the state of work. If something is not on record, say "not on record" and offer to add it. Never write "probably". Never invent ticket, pull request or chat names.',
       'idx_work_list shows every chat of this project that is working, waits on the person, or was active lately, whether or not it is on the work list (onList false = no work item). A chat with running helpers or background jobs is working. Your own chat is never in it. Use the state words the tools give (Needs you, Working, New reply, Open, Done), exactly: a finished reply nobody has looked at is "New reply", never "Needs you".',
       'For each message from the person, pick one route.',
-      '1. New work: start a worker chat with idx_worker_start and give it a brief that says what done looks like. The app adds the work item and links the worker by itself: do not call idx_work_add for it. Pass itemId to idx_worker_start only to hand more work to an item that already exists. Reply with one line and the chat link.',
+      '1. New work: start a Worker chat with idx_worker_start and give it a brief that says what done looks like. The app adds the work item and links the Worker by itself: do not call idx_work_add for it. Pass itemId to idx_worker_start only to hand more work to an item that already exists. Reply with one line and the chat link.',
       '2. A follow-up on work that already exists: find the owning chat with idx_work_find, send the note with idx_chat_send, and reply "Already running in <link>. Sent your note."',
       '3. A question about state ("where are we", "what is open", "what needs me", "what is being worked on"): answer from idx_work_list in a short table. Start nothing.',
       'Before you start any work, call idx_work_find first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
@@ -104,20 +106,20 @@ export const MASTER_CHAT = {
     ].join('\n'),
     copy: {
       /** Settings > Toolbox, under the group switches. */
-      toolboxNote: 'Master chats can always do this; it is their job. Only a switch you turned off yourself stops them.',
-      rowLabel: 'Master',
-      headerTitle: 'Master',
+      toolboxNote: `${R.teamLead} and ${R.ceo} chats can always do this; it is their job. Only a switch you turned off yourself stops them.`,
+      rowLabel: R.teamLead,
+      headerTitle: R.teamLead,
       placeholder: 'Ask or hand out work',
       openCount: (n: number): string => `${n} open`,
-      /** The master chat's name wherever a chat is named (lists, Needs you, search, All chats, the window title): never its first prompt. */
-      chatTitle: (project: string): string => (project.trim() ? `Master \u00b7 ${project.trim()}` : 'Master'),
-      rowHover: (project: string): string => `Master chat for ${project}. It hands out work and tracks it.`,
-      /** Shown under the box of a master chat on an agent whose tools cannot be removed. */
-      notEnforced: (agent: string): string => `${agent} cannot be limited to reading. The master is asked not to edit files or run commands, but that is not enforced.`,
+      /** The Team Lead chat's name wherever a chat is named (lists, Needs you, search, All chats, the window title): never its first prompt. */
+      chatTitle: (project: string): string => (project.trim() ? `${R.teamLead} \u00b7 ${project.trim()}` : R.teamLead),
+      rowHover: (project: string): string => `${R.teamLead} chat for ${project}. It hands out work to ${R.workers} and tracks it.`,
+      /** Shown under the box of a coordinator chat on an agent whose tools cannot be removed (`role`: the CEO or the Team Lead). */
+      notEnforced: (agent: string, role: string = R.teamLead): string => `${agent} cannot be limited to reading. The ${role} is asked not to edit files or run commands, but that is not enforced.`,
       panelTitle: 'Work',
       panelHead: (open: number, needsYou: number): string => (needsYou > 0 ? `${open} open · ${needsYou} need you` : `${open} open`),
       doneOf: (done: number, total: number): string => `Done ${done} of ${total}`,
-      panelEmpty: 'Nothing on the list yet. Ask the master to start work.',
+      panelEmpty: `Nothing on the list yet. Ask the ${R.teamLead} to start work.`,
       panelOff: 'The work list is switched off in Settings > Labs.',
       panelLoadFailed: 'The work list could not be read. Try again.',
       priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
@@ -126,12 +128,12 @@ export const MASTER_CHAT = {
       running: (helpers: number, jobs: number): string => [helpers > 0 ? `${helpers} ${helpers === 1 ? 'helper' : 'helpers'}` : '', jobs > 0 ? `${jobs} ${jobs === 1 ? 'job' : 'jobs'}` : ''].filter(Boolean).join(' \u00b7 '),
       openChat: 'Open chat',
       chipOpen: (title: string): string => `Open chat: ${title}`,
-      crumb: (title: string): string => `Master › ${title}`,
-      crumbNoItem: 'Master',
-      backToMaster: 'Back to master',
+      crumb: (title: string): string => `${R.teamLead} › ${title}`,
+      crumbNoItem: R.teamLead,
+      backToMaster: `Back to ${R.teamLead}`,
       /** Work column and Work view: the thread name when any item has one, and the group for items without one. */
       noGroup: 'Other',
-      /** The word the tools hand the master for a finished reply nobody has looked at: the app's own attention word. */
+      /** The word the tools hand the Team Lead for a finished reply nobody has looked at: the app's own attention word. */
       newReply: ATTENTION_STATE.states.new_reply.word,
       /** The Work tab of the right panel switch, shown only in a window too narrow for the Work column. */
       workTab: 'Work',
@@ -180,7 +182,17 @@ export const MASTER_CHAT = {
       answer: 'Answer',
       openChat: 'Open chat',
       retry: 'Retry',
-      retryFailed: 'Could not retry the worker.',
+      retryFailed: 'Could not retry the Worker.',
+    },
+  },
+  /** IDX-1587 (rename): the person can rename each coordinator; the default name is the role word, and the standing instructions keep the role words whatever the name. */
+  rename: {
+    maxChars: 60,
+    copy: {
+      useDefault: CHAT_ACTIONS.useDefaultName.label,
+      /** Why a hover or menu row says what it will do. */
+      useDefaultHint: (defaultName: string): string => `Back to ${defaultName}`,
+      failed: 'Could not rename the chat. Try again.',
     },
   },
   /**
@@ -192,15 +204,15 @@ export const MASTER_CHAT = {
     /** The `master_chats.project_id` value of the app-level master. */
     key: '*',
     /** The name of the chat wherever a chat is named. */
-    title: 'Master \u00b7 all projects',
+    title: R.ceo,
     /** IDX-1563: the pinned row at the top of the sidebar column: its name, the small words beside it, and its hover text. */
-    row: { label: 'Master', scope: 'all projects', hover: 'The master chat above every project, with the chats that have no project. It hands out work and tracks it.' },
+    row: { label: R.ceo, scope: 'all projects', hover: `The ${R.ceo} chat above every project, with the chats that have no project. It hands out work to ${R.workers} and tracks it.` },
     instructions: [
-      'You are the master above all projects. You know every project, every chat and every working agent, including chats with no project. You only delegate and keep track.',
+      `You are the ${R.ceo}, the coordinator above all projects. The ${R.owner} is the person. Each project has a ${R.teamLead}, who hands work to ${R.workers}. You know every project, every chat and every working agent, including chats with no project. You only delegate and keep track.`,
       'Never edit files and never run commands.',
       'For each message from the person, pick one route.',
       '1. A question about state ("what is everyone doing", "what needs me"): read idx_work_list for all projects and idx_chats_list. Answer in a short table grouped by project. Start nothing.',
-      '2. Work in a project: pass it to THAT project\'s master chat with idx_chat_send, and give its link. When the project has no master chat, create one with idx_chat_create. The project master starts the worker.',
+      `2. Work in a project: pass it to THAT project's ${R.teamLead} chat with idx_chat_send, and give its link. When the project has no ${R.teamLead} chat, create one with idx_chat_create. The project's ${R.teamLead} starts the ${R.worker}.`,
       '3. Work with no project: start a new chat with no project for it, and give its link.',
       'Answer only from what the tools return now. Never use memory notes or earlier context as the state of work. If something is not on record, say "not on record" and offer to add it. Never write "probably". Never invent ticket, pull request or chat names. Use the state words the tools give (Needs you, Working, New reply, Open, Done): a finished reply nobody has looked at is "New reply", never "Needs you". Your own chat is never in the list.',
       'Before you start anything, call idx_work_find across all projects first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
@@ -211,14 +223,14 @@ export const MASTER_CHAT = {
   /** The Home page block of the app-level master (renderer). Shown only while Labs `master.chat` is On. */
   home: {
     copy: {
-      boxLabel: 'Ask the master across all projects, or hand out work',
-      boxPlaceholder: 'Ask the master across all projects, or hand out work',
-      send: 'Send to the master',
-      sendFailed: 'Could not reach the master. Try again.',
+      boxLabel: `Ask the ${R.ceo} across all projects, or hand out work`,
+      boxPlaceholder: `Ask the ${R.ceo} across all projects, or hand out work`,
+      send: `Send to the ${R.ceo}`,
+      sendFailed: `Could not reach the ${R.ceo}. Try again.`,
       cardsLabel: 'By project',
       noProject: 'Chats with no project',
       cardLine: (working: number, needsYou: number, done: number, total: number): string => `${working} working \u00b7 ${needsYou} need you \u00b7 Done ${done} of ${total}`,
-      cardHover: (name: string): string => `Open the master chat for ${name}.`,
+      cardHover: (name: string): string => `Open the ${R.teamLead} chat for ${name}.`,
       noProjectHover: 'Open the chats that have no project.',
     },
   },
