@@ -75,7 +75,7 @@ try {
   await openProject(M, proj.id);
   await until('sidebar wide enough for rows', async () => {
     const rail = await M.eval(`!!document.querySelector('[data-sidebar-rail]')`);
-    if (rail) await M.eval(`document.querySelector('[data-testid=rail-expand]')?.click()`);
+    if (rail) await M.eval(`document.querySelector('button[aria-label="Toggle sidebar"]')?.click()`);
     return M.eval(`document.querySelectorAll('[data-project-row], [data-this-project]').length >= 1`);
   });
   const setSize = async (w, h, dpr) => {

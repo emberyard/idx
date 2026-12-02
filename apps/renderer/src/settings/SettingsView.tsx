@@ -9,9 +9,7 @@ import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { Button, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
 import { cn } from '../lib/cn';
-import { SidebarToggle } from '../shell/TopBar';
 import { useShell } from '../shell/AppShell';
-import { TrafficInset } from '../lib/useTrafficInset';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
 import { PAGES } from './pages';
@@ -226,9 +224,7 @@ export function SettingsShell() {
   return (
     <div ref={body} tabIndex={-1} role="region" aria-label={SETTINGS_NAV.copy.title} data-settings-page data-settings-pane="content"
       className="absolute inset-0 layer-sticky flex min-h-0 min-w-0 flex-col bg-background text-foreground outline-none">
-      <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row pl-0' : 'pl-3')}>
-        {besideButtons ? <TrafficInset /> : null}
-        {besideButtons ? <SidebarToggle /> : null}
+      <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row' : 'pl-3')} style={besideButtons ? { paddingLeft: 'var(--chrome-w)' } : undefined}>
         <Tooltip label={back} keys="esc" side="bottom">
           <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
             <ChevronLeft aria-hidden /><Truncate text={back} />

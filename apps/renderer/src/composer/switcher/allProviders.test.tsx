@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
 import { createFakeHost } from '../../test/fakeHost';
-import { makeProfile, makeProject } from '../../test/fixtures';
+import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
 import { renderWithIdx } from '../../test/render';
 import { sanitizePrefs, usePrefs } from '../../theme/prefs';
 import { Composer } from '../Composer';
@@ -70,19 +70,12 @@ describe('search every model, from every agent', () => {
     await waitFor(() => expect(store.getState().draft.model).toBe('gemini-3-pro'));
   });
 
-  it('agent chips: a click shows only that agent; Option-click hides it (remembered); the footer counts what is hidden and Show brings it back; the filter menu shows hidden agents again and resets', async () => {
+  it('hidden providers: the filter menu shows hidden agents again and resets; the footer counts what is hidden and Show brings it back', async () => {
     const { tray, search, user } = await open();
+    usePrefs.getState().update({ pickerHidden: ['grok'] });
     await user.type(search, '5');
-    const chips = await within(tray).findByRole('group', { name: C.scopeLabel });
-    await user.click(within(chips).getByRole('button', { name: 'Codex' }));
-    await waitFor(() => expect(groupsOf(tray)).toEqual(['Codex:2']));
-    expect(within(tray).getByText(C.scopeMore(5))).toBeInTheDocument();
-    await user.click(within(chips).getByRole('button', { name: C.scopeAll }));
-    fireEvent.click(within(chips).getByRole('button', { name: 'Grok' }), { altKey: true });
-    expect(usePrefs.getState().pickerHidden).toEqual(['grok']);
     await waitFor(() => expect(groupsOf(tray).some((g) => g.startsWith('Grok'))).toBe(false));
     expect(within(tray).getByText(C.scopeMore(2))).toBeInTheDocument();
-    expect(within(chips).queryByRole('button', { name: 'Grok' })).toBeNull();
     await user.click(within(tray).getByRole('button', { name: C.scopeShow }));
     await waitFor(() => expect(groupsOf(tray)).toEqual(expect.arrayContaining(['Grok:2'])));
     await user.click(within(tray).getByRole('button', { name: C.filterLabel }));
@@ -92,12 +85,11 @@ describe('search every model, from every agent', () => {
     expect(usePrefs.getState()).toMatchObject({ pickerHidden: [], pickerInclude: [] });
   });
 
-  it('a chip\'s own menu (right-click) offers Show only and Hide', async () => {
-    const { tray, user } = await open();
-    fireEvent.contextMenu(within(tray).getByRole('button', { name: 'Gemini' }));
-    const menu = within(tray).getByRole('listbox', { name: C.chipMenu('Gemini') });
-    await user.click(within(menu).getByRole('option', { name: C.scopeHide('Gemini') }));
-    expect(usePrefs.getState().pickerHidden).toEqual(['gemini']);
+  it('ticket 1573: no row of agent marks and no per-agent menu; every agent is a group heading with its mark', async () => {
+    const { tray } = await open();
+    expect(tray.querySelector('[data-switch-agent]')).toBeNull();
+    expect(within(tray).queryByRole('group', { name: C.scopeLabel })).toBeNull();
+    expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label')).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']);
   });
 
   it('typed: -gemini hides Gemini for this search only; an empty result shows the typed-filter tip once', async () => {
@@ -110,18 +102,31 @@ describe('search every model, from every agent', () => {
     expect(await within(tray).findByText(new RegExp(C.scopeTyped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
   });
 
-  it('an empty search opens on Starred and Recent (3 at most each, from any agent) above the chat\'s own models; other agents wait for a search or their chip', async () => {
+  it('ticket 1573: an empty search opens on Starred (3 at most, from any agent), then every agent as a group; there is no Recent list', async () => {
     usePrefs.getState().update({ pinnedModels: ['grok-5-heavy'], recentModelIds: ['gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
     const { tray } = await open();
     await waitFor(() => expect(within(tray).getByText(C.starredHeading)).toBeInTheDocument());
+    expect(within(tray).queryByText(C.recentHeading)).toBeNull();
     const heads = within(within(tray).getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(heads.slice(0, 2)).toEqual([C.starredHeading, C.recentHeading]);
-    const recent = within(within(tray).getByRole('group', { name: C.recentHeading })).getAllByRole('option');
-    expect(recent).toHaveLength(MODEL_SWITCHER.recentAcross);
+    expect(heads[0]).toBe(C.starredHeading);
+    expect(heads.slice(1).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']); // Cursor's price group is its own heading
     const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
     expect(names[0]).toContain('grok-5-heavy');
-    expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true); // the chat's own agent
-    expect(names.some((n) => n.includes('gemini-3-pro'))).toBe(false); // not every agent's whole list
+    expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true);
+    await waitFor(() => expect(within(tray).getAllByRole('option').some((o) => (o.textContent ?? '').includes('Gemini 3 Pro'))).toBe(true)); // a new chat lists every agent's models
+  });
+
+  it('ticket 1573: in a chat already started only that agent\'s models are listed (search still reaches the others)', async () => {
+    const st = { ...(state() as object), activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'personal' }) } } as never;
+    const r = renderWithIdx(<Composer />, { client: host(), state: st });
+    await r.user.click(await screen.findByRole('button', { name: /^Model: / }));
+    const tray = await screen.findByRole('dialog', { name: C.label });
+    await waitFor(() => expect(r.client.calls.filter((c) => c.method === 'account.models').length).toBeGreaterThanOrEqual(4));
+    const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
+    expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true);
+    expect(names.some((n) => n.includes('Gemini 3') || n.includes('gpt-5.5'))).toBe(false);
+    await r.user.type(within(tray).getByRole('combobox'), 'gemini');
+    await waitFor(() => expect(within(tray).getAllByRole('option').some((o) => (o.textContent ?? '').includes('Gemini 3'))).toBe(true));
   });
 
   it('a long row the keyboard is on opens to two lines with its whole name', async () => {

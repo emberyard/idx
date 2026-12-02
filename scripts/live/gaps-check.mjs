@@ -320,11 +320,11 @@ try {
   await openChat(c.id);
   // IDX-1266: effort lives in the one model picker (the options column follows the model); the chip names the level once one is set.
   await M.eval(`document.querySelector('[data-picker=model]').click()`);
-  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]').length || null`), 15000).catch(() => null);
+  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-effort-panel] [role=radio]').length || null`), 15000).catch(() => null);
   check('202: the picker shows effort for the model the CLI says supports it', !!effortChip, effortChip ?? await M.eval(`({ tray: !!document.querySelector('[data-model-tray]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
-  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-effort-panel] [role=radio]')].map((e) => e.innerText.split('\\n')[0].trim())`);
   check('202: it lists only the levels the CLI listed (no Extra high; Default is its own button once an effort is set)', JSON.stringify(levels) === JSON.stringify(['Low', 'Medium', 'High', 'Max']), levels);
-  await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].find((e) => /^High/.test(e.innerText.trim()))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-effort-panel] [role=radio]')].find((e) => /^High/.test(e.innerText.trim()))?.click()`);
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   const chipNow = await until('chip says High', async () => { const t = await M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? ''`); return /High$/.test(t) ? t : null; }, 4000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? null`));

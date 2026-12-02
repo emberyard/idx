@@ -1,7 +1,7 @@
 import { RENDERER } from '#config';
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 
-export type PickerRole = 'model' | 'mode' | 'profile' | 'settings' | 'effort';
+export type PickerRole = 'model' | 'mode' | 'profile' | 'settings' | 'effort' | 'account';
 export interface PickerBox {
   role: PickerRole;
   /** Rendered chip width. */
@@ -90,7 +90,7 @@ export function groupRoom(content: number, minSum: number, aside: readonly numbe
  * (`Clau…`, `Effort: Defa…`) at a normal composer width: it shows its whole label or only its icon (title and aria-label still name it).
  * Effort first (ticket 793: a dead or secondary word gives way before the CLI name), then Chat settings, then the CLI, then Model, Mode last.
  */
-export const ICON_ORDER: readonly PickerRole[] = ['effort', 'settings', 'profile', 'model', 'mode'];
+export const ICON_ORDER: readonly PickerRole[] = ['effort', 'account', 'settings', 'profile', 'model', 'mode'];
 
 /**
  * Which chips go icon-only so that the rest keep their full label. `aside` = widths of the toolbar's other in-flow items (the
@@ -145,6 +145,8 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
   el.querySelectorAll<HTMLElement>('[data-picker]').forEach((c) => {
     delete c.dataset.iconOnly;
     c.querySelector<HTMLElement>('[data-picker-label]')?.style.removeProperty('display');
+    // ticket 1573: the account chip's own steps: name and time first, then the figure too (mark only).
+    c.querySelectorAll<HTMLElement>('[data-picker-extra], [data-account-figure]').forEach((x) => x.style.removeProperty('display'));
   });
   const contentW = el.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight);
   const groupEl = el.querySelector<HTMLElement>('[data-pickers]');
@@ -159,6 +161,13 @@ export function measureToolbar(el: HTMLElement): ToolbarBox {
     f.chip.dataset.iconOnly = 'true';
     const label = f.chip.querySelector<HTMLElement>('[data-picker-label]');
     if (label) label.style.display = 'none';
+    // ticket 1573: the account chip keeps its percent ("74%") when only the words give way; the mark alone when even that does not fit.
+    f.chip.querySelectorAll<HTMLElement>('[data-picker-extra]').forEach((x) => { x.style.display = 'none'; });
+    if (f.role === 'account') {
+      const trail = f.chip.closest<HTMLElement>('[data-trail]');
+      const over = el.scrollWidth > el.clientWidth + 1 || (trail !== null && trail.scrollWidth > trail.clientWidth + 1);
+      if (over) { f.chip.dataset.iconOnly = 'mark'; f.chip.querySelectorAll<HTMLElement>('[data-account-figure]').forEach((x) => { x.style.display = 'none'; }); }
+    }
   }
   const raw = Array.from(el.querySelectorAll<HTMLElement>('[data-picker]')).map((chip) => {
     const label = chip.querySelector<HTMLElement>('[data-picker-label]');

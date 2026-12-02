@@ -1,7 +1,7 @@
 import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, type ChatActionId, keysFor } from '#config';
-import { fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { usePrefs } from '../theme/prefs';
+import { describe, expect, it } from 'vitest';
 import { formatShortcut } from '../lib/format';
 import { CommandPalette } from '../palette/CommandPalette';
 import { DEFAULT_NAV } from '../store/nav';
@@ -9,9 +9,6 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { SessionHeader } from './SessionHeader';
-
-// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 /*
  * ticket 529: the chat header menu, the sidebar chat row menu, a chat with no project's row menu and the command palette all offer
@@ -93,6 +90,7 @@ describe('chat menus agree (ticket 529)', () => {
     fireEvent.contextMenu(other);
     const otherTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    act(() => usePrefs.getState().update({ sidebarSide: 'chats' })); // ticket 1563: chats with no project are the Chats side
     fireEvent.contextMenu(screen.getByRole('button', { name: /Quick one/ }));
     const quickTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     side.unmount();

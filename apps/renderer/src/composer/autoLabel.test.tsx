@@ -83,7 +83,8 @@ describe('IDX-470: Cursor model menu, two groups', () => {
     const content = menu.textContent ?? '';
     expect(content.indexOf(MODELS.cursorGroups.included)).toBeGreaterThan(-1);
     expect(content.indexOf(MODELS.cursorGroups.billed)).toBeGreaterThan(content.indexOf(MODELS.cursorGroups.included));
-    const items = trayRows(menu).map((e) => e.textContent ?? '');
+    // ticket 1573: every agent is a group of the one list; the price groups are the Cursor ones.
+    const items = Array.from(menu.querySelectorAll('[role=group][aria-label^="Cursor"] [role=option]')).map((e) => e.textContent ?? '');
     const at = (id: string) => items.findIndex((t) => t.startsWith(id));
     // included rows (plan) come before every billed row
     for (const i of ['composer-2.5', 'composer-2.5-fast', 'cursor-grok-4.6-high']) for (const b of ['gpt-5.3-codex-high', 'claude-opus-5-thinking-high', 'gemini-3.7-flash-high']) expect(at(i)).toBeLessThan(at(b));

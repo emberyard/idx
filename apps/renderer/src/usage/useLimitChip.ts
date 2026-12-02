@@ -11,13 +11,13 @@ import { useNow } from '../lib/useNow';
  * ticket 1562: what is left on the account this chat uses and the time to its reset ("35% left · 1d 13h"), for the message box. Undefined when the account
  * reports no plan figure (never 0, never a guess), when it is switched off or not on this Mac, or when the agent has no plan windows.
  */
-export function useLimitChip(profile: Profile | undefined, model: string | null | undefined): { text: string; hover: string; low: boolean; reached: boolean } | undefined {
+export function useLimitChip(profile: Profile | undefined, model: string | null | undefined): { text: string; hover: string; low: boolean; reached: boolean; left: number; resetIn: string | undefined } | undefined {
   const usage = useAccountMeta((s) => (profile ? s.usage[profile.id] : undefined));
   const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
   return useMemo(() => {
     if (!profile || profile.off === true || profile.available === false || capabilitiesOf(profile).usageStyle !== 'plan-windows') return undefined;
     const row = limitsRow(profile.label, limitView(usage, now, { model: model ?? null }), now);
     const chip = limitChip(row);
-    return chip ? { ...chip, low: row.low, reached: row.reached } : undefined;
+    return chip && row.left !== undefined ? { ...chip, low: row.low, reached: row.reached, left: row.left, resetIn: row.resetIn } : undefined;
   }, [profile, usage, now, model]);
 }

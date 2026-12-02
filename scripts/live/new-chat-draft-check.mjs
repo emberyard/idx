@@ -129,15 +129,12 @@ try {
       const ready = await until('cli menu names the CLIs that are not ready', async () => {
         await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
         await M.eval(`document.querySelector('[data-picker=model]')?.click()`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
-        // IDX-1433: the tray's rail is one mark per agent (aria-label = its name); "Not set up" is in the mark's hover tooltip (chipTip), so hover each wanted mark for real.
-        const names = await M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); return m ? [...m.querySelectorAll('[data-switch-agent]')].map((b) => b.getAttribute('aria-label')) : []; })()`);
+        // ticket 1573: the tray lists models grouped by agent (the group heading is the agent's name); an agent that is not set up says so in its own line under the list.
+        const names = await M.eval(`(() => { const m = document.querySelector('[data-model-tray]'); return m ? [...m.querySelectorAll('[role=listbox] [role=group]')].map((g) => g.getAttribute('aria-label')).concat([...m.querySelectorAll('[data-not-ready-agent]')].map((e) => e.innerText.split(':')[0])) : []; })()`);
         const tips = [];
         for (const n of need) {
-          const at = await M.eval(`(() => { const b = [...document.querySelectorAll('[data-model-tray] [data-switch-agent]')].find((x) => x.getAttribute('aria-label') === ${JSON.stringify(n)}); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
-          if (!at) continue;
-          await M.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
-          const tip = await until(`tooltip of ${n}`, () => M.eval(`(() => { const t = document.querySelector('[role=tooltip]'); return t ? t.innerText.replace(/\\s+/g, ' ') : null; })()`), 3000, 150).catch(() => '');
-          tips.push(`${n}: ${tip}`);
+          const tip = await M.eval(`(() => { const e = [...document.querySelectorAll('[data-model-tray] [data-not-ready-agent]')].find((x) => x.innerText.startsWith(${JSON.stringify(n)} + ':')); return e ? e.innerText.replace(/\\s+/g, ' ') : null; })()`);
+          if (tip) tips.push(`${n}: ${tip}`);
         }
         text = `${names.join(' | ')} || ${tips.join(' | ')}`;
         if (process.env.IDX_DBG) log('DBG tray', text.slice(0, 600));

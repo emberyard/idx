@@ -1,12 +1,11 @@
-// Ticket 1379 (#1335): the model picker is one compact column. The agent rail is gone, and with it one row per account
-// (`[data-switch-account]`, `[data-switch-suggest]`, `[data-in-use]`, `[data-limit]`). What the suites read instead:
-//   - a slim row of agent marks, `[data-model-tray] [data-switch-agent=<agent>]` (aria-label = the agent's name, aria-pressed when it
-//     narrows the list), with a `[data-limit-mark=<tone>]` dot when one of its accounts is limited or low;
-//   - ticket 1402: an agent with several accounts shows ONE model list, of the account in view, under an account row
-//     (`[data-account-row]`, one `[data-account-pick=<id>]` button per account: its short name, `[data-account-limit]`, aria-pressed = in
-//     view, `data-in-use` = the chat's own); Switch agent opens with the suggested account in view, its list under the heading
-//     "Claude · Work · 80% left" and its first model highlighted (aria-selected);
-//   - a model row's DOM id ends in `-opt-<accountId>:<model>`, and the chat's current row carries the "In use" check.
+// Ticket 1573: the account is its own control and the model picker is one list grouped by agent. What the suites read:
+//   - the model tray, `[data-model-tray]`: a listbox of groups (Starred, then one group per agent with its mark, then "On this Mac");
+//     a model row's DOM id ends in `-opt-<accountId>:<model>`, the chat's current row carries the "In use" check; an agent that is not set up
+//     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (beside the
+//     list, or under it in a narrow window) for the highlighted model, and only models that take effort have them;
+//   - the account control, `[data-account-chip]` (aria-label "Account: <name>, <left>"), only when the agent has several accounts; its menu
+//     `[data-account-menu]` has one `[data-account-row=<id>]` (role radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words)
+//     per account, grouped by agent.
 // Each export is a plain page function: suites pass it to M.eval as `(${fn})(args)`, and the renderer test runs the same function on the
 // real picker (apps/renderer/src/composer/switcher/livePickerDom.test.tsx), so a later markup change fails a fast test, not only a live run.
 
@@ -29,32 +28,40 @@ export function trayGroups(inUseLabel) {
   });
 }
 
-/** Ticket 1402: the open tray's account row: each account's id, short name, limit words, whether it is in view and whether the chat uses it. */
+/** Ticket 1573: the open account menu: each account's id, short name, limit words, whether the chat uses it (`pressed` and `inUse` both say so). Empty while the menu is closed. */
 export function accountRow() {
-  const row = document.querySelector('[data-model-tray] [data-account-row]');
-  if (!row) return [];
+  const menu = document.querySelector('[data-account-menu]');
+  if (!menu) return [];
   const text = (e) => String(e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  return [...row.querySelectorAll('[data-account-pick]')].map((b) => {
-    const lim = b.querySelector('[data-account-limit]');
-    return {
-      id: b.getAttribute('data-account-pick'), name: text(b.querySelector('.font-medium')), limit: text(lim),
-      hot: !!lim && /attn|danger/.test(lim.className), pressed: b.getAttribute('aria-pressed') === 'true', inUse: b.hasAttribute('data-in-use'),
-    };
+  return [...menu.querySelectorAll('[data-account-row]')].map((b) => {
+    const lim = b.querySelector('[data-account-left]');
+    const on = b.getAttribute('aria-checked') === 'true';
+    return { id: b.getAttribute('data-account-row'), name: text(b.querySelector('[data-account-name]')), limit: text(lim), hot: !!lim && /attn|danger/.test(lim.className), pressed: on, inUse: on };
   });
 }
 
-/** An agent's mark in the open tray: pressed (it narrows the list) and its limit dot, or null when the tray has no mark for it. */
+/** Ticket 1573: the account control's chip (null when the agent has one account): its limit state and words. */
 export function agentMark(agent) {
-  const m = document.querySelector(`[data-model-tray] [data-switch-agent="${agent}"]`);
-  return m ? { pressed: m.getAttribute('aria-pressed') === 'true', limit: m.querySelector('[data-limit-mark]')?.getAttribute('data-limit-mark') ?? null, label: m.getAttribute('aria-label') ?? '' } : null;
+  const chip = document.querySelector('[data-account-chip]');
+  if (!chip) return null;
+  const mine = chip.querySelector(`[data-cli-mark="${agent}"]`) !== null;
+  const fig = chip.querySelector('[data-account-figure]');
+  return { pressed: false, limit: chip.hasAttribute('data-reached') ? 'limited' : chip.hasAttribute('data-low') ? 'near' : (fig ? 'ok' : null), label: chip.getAttribute('aria-label') ?? '', agent: mine ? agent : null };
 }
 
-/** Narrow the open tray to one agent (its accounts become headings). True once it is narrowed. */
+/**
+ * Open the account menu (what the suites used to call narrowing the list to one agent: its accounts are then listed). The model tray is closed first.
+ * True once the menu is open; call it again inside `until` when it returns false.
+ */
 export function showAgent(agent) {
-  const m = document.querySelector(`[data-model-tray] [data-switch-agent="${agent}"]`);
-  if (!m) return false;
-  if (m.getAttribute('aria-pressed') !== 'true') m.click();
-  return true;
+  void agent;
+  if (document.querySelector('[data-account-menu]')) return true;
+  const tray = document.querySelector('[data-model-tray]');
+  if (tray) { (tray.querySelector('[data-model-search]') ?? tray).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return false; }
+  const chip = document.querySelector('[data-account-chip]');
+  if (!chip) return false;
+  chip.click();
+  return false;
 }
 
 /**
@@ -71,9 +78,10 @@ export function closeTray() {
 
 /**
  * One poll of "pick this row" in an open menu or the model tray. Returns true once a row was clicked (and the tray, which stays open after a pick, closed with Esc); call it again (inside `until`) when it
- * returns false: a click on an agent mark narrows the list first, and the row is picked on the next poll.
- * - `account` ({ id, agent }): the first enabled model row of that account (an account switch, or the account of a draft).
- * - else `re`: a menu row or model row whose text matches; else the agent mark whose name matches, then that agent's first enabled row.
+ * returns false.
+ * - `account` ({ id, agent }): the first enabled model row of that account in the model tray when it lists one (an agent's account in view, or another agent's);
+ *   else the account control's row for it (ticket 1573: the chip's menu is opened first; a started chat's move asks the account-move warning at once: that is the pick).
+ * - else `re`: a menu row, account row or model row whose text matches; else the model group whose heading (the agent's name) matches, then its first enabled row.
  */
 export function pickInTray(re, account) {
   // Ticket 1402: a page function is sent as its own source (`(${pickInTray})(…)`), so it cannot call closeTray: that call threw a
@@ -88,42 +96,53 @@ export function pickInTray(re, account) {
   const enabled = (o) => o.getAttribute('aria-disabled') !== 'true';
   const text = (e) => String(e.innerText ?? e.textContent ?? '').trim();
   if (account) {
-    if (!tray) return false;
-    const mine = [...tray.querySelectorAll('[role=option]')].find((o) => enabled(o) && (o.id || '').includes(`-opt-${account.id}:`));
+    const mine = tray ? [...tray.querySelectorAll('[role=option]')].find((o) => enabled(o) && (o.id || '').includes(`-opt-${account.id}:`)) : undefined;
     if (mine) { mine.click(); closeTray(); return true; }
-    // Ticket 1402: the account row switches in one click (a started chat: the account-move warning takes the tray's place).
-    const pick = tray.querySelector(`[data-account-row] [data-account-pick="${account.id}"]`);
-    // A started chat's move asks the account-move warning at once: that is the pick. Anything else (a new chat takes the account, another
-    // agent's account or the chat's own only comes into view) is followed by a row pick on the next poll, which closes the tray.
-    if (pick && pick.getAttribute('aria-pressed') !== 'true') { const act = pick.getAttribute('data-account-act'); pick.click(); return act === 'move'; }
-    if (pick) return false;
-    const mark = tray.querySelector(`[data-switch-agent="${account.agent}"]`);
-    if (mark && mark.getAttribute('aria-pressed') !== 'true') mark.click();
-    return false;
+    const menu = document.querySelector('[data-account-menu]');
+    if (!menu) {
+      if (tray) { closeTray(); return false; }
+      document.querySelector('[data-account-chip]')?.click();
+      return false;
+    }
+    const row = menu.querySelector(`[data-account-row="${account.id}"]`);
+    if (!row) return false;
+    if (row.getAttribute('aria-checked') === 'true') { menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; }
+    row.click();
+    return true;
   }
   const rx = new RegExp(re);
-  const hit = [...document.querySelectorAll('[role^=menuitem], [role=option]')].find((e) => enabled(e) && rx.test(text(e)));
+  // Ticket 1573: a new chat lists every agent, each with its own Default row: a text match prefers the rows of the account the chat (or its draft) is on.
+  const st = window.__idxTest?.getState?.();
+  const sid = st?.activeSessionByProject?.[st?.activeProjectId];
+  const pid = (sid && st?.sessions?.[sid]?.profileId) || st?.draft?.profileId;
+  const all = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-account-row]')].filter((e) => enabled(e) && rx.test(text(e)));
+  const hit = all.find((e) => pid && (e.id || '').includes(`-opt-${pid}:`)) ?? all[0];
   if (hit) { hit.click(); closeTray(); return true; }
   if (!tray) return false;
-  const mark = [...tray.querySelectorAll('[data-switch-agent]')].find((m) => rx.test(m.getAttribute('aria-label') ?? ''));
-  if (!mark) return false;
-  if (mark.getAttribute('aria-pressed') !== 'true') { mark.click(); return false; }
-  const first = [...tray.querySelectorAll('[role=listbox] [role=option]')].find(enabled);
+  const group = [...tray.querySelectorAll('[role=listbox] [role=group]')].find((g) => rx.test(g.getAttribute('aria-label') ?? ''));
+  const first = group ? [...group.querySelectorAll('[role=option]')].find(enabled) : undefined;
   if (first) { first.click(); closeTray(); return true; }
+  // Ticket 1573: a started chat lists only its own agent; another agent's models come with a search (which reaches every agent), picked on the next poll.
+  const input = tray.querySelector('[data-model-search]');
+  const needle = String(re).replace(/[\^$\\]/g, '');
+  if (!group && input && needle && input.value !== needle) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, needle);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
   return false;
 }
 
 /**
- * IDX-1433 (ticket 1388, #1345): the open tray's Effort row (`[data-switch-options]`) for the model in use. `none` = dimmed with "No effort setting for this model";
+ * IDX-1433 (ticket 1388, #1345; ticket 1573): the open tray's effort panel (`[data-effort-panel]`) for the highlighted model (the model in use until the pointer or keys move). `none` = dimmed with "No effort setting for this model";
  * `levels` = the segments' labels in order; `current` = the picked one (null = the agent's default); `canReset` = the "Agent default" button is showing. Null when the tray is closed.
  */
 export function effortRow() {
-  const row = document.querySelector('[data-model-tray] [data-switch-options]');
+  const row = document.querySelector('[data-model-tray] [data-effort-panel]');
   if (!row) return null;
   const text = (e) => String(e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const radios = [...row.querySelectorAll('[role=radio]')];
   return {
-    none: row.hasAttribute('data-effort-none'),
+    none: row.hasAttribute('data-effort-none') || radios.length === 0,
     levels: radios.map(text),
     current: text(radios.find((r) => r.getAttribute('aria-checked') === 'true')) || null,
     canReset: !!row.querySelector('[data-effort=default]'),
@@ -132,7 +151,7 @@ export function effortRow() {
 
 /** IDX-1433: pick one effort level (by its label) in the open tray's Effort row, or `'default'` for the "Agent default" button. True when clicked. */
 export function pickEffort(level) {
-  const row = document.querySelector('[data-model-tray] [data-switch-options]');
+  const row = document.querySelector('[data-model-tray] [data-effort-panel]');
   if (!row) return false;
   if (level === 'default') { const b = row.querySelector('[data-effort=default]'); if (!b) return false; b.click(); return true; }
   const r = [...row.querySelectorAll('[role=radio]')].find((e) => String(e.innerText ?? e.textContent ?? '').replace(/\s+/g, ' ').trim() === level);

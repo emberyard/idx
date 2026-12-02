@@ -200,10 +200,11 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     await pickAgent(user, /^Gemini/);
     await user.keyboard('{Escape}');
     // The Claude pick is not a Gemini model: back to Auto; Claude's "auto" mode has no Gemini twin: the draft takes the mode a Gemini chat starts in (nothing remembered: the Settings default).
-    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: null, mode: 'accept-edits', profileId: 'gemini' })); // A new Gemini chat uses the remembered mode, or the Settings default when nothing is remembered.
+    await vi.waitFor(() => expect(store.getState().draft).toMatchObject({ model: 'auto', mode: 'accept-edits', profileId: 'gemini' })); // A new Gemini chat uses the remembered mode, or the Settings default when nothing is remembered.
     const gtray = await openModelTray(user);
     expect(trayRow(gtray, /Gemini 3\.1 Pro · Preview/)).toBeInTheDocument();
-    expect(within(gtray).queryByRole('option', { name: /Fam A/ })).toBeNull();
+    // ticket 1573: a new chat lists every agent, each under its own heading; Gemini's heading holds no Claude model.
+    expect(within(within(gtray).getByRole('group', { name: 'Gemini' })).queryByRole('option', { name: /Fam A/ })).toBeNull();
     expect(document.body.textContent).not.toMatch(/after start|once a chat starts/i);
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
@@ -214,7 +215,7 @@ describe('ticket 98: a new chat shows the chosen agent’s real models and modes
     await pickAgent(user, /^Claude/);
     const ctray = await openModelTray(user);
     expect(await within(ctray).findByRole('option', { name: /^Fam A 5\.5/ })).toBeInTheDocument();
-    expect(within(ctray).queryByRole('option', { name: /Gemini 3\.1/ })).toBeNull();
+    expect(within(within(ctray).getByRole('group', { name: 'Claude' })).queryByRole('option', { name: /Gemini 3\.1/ })).toBeNull();
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: /^Mode:/ }));
     expect(modeLabels()).toEqual(['Ask first', 'Edits only', 'Plan only', 'Run without asking']);

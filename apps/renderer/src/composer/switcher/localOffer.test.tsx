@@ -1,4 +1,4 @@
-import { ACCOUNTS } from '#config';
+import { ACCOUNTS, MODEL_SWITCHER } from '#config';
 import { waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ModelInfo, Profile } from '../../host/rpc';
@@ -44,12 +44,10 @@ describe('IDX-1371 local models with zero setup', () => {
     const { client, profiles } = host(LOCAL);
     const { user, store } = renderWithIdx(<Composer />, { client, state: state([...profiles]) });
     const tray = await openModelTray(user);
-    // Ticket 1402: the Claude chip shows its account row, the offer among the accounts; choosing it shows its models (nothing is created).
-    await user.click(within(tray).getByRole('button', { name: 'Claude' }));
-    const offer = await within(tray).findByRole('button', { name: new RegExp(`^${ACCOUNTS.custom.localOffer.label.replace(/[()]/g, '\\$&')}`) });
-    expect(offer.closest('[data-account-row]')).not.toBeNull();
-    await user.click(offer);
-    expect(client.calls.some((c) => c.method === 'account.create')).toBe(false); // nothing created by looking
+    // ticket 1573: the offer's models are listed in their own group "On this Mac" (nothing is created by looking); it is not an account in the account menu.
+    const local = await within(tray).findByRole('group', { name: MODEL_SWITCHER.copy.localGroup });
+    expect(local).toBeInTheDocument();
+    expect(client.calls.some((c) => c.method === 'account.create')).toBe(false);
     const row = trayRows(tray).find((r) => r.textContent?.includes('lumen-chat:70b'))!;
     await user.click(row);
     await waitFor(() => expect(client.calls.find((c) => c.method === 'account.create')?.params).toEqual({
@@ -66,6 +64,7 @@ describe('IDX-1371 local models with zero setup', () => {
     const { user } = renderWithIdx(<Composer />, { client, state: state([...profiles]) });
     const tray = await openModelTray(user);
     await waitFor(() => expect(client.calls.some((c) => c.method === 'account.localOffer')).toBe(true));
+    expect(within(tray).queryByRole('group', { name: MODEL_SWITCHER.copy.localGroup })).toBeNull();
     expect(within(tray).queryByRole('button', { name: /Ollama/ })).toBeNull();
   });
 });
