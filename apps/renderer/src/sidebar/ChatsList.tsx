@@ -36,6 +36,7 @@ import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useRe
 import { useStableOrder } from './stableOrder';
 import { keepIds } from './listKeep';
 import { chatTucked, tuckMsOf } from '../store/tuckAway';
+import { useTuckNow } from './useProjectTucked';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
@@ -163,6 +164,7 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
   const parkedIds = usePrefs((p) => p.parked);
   const snoozeIds = useIdx((s) => s.snoozes);
   const tuckDays = usePrefs((p) => p.tuckAwayDays);
+  const tuckNow = useTuckNow(now);
   const marks = usePrefs((p) => p.turnMarks);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const hideRev = useTryHideRev();
@@ -193,14 +195,14 @@ export function ChatsList({ labelled = false }: { /** Design v5: the "Recents" l
     const afterMs = tuckMsOf(tuckDays);
     const unread = new Set(store.getState().attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
     const tuckKeep = { waiting: new Set(waitingAll.map((w) => w.sessionId)), unread, flagged: new Set(Object.keys(marks).filter((id) => marks[id]?.flagAt !== undefined)), snoozed: new Set<string>(), front: new Set<string>() };
-    const isTucked = (r: ChatRow) => afterMs !== null && r.session !== undefined && !must(r) && !isParked(r) && !isSnoozed(r) && chatTucked(r.session, { afterMs, now: Date.now() }, tuckKeep);
+    const isTucked = (r: ChatRow) => afterMs !== null && r.session !== undefined && !must(r) && !isParked(r) && !isSnoozed(r) && chatTucked(r.session, { afterMs, now: tuckNow }, tuckKeep);
     const tuckedRows = open ? rows.filter(isTucked) : [];
     const listed = listed0.filter((r) => !tuckedRows.includes(r));
     if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[], tuckedRows: [] as ChatRow[] };
     let room = Math.max(0, cap + extra - listed.filter(must).length);
     const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
     return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows, tuckedRows };
-  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds, tuckDays, marks, waitingAll, now]);
+  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds, tuckDays, marks, waitingAll, tuckNow]);
   // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
   const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`, { newOnTop: true });
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);

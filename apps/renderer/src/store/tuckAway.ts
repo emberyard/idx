@@ -41,3 +41,9 @@ export function projectTucked(chats: readonly Pick<Session, 'id' | 'pinned' | 's
   const newest = Math.max(...chats.map(lastAt));
   return !(openedAt !== undefined && openedAt > newest);
 }
+
+/**
+ * ticket 1571: the clock the rule reads. While the pointer or keyboard focus is in the sidebar (the stable-order hold) it stays at the last value seen
+ * outside the hold, so a chat that crosses the limit does not move into the fold under the pointer; the hold ends and the clock catches up.
+ */
+export const tuckClock = (holding: boolean, now: number, lastFree: number | null): number => (holding && lastFree !== null ? Math.min(lastFree, now) : now);

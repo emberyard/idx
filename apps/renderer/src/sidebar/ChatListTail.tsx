@@ -13,6 +13,7 @@ import { ShowAllChats } from './ProjectRow';
 import { useChatOrder } from './useChatOrder';
 import { keepListed } from './listKeep';
 import { tuckMsOf } from '../store/tuckAway';
+import { useTuckNow } from './useProjectTucked';
 import { LABEL_PAD, LABEL_PAD_NESTED, ROW_NESTED } from './geometry';
 import { Button, Row } from '../ui';
 import { wakeWords } from '../lib/snoozeTime';
@@ -31,7 +32,8 @@ export function useChatListLimits(): { cap: number } {
  * ticket 563: one project's chats as the sidebar lists them (This project and every Open projects row alike): pinned, the listed recent ones
  * in the order to show (Recent by default, or your manual order), and the state of the rows after them (See more, N older chats).
  */
-export function useProjectChatList(projectId: string, chats: readonly Session[], activeSession: string | null, now: number) {
+export function useProjectChatList(projectId: string, chats: readonly Session[], activeSession: string | null, nowRaw: number) {
+  const now = useTuckNow(nowRaw);
   const sessions = useIdx((s) => s.sessions);
   const attention = useIdx((s) => s.attention);
   const permissions = useIdx((s) => s.permissions);

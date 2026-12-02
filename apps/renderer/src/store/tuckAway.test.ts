@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DAY_MS, TUCK_AWAY } from '#config';
 import { makeAttention, makeSession } from '../test/fixtures';
 import { chatSections } from './selectors';
-import { chatTucked, projectTucked, tuckMsOf, type TuckKeep } from './tuckAway';
+import { chatTucked, projectTucked, tuckClock, tuckMsOf, type TuckKeep } from './tuckAway';
 
 const now = 1_800_000_000_000;
 const rule = { afterMs: DAY_MS, now };
@@ -77,5 +77,20 @@ describe('ticket 1571 projectTucked', () => {
   it("the person's own opening wins until the project has new activity", () => {
     expect(projectTucked(idle, rule, none, now - 1000)).toBe(false);
     expect(projectTucked(idle, rule, none, now - 3 * DAY_MS)).toBe(true); // opened before the newest activity: closed again
+  });
+});
+
+describe('ticket 1571 tuckClock (nothing folds under the pointer)', () => {
+  it('while held the clock stays at the last free value; free it follows now; it never runs ahead', () => {
+    expect(tuckClock(false, now, now - 1000)).toBe(now);
+    expect(tuckClock(true, now, now - 1000)).toBe(now - 1000);
+    expect(tuckClock(true, now, null)).toBe(now);
+    expect(tuckClock(true, now - 5000, now)).toBe(now - 5000);
+  });
+  it('a chat that crosses the limit while held is not tucked until the hold ends', () => {
+    const c = chat('a', DAY_MS - 500);
+    const free = now - 1000;
+    expect(chatTucked(c, { afterMs: DAY_MS, now: tuckClock(true, now + 1000, free) }, none)).toBe(false);
+    expect(chatTucked(c, { afterMs: DAY_MS, now: tuckClock(false, now + 1000, free) }, none)).toBe(true);
   });
 });

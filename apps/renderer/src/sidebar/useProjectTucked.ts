@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useContext, useMemo, useRef } from 'react';
+import { SidebarHold } from './stableOrder';
 import { useIdx } from '../store/context';
 import { projectChats } from '../store/selectors';
 import { waitingChats } from '../store/needsYou';
-import { projectTucked, tuckMsOf } from '../store/tuckAway';
+import { projectTucked, tuckClock, tuckMsOf } from '../store/tuckAway';
 import { usePrefs } from '../theme/prefs';
 import { keptIn } from './listKeep';
 
@@ -11,7 +12,17 @@ import { keptIn } from './listKeep';
  * newest activity. The project then shows closed, whatever its stored fold says; the stored fold is never changed, so new activity opens it again by itself.
  * Never touches the project tabs or the project list.
  */
-export function useProjectTucked(projectId: string, activeSession: string | null, now: number): boolean {
+/** ticket 1571: `now` held still while the sidebar is held (pointer or focus in it), so nothing folds under the pointer. */
+export function useTuckNow(now: number): number {
+  const holding = useContext(SidebarHold);
+  const lastFree = useRef<number | null>(null);
+  const t = tuckClock(holding, now, lastFree.current);
+  if (!holding) lastFree.current = now;
+  return t;
+}
+
+export function useProjectTucked(projectId: string, activeSession: string | null, nowRaw: number): boolean {
+  const now = useTuckNow(nowRaw);
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
