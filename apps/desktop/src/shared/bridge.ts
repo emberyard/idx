@@ -38,7 +38,7 @@ export interface WindowPatch { projectIds?: string[] | undefined; activeProjectI
 export type MoveOutcome = { ok: true; windowId: string } | { ok: false; reason: string; needsUnlock?: true; windowId?: string };
 /** IDX-7: what can be popped out of a project window (protocol `ViewSpec`). */
 export type ViewKind = 'session' | 'terminal' | 'diff' | 'file' | 'browser';
-export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined; tabId?: string | undefined }
+export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined; tabId?: string | undefined; master?: 'project' | 'app' | undefined }
 export interface ViewSpec { kind: ViewKind; projectId: string; ref: ViewRef }
 /** A popped-out view as main hands it to the window it docked into. */
 export interface DockedView extends ViewSpec { id: string; windowId: string; homeWindowId: string | null }
