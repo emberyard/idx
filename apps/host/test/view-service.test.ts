@@ -119,4 +119,16 @@ describe('ViewService (IDX-7)', () => {
     env.deps.db.prepare("INSERT INTO views (id, kind, project_id, ref, target_key, window_id, home_window_id, created_at) VALUES ('bad', 'session', 'p1', '{nope', 'session:bad', 'vw9', NULL, 2)").run();
     expect(views.list()).toEqual([good]);
   });
+
+  it('IDX-1587: a CEO or Team Lead popped out by role is one placement, found by role and by its chat id', () => {
+    env = makeTestEnv();
+    const views = new ViewService(env.deps);
+    env.deps.db.prepare("INSERT INTO master_chats (project_id, session_id, created_at) VALUES ('p1', 'm1', 1), ('*', 'c1', 1)").run();
+    const lead = views.open({ spec: { kind: 'session', projectId: 'p1', ref: { master: 'project' } }, windowId: 'vw1', homeWindowId: 'w1' }).view;
+    const ceo = views.open({ spec: { kind: 'session', projectId: 'p1', ref: { master: 'app' } }, windowId: 'vw2', homeWindowId: 'w1' }).view;
+    expect(views.open({ spec: { kind: 'session', projectId: 'p1', ref: { master: 'project' } }, windowId: 'vw3', homeWindowId: 'w1' }).existing).toBe(true);
+    expect(views.locate({ sessionId: 'm1' })).toEqual(lead);
+    expect(views.locate({ sessionId: 'c1' })).toEqual(ceo);
+    expect(views.locate({ sessionId: 'other' })).toBeNull();
+  });
 });
