@@ -272,7 +272,7 @@ export const MASTER_CHAT = {
     ownerHasItem: 'That chat already owns an item. Change that item instead of adding another.',
     itemNotOpen: 'That item is closed. Start the worker without an item, or reopen the item first.',
     itemElsewhere: 'That item is not in this chat\'s project.',
-    otherProject: 'A project master works only in its own project. Ask the all-projects master for work in another project.',
+    otherProject: `A ${R.teamLead} works only in its own project. Ask the ${R.ceo} for work in another project.`,
     // The app's own attention words (ATTENTION_STATE) where it has one, so the master repeats the app's vocabulary.
     state: { needs_you: ATTENTION_STATE.states.needs_you.word, stuck: 'Stuck', working: ATTENTION_STATE.states.running.word, open: 'Open', done: 'Done' } as Readonly<Record<WorkState, string>>,
     update: { needs_you: 'Needs you', failed: 'Failed', review: 'Ready for review', done: 'Done' } as Readonly<Record<WorkUpdateKind, string>>,
