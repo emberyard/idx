@@ -34,7 +34,7 @@ export interface ObserverFacts {
   attentionSince: number | null;
   /** The failed tool steps at the end of the current turn, with the time the threshold-th one failed (see `trailingFailures`). */
   failures: Failures;
-  /** IDX-1519: what the chat's replies cost since the person's expectation was set, each reply once (`chatCostSince`); null = no reply since then reported a cost (never zero). */
+  /** ticket 1519: what the chat's replies cost since the person's expectation was set, each reply once (`chatCostSince`); null = no reply since then reported a cost (never zero). */
   costSinceUsd: number | null;
   expect?: Expectation | undefined;
   off: readonly string[];
@@ -73,7 +73,7 @@ export function trailingFailures(messages: readonly Message[] | undefined): Fail
   return { run: times.length, times: times.reverse() };
 }
 
-/** IDX-1519: the chat's cost so far, each reply once (the shared rule in `@idx/protocol/measured`); null when no reply reported one. */
+/** ticket 1519: the chat's cost so far, each reply once (the shared rule in `@idx/protocol/measured`); null when no reply reported one. */
 export function measuredCost(messages: readonly Message[] | undefined, agent: string | undefined): number | null {
   return chatCostTotal(messages ?? [], agent);
 }

@@ -39,7 +39,7 @@ function addChat(db: Db, id: string, kind: string, replies: readonly Reply[], op
 }
 
 const partOf = (db: Db, mid: string): Record<string, unknown> => (JSON.parse((db.prepare('SELECT parts FROM messages WHERE id = ?').get(mid) as { parts: string }).parts) as Array<Record<string, unknown>>).find((p) => p.type === 'usage')!;
-const evOf = (db: Db, mid: string) => db.prepare('SELECT cost_usd, cost_usd_first, cost_source FROM usage_events WHERE id = ?').get(`turn:${mid}`) as { cost_usd: number | null; cost_usd_first: number | null; cost_source: string } | undefined;
+const evOf = (db: Db, mid: string) => db.prepare('SELECT e.cost_usd, f.cost_usd_first, e.cost_source FROM usage_events e LEFT JOIN cost_repair_events f ON f.event_id = e.id WHERE e.id = ?').get(`turn:${mid}`) as { cost_usd: number | null; cost_usd_first: number | null; cost_source: string } | undefined;
 const costs = (db: Db, ids: readonly string[]): Array<number | null> => ids.map((id) => partOf(db, id)['costUsd'] as number | null);
 const snapshot = (db: Db) => ({
   messages: db.prepare('SELECT id, parts FROM messages ORDER BY id').all(),
@@ -285,7 +285,7 @@ describe('alerts read each reply once (IDX-1519)', () => {
 });
 
 describe('migration from the previous schema (IDX-1519)', () => {
-  it('adds the audit column and the repair table to a database one version behind, keeps its rows, and the repair then runs on it', () => {
+  it('adds the audit and repair tables to a database one version behind, keeps its rows, and the repair then runs on it', () => {
     const db = new Database(':memory:');
     db.pragma('foreign_keys = OFF');
     for (let v = 0; v < migrations.length - 1; v++) { db.exec(migrations[v]!); db.pragma(`user_version = ${v + 1}`); }
@@ -297,12 +297,13 @@ describe('migration from the previous schema (IDX-1519)', () => {
     expect(() => db.prepare('SELECT cost_usd_first FROM usage_events').all()).toThrow();
     expect(migrate(db as Db)).toBe(migrations.length);
     expect(db.pragma('user_version', { simple: true })).toBe(migrations.length);
-    const cols = (db.prepare('PRAGMA table_info(usage_events)').all() as Array<{ name: string }>).map((c) => c.name);
+    const cols = (db.prepare('PRAGMA table_info(cost_repair_events)').all() as Array<{ name: string }>).map((c) => c.name);
     expect(cols).toContain('cost_usd_first');
+    expect((db.prepare('PRAGMA table_info(usage_events)').all() as Array<{ name: string }>).map((c) => c.name)).not.toContain('cost_usd_first'); // no column added to a shipped table
     expect(db.prepare('SELECT COUNT(*) AS n FROM cost_repair').get()).toEqual({ n: 0 });
     // the migration itself rewrote nothing (that is the background repair's job, after the backup)
     expect(db.prepare('SELECT COUNT(*) AS n, SUM(cost_usd) AS s FROM usage_events').get()).toEqual(before);
-    expect((db.prepare('SELECT COUNT(*) AS n FROM usage_events WHERE cost_usd_first IS NOT NULL').get() as { n: number }).n).toBe(0);
+    expect(db.prepare('SELECT COUNT(*) AS n FROM cost_repair_events').get()).toEqual({ n: 0 });
     new CostRepair(db as Db).runAll();
     expect((db.prepare('SELECT SUM(cost_usd) AS s FROM usage_events').get() as { s: number }).s).toBeCloseTo(3.1, 6);
   });

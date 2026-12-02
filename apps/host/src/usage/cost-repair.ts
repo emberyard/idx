@@ -11,7 +11,7 @@ import type { Db } from '../db/database.js';
  * What it writes, per chat, in one short transaction:
  *  - the usage part of each message whose cost differs: `costUsd` becomes the corrected figure and `costAsStoredUsd` keeps the figure first
  *    stored (audit and undo; its presence marks the reply as repaired, so no reader corrects it again);
- *  - the matching `usage_events` row: `cost_usd` corrected, `cost_usd_first` the figure first stored;
+ *  - the matching `usage_events` row: `cost_usd` corrected, the figure first stored kept in `cost_repair_events`;
  *  - one `cost_repair` row for the chat. A chat with a row is skipped by the repair and passed through by the SQL read, so a second run changes nothing.
  * Never touched: token counts, `totalCostUsd`, any reply with no total, a null cost or a cost that was not reported. A reported figure never
  * becomes 0 and "not reported" never becomes 0.
@@ -21,7 +21,7 @@ import type { Db } from '../db/database.js';
  * Grok does report a cost when it has one, so a stored 0 cannot be told apart from a reported 0 (a free model); it is never guessed.
  *
  * The repair is data work, so it never runs inside the schema migration (a 460 MB database must not hold the host's start): the migration only
- * adds the columns and the `cost_repair` table (so the backup-before-migration runs first), and this runs in the background after start, one chat
+ * adds the `cost_repair_events` and `cost_repair` tables (so the backup-before-migration runs first), and this runs in the background after start, one chat
  * at a time, giving the event loop back between chunks. A crash leaves the chats not yet marked, so the next start continues.
  */
 export const COST_REPAIR = {
@@ -115,8 +115,9 @@ export class CostRepair {
       const plan = planChat(this.db, sessionId, kind);
       const upd = this.db.prepare('UPDATE messages SET parts = ? WHERE id = ?');
       for (const [id, parts] of plan.rewrite) upd.run(parts, id);
-      const ev = this.db.prepare(`UPDATE usage_events SET cost_usd_first = COALESCE(cost_usd_first, cost_usd), cost_usd = ?, cost_source = CASE WHEN ? IS NULL THEN 'none' ELSE 'cli' END WHERE id = ? AND kind = 'turn'`);
-      for (const c of plan.changes) ev.run(c.to, c.to, `turn:${c.messageId}`);
+      const keep = this.db.prepare(`INSERT OR IGNORE INTO cost_repair_events (event_id, cost_usd_first) SELECT id, cost_usd FROM usage_events WHERE id = ? AND kind = 'turn'`);
+      const ev = this.db.prepare(`UPDATE usage_events SET cost_usd = ?, cost_source = CASE WHEN ? IS NULL THEN 'none' ELSE 'cli' END WHERE id = ? AND kind = 'turn'`);
+      for (const c of plan.changes) { const id = `turn:${c.messageId}`; keep.run(id); ev.run(c.to, c.to, id); }
       this.db.prepare('INSERT INTO cost_repair (session_id, done_at, replies, changed, rule) VALUES (?, ?, ?, ?, ?)').run(sessionId, now, plan.replies, plan.changes.length, COST_REPAIR.rule);
       return plan.changes.length;
     })();
