@@ -13,8 +13,8 @@ describe('iconOnlyRoles', () => {
   it('an unmeasured toolbar changes nothing', () => {
     expect(iconOnlyRoles(ROW, 0, [90], 4).size).toBe(0);
   });
-  it('gives up words in order: Effort, Chat settings, CLI, Model, Mode', () => {
-    expect(ICON_ORDER).toEqual(['effort', 'settings', 'profile', 'model', 'mode']);
+  it('gives up words in order: Effort, Account, Chat settings, CLI, Model, Mode', () => {
+    expect(ICON_ORDER).toEqual(['effort', 'account', 'settings', 'profile', 'model', 'mode']);
     const aside = [90];
     const room = (n: number) => full + 4 + 90 - n; // content that is `n` px short of holding everything
     expect([...iconOnlyRoles(ROW, room(10), aside, 4)]).toEqual(['effort']);

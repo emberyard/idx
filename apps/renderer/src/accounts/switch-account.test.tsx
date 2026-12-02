@@ -51,12 +51,11 @@ describe('IDX-288 per-project default account', () => {
   });
 });
 
-/** Ticket 1379: the Claude chip lists each account as a heading; a model under Work moves the chat there. */
+/** Ticket 1573: the account control lists each account of the chat's agent; one click on another asks the account-move warning. */
 async function pickOtherAccount(user: Parameters<typeof openModelTray>[0], name: string): Promise<void> {
-  const tray = await openModelTray(user, /^Agent: Claude · Main/);
-  // Ticket 1402: the account row under the agent marks; one click on another account of this agent asks the account-move warning.
-  const row = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.accountRow('Claude') });
-  await user.click(within(row).getByRole('button', { name: new RegExp(`^${name}`) }));
+  if (!screen.queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel })) await user.click(await screen.findByRole('button', { name: /^Account: / }));
+  const menu = await screen.findByRole('radiogroup', { name: MODEL_SWITCHER.copy.account.menuLabel });
+  await user.click(within(menu).getByRole('radio', { name: new RegExp(`^${name}`) }));
 }
 
 describe('IDX-288 switching a started chat', () => {

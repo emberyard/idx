@@ -22,7 +22,8 @@ type Answer = { models: Array<{ value: string; displayName: string; description?
 function setup(answers: Answer[] | (() => Answer)) {
   let n = 0;
   const client = createFakeHost({
-    'account.models': () => (typeof answers === 'function' ? answers() : answers[Math.min(n++, answers.length - 1)]!),
+    // ticket 1573: every agent is a group of the one list; only Grok answers here (another account would repeat its models).
+    'account.models': (p: { id: string }) => (p.id !== grok.id ? { models: [], source: 'none' } : typeof answers === 'function' ? answers() : answers[Math.min(n++, answers.length - 1)]!),
     'session.models': () => [],
   });
   const state = {

@@ -15407,6 +15407,10 @@ export const MODEL_SWITCHER = {
   rowChromePx: 112,
   /** Starred models shown above the current agent's models when the search is empty. */
   starredAcross: 3,
+  /** Ticket 1573: the effort panel beside the list (wide windows); under the list when the window is narrower than the menu plus this panel. */
+  effortPanelPx: 176,
+  /** Ticket 1573: the account menu's width. */
+  accountMenuPx: 360,
   /** A row the keyboard is on opens to two lines when its name is at least this long (it may be cut on one line). */
   openRowChars: 44,
   /** Rows drawn per agent before "Show all" (search always looks through every row). */
@@ -15487,6 +15491,26 @@ export const MODEL_SWITCHER = {
     accountTip: (label: string, limit: string, act: 'inUse' | 'use' | 'move' | 'show'): string =>
       [label, limit || null, { inUse: 'This chat uses it', use: 'Click to use it', move: 'Click to move this chat to it (asks first)', show: 'Click to see its models' }[act]].filter(Boolean).join(' \u00b7 '),
     accountName: (name: string, limit: string, inUse: boolean): string => [name, limit || null, inUse ? 'in use' : null].filter(Boolean).join(', '),
+    /** Ticket 1573: the account control (its own chip left of the model chip) and its menu. */
+    account: {
+      /** The chip's and the menu's name. */
+      label: 'Account',
+      menuLabel: 'Choose account',
+      /** The chip: "Main \u00b7 74% left" (the name, then what is left; the time to the reset follows when there is room). */
+      chipAria: (name: string, figure: string | null): string => (figure ? `Account: ${name}, ${figure}` : `Account: ${name}`),
+      /** The group of accounts that run on this Mac, and the line on one that has no plan window. */
+      localGroup: 'On this Mac',
+      localMeta: 'local \u00b7 no limit',
+      /** A row: what is left and when the window resets ("35% left \u00b7 resets in 1d 13h"). */
+      left: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% left \u00b7 resets in ${when}` : `${leftPercent}% left`),
+      reached: 'Limit reached',
+      inUse: 'In use',
+      note: 'Higher plans first. Switching an account on a started chat asks first.',
+      rowAria: (name: string, plan: string | null, figure: string, inUse: boolean): string => [name, plan, figure, inUse ? 'in use' : null].filter(Boolean).join(', '),
+    },
+    /** Ticket 1573: the group of local models in the model list, the effort panel's title and its note. */
+    localGroup: 'On this Mac',
+    effortPanel: { title: 'Effort', note: 'Shown only for models that take effort.', for: (model: string): string => model },
     settingsTitle: 'Model picker',
     settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
     settingsShow: 'Show in model picker',

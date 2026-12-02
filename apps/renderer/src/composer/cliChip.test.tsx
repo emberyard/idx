@@ -168,7 +168,9 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
 describe('ticket 472: a Cursor model that bills per token asks once per project', () => {
   const pickBilled = async (user: ReturnType<typeof renderWithIdx>['user'], name = 'gpt-5.3-codex-high') => {
     const tray = await openModelTray(user);
-    await user.click(trayRow(tray, name));
+    // ticket 1573: every agent is a group of the one list (this fake answers every account with the same list): the Cursor groups are picked from.
+    const rows = within(tray).getAllByRole('option').filter((o) => /^Cursor/.test(o.closest('[role=group]')?.getAttribute('aria-label') ?? '') && (o.textContent ?? '').startsWith(name));
+    await user.click(rows[0]!);
   };
   it('first time asks (what it costs per token class; included stays free), Cancel changes nothing, yes applies and is remembered for the project', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(CURSOR), state: draftState('cur') as never });
@@ -199,7 +201,8 @@ describe('ticket 472: a Cursor model that bills per token asks once per project'
     await pickBilled(user, 'composer-2.5');
     expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
     await waitFor(() => expect(store.getState().draft.model).toBe('composer-2.5'));
-    await user.click(trayRow(await openModelTray(user), new RegExp(`^${MODELS.autoLabel}`)));
+    const cursorAuto = within(await openModelTray(user)).getAllByRole('option', { name: new RegExp(`^${MODELS.autoLabel}`) }).filter((o) => /^Cursor/.test(o.closest('[role=group]')?.getAttribute('aria-label') ?? ''));
+    await user.click(cursorAuto[0]!);
     expect(screen.queryByRole('button', { name: BILLED_MODEL_CONFIRM.confirm })).toBeNull(); // ticket 1388: the picker stays open after a pick, so only the question is checked
   });
   it('a billed model that comes back from memory in a project that never said yes is not used silently: back to Auto', async () => {

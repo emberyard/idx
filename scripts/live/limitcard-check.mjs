@@ -95,7 +95,7 @@ try {
       const promptsBefore = prompts();
       // IDX-1266: Switch agent opens the one model picker on its agents (the chat moves in place, by the person's pick); it creates and sends nothing.
       await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`);
-      await until(`${cli}: model picker open on its agents`, () => M.eval(`!!document.querySelector('[data-model-tray] [data-switch-agent]')`), 10000);
+      await until(`${cli}: model picker open on its agents`, () => M.eval(`!!document.querySelector('[data-model-tray] [role=listbox] [role=group]')`), 10000);
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`);
       check(`${cli}: the hand-off opened the picker and created / sent nothing`, await hold('no new session', async () => (await host.call('session.list', { projectId: project.id })).length === sessionsBefore && prompts() === promptsBefore, 800), { sessionsBefore, promptsBefore });
     } catch (e) { check(`${cli}: section ran to the end`, false, String(e.stack ?? e).slice(0, 400)); }
