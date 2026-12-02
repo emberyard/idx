@@ -18,7 +18,7 @@ const { Markdown } = await import('../chat/Markdown');
 
 const CSS = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
 const LINK_PARTS = readFileSync(join(process.cwd(), 'src/links/LinkParts.tsx'), 'utf8');
-const RUN_VIEW = readFileSync(join(process.cwd(), 'src/agentruns/RunView.tsx'), 'utf8');
+const RUN_VIEW = readFileSync(join(process.cwd(), 'src/info/RowDetail.tsx'), 'utf8');
 const FILE = '/tmp/link-actions/src/links/LinkParts.tsx';
 
 const renderReply = (text: string) => renderWithIdx(

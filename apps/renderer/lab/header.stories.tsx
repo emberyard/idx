@@ -62,7 +62,8 @@ function Scene({ scene }: { scene: Scene }): ReactNode {
       if (went || boot.store.getState().boot.status !== 'ready') return;
       went = true;
       window.setTimeout(() => {
-        if (scene === 'more') document.querySelector<HTMLElement>('[data-testid="panel-more"]')?.click();
+        // IDX-1600: the one ... menu (This chat, View, Work, Panels, All actions...), not a second More.
+        if (scene === 'more') document.querySelector<HTMLElement>('button[aria-label="More chat actions"]')?.click();
         window.setTimeout(() => setDone(true), 500);
       }, 900);
     };

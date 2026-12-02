@@ -112,7 +112,7 @@ export function ProjectsPage() {
       <header className="flex flex-wrap items-end gap-2 pb-1">
         <div className="mr-auto flex min-w-0 flex-col gap-1">
           <h1 className="page-title">{PROJECTS_PAGE.title}</h1>
-          {total > 0 ? <p data-testid="projects-summary" className="type-meta text-muted-foreground">{PROJECTS_PAGE.summary(total, needsTotal, workingTotal)}</p> : null}
+          {PROJECTS_PAGE.summary(needsTotal, workingTotal) ? <p data-testid="projects-summary" className="type-meta text-muted-foreground">{PROJECTS_PAGE.summary(needsTotal, workingTotal)}</p> : null}
         </div>
         <Tooltip label={ACTION_COPY.newSandboxHint(PRODUCT_NAME)} keys={keysFor('sandbox.new')}>
           <Button size="sm" variant="quiet" onClick={() => void actions.newSandbox()}><FlaskConical aria-hidden />{PROJECTS_PAGE.newSandboxLabel}</Button>

@@ -2598,7 +2598,7 @@ export const TOP_BAR = {
     needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
   },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
-  viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -2724,7 +2724,7 @@ export const PANEL_MENU = {
    */
   /** IDX-1403: the drag handle on the Details column's left edge. */
   resizeDetails: 'Resize Details',
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents', work: 'Work' },
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Shell', details: 'Opened', agents: 'Agents', work: 'Work' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
@@ -2993,6 +2993,21 @@ export const CHAT_INFO = {
     stop: 'Stop',
     stopLabel: (name: string): string => `Stop ${name}`,
     helpers: 'Helpers',
+    /** IDX-1600: the tab's own ... menu (Let this chat start workers, Stop all helpers, Follow, Copy this list) and a row's in-place detail. */
+    menu: 'Work options',
+    stopAll: 'Stop all helpers',
+    copyList: 'Copy this list',
+    follow: 'Follow the helper that works now',
+    detail: {
+      asked: 'Asked to',
+      did: 'What it did',
+      result: 'Result',
+      last: 'Last lines',
+      none: 'Nothing reported yet.',
+      noResult: 'No result yet.',
+      allSteps: (n: number): string => `Show all ${n} step${n === 1 ? '' : 's'}`,
+      hideSteps: 'Show fewer',
+    },
   },
   outputsTab: {
     lead: 'From this chat and its helpers, newest first',
@@ -3221,6 +3236,19 @@ export const CHAT_MENU = {
   more: 'More',
   /** At most this many rows at the top level before the More group (the audit's target). */
   maxTopRows: 12,
+  /**
+   * IDX-1600: the header and sidebar chat menus. Top rows in three groups (This chat, View, Work), then the header's Panels group, then ONE row that
+   * opens the command palette on this chat's actions. Everything the old More list held is in that palette, with the same words and keys.
+   */
+  topRows: 10,
+  groups: { chat: 'This chat', view: 'View', work: 'Work' },
+  panels: 'Panels',
+  phone: 'Phone',
+  allActions: 'All actions\u2026',
+  allActionsHint: 'Search every action for this chat',
+  /** A switch row of the palette's chat actions that is on (Allow phone access). */
+  on: 'On',
+  paletteChat: 'Actions for this chat',
 } as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
@@ -4519,7 +4547,8 @@ export const PROJECTS_PAGE = {
   needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
-  summary: (projects: number, needs: number, working: number) => [`${projects} ${projects === 1 ? 'project' : 'projects'}`, ...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
+  /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
+  summary: (needs: number, working: number) => [...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',
@@ -9369,7 +9398,7 @@ export const SHORTCUTS = [
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Shell', scope: 'app', menu: 'view', menuLabel: 'Shell', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },
@@ -11155,7 +11184,7 @@ export const STEP_ROWS = {
   safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
   /** A helper's own commands, folded into one line in the lead chat. */
   helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
-  helperSee: 'see them in the Agents panel',
+  helperSee: 'see them in Work',
   helperName: 'Helper',
   /** Explicit failure markers in a job's captured last lines (checked only when no exit code is known). */
   failureMarkers: [/^\s*EXIT\s+(?!0\b)\d+\s*$/im, /\bexit code\s+(?!0\b)\d+\b/i, /\bCommand failed\b/i, /\bFAILED\b/],
@@ -11165,7 +11194,7 @@ export const STEP_ROWS = {
     needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
     open: 'Open',
-    openLabel: 'Open the Agents panel',
+    openLabel: 'Open the Work list',
   },
 } as const;
 
@@ -16891,6 +16920,13 @@ export const LABS = {
       since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-1604 (RUN_WATCH in config-run-watch.ts): rules only, read-only; the one list of what runs and its flags. Ships On; Off lists and flags nothing and deletes nothing.
+      id: 'run.watch', name: 'Run watch',
+      what: 'One list of everything running (chat programs, replies, helpers, Workers, background jobs) with flags for long runs, silence, no owner, token use and stale records. Never stops anything by itself.',
+      writes: 'Nothing outside the IDX database. Reads the app\'s own process list, job records and usage record. Clear removes only a stale record, and is logged.',
+      since: '0.1.90', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // IDX-1185 (port of #962): acts on its own (holds a power assertion while nothing works), so it is a Labs switch and ships Off.
       id: 'phone.keep-awake', name: 'Keep the Mac awake for the phone',
       what: 'While phone access is on and a phone is paired, this Mac does not go to sleep on its own while it is on the power adapter, so the phone can still reach it. The screen may still turn off. On battery, or with Keep the Mac awake set to Never, it lets the Mac sleep as usual.',
@@ -16971,7 +17007,7 @@ export const SIMPLER = {
   /** The settings budget: rows shown in all sections together before anything is opened (Advanced folds and lists of accounts, devices or rules not counted). */
   maxVisibleRows: 40,
   /** The chat menu budget: rows at the top level (Copy and More are one row each). */
-  maxMenuRows: 15,
+  maxMenuRows: 10,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
     wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 8 sections. Nothing was deleted.',

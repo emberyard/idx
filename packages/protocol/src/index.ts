@@ -39,6 +39,7 @@ export * from './config-worktree.js';
 export * from './config-capabilities.js';
 export * from './config-jira.js';
 export * from './config-supervisor.js';
+export * from './config-run-watch.js';
 export * from './config-sync-check.js';
 export * from './config-shared-instructions.js';
 export * from './shared-instructions.js';

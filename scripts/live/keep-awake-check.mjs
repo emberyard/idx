@@ -52,11 +52,11 @@ try {
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     const opened = await M.eval(`(() => { const b = document.querySelector('[data-testid=topbar-more], button[aria-label="More chat actions"]'); if (!b) return false; b.click(); return true; })()`);
     if (!opened) return null;
-    const row = await until('awake menu', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /Keeping this Mac awake|Keeping the Mac awake/.test((x.innerText || '') + ' ' + (x.title || ''))); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
+    const row = await until('awake menu', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /Keeping this Mac awake|Keeping the Mac awake/.test((x.innerText || '') + ' ' + (x.title || ''))); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
     // The chat menu tucks the row under More.
     if (!row) {
-      await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-      const nested = await until('awake nested', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /Keeping this Mac awake/.test(x.innerText)); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
+      await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
+      const nested = await until('awake nested', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /Keeping this Mac awake/.test(x.innerText)); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim(), label: ((e.title || '') + ' ' + e.innerText).replace(/\\s+/g, ' ').trim() } : null; })()`), 1500, 50).catch(() => null);
       await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
       return nested;
     }

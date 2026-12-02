@@ -104,6 +104,9 @@ export class ChatAgentsService {
     this.timer = null;
   }
 
+  /** IDX-1604: the last scan's list, synchronously (nothing is scanned here). */
+  current(): ChatAgentProc[] { return this.items(); }
+
   /** The current list (scans once first when nothing was read yet). */
   async list(): Promise<ChatAgentProc[]> {
     if (!this.scanned) await this.scan();

@@ -91,10 +91,10 @@ describe('ticket 202: fast mode and output style (Chat settings chip; not in the
     const { user } = renderWithIdx(<SessionHeader />, { client, state: base() });
     expect(screen.queryByRole('button', { name: 'Chat menu' })).toBeNull(); // the title's ⌄ is gone too
     await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
-    const menu = await openGroup(user, 'More');
-    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(1);
-    expect(within(menu).queryByRole('menuitemcheckbox', { name: /Fast mode/ })).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: /Output style/ })).toBeNull();
+    const all = await openGroup(user, 'More');
+    expect(all.getAllByRole('option').length).toBeGreaterThan(1);
+    expect(all.queryByRole('option', { name: /Fast mode/ })).toBeNull();
+    expect(all.queryByRole('option', { name: /Output style/ })).toBeNull();
   });
   it('Chat settings lists Fast mode (off) and the Output style the CLI offers (changing them is tested in ChatSettings.test)', async () => {
     const { row } = await chipRows(host());

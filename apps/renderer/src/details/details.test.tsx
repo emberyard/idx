@@ -10,7 +10,7 @@ import { DetailsView } from './DetailsView';
 import { detailsMemory, resetDetailsMemoryForTests } from './detailsMemory';
 import { parseItemRef } from './itemRef';
 import { firstLine } from './agentFacts';
-import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { useWorkOpen } from '../agentruns/agentsMemory';
 
 const ref = (id: string) => ({ kind: 'agent' as const, id });
 const A = ref('toolu_A');
@@ -109,15 +109,15 @@ describe('IDX-1259: the reply\'s agents block and the Agents group', () => {
     expect(row).toHaveTextContent('Map callers');
     expect(row).toHaveTextContent('Found 14 callers');
     await user.click(row);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
-    expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'toolu_A', tabs: ['toolu_A'] });
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' }); // ticket 1600: the Work tab of Details
+    expect(useWorkOpen.getState().byChat['s1']).toBe('toolu_A');
     expect(detailsMemory.tabs('s1')).toEqual([]);
   });
   it('Open all opens the group on its list', async () => {
     const { user, store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(turn()) });
     await user.click(document.querySelector('[data-agents-open-all]') as HTMLElement);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
-    expect(useAgentsMemory.getState().get('s1').active).toBe('all');
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
+    expect(useWorkOpen.getState().byChat['s1']).toBeNull();
   });
   it('a failed run stays in the block with its error on its line, at Summary level too', () => {
     const msgs = turn();

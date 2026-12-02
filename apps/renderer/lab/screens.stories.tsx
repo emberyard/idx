@@ -126,6 +126,7 @@ export const DictationNewChat: Story = scene('dictation-new');
 export const PanesDetails: Story = scene('panes-details');
 export const PanesDetailsTotalOnly: Story = scene('panes-details-total');
 export const InfoTabWork: Story = scene('panes-info-work');
+export const InfoTabWorkDetail: Story = scene('panes-info-work-detail');
 export const InfoTabOutputs: Story = scene('panes-info-outputs');
 export const InfoTabUsage: Story = scene('panes-info-usage');
 export const InfoTabContext: Story = scene('panes-info-context');

@@ -113,7 +113,7 @@ export function WhatAgentGets({ sessionId }: { sessionId: string }) {
   const report = useAsync(() => (open ? client.call('pr.failureReport', { sessionId }) : Promise.resolve(null)), [client, sessionId, open]);
   return (
     <div data-testid="report-lazy" className="type-meta">
-      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</FoldToggle>
+      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="text-muted-foreground hover:text-foreground">{C.whatAgentGets}</FoldToggle>
       {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
     </div>
   );

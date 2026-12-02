@@ -108,6 +108,39 @@ describe('IDX-1587 slice 4: work.countsByProject (the one per-project count)', (
     expect(svc.counts({ projectId: 'p1' })).toEqual({ open: 2, needsYou: 1, done: 0 });
   });
 
+  it('IDX-1611: one count everywhere: the CEO figure, each Team Lead figure and each Home card read the same rule, and the same data gives the same numbers every time', () => {
+    tenv = makeTestEnv();
+    const db = tenv.deps.db;
+    seedProject(db, 'p1'); seedProject(db, 'p2');
+    const sessions = new Map<string, WorkSession>();
+    const svc = new WorkService({
+      db, now: tenv.deps.now, log: () => undefined, allowed: () => true, session: (id) => sessions.get(id), needs: () => new Map([['w1', 'approve' as const], ['c3', 'answer' as const]]), did: () => null,
+      searchChats: () => [], quick: () => false, changed: () => undefined,
+      chats: (pid) => [...sessions.values()].filter((x) => pid === undefined || x.projectId === pid),
+    });
+    const chat = (id: string, projectId: string, status: WorkSession['status'] = 'idle'): void => {
+      sessions.set(id, { id, projectId, title: id, kind: 'claude', status, archived: false, createdAt: 1, lastEventAt: tenv.deps.now() });
+    };
+    chat('w1', 'p1'); chat('w2', 'p1', 'working'); chat('w3', 'p2'); chat('c1', 'p1'); chat('c2', 'p2', 'working'); chat('c3', 'p2');
+    svc.create({ title: 'a', ownerChatId: 'w1' }); svc.create({ title: 'b', ownerChatId: 'w2' });
+    const done = svc.create({ title: 'c', ownerChatId: 'w3' }); svc.update({ id: done.id, closed: true });
+    // 100 reads of the same data: one answer
+    const first = JSON.stringify([svc.counts({ withChats: true }), svc.counts({ projectId: 'p1', withChats: true }), svc.countsByProject()]);
+    for (let i = 0; i < 100; i += 1) expect(JSON.stringify([svc.counts({ withChats: true }), svc.counts({ projectId: 'p1', withChats: true }), svc.countsByProject()])).toBe(first);
+    const all = svc.counts({ withChats: true });
+    const by = svc.countsByProject();
+    expect(all).toEqual({ open: 6, needsYou: 2, done: 1 });
+    // the CEO figure is exactly the sum of the Home cards, and each card is its project's Team Lead figure
+    expect(by.reduce((n, r) => n + r.open, 0)).toBe(all.open);
+    expect(by.reduce((n, r) => n + r.needsYou, 0)).toBe(all.needsYou);
+    expect(by.reduce((n, r) => n + r.done, 0)).toBe(all.done);
+    for (const id of ['p1', 'p2']) {
+      const c = svc.counts({ projectId: id, withChats: true });
+      expect(by.find((r) => r.projectId === id)).toMatchObject({ open: c.open, needsYou: c.needsYou, done: c.done });
+    }
+    expect(svc.counts({ projectId: 'p1', withChats: true }).open).toBeLessThan(all.open); // the scope is why the CEO figure is larger
+  });
+
   it('always has the no-project row; switched off it is empty counts', () => {
     const { svc } = make(false);
     expect(svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, working: 0, done: 0 }]);

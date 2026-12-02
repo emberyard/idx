@@ -428,12 +428,15 @@ try {
   step('repeat audit self-test');
   // IDX-230 self-test: the repeat audit must see a repeat. Two copies of one phrase are put into the top bar and the composer of the
   // real chat view; REPEATS has to name it (and name nothing before). Otherwise a quietly broken audit would pass every screen.
-  await reset(); await openChat('chat-claude');
-  const before = await M.eval(REPEATS);
-  await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
-  const probed = await M.eval(REPEATS);
-  await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
-  check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
+  // IDX-1609 (QA-19): a failing (or throwing) self-test is ONE failed check; the matrix and the drag sweep still run and report their own results.
+  try {
+    await reset(); await openChat('chat-claude');
+    const before = await M.eval(REPEATS);
+    await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
+    const probed = await M.eval(REPEATS);
+    await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
+    check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
+  } catch (e) { check('repeat audit self-test: ran to the end', false, String(e?.stack ?? e).slice(0, 400)); }
   const all = {};
   const focusAll = {};
   const agg = (globalThis.__agg = {});
@@ -979,8 +982,8 @@ try {
     const btnState = () => M.eval(`document.querySelector('[data-placement]')?.dataset.chatWidth ?? 'none'`);
     const pick = async (label) => {
       await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
     };
@@ -1009,8 +1012,8 @@ try {
     check(`width control: the palette command "Chat width: Wide" applies the Wide clamp (up to ${CHAT_WIDTH.wideMax}px), or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - autoColPx(await availW(), 'wide')) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
     check('width control: the chat menu ▸ More has a Chat width entry', inMenu);
     await key('Escape'); await sleep(200);
     // another project keeps its own (default) width; this one is remembered after a reload

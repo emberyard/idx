@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { SessionHeader } from './SessionHeader'
 import { useSessionCopyPrefs } from './copySession'
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures'
+import { openAll } from '../test/chatMenu'
 import { renderWithIdx } from '../test/render'
 
 /** ticket 304: Copy session as Markdown in the Chat menu (both views), built from the stored CLI transcript. */
@@ -20,13 +21,11 @@ const base = (session = s1) => ({
   sessions: { s1: session }, messages: { s1: messages }, history: { s1: { hasMore: false, loading: false } },
   terminals: { p1: [{ id: 'tt1', launch: { type: 'claude-handoff' as const, sessionId: 's1', remoteControl: false }, inChat: true as const }] },
 })
-const pick = async (user: ReturnType<typeof renderWithIdx>['user'], ...labels: RegExp[]) => {
+const pick = async (user: ReturnType<typeof renderWithIdx>['user'], _group: RegExp, leaf: RegExp) => {
   await user.click(screen.getByRole('button', { name: 'More chat actions' }))
-  // Ticket 1183: Copy sits under More.
-  for (const l of [/^More$/, /^Copy$/, ...labels]) {
-    const m = within(screen.getByRole('menu', { name: 'Chat' }))
-    await user.click([...m.queryAllByRole('menuitem'), ...m.queryAllByRole('menuitemcheckbox')].find((e) => l.test(e.textContent ?? ''))!)
-  }
+  // ticket 1600: Copy chat as Markdown and its choices are rows of the palette's chat actions ("Copy chat as Markdown: Whole chat").
+  const all = await openAll(user)
+  await user.click(await all.findByRole('option', { name: new RegExp(`^Copy chat as Markdown: ${leaf.source.replace(/^\^/, '')}`) }))
 }
 beforeEach(() => { useSessionCopyPrefs.setState({ tools: false }) })
 

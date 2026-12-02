@@ -127,7 +127,7 @@ describe('IDX-1587 Work view on the All chats page', () => {
     expect(shown()).toHaveLength(12);
   });
 
-  it('Chats view: Priority and Ticket come from the linked work item, blank when a chat has none', async () => {
+  it('Chats view: Priority and Ticket come from the linked work item, one empty mark (an em dash, IDX-1617) when a chat has none', async () => {
     noOutside();
     useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
     renderWithIdx(<AllChatsPage />, { state, client: workHost() });
@@ -136,8 +136,8 @@ describe('IDX-1587 Work view on the All chats page', () => {
     expect(cell('c2', 'priority')).toHaveTextContent('High');
     expect(cell('c1', 'priority')).toHaveTextContent('Normal');
     expect(cell('c1', 'ticket')).toHaveTextContent('\u2014');
-    expect(cell('c4', 'priority')).toHaveTextContent('');
-    expect(cell('c4', 'ticket')).toHaveTextContent('');
+    expect(cell('c4', 'priority')).toHaveTextContent('\u2014');
+    expect(cell('c4', 'ticket')).toHaveTextContent('\u2014');
     expect(cell('c4', 'priority').querySelector('button')).toBeNull();
   });
 
