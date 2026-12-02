@@ -18,13 +18,12 @@ function unbounded(s: Schema, path: string, out: string[]): void {
   if (s.additionalProperties && typeof s.additionalProperties === 'object') unbounded(s.additionalProperties, `${path}{}`, out);
 }
 
-describe('IDX-1587 coordinator tool groups', () => {
-  it('names real groups, never the titles switch or the dangerous one, and covers the tools a coordinator needs', () => {
-    const need = ['idx_chat_send', 'idx_chat_create', 'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_review', 'idx_chats_list', 'idx_chat_status', 'idx_chat_wait', 'idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update', 'idx_search', 'idx_read_chat'];
-    for (const g of MASTER_CHAT.toolGroups) expect(Object.keys(CONTROL_GROUPS)).toContain(g);
-    expect(MASTER_CHAT.toolGroups).not.toContain('chatText');
-    expect(MASTER_CHAT.toolGroups).not.toContain('dangerous');
-    for (const n of need) expect(MASTER_CHAT.toolGroups, n).toContain(CONTROL_TOOLS.find((t) => t.name === n)!.group);
+describe('IDX-1587 coordinator tools', () => {
+  it('are real tools, and never include a destructive or settings tool', () => {
+    const names = CONTROL_TOOLS.map((t) => t.name);
+    for (const n of MASTER_CHAT.toolNames) expect(names, n).toContain(n);
+    for (const n of ['idx_chat_archive', 'idx_chat_rename', 'idx_chat_set', 'idx_chat_interrupt', 'idx_job_stop', 'idx_chat_open', 'idx_settings_set', 'idx_alerts_set', 'idx_approval_answer', 'idx_undo']) expect(MASTER_CHAT.toolNames, n).not.toContain(n);
+    for (const n of MASTER_CHAT.toolNames) expect(['chatText', 'dangerous', 'settings']).not.toContain(CONTROL_TOOLS.find((t) => t.name === n)!.group);
   });
 });
 

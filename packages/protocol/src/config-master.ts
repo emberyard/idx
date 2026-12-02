@@ -1,5 +1,4 @@
 import { ATTENTION_STATE } from './config.js';
-import type { ControlGroup } from './config-control.js';
 
 /**
  * IDX-1587 (master chat, slice 1): the work list. A piece of work (an item) is a row the app keeps outside any model's context; chats link
@@ -68,12 +67,19 @@ export const MASTER_CHAT = {
    * model call: this text and the tool list are all the app contributes.
    */
   /**
-   * IDX-1587: tool groups a coordinator chat (a project master or the all-projects master) may use while the person has NEVER set that group's
-   * switch in Settings > Toolbox: its job is to send notes to chats and start workers, so it cannot wait on a switch. An explicit Off by the
-   * person still wins. `chatText` is not listed: the titles switch is privacy and is never overridden. Groups hold: idx_chat_send, idx_chat_create
-   * (chats); idx_worker_start / note / stop / bring_in, idx_work_add / update (orchestrate); the list, status, wait, search, read and review tools (read).
+   * IDX-1587: the exact tools a coordinator chat (a project master or the all-projects master) may use while the person has NEVER set the
+   * switch of that tool's group in Settings > Toolbox. Its job is to send notes to chats, start Workers, steer its own Workers, and read and
+   * track work, so it cannot wait on a switch. By tool name, never by group: archive, rename, set, interrupt, stop job, open, settings and
+   * alerts stay behind the person's switch as for any chat. A switch the person set (on or off) always wins, and `chatText` (titles) is never
+   * overridden. Groups touched: `chats` (idx_chat_send, idx_chat_create), `orchestrate` (worker and work tools), `read` (default On anyway).
    */
-  toolGroups: ['read', 'chats', 'orchestrate'] as readonly ControlGroup[],
+  toolNames: [
+    'idx_chat_send', 'idx_chat_create',
+    'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_review', 'idx_workers',
+    'idx_chats_list', 'idx_chat_status', 'idx_chat_wait',
+    'idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update',
+    'idx_search', 'idx_read_chat',
+  ] as readonly string[],
   master: {
     /**
      * Claude tools removed from a master chat (`disallowedTools`: removed from the model's context, cannot be used). Names checked against the

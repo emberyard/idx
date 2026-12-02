@@ -129,14 +129,15 @@ export class CliBridge {
   }
 
   /**
-   * IDX-1587: the ONE place a group switch is read for a call. A coordinator chat (verified caller with the master role) gets the groups in
-   * `MASTER_CHAT.toolGroups` ON when the person never set that switch; a switch the person set (on or off) always decides. Never `chatText`.
+   * IDX-1587: the ONE place a group switch is read for a call. For a coordinator chat (verified caller with the master role) calling a tool in
+   * `MASTER_CHAT.toolNames`, that tool's group is ON when the person never set its switch; a switch the person set (on or off) always decides.
+   * Other tools of the same group and `chatText` are never elevated.
    */
-  private switchesFor(chat: string | undefined): Switches {
+  private switchesFor(chat: string | undefined, tool?: string): Switches {
     const sw = this.switches();
-    if (!chat || !this.d.masterOf?.(chat)) return sw;
-    const raw = this.d.settings.get() as Record<string, unknown>;
-    for (const g of MASTER_CHAT.toolGroups) if (typeof raw[CONTROL_GROUPS[g].setting] !== 'boolean') sw[g] = true;
+    if (!chat || !tool || !MASTER_CHAT.toolNames.includes(tool) || !this.d.masterOf?.(chat)) return sw;
+    const def = controlTool(tool);
+    if (def && typeof (this.d.settings.get() as Record<string, unknown>)[CONTROL_GROUPS[def.group].setting] !== 'boolean') sw[def.group] = true;
     return sw;
   }
 
@@ -230,7 +231,7 @@ export class CliBridge {
     // IDX-1334: an agent's own tool server never approves, changes settings or changes a chat's mode, and "Act for me" is off for it.
     if (who.scoped && def && SCOPED_REFUSED_TOOLS.includes(def.name)) return fail(SCOPED_COPY.refused, 'not_allowed');
     if (who.scoped && def?.name === 'idx_chat_set' && args.mode !== undefined) return fail(SCOPED_COPY.mode, 'not_allowed');
-    const sw = who.scoped ? { ...this.switchesFor(who.chat), dangerous: false } : this.switchesFor(who.chat);
+    const sw = who.scoped ? { ...this.switchesFor(who.chat, def?.name), dangerous: false } : this.switchesFor(who.chat, def?.name);
     if (!leadGate && !sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
     if (!def) return this.finish(() => this.legacy(tool, args));
     const parsed = def.input.safeParse(args);
@@ -238,6 +239,7 @@ export class CliBridge {
     const a = parsed.data as Record<string, unknown>;
     // idx_undo needs the switch the change needed; it is checked against the change itself.
     if (!leadGate && def.name !== 'idx_undo' && !sw[def.group]) return fail(CONTROL_COPY.switchOff(CONTROL_GROUPS[def.group].label), 'switch_off');
+    try { await this.inOwnProject(who.chat, def.name, a); } catch (err) { return fail(err instanceof Error ? err.message : String(err), err instanceof ControlError ? err.code : undefined); }
     const wait = this.rate.take(def.group, L.perMinute[def.group]);
     if (wait !== null) return fail(CONTROL_COPY.rateLimited(Math.ceil(wait / UNITS.secondMs)), 'rate_limited', wait);
     // IDX-1366 review P-9: a key belongs to its caller; one chat reusing another's key runs its own change, never gets the other's answer.
@@ -703,7 +705,6 @@ export class CliBridge {
     void claimed;
     this.brake('create');
     const projectId = a.projectId as string;
-    await this.inMasterProject(claimed ?? caller, projectId);
     if (!(await rpc('project.list', { includeArchived: false })).some((p) => p.id === projectId)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', projectId));
     if (typeof a.message === 'string') this.brake('send');
     const session = await rpc('session.create', {
@@ -726,7 +727,6 @@ export class CliBridge {
   private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined): Promise<Data> {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
-    await this.inMasterProject(caller, x.projectId);
     if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
     // IDX-1420: never type into an Antigravity chat (terminal-only; its terms forbid it), whoever asks. A chat the app started sends only
     // into chats whose approvals the app controls, the same rule as idx_chat_create and idx_worker_start.
@@ -1223,10 +1223,34 @@ export class CliBridge {
     };
   }
 
-  /** IDX-1587: a project master sends to and starts chats only in its own project; the all-projects master may go anywhere. */
-  private async inMasterProject(chat: string | undefined, projectId: string | null | undefined): Promise<void> {
+  /**
+   * IDX-1587: the ONE project boundary of a PROJECT coordinator. Every tool whose input names a project, chat, Worker or work item is refused
+   * unless that target is in the coordinator's own project (a Worker it started counts as its own). The all-projects coordinator and ordinary
+   * chats are not limited here. Called once by the dispatcher, never by a handler.
+   */
+  private async inOwnProject(chat: string | undefined, tool: string, a: Record<string, unknown>): Promise<void> {
+    if (!chat || this.d.masterOf?.(chat) !== 'project') return;
+    const str = (k: string): string | undefined => (typeof a[k] === 'string' ? (a[k] as string) : undefined);
+    const projects: Array<string | null> = [];
+    const named = [str('projectId'), str('chatId'), str('linkChatId'), str('workerId'), str('id')].some((v) => v !== undefined);
+    if (!named) return;
     const own = await this.masterScope(chat);
-    if (own !== undefined && projectId !== own) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
+    const refuse = (): never => { throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject); };
+    if (own === undefined) refuse();
+    if (str('projectId') !== undefined) projects.push(str('projectId')!);
+    for (const k of ['chatId', 'linkChatId']) { const v = str(k); if (v !== undefined) projects.push((await this.session(v)).projectId); }
+    const w = str('workerId');
+    if (w !== undefined) {
+      let row: { mainId: string; sessionId?: string | undefined } | undefined;
+      try { row = this.d.orchestration?.collect(w); } catch { row = undefined; } // unknown worker: the handler answers not found
+      if (row && row.mainId !== chat) projects.push(row.sessionId ? (await this.session(row.sessionId)).projectId : null);
+    }
+    const item = str('id');
+    if (item !== undefined && tool === 'idx_work_update') {
+      const it = await this.rpc()('work.get', { id: item }).catch(() => undefined);
+      if (it) projects.push(it.projectId ?? null);
+    }
+    if (projects.some((p) => p !== own)) refuse();
   }
 
   /** A project master's own project (its tools default to it); undefined for any other chat. */
