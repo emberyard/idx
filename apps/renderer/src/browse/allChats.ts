@@ -39,7 +39,7 @@ export function toItem(session: Session, project: Project, waiting: ReadonlySet<
   return {
     id: session.id, kind: 'app', session, project, quick,
     title: sessionLabel(session),
-    summary: plainPreview(session.smart?.summary ?? session.preview ?? '').split('\n')[0] ?? '',
+    summary: oneLine(session.smart?.summary ?? session.preview ?? '', sessionLabel(session)),
     projectName: quick ? ALL_CHATS.copy.noProject : projectLabel(project),
     lastAt: activityAt(session),
     pinned: session.pinned,
@@ -47,6 +47,13 @@ export function toItem(session: Session, project: Project, waiting: ReadonlySet<
     waiting: waiting.has(session.id),
     agent: agentOfSession(session, profiles),
   };
+}
+
+/** The first line of a summary, or '' when it only repeats the title (a line that adds nothing is left out). */
+function oneLine(text: string, title: string): string {
+  const line = plainPreview(text).split('\n')[0]?.trim() ?? '';
+  const same = (a: string, b: string): boolean => a.toLowerCase().replace(/\s+/g, ' ') === b.toLowerCase().replace(/\s+/g, ' ');
+  return line === '' || same(line, title) ? '' : line;
 }
 
 /** The last part of a folder path, for an outside chat's project column. */

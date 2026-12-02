@@ -4894,7 +4894,7 @@ export const SIDEBAR_SWITCH = {
   dotHint: (side: string): string => `${side}: something there needs you`,
   needsYou: (n: number): string => `Needs you \u00b7 ${n}`,
   /** Width (px) the switch needs in the top row, after the window buttons and the sidebar button. */
-  minRoomPx: 168,
+  minRoomPx: 140,
 } as const;
 export type SidebarSide = (typeof SIDEBAR_SWITCH.sides)[number];
 

@@ -76,14 +76,14 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
         {c.summary ? <span data-chat-summary className="min-w-0 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
       </span>
       <span data-col="where" className="hidden w-40 shrink-0 items-center gap-1.5 truncate type-meta text-muted-foreground @3xl/list:flex">
-        {outside ? <Tooltip bare label={C.outsideHint}><span className="inline-flex items-center gap-1.5"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : C.where.app}
+        {outside ? <Tooltip bare label={C.outsideHint} className="flex min-w-0"><span className="inline-flex items-center gap-1.5"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : C.where.app}
       </span>
       <span data-col="state" className="hidden w-28 shrink-0 items-center gap-1.5 truncate type-meta @2xl/list:flex">
         {g ? <ChatMark kind={g.kind} label={g.label} /> : null}
         <span className={cn(c.waiting ? 'text-attn-text' : 'text-muted-foreground')}>{stateWord}</span>
       </span>
       <span data-col="last" className="w-16 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
-      <span data-reveal="" className="flex shrink-0 items-center gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
+      <span data-reveal="" className="flex w-[8.5rem] shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
         {c.session ? (
           <Tooltip label={c.pinned ? C.unpinFromSidebar : C.pinToSidebar}>
             <IconButton label={`${c.pinned ? C.unpinFromSidebar : C.pinToSidebar}: ${c.title}`} size="xs" variant="quiet" data-testid="all-chats-pin" onClick={pin}>{c.pinned ? <PinOff /> : <Pin />}</IconButton>
