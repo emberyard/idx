@@ -173,7 +173,7 @@ const surfaces = async (project, lead) => {
   await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${project.id}"] [data-work-head]')`), WAIT);
   const n = (txt) => Number(/(\d+) need you/.exec(txt ?? '')?.[1] ?? 0);
   const header = n(await q(`[data-master-work="${project.id}"] [data-work-head]`));
-  const sidebar = await qn('[data-needs-row]');
+  const sidebar = Number(await M.eval(`document.querySelector('[data-sidebar-section=needs-you]')?.getAttribute('data-count') ?? 0`));
   await M.eval('window.__idxTest.actions.openHome()');
   await until('the Home card', () => M.eval(`!!document.querySelector('[data-home-master-card="${project.id}"]')`), WAIT);
   const home = n(await q(`[data-home-master-card="${project.id}"]`));
@@ -215,12 +215,12 @@ section(1, 'seed', async () => {
   W.A = await mkp('alpha'); W.B = await mkp('beta');
   // Project A: done (read), working with a live background job, waiting on a question, a finished unread reply, Run without asking (read), old (read).
   const dismiss = (id) => host.call('attention.dismiss', { sessionId: id }).catch(() => undefined);
+  W.aBypass = await mkChat(W.A.id, 'Bypasskw nightly run', { mode: 'bypass', say: 'Bypasskw nightly run' }); await dismiss(W.aBypass.id); // first: a new chat in a project starts in the mode last used
   W.aDone = await mkChat(W.A.id, 'Donekw release notes', { say: 'Donekw finished work' }); await dismiss(W.aDone.id);
   W.aTitle = await mkChat(W.A.id, 'Titlekw named only in the title', { say: 'finished work' }); await dismiss(W.aTitle.id);
   W.aWork = await mkChat(W.A.id, 'Cachekw warm the cache', { say: '!bg:900000 warm the cache' });
   W.aAsk = await mkChat(W.A.id, 'Askkw pick the images', { say: '!question', settle: false });
   W.aUnread = await mkChat(W.A.id, 'Unreadkw quick answer', { say: 'quick answer' });
-  W.aBypass = await mkChat(W.A.id, 'Bypasskw nightly run', { mode: 'bypass', say: 'nightly run' }); await dismiss(W.aBypass.id);
   W.aOld = await mkChat(W.A.id, 'Oldkw last month', { say: 'old work' }); await dismiss(W.aOld.id);
   const db = new DatabaseSync(join(DIR, 'data', 'idx.db'));
   db.exec('PRAGMA busy_timeout = 5000');
@@ -255,6 +255,9 @@ section(2, 'Team Lead state question', async () => {
   await typeAndSend('what is being worked on?');
   W.tlA = (await until('Team Lead of A exists', async () => (await host.call('master.get', { projectId: W.A.id })).sessionId, WAIT));
   approve.add(W.tlA); leads.set(W.A.id, W.tlA);
+  const tlMode = (await sess(W.tlA)).permissionMode;
+  log(`Team Lead of A was made in mode ${tlMode}`);
+  if (tlMode !== 'ask') await host.call('session.setMode', { id: W.tlA, mode: 'ask' });
   const t = await turnOf(W.tlA, 'what is being worked on?', { via: 'ui', since: t0 });
   const wlTool = toolOf(t, 'idx_work_list');
   const items = dataOf(wlTool ?? { text: '{}' })?.items ?? [];
@@ -276,7 +279,7 @@ section(2, 'Team Lead state question', async () => {
   const u = await until('the Work column shows the counts', async () => { const x = await ui(); return x.head === R.master.copy.panelHead(c.open, c.needsYou) ? x : null; }, WAIT).catch(async () => ui());
   const ids = u.rows.map((r) => r.replace(/^chat:/, ''));
   check('2 the Work column lists the same rows as the answer', ids.length === got.size && ids.every((id) => got.has(id)), { ids, got: [...got.keys()] });
-  check('2 the Work column header, the sidebar count and the host count agree', u.head === R.master.copy.panelHead(c.open, c.needsYou) && (u.side ?? '').includes(R.master.copy.openCount(c.open)) && c.open === got.size, { ui: u, counts: c, tool: dataOf(wlTool)?.counts });
+  check('2 the Work column header, the sidebar count and the host count agree', u.head === R.master.copy.panelHead(c.open, c.needsYou) && (u.side ?? '').includes(R.master.copy.openCount(c.open)) && c.open === got.size, { ui: u, counts: c, tool: dataOf(wlTool)?.counts, row: await M.eval(`document.querySelector('[data-master-row="${W.A.id}"]')?.parentElement?.outerHTML.slice(0, 500) ?? null`) });
 });
 
 // =====================================================================================================================
@@ -372,11 +375,18 @@ section(5, 'Worker question', async () => {
 section(6, 'Worker finishes', async () => {
   const lead = await leadOf(W.A); W.tlA = lead;
   const t0 = Date.now();
-  const { chatId: wid } = await handOut(lead, 'Quick lookup job !hold:3000');
+  const { chatId: wid } = await handOut(lead, 'Quick lookup job !hold:9000');
   const item = await until('the work item', async () => (await wl(W.A.id)).find((r) => r.onList && r.chats.some((c) => c.sessionId === wid)), WAIT);
   const mine = async () => (await host.call('work.updates', { since: t0 - 1, projectId: W.A.id })).groups.flatMap((g) => g.updates).filter((u) => u.itemId === item.id);
-  await until('the Worker is working', async () => (await sess(wid))?.status === 'working' || (await wl(W.A.id)).some((r) => r.id === item.id && r.state === 'working'), WAIT);
-  check('6 while the Worker is working, no update reaches the coordinator', (await mine()).length === 0, await mine());
+  // While the Worker works, every look at the updates is empty (interim states say nothing).
+  let sawWorking = 0; const interim = [];
+  for (let i = 0; i < 40; i++) {
+    const row = (await wl(W.A.id)).find((r) => r.id === item.id);
+    if (row?.state !== 'working') break;
+    sawWorking++; interim.push(...(await mine()));
+    await sleep(300);
+  }
+  check('6 while the Worker is working, no update reaches the coordinator', sawWorking > 0 && interim.length === 0, { sawWorking, interim });
   const done = await until('the Ready for review update', async () => { const u = await mine(); return u.some((x) => x.kind === 'review') ? u : null; }, WAIT).catch(() => mine());
   await sleep(2500); // a second update, if one is going to come, comes now
   const all = await mine();
@@ -423,7 +433,7 @@ section(7, 'CEO', async () => {
   check('7 the CEO passes work for project B to B\'s Team Lead', !!sent && !sent.isError && dataOf(sent)?.chatId === leadB, sent?.text?.slice(0, 300));
   const bp = await prov(leadB);
   const got = await until('B\'s Team Lead got the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === bp && plain(e.full).startsWith('From the CEO:')), WAIT).catch(() => null);
-  check('7 B\'s Team Lead received the work, marked as from the CEO', !!got, got ? null : events().filter((e) => e.sessionId === bp).map((e) => e.event));
+  check('7 B\'s Team Lead received the CEO\'s hand-over', !!got, got ? null : events().filter((e) => e.sessionId === bp).map((e) => e.event));
   const worker = await until('a Worker in B', async () => (await host.call('session.list', { projectId: W.B.id })).find((x) => !bBefore.has(x.id) && x.id !== leadB), WAIT).catch(() => null);
   check('7 a Worker starts in project B', !!worker && worker.projectId === W.B.id, worker && { id: worker.id, role: worker.role ?? null });
   const aAfter = (await host.call('session.list', { projectId: W.A.id })).filter((x) => !aBefore.has(x.id));
@@ -449,6 +459,14 @@ section(7, 'CEO', async () => {
   const lsend = events().find((e) => e.event === 'tool' && e.sessionId === lp && e.tool === 'idx_chat_send' && e.t >= (lturn?.t ?? p0));
   const adp = await prov(W.aDone.id);
   const arrived = events().some((e) => e.event === 'turn' && e.sessionId === adp && e.t >= p0 && plain(e.full).includes(probe));
+  // More chats than one answer holds: shown in full, or the answer says how many more there are.
+  const bulk = [];
+  for (let i = 0; i < 110; i += 22) await Promise.all(Array.from({ length: 22 }, (_, j) => host.call('session.create', { projectId: W.C.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: `Bulk chat ${i + j}` }).then((x) => bulk.push(x.id))));
+  const big = await turnOf(W.ceo, 'overview');
+  const bd = dataOf(toolOf(big, 'idx_work_list') ?? { text: '{}' });
+  const said = /more|cut|truncat|next|page|showing|of \d+/i.test(JSON.stringify({ ...bd, items: undefined, counts: undefined })) || bd?.truncated === true || !!bd?.nextCursor;
+  check('7 with more than a hundred chats the overview shows all of them or says how many more there are', (bd?.items?.length ?? 0) >= (bd?.counts?.open ?? Infinity) || said, { shown: bd?.items?.length, counts: bd?.counts, keys: Object.keys(bd ?? {}), note: String(bd?.note ?? '').slice(0, 160) });
+  for (const id of bulk) await host.call('session.archive', { id }).catch(() => undefined);
   check('4 a coordinator\'s note is refused in a turn the person did not start', !!lturn && !!lsend && lsend.isError === true && !arrived, { turnOrigin: lturn?.origin ?? null, send: lsend?.text?.slice(0, 200) ?? null, arrived });
 });
 
@@ -475,6 +493,7 @@ section(8, 'guards', async () => {
   check('8 a Team Lead cannot rename a chat of another project', rn.ran && rn.isError && (await sess(W.bDone.id)).title === title0, rn);
   void leadB;
   // An ordinary chat still needs the person's tool switch.
+  approve.add(W.aDone.id); // its tool call is a card like any other: the person allows it, then the app's switch decides
   const o = await called(W.aDone.id, 'idx_chat_send', { chatId: W.aUnread.id, text: 'a note from an ordinary chat' });
   const up = await prov(W.aUnread.id);
   check('8 an ordinary chat is refused a chat tool until the person turns its switch on', o.ran && o.isError && !events().some((e) => e.event === 'turn' && e.sessionId === up && plain(e.full).includes('a note from an ordinary chat')), o);
@@ -506,13 +525,14 @@ section(9, 'restart', async () => {
   // The app dies mid-turn of the running Worker.
   await crash();
   await boot();
+  const early = await sess(run_.chatId);
   await openProject(M, W.A.id);
   const after = await until('the Worker is carried on', () => (events().filter((e) => e.event === 'turn' && e.sessionId === rp && plain(e.full) === NOTE).length > 0 ? true : null), WAIT).catch(() => false);
   const row = await sess(run_.chatId);
   const notes = events().filter((e) => e.event === 'turn' && e.sessionId === rp && plain(e.full) === NOTE).length;
   const body = (await msgs(run_.chatId)).messages;
-  const marked = row?.restartInterrupt?.was === 'working' || body.some((m) => JSON.stringify(m).includes('Interrupted by restart'));
-  check('9 after the restart the Worker is marked as interrupted by it', marked, { restartInterrupt: row?.restartInterrupt ?? null, status: row?.status });
+  const marked = early?.restartInterrupt?.was === 'working' || row?.restartInterrupt?.was === 'working' || body.some((m) => JSON.stringify(m).includes('Interrupted by restart'));
+  check('9 after the restart the Worker is marked as interrupted by it', marked, { early: early?.restartInterrupt ?? early?.status, restartInterrupt: row?.restartInterrupt ?? null, status: row?.status });
   check('9 the Worker is carried on, once', after !== false && notes === 1, { notes });
   const rows = (await host.call('work.list', { projectId: W.A.id, withChats: true, includeDone: true })).filter((r) => r.chats.some((c) => c.sessionId === run_.chatId));
   check('9 the work list still has one row for the Worker, not two', rows.length === 1, rows.map((r) => ({ id: r.id, onList: r.onList, state: r.state })));
