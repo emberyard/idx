@@ -4,7 +4,7 @@ import { preload } from '../host/preload';
 import { useClientOr, useIdxStoreOr } from '../store/context';
 import { restartFacts } from './restartFacts';
 import { Button, Loader, Popover } from '../ui';
-import { carryOnSetting, checkChats, closeSheet, disarmUpdate, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
+import { carryOnSetting, checkChats, closeSheet, disarmUpdate, keepsRunning, retryCheck, setInstalling, showChats, showUnknown, stateWord, useRestartSheet } from './restartSheetState';
 
 const S = UPDATE_RESTART_SHEET;
 
@@ -36,9 +36,9 @@ export function RestartSheet() {
       if (!live) return;
       if (chats === null) { showUnknown(); return; }
       if (chats.length === 0) { void installNow(); return; }
-      void carryOnSetting(client).then((carryOn) => {
+      void Promise.all([carryOnSetting(client), keepsRunning(client)]).then(([carryOn, keeps]) => {
         if (!live) return;
-        showChats(chats, { carryOn, jobsStop: store ? restartFacts(store.getState()).jobsStop : 0 });
+        showChats(chats, { carryOn, keeps, jobsStop: store ? restartFacts(store.getState()).jobsStop : 0 });
       });
     });
     return () => { live = false; };
@@ -87,6 +87,13 @@ export function RestartSheet() {
               {s.chats.length > S.maxListed ? <li className="type-meta text-muted-foreground">{S.more(s.chats.length - S.maxListed)}</li> : null}
             </ul>
             {s.jobsStop > 0 ? <p data-testid="restart-sheet-jobs" className="type-ui text-foreground">{S.jobsStop(s.jobsStop)}</p> : null}
+            {s.keeps.length > 0 ? (
+              <div data-testid="restart-sheet-keeps" className="flex flex-col">
+                <p className="type-meta text-muted-foreground">{QUIT_GUARD.keepsRunningHeader}</p>
+                <ul>{s.keeps.slice(0, S.maxListed).map((k) => <li key={k} className="min-h-control truncate type-ui text-foreground">{k}</li>)}</ul>
+                {s.keeps.length > S.maxListed ? <p className="type-meta text-muted-foreground">{QUIT_GUARD.keepsRunningMore(s.keeps.length - S.maxListed)}</p> : null}
+              </div>
+            ) : null}
             <p data-testid="restart-sheet-after" className="type-meta text-muted-foreground">{s.carryOn ? S.afterOn : S.afterOff}</p>
           </>
         ) : null}

@@ -4,6 +4,7 @@ import { OUTPUT_KINDS } from '../config-search.js';
 import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
+import { RunList } from '../run-watch.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
 import { SIGNAL_FEATURES } from '../config-signals.js';
@@ -1340,6 +1341,12 @@ export const methods = {
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
   /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
   'supervisor.list': { params: Empty, result: SupervisorList },
+  /** IDX-1604: Run watch. ONE list of everything the app started that runs now, with the five rules' flags. Bounded; never scans more than what is live. */
+  'running.list': { params: Empty, result: RunList },
+  /** IDX-1604: stop one listed thing (a chat's program, a helper, a Worker, a job). The id is a `running.list` id. */
+  'running.stop': { params: z.object({ id: z.string().min(1).max(300) }).strict(), result: z.object({ stopped: z.boolean() }) },
+  /** IDX-1604: remove a stale record (a `leftover` row). Removes only the record; logged. */
+  'running.clear': { params: z.object({ id: z.string().min(1).max(300) }).strict(), result: z.object({ cleared: z.boolean() }) },
   'time.session': { params: z.object({ sessionId: Id }), result: TimeSessionTotals },
   /** IDX-732: desktop main's presence sample: seconds since the last keyboard / pointer input, screen locked, Mac asleep, an IDX window in front. */
   'time.presence': {

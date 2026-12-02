@@ -113,6 +113,12 @@ export class OrchestrationService {
     return new Map(rows.map((r) => [r.id, r.n]));
   }
 
+  /** IDX-1604: the Workers that run now, one query, newest cap `limit`. The lead chat is `mainId`. */
+  runningChildren(limit: number): Array<{ childId: string; mainId: string; sessionId: string | null; task: string; startedAt: number }> {
+    const rows = this.d.db.prepare('SELECT child_id AS childId, main_id AS mainId, session_id AS sessionId, task, started_at AS startedAt FROM orch_children WHERE started_at IS NOT NULL AND finished_at IS NULL AND stopped = 0 ORDER BY started_at ASC LIMIT ?').all(limit);
+    return rows as Array<{ childId: string; mainId: string; sessionId: string | null; task: string; startedAt: number }>;
+  }
+
   /** Workers of one lead chat that run now (the count the work list adds to the chat's helpers). */
   runningWorkers(mainId: string): number { return this.running(mainId); }
   private running(mainId?: string): number {

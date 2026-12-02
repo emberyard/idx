@@ -12,6 +12,7 @@ import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 import { SupervisorFlag } from '../supervisor.js';
+import { RunFlag } from '../run-watch.js';
 import { PrEvent } from './review.js';
 import { BrowserDriveEvent } from '../browser-drive.js';
 
@@ -105,6 +106,10 @@ export const events = {
   'profiles.changed': z.object({ profiles: z.array(Profile) }),
   /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
   'supervisor.flag': SupervisorFlag,
+  /** IDX-1604: the running list changed (debounced); a window that shows it reads `running.list` again. */
+  'running.changed': z.object({ at: z.number() }),
+  /** IDX-1604: a new no-owner or token-cap flag (the only two that reach the person). */
+  'running.flag': z.object({ id: z.string(), name: z.string(), sessionId: z.string().nullable(), projectId: z.string().nullable(), flag: RunFlag }),
   /** IDX-460: a chat's memory record changed (rebuilt after a turn, or edited); the open "What IDX knows" view reads it again. */
   'context.changed': ContextChanged,
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */

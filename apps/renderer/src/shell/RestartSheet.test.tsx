@@ -67,6 +67,22 @@ describe('IDX-1558: Restart to Update asks in the app, at once', () => {
     expect(p.update.install).not.toHaveBeenCalled();
   });
 
+  it('IDX-1604: lists the detached jobs that will keep running, under the chats that will stop; none listed when none run', async () => {
+    const p = preloadMock();
+    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: '0.2.0' });
+    vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
+    const host = createFakeHost({
+      'session.list': () => [row('a', 'working')],
+      'running.list': () => ({ enabled: true, checkedAt: 1, truncated: false, limits: { longHours: 6, silentMinutes: 30, tokenThousands: 5000 }, counts: { total: 1, flagged: 0, long: 0, silent: 0, orphan: 0, token: 0, leftover: 0, keepsRunning: 1 },
+        items: [{ id: 'task:d', kind: 'detached', name: 'npm run dev', project: 'Alpha', alive: 'proven' }] }) as never,
+    });
+    renderWithIdx(<><UpdatePill /><RestartSheet /></>, { client: host });
+    await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));
+    const keeps = await screen.findByTestId('restart-sheet-keeps');
+    expect(keeps).toHaveTextContent(QUIT_GUARD.keepsRunningHeader);
+    expect(keeps).toHaveTextContent('npm run dev (Alpha)');
+  });
+
   it('Update now installs, and tells main the window already asked (no native box)', async () => {
     const { p } = setup(() => [row('a', 'working')]);
     await userEvent.click(await screen.findByRole('button', { name: 'Restart' }));

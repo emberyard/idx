@@ -16919,6 +16919,13 @@ export const LABS = {
       since: '0.1.89', ships: 'on', limited: { kind: 'projects' },
     },
     {
+      // IDX-1604 (RUN_WATCH in config-run-watch.ts): rules only, read-only; the one list of what runs and its flags. Ships On; Off lists and flags nothing and deletes nothing.
+      id: 'run.watch', name: 'Run watch',
+      what: 'One list of everything running (chat programs, replies, helpers, Workers, background jobs) with flags for long runs, silence, no owner, token use and stale records. Never stops anything by itself.',
+      writes: 'Nothing outside the IDX database. Reads the app\'s own process list, job records and usage record. Clear removes only a stale record, and is logged.',
+      since: '0.1.90', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
       // IDX-1185 (port of #962): acts on its own (holds a power assertion while nothing works), so it is a Labs switch and ships Off.
       id: 'phone.keep-awake', name: 'Keep the Mac awake for the phone',
       what: 'While phone access is on and a phone is paired, this Mac does not go to sleep on its own while it is on the power adapter, so the phone can still reach it. The screen may still turn off. On battery, or with Keep the Mac awake set to Never, it lets the Mac sleep as usual.',

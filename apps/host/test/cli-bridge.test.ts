@@ -64,6 +64,16 @@ class FakeApp {
     if (!x) throw new RpcError(RpcErrorCode.NotFound, `Session not found: ${id}`);
     return x;
   }
+  /** IDX-1604: two things running, one per project, and one flagged. */
+  running = true;
+  private runList(): unknown {
+    const base = { sessionId: 's2', startedBy: { chatId: 's2', chatName: 'Other', leadId: null, leadName: null, leadRole: null }, startedAt: 1, lastActivityAt: 2, activityObserved: true, tokens: 5, parent: 'alive', alive: 'proven', pid: null, turn: false, canStop: true, canClear: false };
+    const items = [
+      { ...base, id: 'task:a', kind: 'helper', name: 'Explore SECRET-NAME', projectId: P1, project: 'Alpha project', flags: [{ rule: 'long', text: 'Running for 7 h', since: 3 }] },
+      { ...base, id: 'task:b', kind: 'detached', name: 'npm run dev', sessionId: 's3', projectId: P2, project: 'Beta project', flags: [] },
+    ];
+    return { enabled: this.running, checkedAt: 9, items: this.running ? items : [], counts: { total: 2, flagged: 1, long: 1, silent: 0, orphan: 0, token: 0, leftover: 0, keepsRunning: 1 }, truncated: false, limits: { longHours: 6, silentMinutes: 30, tokenThousands: 5000 } };
+  }
   private answer(m: string, p: Record<string, unknown>): unknown {
     switch (m) {
       case 'project.list': return this.projects.filter((x) => p.includeArchived === true || !x.archived);
@@ -72,6 +82,7 @@ class FakeApp {
       case 'session.messages': this.s(p.id as string); return { messages: this.msgs[p.id as string] ?? [], pendingPermissions: this.pending.filter((x) => x.sessionId === p.id) };
       case 'session.result': return null;
       case 'processes.list': return { processes: [{ pid: 42, kind: 'claude', sessionId: 's2', title: 'Other', projectName: 'Alpha project', rssBytes: 104_857_600, processCount: 2, startedAt: 1, busy: 'working' }], terminals: { count: 1, rssBytes: 1 }, totalRssBytes: 2, idleStopMinutes: 30, maxLive: 8, budget: { automatic: true, pressure: 'normal', totalBytes: 1, availableBytes: 1, perChatBytes: 1, maxBytes: 1 } };
+      case 'running.list': return this.runList();
       case 'bgAgents.list': return { enabled: false, state: 'off', agents: [], dropped: 0, claudePath: null, readAt: null };
       case 'bgAgents.stop': return { enabled: true, state: 'ok', agents: [], dropped: 0, claudePath: null, readAt: 1, stopped: p.id === 'ag1' ? 'stopped' : 'not-listed' };
       case 'phone.status': return { enabled: true, lan: false, port: 7777, listening: 'loopback', lanUrls: [], tailscale: { installed: false, running: false, serveCommand: '' }, devices: [{ id: 'ph1', name: 'Phone', pairedAt: 1, connected: 0 }] };
@@ -1564,6 +1575,23 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(String(three.page)).toContain('Nothing is cut');
       const p = await ok(r.bridge.call('idx_projects_list', { limit: 1 }));
       expect(p).toMatchObject({ truncated: true, nextCursor: '1' });
+    });
+
+    it('idx_running_list: everything running with its flags; names only with "Chat titles and text"; a Team Lead sees its own project, the CEO and others see all; flaggedOnly narrows', async () => {
+      r.settings.set({ mcpReadChats: false });
+      const bare = await ok(r.bridge.call('idx_running_list', {}));
+      expect(bare.items).toHaveLength(2);
+      expect(JSON.stringify(bare)).not.toContain('SECRET-NAME');
+      expect(bare.items).toEqual(expect.arrayContaining([expect.objectContaining({ id: 'task:a', kind: 'helper', flags: [{ rule: 'long', since: 3 }] })]));
+      r.settings.set({ mcpReadChats: true });
+      const named = await ok(r.bridge.call('idx_running_list', { flaggedOnly: true }));
+      expect(named.items).toEqual([expect.objectContaining({ id: 'task:a', name: 'Explore SECRET-NAME', flagText: ['Running for 7 h'] })]);
+      const lead = await ok(as('s1', 'idx_running_list', {})); // s1 is a Team Lead here
+      expect(lead).toMatchObject({ projectId: P1 });
+      expect((lead.items as Array<{ id: string }>).map((i) => i.id)).toEqual(['task:a']);
+      expect(((await ok(as('s3', 'idx_running_list', {}))).items as unknown[]).length).toBe(2); // not a Team Lead: everything
+      r.app.running = false;
+      expect(await ok(r.bridge.call('idx_running_list', {}))).toMatchObject({ enabled: false, items: [] });
     });
 
     it('idx_overview: one row per project with counts and the top chats, busiest first; pages; leaves out its own chat', async () => {

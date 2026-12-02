@@ -42,6 +42,8 @@ import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { LastingUsage } from './usage/lasting-usage.js';
 import type { SupervisorService } from './supervisor/supervisor-service.js';
+import type { RunWatchService } from './runwatch/run-watch-service.js';
+import { EMPTY_RUN_LIST } from '@idx/protocol/run-watch';
 import type { TimeLedger } from './time/time-ledger.js';
 import type { SignalsService } from './signals/signals-service.js';
 import { UsageTimelineService } from './usage/usage-timeline.js';
@@ -141,6 +143,8 @@ export interface HostServices {
   usageMonitor?: UsageMonitor | undefined;
   /** ticket 506 */
   supervisor?: SupervisorService | undefined;
+  /** IDX-1604: Run watch. */
+  runWatch?: RunWatchService | undefined;
   /** IDX-709: the daily real-CLI check's results (optional so older test wiring keeps compiling). */
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
@@ -428,6 +432,10 @@ export function registerCoreHandlers(
   server.handle('schedules.runNow', (p) => schedules().runNow(p.id));
   server.handle('usage.samples', (p) => s.usageSamples?.list(p) ?? []);
   server.handle('supervisor.list', () => s.supervisor?.list() ?? { enabled: false, watching: 0, checkedAt: null, chats: [] });
+  // IDX-1604: Run watch.
+  server.handle('running.list', () => s.runWatch?.list() ?? EMPTY_RUN_LIST);
+  server.handle('running.stop', async (p) => ({ stopped: (await s.runWatch?.stopItem(p.id)) ?? false }));
+  server.handle('running.clear', (p) => ({ cleared: s.runWatch?.clearItem(p.id) ?? false }));
   // IDX-732: the time ledger (same switch as the usage ledger; local only, ids and times).
   server.handle('time.status', () => s.time?.status() ?? { enabled: false, rows: 0, since: null, idleLimitMs: TIME_LEDGER.idleLimitMs, open: 0 });
   server.handle('time.summary', (p) => {
