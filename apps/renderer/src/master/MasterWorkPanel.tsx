@@ -51,7 +51,7 @@ export function MasterWorkPanel({ projectId }: { projectId: string }) {
   return (
     <aside aria-label={C.panelTitle} data-master-work={projectId} style={{ width: P.width }} className="flex min-h-0 shrink-0 flex-col border-l border-border bg-background">
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
-        <h2 className="section-title">{C.panelTitle}</h2>
+        <h2 className="card-title">{C.panelTitle}</h2>
         {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}
         {counts ? <span data-work-done className="ms-auto text-xs text-muted-foreground">{C.doneOf(counts.done, counts.open + counts.done)}</span> : null}
       </header>
