@@ -1,5 +1,5 @@
 import { CHAT_MENU } from '#config';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { type BoundFunctions, fireEvent, type queries, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { expect } from 'vitest';
 import { useChatPalette } from '../chat/paletteChat';
@@ -8,7 +8,7 @@ import { useChatPalette } from '../chat/paletteChat';
  * ticket 1600: the chat menu is short (This chat, View, Work, Panels) and ends with All actions..., which opens the command palette on that chat's
  * actions. `openAll` clicks that row (the chat menu must be open) and returns queries over the palette; its rows are `option`s.
  */
-export async function openAll(user: UserEvent): Promise<ReturnType<typeof within>> {
+export async function openAll(user: UserEvent): Promise<BoundFunctions<typeof queries>> {
   // A palette that was just used is still leaving (its exit motion): wait for it, or its dialog would be found and then detach.
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: 5_000 });
   await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: new RegExp(`^${CHAT_MENU.allActions}`) }));
@@ -16,7 +16,7 @@ export async function openAll(user: UserEvent): Promise<ReturnType<typeof within
 }
 
 /** Kept for the older call sites: any group path ('More', 'Copy') is the palette now, where the groups are flat. */
-export async function openGroup(user: UserEvent, ..._path: string[]): Promise<ReturnType<typeof within>> {
+export async function openGroup(user: UserEvent, ..._path: string[]): Promise<BoundFunctions<typeof queries>> {
   return openAll(user);
 }
 
