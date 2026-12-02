@@ -188,7 +188,18 @@ export class SessionStore {
 
   getSession(id: string): Session | undefined {
     const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
-    return row ? toSession(row) : undefined;
+    if (!row) return undefined;
+    const s = toSession(row);
+    return this.isMaster(id) ? { ...s, role: 'master' as const } : s;
+  }
+
+  /** IDX-1587: the chat is a project's master chat (a row of `master_chats`; a database without the table reads as no). */
+  isMaster(id: string): boolean {
+    try { return this.db.prepare('SELECT 1 FROM master_chats WHERE session_id = ?').get(id) !== undefined; } catch { return false; }
+  }
+
+  private masterIds(): ReadonlySet<string> {
+    try { return new Set((this.db.prepare('SELECT session_id FROM master_chats').all() as Array<{ session_id: string }>).map((r) => r.session_id)); } catch { return new Set(); }
   }
 
   listSessions(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined }): Session[] {
@@ -199,7 +210,8 @@ export class SessionStore {
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[];
     for (const r of rows) if (r.preview === null || r.preview === undefined) r.preview = this.backfillPreview(r.id);
-    return rows.map(toSession);
+    const masters = this.masterIds();
+    return rows.map((r) => (masters.has(r.id) ? { ...toSession(r), role: 'master' as const } : toSession(r)));
   }
 
   /** IDX-76: records a chat's preview (its first prompt). Empty text leaves it unset. */

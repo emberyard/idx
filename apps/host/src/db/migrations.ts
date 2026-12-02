@@ -1409,4 +1409,13 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX IF NOT EXISTS work_updates_at ON work_updates(at);
   `,
+  // IDX-1587 (master chat): the one master chat of a project. The link is a row of its own (no column on `sessions`, so no table rebuild and an
+  // older build simply ignores the table). No foreign keys: a deleted chat or project never blocks; a link to a chat that is gone reads as none.
+  `
+  CREATE TABLE IF NOT EXISTS master_chats (
+    project_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];

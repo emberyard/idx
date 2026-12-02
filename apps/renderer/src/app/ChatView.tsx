@@ -52,6 +52,10 @@ import { focusedTerminalView } from '../terminal';
 import { AntigravityChat, AntigravityStart, useIsAntigravityChat, useIsAntigravityDraft } from '../antigravity/AntigravityChat';
 import { useOpenTryFor } from '../compare/tryHide';
 import { TryPage } from '../compare/TryPage';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
+import { MasterChatContext } from '../master/MasterChatContext';
+import { useMasterHere } from '../master/useMaster';
 
 export function ChatView() {
   const projectId = useIdx((s) => s.activeProjectId);
@@ -64,6 +68,7 @@ export function ChatView() {
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
+  const masterHere = useMasterHere(); // ticket 1587: this chat (or its draft) is the project's master chat
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
   const widthFrame = useChatWidthFrame();
@@ -221,7 +226,7 @@ export function ChatView() {
         {!centred && findOpen ? <FindBar key={find} scope={scroller} version={messages} onClose={() => { setFindOpen(false); actions.focusComposer(); }} /> : null}
         <div ref={scroller} data-transcript-scroller
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
-          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><Transcript sessionId={sessionId} /></ErrorBoundary>}
+          {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
           </div>
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
@@ -237,6 +242,10 @@ export function ChatView() {
           className={cn(intro.leaving && 'pointer-events-none absolute inset-x-0 animate-[idx-fade-out_var(--idx-motion-exit)_var(--ease-exit)_forwards] motion-reduce:animate-none')}>
           <NewChatHeading />
         </div>
+      ) : null}
+      {/* ticket 1587: only Claude can have its edit and shell tools taken away; on another agent the master is only asked, and the box says so. */}
+      {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
+        <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind)}</p>
       ) : null}
       <div ref={composerSlot} data-testid="composer-slot" className={cn(!centred && 'mt-auto shrink-0', !centred && sessionId && 'pt-6')}>
         {termDraft ? <TerminalDraftStart /> : agyDraft ? <AntigravityStart /> : <Composer />}

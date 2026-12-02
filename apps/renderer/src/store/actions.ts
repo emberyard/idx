@@ -39,6 +39,7 @@ import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity,
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
+import { masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
@@ -255,6 +256,8 @@ export interface Actions {
   moveManual(list: { kind: 'projects' } | { kind: 'quick' } | { kind: 'chats'; projectId: string }, visible: readonly string[], id: string, to: MoveTo): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
+  /** ticket 1587 slice 2: the project's Master row: opens its master chat, or (none yet) a draft whose first send creates it. */
+  openMaster(projectId: string): Promise<void>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
   placeNewChat(projectId: string | null): void;
   /**
@@ -515,6 +518,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openedDrafts = new Set<string>();
 
   const selectSession = (projectId: string, sessionId: string | null) => {
+    if (sessionId && get().masterPending) set({ masterPending: null }); // ticket 1587: leaving the master draft drops it
     if (sessionId) { openedDrafts.delete(projectId); if (get().draft.surface) set((s) => ({ draft: { ...s.draft, surface: undefined } })); } // ticket 423: leaving a blank terminal draft drops it
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
@@ -672,6 +676,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
     if (get().forkPending) set({ forkPending: null });
     if (get().ticketPending) set({ ticketPending: null });
+    if (get().masterPending) set({ masterPending: null });
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
@@ -735,7 +740,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     if (inTerminal) void preloadTerminalView();
     try {
-      const session = await client.call('session.create', {
+      const asMaster = s.masterPending !== null && s.masterPending.projectId === s.activeProjectId && !inTerminal && !agy;
+      const createParams = {
         projectId: s.activeProjectId,
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
@@ -749,7 +755,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
         ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
-      });
+      };
+      // ticket 1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
+      const session = asMaster
+        ? (await client.call('master.ensure', { projectId: createParams.projectId, profileId: createParams.profileId, kind: createParams.kind, permissionMode: createParams.permissionMode, asPicked: true, ...(s.draft.model && !agy ? { model: s.draft.model } : {}), ...('chatOptions' in createParams && createParams.chatOptions ? { chatOptions: createParams.chatOptions as ChatOptions } : {}) })).session
+        : await client.call('session.create', createParams);
+      if (asMaster) set({ masterPending: null });
       openedDrafts.delete(session.projectId);
       set((st) => ({
         sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
@@ -1501,6 +1512,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 563: moving a chat by hand means "my order": chats switch to Manual (Recent is the default).
         return { nav: { ...s.nav, chatSort: 'manual', order: { ...s.nav.order, chats } } };
       });
+    },
+    async openMaster(projectId) {
+      // ticket 1587: one click on a project's Master row. The chat when it exists (the store, else the host), else a draft: no chat or process exists until the first send.
+      let id = masterIdOf(get().sessions, projectId);
+      if (id === null) { try { id = (await client.call('master.get', { projectId })).sessionId; } catch { id = null; } }
+      if (id !== null) { await api.openChat(projectId, id); return; }
+      await beginInProject(projectId);
+      set({ masterPending: { projectId } });
     },
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new

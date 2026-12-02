@@ -4,7 +4,7 @@ import { PanelToggles } from '../shell/PanelToggles';
 import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -70,6 +70,8 @@ import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { useLab, useSimpler } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { useMasterCrumb, useMasterOn } from '../master/useMaster';
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -110,9 +112,9 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode' | 'role'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, role: s.role, handedOff: s.handoff !== undefined };
 }
 
 /** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
@@ -211,6 +213,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  // ticket 1587: a master chat is titled "Master" with its project; a worker it started shows the crumb "Master › <work item>" and a way back.
+  const masterOn = useMasterOn();
+  const isMaster = masterOn && session?.role === 'master';
+  const crumb = useMasterCrumb(sessionId, session?.projectId ?? null);
   // The chat memory record (Labs): the chat menu opens it in Details, also in a chat with nothing opened there.
   const memoryRecord = useLab(CHAT_MEMORY.labId).allows({ projectId: session?.projectId ?? null });
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -444,7 +450,19 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       <div className="flex min-h-control-sm min-w-0 max-w-full flex-1 flex-nowrap items-center gap-2 overflow-hidden text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
-        {editing ? (
+        {crumb ? (
+          <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
+            <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
+            {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
+            {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate font-medium text-foreground">{crumb.itemTitle}</span> : null}
+          </span>
+        ) : null}
+        {isMaster ? (
+          <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
+            {MASTER_CHAT.master.copy.headerTitle}
+            {project && !place && !inBar ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
+          </span>
+        ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
           <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
@@ -461,6 +479,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
+      {/* ticket 1587: one click from a worker the master started back to the master chat. */}
+      {crumb ? (
+        <Button size="sm" variant="quiet" data-master-back className={cn('shrink-0', noDrag)} onClick={() => void actions.openChat(session!.projectId, crumb.masterId)}><ChevronLeft aria-hidden />{MASTER_CHAT.master.copy.backToMaster}</Button>
+      ) : null}
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.

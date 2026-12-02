@@ -1293,6 +1293,21 @@ Pieces of work kept by the host outside any chat's memory, so a later "master" c
 | Tools | `idx_work_list`, `idx_work_find` (read; find needs "Chat titles and text"), `idx_work_add`, `idx_work_update` (switch "Let a lead agent start workers"; logged with Undo). A chat never changes an item it owns and never makes itself an owner; the master cannot override a priority the person set. |
 | Tests | `apps/host/test/work-list.test.ts` (migration, derivation, counts, find, updates, switch, debounce), the tool cases in `apps/host/test/cli-bridge.test.ts`, the catalogue snapshot `packages/protocol/test/__snapshots__/control-tools.json`. |
 
+## Project master chat (IDX-1587, slice 2)
+
+One master chat per project: an ordinary agent chat that only delegates and tracks. The work happens in ordinary worker chats the person can open and type into. Labs `master.chat` (ships On; Off = today's UI: no Master row, no Work column, the master chat is a plain chat). The app adds no model call. Words, the tool list and the standing instructions: `MASTER_CHAT.master` in `packages/protocol/src/config-master.ts`.
+
+| Part | How |
+|---|---|
+| Link | Table `master_chats` (migration v65; `project_id` primary key, `session_id` unique; no column on `sessions`). `Session.role` is `'master'` or absent, read from that table by `SessionStore` (`getSession`, `listSessions`). |
+| RPC | `master.get {projectId}` (the chat or null; never creates), `master.list`, `master.ensure {projectId, kind?, profileId?, model?, permissionMode?, chatOptions?, meteredConsent?, asPicked?}` (the first send: makes the chat from the window's picks, links it BEFORE its CLI starts via `CreateSessionInput.role`, returns the same chat on a second call; an archived or deleted master is replaced). `MasterService` in `apps/host/src/work/master-service.ts`. |
+| Draft rule | Opening the Master row makes no chat and no process. A project with no master opens a draft (`store.masterPending`); the first send calls `master.ensure` instead of `session.create` (`createSession` in `store/actions.ts`). Leaving the draft (`newSession`, `selectSession`) drops it. |
+| Read and delegate only | Claude: the chat starts with SDK `disallowedTools` = `MASTER_CHAT.master.disallowedTools` (Edit, Write, MultiEdit, NotebookEdit, Bash, PowerShell, Monitor, Agent, Workflow; names checked against the SDK's `BUILTIN_TOOL_NAMES`) and keeps the app's own tool server. Other agents cannot be limited: they get the instructions as text and the box shows `notEnforced`. |
+| Instructions | `MASTER_CHAT.master.instructions`: three routes (new work, follow-up, state question), `idx_work_find` before starting work, short answers, links as the tools return them. Claude: system prompt append (with the rules pack); others: hidden context of the first message. |
+| Workers | Started with `idx_worker_start` (the orchestration link records the master as parent); the master adds the item with `idx_work_add` and `chatId` = the worker chat, which makes the worker the item's owner. A worker nests under its lead in the sidebar only when the lead is not a master (`nest.ts`); a master's workers are ordinary rows. |
+| Screens | Sidebar: `master/MasterRow.tsx`, first under each open project (This project and Other projects), outside the chat list and its cap; "N open" is the host's `work.counts` (the one count). Chat: header "Master" + project (`SessionHeader`), box placeholder, `master/MasterWorkPanel.tsx` as a fixed column right of the chat (`AppShell` `side`, windows from `panel.minWindowPx`; Details stays where it was, opened by the usual panel switch). Chat links in a master answer draw as `master/MasterChip.tsx` (live state from `useChatAttention`, mark and colour from `lookOf`). A worker started by a master shows "Master › item" and Back to master (`useMasterCrumb`). |
+| Tests | `apps/host/test/master-chat.test.ts`, `packages/adapter-claude/test/options.test.ts`, `apps/renderer/src/master/master.test.tsx`. Lab scene `master-chat` (Storybook Screens). |
+
 ## Frecency (IDX-539)
 
 "The things I open most come first." Settings ▸ Labs ▸ Frecency (`nav.frecency`, ships Off; Limited = only opens inside the chosen projects). No new screens: it only reorders lists that exist. Constants and words: `FRECENCY` in `packages/protocol/src/config-frecency.ts`.
