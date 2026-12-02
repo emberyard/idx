@@ -32,15 +32,15 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     );
     const newChat = screen.getByTestId('sidebar-new-chat');
     const search = screen.getByRole('button', { name: /^Search/ });
-    const projects = screen.getByTestId('projects-head'); // the Projects label is a plain heading (the list button next to it opens the page)
+    const projects = screen.getByTestId('projects-head'); // the Projects section header (its list button opens the page)
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
     // New chat, Search and Projects are nav rows of one kind; the first holds the group's Tab stop.
     expect(newChat).toHaveAttribute('tabindex', '0');
     expect(search).toHaveAttribute('tabindex', '-1');
-    expect(projects.tagName).toBe('SPAN');
-    expect(projects).not.toHaveAttribute('tabindex');
+    expect(projects.tagName).toBe('DIV'); // the section header: its fold button is not a Tab stop (the jump key and the arrows reach it)
+    expect(projects.querySelector('button')).toHaveAttribute('tabindex', '-1');
     expect(alpha).toHaveAttribute('tabindex', '0');
     expect(actions).toHaveAttribute('tabindex', '-1');
     newChat.focus();

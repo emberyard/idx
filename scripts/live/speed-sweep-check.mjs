@@ -186,7 +186,7 @@ async function interactions() {
   }
   if (want('allchats')) {
     const xs = [];
-    for (let i = 0; i < N; i++) { await click('[data-testid=sidebar-switch-chats]'); xs.push(await timed(`document.querySelectorAll('[data-testid=all-chats-page] [data-all-chat]').length >= 10`, () => click('[data-testid=sidebar-view-all-chats]'))); await sleep(400); await openChat(SHORT_IDS[0]); }
+    for (let i = 0; i < N; i++) { xs.push(await timed(`document.querySelectorAll('[data-testid=all-chats-page] [data-all-chat]').length >= 10`, () => click('[data-testid=chats-head-all-chats]'))); await sleep(400); await openChat(SHORT_IDS[0]); }
     record('allchats.open', 'Open All chats', xs);
   }
   if (want('panel')) {
@@ -275,7 +275,7 @@ async function renders() {
   await census('menu.model', () => click('[data-picker=model]')); await key('Escape'); await sleep(300);
   await census('search.open', () => click('[data-testid=nav-search]'));
   await census('search.type', async () => { await M.send('Input.insertText', { text: 'demo project ' }); await key('2', { text: '2' }); }); await key('Escape'); await sleep(300);
-  await click('[data-testid=sidebar-switch-chats]'); await census('allchats.open', () => click('[data-testid=sidebar-view-all-chats]')); await openChat(SHORT_IDS[0]);
+  await census('allchats.open', () => click('[data-testid=chats-head-all-chats]')); await openChat(SHORT_IDS[0]);
   await census('panel.close', () => key('j', { meta: true }));
   await census('panel.open', () => key('j', { meta: true }));
   const pid = await st(`Object.values(s.projects).find((p) => p.name === 'demo project 20')?.id`);

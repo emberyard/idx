@@ -1,4 +1,4 @@
-import { CHAT_IDENTITY, CHAT_LABELS, CHAT_LIST, resolveAboutChars, resolveChatListPerProject } from '#config';
+import { CHAT_IDENTITY, CHAT_LABELS, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatsSectionShown } from '#config';
 import { usePrefs } from '../theme/prefs';
 import { PrefRow } from './BrowserSettings';
 import { Button, Segmented, Switch } from '../ui';
@@ -10,6 +10,7 @@ const whole = (v: string, resolve: (n: number) => number): boolean => /^\d+$/.te
 export function ChatListSettings({ simpler = false }: { /** ticket 737: the about-line rows are gone (one line under each chat, Settings ▸ Chats). */ simpler?: boolean } = {}) {
   const C = CHAT_LIST.copy;
   const perProject = usePrefs((p) => p.chatListPerProject);
+  const chatsShown = usePrefs((p) => p.chatsSectionShown);
   const aboutLine = usePrefs((p) => p.chatAboutLine);
   const chatOrder = usePrefs((p) => p.chatOrder);
   const aboutChars = usePrefs((p) => p.chatAboutChars);
@@ -22,6 +23,8 @@ export function ChatListSettings({ simpler = false }: { /** ticket 737: the abou
     <>
       <PrefRow label={C.perProjectLabel} help={C.perProjectHelp} value={perProject === null ? null : String(perProject)} placeholder={String(CHAT_LIST.perProject)} invalid={C.invalid(pp.min, pp.max)} resetLabel={C.reset}
         check={(v) => whole(v, resolveChatListPerProject)} onCommit={(v) => update({ chatListPerProject: v === '' || Number(v) === CHAT_LIST.perProject ? null : Number(v) })} onReset={() => update({ chatListPerProject: null })} />
+      <PrefRow label={C.chatsSectionLabel} help={C.chatsSectionHelp} value={chatsShown === null ? null : String(chatsShown)} placeholder={String(CHAT_LIST.chatsSection.shown)} invalid={C.invalid(CHAT_LIST.limits.chatsSection.min, CHAT_LIST.limits.chatsSection.max)} resetLabel={C.reset}
+        check={(v) => whole(v, resolveChatsSectionShown)} onCommit={(v) => update({ chatsSectionShown: v === '' || Number(v) === CHAT_LIST.chatsSection.shown ? null : Number(v) })} onReset={() => update({ chatsSectionShown: null })} />
       {/* ticket 653: the chat order every window starts with (Latest activity by default); Reset goes back to it. */}
       <Row label={C.orderLabel} description={C.orderHelp}>
         <div className="flex items-center gap-2">

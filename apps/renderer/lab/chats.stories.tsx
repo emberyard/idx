@@ -18,7 +18,10 @@ const meta = { title: 'Chats' } satisfies Meta;
 export default meta;
 type Story = StoryObj;
 
-type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big' | 'sections' | 'all-chats-work';
+type Scene = 'page' | 'selected' | 'empty' | 'archived' | 'sidebar' | 'big' | 'sections' | 'all-chats-work' | 'col-both' | 'col-chats-folded' | 'col-projects-folded';
+/** ticket 1563: the one-column sidebar scenes (Chats and Projects sections, each open or folded). */
+const isColumn = (scene: Scene): boolean => scene.startsWith('col-');
+const QUICK_TITLES = ['Draft a reply to the landlord', 'Packing list for Lisbon', 'Weekend ideas', 'Quick maths on the lease', 'Recipe for dal', 'Letter to the council', 'Gift ideas', 'Shell one-liner for renames', 'Book summary', 'Birthday plan', 'Fix a recipe', 'Translate a note'];
 
 const PROJECTS = ['idx', 'billing-service', 'marketing-site', 'ios-app', 'data-pipeline', 'design-system', 'infra', 'docs'];
 const TITLES = [
@@ -88,6 +91,7 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     { sessionId: 's7', projectId: 'p7', kind: 'error', since: ago(22), summary: 'Typecheck failed' },
     { sessionId: 's3', projectId: 'p3', kind: 'done', since: ago(10) },
     { sessionId: 's11', projectId: 'p3', kind: 'done', since: ago(34) },
+    ...(isColumn(scene) ? [{ sessionId: 'qs3', projectId: 'q3', kind: 'question', since: ago(11) }] : []),
   ] as never;
   const permissions = { s2: [makePermission({ id: 'pa', sessionId: 's2', tool: 'Bash', input: { command: 'pnpm migrate --archive-put-away' }, ts: ago(7) })] };
   const messages = (sessionId: string) => [
@@ -97,6 +101,13 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: `${sessionId}-4`, sessionId, role: 'assistant', parts: [textPart('Done: the selection follows the chat, not the row index. Tests cover hover, keyboard focus and a re-sort during both.')], ts: ago(18) }),
   ];
   const ids = PROJECTS.map((_, i) => `p${i}`);
+  const quickProjects: Record<string, ReturnType<typeof makeProject>> = {};
+  if (isColumn(scene)) {
+    QUICK_TITLES.forEach((title, i) => {
+      quickProjects[`q${i}`] = makeProject({ id: `q${i}`, name: title, kind: 'sandbox', createdAt: ago(i * 90 + 5) });
+      sessions.push(makeSession({ id: `qs${i}`, projectId: `q${i}`, title, titleSource: 'user', status: i === 3 ? 'needs_you' : 'idle', createdAt: ago(i * 90 + 5), updatedAt: ago(i * 90 + 5), lastEventAt: ago(i * 90 + 5), lastActivityAt: ago(i * 90 + 5) }));
+    });
+  }
   // IDX-1587: the Work view scene: a few threads of work over the first chats, the Lab on, the view remembered as Work.
   const wid = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
   const wref = (sessionId: string, role: 'owner' | 'helper' = 'owner') => ({ sessionId, role, addedAt: ago(90), missing: false, title: null, state: 'idle' as const });
@@ -113,7 +124,7 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   if (scene === 'all-chats-work') { try { localStorage.setItem(MASTER_CHAT.workView.viewKey, 'work'); } catch { /* lab only */ } }
   const nav = { ...DEFAULT_NAV, expanded: ['p1', 'p2'], otherOpen: true };
   const host = createFakeHost({
-    'project.list': () => Object.values(projects),
+    'project.list': () => [...Object.values(projects), ...(isColumn(scene) ? QUICK_TITLES.map((title, i) => makeProject({ id: `q${i}`, name: title, kind: 'sandbox', createdAt: ago(i * 90 + 5) })) : [])],
     'profile.list': () => [personal, gemini],
     'account.models': () => ({ models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }),
     'window.list': () => [{ id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height }, projectIds: ids.slice(0, 4), activeProjectId: 'p0',
@@ -123,15 +134,15 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
     'session.search': () => [],
     'session.mergedPrs': () => [],
     'attention.list': () => attention,
-    ...(scene === 'all-chats-work' ? {
+    ...(scene === 'all-chats-work' || isColumn(scene) ? {
       'labs.get': () => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.86', ships: 'on', limited: { kind: 'projects' }, state: 'on', projects: [], cap: null }] }),
       'work.list': () => workRows, 'work.counts': () => ({ open: 4, needsYou: 1, done: 0 }),
     } : {}),
   } as never);
   const store = createIdxStore('w1', {
-    connection: 'open', projects, profiles: [personal, gemini], windowProjectIds: ids.slice(0, 4), activeProjectId: 'p0',
+    connection: 'open', projects: { ...projects, ...quickProjects }, profiles: [personal, gemini], windowProjectIds: ids.slice(0, 4), activeProjectId: 'p0',
     sessions: Object.fromEntries(sessions.map((x) => [x.id, x])), activeSessionByProject: { p0: 's0' }, nav,
-    permissions, attention, sidebarOpen: true, view: scene === 'sidebar' || scene === 'sections' ? 'chat' : 'chats', chatsFor: null,
+    permissions, attention, sidebarOpen: true, view: scene === 'sidebar' || scene === 'sections' || isColumn(scene) ? 'chat' : 'chats', chatsFor: null,
     archiveByProject: { p0: 3, p1: 3, p2: 3, p3: 3, p4: 3, p5: 3, p6: 3, p7: 3 },
     recentLoad: { status: 'ready', error: null },
     messages: { s0: messages('s0') }, messagesLoad: { s0: { status: 'ready', error: null } },
@@ -152,7 +163,10 @@ function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
         // ticket 1264 (part 2): two sections of your own, one with chats, one empty (cleared when the story leaves).
         usePrefs.getState().update({ chatSections: [{ id: 'sec1', name: 'Launch week', open: true, chatIds: ['s3', 's8', 's13'] }, { id: 'sec2', name: 'Ideas', open: true, chatIds: [] }] });
       }
-      boot.store.setState(scene === 'sidebar' || scene === 'sections' ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: null });
+      if (scene === 'col-chats-folded') usePrefs.getState().update({ sidebarFolds: { chats: false } });
+      if (scene === 'col-projects-folded') usePrefs.getState().update({ sidebarFolds: { projects: false } });
+      // Projects folded: the chat in front is one with no project (a project chat in front would open Projects for it).
+      boot.store.setState(scene === 'col-projects-folded' ? { view: 'chat', activeProjectId: 'q0', activeSessionByProject: { ...boot.store.getState().activeSessionByProject, q0: 'qs0' } } : scene === 'sidebar' || scene === 'sections' || isColumn(scene) ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: null });
       window.setTimeout(() => {
         if (scene === 'selected') {
           const boxes = [...document.querySelectorAll<HTMLInputElement>('[data-all-chat] input[type="checkbox"]')];
@@ -168,14 +182,14 @@ function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
         if (scene === 'sidebar') {
           document.querySelector<HTMLElement>('[data-testid="settled-fold"]')?.click();
           // The end of the list: Settled, unfolded, and View all chats.
-          window.setTimeout(() => document.querySelector('[data-testid="sidebar-view-all-chats"]')?.scrollIntoView({ block: 'end' }), 150);
+          window.setTimeout(() => document.querySelector('[data-testid="sidebar-view-all-chats"], [data-section-id="projects"]')?.scrollIntoView({ block: 'end' }), 150);
         }
         window.setTimeout(() => setReady(true), 400);
       }, 700);
     };
     put();
     const off = boot.store.subscribe(put);
-    return () => { off(); if (scene === 'sections') usePrefs.getState().update({ chatSections: [] }); };
+    return () => { off(); if (scene === 'sections') usePrefs.getState().update({ chatSections: [] }); if (isColumn(scene)) usePrefs.getState().update({ sidebarFolds: {} }); };
   }, [boot, scene]);
   return (
     <div className="h-full min-h-0 bg-background text-foreground" data-lab-scene={`chats-${scene}`} data-lab-ready={ready ? '1' : '0'}>
@@ -193,3 +207,6 @@ export const AllChats2000: Story = scene('big');
 export const AllChatsWork: Story = scene('all-chats-work');
 export const SidebarPinnedSettled: Story = scene('sidebar');
 export const SidebarSections: Story = scene('sections');
+export const ColumnBothOpen: Story = scene('col-both');
+export const ColumnChatsFolded: Story = scene('col-chats-folded');
+export const ColumnProjectsFolded: Story = scene('col-projects-folded');

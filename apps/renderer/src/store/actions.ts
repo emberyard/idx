@@ -258,6 +258,8 @@ export interface Actions {
   newChatInProject(projectId: string): Promise<void>;
   /** ticket 1587 slice 2: the project's Master row: opens its master chat, or (none yet) a draft whose first send creates it. */
   openMaster(projectId: string): Promise<void>;
+  /** ticket 1563: the sidebar's pinned "Master · all projects" row: opens the app-level master chat when it exists; else Home, where its box makes it on the first send (no session before). */
+  openAppMaster(): Promise<void>;
   /** Slice 4: the Home box. The first send makes the app-level master from the Home pickers and opens it; later ones send to it and open it. */
   askAppMaster(text: string): Promise<SendResult>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
@@ -1522,6 +1524,13 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (id !== null) { await api.openChat(projectId, id); return; }
       await beginInProject(projectId);
       set({ masterPending: { projectId } });
+    },
+    async openAppMaster() {
+      let id = appMasterIdOf(get().sessions);
+      if (id === null) { try { id = (await client.call('master.get', { projectId: null })).sessionId; } catch { id = null; } }
+      const projectId = id !== null ? get().sessions[id]?.projectId ?? null : null;
+      if (id !== null && projectId !== null) { await api.openChat(projectId, id); return; }
+      api.openHome();
     },
     async askAppMaster(text) {
       // ticket 1587 slice 4: the one app-level master. The chat when it exists (the store, else the host), else made now from the pickers of the box.

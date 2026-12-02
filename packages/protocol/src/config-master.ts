@@ -188,6 +188,8 @@ export const MASTER_CHAT = {
     key: '*',
     /** The name of the chat wherever a chat is named. */
     title: R.ceo,
+    /** IDX-1563: the pinned row at the top of the sidebar column: its name, the small words beside it, and its hover text. */
+    row: { label: R.ceo, scope: 'all projects', hover: `The ${R.ceo} chat above every project, with the chats that have no project. It hands out work to ${R.workers} and tracks it.` },
     instructions: [
       `You are the ${R.ceo}, the coordinator above all projects. The ${R.owner} is the person. Each project has a ${R.teamLead}, who hands work to ${R.workers}. You know every project, every chat and every working agent, including chats with no project. You only delegate and keep track.`,
       'Never edit files and never run commands.',

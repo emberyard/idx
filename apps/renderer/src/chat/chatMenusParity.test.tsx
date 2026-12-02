@@ -90,7 +90,6 @@ describe('chat menus agree (ticket 529)', () => {
     fireEvent.contextMenu(other);
     const otherTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
-    act(() => usePrefs.getState().update({ sidebarSide: 'chats' })); // ticket 1563: chats with no project are the Chats side
     fireEvent.contextMenu(screen.getByRole('button', { name: /Quick one/ }));
     const quickTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
     side.unmount();

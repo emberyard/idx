@@ -1,4 +1,4 @@
-import { SIDEBAR_SWITCH, RENDERER } from '#config';
+import { SIDEBAR_COLUMN, RENDERER } from '#config';
 import { hintSwitch } from '../keys/hints';
 import { useNow } from '../lib/useNow';
 import { useNeedsYouList } from '../store/attention';
@@ -23,7 +23,7 @@ export function NeedsYouSection() {
   if (list.length === 0) return null;
   return (
     <section aria-label="Needs you" data-sidebar-section="needs-you" data-testid="needs-you-section" data-count={list.length} className="flex flex-col">
-      <SectionHead label={SIDEBAR_SWITCH.needsYou(list.length)} testId="needs-you" />
+      <SectionHead label={SIDEBAR_COLUMN.needsYou(list.length)} testId="needs-you" />
       <div className="flex flex-col">
         {list.map((e) => {
           const p = projects[e.projectId];
