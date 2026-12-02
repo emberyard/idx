@@ -47,6 +47,10 @@ import { scrollParent } from './useHistoryPaging';
  * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
  * A user message, a divider or a shell run starts a new turn.
  */
+/** IDX-1579: a finished answer carries an action row; the row after it must never be pulled up over it. */
+function hasAnswerActions(it: { kind: string }): boolean {
+  return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
+}
 const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
@@ -293,11 +297,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
             const split = firstQueued < 0 ? windowed.length : firstQueued;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
-              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
                 {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
                 {item.kind === 'agents-block'
                   ? <AgentsBlock items={item.items} sessionId={sessionId} />
-                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
+                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
               </div>
             );
             return (

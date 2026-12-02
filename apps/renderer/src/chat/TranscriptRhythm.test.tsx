@@ -136,3 +136,22 @@ describe('transcript rhythm (IDX-27)', () => {
     expect(screen.getByRole('button', { name: 'Disable line wrap' })).toHaveAttribute('aria-pressed', 'true');
   });
 });
+
+describe('IDX-1579: an answer action row never sits over the next row', () => {
+  it('two agent replies with no person message between: the first answer keeps its buttons in the flow and the next row is not pulled up over them', () => {
+    const msgs = [
+      makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('go')], ts: 1 }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('first answer')], ts: 2 }),
+      makeMessage({ id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: 0 }], ts: 3 }),
+      makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('second reply by itself')], ts: 4 }),
+    ];
+    renderWithIdx(<Transcript sessionId="s1" />, chat(msgs));
+    const rows = Array.from(log().querySelectorAll<HTMLElement>('[data-row-id]'));
+    const first = rows.find((r) => r.querySelector('[data-answer-actions]'))!;
+    const actions = first.querySelector<HTMLElement>('[data-answer-actions]')!;
+    expect(actions).not.toHaveClass('absolute');
+    const next = rows[rows.indexOf(first) + 1];
+    expect(next).toBeDefined();
+    expect(next).not.toHaveClass('-mt-3');
+  });
+});
