@@ -522,7 +522,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
           <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="xs"
             options={[
               { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
-              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: withKey(terminalHold && !chatTerm ? terminalHold : toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
+              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
             onValueChange={switchSurface} />
         </span>
       ) : null}
