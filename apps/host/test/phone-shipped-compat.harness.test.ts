@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { it } from 'vitest';
 import { WebSocket } from 'ws';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { PHONE_FIND } from '@idx/protocol/config-phone-find';
 import { createRpcClient } from '@idx/protocol/rpc';
 import { startHost } from '../src/index.js';
 import { FakeDriver } from '../src/testing.js';
@@ -28,9 +29,15 @@ it.runIf(!!OUT)('shipped-phone compatibility: the Mac side', async () => {
   const plain = process.env.IDX_COMPAT_PLAIN === 'on';
   // Ports the OS hands out as free right now (never a fixed range another test may be using; never 47624-47630).
   const free = (): Promise<number> => new Promise((ok, fail) => { const s = createServer(); s.once('error', fail); s.listen(0, ADDR, () => { const p = (s.address() as { port: number }).port; s.close(() => ok(p)); }); });
-  const main = await free();
+  // IDX-1618: the sealed listener is the main port + `sealedPortOffset`, so a main port is only good when that one is free as well (on a
+  // busy Mac, with other runs picking ports at the same moment, a bare free() pick lost this about one run in three).
+  const bothFree = async (p: number): Promise<boolean> => { try { const s = createServer(); await new Promise<void>((ok, fail) => { s.once('error', fail); s.listen(p, ADDR, () => s.close(() => ok())); }); return true; } catch { return false; } };
+  // Runs side by side each get their own band of 1000 ports (IDX_COMPAT_PORT_BAND), so two of them can never pick the same pair.
+  const band = Number(process.env.IDX_COMPAT_PORT_BAND) || 0;
+  const pick = async (): Promise<number> => { for (let i = 0; i < 200; i += 1) { const p = band ? band + Math.floor(Math.random() * 990) : await free(); if (await bothFree(p + PHONE_FIND.sealedPortOffset)) return p; } throw new Error('no free port pair'); };
+  const main = await pick();
   R.lanHost = ADDR; R.channelPorts.stable = main; R.channelPorts.nightly = main; R.channelPorts.dev = main;
-  R.portFallback = { from: await free(), count: 1 };
+  R.portFallback = { from: await pick(), count: 1 };
   const log: string[] = [];
   const ports = new Set<number>();
   const stamp = (): string => new Date().toISOString().slice(11, 23);
