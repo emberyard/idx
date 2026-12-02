@@ -416,7 +416,12 @@ try {
   await until('working in the window', stopShown, 10000);
   check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', (await stopShown()) && !(await M.eval(`!!document.querySelector('[data-send-hint]')`)));
   await typeInto('from the window');
-  check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
+  // IDX-1579: two round buttons (Send, Stop); Send now and Correct course are rows of the Send button's menu (right-click).
+  check('window: with typed text the send group has exactly two buttons, Send and Stop, and no separate Send now button', await M.eval(`(() => { const b = [...document.querySelectorAll('[data-actions] button')].map((x) => x.getAttribute('aria-label')); return b.length === 2 && b[0] === 'Send' && b[1] === 'Stop' && !document.querySelector('button[aria-label="Send now"]'); })()`));
+  await M.eval(`document.querySelector('[data-actions] [data-send]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+  check('window: right-click on Send opens a menu with Send now (enabled)', await until('send menu', () => M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].some((i) => /^Send now/.test(i.textContent.trim()) && i.getAttribute('aria-disabled') !== 'true')`), 4000).then(() => true, () => false));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await press('Enter', CTRL);
   await until('window ⌃↵ reached the CLI as now', () => userLog(live, 'from the window'), 8000);
   check('window: ⌃↵ sends now (priority now) and empties the box', userLog(live, 'from the window').priority === 'now' && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === '');
@@ -447,7 +452,7 @@ try {
     await send(gem, '!hold another job');
     await openChat(gem.id);
     await until('gemini turn in the window', stopShown, 10000);
-    check('window: Gemini shows Stop and no Send now while a turn runs', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
+    check('window: Gemini shows Stop and no Send now button while a turn runs (IDX-1579: its menu row is dimmed)', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
     await host.call('session.interrupt', { id: gem.id });
   }
 
@@ -459,7 +464,7 @@ try {
     await send(k, `!kokoro:${KOKORO_MS}:120000 make the video`);
     await until('long step running', () => cl(k).some((e) => e.event === 'turn') && status(k).then((x) => x === 'working'));
     await openChat(k.id);
-    await sleep(1500);
+    await until('message box ready', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 5000);
     const ask = 'status and eta?? where you time being spent?';
     await typeInto(ask);
     const tk = Date.now();
