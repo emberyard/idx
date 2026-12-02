@@ -29,7 +29,7 @@ export const useDetailsFit = (): { width: number; max: number } | null => useCon
 const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
 export const useShell = () => useContext(ShellContext);
 
-export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode }) {
+export function AppShell({ topBar, sidebar, main, panel, details, overlay }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** ticket 1577: a page drawn over the content column (header and page; Settings). The sidebar beside it stays as it is; the header and page under it are inert. */ overlay?: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode }) {
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
@@ -142,16 +142,17 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
         {rail ? <SidebarRail onExpand={() => setOverlayOpen(!overlayOpen)} /> : null}
         {/* One work area: the chat, Details and the panes are ONE rounded sheet (radius on its four outer corners, one rim); between them only straight hairlines. */}
         <div data-sheet data-work-area className="flex min-h-0 min-w-0 flex-1">
-        <div ref={shellColumn} data-testid="shell-column" className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {topBar}
+        <div ref={shellColumn} data-testid="shell-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="contents" inert={overlay ? true : undefined}>{topBar}</div>
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlaySidebarMounted ? (
               <OverlaySidebar closing={overlaySidebarClosing}>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
-            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
+            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} inert={overlay ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
             {asideFullHeight ? null : aside}
           </div>
+          {overlay}
         </div>
         {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
         {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}
@@ -184,10 +185,9 @@ function useNarrowKeepsChat(/** Where the panes would go if they were open: it m
 }
 
 /**
- * A narrow window shows the sidebar (or the Settings list) as a drawer over the page. Picking a destination in it (a Settings
- * section, a chat, Back to chats) is the end of that drawer's job: leave it open and it covers the page it just opened
- * (the Rename / radio controls of Settings under the Settings list). Opening Settings from the drawer is the one exception:
- * the Settings list is then the thing to pick from, so it stays.
+ * A narrow window shows the sidebar as a drawer over the page. Picking a destination in it (Settings, a Settings section, a chat,
+ * Back to chats) is the end of that drawer's job: leave it open and it covers the page it just opened. ticket 1577: the Settings list is
+ * a column of the Settings page now (a Select at the top when narrow), so opening Settings from the drawer closes it like any other pick.
  */
 function useCloseOverlayOnNavigate(setOverlayOpen: (o: boolean) => void) {
   const where = useIdx((s) => (s.view === 'settings' ? `settings:${s.settingsSection}` : `chat:${s.activeSessionByProject[s.activeProjectId ?? ''] ?? ''}`));
@@ -195,7 +195,8 @@ function useCloseOverlayOnNavigate(setOverlayOpen: (o: boolean) => void) {
   useEffect(() => {
     const was = prev.current;
     prev.current = where;
-    if (was === where || (!was.startsWith('settings:') && where.startsWith('settings:'))) return;
+    // ticket 1577: the Settings list is inside the page now, so opening Settings from the drawer ends the drawer's job like any other pick.
+    if (was === where) return;
     setOverlayOpen(false);
   }, [where, setOverlayOpen]);
 }
