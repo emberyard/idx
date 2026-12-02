@@ -44,8 +44,8 @@ it('IDX-1183 (R2A2, R2-22): under 1100px the sidebar is an icon rail (never hidd
   const { user } = renderWithIdx(ui, { state: { windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/x/site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
   const rail = screen.getByRole('navigation', { name: 'Sidebar (icons)' });
   expect(rail.getBoundingClientRect().width || 56).toBeLessThanOrEqual(56);
-  for (const name of ['New chat', /^Inbox/, 'Projects', 'Activity', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
-  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Inbox icon
+  for (const name of ['New chat', /^Home/, 'Projects', 'Activity', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
+  expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Home icon
   expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
   expect(within(rail).queryByRole('button', { name: /sidebar/i })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));

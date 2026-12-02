@@ -317,7 +317,7 @@ try {
 
   await shotScene('inbox', async () => {
     await M.eval(`window.__idxTest.actions.openHome()`);
-    await until('inbox rows', () => M.eval(`document.querySelectorAll('[data-testid="inbox-row"], [data-testid="inbox-working-row"], [data-testid="inbox-done-row"]').length >= 2`), 8000);
+    await until('inbox rows', () => M.eval(`document.querySelectorAll('[data-testid="home-needs-row"], [data-testid="inbox-working-row"], [data-testid="inbox-done-row"]').length >= 2`), 8000);
     await sleep(300);
   });
   await shotScene('activity', async () => {

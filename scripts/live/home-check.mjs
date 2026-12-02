@@ -131,22 +131,30 @@ try {
     const perm = { id: 'perm-live', sessionId: w, tool: 'Bash', input: { command: 'pnpm test' }, ts: Date.now() - 60000, risk: { level: 'caution', reason: 'Runs a script from the project' } };
     s.setState({ sessions: { ...st.sessions, [w]: { ...st.sessions[w], status: 'needs_you' }, [k]: { ...st.sessions[k], status: 'working' } }, permissions: { ...st.permissions, [w]: [perm] },
       attention: [...att, { sessionId: w, projectId: p, kind: 'permission', since: Date.now() - 60000, summary: 'Run pnpm test?' }, { sessionId: d, projectId: p, kind: 'done', since: Date.now() - 40 * 60000 }] }); return 1`);
-  const rows = () => C.eval(`({ needs: [...document.querySelectorAll('[data-testid=inbox-row]')].map((r) => r.dataset.session), working: [...document.querySelectorAll('[data-testid=inbox-working-row]')].map((r) => r.dataset.session), done: [...document.querySelectorAll('[data-testid=inbox-done-row]')].map((r) => r.dataset.session) })`);
+  const rows = () => C.eval(`({ needs: [...document.querySelectorAll('[data-testid=home-needs-row]')].map((r) => r.dataset.session), working: [...document.querySelectorAll('[data-testid=inbox-working-row]')].map((r) => r.dataset.session), done: [...document.querySelectorAll('[data-testid=inbox-done-row]')].map((r) => r.dataset.session) })`);
   const got = await until('rows', async () => { await live(); await sleep(300); const r = await rows(); return r.needs.length && r.working.length ? r : null; }, 60000, 1500).catch(async () => rows());
   const order = await C.eval(`[...document.querySelectorAll('[data-testid^=inbox-col-]')].map((s) => s.dataset.testid.replace('inbox-col-', ''))`);
   check('2 three groups in the fixed order: Needs you, Working, Done today', JSON.stringify(order) === JSON.stringify(['needs', 'working', 'done']), order);
   check('2 Needs you holds the waiting chat only', JSON.stringify(got.needs) === JSON.stringify([CHAT.wait]), got.needs);
   check('2 Working holds the working chat only', JSON.stringify(got.working) === JSON.stringify([CHAT.work]), got.working);
-  check('2 the waiting row has Deny before Allow', await C.eval(`(() => { const r = document.querySelector('[data-testid=inbox-row]'); const d = r?.querySelector('[data-testid=approval-deny]'); const a = r?.querySelector('[data-testid=approval-allow]'); return !!d && !!a && !!(d.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })()`));
+  await C.eval(`document.querySelector('[data-testid=home-answer]')?.click()`);
+  await until('answer card', () => C.eval(`!!document.querySelector('[data-testid=inbox-row] [data-testid=approval-deny]')`), 5000).catch(() => null);
+  check('2 Answer opens the card: Deny before Allow', await C.eval(`(() => { const r = document.querySelector('[data-testid=inbox-row]'); const d = r?.querySelector('[data-testid=approval-deny]'); const a = r?.querySelector('[data-testid=approval-allow]'); return !!d && !!a && !!(d.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING); })()`));
   check('2 the counts line matches the groups', await C.eval(`/1 needs you · 1 working/.test(document.querySelector('[data-testid=inbox-counts]')?.innerText ?? '')`));
-  await C.eval(`document.querySelector('[data-testid=inbox-fold-unsaved] button')?.click(); document.querySelector('[data-testid=inbox-fold-tickets] button')?.click()`);
-  const folds = await C.eval(`({ unsaved: [...document.querySelectorAll('[data-testid=inbox-unsaved-row]')].map((r) => r.dataset.project), tickets: [...document.querySelectorAll('[data-testid=inbox-ticket-row]')].map((r) => r.dataset.ticket) })`);
+  await C.eval(`document.querySelector('[data-testid=home-link-unsaved]')?.click()`);
+  await until('unsaved list', () => C.eval(`!!document.querySelector('[data-testid=inbox-unsaved-row]')`), 5000).catch(() => null);
+  const unsavedRows = await C.eval(`[...document.querySelectorAll('[data-testid=inbox-unsaved-row]')].map((r) => r.dataset.project)`);
+  await C.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await C.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  await until('dialog closed', () => C.eval(`!document.querySelector('[data-testid=inbox-unsaved-row]')`), 5000).catch(() => null);
+  await C.eval(`document.querySelector('[data-testid=home-link-tickets]')?.click()`);
+  await until('tickets list', () => C.eval(`!!document.querySelector('[data-testid=inbox-ticket-row]')`), 5000).catch(() => null);
+  const folds = { unsaved: unsavedRows, tickets: await C.eval(`[...document.querySelectorAll('[data-testid=inbox-ticket-row]')].map((r) => r.dataset.ticket)`) };
   check('2 the 200-day-old folder with an uncommitted edit is under Unsaved work', JSON.stringify(folds.unsaved) === JSON.stringify([oldId]), folds.unsaved);
   check('2 My tickets: the tickets the chats name', JSON.stringify(folds.tickets) === JSON.stringify(['IDX-702', 'IDX-9999']), folds.tickets);
   await shot(C, 'inbox-1440');
 
   // ---------- 3. rows never move under the pointer ----------
-  const box = await C.eval(`(() => { const r = document.querySelector('[data-testid=inbox-row]').getBoundingClientRect(); return { x: Math.round(r.left + 24), y: Math.round(r.top + 12) }; })()`);
+  const box = await C.eval(`(() => { const r = document.querySelector('[data-testid=home-needs-row]').getBoundingClientRect(); return { x: Math.round(r.left + 24), y: Math.round(r.top + 12) }; })()`);
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await sleep(300);
   // A NEWER chat starts needing you: it would sort first, but with the pointer on the page it joins the end.
@@ -156,7 +164,7 @@ try {
     s.setState({ sessions: { ...st.sessions, [id]: { ...st.sessions[id], status: 'needs_you' } }, permissions: { ...st.permissions, [id]: [perm] }, attention: [...st.attention, { sessionId: id, projectId: ${JSON.stringify(pid)}, kind: 'permission', since: Date.now() - 5000 }] }); return 1`);
   await sleep(600);
   const held = await rows();
-  const still = await C.eval(`Math.round(document.querySelector('[data-testid=inbox-row]').getBoundingClientRect().top + 12)`);
+  const still = await C.eval(`Math.round(document.querySelector('[data-testid=home-needs-row]').getBoundingClientRect().top + 12)`);
   check('3 with the pointer on the page a chat that starts needing you joins the end and the row under the pointer does not move', JSON.stringify(held.needs) === JSON.stringify([CHAT.wait, CHAT.back]) && still === box.y, { held: held.needs, before: box.y, after: still });
   await C.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 40, y: 860 });
   const sorted = await until('resorted after leaving', async () => { const r = (await rows()).needs; return r[0] === CHAT.back ? r : null; }, 12000).catch(async () => (await rows()).needs);
@@ -177,7 +185,7 @@ try {
   await C.send('Emulation.clearDeviceMetricsOverride').catch(() => null);
 
   // ---------- 4. a row opens its chat ----------
-  await C.eval(`document.querySelector('[data-testid=inbox-working-row] [data-testid=row-title]')?.click()`);
+  await C.eval(`document.querySelector('[data-testid=inbox-working-row] [data-testid=home-open]')?.click()`);
   const opened = await until('chat opened', () => T(C, `const st = s.getState(); return st.view === 'chat' && st.activeSessionByProject[${JSON.stringify(pid)}] === ${JSON.stringify(CHAT.work)} || null`), 10000).catch(() => false);
   check('4 a Working row opens its chat', opened === true, await T(C, `const st = s.getState(); return { view: st.view, active: st.activeSessionByProject }`));
 } catch (err) {

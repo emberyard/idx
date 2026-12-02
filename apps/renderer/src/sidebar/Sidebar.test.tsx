@@ -69,7 +69,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     expect(projectsLabel.closest('[data-kit="row"]')).toBeNull();
     const top = [screen.getAllByRole('button', { name: /^New chat/ })[0]!, screen.getByRole('button', { name: /^Search/ }), projectsLabel];
     top.slice(1).forEach((el, i) => expect(top[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
-    expect(screen.queryByRole('button', { name: /^(Home|Board)/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Board/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'New quick chat' })).toBeNull();
     const list = screen.getByRole('list', { name: 'Open projects' });
     expect(within(list).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p1', 'p2']);

@@ -73,8 +73,8 @@ const tags = (C) => C.eval(`Object.fromEntries([...document.querySelectorAll('[d
 // The Needs you list is the Inbox page, opened from the sidebar's Inbox icon (the bell is gone): open it and read its rows.
 const bell = async (C) => {
   await C.eval(`document.querySelector('[data-testid=nav-inbox]')?.click()`);
-  await until('inbox rows', () => C.eval(`!!document.querySelector('[data-testid=inbox-row][data-session]')`), 5000).catch(() => null);
-  const r = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-testid=inbox-row][data-session]')]; return { ids: rows.map((b) => b.dataset.session), glyph: Object.fromEntries(rows.map((b) => [b.dataset.session, b.dataset.kind ?? ''])), text: Object.fromEntries(rows.map((b) => [b.dataset.session, b.innerText])) }; })()`);
+  await until('inbox rows', () => C.eval(`!!document.querySelector('[data-testid=home-needs-row][data-session]')`), 5000).catch(() => null);
+  const r = await C.eval(`(() => { const rows = [...document.querySelectorAll('[data-testid=home-needs-row][data-session]')]; return { ids: rows.map((b) => b.dataset.session), glyph: Object.fromEntries(rows.map((b) => [b.dataset.session, b.dataset.kind ?? ''])), text: Object.fromEntries(rows.map((b) => [b.dataset.session, b.innerText])) }; })()`);
   await sleep(300);
   return r;
 };

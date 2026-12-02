@@ -249,3 +249,28 @@ export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; 
   };
   return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
 }
+
+/* ── ticket 1602: the one-line words of the Home list ───────────────────────────────────────────────────────────── */
+
+/**
+ * What a waiting chat asks, in one line, from the request the store holds (never a model, never the chat text). A tool says its command or file,
+ * a question its first question, and the rest say what kind of wait it is. Words are `HOME_PAGE.copy.list`.
+ */
+export function needsAsk(w: Pick<WaitingChat, 'requests' | 'cause' | 'attention' | 'sessionId'>, kind: NeedsKind, stated: string | null): string {
+  const L = HOME_PAGE.copy.list;
+  const p = w.requests[0];
+  if (p && (kind === 'tool' || kind === 'edit')) return askText(p).split('\n')[0]!.slice(0, HOME_PAGE.summaryChars);
+  if (p && kind === 'question') return singleQuestion(p)?.question ?? L.askQuestions;
+  if (p && kind === 'questions') return parseQuestions(p.input)[0]?.question ?? L.askQuestions;
+  if (kind === 'plan') return L.askPlan;
+  if (kind === 'form') return p?.title ?? p?.elicitation?.message ?? L.askForm;
+  if (kind === 'loading') return L.askLoading;
+  if (kind === 'error') return stated && stated.trim() !== '' ? stated : L.askFailed;
+  return stated && stated.trim() !== '' ? stated : L.askTerminal;
+}
+
+/** The finished line: the first sentence of the written answer, else the plain "no written answer". */
+export function finishedLine(r: Pick<ChatResult, 'spokenSummary' | 'outcome'>): string {
+  const said = firstSentence(r.spokenSummary);
+  return said ?? (r.outcome === 'failed' ? HOME_PAGE.copy.failedLine : HOME_PAGE.copy.list.noSummary);
+}
