@@ -1091,6 +1091,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const macActivity = new MacActivityIndex({
     db, log, now,
     ledger: (q) => usage.activity(q),
+    describe: (cli, nativeId) => recall.describe(cli as never, nativeId),
     projects: { byPath: (folder) => { const p = projects.list().find((x) => !x.archived && x.path === folder); return p ? { id: p.id, name: p.name } : undefined; } },
     homes: () => {
       const h = (options.recallHomes ?? (() => defaultRecallHomes(homedir(), process.env)))();

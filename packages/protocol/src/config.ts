@@ -13104,7 +13104,8 @@ export const MAC_ACTIVITY = {
     claude: { turns: true, tokens: true }, gemini: { turns: true, tokens: true }, codex: { turns: true, tokens: false }, grok: { turns: true, tokens: false },
     kimi: { turns: true, tokens: false }, opencode: { turns: true, tokens: false }, antigravity: { turns: false, tokens: false },
   } as Readonly<Record<string, { turns: boolean; tokens: boolean }>>,
-  storageKey: 'idx.activity.scope.v1',
+  /** The page asks for the index's progress this often while it reads. */
+  pollMs: 2500,
   copy: {
     app: 'This app', mac: 'Whole Mac', switchLabel: 'What Activity covers',
     scopeApp: 'This page covers chats run in this app.',
@@ -13118,7 +13119,8 @@ export const MAC_ACTIVITY = {
     noCost: 'Saved chats do not record a price, so cost counts chats run in this app only.',
     cursor: 'Cursor is not read: its saved chats are not counted.',
     narrowed: 'A filter on state, account, billing or ticket counts chats run in this app only.',
-    savedChat: 'Saved chat',
+    savedChat: 'Saved chat', outTokens: 'Output', outsideCount: (n: number) => `${n.toLocaleString('en-US')} outside`, outsideCountHint: (n: number) => `${n.toLocaleString('en-US')} of these chats were saved by the agent outside this app.`,
+    openSaved: (name: string) => `Open saved chat ${name}`, notOpenable: 'This saved chat is not in the Past chats index yet.',
   },
 } as const;
 
@@ -13195,7 +13197,7 @@ export const USAGE_ACTIVITY = {
         cliMark: (cli: string) => cli,
       },
       /** ticket 1259: the headline tiles at the top of Activity, for the chosen range. Only figures the ledger has. */
-      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', notReported: 'Not reported' },
+      stats: { label: 'This period', cost: 'Estimated cost', costHint: 'What these replies would cost at pay-per-use prices. A subscription plan pays a flat fee, not this.', chats: 'Chats', replies: 'Replies', out: 'Output tokens', notReported: 'Not reported' },
       cost: {
         /** ticket 1259: the Daily chart with replies on fewer than two days says so instead of drawing empty bars. */
         dailySparse: (days: number) => (days === 0 ? 'No replies on any day in this range.' : 'Replies on one day only in this range. The chart shows once two days have replies.'),

@@ -428,6 +428,8 @@ export const ActivityRow = ActivityTotals.extend({
   outside: z.boolean().optional(),
   /** Ticket 1526: an outside chat row's working folder (a project row for a folder that is no project: `folder:<path>` key). */
   folder: z.string().nullable().optional(),
+  /** Ticket 1526: an outside chat row's id in Past chats, when that index has met it (the reader opens it). */
+  openId: z.string().optional(),
 });
 export type ActivityRow = z.infer<typeof ActivityRow>;
 

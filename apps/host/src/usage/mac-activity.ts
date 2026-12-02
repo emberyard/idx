@@ -49,7 +49,9 @@ class Acc {
 
 export interface ProjectMap { byPath(folder: string): { id: string; name: string } | undefined }
 
-export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityResult, projects: ProjectMap, q: ActivityQuery, now: number): ActivityResult {
+export type Describe = (cli: string, nativeId: string) => { id: string; title: string } | undefined;
+
+export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityResult, projects: ProjectMap, q: ActivityQuery, now: number, describe?: Describe): ActivityResult {
   const until = q.untilMs ?? now + 1;
   const span = Math.max(1, until - q.sinceMs);
   const base = ledger(q);
@@ -150,7 +152,13 @@ export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityR
     for (const [k, has] of per) if (!has) { const c = cliOf.get(k)!; withoutTokens[c] = (withoutTokens[c] ?? 0) + 1; }
   }
   return {
-    ...base, rows: merged.slice(0, limit), rowCount: merged.length, totals, previous: prev, days,
+    ...base, rows: merged.slice(0, limit).map((r) => {
+      // A saved chat row names itself from Past chats (title) and carries the id the reader opens; the title is never stored here.
+      if (q.groupBy !== 'chat' || r.outside !== true || !r.key.startsWith('outside:')) return r;
+      const at = r.key.indexOf(':', 'outside:'.length);
+      const d = describe?.(r.key.slice('outside:'.length, at), r.key.slice(at + 1));
+      return d ? { ...r, label: d.title, openId: d.id } : r;
+    }), rowCount: merged.length, totals, previous: prev, days,
     options: { cli: [...cliSet].sort(), project: projectList, model: [...modelSet].sort() },
     mac: { outsideChats: totalsOf(rows).chats, withoutTokens },
   };

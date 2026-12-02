@@ -6,7 +6,7 @@ import { MAC_ACTIVITY } from '@idx/protocol/config';
 import type { RecallCliId } from '@idx/protocol/config-recall';
 import { localDay, type ActivityQuery, type ActivityResult, type MacActivityStatus } from '@idx/protocol/observability';
 import type { Db } from '../db/database.js';
-import { queryMacActivity, type ProjectMap } from './mac-activity.js';
+import { queryMacActivity, type Describe, type ProjectMap } from './mac-activity.js';
 import { readLinesFrom } from '../recall/lines.js';
 import { codexLine, grokLine, grokSummary, listAgySummaries, listChatFiles, listWholeChats, stripNoise, textOfContent, type ChatFile, type RecallHomes } from '../recall/sources.js';
 
@@ -35,6 +35,8 @@ export interface MacIndexDeps {
   /** The ledger's own answer (chats run in the app) and the app's projects by folder; the whole-Mac answer is built on both. */
   ledger: (q: ActivityQuery) => ActivityResult;
   projects: ProjectMap;
+  /** The Past chats id and title of a saved chat, for rows that open it (absent in tests). */
+  describe?: Describe | undefined;
   /** Test hooks. */
   busy?: (() => boolean) | undefined;
   tickGapMs?: number | undefined;
@@ -325,7 +327,7 @@ export class MacActivityIndex {
   /** The whole-Mac answer: the ledger plus the saved chats read so far, counted once. */
   query(q: ActivityQuery): ActivityResult {
     this.markHeld();
-    return queryMacActivity(this.d.db, this.d.ledger, this.d.projects, q, this.d.now());
+    return queryMacActivity(this.d.db, this.d.ledger, this.d.projects, q, this.d.now(), this.d.describe);
   }
 
   /** Marks which saved chats an app chat already holds (counted by the usage ledger instead). Cheap: one indexed lookup per saved chat. */
