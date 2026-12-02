@@ -39,17 +39,18 @@ it('lays out banner, sidebar, main and the panel when open', async () => {
   expect(store.getState().paletteOpen).toBe(true);
 });
 
-it('IDX-1183 (R2A2, R2-22): under 1100px the sidebar is an icon rail (never hidden): the icons, the Needs you count and the project marks, each with a name; the rail button opens the full sidebar over the page', async () => {
+it('IDX-1183 (R2A2, R2-22): under 1100px the sidebar is an icon rail (never hidden): the icons, the Needs you count and the project marks, each with a name; the one window sidebar button opens the full sidebar over the page', async () => {
   mockMatchMedia(() => false);
   const { user } = renderWithIdx(ui, { state: { windowProjectIds: ['p1'], projects: { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/x/site' }) }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'needs_you' }) } } });
   const rail = screen.getByRole('navigation', { name: 'Sidebar (icons)' });
   expect(rail.getBoundingClientRect().width || 56).toBeLessThanOrEqual(56);
-  for (const name of ['New chat', /^Inbox/, 'Projects', 'Activity', 'site', 'Settings', 'Open sidebar']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
+  for (const name of ['New chat', /^Inbox/, 'Projects', 'Activity', 'site', 'Settings']) expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
   expect(rail.querySelectorAll('[data-nav-count]').length).toBeLessThanOrEqual(1); // the one count, on the Inbox icon
   expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
-  await user.click(within(rail).getByRole('button', { name: 'Open sidebar' }));
+  expect(within(rail).queryByRole('button', { name: /sidebar/i })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(screen.getByRole('navigation', { name: 'Sessions' })).toBeInTheDocument();
-  await user.click(within(rail).getByRole('button', { name: 'Open sidebar' }));
+  await user.click(screen.getByRole('button', { name: 'Toggle sidebar' }));
   expect(screen.queryByRole('navigation', { name: 'Sessions' })).toBeNull();
 });
 it('IDX-1183 (R2A2): the sidebar key opens the full sidebar over the page from the rail (the store flag flips, as the shortcut does)', async () => {
@@ -156,4 +157,26 @@ it('Esc does nothing to a panel beside the chat', async () => {
   await user.keyboard('{Escape}');
   expect(store.getState().panelMaximized).toBe(false);
   expect(store.getState().rightPanel.open).toBe(true);
+});
+
+// ticket 1581: one sidebar button, drawn by the window chrome, at the same place with the sidebar open and closed.
+it('IDX-1581: exactly one sidebar toggle, in the same chrome element, with the sidebar open and closed', async () => {
+  mockMatchMedia(() => true);
+  const { user, store } = renderWithIdx(ui, { state: { sidebarOpen: true } });
+  const toggles = () => screen.getAllByRole('button', { name: 'Toggle sidebar' });
+  expect(toggles()).toHaveLength(1);
+  const chrome = screen.getByTestId('window-chrome');
+  const button = toggles()[0]!;
+  expect(chrome).toContainElement(button);
+  expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Toggle sidebar' })).toBeNull();
+  await user.click(button);
+  expect(store.getState().sidebarOpen).toBe(false);
+  expect(toggles()).toHaveLength(1);
+  // The same nodes, so the same place: nothing re-mounted, moved or swapped.
+  expect(screen.getByTestId('window-chrome')).toBe(chrome);
+  expect(toggles()[0]).toBe(button);
+  expect(chrome.style.transform).toBe('');
+  await user.click(toggles()[0]!);
+  expect(store.getState().sidebarOpen).toBe(true);
+  expect(toggles()).toHaveLength(1);
 });

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -64,7 +64,10 @@ describe('sidebar layout (ticket 617)', () => {
     const quick = { q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' }) };
     usePrefs.setState({ ...DEFAULT_PREFS, ...sanitizePrefs({ sidebarOrder: ['chats', 'thisProject', 'openProjects'] }) });
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, ...quick }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'q1', title: 'Quick one', createdAt: now, lastEventAt: now }) } } });
-    expect(sections()).toEqual(['other-projects', 'quick-chats']);
+    // ticket 1563: one side at a time: Projects, then (the other side) Chats; an old saved section order changes nothing.
+    expect(sections()).toEqual(['other-projects']);
+    act(() => usePrefs.getState().update({ sidebarSide: 'chats' }));
+    expect(sections()).toEqual(['quick-chats']);
   });
 
   it('design v5: a project folds its chats from its row, remembered per project; the row stays', async () => {

@@ -1,16 +1,12 @@
 import { SETTINGS_NAV } from '#config';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePrefs } from '../theme/prefs';
+import { describe, expect, it, vi } from 'vitest';
 import { mockMatchMedia } from '../test/media';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createIdxStore } from '../store/store';
 import { SettingsShell } from './SettingsView';
-
-// ticket 1571: this fixture holds an old chat; the tuck-away rule has its own tests (sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
 const { App } = await import('../app/App');
@@ -48,13 +44,14 @@ describe('Settings in the content area', () => {
     expect(screen.getByTestId('settings-header-section')).toHaveTextContent('Appearance');
   });
 
-  it('beside the window buttons (no sidebar docked) the header keeps their inset and row class; with a sidebar it does not', () => {
+  it('beside the window buttons (no sidebar docked) the header leaves the window chrome its room (ticket 1581) and keeps the row class; with a sidebar it does not', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
     (window as { idx?: unknown }).idx = {};
     try {
       renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general', sidebarOpen: false } });
       const header = document.querySelector('[data-settings-header]') as HTMLElement;
-      expect(header.firstElementChild).toHaveAttribute('data-traffic-inset');
+      expect(header.style.paddingLeft).toBe('var(--chrome-w)');
+      expect(header.querySelector('[data-traffic-inset]')).toBeNull();
       expect(header).toHaveClass('traffic-row');
     } finally { delete (window as { idx?: unknown }).idx; }
   });
