@@ -460,7 +460,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {isMaster ? (
           <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
             {MASTER_CHAT.master.copy.headerTitle}
-            {project ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
+            {project && !place && !inBar ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
           </span>
         ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.

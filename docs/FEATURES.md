@@ -825,7 +825,8 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Answer for me when away (retired) | Moved to Trust; the switch does nothing | 🟡 partial | packages/protocol/src/config.ts (LABS) | IDX-786 |
 | Labs page: three states | Each feature Off, Limited to chosen projects, or On; Off keeps what it made | ✅ done | apps/renderer/src/settings/LabsSettings.tsx | IDX-1101 |
 | Finished Labs list | 36 former Labs switches graduated and are no longer rows | ✅ done | packages/protocol/src/config.ts (FINISHED_LABS) | IDX-785 |
-| Work list (host) | Pieces of work kept by the app outside any chat, tied to chats; state read from them (needs you, stuck, working, open, done); find; counts; a short update feed when one needs you, fails or closes. Host and tools only: no screen yet. | 🟡 partial | apps/host/src/work/work-service.ts | IDX-1587 |
+| Work list (host) | Pieces of work kept by the app outside any chat, tied to chats; state read from them (needs you, stuck, working, open, done); find; counts; a short update feed when one needs you, fails or closes. Host and tools; its screen is the master chat's Work column (next row). | 🟡 partial | apps/host/src/work/work-service.ts | IDX-1587 |
+| Project master chat | One master chat per project that only delegates and tracks: a pinned Master row under each open project with a quiet "N open", a Work column beside the chat (rows by state, click opens the owner chat), chat links in its answers as chips with the chat's live state, and "Master › item" with Back to master on the workers it started. Claude has its edit and shell tools removed; other agents are only asked. | 🟡 partial | apps/host/src/work/master-service.ts, apps/renderer/src/master/ | IDX-1587 |
 
 ## Diagnostics
 
