@@ -858,6 +858,197 @@
     }
   },
   {
+    "name": "idx_ask_note",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The ask, in the person's own words. Empty = the first words of their latest message.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "sameAs": {
+          "description": "An ask id from idx_asks_list: the person asked this again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "projectId": {
+          "description": "Only for the CEO: the project the ask is about.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_ask_update",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "An ask id from idx_asks_list."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "handed",
+            "answered",
+            "dropped"
+          ]
+        },
+        "itemId": {
+          "description": "The work item it was handed to (an id from idx_work_list).",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatId": {
+          "description": "The chat it was handed to.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "A chat id from idx_chats_list."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answeredChatId": {
+          "description": "For answered: the chat where the answer is. Empty = this chat.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "answeredMessageId": {
+          "description": "For answered: the message that answered it. Empty = the latest answer in this chat.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_asks_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "state": {
+          "description": "Only this state. Empty = open, handed and answered.",
+          "type": "string",
+          "enum": [
+            "open",
+            "handed",
+            "answered",
+            "dropped"
+          ]
+        },
+        "projectId": {
+          "description": "Only the asks about this project (CEO).",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_decision_note",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "One short line."
+        },
+        "who": {
+          "type": "string",
+          "enum": [
+            "person_said",
+            "inferred"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "project",
+            "all"
+          ]
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "text",
+        "who"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_worker_review",
     "group": "read",
     "effect": "read",

@@ -13,6 +13,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > Agents and accounts > Kimi Code is on | [kimi.md](kimi.md) |
 | OpenCode | `packages/adapter-opencode`: `opencode acp` on the shared ACP harness base | [opencode.md](opencode.md) |
 | DeepSeek Harness (`dsh`), preview | `packages/adapter-dsh`: `dsh acp` over ACP on the shared harness base | [deepseek-harness.md](deepseek-harness.md) |
+| Coordinator fresh start (CEO, Team Lead) | Claude only: `SessionService.startFresh` clears the provider conversation id and the next message starts a new session. Every other agent keeps its coordinator as it is (no verified way to start a new conversation inside the same chat). | `docs/DEVELOPING.md` "Coordinator memory" |
 | Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)
