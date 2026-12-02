@@ -62,8 +62,8 @@ export const isActive = (s: EntryState): boolean => s === 'working' || s === 'ne
  * ticket 1599: `helpers` is that running set; `jobs` is the chat's background jobs (from `jobsOf`), counted apart so a helper's own jobs are never
  * added to the helper count. The status line, the panel header and the sidebar badge all read this one function.
  */
-export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag'>[], jobs = 0): RosterCounts {
-  const c: RosterCounts = { total: entries.length, running: 0, working: 0, needs: 0, queued: 0, stuck: 0, failing: 0, finished: 0, helpers: 0, jobs };
+export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag'>[], jobs = 0, extraHelpers = 0): RosterCounts {
+  const c: RosterCounts = { total: entries.length + extraHelpers, running: extraHelpers, working: extraHelpers, needs: 0, queued: 0, stuck: 0, failing: 0, finished: 0, helpers: extraHelpers, jobs };
   for (const e of entries) {
     if (!isActive(e.state)) { c.finished += 1; continue; }
     c.running += 1;
@@ -80,6 +80,18 @@ export function rosterCounts(entries: readonly Pick<RosterEntry, 'state' | 'flag
 /** ticket 1599: background jobs for the count: shells, monitors and workflows, and programs the chat started that are not helper agents. Helpers are in the roster. */
 export function jobsOf(bg: { jobs: readonly { taskType: string }[]; ownRunning: readonly { kind: string }[] }): number {
   return bg.jobs.filter((t) => t.taskType !== 'local_agent').length + bg.ownRunning.filter((p) => p.kind !== 'agent').length;
+}
+
+/**
+ * ticket 1605: every helper that is DRAWN is counted, by kind. A helper the roster does not list (a program the chat started, a task whose call is not
+ * in the loaded thread) still draws its own row in Work, so it counts as a helper here; the jobs under every helper and the chat's own jobs are the
+ * jobs. `groups` and `other` are `workModel`'s; `entries` the roster's.
+ */
+export function drawnCounts(entries: readonly RosterEntry[], model: { groups: readonly { worker: { id: string }; jobs: readonly unknown[] }[]; other: readonly unknown[] }): { extraHelpers: number; jobs: number } {
+  const listed = new Set(entries.map((e) => e.run?.item.task?.taskId).filter((x): x is string => x !== undefined));
+  const extraHelpers = model.groups.filter((g) => !listed.has(g.worker.id)).length;
+  const jobs = model.groups.reduce((n, g) => n + g.jobs.length, 0) + model.other.length;
+  return { extraHelpers, jobs };
 }
 
 /** What the sidebar badge says for a chat: helpers and jobs, together. */
@@ -183,12 +195,29 @@ export function entryOfWorker(row: OrchRow, ctx: Context): RosterEntry {
   };
 }
 
+/**
+ * ticket 1605: a helper that an app restart cut and that was then resumed is the same helper: ONE row, the running one. The older row of the same
+ * name and agent type that ended before the running one began is dropped. Two helpers that both run, or both ended, are never merged.
+ */
+export function oneRowPerHelper(entries: RosterEntry[]): RosterEntry[] {
+  const identity = (e: RosterEntry): string => `${e.title}\u0000${e.run?.item.task?.subagentType ?? ''}`;
+  const running = new Map<string, RosterEntry[]>();
+  for (const e of entries) if (e.kind === 'run' && isActive(e.state)) running.set(identity(e), [...(running.get(identity(e)) ?? []), e]);
+  return entries.filter((e) => {
+    if (e.kind !== 'run' || isActive(e.state)) return true;
+    const again = running.get(identity(e));
+    if (!again) return true;
+    const ended = e.run?.item.task?.endedAt;
+    return !again.some((r) => ended === undefined || r.startedAt === null || ended <= r.startedAt);
+  });
+}
+
 const rank = (e: RosterEntry): number => (e.state === 'needs' ? 0 : isActive(e.state) ? 1 : 2);
 
 /** Needs you first, then the rest of the running ones, then the finished; inside each, the order they came in (a reply's agents, then the workers newest first). */
 export function rosterOf(runs: readonly AgentRun[], rows: readonly OrchRow[], ctx: Context): RosterEntry[] {
   const workers = [...rows].sort((a, b) => b.createdAt - a.createdAt);
-  const all = [...runs.map((r) => entryOfRun(r, ctx)), ...workers.map((w) => entryOfWorker(w, ctx))];
+  const all = [...oneRowPerHelper(runs.map((r) => entryOfRun(r, ctx))), ...workers.map((w) => entryOfWorker(w, ctx))];
   return all.map((e, i) => ({ e, i })).sort((a, b) => rank(a.e) - rank(b.e) || a.i - b.i).map((x) => x.e);
 }
 

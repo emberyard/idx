@@ -56,3 +56,17 @@ describe('IDX-1599 a command is never drawn as Markdown, and shows once', () => 
     expect(container.textContent!.split('delegation after questions block')).toHaveLength(2); // the script shows once
   });
 });
+
+describe('IDX-1605 a stopped job names itself and says when a restart stopped it', () => {
+  const stopped = (detail: string) => ({ type: 'notice', kind: 'task_done', taskId: 'jx', title: 'Background job stopped', tone: 'info', detail }) as NoticePart;
+  it('a command that starts with variables or flags still names the job (quiet text), never an echo fragment', () => {
+    const t = task({ taskId: 'jx', status: 'stopped', description: '"$HOME/bin/gate.sh" --all' });
+    const { container } = renderWithIdx(<NoticeRow part={stopped(`${BACKGROUND_JOBS.copy.endedDetail}`)} id="n2" sessionId="s1" />, { state: { messages: { s1: msgs(t) } } });
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('gate');
+  });
+  it('a job the restart stopped says so', () => {
+    const t = task({ taskId: 'jx', status: 'stopped', error: 'IDX restarted', description: 'sleep 600' });
+    const { container } = renderWithIdx(<NoticeRow part={stopped(`${BACKGROUND_JOBS.copy.endedDetail}`)} id="n3" sessionId="s1" />, { state: { messages: { s1: msgs(t) } } });
+    expect(container.querySelector('[data-result-words]')).toHaveTextContent('stopped by restart');
+  });
+});

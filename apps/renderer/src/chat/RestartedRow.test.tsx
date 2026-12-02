@@ -45,4 +45,14 @@ describe('ticket 422: "Interrupted by restart"', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: base('working', [prompt, work, marker, later]) });
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
   });
+  it('IDX-1605: says what happens next: carrying on by itself, or held with the reason and Continue', () => {
+    const a = renderWithIdx(<Transcript sessionId="s1" />, { state: base('working') });
+    expect(screen.getByText('Carrying on by itself.')).toBeInTheDocument();
+    a.unmount();
+    const held = base('working');
+    held.sessions.s1 = makeSession({ id: 's1', projectId: 'p1', status: 'idle', restartInterrupt: { at: 4, was: 'working', held: 'off' } });
+    renderWithIdx(<Transcript sessionId="s1" />, { state: held });
+    expect(screen.queryByText('Carrying on by itself.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue' })).toBeInTheDocument();
+  });
 });
