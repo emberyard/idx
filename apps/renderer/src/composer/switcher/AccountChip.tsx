@@ -173,13 +173,13 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
                 return (
                   <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => choose(a.profile)}
                     leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
-                    meta={<span className="flex items-center gap-2">
-                      {a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : null}
-                      {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
-                    </span>}
+                    meta={a.plan ? <span data-account-plan className="type-meta text-muted-foreground">{a.plan}</span> : undefined}
                     note={<span className="flex min-w-0 flex-col gap-1 pb-1">
                       {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
-                      <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+                        <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
+                        {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
+                      </span>
                     </span>}
                     controlProps={{ role: 'radio', 'aria-checked': inUse, 'aria-label': C.rowAria(a.name, a.plan ?? null, figure, inUse), 'data-account-row': a.profile.id, 'data-in-use': inUse ? '' : undefined }} />
                 );
