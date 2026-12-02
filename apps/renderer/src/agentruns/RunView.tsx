@@ -10,7 +10,8 @@ import { formatDuration, formatTokens } from '../lib/format';
 import { agentIdentity } from '../details/agentFacts';
 import { useActions, useIdx } from '../store/context';
 import { Button, StopConfirm, useStopConfirm } from '../ui';
-import { useChatAgentLine } from './agentName';
+import { useIdentity } from './AgentsRoster';
+import { entryOfRun } from './roster';
 import { lineTone, RunDot } from './RunDot';
 import { type AgentRun, runResult } from './runs';
 
@@ -45,7 +46,11 @@ function ReasonBox({ run, sessionId }: { run: AgentRun; sessionId: string }) {
 /** One opened run: its title and one meta line, why it stopped, what it was asked, what it did and what it came back with. */
 export function RunView({ run, index, total, sessionId }: { run: AgentRun; index: number; total: number; sessionId: string }) {
   const actions = useActions();
-  const agent = useChatAgentLine(sessionId);
+  // ticket 1605: the helper's OWN agent and model, as its row says them (never the lead chat's model); unknown reads "Model not reported" in both places.
+  const session = useIdx((s) => s.sessions[sessionId]);
+  const profiles = useIdx((s) => s.profiles);
+  const identity = useIdentity();
+  const agent = identity(entryOfRun(run, { session, profiles, now: 0 })).text;
   const canStop = useIdx((s) => s.sessions[sessionId]?.status === 'working') || run.item.task?.background === true;
   const stop = useStopConfirm();
   const [all, setAll] = useState(false);

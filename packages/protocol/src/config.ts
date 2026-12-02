@@ -11130,6 +11130,8 @@ export const STEP_ROWS = {
   ranCommand: 'Ran a command',
   ranBackgroundJob: 'Ran a background job',
   stoppedBackgroundJob: 'Stopped a background job',
+  /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
+  stoppedByRestart: 'stopped by restart',
   /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
   commandHintMax: 28,
   marks: { passed: 'Passed', failed: 'Failed', unknown: 'Result not known' },
@@ -11456,6 +11458,8 @@ export const RESTART_RESUME = {
     continuedRow: 'Continued after restart',
     continuedAuto: 'It carried on by itself.',
     continuedByYou: 'You pressed Continue.',
+    /** IDX-1605: what happens next while the chat carries on by itself (the carry-on setting is on and nothing holds it). */
+    carryingOn: 'Carrying on by itself.',
     /** One line under "Interrupted by restart" when it was not carried on by itself. */
     held: {
       off: 'Carrying on after a restart is off for this chat. Press Continue when you are ready.',
@@ -11924,6 +11928,29 @@ export const PROVENANCE = {
 } as const;
 
 /**
+ * IDX-1605: after a chat is switched to another account, the CLI says it cannot reuse the earlier private reasoning ("Claude can't use thinking
+ * from another organization"). That is not an error: the chat goes on. One quiet line in plain words; the CLI's own text stays in the detail.
+ */
+export const THINKING_SWITCH = {
+  patterns: [/can.?t use thinking from another organi[sz]ation/i] as readonly RegExp[],
+  title: 'Switched account: earlier private reasoning cannot be reused. The chat continues.',
+} as const;
+
+/**
+ * IDX-1605: replies that carry nothing for the person. When the agent's WHOLE reply to an automatic notice (a background-task notification, a
+ * restart notice: a turn the person did not start) is one of these, or empty, it is not drawn as an answer: it folds into the quiet "Continued on
+ * its own" row. A reply to a message the person sent, and any reply with a tool step or other text, is never folded.
+ */
+export const EMPTY_REPLIES = {
+  /** Compared whole, ignoring case, surrounding space and a trailing full stop. */
+  phrases: ['No response requested', 'No response needed', 'No response required', 'Nothing to add'] as readonly string[],
+  isEmpty: (text: string): boolean => {
+    const t = text.trim().replace(/\.+$/, '').trim().toLowerCase();
+    return t === '' || EMPTY_REPLIES.phrases.some((p) => p.toLowerCase() === t);
+  },
+} as const;
+
+/**
  * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
  * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
  * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
@@ -11980,6 +12007,9 @@ export const AGENT_RUNS = {
   /** A run's state word, as the row and the opened run say it. */
   states: { working: 'Working', needs: 'Needs you', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
   stoppedByRule: 'Stopped by your rule',
+  /** IDX-1605: a run cut by an app restart is never Done: it reads this until it is resumed. `restartReason` is the error the host writes on every task it stops at start-up. */
+  stoppedByRestart: 'Stopped by restart',
+  restartReason: 'IDX restarted',
   /** The block's header, in two parts: "6 agents" and "2 working \u00b7 1 needs you \u00b7 1 stopped \u00b7 2 done" (a zero part is left out). */
   header: (c: { total: number; working: number; needs: number; stopped: number; done: number }): { lead: string; rest: string } => {
     const parts: string[] = [];
