@@ -49,6 +49,17 @@ export const OrchRow = z.object({
   result: OrchResult.optional(),
   /** What the worker is doing now, in plain words. Absent when it is not working. */
   doing: z.string().optional(),
+  /** IDX-1574: tokens in and out as the CLI reported them for this worker; absent = not reported (never 0). */
+  tokensIn: z.number().int().nonnegative().optional(),
+  tokensOut: z.number().int().nonnegative().optional(),
+  /** IDX-1574: tool steps counted in the newest rows read for this worker; absent = none seen. */
+  steps: z.number().int().nonnegative().optional(),
+  /** IDX-1574: the worker chat's last event time. Absent while it waits in the queue. */
+  lastActivityAt: z.number().int().optional(),
+  /** IDX-1574: the effort the worker's chat runs with, when it has one set. */
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  /** IDX-1574: tool steps that failed in a row at the end of its current turn (the Supervisor's own count). Absent = none. */
+  failedRun: z.number().int().positive().optional(),
 }).strict();
 export type OrchRow = z.infer<typeof OrchRow>;
 

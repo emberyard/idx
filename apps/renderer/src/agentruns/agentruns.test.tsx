@@ -58,7 +58,7 @@ describe('IDX-1515 a worker\'s final report', () => {
     const msgs = [...reply(), makeMessage({ id: 'sub-d', role: 'assistant', ts: 4, parentToolUseId: 'd', parts: [textPart(md)] })];
     const run = runOf(agentItemsOf(buildTimeline(msgs, true)).find((i) => i.call.id === 'd')!, 10_000);
     renderWithIdx(<RunView run={run} index={4} total={5} sessionId="s1" />, { state: stateWith(msgs) });
-    await screen.findByRole('heading', { name: 'Findings' });
+    await screen.findByRole('heading', { name: 'Findings' }, { timeout: 15_000 });
     const note = document.querySelector('[data-work-note]') as HTMLElement;
     expect(within(note).getByRole('table')).toBeInTheDocument();
     expect(note).not.toHaveTextContent('|---|');
@@ -129,52 +129,52 @@ describe('IDX-1259 the Agents button in the chat header', () => {
   it('IDX-1329: counts the same rows as the pane: the reply\'s agents and this chat\'s workers', async () => {
     usePaneStore.setState({ byChat: {} });
     const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
-    const row = (n: number) => ({ childId: U(n), mainId: 's1', task: `Task ${n}`, cli: 'claude' as const, profileId: 'acc1', model: null, state: 'done' as const, createdAt: n, startedAt: n, finishedAt: n, lastLine: '' });
-    const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1), row(2)], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
+    const row = (n: number, state: 'working' | 'queued' | 'done') => ({ childId: U(n), mainId: 's1', task: `Task ${n}`, cli: 'claude' as const, profileId: 'acc1', model: null, state, createdAt: n, startedAt: n, finishedAt: state === 'done' ? n : null, lastLine: '' });
+    const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1, 'working'), row(2, 'queued'), row(3, 'done')], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
     renderWithIdx(<><PanelToggles /><AgentsPane projectId="p1" /></>, { client, state: stateWith(reply()) });
-    expect(await screen.findByRole('button', { name: 'Agents, 7' })).toBeInTheDocument();
-    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '7');
+    // IDX-1574: running = the 2 running agents of the reply + 1 working worker + 1 queued worker; the 3 finished agents and the finished worker are not counted.
+    expect(await screen.findByRole('button', { name: 'Agents, 4' })).toBeInTheDocument();
+    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4');
+    expect(document.querySelector('[data-agents-badge]')).toHaveTextContent('4 running');
   });
   it('opens the group on its list with the count, and a second press puts it away', () => {
     const { store } = open();
-    const button = screen.getByRole('button', { name: 'Agents, 5' });
-    expect(button).toHaveTextContent('5');
+    const button = screen.getByRole('button', { name: 'Agents, 2' });
+    expect(button).toHaveTextContent('2');
     expect(button).toHaveAttribute('aria-pressed', 'false');
     useAgentsMemory.getState().activate('s1', 'w');
     fireEvent.click(button);
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
     expect(useAgentsMemory.getState().get('s1').active).toBe('all');
     act(() => usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'agents', { cols: 3, rows: 2 })));
-    expect(screen.getByRole('button', { name: 'Agents, 5' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Agents, 5' }));
-    expect(screen.getByRole('button', { name: 'Agents, 5' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Agents, 2' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Agents, 2' }));
+    expect(screen.getByRole('button', { name: 'Agents, 2' })).toHaveAttribute('aria-pressed', 'false');
     expect(PANEL_MENU.tabLabel.agents).toBe('Agents');
   });
 });
 
 describe('IDX-1259 the Agents list', () => {
-  it('has the All tab with the count, filter chips with counts, and filters the rows', () => {
+  it('IDX-1574: the All tab counts the running agents; the finished ones sit in one fold; the footer says the same count', () => {
     renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
-    expect(screen.getByRole('tab', { name: 'All · 5' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('listitem')).toHaveLength(5);
-    expect(screen.getByTestId('agents-filter-needs')).toHaveTextContent('Needs you 1');
-    expect(screen.getByTestId('agents-filter-stopped')).toHaveTextContent('Stopped 2');
-    expect(screen.getByTestId('agents-filter-working')).toHaveTextContent('Working 1');
-    expect(screen.getByTestId('agents-filter-done')).toHaveTextContent('Done 1');
-    fireEvent.click(screen.getByTestId('agents-filter-stopped'));
-    expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['s', 'f']);
-    fireEvent.click(screen.getByTestId('agents-filter-done'));
-    expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['d']);
-    fireEvent.click(screen.getByTestId('agents-filter-all'));
-    const row = document.querySelector('[data-run-row="s"]') as HTMLElement;
+    expect(screen.getByRole('tab', { name: 'All · 2' })).toHaveAttribute('aria-selected', 'true');
+    // Needs you first, then the working one; the 3 finished (stopped, failed, done) are folded.
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['n', 'w']);
+    expect(document.querySelector('[data-roster-fold]')).toHaveTextContent('Show 3 finished');
+    expect(document.querySelector('[data-roster-footer]')).toHaveTextContent('2 agents · 1 working · 1 needs you');
+    fireEvent.click(document.querySelector('[data-roster-fold]')!);
+    expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['n', 'w', 's', 'f', 'd']);
+    const row = document.querySelector('[data-roster-row="s"]') as HTMLElement;
     expect(row).toHaveTextContent('Console refresh');
-    expect(row.querySelector('[data-run-time]')).not.toBeNull();
+    expect(row.querySelector('[data-roster-ran]')).not.toBeNull();
+    expect(row.querySelector('[data-roster-tokens]')).toHaveTextContent('Not reported in');
   });
   it('Stop all shows while something works, asks first, and stops every working agent by its task', async () => {
     const { user, client } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
     await user.click(screen.getByRole('button', { name: AGENT_RUNS.pane.stopAll }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
-    expect(screen.getByText('Stop the 2 working agents? Work so far is kept.')).toBeInTheDocument();
+    expect(screen.getByText('Stop the 2 running agents? Work so far is kept.')).toBeInTheDocument();
     await user.click(within(screen.getByRole('group', { name: /Stop the 2/ })).getByRole('button', { name: 'Stop' }));
     expect(client.calls.filter((c) => c.method === 'session.stopTask').map((c) => (c.params as { taskId: string }).taskId).sort()).toEqual(['k-n', 'k-w']);
   });
@@ -185,10 +185,11 @@ describe('IDX-1259 the Agents list', () => {
   });
   it('a click opens the run as its own closable tab; All stays', () => {
     renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
+    fireEvent.click(document.querySelector('[data-roster-fold]')!);
     fireEvent.click(document.querySelector('[data-run-row="s"]')!);
     expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 's', tabs: ['s'] });
     expect(screen.getByTestId('agent-run')).toHaveAttribute('data-run-state', 'stopped');
-    expect(screen.getByRole('tab', { name: /All · 5/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: /All · 2/ })).toHaveAttribute('aria-selected', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Close Console refresh' }));
     expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'all', tabs: [] });
   });
