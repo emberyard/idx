@@ -55,6 +55,7 @@ import type { ContextChanges } from './context/context-changes.js';
 import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
+import type { WorkService } from './work/work-service.js';
 import type { ChatAgentsService } from './chat-agents/chat-agents-service.js';
 import type { ResumeAtReset } from './sessions/resume-at-reset.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
@@ -147,6 +148,8 @@ export interface HostServices {
   safety?: SafetyPrefsService | undefined;
   /** IDX-698: snoozed chats. */
   snooze?: SnoozeService | undefined;
+  /** IDX-1587: the work list (optional so older test wiring keeps compiling; startHost always passes it). */
+  work?: WorkService | undefined;
   /** IDX-1399: programs the chats started on their own. */
   chatAgents?: ChatAgentsService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
@@ -321,6 +324,17 @@ export function registerCoreHandlers(
   server.handle('acpAgents.add', (p) => added().add(p));
   server.handle('acpAgents.remove', (p) => { added().remove(p.id); return ok; });
   server.handle('snooze.list', () => snooze().list());
+  // IDX-1587: the work list. Without the service (old test wiring) it is a Conflict; with the Labs switch Off the reads answer empty and the writes NotEnabled.
+  const work = (): WorkService => { if (!s.work) throw new RpcError(RpcErrorCode.Conflict, 'The work list is not available'); return s.work; };
+  server.handle('work.list', (p) => work().list(p));
+  server.handle('work.get', (p) => work().get(p.id));
+  server.handle('work.counts', (p) => work().counts(p));
+  server.handle('work.create', (p) => work().create(p));
+  server.handle('work.update', (p) => work().update(p));
+  server.handle('work.link', (p) => work().link(p));
+  server.handle('work.unlink', (p) => work().unlink(p));
+  server.handle('work.find', (p) => work().find(p));
+  server.handle('work.updates', (p) => work().updates(p));
   // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
   server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);
   server.handle('chatAgents.stop', async (p) => ({ stopped: (await s.chatAgents?.stop(p.sessionId, p.pid)) ?? false }));

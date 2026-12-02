@@ -19,6 +19,7 @@ import { phoneAttachMethods } from './phone-attach.js';
 import { toolboxMethods } from './toolbox.js';
 import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
+import { workMethods } from './work.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -1451,6 +1452,8 @@ export const methods = {
   ...memoryMethods,
   /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
   ...scheduleMethods,
+  /** IDX-1587: the work list (threads of work kept outside any chat; state derived from the linked chats). */
+  ...workMethods,
   /** The app reports what a browser drive did. */
   'browser.driveResult': { params: BrowserDriveResultParams, result: Ok },
 } as const satisfies Record<string, MethodSpec>;

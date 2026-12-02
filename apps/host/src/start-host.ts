@@ -128,6 +128,8 @@ import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { WorkService, type WorkNeed } from './work/work-service.js';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
@@ -1191,6 +1193,28 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
+  // IDX-1587: the work list (threads of work outside any chat; state derived from the linked chats, rules only). Off = empty answers, rows kept.
+  const work = new WorkService({
+    db, now, log: (m, e) => log(m, e),
+    allowed: () => labs.allows(MASTER_CHAT.labId),
+    session: (id) => snoozeStore.getSession(id),
+    needs: () => {
+      const m = new Map<string, WorkNeed>();
+      for (const a of attention.list()) {
+        const n: WorkNeed | undefined = a.kind === 'permission' ? 'approve' : a.kind === 'question' ? 'answer' : a.kind === 'error' ? 'error' : undefined;
+        if (n && !m.has(a.sessionId)) m.set(a.sessionId, n);
+      }
+      return m;
+    },
+    did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },
+    searchChats: (q, projectId, limit) => {
+      const idx = sessions.searchIndex();
+      if (idx.ready()) return idx.search(q, { limit, ...(projectId ? { projectId } : {}) });
+      const hits = sessions.search(q, limit);
+      return projectId ? hits.filter((h) => h.projectId === projectId) : hits;
+    },
+    changed: (e) => deps.broadcast('work.changed', e),
+  });
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
   // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
@@ -1201,7 +1225,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
-  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, macActivity, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { work, browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, macActivity, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1295,7 +1319,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();
-  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
+  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); work.observe(event, payload); };
   phonePushRef = phone.push;
   phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
@@ -1532,6 +1556,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
+  phase('work list', () => { work.start(); }, undefined); // IDX-1587: seeds what is already true (no update for it), then looks again for Stuck on a timer
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
@@ -1617,6 +1642,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
         await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
         snooze.stop();
+        work.stop();
         limitResume.stop();
         agentUpdates?.stop();
         copies?.stopSweep();

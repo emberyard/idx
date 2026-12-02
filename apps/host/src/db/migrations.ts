@@ -1371,4 +1371,42 @@ export const migrations: readonly string[] = [
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS mac_days_day ON mac_days(day);
   `,
+  // IDX-1587 (work list): threads of work kept outside any chat's memory, the chats linked to them, and the short feed of updates
+  // (an item needed the person, ended in error or was closed). No foreign keys on purpose: deleting a chat or a project never blocks, and
+  // a link to a chat that is gone is tolerated (shown as missing). Additive only: an older build ignores the tables.
+  `
+  CREATE TABLE IF NOT EXISTS work_items (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    title TEXT NOT NULL,
+    closed INTEGER NOT NULL DEFAULT 0,
+    priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('high','normal','low')),
+    priority_by TEXT NOT NULL DEFAULT 'person' CHECK (priority_by IN ('person','master')),
+    ticket TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    created_by TEXT NOT NULL DEFAULT 'person' CHECK (created_by IN ('person','master'))
+  );
+  CREATE INDEX IF NOT EXISTS work_items_project ON work_items(project_id, closed);
+  CREATE TABLE IF NOT EXISTS work_item_chats (
+    work_item_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner','helper')),
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (work_item_id, session_id)
+  ) WITHOUT ROWID;
+  CREATE UNIQUE INDEX IF NOT EXISTS work_item_chats_owner ON work_item_chats(work_item_id) WHERE role = 'owner';
+  CREATE INDEX IF NOT EXISTS work_item_chats_session ON work_item_chats(session_id);
+  CREATE TABLE IF NOT EXISTS work_updates (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('needs_you','failed','done')),
+    at INTEGER NOT NULL,
+    project_id TEXT,
+    session_id TEXT,
+    title TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS work_updates_at ON work_updates(at);
+  `,
 ];

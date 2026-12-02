@@ -16517,6 +16517,13 @@ export const LABS = {
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },
 {
+      // IDX-1587: IDX's own rows only (the work list); rules only, no model. Off answers empty and keeps every row.
+      id: 'master.chat', name: 'Work list',
+      what: 'Keeps a list of threads of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends.',
+      writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
+      since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+    },
+{
       // IDX-716: a background reader of other apps' files (the CLIs' own chat stores), so it is a Labs feature.
       id: 'chats.started-elsewhere', name: 'Chats started elsewhere',
       what: 'Lists the chats each agent saved for a project\'s folder outside the app (terminal, other apps), lets you preview, hide or open one here, and adds their text to ⌘K search.',

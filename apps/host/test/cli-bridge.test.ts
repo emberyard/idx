@@ -3,7 +3,7 @@ import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { methods, type LabRow, type Message, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
+import { methods, type LabRow, type Message, type WorkRow, type MethodName, type OrchBringIn, type OrchRow, type Permission, type Project, type Session } from '@idx/protocol/schemas';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { CliBridge, type HostRpc } from '../src/cli-bridge/cli-bridge-service.js';
 import { cliBridgeCommand, idxServerSpec, shellPath } from '../src/cli-bridge/command.js';
@@ -35,6 +35,13 @@ class FakeApp {
   nextId = 100;
   msgs: Record<string, Message[]> = {};
   fail: Partial<Record<string, Error>> = {};
+  /** IDX-1587: a tiny work list (the real service is tested in work-list.test.ts; this checks what the TOOLS ask of it). */
+  works: WorkRow[] = [];
+  private work(id: string): WorkRow {
+    const w = this.works.find((x) => x.id === id);
+    if (!w) throw new RpcError(RpcErrorCode.NotFound, 'That item is not in the work list.');
+    return w;
+  }
   /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
   firstProfiles: Array<Record<string, unknown>> = [];
 
@@ -84,6 +91,32 @@ class FakeApp {
         perm.resolvedAs = p.decision as 'allow';
         return perm;
       }
+      case 'work.list': return this.works.filter((w) => p.includeDone === true || !w.closed);
+      case 'work.counts': return { open: this.works.filter((w) => !w.closed).length, needsYou: this.works.filter((w) => w.state === 'needs_you').length, done: this.works.filter((w) => w.closed).length };
+      case 'work.get': return this.work(p.id as string);
+      case 'work.find': return this.works.filter((w) => w.title.includes(p.query as string)).map((w) => ({ ...w, id: w.id, kind: 'item' as const, matchedOn: 'title' as const, excerpt: 'old text', excerptAt: 5, excerptSessionId: 's3', matches: [] }));
+      case 'work.create': {
+        const owner = p.ownerChatId ? this.s(p.ownerChatId as string) : undefined;
+        const w: WorkRow = {
+          id: `w${this.nextId++}`, title: p.title as string, projectId: (p.projectId as string | undefined) ?? owner?.projectId ?? null, state: 'open', closed: false,
+          priority: (p.priority as 'high' | undefined) ?? 'normal', priorityBy: p.priority ? (p.by as 'master') : 'person', ticket: (p.ticket as string | undefined) ?? null,
+          createdAt: 1, updatedAt: 1, closedAt: null, createdBy: (p.by as 'master') ?? 'person',
+          owner: owner ? { sessionId: owner.id, missing: false, title: owner.title, kind: owner.kind, model: owner.model ?? null } : null,
+          chats: owner ? [{ sessionId: owner.id, role: 'owner', addedAt: 1, missing: false, title: owner.title, state: 'idle' }] : [], lastActivityAt: null, did: null, needs: null,
+        };
+        this.works.push(w);
+        return w;
+      }
+      case 'work.update': {
+        const w = this.work(p.id as string);
+        if (p.title !== undefined) w.title = p.title as string;
+        if (p.ticket !== undefined) w.ticket = p.ticket as string | null;
+        if (p.priority !== undefined) { w.priority = p.priority as 'high'; w.priorityBy = p.by as 'master'; }
+        if (p.closed !== undefined) { w.closed = p.closed as boolean; w.state = w.closed ? 'done' : 'open'; }
+        return w;
+      }
+      case 'work.link': { const w = this.work(p.id as string); const x = this.s(p.sessionId as string); w.chats.push({ sessionId: x.id, role: 'helper', addedAt: 1, missing: false, title: x.title, state: 'idle' }); return w; }
+      case 'work.unlink': { const w = this.work(p.id as string); w.chats = w.chats.filter((c) => c.sessionId !== p.sessionId); return w; }
       default: throw new Error(`fake app has no ${m}`);
     }
   }
@@ -140,6 +173,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   idx_chat_archive: { chatId: 's3' }, idx_chat_rename: { chatId: 's3', title: 'New name' }, idx_chat_set: { chatId: 's3', model: 'm-large' },
   idx_job_stop: { chatId: 's2' }, idx_approval_answer: { chatId: 's1', approvalId: 'perm1', decision: 'deny' },
   idx_browser: { op: 'read' },
+  idx_work_add: { title: 'Ship the thing' }, idx_work_update: { id: 'w1', priority: 'high' }, idx_work_find: { query: 'Ship' },
 };
 const args = (name: string): Record<string, unknown> => VALID[name] ?? {};
 
@@ -382,6 +416,74 @@ describe('IDX-932 CLI control surface (host side)', () => {
         expect(await err(r.bridge.call(tool, a, 's1'), 'not_allowed'), tool).toBe('A chat cannot do this to itself.');
       }
       expect(r.app.acting()).toEqual([]);
+    });
+  });
+
+  describe('work list tools (IDX-1587)', () => {
+    it('add and list: a master-made row with its owner chat; priority is the master\'s; the change is logged with Undo', async () => {
+      const a = await ok(r.bridge.call('idx_work_add', { title: 'Ship the thing', priority: 'high', ticket: 'IDX-9', chatId: 's3' }, 'm1'));
+      expect(a).toMatchObject({ title: 'Ship the thing', priority: 'high', priorityBy: 'master', createdBy: 'master', ticket: 'IDX-9', changed: true, owner: { chatId: 's3', cli: 'claude', model: 'm-small' } });
+      expect(r.bridge.state().changes[0]).toMatchObject({ tool: 'idx_work_add', group: 'orchestrate', caller: 'm1', undo: { kind: 'work' } });
+      const list = await ok(r.bridge.call('idx_work_list', {}));
+      expect((list.items as Array<{ title: string }>).map((x) => x.title)).toEqual(['Ship the thing']);
+      expect(list.counts).toEqual({ open: 1, needsYou: 0, done: 0 });
+      // Undo of an add closes the item (nothing is deleted).
+      await ok(r.bridge.call('idx_undo', { changeId: r.bridge.state().changes[0]!.id }));
+      expect(r.app.works[0]?.closed).toBe(true);
+    });
+
+    it('titles and "what it did" are chat text: left out without "Chat titles and text"', async () => {
+      await ok(r.bridge.call('idx_work_add', { title: 'Ship', chatId: 's3' }));
+      r.app.works[0]!.did = 'It fixed the thing.';
+      expect(JSON.stringify(await ok(r.bridge.call('idx_work_list', {})))).toContain('It fixed the thing.');
+      r.settings.set({ mcpReadChats: false });
+      const bare = JSON.stringify(await ok(r.bridge.call('idx_work_list', {})));
+      expect(bare).not.toContain('It fixed the thing.');
+      expect(bare).not.toContain('Idle one');
+      expect(await err(r.bridge.call('idx_work_find', { query: 'Ship' }), 'switch_off')).toContain(CONTROL_GROUPS.chatText.label);
+    });
+
+    it('find quotes the text with its time and chat', async () => {
+      await ok(r.bridge.call('idx_work_add', { title: 'Ship the thing' }));
+      const d = await ok(r.bridge.call('idx_work_find', { query: 'Ship' }));
+      expect((d.rows as Array<Record<string, unknown>>)[0]).toMatchObject({ kind: 'item', matchedOn: 'title', excerpt: 'old text', excerptAt: 5, excerptChatId: 's3' });
+    });
+
+    it('update: close, reopen, ticket and link are logged and Undo puts them back; unchanged input changes nothing', async () => {
+      await ok(r.bridge.call('idx_work_add', { title: 'Ship' }));
+      const id = r.app.works[0]!.id;
+      expect(await ok(r.bridge.call('idx_work_update', { id, closed: true, ticket: 'IDX-3', linkChatId: 's3' }, 'm1'))).toMatchObject({ changed: true, closed: true, ticket: 'IDX-3', state: 'done' });
+      expect(r.app.works[0]?.chats.map((c) => c.sessionId)).toEqual(['s3']);
+      expect(await ok(r.bridge.call('idx_work_update', { id, closed: true }))).toMatchObject({ changed: false });
+      await ok(r.bridge.call('idx_undo', { changeId: r.bridge.state().changes[0]!.id }));
+      expect(r.app.works[0]).toMatchObject({ closed: false, ticket: null });
+      expect(r.app.works[0]?.chats).toEqual([]);
+      expect(await ok(r.bridge.call('idx_work_update', { id, closed: false }))).toMatchObject({ changed: false });
+    });
+
+    it('a chat never changes the item it owns, never owns one it adds, and never overrides the person\'s priority', async () => {
+      await ok(r.bridge.call('idx_work_add', { title: 'Mine', chatId: 's3' }));
+      const id = r.app.works[0]!.id;
+      for (const a of [{ closed: true }, { title: 'New' }, { ticket: 'IDX-1' }, { priority: 'low' }, { linkChatId: 's2' }]) {
+        expect(await err(r.bridge.call('idx_work_update', { id, ...a }, 's3'), 'not_allowed'), JSON.stringify(a)).toBe('A chat does not change the item it owns. Ask the person.');
+      }
+      expect(await err(r.bridge.call('idx_work_add', { title: 'Self', chatId: 's2' }, 's2'), 'not_allowed')).toBe('A chat cannot make itself the owner of an item.');
+      // Another chat may change it, but not a priority the person set.
+      r.app.works[0]!.priorityBy = 'person';
+      expect(await err(r.bridge.call('idx_work_update', { id, priority: 'high' }, 's2'), 'not_allowed')).toBe('The person set this priority. Ask them before it changes.');
+      expect(await ok(r.bridge.call('idx_work_update', { id, ticket: 'IDX-2' }, 's2'))).toMatchObject({ ticket: 'IDX-2' });
+      expect(await err(r.bridge.call('idx_work_update', { id: 'nope', closed: true }), 'not_found')).toBeTruthy();
+    });
+
+    it('refuses wrong shapes before the app is asked', async () => {
+      const before = r.app.calls.length;
+      for (const [tool, a] of [
+        ['idx_work_add', { title: '' }], ['idx_work_add', { title: '   ' }], ['idx_work_add', { title: 'x', priority: 'urgent' }], ['idx_work_add', { title: 'x', ticket: 'T'.repeat(41) }],
+        ['idx_work_add', { title: 'x'.repeat(201) }], ['idx_work_add', { title: 'x', extra: 1 }], ['idx_work_add', { title: 7 }],
+        ['idx_work_update', {}], ['idx_work_update', { id: 'w1', closed: 'yes' }], ['idx_work_update', { id: 'w1', priority: 'normalish' }], ['idx_work_update', { id: 'w1', ticket: '' }],
+        ['idx_work_find', { query: 'a' }], ['idx_work_find', {}], ['idx_work_find', { query: 'ok', limit: 500 }], ['idx_work_list', { limit: 0 }], ['idx_work_list', { projectId: 'not-a-guid' }],
+      ] as Array<[string, Record<string, unknown>]>) expect(await err(r.bridge.call(tool, a), 'bad_input'), `${tool} ${JSON.stringify(a)}`).toBeTruthy();
+      expect(r.app.calls.length).toBe(before);
     });
   });
 

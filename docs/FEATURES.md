@@ -16,10 +16,10 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Status | Rows |
 |---|---|
 | ✅ done (file exists; only the 8 New chat rows checked for a production mount) | 611 |
-| 🟡 partial | 120 |
+| 🟡 partial | 121 |
 | ⏳ in PR | 18 |
 | ⬜ not started | 71 |
-| **Total** | **820** |
+| **Total** | **821** |
 
 | Area | ✅ | 🟡 | ⏳ | ⬜ | Total |
 |---|---|---|---|---|---|
@@ -50,7 +50,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Memory & rules | 6 | 1 | 0 | 0 | 7 |
 | Data & backups | 11 | 1 | 0 | 4 | 16 |
 | Connections & integrations | 10 | 2 | 2 | 3 | 17 |
-| Labs | 11 | 6 | 0 | 0 | 17 |
+| Labs | 11 | 7 | 0 | 0 | 18 |
 | Diagnostics | 15 | 0 | 0 | 5 | 20 |
 | First run & recovery | 9 | 2 | 0 | 0 | 11 |
 | Release & updates | 14 | 1 | 0 | 2 | 17 |
@@ -825,6 +825,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Answer for me when away (retired) | Moved to Trust; the switch does nothing | 🟡 partial | packages/protocol/src/config.ts (LABS) | IDX-786 |
 | Labs page: three states | Each feature Off, Limited to chosen projects, or On; Off keeps what it made | ✅ done | apps/renderer/src/settings/LabsSettings.tsx | IDX-1101 |
 | Finished Labs list | 36 former Labs switches graduated and are no longer rows | ✅ done | packages/protocol/src/config.ts (FINISHED_LABS) | IDX-785 |
+| Work list (host) | Threads of work kept by the app outside any chat, tied to chats; state read from them (needs you, stuck, working, open, done); find; counts; a short update feed when one needs you, fails or closes. Host and tools only: no screen yet. | 🟡 partial | apps/host/src/work/work-service.ts | IDX-1587 |
 
 ## Diagnostics
 

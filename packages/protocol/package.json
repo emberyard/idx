@@ -41,6 +41,7 @@
     "./attention-inbox": { "@idx/source": "./src/attention-inbox.ts", "types": "./dist/attention-inbox.d.ts", "default": "./dist/attention-inbox.js" },
     "./config-tiles": { "@idx/source": "./src/config-tiles.ts", "types": "./dist/config-tiles.d.ts", "default": "./dist/config-tiles.js" },
     "./tiles": { "@idx/source": "./src/tiles.ts", "types": "./dist/tiles.d.ts", "default": "./dist/tiles.js" },
+    "./config-master": { "@idx/source": "./src/config-master.ts", "types": "./dist/config-master.d.ts", "default": "./dist/config-master.js" },
     "./config-orchestration": { "@idx/source": "./src/config-orchestration.ts", "types": "./dist/config-orchestration.d.ts", "default": "./dist/config-orchestration.js" },
     "./config-lead": { "@idx/source": "./src/config-lead.ts", "types": "./dist/config-lead.d.ts", "default": "./dist/config-lead.js" },
     "./lead-brief": { "@idx/source": "./src/lead-brief.ts", "types": "./dist/lead-brief.d.ts", "default": "./dist/lead-brief.js" },
