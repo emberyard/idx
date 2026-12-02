@@ -238,7 +238,7 @@ export interface Actions {
    */
   openBrowser(spec: BrowserSpec | null): void;
   /** ticket 1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
-  openAllChats(projectId?: string | null, filter?: AllChatsFilter): void;
+  openAllChats(projectId?: string | null, filter?: AllChatsFilter, opts?: { noProject?: boolean }): void;
   /** The Outputs page: one project, or every project when `projectId` is omitted. `focusId` selects a file. */
   openOutputs(projectId?: string | null, focusId?: string | null): void;
   /** A new chat in the file's project, with the file's text in the box. Nothing is sent. */
@@ -1446,7 +1446,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (spec.kind === 'chats') { api.openAllChats(spec.projectId); return; }
       openProjects();
     },
-    openAllChats: (projectId, filter) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
+    openAllChats: (projectId, filter, opts) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsNoProject: opts?.noProject === true && !projectId, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
     openOutputs: (projectId, focusId) => set((s) => ({
       view: 'outputs', outputsFor: projectId ?? null, outputsFocus: focusId ?? null, outputsOpened: s.outputsOpened + 1, paletteOpen: false,
       settingsReturn: s.view === 'outputs' || s.view === 'settings' ? s.settingsReturn : s.view,
