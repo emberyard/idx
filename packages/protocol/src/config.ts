@@ -3882,6 +3882,8 @@ export const TURN_ACTUALS = {
     workingFor: (time: string) => `Working for ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'reply' : 'replies'}.`,
     titleLast: (figures: string) => `Last reply: ${figures}.`,
+    /** IDX-1606: replies whose stored time was missing or impossible are left out of the total. */
+    titleUnmeasured: (n: number) => `${n} ${n === 1 ? 'reply has' : 'replies have'} no reliable time and ${n === 1 ? 'is' : 'are'} not counted.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same replies.`,
     titleExplain: `Time is ${PRODUCT_NAME}'s own clock, from the start to the end of each reply. Tokens appear where the agent reports them; cost only for an account billed per token.`,
   },
