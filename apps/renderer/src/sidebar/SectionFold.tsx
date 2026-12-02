@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, EyeOff } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { Disclosure } from '../ui/Disclosure';
-import { DropdownMenu, FoldChevron, type MenuEntry } from '../ui';
+import { DropdownMenu, FoldToggle, type MenuEntry } from '../ui';
 import { hideSection, moveSection, useSectionOrder } from './columnSections';
 import { SectionLabel } from './marks';
 
@@ -31,13 +31,11 @@ export function SectionFold({ id, label, count, needs = 0, open, onOpenChange, a
     <section aria-label={label} data-sidebar-section={id === 'chats' ? 'quick-chats' : 'other-projects'} data-section-id={id} data-open={open || undefined} data-reveal-group="" className="group/other flex flex-col">
       <div ref={head} data-section-head={testId ?? id} data-fold-head data-testid={testId} onContextMenu={(e: MouseEvent) => { e.preventDefault(); setMenu(true); }}
         className="sticky top-0 layer-sticky mt-3 flex h-control-sm shrink-0 items-center gap-1 bg-sidebar pr-0 pl-1.5">
-        <button type="button" aria-expanded={open} aria-controls={panelId} data-section-toggle={id} title={C.foldHint(label, open)}
-          onClick={() => onOpenChange(!open)}
-          className="flex h-full min-w-0 items-center gap-1.5 rounded-md text-left text-sidebar-header-foreground transition-quick hover:text-sidebar-foreground focus-ring-inset">
-          <FoldChevron open={open} />
+        <FoldToggle open={open} onToggle={() => onOpenChange(!open)} controls={panelId} data-section-toggle={id}
+          className="h-full min-w-0 gap-1.5 px-0 font-normal text-sidebar-header-foreground hover:text-sidebar-foreground">
           <SectionLabel label={label} count={count} />
-          {!open && needs > 0 ? <span role="img" data-section-needs={needs} aria-label={C.foldedNeeds(needs)} title={C.foldedNeeds(needs)} className="size-1.5 shrink-0 rounded-full bg-attn-text" /> : null}
-        </button>
+          {!open && needs > 0 ? <span role="img" data-section-needs={needs} aria-label={C.foldedNeeds(needs)} className="size-1.5 shrink-0 rounded-full bg-attn-text" /> : null}
+        </FoldToggle>
         {actions ? <span className={cn('ml-auto flex shrink-0 items-center gap-0.5')}>{actions}</span> : null}
         <DropdownMenu label={C.sectionMenu} align="start" open={menu} onOpenChange={setMenu} anchorRef={head} entries={menu ? entries() : []} />
       </div>

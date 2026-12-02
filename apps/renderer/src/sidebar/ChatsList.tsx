@@ -227,7 +227,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     return (
       <SectionFold id="chats" label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
         actions={allCount > 0 ? (
-          <Button size="xs" variant="quiet" title={SIDEBAR_COLUMN.copy.allHint} data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{SIDEBAR_COLUMN.copy.all}</Button>
+          <Button size="xs" variant="quiet" aria-description={SIDEBAR_COLUMN.copy.allHint} data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{SIDEBAR_COLUMN.copy.all}</Button>
         ) : null}>
         <ul ref={listRef} aria-label={SIDEBAR_COLUMN.chats} className="flex flex-col gap-0">
           {shown.map((row) => (
