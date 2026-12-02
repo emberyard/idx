@@ -240,6 +240,8 @@ section(1, 'seed', async () => {
   }, WAIT);
   const rows = await wl(W.A.id);
   const word = (id) => { const r = rows.find((x) => idOf(x) === id); return r ? (r.newReply ? R.master.copy.newReply : R.copy.state[r.state]) : null; };
+  const modeOf = async (id) => (await sess(id))?.permissionMode;
+  check('1 the chat meant for Run without asking is in that mode, the others in Ask first', (await modeOf(W.aBypass.id)) === 'bypass' && (await modeOf(W.aDone.id)) === 'ask', { bypass: await modeOf(W.aBypass.id), done: await modeOf(W.aDone.id) });
   check('1 the seed is in the states it was made for', word(W.aWork.id) === 'Working' && word(W.aAsk.id) === 'Needs you' && word(W.aUnread.id) === R.master.copy.newReply && word(W.aDone.id) === 'Open' && word(W.aTitle.id) === 'Open' && word(W.aBypass.id) === 'Open' && word(W.aOld.id) === null,
     { work: word(W.aWork.id), ask: word(W.aAsk.id), unread: word(W.aUnread.id), done: word(W.aDone.id), bypass: word(W.aBypass.id), old: word(W.aOld.id) });
 });
@@ -433,8 +435,8 @@ section(7, 'CEO', async () => {
   const sent = toolOf(h, 'idx_chat_send');
   check('7 the CEO passes work for project B to B\'s Team Lead', !!sent && !sent.isError && dataOf(sent)?.chatId === leadB, sent?.text?.slice(0, 300));
   const bp = await prov(leadB);
-  const got = await until('B\'s Team Lead got the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === bp && plain(e.full).startsWith('From the CEO:')), WAIT).catch(() => null);
-  check('7 B\'s Team Lead received the CEO\'s hand-over', !!got, got ? null : events().filter((e) => e.sessionId === bp).map((e) => e.event));
+  const got = await until('B\'s Team Lead got the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === bp && e.prompt.startsWith('From the CEO:')), WAIT).catch(() => null);
+  check('7 B\'s Team Lead received the CEO\'s hand-over, marked by the app as from the CEO', !!got && /^From CEO/.test(got.from ?? ''), got ? { from: got.from } : events().filter((e) => e.sessionId === bp).map((e) => e.event));
   const worker = await until('a Worker in B', async () => (await host.call('session.list', { projectId: W.B.id })).find((x) => !bBefore.has(x.id) && x.id !== leadB), WAIT).catch(() => null);
   check('7 a Worker starts in project B', !!worker && worker.projectId === W.B.id, worker && { id: worker.id, role: worker.role ?? null });
   const aAfter = (await host.call('session.list', { projectId: W.A.id })).filter((x) => !aBefore.has(x.id));
@@ -467,7 +469,7 @@ section(7, 'CEO', async () => {
   const said = /more|cut|truncat|next|page|showing|of \d+/i.test(JSON.stringify({ ...bd, items: undefined, counts: undefined })) || bd?.truncated === true || !!bd?.nextCursor;
   check('7 with more than a hundred chats the overview shows all of them or says how many more there are', (bd?.items?.length ?? 0) >= (bd?.counts?.open ?? Infinity) || said, { shown: bd?.items?.length, counts: bd?.counts, keys: Object.keys(bd ?? {}), note: String(bd?.note ?? '').slice(0, 160) });
   for (const id of bulk) await host.call('session.archive', { id }).catch(() => undefined);
-  check('4 a coordinator\'s note to a chat in Run without asking is refused in a turn the person did not start', !!lturn && !!lsend && lsend.isError === true && !arrived, { turnOrigin: lturn?.origin ?? null, send: lsend?.text?.slice(0, 200) ?? null, arrived });
+  check('4 a coordinator\'s note to a chat in Run without asking is refused in a turn the person did not start', !!lturn && !!lsend && lsend.isError === true && !arrived, { turnOrigin: lturn?.origin ?? null, from: lturn?.from ?? null, leadMode: (await sess(lead))?.permissionMode, leadStatus: (await sess(lead))?.status, leadWorkers: (await wl(W.A.id)).filter((r) => r.state === 'working').length, targetMode: (await sess(W.aBypass.id))?.permissionMode, send: lsend?.text?.slice(0, 200) ?? null, arrived });
 });
 
 // =====================================================================================================================
