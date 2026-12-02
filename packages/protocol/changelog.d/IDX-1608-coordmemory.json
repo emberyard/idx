@@ -1,0 +1,12 @@
+{
+  "headline": "The CEO and Team Leads no longer lose the thread in a long chat",
+  "new": [
+    "A CEO or Team Lead chat now keeps a list of what you asked: open asks, asks handed to a Worker, answered ones. \"Your asks\" sits above the work rows. Ask the same thing again and it says when you first asked it.",
+    "When a CEO or Team Lead chat gets long, or you come back after a long break, the next message starts a fresh conversation inside the same chat. It is handed a short brief built from the work list, your asks, your rules and your last messages word for word. The chat stays one chat; a quiet line marks the switch and opens to show exactly what was handed over. Start fresh now is in the Work column menu. This works for Claude; other agents keep their coordinator as it is.",
+    "The coordinator can note decisions you gave (\"never deploy on Fridays\"). You can read and remove them in the Work column menu."
+  ],
+  "behind": [
+    "Rules only, no model call. Tables asks, decision_notes and master_fresh (one additive migration). Tools idx_ask_note, idx_ask_update, idx_asks_list and idx_decision_note, logged with Undo. The Labs switch Fresh starts for the CEO and Team Lead (on) turns the fresh starts off without deleting anything."
+  ],
+  "switches": ["Fresh starts for the CEO and Team Lead"]
+}

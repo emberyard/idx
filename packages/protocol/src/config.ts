@@ -13444,11 +13444,11 @@ export const MAC_ACTIVITY = {
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
-    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' },
+    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' }, { id: 'work', label: 'Thread of work' },
   ] as const,
-  defaultGroup: 'chat' as 'chat' | 'cli' | 'account' | 'project' | 'model',
-  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
-  defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
+  defaultGroup: 'account' as 'chat' | 'cli' | 'account' | 'project' | 'model' | 'work',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'custom',
   /** "Long turns" means a single turn at least this long. */
   longTurnMinutes: 5,
   longTurnMs: 5 * 60 * 1000,
@@ -13584,9 +13584,9 @@ export const USAGE_ACTIVITY = {
     noPrevious: 'Nothing recorded in the period before',
     daysTitle: 'Output tokens per day',
     daysEmpty: 'No days to show.',
-    colName: { day: 'Day', cli: 'Agent', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account' },
+    colName: { day: 'Day', cli: 'Agent', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account', work: 'Thread of work' },
     colTurns: 'Replies', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last reply', colCli: 'Agent', colProject: 'Project', colState: 'State',
-    unknown: { day: 'Unknown day', cli: 'Unknown agent', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account' },
+    unknown: { day: 'Unknown day', cli: 'Unknown agent', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account', work: 'Chats outside any thread of work' },
     loading: 'Loading…',
     failed: (why: string) => (why ? `Activity didn't load. ${why}` : "Activity didn't load."),
     retry: 'Try again',
@@ -16796,6 +16796,13 @@ export const LABS = {
       what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends. Also the CEO chat above all projects and a Team Lead chat for each project, which hand work to Workers.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+    },
+{
+      // IDX-1608: a coordinator chat starts a new provider conversation by rule, handed a brief built from stored rows. Rules only, no model. Off = today's behaviour; no row is deleted.
+      id: 'master.fresh', name: 'Fresh starts for the CEO and Team Lead',
+      what: 'When a CEO or Team Lead chat gets long, or you come back after a long break, the next message starts a new conversation inside the same chat. It is handed a short brief built from the work list, your asks, the decisions you gave and your last messages word for word. The chat, its name and its history stay; a quiet line marks the switch and shows exactly what was handed over.',
+      writes: 'Writes only its own rows in the IDX database (the asks list, the decisions note and the record of each fresh start). Starts the chat\'s agent anew only on the next message. Switching it off keeps every row and the chat carries on as it does today.',
+      since: '0.1.94', ships: 'on', limited: { kind: 'projects' },
     },
 {
       // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).

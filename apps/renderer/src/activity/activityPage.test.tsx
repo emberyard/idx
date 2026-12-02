@@ -1,8 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LAYOUT, MAC_ACTIVITY, USAGE_ACTIVITY } from '#config';
-import type { MacActivityStatus } from '@idx/protocol/observability';
-import { usePastChat } from '../recall/pastChat';
+import { USAGE_ACTIVITY } from '#config';
+import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
@@ -14,9 +13,6 @@ import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { ActivityPage } from './ActivityPage';
 import { InboxLimitsLine } from './InboxLimitsLine';
-import { sumColumn } from './costModel';
-import { resetCostShape } from './CostRegion';
-import { tipOf } from '../test/tooltip';
 
 const C = USAGE_ACTIVITY.page.copy;
 const HOUR = 3_600_000;
@@ -74,7 +70,7 @@ const host = (extra: Handlers = {}, queries: ActivityQuery[] = []) => createFake
 });
 const state = { view: 'activity' as const, profiles, sessions: { s1: makeSession({ id: 's1', title: 'Fix the checkout', profileId: 'max' }), s2: makeSession({ id: 's2', title: 'Write the release note', profileId: 'work', status: 'working' }) }, projects: { p1: makeProject({ id: 'p1', name: 'idx' }) } };
 
-beforeEach(() => { window.localStorage.clear(); usePrefs.setState(sanitizePrefs({})); seedAccounts(); resetCostShape(); });
+beforeEach(() => { window.localStorage.clear(); usePrefs.setState(sanitizePrefs({})); seedAccounts(); });
 afterEach(() => { useAccountMeta.setState({ details: {}, usage: {}, loaded: false }); });
 
 const cards = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=activity-limit-card]')];
@@ -89,218 +85,253 @@ describe('Activity page: Scheduled opens from its header (the sidebar footer has
   });
 });
 
-describe('Activity page: limits (ticket 1165)', () => {
-  it('shows each account as a card: reached first, then the highest percent, then the metered account; the rest in one muted line', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    expect(screen.getByTestId('activity-page')).toBeInTheDocument();
-    await waitFor(() => expect(cards().map((c) => c.dataset.account)).toEqual(['work', 'max', 'light', 'api']));
-    expect(cards().map((c) => c.dataset.state)).toEqual(['reached', 'near', 'ok', 'ok']);
-    // IDX-1183 r2: the sentence about CLIs that do not report limits is gone.
-    expect(screen.queryByTestId('activity-no-limit')).toBeNull();
-  });
-  it('a reached card says Limit reached (one state word) and when it resets, names the chats it paused, and the 91% card says Running low', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    const work = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'work'); if (!c) throw new Error('no card'); return c; });
-    expect(within(work).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent(/^Limit reached$/);
-    expect(within(work).getAllByTestId('activity-limit-reached')[0]).toHaveTextContent(/^Resets .* · in 1h 0\dm$/);
-    // One state word per row: never "Near" beside "Limit reached"; the bar is a full red track (nothing left).
-    expect(within(work).getAllByTestId('activity-limit-percent')[0]!.closest('[data-limit-row]')!.textContent).not.toMatch(/Near|Running low/);
-    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-state', 'reached');
-    expect(within(work).getAllByTestId('activity-limit-meter')[0]).toHaveAttribute('data-used', '100');
-    expect(within(work).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
-    // IDX-1183: no CLI reports paused chats; the card says "likely" and says why on hover.
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('data-inferred');
-    expect(within(work).getByTestId('activity-limit-paused')).toHaveAttribute('aria-description', expect.stringContaining('Inferred by IDX'));
-    expect(tipOf(within(work).getByTestId('activity-limit-paused'))).toContain('Inferred by IDX');
-    const max = cards().find((x) => x.dataset.account === 'max')!;
-    expect(max).toHaveTextContent('Running low');
-    expect(within(max).getAllByTestId('activity-limit-percent')[0]).toHaveTextContent('9% left');
-    // The fill is what is USED (91%), the same direction as Details.
-    expect((within(max).getAllByTestId('activity-limit-meter')[0]!.querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
-  });
-  it('the reset line gives a local clock time and the countdown', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    const max = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'max'); if (!c) throw new Error('no card'); return c; });
-    const line = within(max).getAllByTestId('activity-limit-resets').map((e) => e.textContent).join('|');
-    expect(line).toMatch(/Resets (Today|Tomorrow|Mon|Tue|Wed|Thu|Fri|Sat|Sun)[ \d\w]* \d\d:\d\d · in 2d 4h/);
-  });
-  it('limits are drawn before usage.activity answers (the host call is held)', async () => {
-    let release: (r: ActivityResult) => void = () => undefined;
-    const held = new Promise<ActivityResult>((r) => { release = r; });
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => held }), state });
-    await waitFor(() => expect(cards().length).toBe(4));
-    expect(screen.queryByTestId('activity-headline')).toBeNull();
-    await act(async () => { release(result({ rows: chatRows() })); await held; });
-    expect(await screen.findByTestId('activity-headline')).toBeInTheDocument();
-  });
-  it('a metered account shows the spend the agent reported and says "Not reported" where there is none, never $0', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.daily': () => [] }), state });
-    const api = await waitFor(() => { const c = cards().find((x) => x.dataset.account === 'api'); if (!c) throw new Error('no card'); return c; });
-    const dl = within(api).getByTestId('activity-metered');
-    expect(within(dl).getAllByText('Not reported')).toHaveLength(2);
-    expect(dl).not.toHaveTextContent('$0');
-  });
-  it('no reporting account: one plain line', async () => {
-    useAccountMeta.setState({ loaded: true, usage: {}, details: {} });
-    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, profiles: [] } });
-    expect(await screen.findByTestId('activity-limits-none')).toHaveTextContent(C.limits.none);
-  });
-});
 
-describe('ticket 1352: Limits keeps one height while it loads, when it lands and when it fails', () => {
-  it('loading and "none" sit in the same reserved one-card-row box, so Time below never moves', async () => {
-    useAccountMeta.setState({ loaded: false, usage: {}, details: {} });
-    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, profiles: [] } });
-    const body = screen.getByTestId('activity-limits-body');
-    expect(body).toHaveClass('min-h-36');
-    expect(body.querySelector('[aria-busy]')).toHaveClass('h-36', 'overflow-hidden');
-    act(() => { useAccountMeta.setState({ loaded: true }); });
-    const none = await screen.findByTestId('activity-limits-none');
-    expect(none.closest('[data-testid=activity-limits-body]')).toBe(screen.getByTestId('activity-limits-body'));
-    expect(screen.getByTestId('activity-limits-body')).toHaveClass('min-h-36');
-  });
-});
+const T = ACTIVITY_TABS;
+const tabs = (): string[] => screen.getAllByRole('tab').map((t) => t.textContent ?? '');
+const openTab = (id: string): void => window.localStorage.setItem(T.storageKey, id);
+const last7 = (): HTMLElement => screen.getByTestId('activity-range');
 
-describe('ticket 1352: Time does not move when an empty Cost answer lands', () => {
-  it('after an answer with nothing to cost, the next visit draws no "Loading…" cost card that would vanish', async () => {
-    const empty = () => result({ rows: [], totals: totals({ turns: 0, chats: 0, costCliUsd: null }), coverage: { rows: 0 } } as never);
-    const first = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': empty }), state });
-    await waitFor(() => expect(screen.getByTestId('activity-time')).toBeInTheDocument());
-    await waitFor(() => expect(screen.queryByTestId('activity-cost')).toBeNull());
-    first.unmount();
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => new Promise<ActivityResult>(() => undefined) }), state });
-    expect(screen.queryByTestId('activity-cost')).toBeNull();
-  });
-});
-
-describe('Activity page: cost (ticket 1165)', () => {
-  it('headline, by agent, and a Breakdown by chat; a figure no reply reported is "Not reported"', async () => {
+describe('ticket 1602: Activity is three tabs', () => {
+  it('Usage, Limits, Time as a tablist; Usage is open by default; the open tab is remembered; Scheduled keeps its header link', async () => {
+    const { user, unmount } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    expect(screen.getByRole('tablist', { name: T.tabsLabel })).toBeInTheDocument();
+    expect(tabs()).toEqual(['Usage', 'Limits', 'Time']);
+    expect(screen.getByRole('tab', { name: 'Usage' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('activity-open-scheduled')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Limits' }));
+    expect(screen.getByRole('tab', { name: 'Limits' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByTestId('activity-limits')).toBeInTheDocument();
+    unmount();
     renderWithIdx(<ActivityPage />, { client: host(), state });
-    expect(await screen.findByTestId('activity-headline-cost')).toHaveTextContent('$5.30');
-    expect(screen.getByTestId('activity-headline')).toHaveTextContent('30 replies · 4 chats');
-    expect(screen.getByTestId('activity-change')).toHaveTextContent('+6% vs the period before');
-    const byCli = await screen.findByTestId('activity-by-cli');
-    const grok = byCli.querySelector('[data-cli=grok]') as HTMLElement;
-    expect(grok).toHaveTextContent('Not reported');
-    expect(grok).not.toHaveTextContent('$0');
-    const breakdown = await screen.findByTestId('activity-breakdown-table');
-    expect(within(breakdown).getByText('Fix the checkout')).toBeInTheDocument();
-    expect(within(breakdown).getByText('idx · Claude')).toBeInTheDocument();
-    expect(breakdown.querySelector('[data-row-key=s3]')).toHaveTextContent('Not reported');
+    expect(screen.getByRole('tab', { name: 'Limits' })).toHaveAttribute('aria-selected', 'true');
   });
-  it('the Breakdown time column is the replies\' own clock, named so it is not mistaken for the Time card\'s agent time', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    const breakdown = await screen.findByTestId('activity-breakdown-table');
-    expect(within(breakdown).getByText('Agent reply time')).toBeInTheDocument();
-    expect(within(breakdown).queryByText(/^(Reply )?[Tt]ime$/)).toBeNull();
-    // the hover says who measured it, so it is not mistaken for the Time card's "Agents working"
-    expect(within(breakdown).getByText('Agent reply time').closest('button')).not.toBeNull();
-    expect(C.cost.timeNote).toContain('Measured by the agent');
-    expect(C.cost.timeNote).toContain('IDX');
-  });
-  it('totals equal the sum of their rows (by agent and Breakdown)', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    const cell = (r: Element, i: number): string => r.querySelectorAll('[role=cell]')[i]?.textContent ?? '';
-    const usd = (t: string): number | null => (t.startsWith('$') ? Number(t.slice(1).replace('*', '')) : null);
-    const cli = await screen.findByTestId('activity-by-cli-table');
-    const cliSum = [...cli.querySelectorAll('[data-cli]')].map((r) => usd(cell(r, 5))).reduce<number>((n, v) => n + (v ?? 0), 0);
-    expect(usd(within(screen.getByTestId('activity-by-cli-total')).getByText(/\$/).textContent ?? '')).toBeCloseTo(cliSum);
-    const table = await screen.findByTestId('activity-breakdown-table');
-    const sum = [...table.querySelectorAll('[data-row-key]')].map((r) => usd(cell(r, 4))).reduce<number>((n, v) => n + (v ?? 0), 0);
-    expect(usd(screen.getByTestId('activity-total-cost').textContent ?? '')).toBeCloseTo(sum);
-    expect(sumColumn(chatRows(), (r) => r.costCliUsd)).toBeCloseTo(5.3);
-    expect(sumColumn(result().rows, (r) => r.costCliUsd)).toBeCloseTo(result().totals.costCliUsd!);
-    expect(sumColumn([row('a', 'a', { costCliUsd: null })], (r) => r.costCliUsd)).toBeNull();
-  });
-  it('switching the Breakdown to Account asks for groupBy account', async () => {
-    const queries: ActivityQuery[] = [];
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({}, queries), state });
-    await screen.findByTestId('activity-breakdown-table');
-    await user.click(within(screen.getByTestId('activity-group')).getByRole('radio', { name: 'Account' }));
-    await waitFor(() => expect(queries.some((q) => q.groupBy === 'account')).toBe(true));
-    const table = await screen.findByTestId('activity-breakdown-table');
-    await waitFor(() => expect(within(table).getByText('Claude Max')).toBeInTheDocument());
-  });
-  it('the default range is 7 days; Today and 30 days change the query', async () => {
-    const queries: ActivityQuery[] = [];
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({}, queries), state });
-    await screen.findByTestId('activity-breakdown-table');
-    expect(screen.getByRole('radio', { name: '7 days', checked: true })).toBeInTheDocument();
-    const week = queries.at(-1)!;
-    await user.click(screen.getByRole('radio', { name: 'Today' }));
-    await waitFor(() => expect(queries.at(-1)!.sinceMs).toBeGreaterThan(week.sinceMs));
-    await user.click(screen.getByRole('radio', { name: '30 days' }));
-    await waitFor(() => expect(queries.at(-1)!.sinceMs).toBeLessThan(week.sinceMs));
-  });
-  it('sorting a column puts a row with no figure last in both directions', async () => {
-    const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
-    const table = await screen.findByTestId('activity-breakdown-table');
-    const order = (): string[] => [...table.querySelectorAll('[data-row-key]')].map((r) => (r as HTMLElement).dataset.rowKey!);
-    await user.click(within(table).getByRole('button', { name: 'Cost' })); // desc was the default: this flips to asc
-    expect(order()).toEqual(['s2', 's1', 's3']);
-    await user.click(within(table).getByRole('button', { name: 'Cost' }));
-    expect(order()).toEqual(['s1', 's2', 's3']);
-  });
-  it('a long list is windowed: only part of 500 rows is in the DOM', async () => {
-    const many = Array.from({ length: 500 }, (_, i) => row(`c${i}`, `Chat ${i}`, { projectId: 'p1', projectName: 'idx', cli: 'claude', status: 'idle', costCliUsd: i }));
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => result({ rows: many, rowCount: 500, totals: totals({ turns: 5000, chats: 500, costCliUsd: 124750 }) }) }), state });
-    await user.click(await screen.findByTestId('activity-show-more'));
-    const list = (await screen.findByTestId('activity-breakdown-table')).querySelector('[data-virtual]') as HTMLElement;
-    expect(Number(list.dataset.total)).toBe(500);
-    expect(Number(list.dataset.rendered)).toBeLessThan(100);
-  });
-  it('empty, recording off and a failing call each say so inside their own region; the others stay', async () => {
-    const empty = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => result({ rows: [], rowCount: 0, totals: totals({ turns: 0, chats: 0, costCliUsd: null, out: null, durationMs: null }), previous: null, days: [], coverage: { rows: 0, since: null, imported: 0 } }) }), state });
-    // IDX-1183 r2: an empty Cost card is not drawn.
-    await waitFor(() => expect(screen.queryByTestId('activity-cost')).toBeNull());
-    empty.unmount();
-    const off = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: false, rows: 0, since: null }) }), state });
-    expect(await screen.findByTestId('activity-ledger-off')).toHaveTextContent(C.cost.recordingOff);
-    off.unmount();
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => { throw new Error('ledger down'); } }), state });
-    expect(await screen.findByTestId('activity-cost-error')).toHaveTextContent('ledger down');
-    // the failing region did not blank the others
-    expect(cards().length).toBe(4);
-    expect(await screen.findAllByTestId('activity-scheduled-row')).toHaveLength(2);
+  it('opening Activity at Time lands on the Time tab', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state: { ...state, activityRegion: 'time' } });
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Time' })).toHaveAttribute('aria-selected', 'true'));
     expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
   });
-  it('a failing time call shows its error in the Time region only', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'time.summary': () => { throw new Error('time down'); } }), state });
-    expect(await screen.findByTestId('activity-headline-cost')).toBeInTheDocument();
-    expect(await within(screen.getByTestId('activity-time')).findByRole('alert')).toHaveTextContent('time down');
-    expect(screen.getByTestId('activity-scheduled')).toBeInTheDocument();
+});
+
+describe('ticket 1602: the range control', () => {
+  it('presets Today, 7 days, 30 days, This month, All time and Custom; the range reads as words that are not cut', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    for (const label of ['Today', '7 days', '30 days', 'This month', 'All time', 'Custom']) expect(within(last7()).getByRole('radio', { name: label })).toBeInTheDocument();
+    const words = screen.getByTestId('activity-period').textContent ?? '';
+    expect(words).toMatch(/^\d{1,2} [A-Z][a-z]{2} – \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    expect(screen.getByTestId('activity-period').className).toMatch(/whitespace-nowrap/);
+  });
+  it('All time asks from the first record and says since when', async () => {
+    const queries: ActivityQuery[] = [];
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: true, rows: 30, since: '2026-09-12' }) }, queries), state });
+    await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
+    expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 12 Sep 2026');
+    await waitFor(() => expect(queries.some((q) => q.sinceMs === new Date(2026, 8, 12).getTime())).toBe(true));
+  });
+  it('This month starts on the 1st', async () => {
+    const queries: ActivityQuery[] = [];
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({}, queries), state });
+    await user.click(within(last7()).getByRole('radio', { name: 'This month' }));
+    const d = new Date();
+    await waitFor(() => expect(queries.some((q) => q.sinceMs === new Date(d.getFullYear(), d.getMonth(), 1).getTime())).toBe(true));
+  });
+  it('Custom opens one calendar with presets and Apply / Cancel; Cancel changes nothing, Apply takes the typed days; Esc closes', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    await user.click(within(last7()).getByRole('radio', { name: 'Custom' }));
+    expect(await screen.findByTestId('range-apply')).toBeInTheDocument();
+    expect(screen.getByTestId('range-popover-thisMonth')).toBeInTheDocument();
+    await user.click(screen.getByTestId('range-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('range-apply')).toBeNull());
+    await user.click(screen.getByTestId('activity-period'));
+    const from = await screen.findByRole('textbox', { name: 'From' });
+    await user.clear(from);
+    await user.type(from, '2 Nov 2026');
+    const to = screen.getByRole('textbox', { name: 'To' });
+    await user.clear(to);
+    await user.type(to, '3 Nov 2026');
+    await user.click(screen.getByTestId('range-apply'));
+    await waitFor(() => expect(screen.getByTestId('activity-period')).toHaveTextContent('2 Nov – 3 Nov 2026'));
+    await user.click(screen.getByTestId('activity-period'));
+    await screen.findByTestId('range-apply');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('range-apply')).toBeNull());
   });
 });
 
-describe('Activity page: scheduled and time (ticket 1165)', () => {
-  it('lists the tasks soonest first with the next run, and Cancel asks first, then sends exactly one cancel', async () => {
-    const h = host();
-    const { user } = renderWithIdx(<ActivityPage />, { client: h, state });
-    const rows = await screen.findAllByTestId('activity-scheduled-row');
-    expect(rows.map((r) => r.dataset.kind)).toEqual(['wakeup', 'cron']);
-    expect(rows[0]).toHaveTextContent('Write the release note');
-    expect(rows[0]).toHaveTextContent('Wake-up · in 3m');
-    expect(rows[1]).toHaveTextContent('Repeats · in 14m');
-    await user.click(within(rows[1]!).getByRole('button', { name: C.scheduled.cancel }));
-    expect(h.calls.filter((c) => c.method === 'session.send')).toHaveLength(0);
-    expect(screen.getByTestId('activity-scheduled-confirm')).toHaveTextContent(C.scheduled.cancelAsk);
-    await user.click(screen.getByRole('button', { name: C.scheduled.cancelYes }));
-    await waitFor(() => expect(h.calls.filter((c) => c.method === 'session.send')).toHaveLength(1));
-    expect((h.calls.find((c) => c.method === 'session.send')!.params as { sessionId: string; text: string }).text).toContain('job1');
+describe('ticket 1602: the Usage tab', () => {
+  it('four numbers in order, output tokens first and cost last, with the list-price words when an account is on a plan', async () => {
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const nums = await screen.findByTestId('activity-numbers');
+    await waitFor(() => expect(within(nums).getByTestId('activity-number-replies')).toHaveTextContent('30'));
+    const order = [...nums.querySelectorAll('[data-testid^="activity-number-"]')].map((e) => e.getAttribute('data-testid'));
+    expect(order).toEqual(['activity-number-out', 'activity-number-replies', 'activity-number-chats', 'activity-number-cost']);
+    await waitFor(() => expect(screen.getByTestId('activity-cost-note')).toHaveTextContent('list-price estimate · not billed on a plan'));
   });
-  it('no tasks: one plain line', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'schedule.list': () => ({ items: [] }) }), state });
-    await waitFor(() => expect(screen.queryByTestId('activity-scheduled')).toBeNull());
+  it('the table is by account first; columns are name, replies, tokens read, tokens written, from cache, estimate; each row has a thin bar; the totals row says what it leaves out', async () => {
+    const queries: ActivityQuery[] = [];
+    const three = [row('max', 'Claude Max', { costCliUsd: 4 }), row('light', 'Claude Light', { costCliUsd: 1 }), row('work', 'Claude Work', { costCliUsd: 1 })];
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': (q) => { queries.push(q); return result({ rows: three, rowCount: 3 }); } }), state });
+    const table = await screen.findByTestId('activity-breakdown-table');
+    await waitFor(() => expect(queries.some((q) => q.groupBy === 'account')).toBe(true));
+    expect([...table.querySelectorAll('[role=columnheader]')].map((e) => e.textContent?.trim())).toEqual(['Account', 'Replies', 'Tokens read', 'Tokens written', 'From cache', 'Estimate']);
+    expect(table.querySelectorAll('[data-testid=activity-bar]').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('activity-total-leaves')).toHaveTextContent('all rows');
   });
-  it('time: tiles for the range, lanes, and totals of a group table equal its rows', async () => {
+  it('the switch offers account, agent, model, project, thread of work and chat; choosing one asks the host for that grouping', async () => {
+    const queries: ActivityQuery[] = [];
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({}, queries), state });
+    const group = await screen.findByTestId('activity-group');
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['By account', 'By agent', 'By model', 'By project', 'By thread of work', 'By chat']);
+    await user.click(within(group).getByRole('radio', { name: 'By thread of work' }));
+    await waitFor(() => expect(queries.some((q) => q.groupBy === 'work')).toBe(true));
+    await user.click(within(group).getByRole('radio', { name: 'By chat' }));
+    expect(await screen.findByRole('button', { name: /Fix the checkout/ })).toBeInTheDocument();
+  });
+  it('a thread-of-work breakdown where no chat is linked says so', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': (q) => (q.groupBy === 'work' ? result({ rows: [row('', null)], rowCount: 1 }) : result()) }), state });
+    await user.click(await screen.findByRole('radio', { name: 'By thread of work' }));
+    expect(await screen.findByTestId('activity-no-threads')).toBeInTheDocument();
+  });
+  it('the replies-per-day chart stays under the table; a cost nobody reported is "Not reported", never 0', async () => {
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => result({ totals: totals({ costCliUsd: null, turns: 30 }), days: [{ day: '2026-12-01', cli: 'claude', out: 10, turns: 3, costCliUsd: null }, { day: '2026-12-02', cli: 'claude', out: 10, turns: 4, costCliUsd: null }] }) }), state });
+    expect(await screen.findByTestId('activity-daily')).toHaveTextContent('Replies per day');
+    expect(screen.getByTestId('activity-number-cost')).toHaveTextContent('Not reported');
+    expect(screen.getByTestId('activity-number-cost')).not.toHaveTextContent('$0');
+  });
+  it('a small Usage record line says how many replies are recorded, when the last live reply and the last file scan were, and how many files are archived (usage.ledgerHealth)', async () => {
+    const health = { enabled: true, rows: 12480, bySource: [], byAgent: [], firstRowAt: NOW - 90 * 24 * HOUR, lastLiveRowAt: NOW - 5 * 60_000, lastFileScanAt: NOW - 2 * HOUR, fileScanRunning: false, backfillDone: true, filesRead: 900, linesTooLong: 0, resetRows: 4, archive: { on: true, files: 1204, bytes: 1, capBytes: 2, capReached: false, line: null, lastRunAt: null } };
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
+    const line = await screen.findByTestId('ledger-health');
+    expect(line).toHaveTextContent('12,480 replies recorded');
+    expect(line).toHaveTextContent('last live reply');
+    expect(line).toHaveTextContent('files scanned');
+    expect(line).toHaveTextContent('1,204 files archived');
+  });
+  it('no Usage record line when the host cannot answer; and one that never scanned says so', async () => {
+    const { unmount } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    await screen.findByTestId('activity-breakdown-table');
+    expect(screen.queryByTestId('ledger-health')).toBeNull();
+    unmount();
+    const health = { enabled: true, rows: 3, bySource: [], byAgent: [], firstRowAt: null, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: false, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 1, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } };
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
+    expect(await screen.findByTestId('ledger-health')).toHaveTextContent('3 replies recorded · no live reply yet · no file scan yet · 1 file archived');
+  });
+  it('a failed refresh keeps the last figures and says so in one line with Try again; the frame is never empty', async () => {
+    let fail = false;
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => { if (fail) throw new Error('boom'); return result(); } }), state });
+    await screen.findByTestId('activity-breakdown-table');
+    fail = true;
+    await user.click(within(last7()).getByRole('radio', { name: '30 days' }));
+    const line = await screen.findByTestId('activity-usage-status');
+    await waitFor(() => expect(line).toHaveAttribute('data-state', 'failed'));
+    expect(line).toHaveTextContent('Could not refresh');
+    expect(screen.getByTestId('activity-breakdown-table')).toBeInTheDocument();
+    expect(screen.getByTestId('activity-number-replies')).toHaveTextContent('30');
+    fail = false;
+    await user.click(within(line).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'ready'));
+  });
+});
+
+describe('ticket 1602: the Limits tab', () => {
+  const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-testid=limits-row]')];
+  it('one table: accounts grouped by agent; the bar fills with what is used and the figure says "N% used"; resets in; other windows as small bars; state in words', async () => {
+    openTab('limits');
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    expect(screen.getByRole('table', { name: 'Account and plan' })).toBeInTheDocument();
+    const max = rows().find((r) => r.dataset.account === 'max')!;
+    expect(within(max).getByTestId('limits-used')).toHaveTextContent('91% used');
+    expect((within(max).getByTestId('limits-meter').querySelector('[data-limit-fill]') as HTMLElement).style.width).toBe('91%');
+    expect(within(max).getByTestId('limits-resets')).toHaveTextContent(/^2d 4h$/);
+    expect(within(max).getAllByTestId('limits-other-window').length).toBe(1);
+    expect(within(max).getByTestId('limits-state')).toHaveTextContent('Running low');
+    expect(within(max).getByTestId('limits-dot').className).toMatch(/bg-attn/);
+    expect(document.body.textContent).not.toMatch(/\d+ more windows?/);
+    const work = rows().find((r) => r.dataset.account === 'work')!;
+    expect(within(work).getByTestId('limits-state')).toHaveTextContent('Limit reached');
+  });
+  it('higher plans first inside an agent; "Checked N min ago" and Re-check all sit at the top', async () => {
+    openTab('limits');
+    useAccountMeta.setState({ details: { light: { plan: 'Pro' } as never, max: { plan: 'Max 20x' } as never, work: { plan: 'Free' } as never } });
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const claude = rows().filter((r) => ['max', 'light', 'work'].includes(r.dataset.account ?? '')).map((r) => r.dataset.account);
+    expect(claude).toEqual(['max', 'light', 'work']);
+    expect(screen.getByTestId('limits-checked')).toHaveTextContent(/Checked (just now|\d+ min ago)/);
+    expect(screen.getByRole('button', { name: /Re-check all/ })).toBeInTheDocument();
+  });
+  it('accounts with nothing used this week collapse into one line with Show all', async () => {
+    openTab('limits');
+    useAccountMeta.setState({ usage: { ...useAccountMeta.getState().usage, light: { accountId: 'light', updatedAt: NOW - 60_000, windows: [{ id: 'five_hour', percent: 0, resetsAt: NOW + 2 * HOUR }, { id: 'seven_day', percent: 0, resetsAt: NOW + 3 * 24 * HOUR }] } } });
     const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
-    const tile = await waitFor(() => { const e = document.querySelector('[data-time-tile=focus]'); if (!e) throw new Error('none'); return e as HTMLElement; });
-    expect(tile.textContent).toContain('1h 0m');
-    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
-    await user.click(screen.getByRole('button', { name: /By project/ }));
-    const table = await screen.findByTestId('activity-time-projects');
-    expect(table.querySelector('[data-total=focus]')).toHaveTextContent('1h 0m');
-    expect(within(table).getAllByRole('cell')[1]).toHaveTextContent('1h 0m');
+    await waitFor(() => expect(screen.getByTestId('limits-unused')).toHaveTextContent('1 account unused this week'));
+    expect(rows().some((r) => r.dataset.account === 'light')).toBe(false);
+    await user.click(within(screen.getByTestId('limits-unused')).getByRole('button', { name: 'Show all' }));
+    expect(rows().some((r) => r.dataset.account === 'light')).toBe(true);
+  });
+  it('a pay-per-token account keeps its typed balance: Set balance, the estimate tagged, and exactly one control for it (usageCredit)', async () => {
+    openTab('limits');
+    const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
+    await waitFor(() => expect(rows().some((r) => r.dataset.account === 'api')).toBe(true));
+    const line = await screen.findByTestId('limits-balance');
+    expect(document.querySelectorAll('[data-setting-key="usageCredit"]')).toHaveLength(1);
+    await user.click(within(line).getByTestId('limits-set-balance'));
+    await user.type(await screen.findByRole('textbox', { name: 'Balance in dollars' }), '25');
+    await user.click(screen.getByRole('button', { name: 'Set' }));
+    await waitFor(() => expect(screen.getByTestId('limits-balance')).toHaveTextContent('Balance you typed $25.00'));
+    expect(screen.getByTestId('limits-balance')).toHaveTextContent('Estimated');
+  });
+  it('a reached account names the chats it stopped, as inferred by IDX', async () => {
+    openTab('limits');
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    const paused = await screen.findByTestId('limits-paused');
+    expect(paused).toHaveAttribute('data-inferred');
+    expect(within(paused).getByRole('button', { name: 'Write the release note' })).toBeInTheDocument();
+  });
+  it('Used before each reset reads the stored history (usage.resets): per account and ended week, "at least N%" from the stored flag, one summary line per account, newest first', async () => {
+    openTab('limits');
+    const R = (n: number): number => NOW - n * 7 * 24 * HOUR;
+    const stored = (accountId: string, n: number, lastPercent: number | null, earlyH: number, atLeast: boolean) => ({ accountId, windowId: 'seven_day', windowStart: R(n) - 7 * 24 * HOUR, resetAt: R(n), lastPercent, lastReadAt: lastPercent === null ? null : R(n) - earlyH * HOUR, readings: 9, atLeast, source: 'live' as const });
+    const rows = [stored('max', 1, 95, 0.1, false), stored('max', 2, 62, 5, true), stored('max', 3, 80, 0.5, false), stored('max', 4, null, 0, false)];
+    const calls: unknown[] = [];
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.resets': (p) => { calls.push(p); return p.windowId === 'seven_day' ? rows : []; } }), state });
+    const section = await screen.findByTestId('reset-history');
+    await waitFor(() => expect(within(section).getAllByTestId('reset-history-row')).toHaveLength(3));
+    const rowsOf = within(section).getAllByTestId('reset-history-row');
+    expect(rowsOf.map((r) => Number(r.getAttribute('data-reset')))).toEqual([R(1), R(2), R(3)]);
+    expect(within(rowsOf[0]!).getByTestId('reset-history-used')).toHaveTextContent('95%');
+    expect(within(rowsOf[1]!).getByTestId('reset-history-used')).toHaveTextContent('at least 62%');
+    expect(within(rowsOf[1]!).getByTestId('reset-history-unused')).toHaveTextContent('38% or less');
+    expect(within(section).getByTestId('reset-history-summary')).toHaveTextContent('Claude Max: 79% used on average · 1 week at 90% or more · 1 week under 70%');
+    expect(within(section).getByTestId('reset-history-since')).toHaveTextContent('No readings before');
+    expect(calls.map((c) => (c as { windowId: string }).windowId).sort()).toEqual(['seven_day', 'weekly']);
+  });
+  it('with no stored reset the section says so; a failing host keeps the page and shows one line', async () => {
+    openTab('limits');
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.resets': () => { throw new Error('nope'); } }), state });
+    const status = await screen.findByTestId('reset-history-status');
+    await waitFor(() => expect(status).toHaveAttribute('data-state', 'failed'));
+    expect(screen.getByTestId('limits-table')).toBeInTheDocument();
+  });
+});
+
+describe('ticket 1602: the Time tab', () => {
+  it('shows the time numbers of the range, never a made-up zero', async () => {
+    openTab('time');
+    renderWithIdx(<ActivityPage />, { client: host(), state });
+    expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull());
+    expect(screen.getByTestId('activity-time-status')).toBeInTheDocument();
+  });
+  it('a failed refresh keeps the figures with one line', async () => {
+    openTab('time');
+    let fail = false;
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'time.summary': (p) => { if (fail) throw new Error('x'); return summary(p.from, p.to); } }), state });
+    await waitFor(() => expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull());
+    fail = true;
+    await user.click(within(last7()).getByRole('radio', { name: '30 days' }));
+    await waitFor(() => expect(screen.getByTestId('activity-time-status')).toHaveAttribute('data-state', 'failed'));
+    expect(document.querySelector('[data-time-tile=focus]')).not.toBeNull();
   });
 });
 
@@ -322,185 +353,3 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
   });
 });
 
-describe('keys that live on Activity (ticket 1165, section 8)', () => {
-  it('usageCredit and trackerBaseUrl each have exactly one control here, and the Time folds open', async () => {
-    const { user } = renderWithIdx(<ActivityPage />, { client: host(), state });
-    await screen.findAllByTestId('activity-limit-card');
-    await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!);
-    await user.click(await screen.findByRole('button', { name: C.time.worklog }));
-    await waitFor(() => expect(document.querySelectorAll('[data-setting-key="trackerBaseUrl"]')).toHaveLength(1));
-    expect(document.querySelectorAll('[data-setting-key="usageCredit"]')).toHaveLength(1);
-  });
-});
-
-describe('an agent with no plan window', () => {
-  it('says there is no plan limit once the app has read it, and does not call that a failed check', async () => {
-    useAccountMeta.setState({ loaded: true, details: {}, usage: { gem: { accountId: 'gem', updatedAt: NOW, windows: [], check: { at: NOW, source: 'sdk-usage', basis: 'measured', ok: true } } } });
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    const line = await screen.findByTestId('activity-no-plan');
-    expect(line).toHaveTextContent('Gemini');
-    expect(line).toHaveTextContent(USAGE_ACTIVITY.page.copy.limits.noLimitOne('Gemini'));
-    expect(line).not.toHaveTextContent(/check failed/i);
-  });
-});
-
-describe('IDX-1183: Activity when no cost is reported', () => {
-  const noCost = () => host({ 'usage.activity': (q) => result({ rows: [row('claude', 'claude', { costCliUsd: null, chats: 4 })], rowCount: 1, totals: totals({ costCliUsd: null, turns: 4, chats: 4 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 4, costCliUsd: null }, { day: new Date(NOW - 86_400_000).toISOString().slice(0, 10), cli: 'claude', out: 5, turns: 2, costCliUsd: null }], ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
-  it('the Daily chart draws replies per day (the host\'s count) and says so, instead of an empty chart of dashes', async () => {
-    renderWithIdx(<ActivityPage />, { client: noCost(), state });
-    const daily = await screen.findByTestId('activity-daily');
-    expect(within(daily).getByRole('heading', { name: 'Replies per day' })).toBeInTheDocument();
-    const today = daily.querySelector<HTMLElement>(`[data-day="${new Date(NOW).toISOString().slice(0, 10)}"]`);
-    const fill = today?.querySelector<HTMLElement>('div > div');
-    expect(fill?.style.height).toBe('100%');
-    expect(within(daily).queryByText('—')).toBeNull();
-  });
-  it('ticket 1259: replies on one day only is a line saying so, not a chart of empty bars', async () => {
-    const oneDay = () => host({ 'usage.activity': () => result({ rows: [row('claude', 'claude', { chats: 1 })], rowCount: 1, totals: totals({ turns: 3, chats: 1 }), previous: null, days: [{ day: new Date(NOW).toISOString().slice(0, 10), cli: 'claude', out: 10, turns: 3, costCliUsd: 1 }] }) });
-    renderWithIdx(<ActivityPage />, { client: oneDay(), state });
-    expect(await screen.findByTestId('activity-daily-sparse')).toHaveTextContent('one day only');
-    expect(screen.queryByTestId('activity-daily')).toBeNull();
-    expect(await screen.findByTestId('activity-stat-replies')).toHaveTextContent('3');
-  });
-  it('a table cell with no cost is a quiet dash that still says "Not reported" to a screen reader and on hover', async () => {
-    renderWithIdx(<ActivityPage />, { client: noCost(), state });
-    const table = await screen.findByTestId('activity-by-cli-table');
-    const cell = within(table).getAllByText('Not reported')[0]!;
-    expect(cell.className).toContain('sr-only');
-    // ticket 1191: the hover text is the kit tooltip, not a browser title.
-    expect(cell.closest('[title]')).toBeNull();
-    fireEvent.pointerEnter(cell.parentElement!);
-    expect((await screen.findByRole('tooltip', {}, { timeout: 2000 })).textContent).toBe('Not reported');
-  });
-  it('a failed limit read is not prefixed twice ("Could not read: Could not check")', async () => {
-    expect(USAGE_ACTIVITY.page.copy.limits.failed('Could not check. The last figures stay as they were.')).toBe('Could not check. The last figures stay as they were.');
-    expect(USAGE_ACTIVITY.page.copy.limits.failed('timed out')).toBe('Could not read: timed out');
-  });
-  it('Activity is one centred column of the configured width, and its regions sit on the page (ticket 1259 round 2: no box around a region)', async () => {
-    renderWithIdx(<ActivityPage />, { client: host(), state });
-    const column = await screen.findByTestId('activity-column');
-    expect(column.style.maxWidth).toBe(`${LAYOUT.pageColumnBase}px`);
-    expect(screen.getByTestId('activity-time').className).not.toContain('bg-card');
-    expect(screen.getByTestId('activity-time').querySelector('[data-kit="card"]')).toBeNull();
-  });
-});
-
-describe('Daily chart axis and series colours (30 days)', () => {
-  const stamp = (i: number): string => { const d = new Date(NOW - (29 - i) * 24 * HOUR); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-  const days = Array.from({ length: 30 }, (_, i) => [
-    { day: stamp(i), cli: 'claude', out: 5, turns: 2, costCliUsd: 1 + i / 10 },
-    { day: stamp(i), cli: 'codex', out: 5, turns: 1, costCliUsd: 0.5 },
-  ]).flat();
-  const thirty = () => host({ 'usage.activity': (q) => result({ days, ...(q.groupBy === 'chat' ? { rows: chatRows(), rowCount: 3 } : {}) }) });
-
-  it('the month is its own line under the day, never cut with an ellipsis', async () => {
-    const { user } = renderWithIdx(<ActivityPage />, { client: thirty(), state });
-    await user.click(await screen.findByRole('radio', { name: '30 days' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
-    const daily = screen.getByTestId('activity-daily');
-    const labels = [...daily.querySelectorAll<HTMLElement>('[data-axis-day], [data-axis-month]')];
-    expect(labels.length).toBeGreaterThan(30);
-    for (const el of labels) {
-      expect(el.className).not.toMatch(/\btruncate\b|text-ellipsis|overflow-hidden/);
-      expect(el.textContent ?? '').not.toContain('…');
-    }
-    const months = [...daily.querySelectorAll<HTMLElement>('[data-axis-month]')];
-    expect(months.length).toBeGreaterThanOrEqual(1);
-    expect(months.every((m) => /^\p{L}{3,}\.?$/u.test(m.textContent ?? ''))).toBe(true);
-    expect(months.every((m) => m.className.includes('whitespace-nowrap'))).toBe(true);
-    // the day number is a bare number, so it can never need more room than two digits
-    expect([...daily.querySelectorAll<HTMLElement>('[data-axis-day]')].every((d) => /^\d{0,2}$/.test(d.textContent ?? ''))).toBe(true);
-  });
-
-  it('each CLI keeps its own colour, and the legend uses the same one', async () => {
-    const { user } = renderWithIdx(<ActivityPage />, { client: thirty(), state });
-    await user.click(await screen.findByRole('radio', { name: '30 days' }));
-    await waitFor(() => expect(document.querySelectorAll('[data-testid=activity-daily] [data-day]')).toHaveLength(30));
-    const daily = screen.getByTestId('activity-daily');
-    // ticket 1259 (pages): chart colours are chart roles only. Claude holds series 1; another CLI takes a free series, never Claude's.
-    expect(daily.querySelector('i.bg-chart-1')).not.toBeNull();
-    expect(daily.querySelector('i.bg-chart-2')).not.toBeNull();
-    expect(daily.querySelector('[class*="bg-cli-"]')).toBeNull();
-    const bar = daily.querySelector<HTMLElement>(`[data-day="${stamp(5)}"]`)!;
-    expect(bar.querySelector('.bg-chart-1')).not.toBeNull();
-    expect(bar.querySelector('.bg-chart-2')).not.toBeNull();
-    expect(daily.innerHTML).not.toContain('bg-foreground/');
-  });
-});
-
-describe('Activity page: scope line (IDX-1559)', () => {
-  beforeEach(() => { window.localStorage.setItem(USAGE_ACTIVITY.storageKey, JSON.stringify({ scope: 'app' })); });
-  const recallStatus = (o: Record<string, unknown>) => ({ enabled: true, state: 'ready' as const, chats: 0, messages: 0, bytes: 0, lastPassAt: null, unreadable: [], ...o });
-  it('says the page covers chats run in this app and how many chats the agents saved on this Mac', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': () => recallStatus({ chats: 1234 }) }), state });
-    expect(screen.getByTestId('activity-scope')).toHaveTextContent(C.scope);
-    await waitFor(() => expect(screen.getByTestId('activity-scope-saved')).toHaveTextContent(C.scopeSaved(1234)));
-    expect(screen.getByTestId('activity-scope-saved').textContent).toBe('1,234 chats are saved on this Mac by the agents themselves.');
-  });
-  it('shows the scope and no number when the count is unknown (off, still building, zero, or the call fails)', async () => {
-    for (const handler of [() => recallStatus({ enabled: false, state: 'off' }), () => recallStatus({ state: 'building', chats: 40 }), () => recallStatus({ chats: 0 }), () => { throw new Error('down'); }]) {
-      const { unmount } = renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': handler }), state });
-      await waitFor(() => expect(cards().length).toBe(4));
-      expect(screen.getByTestId('activity-scope')).toHaveTextContent(C.scope);
-      expect(screen.queryByTestId('activity-scope-saved')).toBeNull();
-      expect(screen.queryByTestId('activity-scope-open')).toBeNull();
-      expect(screen.getByTestId('activity-scope').textContent).not.toMatch(/\d/);
-      unmount();
-    }
-  });
-  it('the link opens Projects on the Saved on this Mac tab', async () => {
-    const { user, store } = renderWithIdx(<ActivityPage />, { client: host({ 'recall.status': () => recallStatus({ chats: 5 }) }), state });
-    await user.click(await screen.findByTestId('activity-scope-open'));
-    expect(store.getState().view).toBe('projects');
-    expect(store.getState().projectsTab).toBe('past');
-  });
-});
-
-describe('Activity page: This app | Whole Mac (ticket 1526)', () => {
-  const M = MAC_ACTIVITY.copy;
-  const status = (o: Partial<MacActivityStatus> = {}): MacActivityStatus => ({ state: 'ready', done: 7981, total: 7981, lastPassAt: NOW, unreadable: [], ...o });
-  const macRows = (): ActivityRow[] => [
-    row('outside:claude:abc', 'Rename the helpers', { projectId: null, projectName: 'scratch', cli: 'claude', status: null, costCliUsd: null, out: 120, durationMs: null, outside: true, openId: '42' }),
-    row('outside:codex:def', null, { projectId: null, projectName: 'scratch', cli: 'codex', status: null, costCliUsd: null, out: null, durationMs: null, outside: true }),
-  ];
-  it('defaults to Whole Mac, asks for scope mac, and says what the page covers', async () => {
-    const queries: ActivityQuery[] = [];
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status() }, queries), state });
-    await waitFor(() => expect(queries.length).toBeGreaterThan(0));
-    expect(queries.every((q) => q.scope === 'mac')).toBe(true);
-    expect(screen.getByRole('radio', { name: M.mac })).toBeChecked();
-    expect(screen.getByTestId('activity-scope-mac')).toHaveTextContent(M.scopeMac);
-    expect(await screen.findByTestId('activity-mac-ready')).toHaveTextContent('7,981 saved chats counted.');
-  });
-  it('remembers the choice: switching to This app asks for scope app and survives a reload', async () => {
-    const queries: ActivityQuery[] = [];
-    const { user, unmount } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status() }, queries), state });
-    await user.click(screen.getByRole('radio', { name: M.app }));
-    await waitFor(() => expect(queries.some((q) => q.scope === 'app')).toBe(true));
-    expect(screen.getByTestId('activity-scope')).toHaveTextContent(C.scope);
-    unmount();
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status() }), state });
-    expect(screen.getByRole('radio', { name: M.app })).toBeChecked();
-  });
-  it('shows reading progress in words while the index runs, and never blocks the figures', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status({ state: 'reading', done: 1240 }) }), state });
-    expect(await screen.findByTestId('activity-mac-progress')).toHaveTextContent('Reading saved chats: 1,240 of 7,981');
-    expect(await screen.findByTestId('activity-headline')).toBeInTheDocument();
-  });
-  it('says so, with a link to the switch, when Chats started elsewhere is off', async () => {
-    const { user, store } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status({ state: 'labs-off', done: null, total: null }) }), state });
-    expect(await screen.findByTestId('activity-mac-labs-off')).toHaveTextContent(M.labOff);
-    await user.click(screen.getByTestId('activity-mac-labs-open'));
-    expect(store.getState().view).toBe('settings');
-  });
-  it('marks saved chats "outside", reads Not reported where the agent records no tokens, and opens one in the reader', async () => {
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => status(), 'usage.activity': (q) => (q.groupBy === 'chat' ? result({ rows: macRows(), rowCount: 2, mac: { outsideChats: 2, withoutTokens: { codex: 1 } } }) : result({ mac: { outsideChats: 2, withoutTokens: { codex: 1 } } })) }), state });
-    const table = await screen.findByTestId('activity-breakdown-table');
-    expect(within(table).getAllByTestId('activity-outside')).toHaveLength(2);
-    const codex = within(table).getByRole('button', { name: M.openSaved(M.savedChat) });
-    expect(codex).toBeDisabled();
-    expect(within(codex.closest('[role=row]') as HTMLElement).getAllByText('Not reported').length).toBeGreaterThan(0);
-    await user.click(within(table).getByRole('button', { name: M.openSaved('Rename the helpers') }));
-    expect(usePastChat.getState().open).toMatchObject({ id: '42' });
-  });
-});

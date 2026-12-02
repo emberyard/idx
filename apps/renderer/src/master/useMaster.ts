@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { leadIdOf, useNestRev } from '../sidebar/nest';
 import { appMasterIdOf, masterIdOf } from './masterId';
 export { appMasterIdOf, masterIdOf };
-import type { Session, WorkCounts, WorkCountsRow, WorkRow } from '../host/rpc';
+import type { AsksList, DecisionRow, Session, WorkCounts, WorkCountsRow, WorkRow } from '../host/rpc';
 import type { WorkUpdate } from '@idx/protocol/schemas';
 import { useChatSessionId } from '../store/chatScope';
 import { useClientOr, useIdx } from '../store/context';
@@ -154,4 +154,38 @@ export function useReadyForReview(since: number, enabled = true): WorkUpdate[] {
     return () => { alive = false; off(); window.clearInterval(poll); };
   }, [client, enabled, since]);
   return rows;
+}
+
+/**
+ * ticket 1591: the person's asks kept by a coordinator chat (`asks.list`), from the host, read again on `work.changed` (the host sends one when an ask changes) and now and then.
+ * Null until read and while the switch is Off; `'failed'` when the host did not answer.
+ */
+export function useAsks(sessionId: string | null, enabled = true): AsksList | 'failed' | null {
+  const client = useClientOr();
+  const [list, setList] = useState<AsksList | 'failed' | null>(null);
+  useEffect(() => {
+    if (!client || !enabled || !sessionId) { setList(null); return undefined; }
+    let alive = true;
+    const read = (): void => { void client.call('asks.list', { sessionId }).then((r) => { if (alive) setList(r); }, () => { if (alive) setList('failed'); }); };
+    read();
+    const off = client.on('work.changed', read);
+    const poll = window.setInterval(read, MASTER_CHAT.refreshMs);
+    return () => { alive = false; off(); window.clearInterval(poll); };
+  }, [client, sessionId, enabled]);
+  return list;
+}
+
+/** ticket 1608: the decisions the coordinator noted for this chat's scope (and for all projects), with a way to read them again after a removal. */
+export function useDecisions(sessionId: string | null, enabled = true): { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } | null {
+  const client = useClientOr();
+  const [list, setList] = useState<{ project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } | null>(null);
+  useEffect(() => {
+    if (!client || !enabled || !sessionId) { setList(null); return undefined; }
+    let alive = true;
+    const read = (): void => { void client.call('decisions.list', { sessionId }).then((r) => { if (alive) setList(r); }, () => { if (alive) setList(null); }); };
+    read();
+    const off = client.on('work.changed', read);
+    return () => { alive = false; off(); };
+  }, [client, sessionId, enabled]);
+  return list;
 }

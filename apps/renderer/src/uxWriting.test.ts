@@ -17,6 +17,7 @@ const KEEP = new Map<string, string>([
   ['Allow for this session', "the Gemini screen's own words, matched in its output"],
   ['Allow sandbox bypass', "the agy screen's own words, matched in its output"],
   ['- Never wait idle: while something runs, start another thread.', 'a rule handed to the agent, not shown in the app'],
+  ['hread of work', 'the work list\'s own name for a thread of work, as the owner approved it for Activity (2 Dec 2026)'],
   ['board home cockpit', 'hidden search keywords for the old names'],
   ["You've hit your session limit", "the Claude screen's own words, replayed by the limit simulator and matched in its output"],
 ]);
