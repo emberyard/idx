@@ -9,7 +9,7 @@ import type { HostSettings, Message, PermissionMode, Session } from '@idx/protoc
 export type InterruptKind = 'working' | 'waiting';
 
 /** Where a chat's transcript stands: a finished reply (or a notice such as "Stopped by you"), a tool call with no result, or a prompt with no reply. */
-export type TranscriptTail = 'complete' | 'tool-pending' | 'user-unanswered' | 'empty';
+export type TranscriptTail = 'complete' | 'tool-pending' | 'user-unanswered' | 'thought-only' | 'empty';
 
 export function transcriptTail(messages: readonly Message[]): TranscriptTail {
   const own = messages.filter((m) => m.parentToolUseId === undefined);
@@ -22,6 +22,8 @@ export function transcriptTail(messages: readonly Message[]): TranscriptTail {
   for (const m of own) for (const p of m.parts) if (p.type === 'tool_result') resultIds.add(p.id);
   if (last.role === 'user') return last.parts.some((p) => p.type === 'tool_result') ? 'tool-pending' : 'user-unanswered';
   if (last.role === 'tool') return 'tool-pending';
+  // IDX-1605: a turn whose only output so far is a thought was cut off too (no text, no tool call): it is not a finished reply.
+  if (last.role === 'assistant' && last.parts.length > 0 && last.parts.every((p) => p.type === 'thinking')) return 'thought-only';
   const calls = last.parts.flatMap((p) => (p.type === 'tool_use' ? [p.id] : []));
   return calls.some((id) => !resultIds.has(id)) ? 'tool-pending' : 'complete';
 }
@@ -45,7 +47,7 @@ export function classifyInterrupted(i: ClassifyInput): InterruptKind | null {
   if (s.status === 'working') return 'working';
   if (s.status === 'needs_you') return i.pendingPermissions > 0 ? 'waiting' : null;
   if (s.status === 'error') return null;
-  if ((i.tail === 'tool-pending' || i.tail === 'user-unanswered') && i.now - s.lastEventAt <= RESTART_RESUME.transcriptWindowMs) return 'working';
+  if ((i.tail === 'tool-pending' || i.tail === 'user-unanswered' || i.tail === 'thought-only') && i.now - s.lastEventAt <= RESTART_RESUME.transcriptWindowMs) return 'working';
   return null;
 }
 

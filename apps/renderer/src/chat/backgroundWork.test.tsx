@@ -49,10 +49,11 @@ describe('ticket 393: Background work', () => {
   });
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
-    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py');
+    // ticket 1605: a file-writing fragment or a trailing echo never names a job.
+    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('Background job');
     expect(named('cd /Users/someone/work && python3 /Users/someone/work/pull2.py')).toBe('pull2 · someone');
     expect(named('export A=1; python3 ~/scripts/run.py --all')).toBe('run · all');
-    expect(named('make build && echo "a && b"')).toBe('echo "a && b"');
+    expect(named('make build && echo "a && b"')).toBe('Background job');
     expect(named('Upload the raw files')).toBe('Upload the raw files');
     expect(named('cd /a/b')).toBe('cd b');
   });

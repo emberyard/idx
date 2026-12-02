@@ -41,6 +41,24 @@ export class MasterService {
   private readonly inflight = new Map<string, Promise<{ sessionId: string; created: boolean; project?: Project }>>();
   constructor(private readonly d: MasterDeps) {}
 
+  /**
+   * IDX-1587: a coordinator chat made before its name was locked carries the title its first prompt gave it ("Session status check"). The one-time
+   * rewrite of the old defaults only matched the exact old default titles, so those chats were missed. Idempotent, run at start: every coordinator
+   * chat the person never renamed (`name` empty) gets its role name and the locked title source again. Returns how many it fixed.
+   */
+  fixDefaultNames(): number {
+    const rows = this.d.db.prepare('SELECT m.project_id AS k, m.session_id AS id, s.title AS title, s.title_source AS src FROM master_chats m JOIN sessions s ON s.id = m.session_id WHERE m.name IS NULL').all() as Array<{ k: string; id: string; title: string; src: string | null }>;
+    let fixed = 0;
+    for (const r of rows) {
+      const project = r.k === ALL ? '' : (() => { try { return this.d.projectName?.(r.k) ?? ''; } catch { return ''; } })();
+      const want = r.k === ALL ? M.appMaster.title : M.master.copy.chatTitle(project);
+      if (r.title === want && r.src === 'user') continue;
+      this.d.db.prepare("UPDATE sessions SET title = ?, title_source = 'user' WHERE id = ?").run(want, r.id);
+      fixed += 1;
+    }
+    return fixed;
+  }
+
   private row(projectId: string): { session_id: string } | undefined {
     return this.d.db.prepare('SELECT session_id FROM master_chats WHERE project_id = ?').get(projectId) as { session_id: string } | undefined;
   }

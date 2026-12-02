@@ -1,4 +1,4 @@
-import { TURN_ACTUALS, UNITS } from './config.js';
+import { TURN_ACTUALS, UNITS, USAGE_LEDGER } from './config.js';
 import type { Part } from './schemas/index.js';
 
 /**
@@ -15,12 +15,16 @@ export interface TurnMeasure {
   costUsd?: number | undefined;
   /** The CLI's own turn time (Claude `duration_ms`), to check the clock against. */
   cliMs?: number | undefined;
+  /** IDX-1606: true when the stored time was missing, negative or longer than `USAGE_LEDGER.maxTurnMs` (it is 0 here and counts as not measured, never as time). */
+  unmeasured?: true | undefined;
 }
 
 export interface ChatMeasure {
   turns: number;
   ms: number;
   steps: number;
+  /** IDX-1606: how many turns had no believable time and are left out of `ms`. Absent when none. */
+  unmeasuredTurns?: number | undefined;
   /** Absent when no turn reported tokens. */
   outTokens?: number | undefined;
   /** Absent when no turn reported a cost. */
@@ -43,9 +47,13 @@ export function turnMeasure(m: MessageLike): TurnMeasure | null {
   }
   if (!worked && !usage) return null;
   // IDX-755: one clock. The worked part is IDX wall time (turn start to end). usage.durationMs can be the CLI's own figure, so it never wins when both exist.
-  const ms = worked?.durationMs ?? usage?.durationMs ?? 0;
+  const raw = worked?.durationMs ?? usage?.durationMs;
+  // IDX-1606: a time from a missing start (now - 0 = the whole Unix time, ~56 years), negative or beyond the sane cap is "not measured".
+  const sane = raw !== undefined && Number.isFinite(raw) && raw >= 0 && raw <= USAGE_LEDGER.maxTurnMs;
+  const ms = sane ? raw : 0;
   return {
     ms,
+    ...(raw !== undefined && !sane ? { unmeasured: true as const } : {}),
     steps: worked?.toolCount ?? 0,
     ...(usage && (usage.outputTokens > 0 || usage.inputTokens > 0) ? { outTokens: usage.outputTokens } : {}),
     ...(usage && usage.costUsd !== null && usage.costUsd > 0 ? { costUsd: usage.costUsd } : {}),
@@ -68,6 +76,8 @@ export function openTurnStartedAt(messages: readonly { role: string; ts: number;
   for (let i = lastSummary + 1; i < messages.length; i++) {
     const m = messages[i]!;
     if (m.queued === true) continue;
+    // IDX-1606: a row with no time (0) cannot start a clock: now - 0 is 56 years.
+    if (!Number.isFinite(m.ts) || m.ts <= 0) continue;
     if (m.role === 'user') start = m.ts;
     else if (start === null) start = m.ts;
   }
@@ -162,12 +172,15 @@ export function chatCostSince(messages: readonly { ts: number; parts: readonly P
   return any ? Math.round(sum * 1e6) / 1e6 : null;
 }
 
-export function chatMeasure(messages: readonly MessageLike[], agent?: string): ChatMeasure {
+/** `maxMs`: the total can never exceed this (the time since the chat was created). */
+export function chatMeasure(messages: readonly MessageLike[], agent?: string, opts: { maxMs?: number | undefined } = {}): ChatMeasure {
   const turns = withCorrectedCosts(messages, agent).map(turnMeasure).filter((t): t is TurnMeasure => t !== null);
-  return sumMeasures(turns);
+  const sum = sumMeasures(turns);
+  return opts.maxMs !== undefined && Number.isFinite(opts.maxMs) && sum.ms > opts.maxMs ? { ...sum, ms: Math.max(0, opts.maxMs) } : sum;
 }
 
 export function sumMeasures(turns: readonly TurnMeasure[]): ChatMeasure {
+  const unmeasured = turns.filter((t) => t.unmeasured === true).length;
   const withTokens = turns.filter((t) => t.outTokens !== undefined);
   const withCost = turns.filter((t) => t.costUsd !== undefined);
   const withCli = turns.filter((t) => t.cliMs !== undefined);
@@ -175,6 +188,7 @@ export function sumMeasures(turns: readonly TurnMeasure[]): ChatMeasure {
     turns: turns.length,
     ms: turns.reduce((s, t) => s + t.ms, 0),
     steps: turns.reduce((s, t) => s + t.steps, 0),
+    ...(unmeasured > 0 ? { unmeasuredTurns: unmeasured } : {}),
     ...(withTokens.length > 0 ? { outTokens: withTokens.reduce((s, t) => s + (t.outTokens ?? 0), 0) } : {}),
     ...(withCost.length > 0 ? { costUsd: withCost.reduce((s, t) => s + (t.costUsd ?? 0), 0) } : {}),
     ...(turns.length > 0 && withCli.length === turns.length ? { cliMs: withCli.reduce((s, t) => s + (t.cliMs ?? 0), 0) } : {}),
@@ -187,7 +201,9 @@ export function sumMeasures(turns: readonly TurnMeasure[]): ChatMeasure {
  * `now - startedAt` once. The header is the only place that shows it.
  */
 export function chatWallMs(finishedMs: number, open: { startedAt: number; now: number } | null): number {
-  const extra = open === null ? 0 : Math.max(0, open.now - open.startedAt);
+  // IDX-1606: an open turn that began at 0 or longer ago than the sane cap adds nothing (not measured).
+  const span = open === null ? 0 : open.now - open.startedAt;
+  const extra = open !== null && open.startedAt > 0 && span > 0 && span <= USAGE_LEDGER.maxTurnMs ? span : 0;
   return Math.max(0, finishedMs) + extra;
 }
 
@@ -256,6 +272,7 @@ export function measuredTitle(measure: ChatMeasure, cliName?: string, opts: { me
   const lines = [c.titleChat(measureFigures(chat), chat.turns)];
   if (chat.last) lines.push(c.titleLast(measureFigures(priced(chat.last, metered))));
   if (chat.cliMs !== undefined && cliName) lines.push(c.titleCli(cliName, measuredDuration(chat.cliMs)));
+  if (chat.unmeasuredTurns) lines.push(c.titleUnmeasured(chat.unmeasuredTurns));
   lines.push(c.titleExplain);
   return lines.join('\n');
 }

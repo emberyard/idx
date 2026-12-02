@@ -793,6 +793,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return sessionsRef.quickStart({ ...p, role: 'master', masterAll: true } as unknown as Parameters<SessionService['quickStart']>[0]);
     },
   });
+  try { master.fixDefaultNames(); } catch (e) { log('master names could not be fixed', e); }
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
   // IDX-1555: a project worked in from a terminal is not Dormant: the cards read the Past chats index's per-folder times (one cached grouped read; built below).
@@ -964,8 +965,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
-    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
-    send: (id, text) => sessions.send(id, { text }),
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), ...(p.effort ? { chatOptions: { effort: p.effort } } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
+    send: (id, text, images) => sessions.send(id, { text, ...(images?.length ? { images } : {}) }),
     // IDX-1587: a master chat's worker gets its work item (and owner link) the moment its chat exists; any other lead's workers are untouched.
     started: (e) => { adoptMasterWorker(master, work, e); },
     interrupt: (id) => sessions.interrupt(id),
@@ -1548,6 +1549,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
     running: (id) => work.runningOf(id),
+    turnByPerson: (id) => sessions.turnByPerson(id), addRow: (id, m) => { sessions.addRow(id, m); },
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
@@ -1557,7 +1559,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
-      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text) => orchestration.note(id, text),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),

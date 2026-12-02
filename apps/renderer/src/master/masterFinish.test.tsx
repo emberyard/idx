@@ -22,6 +22,8 @@ vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async
 const { Transcript } = await import('../chat/Transcript');
 const { MasterChatContext } = await import('./MasterChatContext');
 
+/** IDX-1587: a result row shows Open chat and a "..." button; the other actions open under it. */
+const openMore = (): void => { act(() => { document.querySelectorAll<HTMLElement>('[data-row-more]').forEach((b) => b.click()); }); };
 const P = 'p1';
 const R = MASTER_CHAT.results.copy;
 const D = MASTER_CHAT.digest.copy;
@@ -56,6 +58,18 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     const chatOnly = parseWorkResult(JSON.stringify({ rows: [{ kind: 'chat', id: null, title: 'A chat', state: 'open', owner: { chatId: 'c9', missing: true } }] }));
     expect(chatOnly[0]).toMatchObject({ itemId: null, chatId: null });
   });
+  it('IDX-1587: a find shows 5 compact rows with Open chat and a "..." button; the rest wait behind "Show N more"; the other actions open under "..."', async () => {
+    const many = JSON.stringify({ rows: Array.from({ length: 8 }, (_, i) => ({ kind: 'item', id: `i${i}`, title: `Item ${i}`, state: 'open', priority: 'normal', priorityBy: 'person', closed: false, lastActivityAt: NOW - 1000, owner: { chatId: `c${i}`, missing: false }, did: null, matchedOn: 'title', excerpt: null })) });
+    const { user } = renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', many)]} />, { client: createFakeHost({ ...listed }), state: state(sessions()) });
+    await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(5));
+    const first = document.querySelector('[data-result-row="i0"]')!;
+    expect(first.querySelectorAll('[data-row-action]')).toHaveLength(1);
+    expect(first.querySelector('[data-row-action="open"]')).not.toBeNull();
+    await user.click(first.querySelector('[data-row-more]')!);
+    expect([...first.querySelectorAll('[data-row-action]')].map((b) => b.getAttribute('data-row-action'))).toEqual(['open', 'note', 'priority', 'stop', 'archive', 'pin']);
+    await user.click(screen.getByText(R.showMore(3)));
+    expect(document.querySelectorAll('[data-result-row]')).toHaveLength(8);
+  });
   it('does not parse the model\'s prose: text in an answer draws no rows', () => {
     renderWithIdx(<MasterResults projectId={P} calls={[]} />, { client: createFakeHost({ ...listed }), state: state() });
     expect(document.querySelector('[data-master-results]')).toBeNull();
@@ -84,6 +98,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
   it('the state follows the chat while the person reads: a chat that now needs you turns amber', async () => {
     const { store } = renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', found)]} />, { client: createFakeHost({ ...listed }), state: { ...state(sessions()), live: { w1: true as const } } });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     act(() => { store.setState((s) => ({ sessions: { ...s.sessions, w1: { ...s.sessions.w1!, status: 'needs_you' } }, attention: [{ sessionId: 'w1', projectId: P, kind: 'permission', since: 1 }] })); });
     await waitFor(() => expect(document.querySelector('[data-result-row="i1"] [data-result-state]')?.textContent).toBe('Needs you'));
     expect(document.querySelector('[data-result-row="i1"] [data-result-state]')?.className).toContain('attn');
@@ -92,6 +107,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
   it('controls come from the chat-actions builder: a finished chat\'s Stop is dimmed with the builder\'s reason, a running chat\'s is not; Pin uses its label', async () => {
     renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', found)]} />, { client: createFakeHost({ ...listed }), state: { ...state(sessions()), live: { w1: true as const } } });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     const stop = (id: string) => document.querySelector<HTMLElement>(`[data-result-row="${id}"] [data-row-action="stop"]`)!;
     expect(stop('i1').getAttribute('aria-disabled')).toBeNull();
     expect(stop('i2').getAttribute('aria-disabled')).toBe('true');
@@ -107,6 +123,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     const client = createFakeHost({ ...listed, 'session.setPinned': (p: { sessionId: string; pinned: boolean }) => makeSession({ id: p.sessionId, projectId: P, pinned: p.pinned, providerSessionId: 'x' }) });
     const { user, store } = renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', found)]} />, { client, state: { ...state(sessions()), live: { w1: true as const } } });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     await user.click(document.querySelector('[data-result-row="i1"] [data-row-action="open"]')!);
     await waitFor(() => expect(store.getState().activeSessionByProject[P]).toBe('w1'));
     await user.click(document.querySelector('[data-result-row="i1"] [data-row-action="pin"]')!);
@@ -117,6 +134,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     const client = createFakeHost({ ...listed, 'session.send': () => undefined });
     const { user } = renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', found)]} />, { client, state: { ...state(sessions()), live: { w1: true as const } } });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     expect(document.querySelector('[data-row-note]')).toBeNull();
     await user.click(document.querySelector('[data-result-row="i1"] [data-row-action="note"]')!);
     await user.type(await screen.findByPlaceholderText(R.notePlaceholder), 'Use the narrow font');
@@ -129,6 +147,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     const client = createFakeHost({ ...listed, 'work.update': () => row({ id: 'i1', title: 'x', state: 'working' }) });
     const { user } = renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', found)]} />, { client, state: { ...state(sessions()), live: { w1: true as const } } });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     await user.click(document.querySelector('[data-result-row="i1"] [data-row-action="priority"]')!);
     await user.click(await screen.findByRole('menuitemcheckbox', { name: R.priority.low }));
     await waitFor(() => expect(client.calls.find((c) => c.method === 'work.update')?.params).toEqual({ id: 'i1', priority: 'low', by: 'person' }));
@@ -142,6 +161,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     ] });
     renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_list', out)]} />, { client: createFakeHost({ ...listed }), state: state(sessions()) });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     const prio = document.querySelector('[data-result-row="chat:w2"] [data-row-action="priority"]')!;
     expect(prio.getAttribute('data-reason')).toBe(R.noItem);
     for (const a of ['open', 'note', 'stop', 'archive', 'pin']) expect(document.querySelector(`[data-result-row="i9"] [data-row-action="${a}"]`)!.getAttribute('data-reason')).toBe(R.noChat);
@@ -165,6 +185,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     fake.unmount();
     renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', found)]} />, { client: createFakeHost({ ...listed }), state: state(sessions()) });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
   });
 
   it('controls act only on ids the host confirms in this project: a chat of another project, a chat not in the store and an item work.list did not return are dimmed', async () => {
@@ -176,6 +197,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     const s = { ...sessions(), x1: makeSession({ id: 'x1', projectId: 'other', title: 'Elsewhere', providerSessionId: 'z' }) };
     renderWithIdx(<MasterResults projectId={P} calls={[call('mcp__idx__idx_work_find', out)]} />, { client: createFakeHost({ ...listed }), state: { ...state(s), live: { w1: true as const } } });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(3));
+    openMore();
     await waitFor(() => expect(document.querySelector('[data-result-row="i1"] [data-row-action="priority"]')?.getAttribute('data-reason')).toBeNull());
     const rows = [...document.querySelectorAll('[data-result-row]')];
     const reason = (r: Element, a: string) => r.querySelector(`[data-row-action="${a}"]`)?.getAttribute('data-reason');
@@ -196,6 +218,7 @@ describe('IDX-1587 slice 5: result rows from the tool result', () => {
     const s = { ...state({ ...sessions(), m1: makeSession({ id: 'm1', projectId: P, role: 'master', title: 'Team Lead · site', providerSessionId: 'pm' }) }), activeSessionByProject: { [P]: 'm1' }, messages: { m1: messages }, messagesLoad: { m1: { status: 'ready' as const, error: null } }, live: { w1: true as const } };
     const first = renderWithIdx(<MasterChatContext.Provider value><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
     await waitFor(() => expect(document.querySelectorAll('[data-result-row]')).toHaveLength(2));
+    openMore();
     first.unmount();
     renderWithIdx(<MasterChatContext.Provider value={false}><Transcript sessionId="m1" /></MasterChatContext.Provider>, { client: createFakeHost({ ...listed }), state: s });
     await screen.findByText('Landing page counters is working.');

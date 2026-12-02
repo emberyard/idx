@@ -1,5 +1,5 @@
 import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
-import { detectStuck, endlessJob, parseProgress, plainCommand, progressBarPercent, readableJobName, shortJobName, type StuckVerdict } from '@idx/protocol/jobs';
+import { detectStuck, endlessJob, isFragmentName, parseProgress, plainCommand, progressBarPercent, readableJobName, shortJobName, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 import { isRunningWork } from './runningWork';
@@ -93,7 +93,8 @@ export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unk
     const e = endlessJob(task.description);
     if (e) return e.name;
   }
-  return clip(readableJobName(firstLine(task.description)) || BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
+  const name = readableJobName(firstLine(task.description));
+  return clip(name && !isFragmentName(name) ? name : BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
 }
 
 /** ticket 884: the sentence the agent wrote for a job, when the row shows a shorter name instead (it goes in the hover); else null. */

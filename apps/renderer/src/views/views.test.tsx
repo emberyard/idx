@@ -14,6 +14,8 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
 import { ViewWindow } from './ViewWindow';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { useLabsStore } from '../store/labs';
 
 const chatView = (o: Partial<View> = {}): View => ({
   id: 'v1', kind: 'session', projectId: 'p1', ref: { sessionId: 's1' }, windowId: 'vw1', homeWindowId: 'w1', createdAt: 1, ...o,
@@ -133,6 +135,32 @@ describe('the view window (ticket 7)', () => {
     expect(screen.queryByTestId('popped-out-stub')).toBeNull();
     await user.click(screen.getByRole('button', { name: /Dock back/ }));
     expect(getPreloadMock().views.dockThisWindow).toHaveBeenCalled();
+  });
+
+  it('IDX-1587: a Team Lead window shows its chat by role; before the first message it is a draft titled by the role (no chat is made)', async () => {
+    const role = chatView({ ref: { master: 'project' } });
+    const lead = makeSession({ id: 'm1', projectId: 'p1', title: 'Team Lead \u00b7 idx', role: 'master' });
+    const withChat = createIdxStore('vw1', { ...base(), windowKind: 'view', activeProjectId: null, windowProjectIds: [], views: { v1: role }, sessions: { m1: lead }, messagesLoad: { m1: { status: 'ready' as const, error: null } } });
+    const { unmount } = renderWithIdx(<ViewWindow />, { store: withChat });
+    await waitFor(() => expect(withChat.getState().activeSessionByProject.p1).toBe('m1'));
+    await waitFor(() => expect(document.title).toBe('Team Lead \u00b7 idx'));
+    unmount();
+    const client = createFakeHost({ 'master.get': () => ({ sessionId: null }) });
+    const draft = createIdxStore('vw1', { ...base(), windowKind: 'view', activeProjectId: null, windowProjectIds: [], views: { v1: role }, sessions: {}, activeSessionByProject: {} });
+    renderWithIdx(<ViewWindow />, { store: draft, client });
+    await waitFor(() => expect(draft.getState().masterPending).toEqual({ projectId: 'p1' }));
+    expect(document.title).toBe('Team Lead \u00b7 idx');
+    expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'master.ensure')).toBe(false);
+  });
+
+  it('IDX-1587: a CEO window with no chat yet shows the CEO box, not a chat; with a chat it shows that chat in its own project', async () => {
+    useLabsStore.setState({ snapshot: { features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] }, load: 'ready' });
+    const role = chatView({ ref: { master: 'app' } });
+    const client = createFakeHost({ 'master.get': () => ({ sessionId: null }), 'work.countsByProject': () => [] });
+    renderWithIdx(<ViewWindow />, { store: createIdxStore('vw1', { ...base(), windowKind: 'view', activeProjectId: null, windowProjectIds: [], views: { v1: role }, sessions: {}, activeSessionByProject: {} }), client });
+    expect(await screen.findByLabelText(/./, { selector: '[data-home-master-box]' })).toBeInTheDocument();
+    expect(document.title).toBe('CEO');
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
   });
 
   it('shows its attention dot only for its own view', async () => {

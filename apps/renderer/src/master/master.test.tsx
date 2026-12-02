@@ -8,13 +8,16 @@ import { mockMatchMedia } from '../test/media';
 import { ThisProject } from '../sidebar/ThisProject';
 import { setWorkerLinks, resetNest } from '../sidebar/nest';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProject, makeSession } from '../test/fixtures';
+import { makePermission, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createIdxStore } from '../store/store';
 import { useLabsStore } from '../store/labs';
 import { MasterChatContext } from './MasterChatContext';
 import { MasterRow } from './MasterRow';
+import { AppMasterRow } from './AppMasterRow';
+import { getPreloadMock } from '../test/preloadMock';
 import { MasterWorkPanel } from './MasterWorkPanel';
+import { MasterWorkerAsks } from './MasterWorkerAsks';
 import { masterIdOf } from './masterId';
 import { useMasterCrumb } from './useMaster';
 import { sessionLabel } from '../store/selectors';
@@ -147,6 +150,16 @@ describe('IDX-1587 slice 2: chat links in a master answer', () => {
     await waitFor(() => expect(document.querySelector('[data-master-chip]')?.getAttribute('data-attention')).toBe('needs_you'));
     expect(document.querySelector('[data-master-chip-state]')?.className).toContain('attn');
   });
+  it('IDX-1587 hand-off: the chip names the agent and the model the Worker runs on; no model written = the agent alone', async () => {
+    renderWithIdx(link(true), { client: createFakeHost({}), state: state({ w1: { ...worker('working'), model: 'model-x' } }) });
+    const chip = await waitFor(() => { const c = document.querySelector('[data-master-chip]'); expect(c).not.toBeNull(); return c as HTMLElement; });
+    expect(chip.querySelector('[data-master-chip-agent]')?.textContent).toMatch(/^Claude · .*[Mm]odel/);
+  });
+  it('IDX-1587 hand-off: a Worker with no model of its own reads as the agent alone', async () => {
+    renderWithIdx(link(true), { client: createFakeHost({}), state: state({ w1: worker('working') }) });
+    const chip = await waitFor(() => { const c = document.querySelector('[data-master-chip]'); expect(c).not.toBeNull(); return c as HTMLElement; });
+    expect(chip.querySelector('[data-master-chip-agent]')?.textContent).toBe('Claude');
+  });
   it('outside a master chat the link is today\'s plain link', () => {
     renderWithIdx(link(false), { client: createFakeHost({}), state: state({ w1: worker('working') }) });
     expect(document.querySelector('[data-master-chip]')).toBeNull();
@@ -260,5 +273,79 @@ describe('IDX-1587 rename: the role names', () => {
     };
     expect(ids({ m1: named })).toContain('useDefaultName');
     expect(ids({ m1: master })).not.toContain('useDefaultName');
+  });
+});
+
+describe('IDX-1587: the CEO and Team Lead rows have the chat row menu', () => {
+  const open = async (user: ReturnType<typeof renderWithIdx>['user'], name: RegExp) => {
+    await user.pointer({ keys: '[MouseRight]', target: await screen.findByRole('button', { name }) });
+    return await screen.findByRole('menu');
+  };
+  it('a Team Lead with a chat: Pop out and Rename are there; Pin and Archive are not; Pop out sends the role, not the chat id', async () => {
+    const client = createFakeHost({ 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const { user } = renderWithIdx(<MasterRow projectId={P} nested />, { client, state: { ...state({ m1: master }), live: { m1: true } } });
+    const menu = await open(user, /Team Lead/);
+    expect(within(menu).getByRole('menuitem', { name: /Pop out to new window/ })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: /^Rename/ })).toBeTruthy();
+    expect(within(menu).queryByRole('menuitem', { name: /^Pin/ })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Archive' })).toBeNull();
+  });
+  it('a Team Lead with NO chat yet can still be popped out: no session is made, the window is asked for by role', async () => {
+    const popOut = getPreloadMock().views.popOut;
+    const client = createFakeHost({ 'master.get': () => ({ sessionId: null }), 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const { user } = renderWithIdx(<MasterRow projectId={P} nested />, { client, state: state() });
+    const menu = await open(user, /Team Lead/);
+    expect(within(menu).queryByRole('menuitem', { name: /^Rename/ })).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: /Pop out to new window/ }));
+    expect(popOut).toHaveBeenCalledWith({ kind: 'session', projectId: P, ref: { master: 'project' } });
+    expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'master.ensure')).toBe(false);
+  });
+  it('the CEO row has the same menu; with no chat it pops out by role', async () => {
+    const popOut = getPreloadMock().views.popOut;
+    const client = createFakeHost({ 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const { user } = renderWithIdx(<AppMasterRow />, { client, state: state() });
+    const menu = await open(user, /CEO/);
+    await user.click(within(menu).getByRole('menuitem', { name: /Pop out to new window/ }));
+    expect(popOut).toHaveBeenCalledWith({ kind: 'session', projectId: P, ref: { master: 'app' } });
+  });
+  it('a coordinator in its own window shows the usual mark and a click focuses that window', async () => {
+    const focus = getPreloadMock().views.focus;
+    const client = createFakeHost({ 'work.counts': () => ({ open: 0, needsYou: 0, done: 0 }) });
+    const views = { v1: { id: 'v1', kind: 'session' as const, projectId: P, ref: { master: 'project' as const }, windowId: 'vw1', homeWindowId: 'w1', createdAt: 1 } };
+    const { user } = renderWithIdx(<MasterRow projectId={P} nested />, { client, state: { ...state({ m1: master }), views } });
+    const btn = await screen.findByRole('button', { name: /Team Lead/ });
+    expect(within(btn).getByLabelText('Open in its own window')).toBeTruthy();
+    await user.click(btn);
+    expect(focus).toHaveBeenCalledWith('v1');
+  });
+});
+
+describe('IDX-1587 hand-off: a Worker\'s question is answered in the coordinator\'s chat', () => {
+  const w = makeSession({ id: 'w1', projectId: P, title: 'Parser tests', status: 'needs_you', providerSessionId: 'x' });
+  const perm = makePermission({ id: 'pw', sessionId: 'w1', tool: 'Bash', input: { command: 'ls' } });
+  const asking = (extra: Record<string, unknown> = {}) => ({ ...state({ m1: master, w1: w }), attention: [{ sessionId: 'w1', projectId: P, kind: 'permission' as const, since: 1 }], permissions: { w1: [perm] }, ...extra });
+  const client = () => createFakeHost({ 'work.list': () => [row({ id: 'i1', title: 'Parser', state: 'needs_you', owner: { sessionId: 'w1', missing: false, title: 'Parser tests', kind: 'claude', model: null } })] });
+
+  it('shows the app\'s card under a line naming the Worker and the work item; a click on the card answers the WORKER, never the coordinator', async () => {
+    setWorkerLinks([{ childId: 'c1', mainId: 'm1', sessionId: 'w1' }]);
+    const { user, client: c } = renderWithIdx(<MasterWorkerAsks sessionId="m1" projectId={P} />, { client: client(), state: asking() });
+    const label = await screen.findByText('Parser tests \u00b7 Parser asks');
+    expect(label).toBeTruthy();
+    expect(document.querySelector('[data-worker-ask="w1"] [data-permission-card="w1"]')).not.toBeNull();
+    await user.click(await screen.findByTestId('approval-deny'));
+    const sent = c.calls.filter((x) => x.method === 'session.answerPermission').map((x) => x.params as { sessionId: string; permissionId: string });
+    expect(sent).toEqual([expect.objectContaining({ sessionId: 'w1', permissionId: 'pw' })]);
+  });
+
+  it('shows nothing for a waiting chat that is not this coordinator\'s Worker, and nothing while the switch is Off', async () => {
+    const { unmount } = renderWithIdx(<MasterWorkerAsks sessionId="m1" projectId={P} />, { client: client(), state: asking() });
+    await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector('[data-master-worker-asks]')).toBeNull();
+    unmount();
+    setWorkerLinks([{ childId: 'c1', mainId: 'm1', sessionId: 'w1' }]);
+    useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
+    renderWithIdx(<MasterWorkerAsks sessionId="m1" projectId={P} />, { client: client(), state: asking() });
+    await act(async () => { await Promise.resolve(); });
+    expect(document.querySelector('[data-master-worker-asks]')).toBeNull();
   });
 });
