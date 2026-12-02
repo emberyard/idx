@@ -32,9 +32,10 @@ describe('ticket 926: background task reply', () => {
     usePrefs.getState().update({ openBackgroundReplies: true });
   });
 
-  it('IDX-1247: by default a background reply starts folded to one line, so background work never fills the main thread', () => {
-    expect(DEFAULT_PREFS.openBackgroundReplies).toBe(false);
-    expect(sanitizePrefs({}).openBackgroundReplies).toBe(false);
+  it('IDX-1247: IDX-1593: a background reply starts open by default; an explicit Off stays Off', () => {
+    expect(DEFAULT_PREFS.openBackgroundReplies).toBe(true);
+    expect(sanitizePrefs({}).openBackgroundReplies).toBe(true);
+    expect(sanitizePrefs({ openBackgroundReplies: false, prefsChosen: ['openBackgroundReplies'] }).openBackgroundReplies).toBe(false);
     expect(sanitizePrefs({ openBackgroundReplies: true }).openBackgroundReplies).toBe(true);
   });
 
