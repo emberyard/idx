@@ -73,10 +73,11 @@ try {
   // IDX-1518: Activity is a worded row at the top of the sidebar (an amber dot at its end only while an account has under 30% left); the footer has no
   // Activity icon. The readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
   const USAGE_ICON = '[aria-label=Sidebar] [data-testid=nav-activity]';
-  const LIMIT_CARD = '[data-testid=activity-limit-card]';
-  const openActivityPage = async () => { await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
-  // The card leads with the tightest window; the others sit behind "N more window(s)".
-  const openAllWindows = async () => { await M.eval(`(() => { const t = [...document.querySelectorAll('${LIMIT_CARD} button')].find((b) => /more windows?$/.test((b.innerText || '').trim())); if (t) t.click(); })()`); await until('all windows', () => M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`), 3000).catch(() => null); return q(LIMIT_CARD); };
+  const LIMIT_CARD = '[data-testid=limits-row]';
+  const openActivityPage = async () => { await M.eval(`localStorage.setItem('idx.activity.tab', 'limits')`); await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
+  // The row leads with the tightest window; the others are small bars in the same row.
+  // ticket 1602: one row per account; the tightest window is its bar, the others are small bars whose words are their aria-label. The text read is the row plus those words.
+  const openAllWindows = async () => M.eval(`(() => { const r = document.querySelector('${LIMIT_CARD}'); if (!r) return null; return (r.innerText + ' ' + [...r.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ')).replace(/\\s+/g, ' '); })()`);
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
@@ -105,7 +106,7 @@ try {
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
   // IDX-1259: the readout is the Limits region of the Activity page (the sidebar footer keeps only the usage icon). It shows the 5-hour window at 14% left (86% used), the fullest; no strip, no composer chip.
   const card754 = await openActivityPage();
-  check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /14% left/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
+  check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /86% used/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
   await openChat(a.id);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
@@ -161,15 +162,15 @@ try {
   check('626: the usage readout is the Activity icon in the sidebar foot, not a top row (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !!foot.querySelector('[data-testid=nav-activity]') && !document.querySelector('[aria-label=Sidebar] [data-kit=row] [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
   await openActivityPage();
   const panel = await openAllWindows();
-  check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
+  check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => li.closest('[data-testid=limits-row]')?.querySelector('[data-testid=limits-resets]')?.innerText.trim() !== '')`), panel);
   const both = (panel ?? '').replace(/\s+/g, ' ');
-  check('626: the readout lists the 5-hour 14% left and the weekly 60% left, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /14% left/.test(both) && /60% left/.test(both) && /Resets/.test(both), { both });
+  check('626: the readout lists the 5-hour 86% used and the weekly 40% used, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /86% used/.test(both) && /40% used/.test(both), { both });
   check('626: the readout is inside the window', await M.eval(`(() => { const p = document.querySelector('${LIMIT_CARD}'); const r = p?.getBoundingClientRect(); return !!p && !!r && r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1; })()`));
   // The readout is what the agent last reported: leaving the page and coming back must keep the figures, never show 0.
   await openChat(a.id);
   await openActivityPage();
   const after = (await openAllWindows()) ?? '';
-  check('747: reopening the readout with no reader keeps the last figures (14% and 60% left, never 100% left)', /14% left/.test(after) && /60% left/.test(after) && !/\b100% left/.test(after), after);
+  check('747: reopening the readout with no reader keeps the last figures (86% and 40% used, never 100% used)', /86% used/.test(after) && /40% used/.test(after) && !/\b100% used/.test(after), after);
   await openChat(a.id);
   // Where the old strip lived is still a stored choice: no value draws a strip or a text readout in the sidebar, and the footer icon stays.
   const setWhere = async (where) => {

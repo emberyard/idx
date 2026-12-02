@@ -88,6 +88,7 @@ export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityR
       case 'cli': return { key: r.cli, label: null };
       case 'model': return { key: r.model, label: r.model || null };
       case 'account': return { key: '', label: null };
+      case 'work': return { key: '', label: null };
       case 'project': return proj ? { key: proj.id, label: proj.name, projectId: proj.id, projectName: proj.name } : r.folder ? { key: `folder:${r.folder}`, label: basename(r.folder), projectId: null, projectName: basename(r.folder) } : { key: '', label: null, projectId: null, projectName: null };
       case 'chat': return { key: `outside:${r.key}`, label: null, projectId: proj?.id ?? null, projectName: proj?.name ?? (r.folder ? basename(r.folder) : null) };
     }

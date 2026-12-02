@@ -59,12 +59,10 @@ describe('old routes land on Activity (ticket 1165)', () => {
     await user.click(await screen.findByTestId('usage-bar-open-activity'));
     expect(store.getState().view).toBe('activity');
   });
-  it('Activity opened for the Time region scrolls it into view', async () => {
-    const scroll = vi.fn();
-    Element.prototype.scrollIntoView = scroll;
+  it('Activity opened for the Time region opens the Time tab', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({ 'usage.status': () => ({ enabled: true, rows: 0, since: null }), 'usage.activity': () => { throw new Error('none'); } }), state: { view: 'activity', activityRegion: 'time' } });
-    await waitFor(() => expect(scroll).toHaveBeenCalled());
-    expect((scroll.mock.contexts.at(-1) as HTMLElement).dataset.testid).toBe('activity-time');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Time' })).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
   });
 });
 
@@ -72,22 +70,17 @@ describe('old routes land on Activity (ticket 1165)', () => {
 describe('old Settings links land on the right part of Activity (IDX-1183)', () => {
   const quiet = () => createFakeHost({ 'usage.status': () => ({ enabled: true, rows: 0, since: null }), 'usage.activity': () => { throw new Error('none'); } });
   for (const from of ['general', 'diagnostics'] as const) {
-    it(`from Settings > ${from}: "usage" opens Activity at the top (Limits first), "time" opens Activity at the Time region`, async () => {
+    it(`from Settings > ${from}: "usage" opens Activity on its Usage tab, "time" on its Time tab`, async () => {
       for (const [id, region] of [['usage', null], ['time', 'time']] as const) {
         const store = createIdxStore('w1', { view: 'settings', settingsSection: from, boot: { status: 'ready', error: null } });
         const actions = createActions(quiet(), store);
         actions.openSettings(id);
         expect(store.getState(), id).toMatchObject({ view: 'activity', activityRegion: region });
-        const scroll = vi.fn();
-        Element.prototype.scrollIntoView = scroll;
+        window.localStorage.clear();
         const { unmount } = renderWithIdx(<ActivityPage />, { client: quiet(), state: { view: 'activity', activityRegion: region } });
-        expect(await screen.findByTestId('activity-limits')).toBeInTheDocument();
-        if (region === 'time') {
-          await waitFor(() => expect(scroll).toHaveBeenCalled());
-          expect((scroll.mock.contexts.at(-1) as HTMLElement).dataset.testid).toBe('activity-time');
-        } else {
-          expect(scroll).not.toHaveBeenCalled();
-        }
+        // ticket 1602: "usage" opens the Usage tab (the default), "time" the Time tab.
+        await waitFor(() => expect(screen.getByRole('tab', { name: region === 'time' ? 'Time' : 'Usage' })).toHaveAttribute('aria-selected', 'true'));
+        if (region === 'time') expect(await screen.findByTestId('activity-time')).toBeInTheDocument();
         unmount();
       }
     });

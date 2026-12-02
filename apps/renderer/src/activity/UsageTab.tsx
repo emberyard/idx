@@ -1,0 +1,144 @@
+import { USAGE_ACTIVITY } from '#config';
+import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
+import type { ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
+import { useMemo, useState } from 'react';
+import { formatTokens, formatUsd } from '../lib/format';
+import { useActions, useClient } from '../store/context';
+import { Button, Segmented, toast, Truncate } from '../ui';
+import { rowName, type ActivityFilters } from '../usage/activityModel';
+import { dayBars } from './costModel';
+import { Card, DataTable, NotReported, type Column } from './parts';
+import { RefreshLine } from './RefreshLine';
+import { useLive } from './useLive';
+import { barShare, cacheShare, noThreads, numbersOf, tableOf } from './usageModel';
+import { Cell, Daily, nameCell } from './usageParts';
+import { LedgerHealth } from './LedgerHealth';
+
+const T = ACTIVITY_TABS;
+const A = USAGE_ACTIVITY;
+const P = A.page;
+const C = P.copy.cost;
+const tokenText = (v: number | null): string | null => (v === null ? null : formatTokens(v));
+
+/** One of the four figures: the number first, its label under it. Not reported is said in words, never 0. */
+function Figure({ id, label, value, note }: { id: string; label: string; value: string | null; note?: string }) {
+  return (
+    <div data-testid={`activity-number-${id}`} className="flex min-w-0 flex-col gap-1 border-l border-border pl-5 first:border-l-0 first:pl-0">
+      {value === null ? <span className="type-ui text-muted-foreground">{T.numbers.notReported}</span> : <span className="type-stat tabular-nums text-foreground">{value}</span>}
+      <span className="type-meta text-muted-foreground">{label}</span>
+      {note ? <span data-testid="activity-cost-note" className="type-caption text-subtle-foreground">{note}</span> : null}
+    </div>
+  );
+}
+
+/** A name with a thin bar under it: what the row wrote, as a share of everything written in the period. */
+function NameWithBar({ name, pct, children }: { name: string; pct: number | null; children: React.ReactNode }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-1 py-1">
+      {children}
+      <span aria-hidden className="block h-0.5 w-full rounded-full bg-muted">
+        {pct === null ? null : <span data-testid="activity-bar" data-pct={pct} aria-label={T.table.barLabel(name, pct)} role="img" className="block h-full rounded-full bg-foreground/60" style={{ width: `${pct}%` }} />}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * ticket 1602: the Usage tab. Four numbers (output tokens first, cost last and said to be a list-price estimate on a plan), one table with a switch
+ * for what it adds up by, and the replies-per-day chart under it. It always shows the last figures: a later answer replaces them, a failed one
+ * leaves them with one line.
+ */
+export function UsageTab({ filters, set, query, nonce, now, enabled }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null }) {
+  const client = useClient();
+  const actions = useActions();
+  const group = filters.group;
+  const key = JSON.stringify(query);
+  const res = useLive<ActivityResult>(() => client.call('usage.activity', { ...query, groupBy: group, limit: A.rowsMax }), [client, key, group, nonce]);
+  // Any reply on a plan in the period? One small question; its answer only decides the words under the cost.
+  const plan = useLive(() => client.call('usage.activity', { ...query, billing: 'plan', groupBy: 'cli', limit: 1 }).then((r) => r.totals.turns > 0), [client, key, nonce]);
+  const [all, setAll] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const data = res.data;
+  const nums = data ? numbersOf(data) : null;
+  const view = useMemo(() => (data ? tableOf(data, all) : null), [data, all]);
+  const open = (r: ActivityRow): void => { if (r.projectId) void actions.openChat(r.projectId, r.key); };
+  const filterBy = (r: ActivityRow): void => {
+    const v = r.key === '' ? '__none' : r.key;
+    set(group === 'cli' ? { cli: [r.key], group: 'chat' } : group === 'account' ? { account: v, group: 'chat' } : group === 'project' ? { project: v, group: 'chat' } : group === 'model' ? { model: v, group: 'chat' } : {});
+  };
+  const turnOn = (): void => {
+    setTurning(true);
+    void client.call('settings.set', { usageTracking: true }).then(() => { setTurning(false); toast({ title: C.turnedOn }); res.retry(); }, () => { setTurning(false); toast({ title: C.turnOnFailed, tone: 'error' }); });
+  };
+
+  const totalOut = data?.totals.out ?? null;
+  const cols: Column<ActivityRow>[] = [
+    { id: 'name', label: T.table.name[group] ?? '', width: 'minmax(0,1fr)', sort: (r) => rowName(group, r).toLowerCase(),
+      cell: (r) => <NameWithBar name={rowName(group, r)} pct={barShare(r, totalOut)}>{group === 'chat' || group === 'cli' || group === 'account' || group === 'project' ? nameCell(group, r, open, filterBy) : <Truncate text={rowName(group, r)} />}</NameWithBar> },
+    { id: 'replies', label: T.table.replies, width: '5rem', right: true, sort: (r) => r.turns, cell: (r) => <span className="tabular-nums">{r.turns.toLocaleString('en-US')}</span> },
+    { id: 'read', label: T.table.read, width: '6.5rem', right: true, sort: (r) => r.inTotal, cell: (r) => <Cell text={tokenText(r.inTotal)} /> },
+    { id: 'written', label: T.table.written, width: '7rem', right: true, sort: (r) => r.out, cell: (r) => <Cell text={tokenText(r.out)} /> },
+    { id: 'cache', label: T.table.cacheShare, width: '6rem', right: true, sort: (r) => cacheShare(r), cell: (r) => { const c = cacheShare(r); return <Cell text={c === null ? null : `${c}%`} />; } },
+    { id: 'estimate', label: T.table.estimate, hint: T.table.estimateHint, width: '6.5rem', right: true, sort: (r) => r.costCliUsd, cell: (r) => <Cell text={r.costCliUsd === null ? null : formatUsd(r.costCliUsd)} /> },
+  ];
+  const [sort, setSort] = useState<{ id: string; dir: 'asc' | 'desc' } | null>(null);
+  const shown = useMemo(() => {
+    const rows = view?.shown ?? [];
+    const col = cols.find((c) => c.id === sort?.id);
+    if (!sort || !col?.sort) return rows;
+    const get = col.sort; const sign = sort.dir === 'asc' ? 1 : -1;
+    return [...rows].sort((a, b) => { const x = get(a); const y = get(b); if (x === null && y === null) return 0; if (x === null) return 1; if (y === null) return -1; return (typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number)) * sign; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, sort, group]);
+
+  const empty = !!data && data.totals.turns === 0;
+  const range = useMemo(() => ({ since: query.sinceMs, until: query.untilMs ?? now }), [query.sinceMs, query.untilMs, now]);
+  const bars = useMemo(() => (data ? dayBars(data.days, range.since, range.until) : []), [data, range]);
+  const t = data?.totals;
+
+  return (
+    <div data-testid="activity-usage" className="flex min-w-0 flex-col gap-8">
+      <RefreshLine testId="activity-usage-status" updating={res.updating} failed={res.failed} onRetry={res.retry} />
+      {enabled === false ? (
+        <p className="flex flex-wrap items-center gap-3 type-ui text-muted-foreground" data-testid="activity-ledger-off">{C.recordingOff}<Button size="sm" variant="secondary" loading={turning} onClick={turnOn}>{C.turnOn}</Button></p>
+      ) : null}
+      <section aria-label={T.numbers.out} data-testid="activity-numbers" className="grid grid-cols-2 gap-y-4 @2xl:grid-cols-4">
+        <Figure id="out" label={T.numbers.out} value={nums?.out == null ? null : formatTokens(nums.out)} />
+        <Figure id="replies" label={T.numbers.replies} value={nums ? nums.replies.toLocaleString('en-US') : null} />
+        <Figure id="chats" label={T.numbers.chats} value={nums ? nums.chats.toLocaleString('en-US') : null} />
+        <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(plan.data === true ? { note: T.numbers.costPlan } : {})} />
+      </section>
+      <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
+        <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">
+          <Segmented label={T.by.label} value={group} onValueChange={(g) => { set({ group: g as ActivityFilters['group'] }); setAll(false); setSort(null); }} options={T.by.options.map((o) => ({ value: o.id, label: o.label }))} />
+        </div>
+        {!data ? <p className="type-ui text-muted-foreground" aria-busy>{A.copy.loading}</p>
+          : empty ? <p data-testid="activity-none" className="type-ui text-muted-foreground">{T.status.nothing}</p>
+          : group === 'work' && noThreads(data) ? <p data-testid="activity-no-threads" className="type-ui text-muted-foreground">{T.by.workNote}</p>
+          : (
+            <>
+              <Card>
+                <DataTable label={T.by.label} testid="activity-breakdown-table" columns={cols} rows={shown} rowKey={(r) => r.key || '__none'} sort={sort} rowPx={44} rowProps={(r) => ({ 'data-row-key': r.key || '__none' })}
+                  onSort={(id) => setSort((s) => (s?.id === id ? { id, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { id, dir: id === 'name' ? 'asc' : 'desc' }))}
+                  footer={<>
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2"><span>{T.table.total}</span><span data-testid="activity-total-leaves" className="type-meta font-normal text-muted-foreground">{view!.totalsLine}</span></span>
+                    <span className="text-right tabular-nums" data-testid="activity-total-turns">{t!.turns.toLocaleString('en-US')}</span>
+                    <span className="text-right"><Cell text={tokenText(t!.inTotal)} /></span>
+                    <span className="text-right" data-testid="activity-total-out"><Cell text={tokenText(t!.out)} /></span>
+                    <span className="text-right"><Cell text={(() => { const c = cacheShare(t!); return c === null ? null : `${c}%`; })()} /></span>
+                    <span className="text-right" data-testid="activity-total-cost"><Cell text={t!.costCliUsd === null ? null : formatUsd(t!.costCliUsd)} /></span>
+                  </>} />
+              </Card>
+              {view!.rows.length > T.table.shown ? (
+                <div><Button size="sm" variant="ghost" data-testid="activity-show-more" onClick={() => setAll(!all)}>{all ? T.table.showFewer : T.table.showAll(view!.rows.length - T.table.shown)}</Button></div>
+              ) : null}
+            </>
+          )}
+      </section>
+      {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
+      {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
+      <LedgerHealth nonce={nonce} now={now} />
+      {data && !empty && t && t.costCliUsd === null && t.turns > 0 ? <p className="type-meta text-muted-foreground"><NotReported /> {C.noneReported}</p> : null}
+    </div>
+  );
+}
