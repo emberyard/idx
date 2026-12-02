@@ -1259,6 +1259,11 @@ export class SessionService {
     await this.syncFromStore(id);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
+    // IDX-1601: a start or resume still running is waited for first. The driver is registered before it is ready, so a second send (a retry, or
+    // a message sent while the host restarts the chat) found it "live" and failed with "Cannot send: the chat is new". A launch that failed is
+    // not an answer here: the checks below decide again.
+    const starting = this.launching.get(id) ?? this.resuming.get(id);
+    if (starting) await starting.then(() => undefined, () => undefined);
     if (this.needsLaunch(id)) {
       // IDX-713: the start inside `create` just failed and nothing has started since: that failure is the answer (one wait, not two).
       if (this.takeCreateFailure(id)) {

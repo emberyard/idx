@@ -24,6 +24,33 @@ async function rawClient(port: number, token = TOKEN) {
 }
 
 describe('rpc server', () => {
+  it('names the synchronous part of a call to the trace hook, nested sections included (IDX-1601)', async () => {
+    const seen: string[] = [];
+    let depth = 0;
+    server = await startRpcServer({
+      host: '127.0.0.1', port: 0, token: TOKEN,
+      trace: { call: (l) => { seen.push(`call ${l}`); }, enter: (l) => { depth++; seen.push(`enter ${l}`); }, leave: () => { depth--; seen.push('leave'); } },
+    });
+    server.handle('host.ping', () => ({ pong: true as const, ts: 7 }));
+    const c = await rawClient(server.port);
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} }));
+    await c.next();
+    c.ws.close();
+    expect(seen).toEqual(['call host.ping', 'enter host.ping', 'leave', 'enter host.ping (checking and sending the answer)', 'leave']);
+    expect(depth).toBe(0);
+  });
+
+  it('a handler that throws leaves the trace section (IDX-1601)', async () => {
+    let depth = 0;
+    server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN, trace: { call: () => undefined, enter: () => { depth++; }, leave: () => { depth--; } } });
+    server.handle('host.ping', () => { throw new Error('boom'); });
+    const c = await rawClient(server.port);
+    c.ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'host.ping', params: {} }));
+    await c.next();
+    c.ws.close();
+    expect(depth).toBe(0);
+  });
+
   it('refuses connections without the token', async () => {
     server = await startRpcServer({ host: '127.0.0.1', port: 0, token: TOKEN });
     await expect(rawClient(server.port, 'wrong-token-000000000')).rejects.toThrow(/401/);

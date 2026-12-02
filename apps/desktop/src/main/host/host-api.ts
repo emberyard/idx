@@ -532,7 +532,18 @@ export class HostConnection implements HostApi {
 
   private async call(method: MethodName, params: unknown): Promise<unknown> {
     if (!this.client) throw new Error(`host not connected (${method})`);
-    return this.client.call(method, params);
+    const id = this.nextCall++;
+    this.inFlight.set(id, { method, at: Date.now() });
+    try { return await this.client.call(method, params); } finally { this.inFlight.delete(id); }
+  }
+
+  private nextCall = 1;
+  /** IDX-1601: calls this process sent to the host and is still waiting on. */
+  private readonly inFlight = new Map<number, { method: string; at: number }>();
+
+  /** IDX-1601: the calls this process is waiting on, oldest first, names and ages only ("project.list 14.2 s"); '' when none. Logged when the host is killed. */
+  inFlightText(now: number = Date.now()): string {
+    return [...this.inFlight.values()].sort((a, b) => a.at - b.at).slice(0, 6).map((c) => `${c.method} ${((now - c.at) / 1000).toFixed(1)} s`).join(', ');
   }
 
   private fire(event: HostEvent): void {

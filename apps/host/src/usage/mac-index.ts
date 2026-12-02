@@ -332,6 +332,18 @@ export class MacActivityIndex {
 
   /** Marks which saved chats an app chat already holds (counted by the usage ledger instead). Cheap: one indexed lookup per saved chat. */
   markHeld(): void {
-    this.d.db.exec(`UPDATE mac_files SET held = CASE WHEN EXISTS (SELECT 1 FROM sessions s WHERE s.provider_session_id IS NOT NULL AND s.provider_session_id IN (mac_files.native_id, 'gemini:' || mac_files.native_id, 'agy:' || mac_files.native_id)) THEN 1 ELSE 0 END`);
+    // IDX-1601: the held ids are read once (a few hundred chats) and only rows whose answer changed are written. It used to rewrite every saved
+    // chat (thousands of rows, each checked against every app chat) on every Activity question.
+    const db = this.d.db;
+    const ids = new Set((db.prepare('SELECT provider_session_id AS p FROM sessions WHERE provider_session_id IS NOT NULL').all() as Array<{ p: string }>).map((r) => r.p));
+    const rows = db.prepare('SELECT path, native_id AS n, held AS h FROM mac_files').all() as Array<{ path: string; n: string; h: number }>;
+    const flips: Array<{ path: string; held: number }> = [];
+    for (const r of rows) {
+      const held = ids.has(r.n) || ids.has(`gemini:${r.n}`) || ids.has(`agy:${r.n}`) ? 1 : 0;
+      if (held !== r.h) flips.push({ path: r.path, held });
+    }
+    if (flips.length === 0) return;
+    const up = db.prepare('UPDATE mac_files SET held = ? WHERE path = ?');
+    db.transaction(() => { for (const f of flips) up.run(f.held, f.path); })();
   }
 }
