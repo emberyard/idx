@@ -1,7 +1,6 @@
 import { AGENT_RUNS, keysFor, PANEL_MENU, TOP_BAR } from '#config';
-import { useListedCount } from '../agentruns/listed';
+import { useChatRoster } from '../agentruns/useRoster';
 import { Bot, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
-import { useMemo } from 'react';
 import { useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
@@ -9,7 +8,6 @@ import { usePaneCommands, useScopedPaneKey } from '../panel/RightPanel';
 import { usePaneStore } from '../panes/paneStore';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { IconButton, Tooltip } from '../ui';
-import { agentItemsOf, useChatTimeline } from '../details/useChatItems';
 import { useAgentsMemory } from '../agentruns/agentsMemory';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
@@ -22,11 +20,10 @@ const KEY = { info: 'panel.info', diff: 'panel.diff', files: 'panel.files', brow
 function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
   const panes = usePaneCommands();
   const chat = useChatSessionId();
-  const timeline = useChatTimeline(chat);
-  // ticket 1329: the same count as the pane's header: the reply's agents and this chat's workers.
-  const runs = useMemo(() => agentItemsOf(timeline).length, [timeline]);
-  const n = useListedCount(chat, runs);
-  if (n === 0 || !chat) return null;
+  // IDX-1574: the same count as the pane's tab and footer and the line under the chat: one roster, one function. Shown while the chat has any agent, finished ones included.
+  const { counts } = useChatRoster(chat);
+  const n = counts.running;
+  if (counts.total === 0 || !chat) return null;
   const on = open && hasPane(panes.layout, 'agents');
   const name = PANEL_MENU.tabLabel.agents;
   return (
@@ -35,7 +32,7 @@ function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
         onClick={() => { if (on) panes.close('agents'); else { useAgentsMemory.getState().showAll(chat); panes.open('agents'); } }}>
         <span className="relative inline-grid place-items-center">
           <Bot aria-hidden />
-          <span data-agents-count aria-hidden className="absolute -right-2 -top-1.5 min-w-3.5 rounded-full bg-overlay-selected px-1 text-center type-caption tabular-nums text-foreground">{n}</span>
+          {n > 0 ? <span data-agents-count aria-hidden className="absolute -right-2 -top-1.5 min-w-3.5 rounded-full bg-overlay-selected px-1 text-center type-caption tabular-nums text-foreground">{n}</span> : null}
         </span>
       </IconButton>
     </Tooltip>

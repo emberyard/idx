@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPOSER, PERMISSION_MODES } from '#config';
-import { CHAT_SURFACE, workersLine } from '@idx/protocol/config-chatstd';
+import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -62,11 +62,11 @@ describe('the chat surface', () => {
       state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } }), // the header names no project, so the strip shows
     });
     const line = await screen.findByTestId('workers-line');
-    const parts = workersLine(2, 1, 3)!;
+    // IDX-1574: the line is the roster line (the panel's footer says the same): 3 agents running, 2 working, 1 needs you. Only the needs part is amber.
     expect(screen.getAllByTestId('workers-line')).toHaveLength(1);
-    expect(line).toHaveAttribute('aria-label', `${parts.text} · ${parts.needs}`);
+    expect(line).toHaveAttribute('aria-label', '3 agents \u00b7 2 working \u00b7 1 needs you');
     expect(line.querySelectorAll('.text-attn-text')).toHaveLength(1);
-    expect(line.querySelector('.text-attn-text')).toHaveTextContent(parts.needs!);
+    expect(line.querySelector('.text-attn-text')).toHaveTextContent('1 needs you');
     expect(form().contains(line)).toBe(true);
     expect(document.querySelector('.composer-surface')!.contains(line)).toBe(false);
     expect(line.nextElementSibling).toBe(strip());
