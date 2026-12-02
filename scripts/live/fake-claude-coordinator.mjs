@@ -156,7 +156,8 @@ async function runLead(p) {
   if ((m = /^follow up on (\S+): ?([\s\S]+)$/i.exec(p))) {
     const f = await tool('idx_work_find', { query: m[1] });
     if (f.isError) return reply(`refused: ${f.text.slice(0, 300)}`);
-    const row = (f.json?.rows ?? [])[0];
+    const me = process.env.IDX_CHAT_ID ?? mcpSpec?.env?.IDX_CHAT_ID; // a coordinator skips its own chat: the person's words to it match their own text
+    const row = (f.json?.rows ?? []).find((r) => (r.owner?.chatId ?? r.chats?.[0]?.chatId) !== me);
     const chatId = row?.owner?.chatId ?? row?.chats?.[0]?.chatId;
     if (!chatId) return reply('not on record');
     const s = await tool('idx_chat_send', { chatId, text: m[2].trim() });

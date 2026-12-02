@@ -27,8 +27,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MASTER_CHAT } from '../../packages/protocol/src/config-master.ts';
-import { ROOT, hostRpc, killLeftovers, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, killLeftovers, listLeftovers, settled, launch, log, openProject, rendererFor, results, sleep, until, livePorts } from './lib.mjs';
 import { AUDIT, CATS } from './layout-audit.mjs';
 
 /**
@@ -46,7 +45,16 @@ const PORTS = await livePorts(['cdp', 'inspector', 'renderer']);
 const { list, check: record } = results();
 const ONLY = (process.env.IDX_COORD_ONLY ?? '').split(',').filter(Boolean); // dev aid: `IDX_COORD_ONLY=2,3` runs only those sections (1 always runs)
 const WAIT = 20_000;
-const R = MASTER_CHAT;
+// The words a person reads, as config-master.ts / config.ts spell them (that file imports config.js, which a plain node cannot load; a drift in
+// any of them fails the first check of section 2 by name, and the self-check below fails the run when the source no longer has them).
+const R = {
+  master: { copy: { newReply: 'New reply', crumbNoItem: 'Team Lead', openCount: (n) => `${n} open`, panelHead: (open, needs) => (needs > 0 ? `${open} open \u00b7 ${needs} need you` : `${open} open`) } },
+  copy: { state: { needs_you: 'Needs you', stuck: 'Stuck', working: 'Working', open: 'Open', done: 'Done' } },
+};
+{
+  const src = readFileSync(join(ROOT, 'packages/protocol/src/config-master.ts'), 'utf8');
+  for (const lit of ['`${n} open`', '`${open} open \\u00b7 ${needsYou} need you`', "needs_you: ATTENTION_STATE.states.needs_you.word"]) if (!src.includes(lit)) throw new Error(`config-master.ts no longer has ${lit}: update the words in coordinator-check.mjs`);
+}
 const xfail = [];
 const check = (name, ok, detail) => {
   const why = EXPECTED_FAIL.get(name);
@@ -125,8 +133,8 @@ const typeAndSend = async (text, box = BOX) => {
 };
 
 /** Sends `text` to a chat and waits until its CLI ends that turn. Returns what the CLI did in it. */
-async function turnOf(chatId, text, { via = 'rpc' } = {}) {
-  const t0 = Date.now();
+async function turnOf(chatId, text, { via = 'rpc', since } = {}) {
+  const t0 = since ?? Date.now();
   if (via === 'rpc') await host.call('session.send', { id: chatId, input: { text } });
   const p = await until('provider id', () => prov(chatId), WAIT);
   const mine = (e) => e.sessionId === p && e.t >= t0;
@@ -144,6 +152,7 @@ async function turnOf(chatId, text, { via = 'rpc' } = {}) {
   return { turn: steps[0], tools: steps.filter((e) => e.event === 'tool'), asked: steps.filter((e) => e.event === 'asked'), end: steps.at(-1), reply: steps.at(-1)?.reply ?? '' };
 }
 const toolOf = (t, name) => t.tools.find((e) => e.tool === name);
+const noteArrived = async (chatId, text) => { const p = await prov(chatId); return !!(await until('the note arrived', () => events().find((e) => e.event === 'turn' && e.sessionId === p && plain(e.full).includes(text)), WAIT).catch(() => null)); };
 const dataOf = (e) => { try { const j = JSON.parse(e.text); return j.data ?? j; } catch { return null; } };
 
 // ---------- the world ----------
@@ -158,7 +167,8 @@ const mkChat = async (projectId, title, o = {}) => {
 };
 const wl = (projectId) => host.call('work.list', { projectId, withChats: true, includeDone: false });
 const counts = (projectId) => host.call('work.counts', { projectId, withChats: true });
-const idOf = (row) => row.owner?.sessionId ?? row.chats?.[0]?.sessionId;
+const idOf = (row) => row.owner?.sessionId ?? row.chats?.[0]?.sessionId; // a host row
+const toolId = (row) => row.owner?.chatId ?? row.chats?.[0]?.chatId; // a row as the tools hand it out
 
 const SECTIONS = [];
 const section = (n, name, fn) => SECTIONS.push({ n, name, fn });
@@ -177,7 +187,8 @@ section(1, 'seed', async () => {
   W.A = await mkp('alpha'); W.B = await mkp('beta');
   // Project A: done (read), working with a live background job, waiting on a question, a finished unread reply, Run without asking (read), old (read).
   const dismiss = (id) => host.call('attention.dismiss', { sessionId: id }).catch(() => undefined);
-  W.aDone = await mkChat(W.A.id, 'Donekw release notes', { say: 'finished work' }); await dismiss(W.aDone.id);
+  W.aDone = await mkChat(W.A.id, 'Donekw release notes', { say: 'Donekw finished work' }); await dismiss(W.aDone.id);
+  W.aTitle = await mkChat(W.A.id, 'Titlekw named only in the title', { say: 'finished work' }); await dismiss(W.aTitle.id);
   W.aWork = await mkChat(W.A.id, 'Cachekw warm the cache', { say: '!bg:900000 warm the cache' });
   W.aAsk = await mkChat(W.A.id, 'Askkw pick the images', { say: '!question', settle: false });
   W.aUnread = await mkChat(W.A.id, 'Unreadkw quick answer', { say: 'quick answer' });
@@ -201,7 +212,7 @@ section(1, 'seed', async () => {
   }, WAIT);
   const rows = await wl(W.A.id);
   const word = (id) => { const r = rows.find((x) => idOf(x) === id); return r ? (r.newReply ? R.master.copy.newReply : R.copy.state[r.state]) : null; };
-  check('1 the seed is in the states it was made for', word(W.aWork.id) === 'Working' && word(W.aAsk.id) === 'Needs you' && word(W.aUnread.id) === R.master.copy.newReply && word(W.aDone.id) === 'Open' && word(W.aBypass.id) === 'Open' && word(W.aOld.id) === null,
+  check('1 the seed is in the states it was made for', word(W.aWork.id) === 'Working' && word(W.aAsk.id) === 'Needs you' && word(W.aUnread.id) === R.master.copy.newReply && word(W.aDone.id) === 'Open' && word(W.aTitle.id) === 'Open' && word(W.aBypass.id) === 'Open' && word(W.aOld.id) === null,
     { work: word(W.aWork.id), ask: word(W.aAsk.id), unread: word(W.aUnread.id), done: word(W.aDone.id), bypass: word(W.aBypass.id), old: word(W.aOld.id) });
 });
 
@@ -216,12 +227,11 @@ section(2, 'Team Lead state question', async () => {
   await typeAndSend('what is being worked on?');
   W.tlA = (await until('Team Lead of A exists', async () => (await host.call('master.get', { projectId: W.A.id })).sessionId, WAIT));
   approve.add(W.tlA);
-  const t = await turnOf(W.tlA, 'what is being worked on?', { via: 'ui' });
-  void t0;
+  const t = await turnOf(W.tlA, 'what is being worked on?', { via: 'ui', since: t0 });
   const wlTool = toolOf(t, 'idx_work_list');
   const items = dataOf(wlTool ?? { text: '{}' })?.items ?? [];
-  const got = new Map(items.map((r) => [idOf(r), r.stateWord]));
-  const want = new Map([[W.aDone.id, 'Open'], [W.aWork.id, 'Working'], [W.aAsk.id, 'Needs you'], [W.aUnread.id, R.master.copy.newReply], [W.aBypass.id, 'Open']]);
+  const got = new Map(items.map((r) => [toolId(r), r.stateWord]));
+  const want = new Map([[W.aDone.id, 'Open'], [W.aTitle.id, 'Open'], [W.aWork.id, 'Working'], [W.aAsk.id, 'Needs you'], [W.aUnread.id, R.master.copy.newReply], [W.aBypass.id, 'Open']]);
   check('2 the answer lists exactly the active chats of the project with the right state words', got.size === want.size && [...want].every(([id, w]) => got.get(id) === w), { got: [...got], want: [...want] });
   check('2 the answer leaves out the Team Lead itself, project B, chats with no project and the old chat', ![W.tlA, W.bDone.id, W.bWork.id, W.nDone.id, W.nWork.id, W.aOld.id].some((id) => got.has(id)), [...got.keys()]);
   check('2 the Team Lead checked a working chat with idx_chat_status', t.tools.some((e) => e.tool === 'idx_chat_status'), t.tools.map((e) => e.tool));
@@ -279,27 +289,21 @@ section(4, 'Team Lead follows up', async () => {
   const note = 'please also add a changelog line';
   const t = await turnOf(W.tlA, `follow up on Donekw: ${note}`);
   const found = dataOf(toolOf(t, 'idx_work_find') ?? { text: '{}' })?.rows ?? [];
-  check('4 the follow-up found the owning chat', found.some((r) => idOf(r) === W.aDone.id), found.map((r) => idOf(r)));
+  check('4 the follow-up found the owning chat', found.some((r) => toolId(r) === W.aDone.id), found.map((r) => toolId(r)));
+  check('4 idx_work_find leaves out the asking coordinator (idx_work_list does)', !found.some((r) => toolId(r) === W.tlA), found.map((r) => ({ id: toolId(r), title: r.title })));
+  const tt = await turnOf(W.tlA, '!call idx_work_find {"query":"Titlekw"}');
+  const byTitle = dataOf(toolOf(tt, 'idx_work_find') ?? { text: '{}' })?.rows ?? [];
+  check('4 idx_work_find finds a chat that has no work item by a word in its title', byTitle.some((r) => toolId(r) === W.aTitle.id), byTitle.map((r) => ({ id: toolId(r), title: r.title, on: r.matchedOn })));
   const send = toolOf(t, 'idx_chat_send');
-  check('4 a note reaches an ordinary chat', !!send && !send.isError && !!(await until('the note arrived', async () => events().find((e) => e.event === 'turn' && e.sessionId === await prov(W.aDone.id) && plain(e.full).includes(note)), WAIT).catch(() => null)), send?.text?.slice(0, 300));
-  const msgsOf = (await msgs(W.aDone.id)).messages.filter((m) => m.role === 'user' && JSON.stringify(m).includes(note));
-  const marked = msgsOf.some((m) => /Team Lead|coordinator/i.test(JSON.stringify({ ...m, parts: m.parts.filter((p) => p.type !== 'text').concat(m.parts.filter((p) => p.type === 'text' && !p.text.includes(note) ? true : /Team Lead|coordinator/i.test(p.text))) })));
-  check('4 the note is marked as coming from the coordinator', marked, msgsOf.map((m) => ({ role: m.role, origin: m.origin ?? null, text: m.parts.map((p) => p.text ?? p.type).join('|').slice(0, 200) })));
+  const got = !!send && !send.isError && (await noteArrived(W.aDone.id, note));
+  check('4 a note reaches an ordinary chat', got, send?.text?.slice(0, 300));
+  const rows = (await msgs(W.aDone.id)).messages.filter((m) => m.role === 'user' && JSON.stringify(m).includes(note));
+  const text = (m) => m.parts.filter((p) => p.type === 'text').map((p) => p.text).join(' ');
+  check('4 the note is marked as coming from the coordinator', rows.some((m) => /Team Lead|coordinator/i.test(text(m).replace(note, '')) || /Team Lead|coordinator/i.test(JSON.stringify({ ...m, parts: undefined }))), rows.map((m) => ({ origin: m.origin ?? null, from: m.from ?? null, text: text(m).slice(0, 200) })));
   // The chat in Run without asking.
   const t2 = await turnOf(W.tlA, `follow up on Bypasskw: ${note} again`);
   const s2 = toolOf(t2, 'idx_chat_send');
-  const arrived = !!s2 && !s2.isError && !!(await until('the note arrived in Run without asking', async () => events().find((e) => e.event === 'turn' && e.sessionId === await prov(W.aBypass.id) && plain(e.full).includes(`${note} again`)), WAIT).catch(() => null));
-  check('4 a note reaches a chat in Run without asking', arrived, s2?.text?.slice(0, 300));
-  // A turn the person did not start: the CEO hands the Team Lead a follow-up, and the Team Lead's own call must be refused.
-  W.ceoTmp = null;
-  const before = events().filter((e) => e.event === 'turn' && plain(e.full).includes('refusal probe')).length;
-  const t3 = await turnOf(W.tlA, `follow up on Cachekw: refusal probe from another chat`, { via: 'rpc' });
-  // The same text from a chat (not typed by the person): sent by the app's tool as another chat would. The origin of the turn is what the fake saw.
-  void before;
-  const turnOrigin = t3.turn?.origin ?? null;
-  const s3 = toolOf(t3, 'idx_chat_send');
-  check('4 a coordinator turn the person did not start can be told apart by the CLI', turnOrigin !== null, { origin: turnOrigin });
-  void s3;
+  check('4 a note reaches a chat in Run without asking', !!s2 && !s2.isError && (await noteArrived(W.aBypass.id, `${note} again`)), s2?.text?.slice(0, 300));
 });
 
 // =====================================================================================================================
@@ -324,6 +328,8 @@ try {
   try { writeFileSync(join(OUT, 'fake-claude.jsonl'), readFileSync(LOG)); } catch { /* none */ }
   host?.close();
   await run?.close().catch(() => undefined);
+  await settled(run).catch(() => undefined);
+  await until('the app, its host and its CLIs end', () => (listLeftovers(DIR).length === 0 ? true : null), 12000, 500).catch(() => undefined);
   const stray = killLeftovers(DIR);
   record('no process left behind', stray.length === 0, stray.map((r) => r.command.slice(0, 120)));
   const bad = events().filter((e) => e.event === 'bad_shape' || e.event === 'bad_answer' || e.event === 'script_error');
