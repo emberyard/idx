@@ -1,5 +1,6 @@
 import { DEFAULT_SESSION_TITLE, GLOSSARY, LEGACY_DEFAULT_SESSION_TITLES, QUICK_CHAT_ID_LENGTH, QUICK_CHAT_NAME_PREFIX, WINDOW_TITLE, smartDisplayTitle } from '#config';
 import { naturalCompare, storedTitle } from '@idx/protocol/chat-facts';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
@@ -123,7 +124,8 @@ export const chatTitle = (row: Pick<ChatRow, 'project' | 'session'>): string => 
   return t && t !== DEFAULT_SESSION_TITLE ? t : projectLabel(row.project) || DEFAULT_SESSION_TITLE;
 };
 /** ticket 66: a chat's title on screen. A pre-rename default ("New session") or a blank title reads "New chat". */
-export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & { preview?: string | undefined }): string => {
+export const sessionLabel = (x: Pick<Session, 'title' | 'titleSource' | 'smart'> & Partial<Pick<Session, 'role' | 'masterScope'>> & { preview?: string | undefined }): string => {
+  if (x.role === 'master' && x.masterScope === 'all') return MASTER_CHAT.appMaster.title; // slice 4: named from config wherever a chat is named
   const t = smartDisplayTitle(x).trim();
   // ticket 1264 (sweep 20): a title that is a folder id ("chat-egem77 · Antigravity 10:13", an import's name) is not a name: the first message is.
   if (RAW_ID_TITLE.test(t)) return x.preview?.trim() || DEFAULT_SESSION_TITLE;

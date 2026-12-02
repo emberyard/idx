@@ -18,6 +18,8 @@ export const PAGE_SCENES = [
   'inbox',
   'inbox-many',
   'inbox-empty',
+  /** ticket 1587 slice 4: Home with the app-level master box and the per-project cards (Labs master.chat on; invented names and numbers). */
+  'home-master',
   'projects-rows',
   'projects-tiles',
   'projects-empty',
@@ -577,7 +579,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
 export function placeFor(scene: PageScene): Partial<IdxState> {
   const activity = scene.startsWith('activity-');
   const projects = scene.startsWith('projects-') || scene === 'archived';
-  const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' ? 'home'
+  const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' || scene === 'home-master' ? 'home'
     : scene === 'memory' || scene === 'scheduled' || scene === 'outputs' ? scene
     : scene === 'projects-tiles' ? 'tiles'
       : activity ? 'activity'
@@ -604,13 +606,15 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
 
 export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore } {
   prepLabStorage(scene);
-  const world = worldFor(scene);
+  // `home-master` is the Inbox world with the master lab On (same chats and numbers) plus the host answers of the master block.
+  const base: PageScene = scene === 'home-master' ? 'inbox' : scene;
+  const world = worldFor(base);
   // IDX-1368: demo showcase pictures (capture sets localStorage idx.labDemo=1): every project of the world sits in the sidebar.
   let demo = false;
   try { demo = localStorage.getItem('idx.labDemo') === '1'; } catch { /* default story */ }
   if (demo && world.projects.length > world.openIds.length) world.openIds = world.projects.map((p) => p.id);
   const demoNav = demo ? { nav: { ...DEFAULT_NAV, expanded: world.openIds.slice(0, 3), otherOpen: true } } : {};
-  const host = createFakeHost(handlers(scene, world));
+  const host = createFakeHost({ ...handlers(base, world), ...(scene === 'home-master' ? homeMasterHandlers() : {}) });
   const place = placeFor(scene);
   const store = createIdxStore('w1', {
     connection: 'open',
@@ -635,6 +639,21 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
+}
+
+/** ticket 1587 slice 4: what the host answers for the master block on Home (invented numbers; the `inbox` world names p1 and p2). */
+function homeMasterHandlers(): Parameters<typeof createFakeHost>[0] {
+  return {
+    'labs.get': () => ({ features: [{ id: 'master.chat', name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] }) as never,
+    'work.countsByProject': () => [
+      { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3 },
+      { projectId: 'p2', open: 2, needsYou: 1, working: 1, done: 1 },
+      { projectId: null, open: 1, needsYou: 0, working: 1, done: 0 },
+    ],
+    'work.counts': () => ({ open: 7, needsYou: 2, done: 4 }),
+    'work.list': () => [],
+    'master.get': () => ({ sessionId: null }),
+  };
 }
 
 /** The host's wait rows for chats set to continue at a limit reset (chat id -> reset time). */

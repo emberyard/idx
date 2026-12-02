@@ -337,6 +337,7 @@ export function registerCoreHandlers(
   server.handle('work.list', (p) => work().list(p));
   server.handle('work.get', (p) => work().get(p.id));
   server.handle('work.counts', (p) => work().counts(p));
+  server.handle('work.countsByProject', () => work().countsByProject());
   server.handle('work.create', (p) => work().create(p));
   server.handle('work.update', (p) => work().update(p));
   server.handle('work.link', (p) => work().link(p));
