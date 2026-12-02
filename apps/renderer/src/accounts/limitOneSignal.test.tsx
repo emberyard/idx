@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { fireEvent, act, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMIT_CARD, LIMIT_CONTINUE_COPY, LIMIT_REACHED } from '#config';
 import type { LabRow, LabsSnapshot } from '@idx/protocol/schemas';
@@ -114,7 +114,9 @@ describe('IDX-1328: the sidebar row of a chat stopped at a limit', () => {
 
 describe('IDX-1328 item 5: the inbox card', () => {
   installResizeObserver();
-  const seed = (lastError: string, profiles = [personal]) => renderWithIdx(<InboxPage />, {
+  // ticket 1602: a waiting chat is one line on Home; Answer opens its card, which is what these tests read.
+  const openCards = (): void => { for (const b of screen.queryAllByTestId('home-answer')) fireEvent.click(b); };
+  const seed = (lastError: string, profiles = [personal]) => { const v = renderWithIdx(<InboxPage />, {
     client: createFakeHost({ 'session.results': () => [] }),
     state: {
       connection: 'open', view: 'home', windowProjectIds: ['p1'], profiles,
@@ -123,7 +125,7 @@ describe('IDX-1328 item 5: the inbox card', () => {
       attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
       messages: { s1: [notice(at)] },
     },
-  });
+  }); openCards(); return v; };
   it('says Limit reached in the amber tone with the reset time, not Failed with the raw sentence, and is not counted as a failure', () => {
     seed(SAID);
     const row = screen.getByTestId('inbox-row');
@@ -163,6 +165,7 @@ describe('IDX-1328 item 5: the inbox card', () => {
         attention: [makeAttention({ sessionId: 's1', projectId: 'p1', kind: 'error', since: NOW - 60_000 })],
       },
     });
+    openCards();
     const title = within(screen.getByTestId('inbox-row')).getByTestId('row-title');
     expect(title).toHaveTextContent('Move the sync queue into its own module and keep the tests green.');
     expect(title.querySelector('span')!.className).toMatch(/line-clamp-2/);

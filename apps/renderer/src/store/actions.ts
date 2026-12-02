@@ -261,7 +261,7 @@ export interface Actions {
   /** ticket 1563: the sidebar's pinned "Master · all projects" row: opens the app-level master chat when it exists; else Home, where its box makes it on the first send (no session before). */
   openAppMaster(): Promise<void>;
   /** Slice 4: the Home box. The first send makes the app-level master from the Home pickers and opens it; later ones send to it and open it. */
-  askAppMaster(text: string): Promise<SendResult>;
+  askAppMaster(text: string, attachments?: AttachmentRef[]): Promise<SendResult>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
   placeNewChat(projectId: string | null): void;
   /**
@@ -1524,6 +1524,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (id === null) { try { id = (await client.call('master.get', { projectId })).sessionId; } catch { id = null; } }
       if (id !== null) { await api.openChat(projectId, id); return; }
       await beginInProject(projectId);
+      // ticket 1602: asked from a window that does not hold the project (a popped-out CEO window), main opened the project where it belongs: the draft is not made here.
+      if (!get().windowProjectIds.includes(projectId)) return;
       set({ masterPending: { projectId } });
     },
     async openAppMaster() {
@@ -1533,7 +1535,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (id !== null && projectId !== null) { await api.openChat(projectId, id); return; }
       api.openHome();
     },
-    async askAppMaster(text) {
+    async askAppMaster(text, attachments = []) {
       // ticket 1587 slice 4: the one app-level master. The chat when it exists (the store, else the host), else made now from the pickers of the box.
       const none: SendResult = { sent: false, cliMissing: false };
       let id = appMasterIdOf(get().sessions);
@@ -1552,7 +1554,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       }
       await api.openChat(projectId, id);
       if (selectActiveSessionId(get()) !== id) return none;
-      return api.send({ text, attachments: [], mode: 'send' });
+      return api.send({ text, attachments, mode: 'send' });
     },
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
