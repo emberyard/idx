@@ -42,7 +42,7 @@ describe('ticket 1399 agents a chat started on its own', () => {
     expect(status).not.toHaveTextContent(/Nothing needs you/);
     // ticket 1600: the Work tab (open first) counts what runs behind the chat as background jobs, and keeps the finished count on the element.
     const line = document.querySelector('[data-info-background]')!;
-    expect(line).toHaveTextContent(/^\d+ background jobs?$/);
+    expect(line.querySelector('[data-roster-line]')).not.toBeNull(); // the roster's own line (agent programs are rows below it, not part of its count)
     expect(line.getAttribute('data-finished')).toBe('1');
     expect(screen.queryByRole('region', { name: 'Agents in this chat' })).toBeNull();
     info.unmount();

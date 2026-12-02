@@ -88,8 +88,6 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const jobsOf = (e: RosterEntry): WorkItem[] => { const id = taskIdOf(e); return (id ? model.groups.find((g) => g.worker.id === id)?.jobs : undefined) ?? []; };
   const now = useNow(running.length + model.groups.length + model.other.length > 0 || failed.length > 0 ? 1000 : 30_000);
   const finishedCount = done.length + finishedExtra.length;
-  // The roster's own line counts the helpers; everything else that runs behind the chat is a background job.
-  const bgJobs = extraGroups.length + extraGroups.reduce((n, g) => n + g.jobs.length, 0) + otherJobs.length + model.groups.filter((g) => inRoster.has(g.worker.id)).reduce((n, g) => n + g.jobs.length, 0);
   const finishedAll = useMemo(() => [...done.map((e) => ({ kind: 'entry' as const, e })), ...finishedExtra.map((i) => ({ kind: 'item' as const, i }))], [done, finishedExtra]);
   const capped = useCapped(finishedAll);
   const empty = entries.length === 0 && failed.length === 0 && model.groups.length + model.other.length + model.finished.length === 0;
@@ -98,10 +96,9 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const stoppable = (e: RosterEntry): boolean => !!e.run && e.run.item.task?.status === 'running';
   return (
     <div data-bg-region className="flex flex-col">
-      <p data-info-background data-running={bgJobs} data-helpers={counts.running} data-finished={finishedCount} className="flex flex-wrap items-center gap-x-1.5 pb-2 type-meta text-muted-foreground">
-        {entries.length > 0 ? <RosterLine counts={counts} /> : null}
-        {entries.length > 0 && bgJobs > 0 ? <span aria-hidden>{'·'}</span> : null}
-        {bgJobs > 0 ? <span data-info-bgjobs>{CHAT_INFO.work.backgroundJobs(bgJobs)}</span> : null}
+      {/* The one line: the same function and words as the line above the message box and the Agents panel's header (`rosterLine`). */}
+      <p data-info-background data-running={counts.jobs} data-helpers={counts.helpers} data-finished={finishedCount} className="pb-2 type-meta text-muted-foreground">
+        <RosterLine counts={counts} />
       </p>
       {failed.length > 0 ? <ul data-bg-list className="flex flex-col">{failed.map((t) => <FailedJob key={t.taskId} task={t} sessionId={sessionId} messages={messages} now={now} />)}</ul> : null}
       <div role="list" aria-label={AGENT_RUNS.pane.listLabel} data-work-helpers className="flex flex-col">

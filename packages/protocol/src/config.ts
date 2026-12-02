@@ -2943,7 +2943,6 @@ export const CHAT_INFO = {
   },
   work: {
     none: 'Nothing is running and nothing has finished.',
-    backgroundJobs: (n: number): string => `${n} background job${n === 1 ? '' : 's'}`,
     jobs: (n: number, open: boolean): string => `${n} job${n === 1 ? '' : 's'}${open ? ' \u25be' : ' \u203a'}`,
     finished: (n: number): string => `Finished (${n})`,
     stop: 'Stop',
