@@ -16790,6 +16790,13 @@ export const LABS = {
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },
 {
+      // IDX-1608: a coordinator chat starts a new provider conversation by rule, handed a brief built from stored rows. Rules only, no model. Off = today's behaviour; no row is deleted.
+      id: 'master.fresh', name: 'Fresh starts for the CEO and Team Lead',
+      what: 'When a CEO or Team Lead chat gets long, or you come back after a long break, the next message starts a new conversation inside the same chat. It is handed a short brief built from the work list, your asks, the decisions you gave and your last messages word for word. The chat, its name and its history stay; a quiet line marks the switch and shows exactly what was handed over.',
+      writes: 'Writes only its own rows in the IDX database (the asks list, the decisions note and the record of each fresh start). Starts the chat\'s agent anew only on the next message. Switching it off keeps every row and the chat carries on as it does today.',
+      since: '0.1.94', ships: 'on', limited: { kind: 'projects' },
+    },
+{
       // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
       id: 'app.signals', name: 'Anonymous usage counts',
       what: 'Sends one small document of anonymous usage counts a day to the IDX website. Never content.',

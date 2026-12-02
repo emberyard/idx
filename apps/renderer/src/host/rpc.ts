@@ -31,6 +31,8 @@ export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
 export type { WorkRow, WorkCounts, WorkCountsRow, WorkUpdate, WorkUpdates };
+import type { AskRow, AsksList, DecisionRow } from '@idx/protocol/schemas';
+export type { AskRow, AsksList, DecisionRow };
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
@@ -558,6 +560,12 @@ export interface RpcMap {
   'work.create': { params: MethodParams<'work.create'>; result: WorkRow };
   'work.update': { params: MethodParams<'work.update'>; result: WorkRow };
   'work.updates': { params: MethodParams<'work.updates'>; result: WorkUpdates };
+  /** IDX-1591 / IDX-1608: the asks list, the decisions note and the fresh start of a coordinator chat. */
+  'asks.list': { params: MethodParams<'asks.list'>; result: AsksList };
+  'asks.update': { params: MethodParams<'asks.update'>; result: { row: AskRow; before: AskRow } };
+  'decisions.list': { params: MethodParams<'decisions.list'>; result: { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } };
+  'decisions.remove': { params: MethodParams<'decisions.remove'>; result: { removed: DecisionRow | null } };
+  'master.fresh': { params: MethodParams<'master.fresh'>; result: { started: boolean; reason?: 'share' | 'idle' | 'manual'; why?: 'off' | 'agent' | 'turn' | 'question' | 'below' } };
   'orchestration.links': { params: Empty; result: OrchLinks };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };

@@ -1,6 +1,16 @@
 import { ACP_TURN, ATTENTION_STATE, CHAT_ACTIONS, COMPOSER, GLOSSARY } from './config.js';
+import { MASTER_ASKS, MASTER_DECISIONS, MASTER_FRESH } from './config-master-memory.js';
 
 const R = GLOSSARY.roles;
+
+/** IDX-1591 / IDX-1608: the lines about asks and decisions, added to both standing instructions (words and numbers: `config-master-memory.ts`). */
+const MEMORY_LINES: readonly string[] = [
+  `Before you act on a message from the ${R.owner}, note each distinct ask in it with idx_ask_note: one row per ask, in the ${R.owner}'s own words. When the ${R.owner} asks something again, pass sameAs (an id from idx_asks_list) instead of adding a row, and say when it was first asked and what changed since.`,
+  'When you hand an ask to a Worker or an item, record it with idx_ask_update (state handed). Mark an ask answered only when you gave the answer to the person in this chat, or a Worker reported done and the person saw it. Mark it dropped only when the person drops it.',
+  'For "what is open", answer from idx_asks_list and idx_work_list. If an open ask is already handed to a running Worker, say so before you start anything.',
+  'When the person states a rule or a choice that should last ("always", "never", "from now on", a decision), record it with idx_decision_note and who = person_said. Anything you infer is who = inferred; inferred lines are never rules.',
+];
+
 
 /**
  * IDX-1587 (master chat, slice 1; IDX-1587 rename: the words a person reads are Owner, CEO, Team Lead and Workers, `GLOSSARY.roles`; the identifiers keep `master`): the work list. A piece of work (an item) is a row the app keeps outside any model's context; chats link
@@ -34,6 +44,10 @@ const HANDOFF_LINES: readonly string[] = [
 
 export const MASTER_CHAT = {
   labId: 'master.chat',
+  /** IDX-1608: starting fresh by rule; IDX-1591: the asks list; IDX-1608: the decisions note. */
+  fresh: MASTER_FRESH,
+  asks: MASTER_ASKS,
+  decisions: MASTER_DECISIONS,
   /** Sort order of a list: the state first (what needs the person on top), then priority, then newest activity. */
   stateOrder: WORK_STATES,
   priorityOrder: WORK_PRIORITIES,
@@ -96,6 +110,7 @@ export const MASTER_CHAT = {
     'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_set', 'idx_worker_review', 'idx_workers', 'idx_my_attachments',
     'idx_chats_list', 'idx_chat_status', 'idx_chat_wait', 'idx_overview', 'idx_team_lead',
     'idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update',
+    'idx_ask_note', 'idx_ask_update', 'idx_asks_list', 'idx_decision_note',
     'idx_search', 'idx_read_chat',
   ] as readonly string[],
   master: {
@@ -120,6 +135,7 @@ export const MASTER_CHAT = {
       'Before you tell the person a chat is working, check its own status with idx_chat_status. If the work list and the chat\'s status disagree, say what each says.',
       'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
       ...HANDOFF_LINES,
+      ...MEMORY_LINES,
       'Keep answers short. Give chat links exactly as the tools return them.',
     ].join('\n'),
     copy: {
@@ -244,6 +260,7 @@ export const MASTER_CHAT = {
       'Before you tell the person a chat is working, check its own status with idx_chat_status. If the work list and the chat\'s status disagree, say what each says.',
       'If a tool is refused because of a setting, say which setting in one short line and offer the "Open chat" link so the person can ask there. Do not tell the person to go and change it as your whole answer.',
       ...HANDOFF_LINES,
+      ...MEMORY_LINES,
       'Keep answers short. Give chat links exactly as the tools return them.',
     ].join('\n'),
   },

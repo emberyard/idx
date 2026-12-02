@@ -1466,4 +1466,46 @@ export const migrations: readonly string[] = [
   UPDATE sessions SET title = 'CEO' WHERE id IN (SELECT session_id FROM master_chats WHERE project_id = '*') AND title = 'Master · all projects';
   UPDATE sessions SET title = 'Team Lead' || substr(title, 7) WHERE id IN (SELECT session_id FROM master_chats WHERE project_id != '*') AND (title = 'Master' OR title LIKE 'Master · %');
   `,
+  // IDX-1591 / IDX-1608 (coordinator memory): the asks list (what the person asked a CEO or Team Lead, whether it was handed over or answered), the decisions note
+  // (short lines, per project or for all projects) and one row per fresh start of a coordinator chat (the brief is handed with the next message, then marked delivered).
+  // Three new tables, no column added to a shipped table, no foreign keys: a deleted chat or project never blocks, and an older build simply ignores them.
+  `
+  CREATE TABLE IF NOT EXISTS asks (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT,
+    message_id TEXT,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('open','handed','answered','dropped')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_asked_at INTEGER NOT NULL,
+    repeat_count INTEGER NOT NULL DEFAULT 1,
+    item_id TEXT,
+    handed_chat_id TEXT,
+    answered_chat_id TEXT,
+    answered_message_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS asks_by_session ON asks(session_id, state, created_at);
+  CREATE TABLE IF NOT EXISTS decision_notes (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    text TEXT NOT NULL,
+    who TEXT NOT NULL CHECK (who IN ('person_said','inferred')),
+    message_id TEXT,
+    session_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS decision_notes_by_scope ON decision_notes(scope, created_at);
+  CREATE TABLE IF NOT EXISTS master_fresh (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    reason TEXT NOT NULL CHECK (reason IN ('share','idle','manual')),
+    created_at INTEGER NOT NULL,
+    notice_id TEXT NOT NULL,
+    delivered_at INTEGER,
+    delivered_message_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS master_fresh_by_session ON master_fresh(session_id, created_at);
+  `,
 ];

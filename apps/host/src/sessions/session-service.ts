@@ -10,6 +10,7 @@ import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
 import type { MasterService } from '../work/master-service.js';
+import type { MasterFresh } from '../work/master-fresh.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -212,6 +213,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
   /** IDX-1587: the project's master chat: its link, and what it starts with. Absent in tests that do not use it. */
   readonly master?: Pick<MasterService, 'link' | 'restrictionFor'> | undefined;
+  /** IDX-1608: a coordinator chat starts a new conversation by rule, handed a brief built from stored rows. Absent in tests that do not use it. */
+  readonly fresh?: Pick<MasterFresh, 'turnEnded' | 'beforeSend' | 'takeBrief'> | undefined;
   /**
    * Notes the app keeps, handed to every agent with no extra step. Claude gets them in the system prompt; the others get them
    * once, ahead of the first message. Absent in tests that do not use it, so a chat starts exactly as before.
@@ -1268,6 +1271,9 @@ export class SessionService {
     if (this.compacting.has(id) && COMPACT_ROW.command.test(input.text.trim())) throw conflict(COMPACT_ROW.alreadyRunning);
     const off = this.agentOffFor(session); // Ticket 1387: a chat on a switched-off agent stays readable; nothing is sent
     if (off) throw conflict(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
+    // IDX-1608: a coordinator chat that is long, or that the person left for a long time, starts a new conversation first (its chat, name and history stay).
+    // Never mid-turn: the rules refuse while it works or a question waits. Fault-isolated: a failure here is a normal send.
+    if (this.deps.fresh) { try { await this.deps.fresh.beforeSend(id); } catch (err) { this.deps.log(`fresh start check for ${id} failed`, err); } }
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
     await this.syncFromStore(id);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
@@ -1324,10 +1330,13 @@ export class SessionService {
       const noteInContext = note !== null && driver.acceptsContext === true;
       // IDX-1587: a master chat on another agent gets its instructions once, hidden, with the first message (it cannot be limited to reading there).
       const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
-      const context = [masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
+      const freshBrief = this.deps.fresh?.takeBrief(id);
+      const context = [freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
+      freshBrief?.commit(sent.messageId);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       if (mem && mem.channel !== 'system-prompt') {
         const handed = mem.channel === 'preface' && driver.acceptsContext !== true ? { ...mem, channel: 'none' as const, text: '', itemIds: [] as string[] } : mem;
@@ -2946,6 +2955,24 @@ export class SessionService {
     this.store.setTranscriptMark(id, undefined);
     this.startedOver.add(providerSessionId);
     return this.update(id, { providerSessionId });
+  }
+
+  /**
+   * IDX-1608: a coordinator chat starts a NEW provider conversation inside the same chat (id, title, project, mode, model, account and every stored row stay).
+   * Same steps as "Start over" (stop the agent, forget the transcript mark) but the provider id is cleared instead of replaced: this chat has said things, so
+   * a resume of a made-up id would find nothing; with no id the next message starts the CLI anew and the CLI's own id is stored when it reports it.
+   * Claude only: other agents cannot take a fresh conversation this way and are left as they are.
+   */
+  async startFresh(id: string): Promise<Session> {
+    const session = this.get(id);
+    if (session.kind !== 'claude') throw invalid('A fresh start is for Claude chats');
+    if (session.archived) throw conflict('Session is archived');
+    if (session.status === 'working' || session.status === 'needs_you') throw conflict('The chat is still working');
+    const entry = this.live.get(id);
+    if (entry && !entry.paused) await this.stop(id);
+    this.deps.log(`fresh start: chat ${id} begins a new provider conversation (old ${session.providerSessionId ?? 'none'} left in the CLI's own store)`);
+    this.store.setTranscriptMark(id, undefined);
+    return this.update(id, { providerSessionId: undefined });
   }
 
   /** IDX-1540: only a Claude terminal chat. A conversation remembered as Code Mode stays so; a new one joins when the switch is on. */
@@ -5107,6 +5134,8 @@ export class SessionService {
     if (status === 'working' && before.status !== 'working') this.turnRanWith.set(id, { model: before.model, chatOptions: before.chatOptions });
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else { this.workingSince.delete(id); this.stepNow.delete(id); }
     if (before.status !== status) this.deps.workChanged?.();
+    // IDX-1608: a coordinator's turn ended: look (after the context figure arrives) whether it should start fresh. Fault-isolated, never blocks the status.
+    if (before.status === 'working' && (status === 'done' || status === 'idle')) { try { this.deps.fresh?.turnEnded(id); } catch (e) { this.deps.log(`fresh start hook failed: ${(e as Error).message}`); } }
     return this.withTurnStart(this.store.getSession(id) ?? session);
   }
 
