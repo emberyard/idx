@@ -8,6 +8,7 @@ import { DEFAULT_NAV } from '../store/nav';
 import { DEFAULT_PREFS, sanitizePrefs, usePrefs } from '../theme/prefs';
 import { SettingsView } from '../settings/SettingsView';
 import { Sidebar } from './Sidebar';
+import { itemShown } from './layout';
 
 /** ticket 617 PR2: show / hide, folds, section order, row details off by default (in the hover text), Settings ▸ Sidebar with Reset. */
 const now = Date.now();
@@ -40,6 +41,14 @@ describe('sidebar highlights: one calm language', () => {
 
   it('no sidebar source draws an outline or an inset ring around a row', () => {
     for (const f of ['SessionRow.tsx', 'ChatsList.tsx', 'ProjectRow.tsx']) expect(readFileSync(join(__dirname, f), 'utf8')).not.toContain('inset-ring');
+  });
+});
+
+describe('IDX-1593: the agent mark on chat rows', () => {
+  it('never set reads On; an explicit Off stays Off', () => {
+    expect(itemShown({ sidebarItems: {} }, 'cliMark')).toBe(true);
+    expect(itemShown({ sidebarItems: { cliMark: false } }, 'cliMark')).toBe(false);
+    expect(sanitizePrefs({ sidebarItems: { cliMark: false } }).sidebarItems).toEqual({ cliMark: false });
   });
 });
 

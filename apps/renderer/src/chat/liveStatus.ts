@@ -147,8 +147,8 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     return { ...base, kind: 'stopped', label: LIVE_STATUS.copy.stoppedWaiting, stoppable: false, quietMs: null };
   }
   if (working) {
-    if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };
-    if (i.activity?.kind === 'compacting') return { ...base, kind: 'compacting', label: LIVE_STATUS.copy.compacting, since: i.lastSignalAt ?? null };
+    if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
+    if (i.activity?.kind === 'compacting') return { ...base, kind: 'compacting', label: LIVE_STATUS.copy.compacting, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
     const calls = runningCalls(i.items);
     if (calls.length > 0) {
       const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
@@ -171,9 +171,10 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     const work = i.items.findLast((x) => x.kind === 'work' && x.live);
     // A queued follow-up is appended after the live reply, so it is not the row that says whether the reply is still being written.
     const last = i.items.findLast((x) => !(x.kind === 'user' && x.queued));
-    if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? null };
-    if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: i.lastSignalAt ?? work.startedAt };
-    return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : null };
+    if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
+    if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: work.startedAt ?? i.lastSignalAt ?? null };
+    // ticket 1605: a live turn ALWAYS has a clock: the work row's start, else when the person's message went in, else the last word from the host.
+    return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : lastPromptAt(i.messages) ?? i.lastSignalAt ?? null };
   }
   // Not working: a send in flight is still "sent"; otherwise only background tasks keep the line.
   if (i.sending > 0) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };

@@ -65,6 +65,7 @@ describe('IDX-693 measured figures: calibration only, never an invitation to nar
     await env.sessions.send(sid, { text: 'three' });
     expect(sends()[2]!.context).toBeUndefined();
     await endTurn(30_000, 1, { costUsd: 0.2 });
+    env.tick(600_000); // IDX-1606: the total is capped by the chat's age; these turns took 3 minutes, so the chat is older than that
     const m = env.sessions.measured(sid);
     expect(m).toMatchObject({ turns: 2, ms: 180_000, steps: 3, outTokens: 24_800, last: { ms: 30_000, steps: 1 } });
     expect(m.costUsd).toBeCloseTo(0.3);
@@ -76,5 +77,13 @@ describe('IDX-693 measured figures: calibration only, never an invitation to nar
     env.lastDriver().acceptsContext = false;
     await env.sessions.send(sid, { text: 'two' });
     expect(sends()[1]!.context).toBeUndefined();
+  });
+  it('IDX-1606: a stored turn with a start of 0 (a time of about 56 years) is not measured, and the total never exceeds the chat age', async () => {
+    await env.sessions.send(sid, { text: 'one' });
+    await endTurn(Date.now(), 4, {});
+    await endTurn(60_000, 1, {});
+    env.tick(120_000);
+    const m = env.sessions.measured(sid);
+    expect(m).toMatchObject({ turns: 2, ms: 60_000, steps: 5, unmeasuredTurns: 1 });
   });
 });
