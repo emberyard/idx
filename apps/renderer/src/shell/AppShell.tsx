@@ -149,7 +149,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay }: { t
               <OverlaySidebar closing={overlaySidebarClosing}>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
-            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} inert={overlay ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
+            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} inert={overlay ? true : undefined} className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', overlay && 'invisible')}>{main}</main>
             {asideFullHeight ? null : aside}
           </div>
           {overlay}
