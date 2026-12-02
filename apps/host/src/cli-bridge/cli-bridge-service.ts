@@ -128,6 +128,18 @@ export class CliBridge {
     })) as Switches;
   }
 
+  /**
+   * IDX-1587: the ONE place a group switch is read for a call. A coordinator chat (verified caller with the master role) gets the groups in
+   * `MASTER_CHAT.toolGroups` ON when the person never set that switch; a switch the person set (on or off) always decides. Never `chatText`.
+   */
+  private switchesFor(chat: string | undefined): Switches {
+    const sw = this.switches();
+    if (!chat || !this.d.masterOf?.(chat)) return sw;
+    const raw = this.d.settings.get() as Record<string, unknown>;
+    for (const g of MASTER_CHAT.toolGroups) if (typeof raw[CONTROL_GROUPS[g].setting] !== 'boolean') sw[g] = true;
+    return sw;
+  }
+
   state(): CliBridgeState {
     const sw = this.switches();
     const stored = this.d.settings.get() as Record<string, unknown>;
@@ -218,7 +230,7 @@ export class CliBridge {
     // IDX-1334: an agent's own tool server never approves, changes settings or changes a chat's mode, and "Act for me" is off for it.
     if (who.scoped && def && SCOPED_REFUSED_TOOLS.includes(def.name)) return fail(SCOPED_COPY.refused, 'not_allowed');
     if (who.scoped && def?.name === 'idx_chat_set' && args.mode !== undefined) return fail(SCOPED_COPY.mode, 'not_allowed');
-    const sw = who.scoped ? { ...this.switches(), dangerous: false } : this.switches();
+    const sw = who.scoped ? { ...this.switchesFor(who.chat), dangerous: false } : this.switchesFor(who.chat);
     if (!leadGate && !sw.read) return fail(CLI_BRIDGE.copy.readOff, 'switch_off');
     if (!def) return this.finish(() => this.legacy(tool, args));
     const parsed = def.input.safeParse(args);
@@ -691,6 +703,7 @@ export class CliBridge {
     void claimed;
     this.brake('create');
     const projectId = a.projectId as string;
+    await this.inMasterProject(claimed ?? caller, projectId);
     if (!(await rpc('project.list', { includeArchived: false })).some((p) => p.id === projectId)) throw new ControlError('not_found', CONTROL_COPY.notFound('project', projectId));
     if (typeof a.message === 'string') this.brake('send');
     const session = await rpc('session.create', {
@@ -713,6 +726,7 @@ export class CliBridge {
   private async send(chatId: string, text: string, delivery: 'queue' | 'now' | 'redirect' | undefined, caller: string | undefined, sw: Switches, verified: string | undefined): Promise<Data> {
     this.notSelf(caller, chatId);
     const x = await this.session(chatId);
+    await this.inMasterProject(caller, x.projectId);
     if (x.archived) throw new ControlError('conflict', 'That chat is archived. Undo the archive (idx_undo) or start a new chat.');
     // IDX-1420: never type into an Antigravity chat (terminal-only; its terms forbid it), whoever asks. A chat the app started sends only
     // into chats whose approvals the app controls, the same rule as idx_chat_create and idx_worker_start.
@@ -1207,6 +1221,12 @@ export class CliBridge {
       chats: r.chats.map((c) => ({ chatId: c.sessionId, role: c.role, missing: c.missing, state: c.state, ...(titles && c.title !== null ? { title: clip(c.title, L.titleMaxChars) } : {}) })),
       ...(titles && r.did ? { did: r.did } : {}),
     };
+  }
+
+  /** IDX-1587: a project master sends to and starts chats only in its own project; the all-projects master may go anywhere. */
+  private async inMasterProject(chat: string | undefined, projectId: string | null | undefined): Promise<void> {
+    const own = await this.masterScope(chat);
+    if (own !== undefined && projectId !== own) throw new ControlError('not_allowed', MASTER_CHAT.copy.otherProject);
   }
 
   /** A project master's own project (its tools default to it); undefined for any other chat. */

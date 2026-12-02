@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CONTROL_GROUPS, CONTROL_SETTINGS, controlChatState } from '../src/config-control.js';
 import { CONTROL_TOOLS } from '../src/control-tools.js';
+import { MASTER_CHAT } from '../src/config-master.js';
 import { HostSettings } from '../src/schemas/entities.js';
 
 type Schema = { type?: string | string[]; maxLength?: number; maxItems?: number; properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[]; additionalProperties?: Schema | boolean; enum?: unknown[]; format?: string; pattern?: string };
@@ -16,6 +17,16 @@ function unbounded(s: Schema, path: string, out: string[]): void {
   for (const v of s.anyOf ?? []) unbounded(v, path, out);
   if (s.additionalProperties && typeof s.additionalProperties === 'object') unbounded(s.additionalProperties, `${path}{}`, out);
 }
+
+describe('IDX-1587 coordinator tool groups', () => {
+  it('names real groups, never the titles switch or the dangerous one, and covers the tools a coordinator needs', () => {
+    const need = ['idx_chat_send', 'idx_chat_create', 'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_review', 'idx_chats_list', 'idx_chat_status', 'idx_chat_wait', 'idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update', 'idx_search', 'idx_read_chat'];
+    for (const g of MASTER_CHAT.toolGroups) expect(Object.keys(CONTROL_GROUPS)).toContain(g);
+    expect(MASTER_CHAT.toolGroups).not.toContain('chatText');
+    expect(MASTER_CHAT.toolGroups).not.toContain('dangerous');
+    for (const n of need) expect(MASTER_CHAT.toolGroups, n).toContain(CONTROL_TOOLS.find((t) => t.name === n)!.group);
+  });
+});
 
 describe('IDX-932 control catalogue (contract)', () => {
   it('every host setting has exactly one row: a new setting must be classified before a CLI can see it', () => {

@@ -758,6 +758,39 @@ describe('IDX-1271 orchestration over the agent server', () => {
     expect(delegated.at(-1)).not.toHaveProperty('itemId');
   });
 
+  describe('IDX-1587: a coordinator chat needs no Toolbox switch for its job', () => {
+    let role: Record<string, 'project' | 'all'>;
+    let bm: CliBridge;
+    const asM = (chat: string, tool: string, a: Record<string, unknown> = {}) => bm.call(tool, a, chat, id.token(chat));
+    beforeEach(() => {
+      role = { s1: 'project' };
+      bm = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: (c) => role[c] ?? null });
+    });
+
+    it('with the switches never set, a project coordinator sends to a chat and starts a worker; an ordinary chat is refused as before', async () => {
+      expect(r.settings.get().mcpControlChats).toBeUndefined();
+      expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'status?' }))).toMatchObject({ chatId: 's2' });
+      expect(await ok(asM('s1', 'idx_worker_start', { cli: 'claude', task: 'Check', accountId: 'personal' }))).toMatchObject({ status: 'started' });
+      expect(await err(asM('s2', 'idx_chat_send', { chatId: 's1', text: 'x' }), 'switch_off')).toContain('Run chats');
+    });
+
+    it('a switch the person set to Off still wins, and the titles switch is not overridden', async () => {
+      r.settings.set({ mcpControlChats: false });
+      expect(await err(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'switch_off')).toContain('Run chats');
+      r.settings.set({ mcpReadChats: false });
+      const rows = (await ok(asM('s1', 'idx_chats_list', {}))).chats as Array<Record<string, unknown>>;
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.every((x) => x.title === undefined || x.title === null)).toBe(true);
+    });
+
+    it('a project coordinator works only in its own project; the all-projects coordinator may go to another', async () => {
+      expect(await err(asM('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
+      expect(await err(asM('s1', 'idx_chat_create', { projectId: P2, cli: 'claude' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
+      role = { s1: 'all' };
+      expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }))).toMatchObject({ chatId: 's3' });
+    });
+  });
+
   it('workers: on for this chat without the connection switches; off when this chat\'s switch is off; own workers only; no grandchildren', async () => {
     r.lab.on = false;
     const w = await ok(as('s3', 'idx_worker_start', { cli: 'claude', task: 'Write ok', accountId: 'personal' }));
