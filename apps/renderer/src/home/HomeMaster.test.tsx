@@ -31,7 +31,7 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     renderWithIdx(<HomeMaster />, { client, state });
     expect(await screen.findByPlaceholderText(C.boxPlaceholder)).toBeTruthy();
     await waitFor(() => expect(document.querySelectorAll('[data-home-master-card]')).toHaveLength(3));
-    const line = (key: string) => document.querySelector(`[data-home-master-card="${key}"] [data-home-master-line]`)?.textContent;
+    const line = (key: string) => document.querySelector(`[data-home-master-card="${key}"] [data-row-description]`)?.textContent;
     expect(line('p1')).toBe(C.cardLine(2, 1, 3, 7));
     expect(line('p1')).toBe('2 working · 1 need you · Done 3 of 7');
     expect(line('p2')).toBe('0 working · 0 need you · Done 2 of 2');
@@ -117,11 +117,8 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     expect(list.className).toContain('flex-wrap');
     expect(list.className).toContain('min-w-0');
     for (const li of list.querySelectorAll('li')) { expect(li.className).toContain('min-w-48'); expect(li.className).toContain('flex-1'); }
-    for (const b of list.querySelectorAll('[data-home-master-card]')) {
-      expect(b.className).toContain('min-w-0');
-      expect(b.querySelector('.truncate')).not.toBeNull(); // the name is cut, never wrapped over the figures
-      expect(b.getAttribute('title')).toBeTruthy(); // and the full name stays on hover
-    }
+    // the kit Row cuts a long name and keeps the full text for reading (Truncate); the figures are their own line
+    for (const b of list.querySelectorAll('[data-home-master-card]')) expect(b.querySelector('[data-row-description]')).not.toBeNull();
     // the pickers row wraps too
     expect(document.querySelector('[data-home-master-pickers]')!.className).toContain('flex-wrap');
   });

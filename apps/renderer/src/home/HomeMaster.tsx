@@ -7,7 +7,7 @@ import { useMasterOn, useWorkCountsByProject } from '../master/useMaster';
 import { type ChatScope, ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { Button, Card, Textarea } from '../ui';
+import { Button, Card, Row, Textarea } from '../ui';
 
 const C = MASTER_CHAT.home.copy;
 /** The pickers of this box are the draft's (no chat is in front of them), whatever chat the window last showed. */
@@ -46,7 +46,7 @@ export function HomeMaster() {
   });
   return (
     <section data-home-master aria-label={C.boxLabel} className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-card p-3">
+      <Card size="sm" className="flex min-w-0 flex-col gap-2">
         <Textarea data-home-master-box aria-label={C.boxLabel} placeholder={C.boxPlaceholder} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={onKey} disabled={busy} className="border-transparent" />
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <span data-home-master-name className="inline-flex items-center gap-1.5 type-meta text-muted-foreground"><Network aria-hidden className="size-icon-sm" />{MASTER_CHAT.appMaster.title}</span>
@@ -59,21 +59,18 @@ export function HomeMaster() {
           {failed ? <span role="status" data-home-master-failed className="type-meta text-muted-foreground">{C.sendFailed}</span> : null}
           <Button size="sm" variant="primary" data-home-master-send aria-label={C.send} disabled={busy || text.trim() === ''} onClick={() => void send()} ><ArrowUp aria-hidden /></Button>
         </div>
-      </div>
+      </Card>
       {cards.length > 0 ? <h2 className="group-label">{C.cardsLabel}</h2> : null}
       {cards.length > 0 ? (
         <ul aria-label={C.cardsLabel} data-home-master-cards className="flex min-w-0 flex-wrap gap-2">
           {cards.map((c) => (
             <li key={c.key} className="min-w-48 flex-1 basis-48">
               <Card size="sm" padded={false}>
-                <button type="button" data-home-master-card={c.key} title={c.hover} onClick={() => void (c.id === null ? actions.openBrowser({ kind: 'chats', projectId: null }) : actions.openMaster(c.id))}
-                  className="flex w-full min-w-0 flex-col items-start gap-1 rounded-lg p-3 text-left hover:bg-muted focus-ring">
-                  <span className="flex w-full min-w-0 items-center gap-2 text-sm font-medium text-foreground">
-                    {c.id === null ? <MessageSquare aria-hidden className="size-icon-sm shrink-0" /> : <Folder aria-hidden className="size-icon-sm shrink-0" />}
-                    <span className="min-w-0 truncate">{c.name}</span>
-                  </span>
-                  <span data-home-master-line className="type-meta text-muted-foreground">{C.cardLine(c.r.working, c.r.needsYou, c.r.done, c.r.open + c.r.done)}</span>
-                </button>
+                <Row variant="list" size="lg" aria-description={c.hover} title={c.name}
+                  leading={c.id === null ? <MessageSquare aria-hidden /> : <Folder aria-hidden />}
+                  description={C.cardLine(c.r.working, c.r.needsYou, c.r.done, c.r.open + c.r.done)}
+                  onClick={() => void (c.id === null ? actions.openBrowser({ kind: 'chats', projectId: null }) : actions.openMaster(c.id))}
+                  controlProps={{ 'data-home-master-card': c.key }} />
               </Card>
             </li>
           ))}
