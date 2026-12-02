@@ -10,7 +10,7 @@ import { useMasterId, useMasterOn, useWorkCounts } from './useMaster';
 const C = MASTER_CHAT.master.copy;
 
 /**
- * IDX-1587 slice 2: the pinned "Master" row, first under each open project. It is not a fold and not a chat of the project's list (it does not count
+ * ticket 1587 slice 2: the pinned "Master" row, first under each open project. It is not a fold and not a chat of the project's list (it does not count
  * toward the list cap). Its quiet "N open" is the host's `work.counts`, the one count. Clicking opens the project's master chat, or a draft when
  * there is none yet: nothing is created until the first send. Rendered only while Labs `master.chat` is On.
  */

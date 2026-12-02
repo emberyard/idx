@@ -31,7 +31,7 @@ export function ChatRefLink({ id, children }: { id: string; children: ReactNode 
   const client = useClientOr();
   const known = useIdxOr((s) => s.sessions[id] as Session | undefined, undefined);
   const href = chatHref(id);
-  const inMaster = useInMasterChat(); // IDX-1587: in a master chat a chat link is the chip with the chat's live state
+  const inMaster = useInMasterChat(); // ticket 1587: in a master chat a chat link is the chip with the chat's live state
   if (!actions || !href) return <span data-chat-link-off>{children}</span>;
   const open = async (newWindow: boolean): Promise<void> => {
     const place = await placeOfChat(id, known, client);

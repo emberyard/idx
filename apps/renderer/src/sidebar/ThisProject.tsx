@@ -58,7 +58,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const hideRev = useTryHideRev();
   const nestRev = useNestRev();
-  const masterOn = useMasterOn(); // IDX-1587: the master chat has its own Master row, not a place in this list
+  const masterOn = useMasterOn(); // ticket 1587: the master chat has its own Master row, not a place in this list
   // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
   const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !isMasterShown(x, masterOn) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev, masterOn]);
   // A window of one project has no project line, so its rows start at the edge. Once a row has rows under it the list takes the tree step, so the fold button has its gap.

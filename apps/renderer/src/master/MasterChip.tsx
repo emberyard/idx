@@ -11,7 +11,7 @@ import { lookOf } from '../ui/attentionVisual';
 const C = MASTER_CHAT.master.copy;
 
 /**
- * IDX-1587 slice 2: a chat link in a master chat's answer, drawn as "→ title · state · Open chat". The state is the chat's ONE attention state
+ * ticket 1587 slice 2: a chat link in a master chat's answer, drawn as "→ title · state · Open chat". The state is the chat's ONE attention state
  * (`useChatAttention`), read live, so it changes while the person reads; the mark and colour come from `lookOf` (only Needs you is amber).
  * It is the same link as everywhere else (`ChatRefLink` handles the click); only its look differs.
  */

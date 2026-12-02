@@ -38,7 +38,7 @@ function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
 }
 
 /**
- * IDX-1587 slice 2: the project's work list beside its master chat. Rows come from `work.list` (state derived by the host from the linked chats)
+ * ticket 1587 slice 2: the project's work list beside its master chat. Rows come from `work.list` (state derived by the host from the linked chats)
  * and refresh on `work.changed`; the header figures are `work.counts`, the one count. A row opens its owner chat. Grouped by state, the host's
  * order inside each group (the mock groups by thread of work; the list has no thread concept yet).
  */
@@ -49,7 +49,7 @@ export function MasterWorkPanel({ projectId }: { projectId: string }) {
   const groups = useMemo(() => (Array.isArray(rows) ? grouped(rows) : []), [rows]);
   if (!on) return null;
   return (
-    <aside aria-label={C.panelTitle} data-master-work={projectId} style={{ width: P.widthPx }} className="flex min-h-0 shrink-0 flex-col border-l border-border bg-background">
+    <aside aria-label={C.panelTitle} data-master-work={projectId} style={{ width: P.width }} className="flex min-h-0 shrink-0 flex-col border-l border-border bg-background">
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
         <h2 className="font-medium text-foreground-strong">{C.panelTitle}</h2>
         {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}

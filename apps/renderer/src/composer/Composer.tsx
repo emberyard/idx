@@ -146,7 +146,7 @@ const ContextMeterMemo = memo(ContextMeter);
 const ChatWidthButtonMemo = memo(ChatWidthButton);
 
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
-  const masterHere = useMasterHere(); // IDX-1587: the master chat's box says what it is for
+  const masterHere = useMasterHere(); // ticket 1587: the master chat's box says what it is for
   const actions = useActions();
   const projectId = useIdx((s) => s.activeProjectId);
   const sessionId = useChatSessionId();

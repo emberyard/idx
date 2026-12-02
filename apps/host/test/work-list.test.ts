@@ -15,10 +15,11 @@ const text = (t: string): string => JSON.stringify([{ type: 'text', text: t }]);
 describe('migration v64 (IDX-1587)', () => {
   it('adds the three work tables from the previous schema and nothing else', () => {
     const db = new Database(':memory:');
-    for (let v = 0; v < migrations.length - 1; v++) db.exec(migrations[v]!);
+    const WORK = migrations.findIndex((m) => m.includes('CREATE TABLE IF NOT EXISTS work_items'));
+    for (let v = 0; v < WORK; v++) db.exec(migrations[v]!);
     const tables = () => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>).map((t) => t.name);
     const before = tables();
-    db.exec(migrations[migrations.length - 1]!);
+    db.exec(migrations[WORK]!);
     expect(tables().filter((t) => !before.includes(t))).toEqual(['work_item_chats', 'work_items', 'work_updates']);
     const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
     expect(cols('work_items')).toEqual(['id', 'project_id', 'title', 'closed', 'priority', 'priority_by', 'ticket', 'created_at', 'updated_at', 'closed_at', 'created_by']);

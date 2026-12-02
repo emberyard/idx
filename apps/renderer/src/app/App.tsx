@@ -301,7 +301,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const settingsReturn = useIdx((s) => s.settingsReturn);
   const shown = shownView(view, settingsReturn);
   const drawerOpen = useIdx((s) => s.drawer.open);
-  const masterHere = useMasterHere(); // IDX-1587: a master chat (or its draft) has the Work column beside it
+  const masterHere = useMasterHere(); // ticket 1587: a master chat (or its draft) has the Work column beside it
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (

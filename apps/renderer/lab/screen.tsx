@@ -33,7 +33,7 @@ import type { Message, Part } from '@idx/protocol/schemas';
  * later `update` merges the stored blob and puts the old dismissal back. `update` writes the scene's own value, and the
  * story calls this again once boot is ready so a capture cannot depend on leftover storage or theme order.
  */
-/** IDX-1587: a time `ms` before `now`. */
+/** ticket 1587: a time `ms` before `now`. */
 const ago0 = (now: number, ms: number): number => now - ms;
 
 export function seedLabPrefs(scene: LabScene): void {
@@ -408,7 +408,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const running = scene === 'turn-empty' || scene === 'quiet' || scene === 'thread-running' || isAgentsScene(scene);
   const thread = scene === 'thread' || scene === 'thread-running' || scene === 'thread-bgjob' || panes;
   const sidebar = scene === 'sidebar';
-  // IDX-1587 slice 2: the project's master chat with the Work column (invented names and numbers).
+  // ticket 1587 slice 2: the project's master chat with the Work column (invented names and numbers).
   const masterScene = scene === 'master-chat';
   const MASTER_WORKERS = [
     { id: 'w1', title: 'Sidebar redesign', status: 'working' as const, did: 'Changed row spacing in the project list', prio: 'high' as const, state: 'working' as const },

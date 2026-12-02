@@ -565,10 +565,10 @@ export interface RpcMap {
   'acpAgents.add': { params: { catalogId?: string; name?: string; command?: string; args?: string; env?: string; homeEnv?: string }; result: AcpAgentRow };
   'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
-  /** IDX-1587: the work list (rows with a state derived from their chats) and the per-project counts: the ONE count the Master row and panel read. */
+  /** ticket 1587: the work list (rows with a state derived from their chats) and the per-project counts: the ONE count the Master row and panel read. */
   'work.list': { params: { projectId?: string | null; all?: boolean; includeDone?: boolean; limit?: number }; result: WorkRow[] };
   'work.counts': { params: { projectId?: string | null }; result: WorkCounts };
-  /** IDX-1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
+  /** ticket 1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
   'master.get': { params: { projectId: string }; result: { sessionId: string | null } };
   'master.list': { params: Empty; result: Array<{ projectId: string; sessionId: string }> };
   'master.ensure': { params: { projectId: string; kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; profileId?: string; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; meteredConsent?: boolean; asPicked?: boolean }; result: { sessionId: string; created: boolean; session: Session } };

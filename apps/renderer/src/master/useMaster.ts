@@ -9,7 +9,7 @@ import { useClientOr, useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 
 /**
- * IDX-1587 slice 2: the master chat in the window. Everything here is Off when Labs `master.chat` is Off (the UI is then exactly today's).
+ * ticket 1587 slice 2: the master chat in the window. Everything here is Off when Labs `master.chat` is Off (the UI is then exactly today's).
  * The counts and rows are the host's (`work.counts`, `work.list`); this window never counts items itself.
  */
 export const useMasterOn = (): boolean => useLab(MASTER_CHAT.labId).allows();

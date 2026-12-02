@@ -31,7 +31,7 @@ export const useDetailsFit = (): { width: number; max: number } | null => useCon
 const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
 export const useShell = () => useContext(ShellContext);
 
-export function AppShell({ topBar, sidebar, main, panel, details, overlay, side }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** ticket 1577: a page drawn over the content column (header and page; Settings). The sidebar beside it stays as it is; the header and page under it are inert. */ overlay?: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode; /** IDX-1587: the Work column of a master chat, right of the chat (fixed width, only in a window wide enough). */ side?: ReactNode }) {
+export function AppShell({ topBar, sidebar, main, panel, details, overlay, side }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** ticket 1577: a page drawn over the content column (header and page; Settings). The sidebar beside it stays as it is; the header and page under it are inert. */ overlay?: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode; /** ticket 1587: the Work column of a master chat, right of the chat (fixed width, only in a window wide enough). */ side?: ReactNode }) {
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
@@ -90,8 +90,8 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   // ticket 1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
   useEffect(() => { if (wide) writeBootLayout({ sidebarOpen, sidebar: sidebarWidth }); }, [wide, sidebarOpen, sidebarWidth]);
   // The panes' width: what the person dragged for this chat, else a share of the room beside the sidebar. The chat column keeps `PANES.chatMin`.
-  const sideOn = !!side && windowWidth >= MASTER_CHAT.master.panel.minWindowPx && !maximizedNow && overlay == null;
-  const detailsPx = (detailsOn ? detailsW : 0) + (sideOn ? MASTER_CHAT.master.panel.widthPx : 0);
+  const sideOn = !!side && windowWidth >= MASTER_CHAT.master.panel.minWindow && !maximizedNow && overlay == null;
+  const detailsPx = (detailsOn ? detailsW : 0) + (sideOn ? MASTER_CHAT.master.panel.width : 0);
   const pb = paneAreaBounds(windowWidth, docked + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));

@@ -68,7 +68,7 @@ export function ChatView() {
   const inViewWindow = useIdx((s) => s.windowKind === 'view');
   const empty = useEmptyChat(sessionId);
   const actions = useActions();
-  const masterHere = useMasterHere(); // IDX-1587: this chat (or its draft) is the project's master chat
+  const masterHere = useMasterHere(); // ticket 1587: this chat (or its draft) is the project's master chat
   const scroller = useRef<HTMLDivElement>(null);
   const chatRoot = useRef<HTMLDivElement>(null);
   const widthFrame = useChatWidthFrame();
@@ -243,7 +243,7 @@ export function ChatView() {
           <NewChatHeading />
         </div>
       ) : null}
-      {/* IDX-1587: only Claude can have its edit and shell tools taken away; on another agent the master is only asked, and the box says so. */}
+      {/* ticket 1587: only Claude can have its edit and shell tools taken away; on another agent the master is only asked, and the box says so. */}
       {masterHere.master && masterHere.kind !== null && masterHere.kind !== 'claude' ? (
         <p data-master-notice role="note" className="px-gutter pb-1 text-xs text-muted-foreground">{MASTER_CHAT.master.copy.notEnforced((AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[masterHere.kind] ?? masterHere.kind)}</p>
       ) : null}

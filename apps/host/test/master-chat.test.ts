@@ -39,7 +39,7 @@ describe('IDX-1587 slice 2: the project master chat (host)', () => {
   it('an archived master is replaced by a new one on the next first send', async () => {
     env = makeSessionEnv({ master: true, autoReply: true });
     const a = await env.master!.ensure({ projectId: env.projectId });
-    await env.sessions.archive(a.sessionId, true);
+    await env.sessions.archive(a.sessionId);
     expect(env.master!.get(env.projectId)).toBeNull();
     const b = await env.master!.ensure({ projectId: env.projectId });
     expect(b.sessionId).not.toBe(a.sessionId);

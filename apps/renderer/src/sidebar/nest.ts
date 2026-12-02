@@ -58,7 +58,7 @@ export function nestedUnder(x: Session, f: Facts, sectioned: { has(id: string): 
   if (!leadId || x.pinned || sectioned.has(x.id) || !listed(x, f)) return null;
   const lead = f.sessions[leadId];
   if (!listed(lead, f) || lead.projectId !== x.projectId) return null;
-  // IDX-1587: a master chat has no chat row to hold its workers (it has the Master row), so each worker is listed as a chat of its own.
+  // ticket 1587: a master chat has no chat row to hold its workers (it has the Master row), so each worker is listed as a chat of its own.
   if (lead.role === 'master') return null;
   return leadId;
 }

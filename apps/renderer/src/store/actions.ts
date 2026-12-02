@@ -256,7 +256,7 @@ export interface Actions {
   moveManual(list: { kind: 'projects' } | { kind: 'quick' } | { kind: 'chats'; projectId: string }, visible: readonly string[], id: string, to: MoveTo): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
-  /** IDX-1587 slice 2: the project's Master row: opens its master chat, or (none yet) a draft whose first send creates it. */
+  /** ticket 1587 slice 2: the project's Master row: opens its master chat, or (none yet) a draft whose first send creates it. */
   openMaster(projectId: string): Promise<void>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
   placeNewChat(projectId: string | null): void;
@@ -518,7 +518,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openedDrafts = new Set<string>();
 
   const selectSession = (projectId: string, sessionId: string | null) => {
-    if (sessionId && get().masterPending) set({ masterPending: null }); // IDX-1587: leaving the master draft drops it
+    if (sessionId && get().masterPending) set({ masterPending: null }); // ticket 1587: leaving the master draft drops it
     if (sessionId) { openedDrafts.delete(projectId); if (get().draft.surface) set((s) => ({ draft: { ...s.draft, surface: undefined } })); } // ticket 423: leaving a blank terminal draft drops it
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
@@ -756,7 +756,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         ...(inTerminal ? { deferStart: true } : {}),
         ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
       };
-      // IDX-1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
+      // ticket 1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
       const session = asMaster
         ? (await client.call('master.ensure', { projectId: createParams.projectId, profileId: createParams.profileId, kind: createParams.kind, permissionMode: createParams.permissionMode, asPicked: true, ...(s.draft.model && !agy ? { model: s.draft.model } : {}), ...('chatOptions' in createParams && createParams.chatOptions ? { chatOptions: createParams.chatOptions as ChatOptions } : {}) })).session
         : await client.call('session.create', createParams);
@@ -1514,7 +1514,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       });
     },
     async openMaster(projectId) {
-      // IDX-1587: one click on a project's Master row. The chat when it exists (the store, else the host), else a draft: no chat or process exists until the first send.
+      // ticket 1587: one click on a project's Master row. The chat when it exists (the store, else the host), else a draft: no chat or process exists until the first send.
       let id = masterIdOf(get().sessions, projectId);
       if (id === null) { try { id = (await client.call('master.get', { projectId })).sessionId; } catch { id = null; } }
       if (id !== null) { await api.openChat(projectId, id); return; }

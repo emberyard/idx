@@ -213,7 +213,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
-  // IDX-1587: a master chat is titled "Master" with its project; a worker it started shows the crumb "Master › <work item>" and a way back.
+  // ticket 1587: a master chat is titled "Master" with its project; a worker it started shows the crumb "Master › <work item>" and a way back.
   const masterOn = useMasterOn();
   const isMaster = masterOn && session?.role === 'master';
   const crumb = useMasterCrumb(sessionId, session?.projectId ?? null);
@@ -452,7 +452,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
         {crumb ? (
           <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
-            <button type="button" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('rounded-md px-1 text-muted-foreground underline hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</button>
+            <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
             {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
             {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate font-medium text-foreground">{crumb.itemTitle}</span> : null}
           </span>
@@ -479,7 +479,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
-      {/* IDX-1587: one click from a worker the master started back to the master chat. */}
+      {/* ticket 1587: one click from a worker the master started back to the master chat. */}
       {crumb ? (
         <Button size="sm" variant="quiet" data-master-back className={cn('shrink-0', noDrag)} onClick={() => void actions.openChat(session!.projectId, crumb.masterId)}><ChevronLeft aria-hidden />{MASTER_CHAT.master.copy.backToMaster}</Button>
       ) : null}
