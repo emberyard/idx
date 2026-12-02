@@ -71,6 +71,8 @@ export const ACTIVITY_TABS = {
     /** The totals row says which rows it leaves out. */
     totalLeaves: (n: number) => (n === 1 ? 'includes 1 row not shown' : `includes ${n} rows not shown`),
     totalAll: 'all rows',
+    /** Rows whose agent reports no tokens: the token totals leave them out. */
+    tokensLeave: (names: string) => `tokens leave out ${names}: not reported`,
     shown: 12,
     showAll: (n: number) => `Show ${n} more`,
     showFewer: 'Show fewer',
@@ -94,6 +96,7 @@ export const ACTIVITY_TABS = {
     rechecking: 'Checking…',
     columns: { account: 'Account and plan', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
     used: (pct: number) => `${pct}% used`,
+    accounts: (n: number) => (n === 1 ? '1 account' : `${n} accounts`),
     unusedLine: (n: number) => (n === 1 ? '1 account unused this week' : `${n} accounts unused this week`),
     showAll: 'Show all',
     hideUnused: 'Hide them',

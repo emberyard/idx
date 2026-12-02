@@ -33,7 +33,9 @@ export function tableOf(res: Pick<ActivityResult, 'rows' | 'rowCount'>, all: boo
   const shown = all ? rows : rows.slice(0, limit);
   // The totals cover every row the ledger has: those on screen, those folded behind "Show more" and those past the row limit.
   const hiddenRows = Math.max(res.rowCount, rows.length) - shown.length;
-  return { rows, shown, left: rows.length - shown.length, hiddenRows, totalsLine: hiddenRows > 0 ? ACTIVITY_TABS.table.totalLeaves(hiddenRows) : ACTIVITY_TABS.table.totalAll };
+  const silent = rows.filter((r) => r.out === null).map((r) => r.label ?? r.key).filter((n) => n !== '');
+  const parts = [hiddenRows > 0 ? ACTIVITY_TABS.table.totalLeaves(hiddenRows) : ACTIVITY_TABS.table.totalAll, ...(silent.length > 0 ? [ACTIVITY_TABS.table.tokensLeave(silent.slice(0, 2).join(', ') + (silent.length > 2 ? ` and ${silent.length - 2} more` : ''))] : [])];
+  return { rows, shown, left: rows.length - shown.length, hiddenRows, totalsLine: parts.join(' · ') };
 }
 
 /** A breakdown by thread of work where no chat is linked to one: every row is the unknown row. The page says so instead of showing a lone "outside" line. */

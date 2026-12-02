@@ -39,8 +39,10 @@ function SmallBar({ w }: { w: StripWindow }) {
   const tip = `${w.label}: ${used === undefined ? L.state.notReported : L.used(used)}`;
   return (
     <Tooltip label={tip}>
-      <span data-testid="limits-other-window" data-window={w.id} data-usage-window={w.id} className="flex w-16 min-w-0 shrink-0 items-center" aria-label={tip}>
-        <LimitMeter bar={bar} label={`${w.label} usage`} size="sm" />
+      <span data-testid="limits-other-window" data-window={w.id} data-usage-window={w.id} className="flex min-w-0 shrink-0 items-center gap-2 type-caption text-muted-foreground" aria-label={tip}>
+        <span className="max-w-20 truncate">{w.short}</span>
+        <span className="flex w-14 items-center"><LimitMeter bar={bar} label={`${w.label} usage`} size="sm" /></span>
+        <span className="tabular-nums">{used === undefined ? '' : `${used}%`}</span>
       </span>
     </Tooltip>
   );
@@ -83,7 +85,7 @@ function BalanceEditor({ id, onDone }: { id: string; onDone: () => void }) {
   );
 }
 
-/** A reached account names the chats it stopped (inferred by IDX: no agent reports them). */
+/** A reached account names the chats it stopped (inferred here, no agent reports them). */
 function PausedLine({ id, now }: { id: string; now: number }) {
   const sessions = useIdx((s) => s.sessions);
   const messages = useIdx((s) => s.messages);
@@ -116,7 +118,7 @@ function Row({ r, now, busy, onRecheck, spend }: { r: LimitsRow; now: number; bu
                 <span data-testid="limits-used" className={cn('tabular-nums', limitTextTone(bar.state === 'ok' ? 'ok' : bar.state))}>{bar.state === 'reached' ? L.state.reached : L.used(used ?? 0)}</span>
                 <Truncate text={main!.label} className="min-w-0 type-meta text-muted-foreground" data-testid="limits-window-name" />
               </span>
-              <LimitMeter bar={bar} label={`${main!.label} usage`} size="sm" showPace attrs={{ 'data-testid': 'limits-meter' }} />
+              <LimitMeter bar={bar} label={`${main!.label} usage`} size="sm" attrs={{ 'data-testid': 'limits-meter' }} />
             </>
           ) : <span className="type-meta text-muted-foreground">{L.state.notReported}</span>}
       </span>
@@ -178,7 +180,7 @@ export function LimitsTab({ nonce }: { nonce: number }) {
             </div>
             {groups.map((g) => (
               <Fragment key={g.agent}>
-                <div role="row" className="px-2 pt-4 pb-1"><h3 role="rowheader" data-testid="limits-agent" className="group-label text-muted-foreground">{g.agent}</h3></div>
+                <div role="row" className="px-2 pt-4 pb-1"><h3 role="rowheader" data-testid="limits-agent" className="group-label text-muted-foreground">{g.agent} <span className="font-normal">· {L.accounts(g.rows.length)}</span></h3></div>
                 {g.rows.map((r) => (
                   <Fragment key={r.id}>
                     <Row r={r} now={now} busy={busy === r.id || busy === 'all'} onRecheck={() => void run(r.id)} spend={spend(r.id)} />

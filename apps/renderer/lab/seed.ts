@@ -30,6 +30,10 @@ export const PAGE_SCENES = [
   'activity-custom',
   'activity-empty',
   'activity-heavy',
+  /** ticket 1602: the three tabs of Activity and the All time range (invented accounts and figures). */
+  'activity-limits',
+  'activity-time',
+  'activity-all',
   'home-new',
   'home-board',
   'home-first',
@@ -60,6 +64,7 @@ const day = (ts: number): string => {
 export function prepLabStorage(scene: string): void {
   try {
     localStorage.setItem(RENDERER.storage.whatsNewSeen, scene === 'whats-new' ? '0.1.0' : preloadVersion());
+    localStorage.setItem('idx.activity.tab', scene === 'activity-limits' ? 'limits' : scene === 'activity-time' ? 'time' : 'usage');
     if (scene.startsWith('activity-')) localStorage.setItem(USAGE_ACTIVITY.storageKey, JSON.stringify(activityFilters(scene)));
     else localStorage.removeItem(USAGE_ACTIVITY.storageKey);
     for (const key of Object.keys(localStorage)) if (key.startsWith('idx.tiles.')) localStorage.removeItem(key);
@@ -76,9 +81,9 @@ function preloadVersion(): string {
 
 function activityFilters(scene: string): Record<string, unknown> {
   const now = Date.now();
-  const range = scene === 'activity-today' ? 'today' : scene === 'activity-month' ? 'month' : scene === 'activity-custom' ? 'custom' : 'week';
+  const range = scene === 'activity-today' ? 'today' : scene === 'activity-month' ? 'month' : scene === 'activity-custom' ? 'custom' : scene === 'activity-all' ? 'all' : 'week';
   return {
-    group: 'chat', range, offset: 0,
+    group: 'account', range, offset: 0,
     from: day(now - 10 * DAY), to: day(now - 3 * DAY),
     cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '',
     errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '',
@@ -509,6 +514,10 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     inTotal: sumField(chatRows, (r) => r.inTotal),
     durationMs: sumField(chatRows, (r) => r.durationMs),
   })];
+  const accountRows = [
+    activityRow('work', 'Work', { ...cliRows[0]!, key: 'work', label: 'Work', costCliUsd: money((cliRows[0]!.costCliUsd ?? 0) * 0.7), chats: Math.ceil(cliRows[0]!.chats * 0.6), turns: Math.ceil(cliRows[0]!.turns * 0.7), out: Math.round((cliRows[0]!.out ?? 0) * 0.7), inTotal: Math.round((cliRows[0]!.inTotal ?? 0) * 0.7), cacheRead: Math.round((cliRows[0]!.inTotal ?? 0) * 0.7 * 0.62) }),
+    activityRow('personal', 'Personal', { ...cliRows[0]!, key: 'personal', label: 'Personal', costCliUsd: money((cliRows[0]!.costCliUsd ?? 0) * 0.3), chats: Math.floor(cliRows[0]!.chats * 0.4), turns: Math.floor(cliRows[0]!.turns * 0.3), out: Math.round((cliRows[0]!.out ?? 0) * 0.3), inTotal: Math.round((cliRows[0]!.inTotal ?? 0) * 0.3), cacheRead: Math.round((cliRows[0]!.inTotal ?? 0) * 0.3 * 0.4) }),
+  ];
   return {
     'project.list': (p) => (p.includeArchived ? [...liveProjects, ...world.archivedProjects] : liveProjects),
     'session.list': (p) => {
@@ -542,8 +551,12 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       return [];
     },
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
-    'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: null }),
-    'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : cliRows, emptyActivity),
+    'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: emptyActivity ? null : '2026-09-12' }),
+    'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : q.groupBy === 'account' ? accountRows : cliRows, emptyActivity),
+    'usage.resetHistory': () => ({ since: now - 8 * 7 * DAY, firstReadingAt: { personal: now - 40 * DAY, work: now - 70 * DAY }, rows: [
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({ accountId: 'work', windowId: 'seven_day', resetsAt: now - (i + 1) * 7 * DAY + 3 * DAY, usedPercent: [96, 88, 100, 71, 93, 64][i]!, readAt: now - (i + 1) * 7 * DAY + 3 * DAY - [0.1, 0.3, 0.2, 4, 0.2, 9][i]! * HOUR })),
+      ...[0, 1, 2].map((i) => ({ accountId: 'personal', windowId: 'seven_day', resetsAt: now - (i + 1) * 7 * DAY + 2 * DAY, usedPercent: [42, 55, 38][i]!, readAt: now - (i + 1) * 7 * DAY + 2 * DAY - 0.2 * HOUR })),
+    ] }),
     'usage.daily': () => [],
     'time.summary': (p) => summarizeSpans(
       emptyActivity ? [] : [{ id: 't1', kind: 'focus', start: p.from + HOUR, end: p.from + 2 * HOUR, projectId: 'p1', sessionId: 's-cost-1', cli: 'claude', ticketKey: 'IDX-1192', windowId: null, basis: 'exact', cause: null, endCause: null, closedByRestart: false }],

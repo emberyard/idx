@@ -9,7 +9,6 @@ import type { MacActivityStatus } from '@idx/protocol/observability';
 import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
-import { periodWords } from './rangeModel';
 import { LimitsTab } from './LimitsTab';
 import { RangeControl } from './RangeControl';
 import { TimeRegion } from './TimeRegion';
@@ -88,10 +87,6 @@ export function ActivityPage() {
   };
   const atNow = custom ? parseDay(filters.to) >= parseDay(dayString(Date.now())) : filters.offset === 0;
 
-  // Ticket 1559: the scope line. The count is the Past chats index's total once it is ready; unknown (off, building, failed) shows no number.
-  const recall = useAsync(() => client.call('recall.status', {}).catch(() => null), [client]);
-  const savedChats = recall.data && recall.data.enabled && recall.data.state === 'ready' && recall.data.chats > 0 ? recall.data.chats : null;
-
   const projectName = (id: string): string => id;
   const saved = (path: string): void => { toast({ title: A.copy.exported(path) }); };
   const failed = (): void => { toast({ title: A.copy.exportFailed, tone: 'error' }); };
@@ -135,12 +130,8 @@ export function ActivityPage() {
        </div>
       </div>
       <div data-testid="activity-column" className="flex w-full min-w-0 flex-col gap-8 px-page-gutter pt-6 pb-12">
-        <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground">
-          <p data-testid="activity-period-words" className="tabular-nums text-foreground">{periodWords(filters, anchor)}</p>
-          {mac ? <MacScope status={macStatus} /> : (
-            <p>{H.scope}{savedChats !== null ? <> <span data-testid="activity-scope-saved">{H.scopeSaved(savedChats)}</span> <Button look="text" variant="quiet" size="sm" data-testid="activity-scope-open" className="inline-flex" onClick={() => actions.openProjects('past')}>{H.scopeOpen}</Button></> : null}</p>
-          )}
-        </div>
+        {/* ticket 1602: the explainer lines above the numbers are gone; only the Whole Mac notes (what it covers, how far the reading has got) stay, because they change what the numbers mean. */}
+        {mac ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
         {nothing && !(mac && (macStatus?.total ?? 0) > 0) && tab === 'usage' ? <ActivityTeach /> : null}
         <div role="tabpanel" id={`activity-panel-${tab}`} aria-labelledby={`activity-tab-${tab}`} data-testid={`activity-panel-${tab}`}>
           {tab === 'usage' ? <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} />
