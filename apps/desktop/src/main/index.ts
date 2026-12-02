@@ -3,6 +3,7 @@ import { refusedDebugSwitch } from './shell/debug-switches';
 import { createPermissions } from './permissions';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
+import { stallNote } from './host/stall-note.js';
 import { arch, cpus, freemem, homedir, release, totalmem, uptime as osUptime } from 'node:os';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -285,6 +286,8 @@ async function main(): Promise<void> {
       now: Date.now,
       log: createLogger('host'),
       onDown: (reason, pid) => { obs.hostDown(reason, pid); },
+      // IDX-1601: the kill line says what the host was doing (its own stall line) and what this app was waiting on.
+      stallNote: () => stallNote(join(userData, 'logs', 'host.jsonl'), host.inFlightText()),
       // IDX-549: a database the host will not open as it is. Not restarted blindly; the Recovery screen asks the person.
       isFatalExit: (code) => code === DB_SAFETY.exitCode,
       onFatal: () => { recovery.showFromFile(); },
