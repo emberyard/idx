@@ -130,7 +130,7 @@ const ticket = z.string().trim().min(1).max(M.limits.ticketChars);
 
 export const workMethods = {
   'work.list': {
-    params: z.object({ projectId: ProjectFilter, all: z.boolean().optional(), includeDone: z.boolean().optional(), withChats: z.boolean().optional().describe('Also the chats that are working, waiting on the person or active lately and are on no item.'), exceptChatId: Id.optional().describe('A chat left out of the rows (the asking master).'), limit: z.number().int().min(1).max(M.limits.listMax).optional() }).strict(),
+    params: z.object({ projectId: ProjectFilter, all: z.boolean().optional(), includeDone: z.boolean().optional(), withChats: z.boolean().optional().describe('Also the chats that are working, waiting on the person or active lately and are on no item.'), exceptChatId: Id.optional().describe('A chat left out of the rows (the asking master).'), limit: z.number().int().min(1).max(M.limits.listMax).optional(), offset: z.number().int().min(0).optional().describe('Rows to skip (a page after the first).') }).strict(),
     result: z.array(WorkRow),
   },
   'work.get': { params: z.object({ id: Id }).strict(), result: WorkRow },

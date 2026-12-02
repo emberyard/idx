@@ -252,6 +252,28 @@ describe('WorkService', () => {
       expect(svc.find({ query: 'websocket', limit: 1 })).toHaveLength(1);
     });
 
+    it('IDX-1587: a chat with no work item is also found by a word in its TITLE (no text hit needed); a chat on an item is found as the item', () => {
+      const { svc, chat, say } = make();
+      chat('lonely');
+      chat('owned');
+      chat('mixed');
+      const item = svc.create({ title: 'Plain item', ownerChatId: 'owned' });
+      say('m1', 'mixed', 'assistant', 'the Zephyr module is done', 30);
+      const byTitle = svc.find({ query: 'lonely' });
+      expect(byTitle).toHaveLength(1);
+      expect(byTitle[0]).toMatchObject({ kind: 'chat', id: null, matchedOn: 'title', title: 'Chat lonely', excerpt: null, owner: { sessionId: 'lonely' } });
+      // a chat on an item is found through the item, not twice
+      expect(svc.find({ query: 'owned' }).filter((r) => r.kind === 'chat')).toEqual([]);
+      expect(svc.find({ query: 'plain' })[0]).toMatchObject({ id: item.id, matchedOn: 'title' });
+      // a chat found by its title AND its text keeps the quote
+      const both = svc.find({ query: 'mixed' });
+      expect(both).toHaveLength(1);
+      expect(both[0]).toMatchObject({ kind: 'chat', matchedOn: 'title' });
+      expect(svc.find({ query: 'zephyr' })[0]).toMatchObject({ kind: 'chat', matchedOn: 'text', excerptSessionId: 'mixed' });
+      // scope: another project does not match
+      expect(svc.find({ query: 'lonely', projectId: 'p2' })).toEqual([]);
+    });
+
     it('is read-only and never lists a chat that is gone', () => {
       const { svc, chat, say, sessions, db } = make();
       chat('a');
