@@ -23,7 +23,7 @@ export function lastSummaryId(messages: readonly Message[] | undefined): string 
  * ticket 662 / ticket 755: the one clock in the chat header ("Worked 1h 2m", or "Working for 1m 5s" while a turn is open).
  * The hover text has the turns, steps, tokens and cost where the CLI reported them. Read from the host once per finished turn.
  */
-export function MeasuredChip({ sessionId, className }: { sessionId: string; className?: string | undefined }) {
+export function MeasuredChip({ sessionId, className, withSteps = false }: { sessionId: string; className?: string | undefined; /** ticket 1570: the header adds the step count after the time ("Worked 12m · 34 steps"). */ withSteps?: boolean }) {
   const client = useClient();
   const turnKey = useIdx((s) => lastSummaryId(s.messages[sessionId]));
   const kind = useIdx((s) => s.sessions[sessionId]?.kind);
@@ -53,7 +53,7 @@ export function MeasuredChip({ sessionId, className }: { sessionId: string; clas
   const liveClock = running && !waiting;
   const chip = (
     <span data-testid="chat-measured" className={cn('tabular-nums', className)} {...(title ? { 'aria-description': title } : {})} onPointerEnter={readTime} onFocus={readTime}>
-      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockLabel(m?.ms ?? 0, false)}
+      {running ? <OpenClock finishedMs={m?.ms ?? 0} startedAt={startedAt} live={!waiting} /> : chatClockLabel(m?.ms ?? 0, false)}{withSteps && m && m.steps > 0 ? ` \u00b7 ${m.steps === 1 ? '1 step' : `${m.steps} steps`}` : null}
     </span>
   );
   return title && !liveClock ? <Tooltip label={title}>{chip}</Tooltip> : chip;

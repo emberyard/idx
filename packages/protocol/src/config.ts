@@ -2559,8 +2559,22 @@ export const TOP_BAR = {
    * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
    * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
-  panelToggles: ['info', 'browser', 'terminal', 'diff', 'files'] as const,
+  panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
+  /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
+  measuredFrom: 560,
+  /**
+   * IDX-1570: the panels that are not one of the four buttons live under one "More" menu (a menu with the name of each and one line of what it is).
+   * The names are the panels' own (`PANEL_MENU.tabLabel`); `hostLine` is the row of the machine the chat runs on (its name is the row's name).
+   */
+  panelMore: {
+    label: 'More',
+    aria: 'More panels and where this chat runs',
+    menuLabel: 'More panels',
+    what: { diff: 'What this chat changed in files', agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'The project folder', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
+    hostLine: 'Where this chat runs',
+    needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
+  },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
   viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
@@ -14638,6 +14652,8 @@ export const CHAT_TERMINAL = {
   copy: {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',
+    /** IDX-1570: the second part of the Chat | Terminal switch: the agent's own terminal screen (the Terminal PANEL beside the chat is another thing). */
+    terminalLabel: 'Terminal',
     /** ticket 1570: the name of the two-icon Chat | Terminal switch in the top bar and in a chat column. */
     switchLabel: 'Show this chat as',
     chatHint: 'This conversation in the chat view',

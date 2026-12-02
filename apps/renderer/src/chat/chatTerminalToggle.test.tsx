@@ -69,10 +69,10 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     const client = createFakeHost({ 'session.returnToChat': () => ({ ...s, handoff: undefined }) });
     const { user, store } = renderWithIdx(<ChatView />, { client, state: state(s) });
-    const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) });
+    const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel });
     expect(terminal).not.toHaveAttribute('aria-disabled');
-    expect(terminal).toHaveAttribute('aria-description', CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!));
-    expect(tipOf(terminal)).toBe(CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!));
+    expect(terminal.getAttribute('aria-description')).toContain(CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!)); // ticket 1570: the key follows the hint
+    expect(tipOf(terminal)).toContain(CHAT_TERMINAL.copy.hint(CHAT_TERMINAL.name[kind]!));
     expect(terminal).not.toHaveAttribute('title');
     await user.click(terminal);
     await user.click(await screen.findByRole('button', { name: 'Open in terminal' })); // the one-writer heads-up
@@ -91,7 +91,7 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
   it('before the first reply the Terminal segment is disabled and says why; clicking does nothing', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind });
     const { user, store } = renderWithIdx(<ChatView />, { state: state(s) });
-    const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) });
+    const terminal = await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel });
     expect(terminal).toHaveAttribute('aria-disabled', 'true');
     expect(terminal).toHaveAttribute('aria-description', 'After the first reply');
     expect(tipOf(terminal)).toBe('After the first reply');
@@ -104,13 +104,13 @@ describe.each([['grok'], ['cursor'], ['gemini'], ['opencode'], ['kimi']] as cons
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'done', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID, lastEventAt: 5 });
     renderWithIdx(<ChatView />, { state: state(s) });
     expect(await screen.findByRole('radio', { name: 'Chat' })).toBeInTheDocument();
-    expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel })).toBeInTheDocument();
   });
 
   it('mid-reply it is disabled with "Wait for the reply to finish"', async () => {
     const s = makeSession({ id: 's1', projectId: 'p1', profileId: 'pr', kind, status: 'working', providerSessionId: kind === 'gemini' ? `gemini:${ID}` : ID });
     renderWithIdx(<ChatView />, { state: state(s) });
-    expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) })).toHaveAttribute('aria-description', 'Wait for the reply to finish');
-    expect(tipOf(screen.getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel(CHAT_TERMINAL.name[kind]!) }))).toBe('Wait for the reply to finish');
+    expect(await screen.findByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel })).toHaveAttribute('aria-description', 'Wait for the reply to finish');
+    expect(tipOf(screen.getByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel }))).toBe('Wait for the reply to finish');
   });
 });

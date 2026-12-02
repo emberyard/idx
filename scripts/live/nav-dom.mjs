@@ -19,7 +19,8 @@ export function where() {
     sessionId: (s.activeSessionByProject?.[s.activeProjectId ?? ''] ?? null),
     composer: !!document.querySelector('form[aria-label=Composer]'),
     settings: !!document.querySelector('[data-settings-layout]'),
-    panes: [...document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')].map((b) => b.getAttribute('data-panel-toggle')),
+    // ticket 1570: Changes, Agents and Work are rows of the More menu, so they are read from their panes.
+    panes: [...document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')].map((b) => b.getAttribute('data-panel-toggle')).concat(['diff', 'agents', 'work'].filter((name) => document.querySelector(`[data-pane="${name}"]`))),
   };
 }
 
@@ -90,6 +91,13 @@ export function newChatShown() {
 /** Opens one right-side pane ('files', 'diff', 'terminal', 'browser', 'info', 'agents') by its toggle, closing the others first when `only`. */
 export function openPane(pane, only = true) {
   if (only) for (const b of document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')) if (b.getAttribute('data-panel-toggle') !== pane) b.click();
+  // ticket 1570: Changes, Agents and Work are rows of the panel group's More menu, not toggle buttons: open them by the store's own action.
+  if (['diff', 'agents', 'work'].includes(pane) && !document.querySelector(`[data-panel-toggle="${pane}"]`)) {
+    const act = window.__idxTest?.actions;
+    if (!act?.openPanel) return { ok: false, reason: 'no __idxTest.actions.openPanel' };
+    act.openPanel(pane);
+    return { ok: true };
+  }
   const b = document.querySelector(`[data-panel-toggle="${pane}"]`);
   if (!b) return { ok: false, reason: `no [data-panel-toggle=${pane}] (the chat header shows its pane toggles only on a chat)`, toggles: [...document.querySelectorAll('[data-panel-toggle]')].map((e) => e.getAttribute('data-panel-toggle')) };
   if (b.getAttribute('aria-pressed') !== 'true') b.click();
@@ -100,7 +108,10 @@ export function openPane(pane, only = true) {
 export function closePanes() {
   const open = [...document.querySelectorAll('[data-panel-toggle][aria-pressed=true]')];
   for (const b of open) b.click();
-  return { closed: open.length };
+  let closed = open.length;
+  // ticket 1570: panes that are rows of More close with the panel's own action.
+  if (['diff', 'agents', 'work'].some((name) => document.querySelector(`[data-pane="${name}"]`))) { window.__idxTest?.actions?.closePanel?.(); closed += 1; }
+  return { closed };
 }
 
 /** Opens every listed project as a tab (IDX-415: the sidebar lists only those), keeps the one in front. Returns how many are open. */
