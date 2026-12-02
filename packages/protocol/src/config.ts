@@ -2993,6 +2993,21 @@ export const CHAT_INFO = {
     stop: 'Stop',
     stopLabel: (name: string): string => `Stop ${name}`,
     helpers: 'Helpers',
+    /** IDX-1600: the tab's own ... menu (Let this chat start workers, Stop all helpers, Follow, Copy this list) and a row's in-place detail. */
+    menu: 'Work options',
+    stopAll: 'Stop all helpers',
+    copyList: 'Copy this list',
+    follow: 'Follow the helper that works now',
+    detail: {
+      asked: 'Asked to',
+      did: 'What it did',
+      result: 'Result',
+      last: 'Last lines',
+      none: 'Nothing reported yet.',
+      noResult: 'No result yet.',
+      allSteps: (n: number): string => `Show all ${n} step${n === 1 ? '' : 's'}`,
+      hideSteps: 'Show fewer',
+    },
   },
   outputsTab: {
     lead: 'From this chat and its helpers, newest first',
@@ -3221,6 +3236,19 @@ export const CHAT_MENU = {
   more: 'More',
   /** At most this many rows at the top level before the More group (the audit's target). */
   maxTopRows: 12,
+  /**
+   * IDX-1600: the header and sidebar chat menus. Top rows in three groups (This chat, View, Work), then the header's Panels group, then ONE row that
+   * opens the command palette on this chat's actions. Everything the old More list held is in that palette, with the same words and keys.
+   */
+  topRows: 10,
+  groups: { chat: 'This chat', view: 'View', work: 'Work' },
+  panels: 'Panels',
+  phone: 'Phone',
+  allActions: 'All actions\u2026',
+  allActionsHint: 'Search every action for this chat',
+  /** A switch row of the palette's chat actions that is on (Allow phone access). */
+  on: 'On',
+  paletteChat: 'Actions for this chat',
 } as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */
 export type ChatMenuCommand = Extract<(typeof CHAT_ACTIONS)[ChatActionId], { command: string }>['command'];
@@ -11155,7 +11183,7 @@ export const STEP_ROWS = {
   safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
   /** A helper's own commands, folded into one line in the lead chat. */
   helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
-  helperSee: 'see them in the Agents panel',
+  helperSee: 'see them in Work',
   helperName: 'Helper',
   /** Explicit failure markers in a job's captured last lines (checked only when no exit code is known). */
   failureMarkers: [/^\s*EXIT\s+(?!0\b)\d+\s*$/im, /\bexit code\s+(?!0\b)\d+\b/i, /\bCommand failed\b/i, /\bFAILED\b/],
@@ -11165,7 +11193,7 @@ export const STEP_ROWS = {
     needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
     open: 'Open',
-    openLabel: 'Open the Agents panel',
+    openLabel: 'Open the Work list',
   },
 } as const;
 
@@ -16978,7 +17006,7 @@ export const SIMPLER = {
   /** The settings budget: rows shown in all sections together before anything is opened (Advanced folds and lists of accounts, devices or rules not counted). */
   maxVisibleRows: 40,
   /** The chat menu budget: rows at the top level (Copy and More are one row each). */
-  maxMenuRows: 15,
+  maxMenuRows: 10,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
     wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 8 sections. Nothing was deleted.',

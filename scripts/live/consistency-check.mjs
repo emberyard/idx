@@ -185,12 +185,12 @@ try {
   await until('chat header', () => C.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 12000).catch(async (e) => {
     throw new Error(`${e.message} :: ${await C.eval(`(() => { const s = window.__idxTest.getState(); return JSON.stringify({ view: s.view, project: s.activeProjectId, session: s.activeSessionByProject[${JSON.stringify(ids[0])}], has: !!s.sessions[${JSON.stringify(chatId)}], pref: document.querySelectorAll('header').length, text: document.body.innerText.slice(0, 120) }); })()`)}`);
   });
-  const menuTexts = () => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
+  const menuTexts = () => C.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ').trim())`);
   // Ticket 1183: the header and the row keep a short top. Retry, Rewind and Pop out stay under More, still live, still keyed.
   const withMore = async () => {
     const top = await menuTexts();
-    if (!top.some((x) => x === 'More' || x.startsWith('More '))) return top;
-    await C.eval(`(() => { const m = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.replace(/\\s+/g, ' ').trim() === 'More' || e.innerText.trim().startsWith('More')); m?.click(); })()`);
+    if (!top.some((x) => x === 'All actions…' || x.startsWith('More '))) return top;
+    await C.eval(`(() => { const m = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.replace(/\\s+/g, ' ').trim() === 'All actions…' || e.innerText.trim().startsWith('All actions')); m?.click(); })()`);
     await sleep(300);
     const sub = await menuTexts();
     return [...top, ...sub];
@@ -209,7 +209,7 @@ try {
       check(`${theme}: header menu keys: Rename chat ⌘⇧E, Fork chat ⌘⇧D, Archive ⌘⇧⌫, Pop out to new window ⌘⌥N`,
         t.some((x) => x.startsWith('Rename chat') && x.endsWith('⌘⇧E')) && t.some((x) => x.startsWith('Fork chat') && x.endsWith('⌘⇧D')) && t.some((x) => x.startsWith('Archive') && x.endsWith('⌘⇧⌫')) && t.some((x) => x.startsWith('Pop out to new window') && x.endsWith('⌘⌥N')), t);
       check(`${theme}: header menu: Retry last answer, Rewind… and Copy last answer are live for a chat with an answer`,
-        await C.eval(`['Retry last answer', 'Rewind…'].every((l) => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.startsWith(l)); return e && e.getAttribute('aria-disabled') !== 'true'; })`), t);
+        await C.eval(`['Retry last answer', 'Rewind…'].every((l) => { const e = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.startsWith(l)); return e && e.getAttribute('aria-disabled') !== 'true'; })`), t);
       await C.eval(`document.querySelector('[role=menu]').scrollTop = 0`);
       await shot(`chat-menu-header-${theme}`);
       await closeMenu();

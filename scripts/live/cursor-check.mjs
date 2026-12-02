@@ -173,9 +173,9 @@ try {
   const showTerminalItem = async () => {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
     // Show terminal is a top row of the chat menu now (the menu keeps its few verbs on top, the rest under More): look there first, then under More.
-    const find = `(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`;
+    const find = `(() => { const r = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`;
     let item = await M.eval(find);
-    if (!item) { await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300); item = await M.eval(find); }
+    if (!item) { await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300); item = await M.eval(find); }
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     return item;

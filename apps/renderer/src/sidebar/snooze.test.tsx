@@ -91,9 +91,10 @@ describe('snooze in the sidebar', () => {
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
     // Archive is a plain action now (no submenu of wake times), so no "Until it replies" anywhere.
     expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.untilReply })).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.untilReply })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: SNOOZE.copy.menu })).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    await screen.findByRole('textbox', { name: 'Actions for this chat' }, { timeout: 15_000 });
+    expect(screen.queryByRole('option', { name: PUT_AWAY.copy.untilReply })).toBeNull();
+    expect(screen.queryByRole('option', { name: SNOOZE.copy.menu })).toBeNull();
     expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
   });
 
@@ -172,9 +173,10 @@ describe('snooze in the sidebar', () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: base(three(), { snoozes: { b: z('b') } }) });
     await user.click(screen.getByRole('button', { name: new RegExp(SNOOZE.copy.row(1)) }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.back }));
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    await screen.findByRole('textbox', { name: 'Actions for this chat' }, { timeout: 15_000 });
+    expect(screen.queryByRole('option', { name: PUT_AWAY.copy.menu })).toBeNull();
+    await user.click(screen.getByRole('option', { name: PUT_AWAY.copy.back }));
     expect(client.calls.find((c) => c.method === 'snooze.wake')?.params).toEqual({ sessionId: 'b', quiet: true });
   });
 });

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { LIMIT_CARD, LIMIT_REACHED } from '#config';
 import { NoticeRow } from '../chat/AgentActivity';
 import { AgentsBlock } from '../agentruns/AgentsBlock';
-import { RunView } from '../agentruns/RunView';
+import { entryOfRun } from '../agentruns/roster';
+import { RowDetail } from '../info/RowDetail';
 import { runOf } from '../agentruns/runs';
 import type { AccountUsage, Message } from '../host/rpc';
 import { Composer } from '../composer/Composer';
@@ -160,7 +161,7 @@ describe('ticket 314: work that stopped on a limit is reported once, with a manu
     expect(container.querySelector('[data-run-line]')).toHaveTextContent('Stopped at the weekly limit');
     expect(container.textContent).not.toContain('Failed');
     // The opened run says it plainly, with Resume beside it.
-    const opened = renderWithIdx(<RunView run={runOf(item, 0)} index={0} total={1} sessionId="s1" />, { state: base() });
+    const opened = renderWithIdx(<RowDetail e={entryOfRun(runOf(item, 0), { session: undefined, profiles: [], now: 0 })} jobs={[]} sessionId="s1" projectId="p1" at={0} />, { state: base() });
     expect(opened.container.querySelector('[data-run-reason="limit"]')).toHaveTextContent('Stopped at the weekly limit');
     expect(opened.container.querySelector('[data-action="resume"]')).not.toBeNull();
   });

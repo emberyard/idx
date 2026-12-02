@@ -6,8 +6,8 @@ import { BrandIcon } from '../ui/BrandIcon';
 import { earlierLegs, type EarlierLeg } from '../chat/EarlierParts';
 import { latestUsage } from '../chat/usage';
 import { modelLabel } from '../composer/models';
-import { Copy, GitBranch, Laptop, Smartphone } from 'lucide-react';
-import { type MouseEvent, type ReactNode, useMemo, useRef, useState } from 'react';
+import { GitBranch, Laptop } from 'lucide-react';
+import { type MouseEvent, useMemo, useRef, useState } from 'react';
 import { resetText } from '../accounts/meta';
 import { accountTag, withAccount } from '../accounts/shortName';
 import { useBranchBadge, shortBranch, isOwnCopyBranch } from '../chat/branchBadge';
@@ -55,44 +55,27 @@ export function ChatInfoView() {
 export function ChatInfo({ sessionId }: { sessionId: string }) {
   return (
     <div data-testid="chat-info" aria-label={CHAT_INFO.label} className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-4.5 pb-4">
-      <StatusBlock sessionId={sessionId} />
-      <AgentsBlock sessionId={sessionId} />
+      <TopLine sessionId={sessionId} />
       <InfoTabs sessionId={sessionId} />
     </div>
   );
 }
 
-/** The label of a block: 12 px, sentence case, secondary ink. */
-const BLOCK_LABEL = 'type-caption text-muted-foreground';
+// ---------------------------------------------------------------- Top line
 
-/** A block of Details: a 6% hairline above it, a label in secondary ink, then its content. */
-function Block({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} data-info-block={id} className="border-t border-separator py-3.5">
-      <div className="mb-2.5 flex min-h-4 items-center justify-between gap-2">
-        <div role="heading" aria-level={3} className={BLOCK_LABEL}>{title}</div>
-      </div>
-      {children}
-    </section>
-  );
-}
+/** A quiet chip of the top line: state, model, branch. Only a state that needs you (amber) or failed (red) takes colour. */
+const CHIP = 'inline-flex min-h-control-xs min-w-0 max-w-full items-center gap-1 rounded-md bg-overlay-hover px-1.5 type-meta';
 
-/** One row: icon, words, and an optional value or control at the right. 32 px. */
-function Row({ icon, children, end, title }: { icon?: ReactNode; children: ReactNode; end?: ReactNode; title?: string | undefined }) {
-  return (
-    <div className="flex min-h-control-sm min-w-0 items-center gap-2 text-sm" title={title}>
-      {icon ? <span aria-hidden className="inline-grid size-icon shrink-0 place-items-center text-muted-foreground [&_svg]:size-icon">{icon}</span> : null}
-      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-foreground">{children}</div>
-      {end ? <div className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">{end}</div> : null}
-    </div>
-  );
-}
+const legAgent = (name: string): AgentChoice | null => (Object.entries(AGENT_CHOICE_LABEL).find(([, n]) => n === name)?.[0]
+  ?? Object.entries(CLI_MARK.names).find(([, n]) => n === name)?.[0] ?? null) as AgentChoice | null;
 
-// ---------------------------------------------------------------- Status
-
-
-/** The first block of Details, no label: what the chat is doing or waits for, one word in secondary ink and one plain sentence in primary ink. Colour only for a state that needs you or failed. */
-function StatusBlock({ sessionId }: { sessionId: string }) {
+/**
+ * ticket 1600: the top of the column is ONE compact line: the state, the model and the branch, as quiet chips. The sentence under it shows only
+ * for a state that needs you, a limit or a failure. "Runs on" and the phone switch are not here: the phone is the chat menu's Phone entry. An
+ * earlier agent of a chat that went on in other agents (ticket 1266) is still listed under the line, each openable.
+ */
+function TopLine({ sessionId }: { sessionId: string }) {
+  const actions = useActions();
   const asks = useIdx((s) => s.permissions[sessionId]?.length ?? 0);
   const status = useIdx((s) => s.sessions[sessionId]?.status);
   const lastError = useIdx((s) => s.sessions[sessionId]?.lastError);
@@ -110,79 +93,16 @@ function StatusBlock({ sessionId }: { sessionId: string }) {
     const said = (call.call.input as { description?: unknown } | null)?.description;
     return typeof said === 'string' && said.trim() !== '' ? said.trim() : liveStepText(call.call);
   }, [items]);
-  // "Limit reached" is said only when the limit IS reached (the agent refused); a warning that it is near belongs to the Limits block, in amber.
-  const limitOn = reach !== null;
-  const limitTitle = limit !== null && limitIsReached(limit) ? limit.title : LIMIT_REACHED.copy.title(reach?.name ?? '', null);
-  const limitResets = reach?.resetsAt ?? limit?.resetsAt;
-  const c = CHAT_INFO.status;
-  const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'attn' as const, calm: false }
-    : limitOn ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'attn' as const, calm: false }
-    : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'danger' as const, calm: false }
-    : status === 'working' ? { word: c.working, text: step ?? c.workingNoStep, tone: 'none' as const, calm: true }
-    : agentsRunning > 0 ? { word: CHAT_AGENTS.copy.count(agentsRunning), text: CHAT_AGENTS.copy.countText, tone: 'none' as const, calm: false }
-    : { word: c.ready, text: c.readyText, tone: 'none' as const, calm: true };
-  return (
-    <section aria-label="Status" data-info-status data-state={status} data-agents-running={agentsRunning > 0 ? agentsRunning : undefined} className="pb-3.5 pt-1">
-      <p data-info-status-word className={cn('type-ui font-medium', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-foreground')}>{view.word}</p>
-      <p className="type-meta text-muted-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}{view.calm ? ` ${c.nothingNeeded}` : ''}</p>
-    </section>
-  );
-}
-
-const legAgent = (name: string): AgentChoice | null => (Object.entries(AGENT_CHOICE_LABEL).find(([, n]) => n === name)?.[0]
-  ?? Object.entries(CLI_MARK.names).find(([, n]) => n === name)?.[0] ?? null) as AgentChoice | null;
-
-/** The folder's branch and the phone switch, as two flat rows under the agents. (The project folder and "This Mac" say nothing the window does not already.) */
-function EnvironmentRows({ sessionId }: { sessionId: string }) {
-  const actions = useActions();
-  const session = useIdx((s) => s.sessions[sessionId]);
-  const phone = useIdx((s) => s.phone[sessionId]);
-  const badge = useBranchBadge(sessionId);
-  const cardBranch = useIdx((s) => {
-    const id = session?.projectId;
-    const c = id ? s.projectCards[id] : undefined;
-    return c?.git && c.branch ? shortBranch(c.branch) : null;
-  });
-  const phoneCap = useAccountCapabilities(session?.profileId).view('phoneAccess');
-  if (!session) return null;
-  const ownCopy = !!badge && isOwnCopyBranch(badge);
-  const started = session.providerSessionId !== undefined;
-  const phoneOn = phone?.status === 'on' || phone?.status === 'connecting';
-  return (
-    <>
-      {badge ? (
-        ownCopy ? (
-          <Row icon={<GitBranch />} title={CHAT_INFO.env.worktreeHelp}
-            end={badge.dirty ? <span>{CHAT_INFO.env.unsaved}</span> : undefined}>
-            <span>{cardBranch ? branchChipText(cardBranch, true) : CHAT_SURFACE.copy.suffix}</span>
-            {cardBranch ? <IconButton label={COMPOSER.copyBranch} size="xs" variant="quiet" onClick={() => void copyText(cardBranch, 'Branch')}><Copy /></IconButton> : null}
-          </Row>
-        ) : (
-          <Row icon={<GitBranch />} title={[badge.branch, badge.worktree ? CHAT_INFO.env.worktreeHelp : null].filter(Boolean).join(' \u00b7 ')}
-            end={badge.dirty || badge.worktree ? <span>{[badge.worktree ? CHAT_INFO.env.worktree : null, badge.dirty ? CHAT_INFO.env.unsaved : null].filter(Boolean).join(' \u00b7 ')}</span> : undefined}>
-            <Truncate text={shortBranch(badge.branch)} className="min-w-0 flex-1 font-mono text-sm" />
-          </Row>
-        )
-      ) : null}
-      {session.kind === 'claude' ? (
-        <Row icon={<Smartphone />} title={!started ? CHAT_INFO.env.phoneNeedsStart : phoneCap.enabled ? CHAT_INFO.env.phoneHelp : phoneCap.note}
-          end={<Switch aria-label={CHAT_INFO.env.phone} checked={phoneOn} disabled={!started || !phoneCap.enabled} onChange={() => void actions.setPhoneAccess(sessionId, !phoneOn)} />}>
-          <span>{CHAT_INFO.env.phone}</span>
-          {phone?.status === 'connecting' ? <span className="text-muted-foreground">{'\u00b7'} {MCP.statusLabels.pending}</span> : null}
-        </Row>
-      ) : null}
-    </>
-  );
-}
-
-/** The agents of this chat: the one it runs on now, then each earlier one (its own chat, kept and openable). */
-function AgentsBlock({ sessionId }: { sessionId: string }) {
-  const actions = useActions();
   const session = useIdx((s) => s.sessions[sessionId]);
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
   const profiles = useIdx((s) => s.profiles);
   const models = useIdx((s) => s.models);
   const { name: cliName } = useChatCli(sessionId);
+  const badge = useBranchBadge(sessionId);
+  const cardBranch = useIdx((s) => {
+    const c = session?.projectId ? s.projectCards[session.projectId] : undefined;
+    return c?.git && c.branch ? shortBranch(c.branch) : null;
+  });
   // ticket 1266: a chat that went on in other agents lists each leg, oldest first; here the newest comes first.
   const legsKey = useIdx((s) => JSON.stringify(earlierLegs(s, sessionId)));
   const legs = useMemo(() => (JSON.parse(legsKey) as EarlierLeg[]).reverse(), [legsKey]);
@@ -191,30 +111,53 @@ function AgentsBlock({ sessionId }: { sessionId: string }) {
   const picked = useIdx((s) => s.sessions[sessionId]?.model);
   const replied = useIdx((s) => latestUsage(s.messages[sessionId] ?? [])?.model ?? null);
   const nowModel = picked && !isAutoModel(picked) ? picked : replied ?? picked ?? null;
+  // "Limit reached" is said only when the limit IS reached (the agent refused); a warning that it is near belongs to the Limits block, in amber.
+  const limitOn = reach !== null;
+  const limitTitle = limit !== null && limitIsReached(limit) ? limit.title : LIMIT_REACHED.copy.title(reach?.name ?? '', null);
+  const limitResets = reach?.resetsAt ?? limit?.resetsAt;
+  const c = CHAT_INFO.status;
+  const view = asks > 0 ? { word: c.needsYou, text: CHAT_INFO.waiting.you(asks), tone: 'attn' as const }
+    : limitOn ? { word: c.limit, text: limitResets ? `${limitTitle} \u00b7 ${CHAT_INFO.limits.resets(resetText(limitResets, now) ?? '')}` : limitTitle, tone: 'attn' as const }
+    : status === 'error' ? { word: c.failed, text: plainStop(lastError) || CHAT_INFO.waiting.error, tone: 'danger' as const }
+    : status === 'working' ? { word: c.working, text: step ?? c.workingNoStep, tone: 'none' as const }
+    : agentsRunning > 0 ? { word: CHAT_AGENTS.copy.count(agentsRunning), text: CHAT_AGENTS.copy.countText, tone: 'none' as const }
+    : { word: c.ready, text: c.readyText, tone: 'none' as const };
   if (!session) return null;
   const agent = agentOfSession(session, profiles);
+  const branchText = badge ? (isOwnCopyBranch(badge) ? (cardBranch ? branchChipText(cardBranch, true) : CHAT_SURFACE.copy.suffix) : shortBranch(badge.branch)) : null;
+  const modelText = withAccount(agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null), accountTag(profiles.find((p) => p.id === session.profileId), profiles));
   return (
-    <Block id="agents" title={CHAT_INFO.sections.agents}>
-      <ul className="flex flex-col">
-        <li data-agent-leg="current" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
-          {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm" />}
-          {/* ticket 1402: an agent with several accounts names the account this chat runs on ("Claude Opus 5.5 · Dubmate"). */}
-          <Truncate text={withAccount(agentLine(cliName, nowModel ? modelLabel(nowModel, models) : null), accountTag(profiles.find((p) => p.id === session.profileId), profiles))} className="min-w-0 flex-1" />
-          <span className="shrink-0 text-subtle-foreground">{CHAT_INFO.agents.current}</span>
-        </li>
-        {legs.map((l) => {
-          const mark = legAgent(l.cli);
-          return (
-          <li key={l.sessionId} data-agent-leg="earlier" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
-            {mark === 'acp' ? <span aria-hidden className="inline-flex size-4 items-center justify-center type-caption">Aa</span> : mark ? <BrandIcon id={mark} size="icon" /> : <Laptop aria-hidden className="size-icon-sm" />}
-            <Truncate text={agentLine(l.cli, l.model)} className="min-w-0 flex-1" />
-            {project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{CHAT_INFO.agents.open}</TextLink> : null}
-          </li>
-          );
-        })}
-      </ul>
-      <EnvironmentRows sessionId={sessionId} />
-    </Block>
+    <section aria-label="Status" data-info-status data-state={status} data-agents-running={agentsRunning > 0 ? agentsRunning : undefined} className="flex flex-col gap-1.5 pb-3 pt-1">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span data-info-status-word className={cn(CHIP, 'font-medium', view.tone === 'attn' ? 'text-attn-text' : view.tone === 'danger' ? 'text-danger-text' : 'text-foreground')}>{view.word}</span>
+        <span data-agent-leg="current" data-info-model className={cn(CHIP, 'text-muted-foreground')}>
+          {agent ? <CliMark session={session} agent={agent} always bare size="sm" /> : <Laptop aria-hidden className="size-icon-sm shrink-0" />}
+          <Truncate text={modelText} className="min-w-0" />
+        </span>
+        {branchText ? (
+          <span data-info-branch className={cn(CHIP, 'text-muted-foreground')} title={[badge!.branch, badge!.worktree ? CHAT_INFO.env.worktreeHelp : null, badge!.dirty ? CHAT_INFO.env.unsaved : null].filter(Boolean).join(' \u00b7 ')}>
+            <GitBranch aria-hidden className="size-icon-sm shrink-0" />
+            <Truncate text={branchText} className="min-w-0 font-mono" />
+            {badge!.dirty ? <span aria-hidden className="shrink-0 text-subtle-foreground">{'\u00b7'} {CHAT_INFO.env.unsaved}</span> : null}
+          </span>
+        ) : null}
+      </div>
+      {view.tone !== 'none' ? <p data-info-status-text className="type-meta text-muted-foreground">{/[.!?]$/.test(view.text) ? view.text : `${view.text}.`}</p> : null}
+      {legs.length > 0 ? (
+        <ul className="flex flex-col">
+          {legs.map((l) => {
+            const mark = legAgent(l.cli);
+            return (
+              <li key={l.sessionId} data-agent-leg="earlier" className="flex h-7.5 min-w-0 items-center gap-2.5 type-meta text-muted-foreground">
+                {mark === 'acp' ? <span aria-hidden className="inline-flex size-4 items-center justify-center type-caption">Aa</span> : mark ? <BrandIcon id={mark} size="icon" /> : <Laptop aria-hidden className="size-icon-sm" />}
+                <Truncate text={agentLine(l.cli, l.model)} className="min-w-0 flex-1" />
+                {project ? <TextLink onClick={() => void actions.openChat(project.id, l.sessionId)}>{CHAT_INFO.agents.open}</TextLink> : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
