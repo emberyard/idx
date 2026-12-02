@@ -51,7 +51,10 @@ export interface ProjectMap { byPath(folder: string): { id: string; name: string
 
 export type Describe = (cli: string, nativeId: string) => { id: string; title: string } | undefined;
 
-export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityResult, projects: ProjectMap, q: ActivityQuery, now: number, describe?: Describe): ActivityResult {
+export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityResult, projectsIn: ProjectMap, q: ActivityQuery, now: number, describe?: Describe): ActivityResult {
+  // IDX-1601: a folder is looked up once per question (the host's lookup reads the project list each time, and a question asks it once per saved chat day).
+  const seenFolders = new Map<string, { id: string; name: string } | undefined>();
+  const projects: ProjectMap = { byPath: (folder) => { if (!seenFolders.has(folder)) seenFolders.set(folder, projectsIn.byPath(folder)); return seenFolders.get(folder); } };
   const until = q.untilMs ?? now + 1;
   const span = Math.max(1, until - q.sinceMs);
   const base = ledger(q);

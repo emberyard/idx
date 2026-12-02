@@ -26,6 +26,21 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('HostConnection', () => {
+  it('names the calls it is waiting on, oldest first, and forgets them when they end (IDX-1601)', async () => {
+    let release: (v: unknown) => void = () => undefined;
+    const c: RpcLike = { call: (method) => (method === 'project.list' ? new Promise((r) => { release = r; }) : Promise.resolve([])), on: () => () => undefined, onClose: () => undefined, close: () => undefined };
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(host.inFlightText()).toBe('');
+    const waiting = host.projectList();
+    await Promise.resolve();
+    vi.setSystemTime(Date.now() + 14_200);
+    expect(host.inFlightText()).toMatch(/^project\.list 14\.[0-9] s$/);
+    release({ projects: [] });
+    await waiting;
+    expect(host.inFlightText()).toBe('');
+  });
+
   it('maps window.list and drops malformed rows', async () => {
     const c = fakeClient({ 'window.list': [rawWindow, { id: 3 }] });
     const host = new HostConnection(() => c, 1000);
