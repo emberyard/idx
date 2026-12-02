@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { HOME_PAGE } from '@idx/protocol/config-home';
 import type { ChatResult } from '@idx/protocol/schemas';
@@ -7,6 +7,8 @@ import { makeAttention, makePermission, makeProject, makeSession } from '../test
 import { renderWithIdx } from '../test/render';
 import { InboxPage } from './InboxPage';
 import { finishedLine, needsAsk } from './inboxModel';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { useLabsStore } from '../store/labs';
 
 /** IDX-1602 part A: Home is one list in three groups (Needs you, Working, Finished today). */
 
@@ -133,5 +135,45 @@ describe('IDX-1602 Home: the words of a row (pure)', () => {
     expect(finishedLine({ spokenSummary: 'Did it. More.', outcome: 'done' })).toBe('Did it.');
     expect(finishedLine({ spokenSummary: null, outcome: 'done' })).toBe(L.noSummary);
     expect(finishedLine({ spokenSummary: null, outcome: 'failed' })).toBe(HOME_PAGE.copy.failedLine);
+  });
+});
+
+describe('ticket 1602: Ready for review (a work item whose owner chat finished its turn)', () => {
+  const lab = (on: boolean) => useLabsStore.setState({ snapshot: { features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: on ? ('on' as const) : ('off' as const), projects: [], cap: null }] }, load: 'ready' });
+  const update = (itemId: string, sessionId: string | null, kind: 'review' | 'done' | 'needs_you' = 'review') => ({ id: `u-${itemId}`, itemId, title: `Item ${itemId}`, kind, at: NOW - 20 * MIN, projectId: 'p1', sessionId });
+  const host = (updates: ReturnType<typeof update>[], results: ChatResult[] = []) => createFakeHost({ 'session.results': () => results, 'work.updates': () => ({ asOf: NOW, groups: [{ from: NOW, to: NOW, updates }] }), 'work.countsByProject': () => [] });
+
+  it('a review update is a line in Finished today with its own word and a Review action that opens the owner chat; the count includes it', async () => {
+    lab(true);
+    const owner = makeSession({ id: 'o1', projectId: 'p1', title: 'Footer work', status: 'idle' });
+    const { store } = renderWithIdx(<InboxPage />, { client: host([update('i1', 'o1'), update('i2', null, 'done')]), state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { o1: owner }, view: 'home' } });
+    const row = await screen.findByTestId('home-ready-row');
+    expect(row).toHaveAttribute('data-item', 'i1');
+    expect(within(row).getByTestId('row-ready-word')).toHaveTextContent('Ready for review');
+    expect(within(row).getByTestId('row-outcome')).toHaveTextContent('Item i1');
+    expect(screen.getAllByTestId('home-ready-row')).toHaveLength(1); // only a review update, never done or needs-you ones
+    expect(screen.getByTestId('home-count-done')).toHaveTextContent('1');
+    fireEvent.click(within(row).getByTestId('row-review'));
+    await waitFor(() => expect(store.getState().view).toBe('chat'));
+    lab(false);
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
+  });
+  it('a chat that already has its own Finished today row is not listed twice, and the switch Off asks nothing', async () => {
+    lab(true);
+    const owner = makeSession({ id: 'o1', projectId: 'p1', title: 'Footer work', status: 'idle' });
+    const c = host([update('i1', 'o1')], [result('o1')]);
+    renderWithIdx(<InboxPage />, { client: c, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { o1: owner }, view: 'home' } });
+    await waitFor(() => expect(screen.getAllByTestId('inbox-done-row')).toHaveLength(1));
+    expect(screen.queryByTestId('home-ready-row')).toBeNull();
+    lab(false);
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
+  });
+  it('with the work list switch off no review line is asked for', async () => {
+    lab(false);
+    const c = host([update('i1', null)]);
+    renderWithIdx(<InboxPage />, { client: c, state: { connection: 'open', projects: P, windowProjectIds: ['p1'], sessions: { x: makeSession({ id: 'x', projectId: 'p1', status: 'working' }) }, view: 'home' } });
+    await act(async () => { await Promise.resolve(); });
+    expect(c.calls.some((x) => x.method === 'work.updates')).toBe(false);
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
   });
 });

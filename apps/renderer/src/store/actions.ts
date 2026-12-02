@@ -1524,6 +1524,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (id === null) { try { id = (await client.call('master.get', { projectId })).sessionId; } catch { id = null; } }
       if (id !== null) { await api.openChat(projectId, id); return; }
       await beginInProject(projectId);
+      // ticket 1602: asked from a window that does not hold the project (a popped-out CEO window), main opened the project where it belongs: the draft is not made here.
+      if (!get().windowProjectIds.includes(projectId)) return;
       set({ masterPending: { projectId } });
     },
     async openAppMaster() {
