@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { RecallHit } from '../host/rpc';
 import { makeProject, makeSession } from '../test/fixtures';
-import {
-  plainPreview, bulkPlan, EMPTY_SELECTION, filterChats, filterCounts, keepShown, listChats, liveItems, NO_PROJECT, selectAll, selectRange, toggleOne, toItem,
-} from './allChats';
+import { filterCounts, listChats, liveItems, plainPreview, toOutsideItem } from './allChats';
 
 const now = 1_800_000_000_000;
 const projects = {
@@ -25,68 +24,47 @@ const sessions = {
   z: s('z', 'gone', 'In an archived project', 1),
 };
 const waiting = new Set(['d']);
-const items = liveItems({ sessions, projects, pendingArchive: { y: true }, profiles: [] }, waiting, new Set(['a']));
-const ids = (list: { id: string }[]) => list.map((c) => c.id);
-const q = { filter: 'all' as const, projectId: null, agent: null, query: '' };
-
-describe('ticket 1264 All chats: what is listed', () => {
-  it('every chat in every project, never a terminal, an archived chat, one being archived or one in an archived project', () => {
-    expect(ids(items).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
-    expect(items.find((c) => c.id === 'e')).toMatchObject({ quick: true, projectName: 'No project' });
-    expect(items.find((c) => c.id === 'a')).toMatchObject({ settled: true, waiting: false });
-  });
-  it('sorts by latest activity first (default), by name, by project (no project last)', () => {
-    expect(ids(listChats(items, q, 'recent'))).toEqual(['b', 'e', 'a', 'c', 'd']);
-    expect(ids(listChats(items, q, 'name'))).toEqual(['b', 'd', 'a', 'e', 'c']);
-    expect(ids(listChats(items, q, 'project'))).toEqual(['c', 'd', 'b', 'a', 'e']);
-  });
-  it('filters: Active = working or waiting; Needs you; Pinned; Settled; Archived lists archived chats only', () => {
-    expect(ids(filterChats(items, { ...q, filter: 'active' })).sort()).toEqual(['b', 'd']);
-    expect(ids(filterChats(items, { ...q, filter: 'needsYou' }))).toEqual(['d']);
-    expect(ids(filterChats(items, { ...q, filter: 'pinned' }))).toEqual(['c']);
-    expect(ids(filterChats(items, { ...q, filter: 'settled' }))).toEqual(['a']);
-    expect(filterChats(items, { ...q, filter: 'archived' })).toEqual([]);
-    const archived = [toItem(sessions.x, projects.p1, waiting, [])];
-    expect(ids(filterChats(archived, { ...q, filter: 'archived' }))).toEqual(['x']);
-    expect(filterChats(archived, q)).toEqual([]);
-  });
-  it('the project filter (one project, or No project) and the CLI filter narrow the list and the counts', () => {
-    expect(ids(filterChats(items, { ...q, projectId: 'p2' })).sort()).toEqual(['c', 'd']);
-    expect(ids(filterChats(items, { ...q, projectId: NO_PROJECT }))).toEqual(['e']);
-    expect(filterChats(items, { ...q, agent: 'gemini' })).toEqual([]);
-    expect(filterCounts(items, 'p2', null)).toMatchObject({ all: 2, active: 1, needsYou: 1, pinned: 1, settled: 0 });
-  });
-  it('search: every word must match, in the title, project, first message or CLI; a message hit from the index counts too', () => {
-    expect(ids(filterChats(items, { ...q, query: 'billing' })).sort()).toEqual(['b', 'c', 'd']); // b by title, c and d by project
-    expect(ids(filterChats(items, { ...q, query: 'striped rows' }))).toEqual(['c']);
-    expect(ids(filterChats(items, { ...q, query: 'nothing here' }))).toEqual([]);
-    expect(ids(filterChats(items, { ...q, query: 'nothing here', hits: new Map([['a', '…nothing here…']]) }))).toEqual(['a']);
-  });
+const st = { sessions, projects, pendingArchive: { y: true }, profiles: [] };
+const items = liveItems(st, waiting);
+const hit = (id: string, over: Partial<RecallHit> = {}): RecallHit => ({
+  id, cli: 'claude', nativeId: `n-${id}`, title: `Outside ${id}`, folder: '/code/idx', startedAt: now - 9e6, updatedAt: now - 3 * 60_000, agent: false,
+  seq: 0, role: 'user', snippet: 'first words', matches: [], hits: 0, ts: 0, repeats: [], ...over,
 });
+const ids = (list: { id: string }[]) => list.map((c) => c.id);
 
-describe('ticket 1264 All chats: select many', () => {
-  const order = ['b', 'e', 'a', 'c', 'd'];
-  it('a click toggles one and sets the anchor; Shift-click adds the range from the anchor; ⌘A all, again none', () => {
-    let sel = toggleOne(EMPTY_SELECTION, 'e');
-    sel = selectRange(sel, order, 'c');
-    expect([...sel.ids].sort()).toEqual(['a', 'c', 'e']);
-    expect(sel.anchor).toBe('e');
-    sel = toggleOne(sel, 'a');
-    expect([...sel.ids].sort()).toEqual(['c', 'e']);
-    expect([...selectAll(sel, order).ids].sort()).toEqual([...order].sort());
-    expect(selectAll(selectAll(sel, order), order).ids.size).toBe(0);
-    expect([...selectRange(EMPTY_SELECTION, order, 'a').ids]).toEqual(['a']); // no anchor: just that one
+describe('ticket 1580 All chats: what is listed', () => {
+  it('every chat in every project, never a terminal, an archived chat, one being archived or one in an archived project; one project when asked', () => {
+    expect(ids(items).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(ids(liveItems(st, waiting, 'p2')).sort()).toEqual(['c', 'd']);
+    expect(items.find((c) => c.id === 'e')).toMatchObject({ quick: true, projectName: 'No project', kind: 'app' });
   });
-  it('a filter change keeps only the chats still shown (never acts on rows you cannot see)', () => {
-    const sel = selectAll(EMPTY_SELECTION, order);
-    expect([...keepShown(sel, ['a', 'c']).ids].sort()).toEqual(['a', 'c']);
-    expect(keepShown(sel, order)).toBe(sel);
+  it('the line under a title is the summary or the stored preview, and nothing when there is none (never invented)', () => {
+    expect(items.find((c) => c.id === 'c')?.summary).toBe('make the table rows striped');
+    expect(items.find((c) => c.id === 'a')?.summary).toBe('');
+    expect(toOutsideItem(hit('1')).summary).toBe('');
   });
-  it('the bulk plan: pin the unpinned, unpin the pinned, archive all but working chats (counted), restore archived ones', () => {
-    const plan = bulkPlan(items, new Set(['a', 'b', 'c']));
-    expect(plan).toEqual({ pin: ['a', 'b'], unpin: ['c'], archive: ['a', 'c'], restore: [], workingLeft: 1 });
-    const archived = [toItem(sessions.x, projects.p1, waiting, [])];
-    expect(bulkPlan(archived, new Set(['x']))).toEqual({ pin: [], unpin: [], archive: [], restore: ['x'], workingLeft: 0 });
+  it('an outside chat is marked outside, carries its CLI and folder, and is newest-first among the rest', () => {
+    const o = toOutsideItem(hit('1'));
+    expect(o).toMatchObject({ kind: 'outside', agent: 'claude', projectName: 'idx', pinned: false, waiting: false });
+    expect(ids(listChats([...items, o], { filter: 'all', query: '' }))).toEqual(['b', 'e', 'outside:1', 'a', 'c', 'd']);
+  });
+  it('filters: In the app, Outside, Needs you, Pinned', () => {
+    const all = [...items, toOutsideItem(hit('1'))];
+    expect(ids(listChats(all, { filter: 'app', query: '' })).sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(ids(listChats(all, { filter: 'outside', query: '' }))).toEqual(['outside:1']);
+    expect(ids(listChats(all, { filter: 'needsYou', query: '' }))).toEqual(['d']);
+    expect(ids(listChats(all, { filter: 'pinned', query: '' }))).toEqual(['c']);
+  });
+  it('search: every word must match in the title or the one line of what the chat did', () => {
+    expect(ids(listChats(items, { filter: 'all', query: 'billing' }))).toEqual(['b']);
+    expect(ids(listChats(items, { filter: 'all', query: 'striped rows' }))).toEqual(['c']);
+    expect(listChats(items, { filter: 'all', query: 'nothing here' })).toEqual([]);
+  });
+  it('the pills count what the list shows; the index count stands in for outside chats not read yet', () => {
+    const all = [...items, toOutsideItem(hit('1'))];
+    expect(filterCounts(all)).toEqual({ all: 6, app: 5, outside: 1, needsYou: 1, pinned: 1 });
+    expect(filterCounts(all, '', 35)).toEqual({ all: 40, app: 5, outside: 35, needsYou: 1, pinned: 1 });
+    expect(filterCounts(all, 'billing', 35)).toMatchObject({ all: 1, outside: 0 });
   });
 });
 

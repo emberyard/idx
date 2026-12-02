@@ -3,7 +3,7 @@ import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, LayoutList, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -26,6 +26,8 @@ import { SidebarHold, useSidebarHold } from './stableOrder';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
+import { NeedsYouSection } from './NeedsYouSection';
+import { SidebarSwitchRow, useSidebarSide } from './SidebarSwitch';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { NestEngine } from './NestRows';
@@ -74,6 +76,7 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
+  const side = useSidebarSide();
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
   const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
@@ -107,6 +110,8 @@ export function Sidebar() {
     <SidebarHold.Provider value={hold}>
       <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
+        {/* ticket 1563: the Chats | Projects switch, in its own row only when it did not fit in the window's top row (the shell says so). */}
+        {focused ? null : <SidebarSwitchRow />}
         {focused ? <ProjectSwitcher projectId={focused} /> : (
           <div className="flex flex-col pr-2 pl-3 pt-2">
             {/* ticket 1388: New chat is always the start screen the app opens on (no project, with Recent), the same as ⌘N and the rail button; a project's own
@@ -116,9 +121,7 @@ export function Sidebar() {
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Owner pick (27 Nov): the top is New chat, Search and Projects. Inbox and Activity are icons in the foot, each one entry. */}
-            <NavItem roving testId="nav-projects" icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('projects.go').label}
-              keys={keysFor('projects.go')} hideKey current={onProjects} onClick={() => actions.openProjects()} />
+            {/* ticket 1563: the top is New chat and Search; the Projects page link is the Projects label of the Projects side (⌘0 and ⌘K still open the page). Inbox and Activity are icons in the foot. */}
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
@@ -132,6 +135,8 @@ export function Sidebar() {
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
           {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
+          {/* ticket 1563: Needs you stays at the top on both sides. */}
+          {turnFiltered || focused ? null : <NeedsYouSection />}
           {turnFiltered ? null : <PinnedSection />}
           {turnFiltered ? null : <UserSections />}
           {turnFiltered ? <TurnList /> : null}
@@ -146,11 +151,15 @@ export function Sidebar() {
               </>
             ) : (
               <>
-                {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
-                <OtherProjects currentId={null} labelled />
-                <ChatsList labelled />
-                {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
-                <EmptyChatsOffer />
+                {/* ticket 1563: one side at a time. Projects = every open project (one row: its chevron and name; the one with the chat on screen is open); Chats = the chats with no
+                    project, one plain recent list ending in the "All chats · N" line. */}
+                {side === 'projects' ? <OtherProjects currentId={null} labelled /> : (
+                  <>
+                    <ChatsList labelled />
+                    {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
+                    <EmptyChatsOffer />
+                  </>
+                )}
               </>
             )}
           </div>

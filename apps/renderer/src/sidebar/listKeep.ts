@@ -23,6 +23,3 @@ export function keepIds(list: string, ids: Iterable<string>): ReadonlySet<string
 
 /** Tests only. */
 export const resetKept = (): void => kept.clear();
-
-/** ticket 1571: what one list has kept so far, read only (the sets only ever grow in `keepIds`). */
-export const keptIn = (list: string): ReadonlySet<string> => kept.get(list) ?? new Set<string>();

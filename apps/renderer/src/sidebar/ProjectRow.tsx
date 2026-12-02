@@ -36,7 +36,6 @@ import type { MoveTo } from './manualOrder';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, type RowReorder, useReorderTarget } from './reorder';
 import { ChatListTail, useProjectChatList } from './ChatListTail';
-import { useProjectTucked } from './useProjectTucked';
 import { useRowFlip } from './rowFlip';
 
 import { rollupFor, useAttentionByProject } from '../store/attention';
@@ -105,12 +104,9 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const actions = useActions();
   const store = useIdxStore();
   const openIn = useOpenInEntries();
-  const storedExpanded = useIdx((s) => s.nav.expanded.includes(project.id));
+  const expanded = useIdx((s) => s.nav.expanded.includes(project.id));
   const active = useIdx((s) => s.activeProjectId === project.id && s.view === 'chat');
   const activeSession = useIdx((s) => (s.activeProjectId === project.id ? selectActiveSessionId(s) : null));
-  // ticket 1571: a project whose chats are all tucked away shows closed (its stored fold is kept; a hand-open is remembered in `tuckOpened`).
-  const tucked = useProjectTucked(project.id, activeSession, now);
-  const expanded = storedExpanded && !tucked;
   const sessions = useIdx((s) => s.sessions);
   const pending = useIdx((s) => s.pendingArchive);
   const attention = useIdx((s) => s.attention);
@@ -141,18 +137,12 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   useRowFlip(listRef, shown.map(({ x }) => x.id).join('\n'));
   const move = (id: string, to: MoveTo) => { if (reorder) moveInList(actions, reorder.list, reorder.visible, id, to); };
   const target = useReorderTarget(reorder, project.id, move);
-  // ticket 1571: opening a project that is closed only because its chats are tucked away is the person's own choice: remembered, and it wins until the project has new activity.
-  const toggleFold = (want?: boolean) => {
-    const open = want ?? !expanded;
-    if (open) usePrefs.getState().update({ tuckOpened: { ...usePrefs.getState().tuckOpened, [project.id]: Date.now() } });
-    actions.toggleExpanded(project.id, open);
-  };
   // ticket 165: ⌘-click opens it in a new window, ⌥-click brings it here (it moves; one project, one window).
   const open = (e: { metaKey: boolean; altKey: boolean }) => {
     if (e.metaKey) { void actions.openProjectWindow(project.id); return; }
     if (e.altKey) { void actions.bringProjectHere(project.id); return; }
     // ticket 1183 (UX-17): the project line toggles its chats in place, in every view; a chat row opens the chat. The tree is the same wherever you are.
-    toggleFold();
+    actions.toggleExpanded(project.id);
   };
   // Design v5: a folded project shows at its right the one roll-up mark of the chats inside it (needs you beats failed beats working), else how many chats it holds;
   // an open project shows neither (its chats carry their own marks).
@@ -212,8 +202,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
             onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
               if (isContextMenuKey(e)) { e.preventDefault(); setMenuOpen(true); return; }
               // ticket 249: → opens the project's chats in place, ← closes them (the chevron does the same with the mouse).
-              if (e.key === 'ArrowRight' && !expanded) { e.preventDefault(); toggleFold(true); }
-              else if (e.key === 'ArrowLeft' && expanded) { e.preventDefault(); toggleFold(false); }
+              if (e.key === 'ArrowRight' && !expanded) { e.preventDefault(); actions.toggleExpanded(project.id, true); }
+              else if (e.key === 'ArrowLeft' && expanded) { e.preventDefault(); actions.toggleExpanded(project.id, false); }
             },
           }}
         />
@@ -233,7 +223,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
-          <ChatListTail projectId={project.id} listed={shown.length} total={shown.length + sections.snoozed.length + sections.parked.length + sections.tucked.length} moreCount={sections.more.length} older={sections.parked} tucked={sections.tucked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
+          <ChatListTail projectId={project.id} listed={shown.length} total={shown.length + sections.snoozed.length + sections.parked.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 && triesFor(project.id).length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}

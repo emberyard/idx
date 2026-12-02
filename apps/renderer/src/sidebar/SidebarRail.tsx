@@ -1,6 +1,6 @@
 import { APP_MEMORY, keysFor, LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 import { attentionBadge } from '@idx/protocol/chat-facts';
-import { Bell, BookOpen, Gauge, LayoutList, PanelLeft, Settings, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, Gauge, LayoutList, Settings, SquarePen } from 'lucide-react';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { type ReactNode, useMemo } from 'react';
 import { useNeedsYouList } from '../store/attention';
@@ -10,7 +10,7 @@ import { IconButton, Tooltip } from '../ui';
 
 /**
  * ticket 1183 (R2A2, R2-22, UX-58): under `LAYOUT.sidebar.narrowBelow` the sidebar is an ICON RAIL, not a toggle that hides it: the navigation icons, the
- * Needs you count (on the Inbox icon: the one count), a mark per open project and Settings, each with a tooltip. The top button (or ⌘B) opens the full
+ * Needs you count (on the Inbox icon: the one count), a mark per open project and Settings, each with a tooltip. The window's one sidebar button (or ⌘B) opens the full
  * sidebar over the page; a click on any icon acts at once. One column of 36 px targets, no text, so a title is never cut to three letters.
  */
 function RailButton({ label, keys, selected = false, onClick, children, testId }: { label: string; keys?: string | undefined; selected?: boolean; onClick: () => void; children: ReactNode; testId?: string }) {
@@ -24,7 +24,8 @@ function RailButton({ label, keys, selected = false, onClick, children, testId }
   );
 }
 
-export function SidebarRail({ onExpand }: { onExpand: () => void }) {
+/** ticket 1581: the rail has no button of its own for the sidebar; the one button is the window chrome's. */
+export function SidebarRail() {
   const actions = useActions();
   const waiting = useNeedsYouList();
   const failed = waiting.filter((i) => i.waiting.cause === 'error').length;
@@ -42,7 +43,6 @@ export function SidebarRail({ onExpand }: { onExpand: () => void }) {
       className="surface-grain flex h-full shrink-0 flex-col items-center gap-1 border-r border-sidebar-border bg-sidebar pb-2 text-sidebar-foreground">
       {/* The window buttons sit in this strip (it drags the window); nothing else does. */}
       <div aria-hidden className="app-drag traffic-row w-full shrink-0" />
-      <RailButton label="Open sidebar" keys={keysFor('sidebar.toggle')} testId="rail-expand" onClick={onExpand}><PanelLeft aria-hidden className={icon} /></RailButton>
       <RailButton label="New chat" keys={keysFor('chat.new')} selected={onNewChat} testId="rail-new-chat" onClick={() => void actions.newChat()}><SquarePen aria-hidden className={icon} /></RailButton>
       <RailButton label={n > 0 ? `${shortcutInfo('inbox.go').label}, ${badge.title}` : shortcutInfo('inbox.go').label} keys={keysFor('inbox.go')} selected={view === 'home'} testId="rail-inbox" onClick={() => actions.openHome()}>
         <Bell aria-hidden className={icon} />

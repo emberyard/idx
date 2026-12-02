@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { SETTING_HOMES, SETTINGS_NAV } from '#config';
+import { CHAT_LIST, SETTING_HOMES, SETTINGS_NAV } from '#config';
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { Sidebar } from '../sidebar/Sidebar';
 import { createFakeHost } from '../test/fakeHost';
@@ -142,7 +142,7 @@ describe('IDX-1165: the row components', () => {
     await user.clear(box);
     await user.tab();
     expect(usePrefs.getState().chatListPerProject).toBeNull();
-    expect(box).toHaveAttribute('placeholder', '10');
+    expect(box).toHaveAttribute('placeholder', String(CHAT_LIST.perProject));
   });
   it('a text row commits on Enter and Esc puts the saved value back', async () => {
     const client = host({ bypassNoticeKeyFile: '/a' });

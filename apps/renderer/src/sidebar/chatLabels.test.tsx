@@ -11,9 +11,6 @@ import { usePrefs } from '../theme/prefs';
 import { labelsMeta } from './aboutLine';
 import { Sidebar } from './Sidebar';
 
-// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
-
 /* IDX-702 (C1): rule-read labels on the sidebar row, the header chips and the ⌘K filters. */
 const now = Date.now();
 const LABELS = { ticket: 'IDX-123', branch: 'feat/IDX-123-sidebar', areas: ['apps/host'], cli: 'claude', pr: 9, did: { files: 7, add: 210, del: 40 } };

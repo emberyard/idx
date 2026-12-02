@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ALL_CHATS, PROJECTS_PAGE, SEARCH } from '#config';
+import { ALL_CHATS, SEARCH } from '#config';
 import { AllChatsPage } from '../browse/AllChatsPage';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -21,14 +21,11 @@ describe('IDX-1497 search says how it matches and what it does not search', () =
     expect(screen.getByTestId('palette-empty')).toHaveTextContent(SEARCH.copy.notSearched);
   });
 
-  it('All chats: one quiet way to the chats run in terminals and other apps; a search with no hit says what is not searched', async () => {
-    const { user, store } = renderWithIdx(<AllChatsPage />, {
+  it('All chats: a search with no hit says what is not searched', async () => {
+    const { user } = renderWithIdx(<AllChatsPage />, {
       state: { recentLoad: { status: 'ready', error: null }, projects, sessions, view: 'chats', chatsFor: null },
     });
     await user.type(screen.getByRole('searchbox', { name: ALL_CHATS.copy.search }), 'zzqqzz');
     expect(await screen.findByText(SEARCH.copy.notSearched)).toBeInTheDocument();
-    await user.click(screen.getByTestId('all-chats-past'));
-    expect(screen.getByTestId('all-chats-past')).toHaveTextContent(PROJECTS_PAGE.chatFilters.saved);
-    expect(store.getState()).toMatchObject({ view: 'projects', projectsTab: 'past' });
   });
 });
