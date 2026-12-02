@@ -49,7 +49,7 @@ function Item({ row }: { row: WorkRow }) {
 export function AppMasterWorkPanel() {
   const on = useMasterOn();
   const counts = useWorkCountsAll(on);
-  const rows = useWorkRows(MASTER_CHAT.appMaster.key, on);
+  const rows = useWorkRows(MASTER_CHAT.appMaster.key, on, true);
   const groups = useMemo(() => (Array.isArray(rows) ? grouped(rows) : []), [rows]);
   if (!on) return null;
   return (

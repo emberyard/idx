@@ -55,6 +55,7 @@ import { TryPage } from '../compare/TryPage';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { AGENT_CHOICE_LABEL } from '@idx/protocol/config';
 import { MasterChatContext } from '../master/MasterChatContext';
+import { MasterDigest } from '../master/MasterDigest';
 import { useMasterHere } from '../master/useMaster';
 
 export function ChatView() {
@@ -228,6 +229,8 @@ export function ChatView() {
           className={cn('min-h-0 overflow-y-auto [overflow-anchor:none]', (home && !draftSending) || (centred && !sessionId) ? 'flex-initial' : 'flex-1 basis-0', (centred || hug) && 'flex flex-col justify-end')}>
           {draftSending && draftOutKey !== null ? <DraftOutgoing outKey={draftOutKey} /> : home ? <HomeHero /> : empty && sessionId ? <NewChatHero project={project} /> : empty ? <HomeHero inProject /> : <ErrorBoundary label="The transcript"><MasterChatContext.Provider value={masterHere.master}><Transcript sessionId={sessionId} /></MasterChatContext.Provider></ErrorBoundary>}
           </div>
+          {/* ticket 1587 slice 6: what reached the master (one digest card per burst), in a strip above the message box so it never changes the transcript's scroll; display only. */}
+          {masterHere.master && !masterHere.draft && sessionId && projectId && !empty ? <ErrorBoundary label="What reached you"><MasterDigest sessionId={sessionId} projectId={projectId} /></ErrorBoundary> : null}
           {!centred && follow.showJump ? <JumpToLatest onJump={follow.jump} count={follow.newCount} /> : null}
         </div>
         {!centred && sessionId && !empty ? <PromptRail scroller={scroller} /> : null}

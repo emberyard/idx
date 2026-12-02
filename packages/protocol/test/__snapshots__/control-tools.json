@@ -662,6 +662,12 @@
           "minLength": 1,
           "maxLength": 40
         },
+        "group": {
+          "description": "A group name: items with the same name are shown together.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
         "chatId": {
           "description": "The chat that owns this piece of work. Not this chat itself.",
           "type": "string",
@@ -716,6 +722,19 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "description": "A group name; null removes it.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
             },
             {
               "type": "null"
@@ -852,6 +871,12 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "itemId": {
+          "description": "An existing work item id: the worker joins that item as its owner. Empty = the app adds a new item for the worker.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
         "workers": {
           "description": "Several workers in one call. One approval covers them.",
           "minItems": 1,
@@ -889,6 +914,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
+              },
+              "itemId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               }
             },
             "required": [

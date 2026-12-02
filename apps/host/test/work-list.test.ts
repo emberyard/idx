@@ -32,6 +32,25 @@ describe('migration v64 (IDX-1587)', () => {
     db.close();
   });
 
+  it('v66 (finish): a thread name, the item a worker joins and a review update kind; old updates and rows are kept', () => {
+    const db = new Database(':memory:');
+    const V66 = migrations.length - 1;
+    for (let v = 0; v < V66; v++) db.exec(migrations[v]!);
+    db.prepare("INSERT INTO work_items (id, title, created_at, updated_at) VALUES ('i1', 'Old', 1, 1)").run();
+    db.prepare("INSERT INTO work_updates (id, item_id, kind, at, project_id, session_id, title) VALUES ('u1', 'i1', 'needs_you', 5, NULL, NULL, 'Old')").run();
+    expect(() => db.prepare("INSERT INTO work_updates (id, item_id, kind, at, title) VALUES ('u2', 'i1', 'review', 6, 'x')").run()).toThrow();
+    db.exec(migrations[V66]!);
+    const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as Array<{ name: string }>).map((c) => c.name);
+    expect(cols('work_items')).toContain('grp');
+    expect(cols('orch_child_items')).toEqual(['child_id', 'work_item_id']);
+    expect(cols('orch_children')).not.toContain('work_item_id'); // the 0.1.86 tables keep every column
+    expect(db.prepare("SELECT grp FROM work_items WHERE id = 'i1'").get()).toEqual({ grp: null });
+    expect(db.prepare('SELECT id, kind FROM work_updates').all()).toEqual([{ id: 'u1', kind: 'needs_you' }]);
+    db.prepare("INSERT INTO work_updates (id, item_id, kind, at, title) VALUES ('u2', 'i1', 'review', 6, 'x')").run();
+    expect(() => db.prepare("INSERT INTO work_updates (id, item_id, kind, at, title) VALUES ('u3', 'i1', 'nonsense', 6, 'x')").run()).toThrow();
+    db.close();
+  });
+
   it('is additive: rows of an older schema are untouched', () => {
     const db = new Database(':memory:');
     for (let v = 0; v < migrations.length - 1; v++) db.exec(migrations[v]!);
@@ -54,12 +73,14 @@ describe('WorkService', () => {
     const sessions = new Map<string, WorkSession>();
     const needs = new Map<string, WorkNeed>();
     const dids = new Map<string, string>();
+    const finished = new Set<string>();
+    const busy = new Map<string, { helpers: number; jobs: number }>();
     const state = { allowed: true };
     const changed: Array<{ itemIds: string[]; at: number }> = [];
     const idx = new ChatSearchIndex(db);
     const svc = new WorkService({
       db, now: env.deps.now, log: () => undefined, allowed: () => state.allowed,
-      session: (id) => sessions.get(id), needs: () => needs, did: (id) => dids.get(id) ?? null,
+      session: (id) => sessions.get(id), needs: () => needs, finished: () => finished, chats: (pid) => [...sessions.values()].filter((x) => pid === undefined || x.projectId === pid), busy: (id) => busy.get(id) ?? { helpers: 0, jobs: 0 }, did: (id) => dids.get(id) ?? null,
       searchChats: (q, projectId, limit) => idx.search(q, { limit, ...(projectId ? { projectId } : {}) }),
       changed: (e) => changed.push(e),
     });
@@ -72,7 +93,7 @@ describe('WorkService', () => {
     const say = (id: string, sessionId: string, role: string, t: string, ts = 10): void => {
       db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(id, sessionId, role, text(t), ts);
     };
-    return { svc, chat, say, sessions, needs, dids, state, changed, db };
+    return { svc, chat, say, sessions, needs, dids, finished, busy, state, changed, db };
   };
 
   describe('state derivation (never stored)', () => {
@@ -448,6 +469,244 @@ describe('WorkService', () => {
       const { svc } = make();
       expect(() => svc.create({ title: '   ' })).toThrow(M.copy.titleBlank);
       expect(svc.create({ title: '  trimmed  ' }).title).toBe('trimmed');
+    });
+  });
+
+  describe('IDX-1587 finish: thread name, Ready for review, a worker\'s item', () => {
+    it('a thread name is optional, set at create and by update, cleared with null, and rides the row and work.changed', () => {
+      const { svc, chat, changed } = make();
+      chat('a');
+      const row = svc.create({ title: 'Counters', group: 'Landing page', ownerChatId: 'a' });
+      expect(row.group).toBe('Landing page');
+      expect(svc.create({ title: 'Plain' }).group).toBeNull();
+      changed.length = 0;
+      expect(svc.update({ id: row.id, group: 'Home page' }).group).toBe('Home page');
+      svc.flush();
+      expect(changed.flatMap((c) => c.itemIds)).toContain(row.id);
+      expect(svc.update({ id: row.id, group: null }).group).toBeNull();
+    });
+
+    it('Ready for review: an owner chat that finished its turn with nothing pending is ONE update, and it does not close the item', () => {
+      const { svc, chat, finished, sessions } = make();
+      chat('a');
+      const row = svc.create({ title: 'Export', ownerChatId: 'a' });
+      svc.tick();
+      finished.add('a');
+      svc.tick();
+      const u = svc.updates({ since: 0 }).groups.flatMap((g) => g.updates);
+      expect(u).toHaveLength(1);
+      expect(u[0]).toMatchObject({ kind: 'review', itemId: row.id, sessionId: 'a' });
+      const after = svc.get(row.id);
+      expect(after.closed).toBe(false);
+      expect(after.state).not.toBe('done');
+      svc.tick(); svc.tick();
+      expect(svc.updates({ since: 0 }).groups.flatMap((g) => g.updates)).toHaveLength(1); // no repeat while it stays finished
+      // the person reads it (the host drops its `done` item), the chat answers again: a new episode, a new update
+      finished.delete('a'); svc.tick();
+      sessions.get('a')!.status = 'working'; svc.tick();
+      sessions.get('a')!.status = 'idle'; finished.add('a'); svc.tick();
+      expect(svc.updates({ since: 0 }).groups.flatMap((g) => g.updates).filter((x) => x.kind === 'review')).toHaveLength(2);
+    });
+
+    it('no Ready for review while the chat works or waits on the person, for a helper chat, or for a state that was already true at start', () => {
+      const { svc, chat, finished, needs } = make();
+      chat('w', { status: 'working' });
+      chat('n');
+      chat('h');
+      svc.create({ title: 'Working', ownerChatId: 'w' });
+      svc.create({ title: 'Waits', ownerChatId: 'n' });
+      const mixed = svc.create({ title: 'Mixed' });
+      svc.link({ id: mixed.id, sessionId: 'h', role: 'helper' });
+      svc.tick();
+      needs.set('n', 'answer');
+      finished.add('w'); finished.add('n'); finished.add('h');
+      svc.tick();
+      expect(svc.updates({ since: 0 }).groups.flatMap((g) => g.updates).filter((x) => x.kind === 'review')).toHaveLength(0);
+    });
+
+    it('closing is still its own update (Done) after Ready for review', () => {
+      const { svc, chat, finished } = make();
+      chat('a');
+      const row = svc.create({ title: 'Ship', ownerChatId: 'a' });
+      svc.tick(); finished.add('a'); svc.tick();
+      svc.update({ id: row.id, closed: true });
+      expect(svc.updates({ since: 0 }).groups.flatMap((g) => g.updates).map((x) => x.kind)).toEqual(['review', 'done']);
+    });
+
+    it('work.create for an owner that already owns an open item is refused (Conflict): no second item, nothing existing is touched; a closed item frees the owner', () => {
+      const { svc, chat } = make();
+      chat('a');
+      const one = svc.create({ title: 'First line', ownerChatId: 'a', by: 'master' });
+      try { svc.create({ title: 'Another title', ownerChatId: 'a', by: 'master' }); expect.unreachable(); } catch (e) { expect((e as { code: number }).code).toBe(RpcErrorCode.Conflict); expect((e as Error).message).toBe(M.copy.ownerHasItem); }
+      expect(svc.list({ all: true })).toHaveLength(1);
+      svc.update({ id: one.id, closed: true });
+      expect(svc.create({ title: 'Next', ownerChatId: 'a' }).id).not.toBe(one.id);
+    });
+
+    it('adoptWorker: a new item titled by the task\'s first line (cut), the worker as owner, made by the master, no update recorded', () => {
+      const { svc, chat } = make();
+      chat('w');
+      const long = `${'Add counters to the landing page '.repeat(20)}\nsecond line is not the title`;
+      const row = svc.adoptWorker({ sessionId: 'w', projectId: 'p1', task: long })!;
+      expect(row.title.length).toBeLessThanOrEqual(M.limits.titleChars);
+      expect(row.title.startsWith('Add counters')).toBe(true);
+      expect(row.title).not.toContain('second line');
+      expect(row).toMatchObject({ createdBy: 'master', projectId: 'p1', owner: { sessionId: 'w' } });
+      svc.tick();
+      expect(svc.updates({ since: 0 }).groups).toEqual([]);
+    });
+
+    it('adoptWorker with a named item of the project: the worker joins; an owner the item has is NEVER replaced (the worker is a helper); a free item or a gone owner gives it the owner place', () => {
+      const { svc, chat, sessions } = make();
+      chat('old'); chat('w'); chat('w2');
+      const item = svc.create({ title: 'Landing', ownerChatId: 'old' });
+      const joined = svc.adoptWorker({ sessionId: 'w', projectId: 'p1', task: 'More work', itemId: item.id })!;
+      expect(joined.id).toBe(item.id);
+      expect(joined.owner?.sessionId).toBe('old');
+      expect(joined.chats.find((c) => c.sessionId === 'w')?.role).toBe('helper');
+      const empty = svc.create({ title: 'No owner yet' });
+      expect(svc.adoptWorker({ sessionId: 'w2', projectId: 'p1', task: 'x', itemId: empty.id })!.owner?.sessionId).toBe('w2');
+      sessions.delete('old'); // the owner chat is gone
+      chat('w3');
+      expect(svc.adoptWorker({ sessionId: 'w3', projectId: 'p1', task: 'y', itemId: item.id })!.owner?.sessionId).toBe('w3');
+    });
+
+    it('adoptWorker never joins an item of another project, an item with no project, or a closed item: it makes a new one instead', () => {
+      const { svc, chat } = make();
+      chat('x'); chat('y'); chat('z');
+      const other = svc.create({ title: 'Elsewhere', projectId: 'p2' });
+      const none = svc.create({ title: 'No project', projectId: null });
+      const closed = svc.create({ title: 'Closed' });
+      svc.update({ id: closed.id, closed: true });
+      for (const [sid, it] of [['x', other], ['y', none], ['z', closed]] as const) {
+        const made = svc.adoptWorker({ sessionId: sid, projectId: 'p1', task: `Task ${sid}`, itemId: it.id })!;
+        expect(made.id).not.toBe(it.id);
+        expect(made.owner?.sessionId).toBe(sid);
+        expect(svc.get(it.id).chats.some((c) => c.sessionId === sid)).toBe(false);
+      }
+    });
+
+    it('adoptWorker with the switch off writes nothing and never throws', () => {
+      const { svc, chat, state } = make();
+      chat('w');
+      state.allowed = false;
+      expect(svc.adoptWorker({ sessionId: 'w', projectId: 'p1', task: 'x' })).toBeNull();
+      state.allowed = true;
+      expect(svc.list({ all: true })).toEqual([]);
+    });
+  });
+
+  describe('IDX-1587 finish: the list is not opt-in (chats on no work item)', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    it('the owner\'s case: a project of existing chats, none on the work list, one running helpers and jobs: the list shows real work at once', () => {
+      const { svc, chat, busy, needs, finished } = make();
+      const now = env.deps.now();
+      chat('busy', { status: 'idle', lastEventAt: now - 10 * DAY });          // idle, old, but helpers and a job run inside it
+      chat('working', { status: 'working', lastEventAt: now });
+      chat('asks', { lastEventAt: now - 5 * DAY });                           // waits on the person
+      chat('reply', { lastEventAt: now - 9 * DAY });                          // a finished reply nobody looked at
+      chat('recent', { lastEventAt: now - 3_600_000 });
+      chat('old', { lastEventAt: now - 30 * DAY });                           // nothing going on
+      chat('elsewhere', { projectId: 'p2', status: 'working' });
+      busy.set('busy', { helpers: 3, jobs: 1 });
+      needs.set('asks', 'answer');
+      finished.add('reply');
+      expect(svc.list({ projectId: 'p1' })).toEqual([]);                        // the old behaviour (items only) is the default
+      const rows = svc.list({ projectId: 'p1', withChats: true });
+      expect(rows.map((r) => r.id).sort()).toEqual(['chat:asks', 'chat:busy', 'chat:recent', 'chat:reply', 'chat:working']);
+      const by = (id: string) => rows.find((r) => r.id === `chat:${id}`)!;
+      expect(rows.every((r) => r.onList === false && !r.closed)).toBe(true);
+      expect(by('busy')).toMatchObject({ state: 'working', running: { helpers: 3, jobs: 1 }, owner: { sessionId: 'busy' } }); // never idle while helpers run
+      expect(by('asks')).toMatchObject({ state: 'needs_you', needs: 'answer' });
+      expect(by('reply')).toMatchObject({ state: 'open', newReply: true });      // "New reply", not Needs you
+      expect(by('working').state).toBe('working');
+      expect(rows[0]!.state).toBe('needs_you');                                  // the same order as items: what needs the person first
+      // the header counts come from the one counts function and include these rows
+      expect(svc.counts({ projectId: 'p1' })).toEqual({ open: 0, needsYou: 0, done: 0 });
+      expect(svc.counts({ projectId: 'p1', withChats: true })).toEqual({ open: 5, needsYou: 1, done: 0 });
+    });
+
+    it('never the asking chat, a master chat, a shell, an archived chat, or a chat of another project; a chat on an open item is its item\'s row, not a second one', () => {
+      const { svc, chat } = make();
+      chat('self', { role: 'master' as const, status: 'working' });
+      chat('asker', { status: 'working' });
+      chat('sh', { kind: 'shell' as never, status: 'working' });
+      chat('gone', { archived: true, status: 'working' });
+      chat('owned', { status: 'working' });
+      chat('after', { status: 'working' });
+      const item = svc.create({ title: 'Thread', ownerChatId: 'owned' });
+      const ids = svc.list({ projectId: 'p1', withChats: true, exceptChatId: 'asker' }).map((r) => r.id);
+      expect(ids.sort()).toEqual([item.id, 'chat:after'].sort());
+      svc.update({ id: item.id, closed: true });
+      expect(svc.list({ projectId: 'p1', withChats: true, exceptChatId: 'asker' }).map((r) => r.id)).toContain('chat:owned'); // a closed item no longer stands for its chat
+      expect(svc.counts({ projectId: 'p1', withChats: true, exceptChatId: 'asker' }).open).toBe(2);
+    });
+
+    it('an item whose chat has helpers or jobs running is working, not open; its row counts them; a finished unread reply is New reply on the item row too', () => {
+      const { svc, chat, busy, finished } = make();
+      chat('a');
+      const row = svc.create({ title: 'Export', ownerChatId: 'a' });
+      expect(svc.get(row.id)).toMatchObject({ state: 'open', running: { helpers: 0, jobs: 0 }, newReply: false });
+      busy.set('a', { helpers: 0, jobs: 2 });
+      expect(svc.get(row.id)).toMatchObject({ state: 'working', running: { helpers: 0, jobs: 2 } });
+      busy.delete('a');
+      finished.add('a');
+      expect(svc.get(row.id)).toMatchObject({ state: 'open', newReply: true });
+    });
+
+    it('the Home cards count the chats on no work item too (per project), by the same rule', () => {
+      const { svc, chat, needs } = make();
+      chat('a', { status: 'working' }); chat('b', { projectId: 'p2', status: 'working' }); chat('c', { projectId: 'p2' });
+      needs.set('c', 'answer');
+      const by = (id: string | null) => svc.countsByProject().find((r) => r.projectId === id);
+      expect(by('p1')).toMatchObject({ open: 1, needsYou: 0, working: 1 });
+      expect(by('p2')).toMatchObject({ open: 2, needsYou: 1, working: 1 });
+      expect(by(null)).toBeDefined();
+    });
+
+    it('a failing busy lookup never breaks the list (the count reads as none)', () => {
+      const { svc, chat } = make();
+      chat('a', { status: 'working' });
+      (svc as unknown as { d: { busy: () => never } }).d.busy = () => { throw new Error('not ready'); };
+      expect(svc.list({ projectId: 'p1', withChats: true })).toHaveLength(1);
+    });
+  });
+
+  describe('IDX-1587 budget: the list does not grow the work of every event with the number of chats', () => {
+    it('work.list and work.counts over 3,000 chats stay inside a budget, read what a chat did only for returned rows, and an event touches no chat that is not linked', () => {
+      const { svc, sessions, dids, busy, needs, finished, chat } = make();
+      const now = env.deps.now();
+      env.tick(200 * 24 * 60 * 60 * 1000);
+      const t = env.deps.now();
+      for (let i = 0; i < 3000; i++) {
+        sessions.set(`c${i}`, { id: `c${i}`, projectId: 'p1', title: `Chat ${i}`, kind: 'claude', status: i % 50 === 0 ? 'working' : 'idle', archived: false, createdAt: 1, lastEventAt: i % 7 === 0 ? t - 1000 : t - 90 * 24 * 60 * 60 * 1000 });
+        if (i % 40 === 0) busy.set(`c${i}`, { helpers: 1, jobs: 0 });
+        if (i % 97 === 0) needs.set(`c${i}`, 'answer');
+        if (i % 61 === 0) finished.add(`c${i}`);
+      }
+      chat('owner'); svc.create({ title: 'An item', ownerChatId: 'owner' });
+      let didReads = 0; let busyReads = 0;
+      const d = (svc as unknown as { d: { did: (id: string) => string | null; busy: (id: string) => { helpers: number; jobs: number } } }).d;
+      const realDid = d.did; d.did = (id) => { didReads += 1; return realDid(id) ?? dids.get(id) ?? null; };
+      const realBusy = d.busy; d.busy = (id) => { busyReads += 1; return realBusy(id); };
+      const t0 = performance.now();
+      const rows = svc.list({ projectId: 'p1', withChats: true });
+      const listMs = performance.now() - t0;
+      const t1 = performance.now();
+      const counts = svc.counts({ projectId: 'p1', withChats: true });
+      const countsMs = performance.now() - t1;
+      expect(rows).toHaveLength(M.limits.listDefault);
+      expect(counts.open).toBeGreaterThan(300);
+      expect(didReads).toBeLessThanOrEqual(M.limits.listDefault + 5); // what a chat did: only for the rows returned
+      expect(busyReads).toBeLessThanOrEqual(4 * 3001);               // list + counts: a constant number of lookups per chat each, never a scan per chat
+      expect(listMs).toBeLessThan(1000);
+      expect(countsMs).toBeLessThan(1000);
+      // An event (a chat's status or attention changed) works on the work items only: no chat lookup grows with the 3,000 chats.
+      busyReads = 0;
+      const t2 = performance.now();
+      for (let i = 0; i < 50; i++) svc.observe('attention.changed', {});
+      expect(performance.now() - t2).toBeLessThan(1000);
+      expect(busyReads).toBeLessThanOrEqual(50 * 3);
     });
   });
 });

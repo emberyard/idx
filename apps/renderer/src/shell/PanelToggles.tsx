@@ -1,6 +1,6 @@
 import { AGENT_RUNS, keysFor, PANEL_MENU, TOP_BAR } from '#config';
 import { useChatRoster } from '../agentruns/useRoster';
-import { Bot, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
+import { Bot, ClipboardList, FileDiff, FolderTree, Globe, ListChecks, type LucideIcon, SquareTerminal } from 'lucide-react';
 import { useIdx } from '../store/context';
 import { selectPanelOpen } from '../store/selectors';
 import { hasPane } from '../panes/paneLayout';
@@ -9,6 +9,9 @@ import { usePaneStore } from '../panes/paneStore';
 import { useChatScope, useChatSessionId } from '../store/chatScope';
 import { IconButton, Tooltip } from '../ui';
 import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { useWindowSize } from '../lib/useWindowSize';
+import { useMasterHere } from '../master/useMaster';
 
 type ToggleTab = (typeof TOP_BAR.panelToggles)[number];
 const ICON: Record<ToggleTab, LucideIcon> = { info: ListChecks, diff: FileDiff, files: FolderTree, browser: Globe, terminal: SquareTerminal };
@@ -34,6 +37,26 @@ function AgentsToggle({ passive, open }: { passive: boolean; open: boolean }) {
           <Bot aria-hidden />
           {n > 0 ? <span data-agents-count aria-hidden className="absolute -right-2 -top-1.5 min-w-3.5 rounded-full bg-overlay-selected px-1 text-center type-caption tabular-nums text-foreground">{n}</span> : null}
         </span>
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+/**
+ * ticket 1587: the Work button of a master chat, only in a window too narrow for the Work column (it sits beside the chat from
+ * `MASTER_CHAT.master.panel.minWindow`). In a narrow window the work list is a tab of the same panel switch.
+ */
+function WorkToggle({ passive, open }: { passive: boolean; open: boolean }) {
+  const panes = usePaneCommands();
+  const master = useMasterHere();
+  const { width } = useWindowSize();
+  if (!master.master || master.draft || width >= MASTER_CHAT.master.panel.minWindow) return null;
+  const on = open && hasPane(panes.layout, 'work');
+  const name = PANEL_MENU.tabLabel.work;
+  return (
+    <Tooltip label={name} side="bottom">
+      <IconButton size="md" variant="quiet" label={name} aria-pressed={on} {...(passive ? { 'data-pane-toggle': 'work' } : { 'data-panel-toggle': 'work' })} onClick={() => (on ? panes.close('work') : panes.open('work'))}>
+        <ClipboardList aria-hidden />
       </IconButton>
     </Tooltip>
   );
@@ -69,6 +92,7 @@ export function PanelToggles() {
         );
       })}
       <AgentsToggle passive={passive} open={open} />
+      <WorkToggle passive={passive} open={open} />
     </div>
   );
 }
