@@ -116,9 +116,9 @@ try {
   await T(C, `s.actions.setPaletteOpen(true); return 1`);
   await until('palette open', () => C.eval(`!!document.querySelector('input[aria-label="Search projects, chats and commands"]')`), 6000);
   await C.eval(`document.querySelector('input[aria-label="Search projects, chats and commands"]').focus()`);
-  await C.send('Input.insertText', { text: 'Inbox' });
-  const pal = await until('palette Inbox', () => C.eval(`(() => { const rows = [...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim()); return rows.some((t) => /\\bInbox\\b/.test(t)) ? rows : null; })()`), 6000).catch(() => null);
-  check('1 ⌘K offers the Inbox', Array.isArray(pal) && pal.some((t) => /\bInbox\b/.test(t)), pal);
+  await C.send('Input.insertText', { text: 'Home' });
+  const pal = await until('palette Home', () => C.eval(`(() => { const rows = [...document.querySelectorAll('[role=option]')].map((o) => o.innerText.replace(/\\s+/g, ' ').trim()); return rows.some((t) => /\\bHome\\b/.test(t)) ? rows : null; })()`), 6000).catch(() => null);
+  check('1 ⌘K offers Home (IDX-1621: the page is called Home since IDX-1602)', Array.isArray(pal) && pal.some((t) => /\bHome\b/.test(t)), pal);
   await C.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   await T(C, `s.actions.setPaletteOpen(false); return 1`);
   await openAllProjects(C);

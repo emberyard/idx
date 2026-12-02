@@ -590,15 +590,6 @@ section(12, 'asks, fresh start, Running now, Activity', async () => {
   await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
   const group = await until('the Your asks group', () => M.eval(`(() => { const g = document.querySelector('[data-asks-group]'); return g ? { count: Number(g.querySelector('[data-asks-count]')?.textContent ?? -1), rows: [...g.querySelectorAll('[data-ask]')].map((e) => e.getAttribute('data-ask')) } : null; })()`), WAIT).catch(() => null);
   check('12 the Your asks group lists the host\'s open asks (asks.list), count and rows', !!group && open.length >= 2 && group.count === open.length && open.every((r) => group.rows.includes(r.id)), { group, host: open.map((r) => r.id), keys: Object.keys(list) });
-  // ---- Fresh start: the menu entry, then the divider in the transcript.
-  await M.eval(`document.querySelector('[data-master-work="${W.A.id}"] [data-work-menu]')?.click()`);
-  await sleep(500);
-  const picked = await M.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Start fresh now/.test(e.innerText)); if (!i) return false; i.click(); return true; })()`);
-  check('12 the Work menu offers "Start fresh now"', picked === true);
-  const divider = await until('the fresh-start divider', () => M.eval(`(() => { const d = document.querySelector('[data-fresh-start]'); return d ? { reason: d.getAttribute('data-fresh-reason'), title: d.querySelector('[data-fresh-title]')?.innerText ?? null } : null; })()`), WAIT).catch(() => null);
-  check('12 "Start fresh now" puts one divider in the Team Lead chat (reason: you asked)', !!divider && divider.reason === 'manual', divider);
-  const blockedAgain = await host.call('master.fresh', { sessionId: lead });
-  check('12 master.fresh answers started or a plain reason, never a silent nothing', typeof blockedAgain.started === 'boolean' && (blockedAgain.started || typeof blockedAgain.why === 'string'), blockedAgain);
   // ---- Running now: a Worker whose process is gone but whose record says it runs is a Leftover row with Clear; the lead is named once.
   const w = await handOut(lead, 'Leftoverkw scan the folder !hold:600000');
   check('12 a Worker was handed out for the Running now check', !!w.chatId, w.start?.text?.slice(0, 200));
@@ -617,6 +608,17 @@ section(12, 'asks, fresh start, Running now, Activity', async () => {
       check('12 Clear removes the Leftover row', gone === true);
     }
   }
+  // ---- Fresh start: the menu entry, then the divider in the transcript.
+  await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
+  await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-menu]')`), WAIT);
+  await M.eval(`document.querySelector('[data-master-work="${W.A.id}"] [data-work-menu]')?.click()`);
+  await sleep(500);
+  const picked = await M.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Start fresh now/.test(e.innerText)); if (!i) return false; i.click(); return true; })()`);
+  check('12 the Work menu offers "Start fresh now"', picked === true);
+  const divider = await until('the fresh-start divider', () => M.eval(`(() => { const d = document.querySelector('[data-fresh-start]'); return d ? { reason: d.getAttribute('data-fresh-reason'), title: d.querySelector('[data-fresh-title]')?.innerText ?? null } : null; })()`), WAIT).catch(() => null);
+  check('12 "Start fresh now" puts one divider in the Team Lead chat (reason: you asked)', !!divider && divider.reason === 'manual', divider);
+  const blockedAgain = await host.call('master.fresh', { sessionId: lead });
+  check('12 master.fresh answers started or a plain reason, never a silent nothing', typeof blockedAgain.started === 'boolean' && (blockedAgain.started || typeof blockedAgain.why === 'string'), blockedAgain);
   // ---- Activity: the three tabs open with their own content.
   await M.eval(`window.__idxTest.actions.openActivity()`);
   const tabs = {};
