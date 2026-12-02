@@ -6,9 +6,11 @@ import { LEAD, leadPath } from '@idx/protocol/config-lead';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { failedRun } from '@idx/protocol/supervisor';
-import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
+import type { EffortId, Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
+import { stricterMode } from '@idx/protocol/config-control';
+import { mentionsText } from '../cli-bridge/handoff.js';
 import { activityOf } from '../cli-bridge/orchestrate.js';
 import type { WorkInfo } from '../worktree/worktree-service.js';
 
@@ -16,6 +18,9 @@ interface Row {
   child_id: string; main_id: string; session_id: string | null; task: string; cli: string; profile_id: string; model: string | null; note: string | null;
   created_at: number; started_at: number | null; finished_at: number | null; stopped: number; result_json: string | null;
 }
+
+/** IDX-1587 (hand-off): what a lead chose for one worker besides its task. `images` and `files` are stored files already checked by the caller. */
+interface ChildOpts { effort?: EffortId | undefined; mode?: string | undefined; images?: string[] | undefined; files?: string[] | undefined }
 
 /** What the service needs from the rest of the host (injected, so tests need no real CLI). */
 export interface OrchestrationDeps {
@@ -28,8 +33,9 @@ export interface OrchestrationDeps {
   /** The newest rows of a chat, oldest first. */
   recent: (sessionId: string, limit: number) => Message[];
   /** A new chat in the main chat's project (same folder), not yet sent to. */
-  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean; fromSessionId: string }) => Promise<Session>;
-  send: (sessionId: string, text: string) => Promise<unknown>;
+  createChild: (p: { projectId: string; kind: SessionKind; profileId: string; model?: string | undefined; effort?: EffortId | undefined; permissionMode: PermissionMode; title: string; meteredConsent: boolean; fromSessionId: string }) => Promise<Session>;
+  /** `images`: picture files for the message (IDX-1587 hand-off: ones the person gave the lead chat). */
+  send: (sessionId: string, text: string, images?: string[] | undefined) => Promise<unknown>;
   interrupt: (sessionId: string) => Promise<void>;
   /** Every account with the usage its CLI last reported. */
   accounts: () => GateAccount[];
@@ -75,6 +81,14 @@ export class OrchestrationService {
 
   constructor(private readonly d: OrchestrationDeps) {
     this.d.db.exec('CREATE TABLE IF NOT EXISTS lead_chat (session_id TEXT PRIMARY KEY, enabled INTEGER NOT NULL)');
+    // IDX-1587 (hand-off): what the lead chose for a worker besides its task (effort, mode, files); read again when a queued worker starts.
+    this.d.db.exec('CREATE TABLE IF NOT EXISTS orch_child_opts (child_id TEXT PRIMARY KEY, json TEXT NOT NULL)');
+  }
+
+  private optsOf(childId: string): ChildOpts {
+    const r = this.d.db.prepare('SELECT json FROM orch_child_opts WHERE child_id = ?').get(childId) as { json: string } | undefined;
+    if (!r) return {};
+    try { return JSON.parse(r.json) as ChildOpts; } catch { return {}; }
   }
 
   /** Missing row = on. A worker chat is still blocked by depth, whatever this says. */
@@ -159,6 +173,8 @@ export class OrchestrationService {
       .run(id, p.mainId, task, p.cli, gate.profileId, p.model ?? null, note, this.d.now());
     // IDX-1587: the work item the worker was asked to join, read when its chat exists (a queued worker starts later).
     if (p.itemId) this.d.db.prepare('INSERT OR REPLACE INTO orch_child_items (child_id, work_item_id) VALUES (?, ?)').run(id, p.itemId);
+    const opts: ChildOpts = { ...(p.effort ? { effort: p.effort } : {}), ...(p.mode ? { mode: p.mode } : {}), ...(p.images?.length ? { images: p.images } : {}), ...(p.files?.length ? { files: p.files } : {}) };
+    if (Object.keys(opts).length > 0) this.d.db.prepare('INSERT OR REPLACE INTO orch_child_opts (child_id, json) VALUES (?, ?)').run(id, JSON.stringify(opts));
     await this.pump();
     const row = this.byId(id);
     if (!row) throw new RpcError(RpcErrorCode.InternalError, ORCHESTRATION.errors.gone);
@@ -215,10 +231,12 @@ export class OrchestrationService {
     // A reserved slot (so two passes never start the same row): the chat id is filled in below.
     this.d.db.prepare('UPDATE orch_children SET started_at = ? WHERE child_id = ?').run(this.d.now(), r.child_id);
     try {
+      const opts = this.optsOf(r.child_id);
+      const mainMode = main.permissionMode ?? 'ask';
       const child = await this.d.createChild({
-        projectId: main.projectId, kind: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}),
-        // The main chat's mode is the child's ceiling: it never starts in a more permissive one.
-        permissionMode: main.permissionMode ?? 'ask', title: clip(oneLine(r.task), ORCHESTRATION.titleChars), meteredConsent: this.isMetered(r.profile_id),
+        projectId: main.projectId, kind: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}),
+        // The main chat's mode is the child's ceiling: it never starts in a more permissive one. A lead may ask for a stricter one.
+        permissionMode: (opts.mode ? stricterMode(opts.mode, mainMode) : mainMode) as PermissionMode, title: clip(oneLine(r.task), ORCHESTRATION.titleChars), meteredConsent: this.isMetered(r.profile_id),
         fromSessionId: r.main_id,
       });
       this.d.db.prepare('UPDATE orch_children SET session_id = ? WHERE child_id = ?').run(child.id, r.child_id);
@@ -229,7 +247,8 @@ export class OrchestrationService {
         const brief = this.d.brief?.(r.main_id)?.trim() ?? '';
         if (brief) text = `${brief}\n\nTask:\n${r.task}`;
       } catch (e) { this.d.log(`orchestration: brief ${r.child_id}: ${(e as Error).message}`); }
-      await this.d.send(child.id, text);
+      if (opts.files?.length) text = `${text}\n\n${mentionsText(opts.files)}`;
+      await this.d.send(child.id, text, opts.images);
     } catch (e) {
       this.d.log(`orchestration: child ${r.child_id} could not start: ${(e as Error).message}`);
       const fresh = this.byId(r.child_id) ?? r;
@@ -266,16 +285,17 @@ export class OrchestrationService {
   rerun(childId: string): Promise<OrchDelegateResult> {
     const r = this.byId(childId);
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
-    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(this.itemOf(r.child_id) ? { itemId: this.itemOf(r.child_id)! } : {}) });
+    const opts = this.optsOf(r.child_id);
+    return this.delegate({ mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, ...(r.model ? { model: r.model } : {}), ...(opts.effort ? { effort: opts.effort } : {}), ...(opts.mode ? { mode: opts.mode } : {}), ...(this.itemOf(r.child_id) ? { itemId: this.itemOf(r.child_id)! } : {}) });
   }
 
   /** A note for a worker that has a chat. A queued worker has not started. */
-  async note(childId: string, text: string): Promise<void> {
+  async note(childId: string, text: string, attach?: { images?: string[] | undefined; files?: string[] | undefined }): Promise<void> {
     const r = this.byId(childId);
     if (!r) throw new RpcError(RpcErrorCode.NotFound, ORCHESTRATION.errors.gone);
     const body = text.trim();
     if (!r.session_id || !body) throw new RpcError(RpcErrorCode.Conflict, LEAD.notStarted);
-    await this.d.send(r.session_id, body);
+    await this.d.send(r.session_id, attach?.files?.length ? `${body}\n\n${mentionsText(attach.files)}` : body, attach?.images?.length ? attach.images : undefined);
     this.d.changed(r.main_id);
   }
 

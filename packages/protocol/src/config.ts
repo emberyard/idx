@@ -1232,6 +1232,10 @@ export const SENDING = {
     edit: 'Edit',
     cancel: 'Cancel',
     cancelled: 'Cancelled · not sent',
+    /** IDX-1606: Edit on a message this window cannot read back: it stays queued. */
+    nothingToEdit: 'Could not read this message back, so it stays queued.',
+    /** IDX-1606: putting the message back in the box failed: it was queued again. */
+    editFailed: 'Could not put the message back in the box, so it was queued again.',
     tooLate: (cli: string): string => `Too late to cancel: ${cli} already has this message.`,
   },
   /** The message box while an approval or a question waits: typing is allowed, it is held for after the answer. */
@@ -3186,6 +3190,11 @@ export const CHAT_ACTIONS = {
     answerFirst: 'Answer the request first',
     noShellBlock: 'No shell command in the last answer',
     nothingToSummarise: 'Nothing said yet',
+    /** IDX-1587: a CEO or Team Lead chat is not archived from its row. */
+    coordinatorArchive: 'A CEO or Team Lead chat is not archived from here',
+    /** IDX-1587: a CEO or Team Lead with no chat yet (a draft until the first send). */
+    draftRename: 'Send a first message to name it',
+    draftBeside: 'Send a first message to put it beside another chat',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
@@ -3882,6 +3891,8 @@ export const TURN_ACTUALS = {
     workingFor: (time: string) => `Working for ${time}`,
     titleChat: (figures: string, turns: number) => `This chat, measured by IDX: ${figures} over ${turns} ${turns === 1 ? 'reply' : 'replies'}.`,
     titleLast: (figures: string) => `Last reply: ${figures}.`,
+    /** IDX-1606: replies whose stored time was missing or impossible are left out of the total. */
+    titleUnmeasured: (n: number) => `${n} ${n === 1 ? 'reply has' : 'replies have'} no reliable time and ${n === 1 ? 'is' : 'are'} not counted.`,
     titleCli: (cli: string, time: string) => `${cli} itself reported ${time} for the same replies.`,
     titleExplain: `Time is ${PRODUCT_NAME}'s own clock, from the start to the end of each reply. Tokens appear where the agent reports them; cost only for an account billed per token.`,
   },
@@ -4387,6 +4398,8 @@ export const RENDERER = {
   ageTickMs: 30_000,
   /** The transcript follows new output while scrolled within this distance (px) of the bottom; further up shows "Jump to latest". */
   followLatestPx: 48,
+  /** IDX-1606: while the reader's wheel, touch, key or pointer moved the transcript this recently (ms), the pin waits instead of writing scrollTop against them. */
+  pinQuietMs: 140,
   /** Ticket 356: a prompt jumped to sits this far under the top edge of the transcript; a prompt within this distance of the edge counts as the one you are at. */
   promptJumpMarginPx: 24,
   /** A window event (detail = the chat's session id) the composer fires when you send: that chat's transcript jumps to the bottom and follows again, like the CLI. */
@@ -5411,7 +5424,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: true },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
@@ -6195,7 +6208,7 @@ export const TERMINAL_SCROLL = {
 /** IDX-322: Settings ▸ Chats ▸ Copy on select. Off by default: a selection stays a selection until the user copies it. */
 export const TERMINAL_COPY_ON_SELECT = {
   label: 'Copy on select',
-  description: 'In a terminal, copy the text as soon as you select it with the mouse. Off by default.',
+  description: 'In a terminal, copy the text as soon as you select it with the mouse. On by default.',
 };
 
 /**
@@ -6880,7 +6893,7 @@ export const ATTENTION = {
     finishedHelp: 'A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
     finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
-    soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
+    soundHelp: 'The sound belongs to the notification, so Do Not Disturb silences it.',
     chip: 'Needs you',
     chipDone: 'Claude finished',
     chipJump: 'Jump to the latest output',
@@ -11122,6 +11135,8 @@ export const STEP_ROWS = {
   ranCommand: 'Ran a command',
   ranBackgroundJob: 'Ran a background job',
   stoppedBackgroundJob: 'Stopped a background job',
+  /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
+  stoppedByRestart: 'stopped by restart',
   /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
   commandHintMax: 28,
   marks: { passed: 'Passed', failed: 'Failed', unknown: 'Result not known' },
@@ -11448,6 +11463,8 @@ export const RESTART_RESUME = {
     continuedRow: 'Continued after restart',
     continuedAuto: 'It carried on by itself.',
     continuedByYou: 'You pressed Continue.',
+    /** IDX-1605: what happens next while the chat carries on by itself (the carry-on setting is on and nothing holds it). */
+    carryingOn: 'Carrying on by itself.',
     /** One line under "Interrupted by restart" when it was not carried on by itself. */
     held: {
       off: 'Carrying on after a restart is off for this chat. Press Continue when you are ready.',
@@ -11916,6 +11933,29 @@ export const PROVENANCE = {
 } as const;
 
 /**
+ * IDX-1605: after a chat is switched to another account, the CLI says it cannot reuse the earlier private reasoning ("Claude can't use thinking
+ * from another organization"). That is not an error: the chat goes on. One quiet line in plain words; the CLI's own text stays in the detail.
+ */
+export const THINKING_SWITCH = {
+  patterns: [/can.?t use thinking from another organi[sz]ation/i] as readonly RegExp[],
+  title: 'Switched account: earlier private reasoning cannot be reused. The chat continues.',
+} as const;
+
+/**
+ * IDX-1605: replies that carry nothing for the person. When the agent's WHOLE reply to an automatic notice (a background-task notification, a
+ * restart notice: a turn the person did not start) is one of these, or empty, it is not drawn as an answer: it folds into the quiet "Continued on
+ * its own" row. A reply to a message the person sent, and any reply with a tool step or other text, is never folded.
+ */
+export const EMPTY_REPLIES = {
+  /** Compared whole, ignoring case, surrounding space and a trailing full stop. */
+  phrases: ['No response requested', 'No response needed', 'No response required', 'Nothing to add'] as readonly string[],
+  isEmpty: (text: string): boolean => {
+    const t = text.trim().replace(/\.+$/, '').trim().toLowerCase();
+    return t === '' || EMPTY_REPLIES.phrases.some((p) => p.toLowerCase() === t);
+  },
+} as const;
+
+/**
  * IDX-704 (P1): sub-agents shown well. The tree under a chat in the sidebar and the Sub-agents board in Details list what each CLI itself
  * reports (Claude: task events; Gemini CLI: the `invoke_agent` tool). A CLI that reports nothing says so ("not reported"), never an empty list
  * that reads as "none running". Progress (the last line, the elapsed time) refreshes at most once per `refreshMs`; a state change shows at once.
@@ -11972,6 +12012,9 @@ export const AGENT_RUNS = {
   /** A run's state word, as the row and the opened run say it. */
   states: { working: 'Working', needs: 'Needs you', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
   stoppedByRule: 'Stopped by your rule',
+  /** IDX-1605: a run cut by an app restart is never Done: it reads this until it is resumed. `restartReason` is the error the host writes on every task it stops at start-up. */
+  stoppedByRestart: 'Stopped by restart',
+  restartReason: 'IDX restarted',
   /** The block's header, in two parts: "6 agents" and "2 working \u00b7 1 needs you \u00b7 1 stopped \u00b7 2 done" (a zero part is left out). */
   header: (c: { total: number; working: number; needs: number; stopped: number; done: number }): { lead: string; rest: string } => {
     const parts: string[] = [];

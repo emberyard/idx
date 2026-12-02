@@ -311,8 +311,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorOff: { access: 'change', default: [], help: 'Supervisor rules turned off (stuck, failing, loop, budget).' },
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
-  notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', /** IDX-1501: off, so a Needs you banner is not lost among finished-reply banners. Only a hand-set true turns it on. */ default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifySound: { access: 'change', default: true, help: 'The notification plays a sound.' },
+  notifyFinished: { access: 'change', /** IDX-1593: on (a helpful alert, no spend/delete/publish). It never fires for the chat in front of a focused window. Only a hand-set false turns it off. */ default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
   notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
   notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
@@ -376,6 +376,7 @@ export const CONTROL_COPY = {
   accountUnusable: 'That account is switched off or not available on this Mac.',
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
   targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
+  targetMorePermissiveAuto: 'That chat may do more without asking than this chat may hand out. A coordinator sends a note to such a chat only while it answers a message the person wrote. Ask the person to write to you first, or to send it themselves.',
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
   /** IDX-1420: Antigravity runs in its own terminal and its terms forbid typed prompts from another app. */
   antigravityNoSend: 'Antigravity chats run in their own terminal, and the app never types into them. Open the chat and type there.',

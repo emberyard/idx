@@ -20,6 +20,6 @@ export const isViewWindow = (w: Pick<SavedWindow, 'kind'> | undefined): boolean 
 
 /** IDX-7: what the desktop needs of a host view row (protocol `View`). */
 export type ViewKind = 'session' | 'terminal' | 'diff' | 'file' | 'browser';
-export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined; tabId?: string | undefined }
+export interface ViewRef { sessionId?: string | undefined; terminalId?: string | undefined; launch?: unknown; path?: string | undefined; tabId?: string | undefined; master?: 'project' | 'app' | undefined }
 export interface ViewSpec { kind: ViewKind; projectId: string; ref: ViewRef }
 export interface ViewRecord extends ViewSpec { id: string; windowId: string; homeWindowId: string | null }

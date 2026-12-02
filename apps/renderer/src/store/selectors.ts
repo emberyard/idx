@@ -5,6 +5,7 @@ import type { Project, Session, View } from '../host/rpc';
 import type { AttentionItem } from '../host/rpc';
 import type { IdxState } from './store';
 import { isTryLane, tryHideRev } from '../compare/tryHide';
+import { labs } from './labs';
 import { type WaitFacts, waitingByProject, waitingCount, waitingChats } from './needsYou';
 
 export interface SessionGroups { working: Session[]; idle: Session[]; settled: Session[] }
@@ -96,11 +97,13 @@ export function windowPlaces(ids: readonly string[], projects: Record<string, Pr
 /** One row of the sidebar's Quick chats: a quick chat (ticket 110), its newest session and when it last moved. */
 export interface ChatRow { project: Project; session: Session | undefined; lastAt: number; /** ticket 76: sort key (never bumped by a click). */ activity?: number }
 /** Every live quick chat, newest activity first (Claude Desktop Recents); sessions mid-Undo are skipped. */
-let sidebarChatCache: { projects: IdxState['projects']; sessions: IdxState['sessions']; pendingArchive: IdxState['pendingArchive']; hide: number; rows: ChatRow[] } | null = null;
+let sidebarChatCache: { masterOn: boolean; projects: IdxState['projects']; sessions: IdxState['sessions']; pendingArchive: IdxState['pendingArchive']; hide: number; rows: ChatRow[] } | null = null;
 export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendingArchive'>): ChatRow[] {
   const hide = tryHideRev();
   const hit = sidebarChatCache;
-  if (hit && hit.projects === s.projects && hit.sessions === s.sessions && hit.pendingArchive === s.pendingArchive && hit.hide === hide) return hit.rows;
+  // ticket 1587: the CEO runs in its own sandbox; with the work list on it has its pinned row and is not listed again among the chats.
+  const masterOn = labs.allows(MASTER_CHAT.labId);
+  if (hit && hit.masterOn === masterOn && hit.projects === s.projects && hit.sessions === s.sessions && hit.pendingArchive === s.pendingArchive && hit.hide === hide) return hit.rows;
   const newest = new Map<string, Session>();
   for (const x of Object.values(s.sessions)) {
     if (x.archived || s.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
@@ -108,14 +111,14 @@ export function sidebarChats(s: Pick<IdxState, 'projects' | 'sessions' | 'pendin
     if (!cur || activityAt(x) > activityAt(cur)) newest.set(x.projectId, x);
   }
   const rows = Object.values(s.projects)
-    .filter((p) => isQuickChat(p) && !p.archived)
+    .filter((p) => isQuickChat(p) && !p.archived && !(masterOn && newest.get(p.id)?.role === 'master'))
     .map((project) => {
       const session = newest.get(project.id);
       return { project, session, lastAt: Math.max(project.lastOpenedAt, project.createdAt, session?.lastEventAt ?? 0), activity: Math.max(project.createdAt, session ? activityAt(session) : 0) };
     })
     // ticket 76 / ticket 653: ordered by genuine activity (a message sent or a reply, or creation), never by the last click or a status change.
     .sort((a, b) => b.activity - a.activity || b.project.createdAt - a.project.createdAt);
-  sidebarChatCache = { projects: s.projects, sessions: s.sessions, pendingArchive: s.pendingArchive, hide, rows };
+  sidebarChatCache = { masterOn, projects: s.projects, sessions: s.sessions, pendingArchive: s.pendingArchive, hide, rows };
   return rows;
 }
 /** A chat's display title: its newest session's title, else the sandbox name. */
@@ -215,10 +218,11 @@ function windowTitleOf(s: Pick<IdxState, 'activeProjectId' | 'activeSessionByPro
 }
 
 /** ticket 7: the one-placement key of a view (same rule as the host's `viewTargetKey`). */
-export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string {
+export function viewKey(v: { kind: string; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined; master?: 'project' | 'app' | undefined } }): string {
   switch (v.kind) {
     case 'browser': return `browser:${v.ref.tabId ?? ''}`;
-    case 'session': return `session:${v.ref.sessionId ?? ''}`;
+    // ticket 1587: a CEO / Team Lead popped out by role (the same key as the host's `viewTargetKey`).
+    case 'session': return !v.ref.sessionId && v.ref.master ? `master:${v.ref.master === 'app' ? 'app' : v.projectId}` : `session:${v.ref.sessionId ?? ''}`;
     case 'terminal': return `terminal:${v.ref.terminalId ?? ''}`;
     case 'diff': return `diff:${v.projectId}`;
     default: return `file:${v.projectId}:${v.ref.path ?? ''}`;
@@ -235,8 +239,20 @@ export function poppedElsewhere(s: Pick<IdxState, 'views' | 'windowId'>, target:
   return null;
 }
 
-export const poppedSession = (s: Pick<IdxState, 'views' | 'windowId'>, projectId: string, sessionId: string | null): View | null =>
-  sessionId ? poppedElsewhere(s, { kind: 'session', projectId, ref: { sessionId } }) : null;
+export const poppedSession = (s: Pick<IdxState, 'views' | 'windowId'> & Partial<Pick<IdxState, 'sessions'>>, projectId: string, sessionId: string | null): View | null => {
+  if (!sessionId) return null;
+  // ticket 1587: a CEO or Team Lead chat is popped out by role, so its window is found by that key.
+  const m = s.sessions?.[sessionId];
+  if (m?.role === 'master') return poppedElsewhere(s, popOutSpecOf(m));
+  return poppedElsewhere(s, { kind: 'session', projectId, ref: { sessionId } });
+};
+
+/** ticket 1587: what to pop out for a chat: a CEO or Team Lead by role (it leaves before its first message and keeps one window after it), any other chat by id. */
+export function popOutSpecOf(session: Pick<Session, 'id' | 'projectId' | 'role' | 'masterScope'>): { kind: 'session'; projectId: string; ref: { sessionId?: string; master?: 'project' | 'app' } } {
+  return session.role === 'master'
+    ? { kind: 'session', projectId: session.projectId, ref: { master: session.masterScope === 'all' ? 'app' : 'project' } }
+    : { kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } };
+}
 
 /** The views this (view) window shows. */
 export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Object.values(s.views).filter((v) => v.windowId === s.windowId);
@@ -245,6 +261,12 @@ export const myViews = (s: Pick<IdxState, 'views' | 'windowId'>): View[] => Obje
 export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: View, productName: string): string {
   const project = s.projects[v.projectId];
   // ticket 159: a popped-out chat is its chat's title alone (the Dock lists it by that); untitled = "Chat — <place>".
+  // ticket 1587: a CEO / Team Lead window is named by its role: the chat's own name once it exists, else the role (Team Lead · project).
+  if (v.kind === 'session' && !v.ref.sessionId && v.ref.master) {
+    const own = Object.values(s.sessions).filter((x): x is Session => !!x && x.role === 'master' && !x.archived && (v.ref.master === 'app' ? x.masterScope === 'all' : x.masterScope !== 'all' && x.projectId === v.projectId)).sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (own) return sessionLabel(own);
+    return v.ref.master === 'app' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.chatTitle(project ? projectLabel(project) : '');
+  }
   const popped = v.kind === 'session' ? s.sessions[v.ref.sessionId ?? ''] : undefined;
   const chat = popped ? storedTitle(sessionLabel(popped), '') : undefined;
   if (chat) return chat;

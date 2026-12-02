@@ -10,18 +10,22 @@ import { LEAD } from './config-lead.js';
 import { CLI_BRIDGE, SEND_LATENCY } from './config.js';
 import { RECALL, RECALL_CLIS } from './config-recall.js';
 import { CHAT_LINK } from './config-chat-links.js';
-import { MASTER_CHAT as W, WORK_PRIORITIES } from './config-master.js';
+import { MASTER_CHAT as W, MASTER_HANDOFF as H, WORK_PRIORITIES } from './config-master.js';
 import { browserDriveTool } from './browser-drive.js';
-import { PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
+import { EffortId, PermissionMode, PhoneAlertKinds, ProjectId, SessionKind } from './schemas/entities.js';
 
 const chatId = z.string().min(1).max(128).describe('A chat id from idx_chats_list.');
 const projectId = ProjectId.describe('A project id from idx_projects_list.');
+const cursorField = z.string().max(32).optional().describe('nextCursor from the previous page of this list.');
 const limit = z.number().int().min(1).max(L.listMax).optional().describe(`Most rows to return (default ${L.listDefault}, at most ${L.listMax}).`);
 const idempotencyKey = z.string().min(1).max(L.idempotencyKeyChars).optional()
   .describe('Any unique text. Repeating a call with the same key returns the first answer and does nothing again.');
 const settingKey = z.string().min(1).max(CLI_BRIDGE.idMaxChars).describe('A setting key from idx_settings_list.');
 const cli = SessionKind.exclude(['shell']).describe('Which CLI runs the chat.');
 const mode = PermissionMode.describe('Permission mode. "bypass" also needs the "Act for me" switch.');
+const effort = EffortId.describe('Thinking effort, only a level the chosen model offers (idx_accounts_list).');
+const attachments = z.array(z.string().min(1).max(L.idempotencyKeyChars)).min(1).max(H.attachments.maxPerCall)
+  .describe('Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path.');
 
 /** What the tool may do, for the hints a client shows: reads change nothing; `undoable` changes are logged with Undo. */
 export type ToolEffect = 'read' | 'change' | 'undoable' | 'dangerous';
@@ -47,12 +51,15 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_status', 'read', 'read', true, 'Status at a glance', 'Counts of projects and chats, which chats need the person, and spend today and this month when usage is recorded.', {}),
   t('idx_settings_list', 'read', 'read', true, 'List settings', 'Every setting you may read: key, value, default, whether changing it needs "Act for me", the allowed values (JSON schema) and one line of help. Secret-looking values are masked.', {}),
   t('idx_settings_get', 'read', 'read', true, 'Read one setting', 'One setting: value, default, access, allowed values (JSON schema), help.', { key: settingKey }),
-  t('idx_projects_list', 'read', 'read', true, 'List projects', 'Projects: id, name, folder, kind, pinned, archived, and how many chats work or need the person.', {
-    includeArchived: z.boolean().optional().describe('Also archived projects.'), limit,
+  t('idx_projects_list', 'read', 'read', true, 'List projects', 'Projects: id, name, folder, kind, pinned, archived, and how many chats work or need the person. Pages: when nextCursor is set, pass it as cursor for the next page.', {
+    includeArchived: z.boolean().optional().describe('Also archived projects.'), limit, cursor: cursorField,
+  }),
+  t('idx_overview', 'read', 'read', true, 'Overview per project', 'One row per project (busiest first): counts of chats by state, the Team Lead chat if there is one, and its top chats (working or waiting first). Start here instead of listing every chat. Pages: pass nextCursor as cursor.', {
+    projectId: projectId.optional().describe('Only this project.'), top: z.number().int().min(0).max(10).optional().describe('Top chats per project (default 3).'), limit, cursor: cursorField,
   }),
   t('idx_chats_list', 'read', 'read', true, 'List chats', `Chats run in this app, all projects, newest first: id, project, CLI, model, mode, state (needs_you, working, stopped, idle), what it needs. Not listed: chats other agents saved outside the app (use ${RECALL.tools.bridgeSearch}). Titles only with "Chat titles and text". ${CHAT_LINK.copy.toolHelp}`, {
     projectId: projectId.optional(), state: z.enum(['needs_you', 'working', 'stopped', 'idle']).optional().describe('Only chats in this state.'),
-    includeArchived: z.boolean().optional().describe('Also archived chats.'), limit,
+    includeArchived: z.boolean().optional().describe('Also archived chats.'), limit, cursor: cursorField,
   }),
   t('idx_chat_status', 'read', 'read', true, 'One chat\'s status', 'One chat: state, what it needs, approvals waiting, model, mode, last error, and (with "Chat titles and text") its title and last answer.', { chatId }),
   t('idx_chat_wait', 'read', 'read', true, 'Wait for a chat', `Wait until a chat stops working (finished, needs the person, or stopped), or the time runs out; then its status. Waiting never stops the chat.`, {
@@ -63,7 +70,12 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   }),
   t('idx_approvals_list', 'read', 'read', true, 'List approvals waiting', 'Approvals and questions waiting for the person, oldest first: chat, approval id, tool, kind, risk and since. What it asks (command, path, question) only with "Chat titles and text".', { limit }),
   t('idx_alerts_get', 'read', 'read', true, 'Read alert settings', 'Mac notification switches and, per paired phone, whether alerts are on and which kinds.', {}),
-  t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state and plan usage as last reported. Never keys, tokens or environment values.', {}),
+  t('idx_accounts_list', 'read', 'read', true, 'List accounts', 'Accounts per CLI: id, label, CLI, kind, billed per token or not, signed-in state, plan usage and percent left as last reported, and the models each can run now (ids, effort levels) from the model list the app holds. Never keys, tokens or environment values.', {
+    models: z.boolean().optional().describe('Include the models each account offers (default true).'),
+  }),
+  t('idx_my_attachments', 'read', 'read', true, 'My chat\'s attachments', 'The pictures and files the person gave THIS chat: id, name, kind, size and when. Pass ids in `attachments` of idx_worker_start, idx_worker_note or idx_chat_send. Only your own chat; never a path.', {
+    limit: z.number().int().min(1).max(H.attachments.listMax).optional(),
+  }),
   // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Toolbox > Chats can look up past chats.
   t(RECALL.tools.bridgeSearch, 'read', 'read', true, 'Search past chats', RECALL.copy.toolSearchHelp, {
     query: z.string().min(1).max(RECALL.tools.queryMaxChars).describe('Words you remember from the chat.'),
@@ -121,7 +133,8 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_work_find', 'read', 'read', true, 'Find chats and work items', W.copy.tools.find, {
     query: z.string().trim().min(W.limits.queryMinChars).max(W.limits.queryChars).describe('Words to look for.'),
     projectId: projectId.optional().describe('Only this project; empty = every project.'),
-    limit: z.number().int().min(1).max(W.limits.findMax).optional().describe(`Most rows to return (default ${W.limits.findDefault}).`),
+    limit: z.number().int().min(1).max(W.limits.findMax).optional().describe(`Most rows to return (default ${W.find.defaultRows}). Working and waiting first, then newest; the answer says how many more exist.`),
+    includeOlder: z.boolean().optional().describe(`Also rows idle for more than ${W.find.olderThanDays} days (default: only when nothing newer matches).`),
   }),
   t('idx_work_add', 'orchestrate', 'undoable', false, 'Add to the work list', W.copy.tools.add, {
     title: z.string().trim().min(1, W.copy.titleBlank).max(W.limits.titleChars),
@@ -153,11 +166,13 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_worker_start', 'orchestrate', 'change', true, 'Start a worker', 'Hand a task to one worker, or a list of workers, in this chat\'s project. Each starts at once or waits for a free slot. A worker never gets more permission than this chat; its requests come to the person. One approval covers the workers this reply starts.', {
     cli: cli.optional(), task: z.string().min(1).max(4_000).optional().describe('The brief: what to do and what done looks like.'),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = that agent\'s first account.'),
-    model: z.string().min(1).max(200).optional(), idempotencyKey,
+    model: z.string().min(1).max(200).optional().describe('A model id from idx_accounts_list for that account; empty = the agent\'s default.'), idempotencyKey,
+    effort: effort.optional(), mode: mode.optional().describe('Never more permissive than the person\'s default for new chats; stricter is fine.'), attachments: attachments.optional(),
     itemId: z.string().min(1).max(128).optional().describe('An existing work item id: the worker joins that item as its owner. Empty = the app adds a new item for the worker.'),
     workers: z.array(z.object({
       cli, task: z.string().min(1).max(4_000),
       accountId: z.string().min(1).max(128).optional(), model: z.string().min(1).max(200).optional(),
+      effort: effort.optional(), mode: mode.optional(), attachments: attachments.optional(),
       itemId: z.string().min(1).max(128).optional(),
     }).strict()).min(1).max(LEAD.batchMax).optional().describe('Several workers in one call. One approval covers them.'),
   }),
@@ -168,6 +183,11 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_worker_note', 'orchestrate', 'change', false, 'Steer a worker', 'Send a note to one of this chat\'s workers. It reads the note on its next step.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers or idx_worker_start.'),
     text: z.string().min(1).max(4_000).describe('What to tell the worker.'),
+    attachments: attachments.optional(),
+  }),
+  t('idx_worker_set', 'orchestrate', 'undoable', true, 'Change a worker\'s model or effort', 'Change the model and/or thinking effort of one of this chat\'s workers. The model must be one its account offers now; the account never changes. Takes effect at its next turn. Returns a change id for idx_undo.', {
+    workerId: z.string().min(1).max(128).describe('A workerId from idx_workers or idx_worker_start.'),
+    model: z.string().min(1).max(200).optional(), effort: effort.optional(), idempotencyKey,
   }),
   t('idx_worker_bring_in', 'orchestrate', 'change', true, 'Bring a worker\'s changes in', 'Merge a finished worker\'s branch into this chat\'s folder and branch, then remove the worker\'s copy (the branch stays). Nothing is pushed and no pull request is opened. A conflict or unsaved changes in the way stop it with nothing changed, and the files are named. On a protected branch nothing is committed: pass asUncommitted to apply the changes as unsaved work. Returns the files.', {
     workerId: z.string().min(1).max(128).describe('A workerId from idx_workers.'),
@@ -188,16 +208,19 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     changeId: z.string().min(1).max(128).describe('A change id from idx_changes_list or a change answer.'),
   }),
   // Chats
+  t('idx_team_lead', 'chats', 'change', true, 'Find a project\'s Team Lead', 'The Team Lead chat of a project: its id and link. With create true and no Team Lead yet, makes one (use that only when you hand work to it). Never guess a Team Lead from chat titles.', {
+    projectId, create: z.boolean().optional().describe('Make the Team Lead chat when there is none (default false).'),
+  }),
   t('idx_chat_open', 'chats', 'change', true, 'Show a chat on the Mac', 'Bring a chat (or a project) to the front in the app, as a notification click would.', {
     chatId: chatId.optional(), projectId: projectId.optional(),
   }),
   t('idx_chat_create', 'chats', 'undoable', true, 'Start a chat', 'Start a new chat in a project with a CLI, and optionally a model, mode, title and first message. Returns its id. Undo archives it.', {
-    projectId, cli, model: z.string().min(1).max(200).optional().describe('A model the CLI offers; empty = its default.'), mode: mode.optional(),
+    projectId, cli, model: z.string().min(1).max(200).optional().describe('A model the CLI offers; empty = its default.'), mode: mode.optional(), effort: effort.optional(),
     accountId: z.string().min(1).max(128).optional().describe('An account id from idx_accounts_list; empty = the project\'s default.'),
     title: z.string().min(1).max(L.titleMaxChars).optional(), message: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }).optional().describe('First message to send.'), idempotencyKey,
   }),
   t('idx_chat_send', 'chats', 'change', false, 'Send a message', 'Send a message to a chat. delivery: queue (default; read at its next step), now (cuts the answer being written) or redirect (stops it and sends).', {
-    chatId, text: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }), delivery: z.enum(['queue', 'now', 'redirect']).optional(), idempotencyKey,
+    chatId, text: z.string().min(1).max(L.textMaxChars).refine((t) => t.trim() !== '', { message: SEND_LATENCY.copy.blank }), delivery: z.enum(['queue', 'now', 'redirect']).optional(), attachments: attachments.optional(), idempotencyKey,
   }),
   t('idx_chat_interrupt', 'chats', 'change', true, 'Stop a chat\'s turn', 'Stop what a chat is doing now. The chat and its history stay.', { chatId }),
   t('idx_chat_archive', 'chats', 'undoable', true, 'Archive a chat', 'Move a chat to Archive (never deleted; undo brings it back).', { chatId }),

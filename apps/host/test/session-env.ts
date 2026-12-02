@@ -1,6 +1,6 @@
 import { LastUsedStore } from '../src/sessions/last-used.js';
 import { join } from 'node:path';
-import type { DriverRegistry } from '@idx/protocol/driver';
+import type { DriverRegistry, SessionDriver } from '@idx/protocol/driver';
 import type { LimitStep } from '@idx/protocol/config-limit-continue';
 import type { HostSettings } from '@idx/protocol/schemas';
 import { AttentionService } from '../src/attention/attention-service.js';
@@ -61,6 +61,8 @@ export function makeSessionEnv(opts: {
   lifecycle?: SessionServiceDeps['lifecycle'];
   /** IDX-234 */
   approvals?: SessionServiceDeps['approvals'];
+  /** IDX-1587 (hand-off): also register a fake driver of each of these kinds (a reply to every message), so one test can start a Worker on every agent. */
+  agents?: Array<SessionDriver['kind']>;
   /** IDX-1587: wires a real MasterService (Labs switch on) so `env.master.ensure` makes a master chat. */
   master?: boolean;
   /** IDX-547: wires a real RulesService over these (mutable) host settings; also registers fake cursor drivers. */
@@ -123,6 +125,10 @@ export function makeSessionEnv(opts: {
       return d;
     } } : {}),
   };
+  for (const kind of opts.agents ?? []) {
+    if (kind === 'shell' || kind === 'claude') continue;
+    (drivers as Record<string, unknown>)[kind] = (sessionId: string) => { const d = new FakeDriver(sessionId, { kind, autoReply: true, now: env.deps.now }); made.push(d); return d; };
+  }
   const rules = opts.rulesSettings ? new RulesService({ db: env.deps.db, now: env.deps.now, settings: { get: () => opts.rulesSettings! } }) : undefined;
   const arming = { current: false };
   let sessions!: SessionService;

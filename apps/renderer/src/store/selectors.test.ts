@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useLabsStore } from './labs';
 import { makeAttention, makeProject, makeSession, T0 } from '../test/fixtures';
 import type { IdxState } from './store';
-import { activityAt, activityOf, byActivity, byCreated, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, isProjectBusy, placeOf, projectLabel, UNTITLED_SANDBOX } from './selectors';
+import { activityAt, activityOf, byActivity, byCreated, projectSummary, groupSessions, stripOrder, windowTitle, windowPlaces, sidebarChats, chatTitle, isListedProject, isQuickChat, isProjectBusy, placeOf, projectLabel, UNTITLED_SANDBOX, viewWindowTitle, popOutSpecOf, poppedSession } from './selectors';
 
 const DAY = 86_400_000;
 it('groups sessions into Working / Idle / Settled (Needs you: needsYou.test.ts)', () => {
@@ -86,6 +88,24 @@ describe('sidebarChats (D1)', () => {
   });
 });
 
+describe('IDX-1587: the CEO is listed once', () => {
+  const lab = (on: boolean) => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: on ? ('on' as const) : ('off' as const), projects: [], cap: null }] });
+  afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); });
+  const st = () => ({
+    projects: { c: makeProject({ id: 'c', kind: 'sandbox' }), o: makeProject({ id: 'o', kind: 'sandbox' }) },
+    sessions: { ceo: makeSession({ id: 'ceo', projectId: 'c', role: 'master', masterScope: 'all' }), other: makeSession({ id: 'other', projectId: 'o' }) },
+    pendingArchive: {},
+  });
+  it('with the work list on, the CEO\'s sandbox is not a row of the Chats section (it has its pinned row); other chats stay', () => {
+    useLabsStore.setState({ snapshot: lab(true), load: 'ready' });
+    expect(sidebarChats(st()).map((r) => r.project.id)).toEqual(['o']);
+  });
+  it('with it off the chat is an ordinary chat and is listed', () => {
+    useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
+    expect(sidebarChats(st()).map((r) => r.project.id).sort()).toEqual(['c', 'o']);
+  });
+});
+
 describe('windowTitle (IDX-41, IDX-159)', () => {
   const repo = makeProject({ id: 'p1', name: 'idx', kind: 'repo' });
   const box = makeProject({ id: 'p2', name: 'chat-ab12cd', kind: 'sandbox' });
@@ -157,5 +177,27 @@ describe('isProjectBusy', () => {
     expect(isProjectBusy(first, 'p1')).toBe('needs_you');
     const second = { sessions, attention, permissions, pendingArchive: { s1: true } } as unknown as IdxState;
     expect(isProjectBusy(second, 'p1')).toBeNull();
+  });
+});
+
+describe('IDX-1587: a CEO or Team Lead window is named by its role and found by its role', () => {
+  const lead = makeSession({ id: 'm1', projectId: 'p1', role: 'master', title: 'x' });
+  const ceo = makeSession({ id: 'c1', projectId: 'hidden', role: 'master', masterScope: 'all', title: 'x' });
+  const view = (ref: Record<string, string>, projectId = 'p1') => ({ id: 'v1', kind: 'session' as const, projectId, ref, windowId: 'vw1', homeWindowId: 'w1', createdAt: 1 });
+  const projects = { p1: makeProject({ id: 'p1', name: 'site', kind: 'repo', path: '/code/site' }) };
+  it('with no chat yet the title is the role (Team Lead with the project); with a chat it is the chat\'s name', () => {
+    expect(viewWindowTitle({ projects, sessions: {} }, view({ master: 'project' }), 'IDX')).toBe('Team Lead \u00b7 site');
+    expect(viewWindowTitle({ projects, sessions: {} }, view({ master: 'app' }), 'IDX')).toBe('CEO');
+    expect(viewWindowTitle({ projects, sessions: { m1: { ...lead, masterName: 'Ada', title: 'Ada' } } }, view({ master: 'project' }), 'IDX')).toBe('Ada');
+    expect(viewWindowTitle({ projects, sessions: { c1: ceo } }, view({ master: 'app' }, 'hidden'), 'IDX')).toBe('CEO');
+  });
+  it('a coordinator pops out by role; any other chat by id; the window is found by role from the chat id', () => {
+    expect(popOutSpecOf(lead)).toEqual({ kind: 'session', projectId: 'p1', ref: { master: 'project' } });
+    expect(popOutSpecOf(ceo)).toEqual({ kind: 'session', projectId: 'hidden', ref: { master: 'app' } });
+    expect(popOutSpecOf(makeSession({ id: 's9', projectId: 'p1' }))).toEqual({ kind: 'session', projectId: 'p1', ref: { sessionId: 's9' } });
+    const st = { views: { v1: view({ master: 'project' }) }, windowId: 'main', sessions: { m1: lead, c1: ceo } };
+    expect(poppedSession(st, 'p1', 'm1')?.id).toBe('v1');
+    expect(poppedSession({ ...st, views: { v1: view({ master: 'app' }, 'hidden') } }, 'hidden', 'c1')?.id).toBe('v1');
+    expect(poppedSession({ ...st, windowId: 'vw1' }, 'p1', 'm1')).toBeNull(); // the window that shows it is not "elsewhere"
   });
 });
