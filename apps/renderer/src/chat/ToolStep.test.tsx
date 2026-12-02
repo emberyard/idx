@@ -25,31 +25,25 @@ describe('ToolStep: one readable step per tool (ticket 64, parity gap 8)', () =>
     const user = userEvent.setup();
     const output = Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n');
     const { container } = step({ input: { command: 'seq 30', description: 'Count to 30' }, output, startedAt: 1000, endedAt: 3500 });
-    // One line: "Ran" and the command in mono; the description is the row's hover title and the well's first line.
-    expect(container.querySelector('[data-step-label]')).toHaveTextContent('Ran');
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent('seq 30');
-    expect(container.querySelector('[data-tool-summary]')?.className).toContain('type-code');
+    // IDX-1599: the plain name is the agent's description; the elapsed time sits at the right.
+    expect(container.querySelector('[data-step-label]')).toHaveTextContent('Count to 30');
     expect(container.querySelector('[data-exit]')).toBeNull();
     expect(container.querySelector('[data-elapsed]')).toHaveTextContent('2.5s');
-    await user.click(header('Ran'));
-    // The command and its output in ONE well, no second fold inside the open step.
+    await user.click(header('Count to 30'));
+    // What ran once, the result, and the newest lines (no second fold inside the open step).
     expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
-    const well = container.querySelector('[data-step-output] pre') as HTMLElement;
-    expect(well.textContent).toMatch(/^# Count to 30\n\$ seq 30\nrow 1/);
-    expect(screen.getByText(/row 6$/m)).toBeInTheDocument();
-    expect(screen.queryByText(/row 7$/m)).toBeNull();
-    expect(screen.queryByText(/row 30/)).toBeNull();
-    await user.click(screen.getByRole('button', { name: /Show 24 more lines/ }));
-    expect(screen.getByText(/row 30/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Show fewer' }));
-    expect(screen.queryByText(/row 30/)).toBeNull();
+    expect(container.querySelector('[data-part="what-ran"] pre')?.textContent).toBe('seq 30');
+    expect(container.querySelector('[data-step-result]')).toHaveTextContent('Passed');
+    const tail = container.querySelector('[data-part="last-lines"] pre')!.textContent!;
+    expect(tail.split('\n')).toEqual(Array.from({ length: 8 }, (_, i) => `row ${23 + i}`));
   });
   it('a failed Bash step opens by default and reads as an error with its exit code', () => {
     const { container } = step({ input: { command: 'ls nope' }, output: 'Exit code 2\nls: nope: No such file or directory', isError: true });
     expect(container.querySelector('[data-tool-step]')).toHaveAttribute('data-status', 'error');
-    expect(container.querySelector('[data-exit="2"]')).toHaveTextContent('exit 2');
-    expect(screen.queryByText('failed')).toBeNull();
-    const out = container.querySelector('[data-output][data-error]');
+    expect(container.querySelector('[data-failed]')).toHaveTextContent('Failed · exit code 2');
+    expect(container.querySelector('[data-result-mark="failed"]')).not.toBeNull();
+    expect(container.querySelector('[data-step-result="failed"]')).toHaveTextContent('Failed · exit code 2');
+    const out = container.querySelector('[data-part="last-lines"] [data-output][data-error]');
     expect(out).toHaveTextContent('ls: nope: No such file or directory');
     expect(out).not.toHaveTextContent('Exit code 2');
   });
