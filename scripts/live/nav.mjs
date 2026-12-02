@@ -47,9 +47,11 @@ export async function newChat(c, projectId = null, ms = 10000) {
 
 /** Opens one right-side pane ('files', 'diff', 'terminal', 'browser', 'info', 'agents'), the others closed, and waits for its toggle to read pressed. */
 export async function pane(c, name, ms = 5000) {
+  // IDX-1570: Changes, Agents and Work are rows of the More menu: D.openPane opens them by the store action, and their pane (not a toggle) is the proof.
+  const viaMore = ['diff', 'agents', 'work'].includes(name);
   const r = await call(c, D.openPane, name, true);
   if (!r?.ok) throw new Error(`nav.pane: ${r?.reason} ${JSON.stringify(r?.toggles ?? [])}`);
-  await waitFor(c, `pane ${name} open`, () => c.eval(`document.querySelector('[data-panel-toggle="${name}"]')?.getAttribute('aria-pressed') === 'true'`), ms);
+  await waitFor(c, `pane ${name} open`, () => c.eval(viaMore ? `!!document.querySelector('[data-pane="${name}"]')` : `document.querySelector('[data-panel-toggle="${name}"]')?.getAttribute('aria-pressed') === 'true'`), ms);
 }
 
 /** Closes every right-side pane. */

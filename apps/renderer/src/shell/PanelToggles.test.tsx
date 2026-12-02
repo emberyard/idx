@@ -1,6 +1,6 @@
 import { PANEL_MENU, TOP_BAR } from '#config';
-import { act, fireEvent, screen } from '@testing-library/react';
-import { makeProject } from '../test/fixtures';
+import { act, fireEvent, screen, within } from '@testing-library/react';
+import { makeProject, makeSession } from '../test/fixtures';
 import { usePaneStore } from '../panes/paneStore';
 import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,64 +9,83 @@ import { PanelToggles } from './PanelToggles';
 
 const setWidth = (w: number) => Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
 afterEach(() => setWidth(1024));
+const base = { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) } } as const;
+const narrowHeader = <T,>(run: () => T): T => {
+  const proto = HTMLElement.prototype.getBoundingClientRect;
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+    return { width: this.tagName === 'HEADER' ? TOP_BAR.panelLabelsFrom - 40 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+  };
+  try { return run(); } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
+};
 
-describe('IDX-1259 header panel buttons', () => {
-  it('names Details, Browser, Terminal, Changes and Files in that order; every open group is lit; a click opens it or closes it', () => {
+describe('IDX-1570 header panel group', () => {
+  it('four named buttons in this order (the panels\' own names), every open one lit; a click opens it or closes it', () => {
     setWidth(1440);
     usePaneStore.setState({ byChat: {} });
-    const { store } = renderWithIdx(<PanelToggles />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'files' } } });
+    const { store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: true, tab: 'files' } } });
     act(() => usePaneStore.getState().set('project:p1', openPane(EMPTY_LAYOUT, 'files', { cols: 3, rows: 2 })));
     const names = TOP_BAR.panelToggles.map((t) => PANEL_MENU.tabLabel[t]);
-    expect(names).toEqual(['Details', 'Browser', 'Terminal', 'Changes', 'Files']);
-    expect([...screen.getByTestId('panel-toggles').querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(names);
+    expect(names).toEqual(['Details', 'Files', 'Browser', 'Terminal']);
+    expect([...screen.getByTestId('panel-toggles').querySelectorAll('button[data-panel-toggle]')].map((b) => b.getAttribute('aria-label'))).toEqual(names);
     const files = screen.getByRole('button', { name: 'Files' });
     expect(files).toHaveAttribute('aria-pressed', 'true');
-    expect(files.className).toContain('aria-pressed:bg-overlay-selected');
-    expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Changes' }));
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
-    expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
-    // A click on a lit button closes that group only; the last one closes the panel.
-    fireEvent.click(screen.getByRole('button', { name: 'Changes' }));
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'files' });
-    expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(files.className).toContain('aria-pressed:bg-overlay-selected'); // the kit's selected look
+    fireEvent.click(screen.getByRole('button', { name: 'Browser' }));
+    expect(screen.getByRole('button', { name: 'Browser' })).toHaveAttribute('aria-pressed', 'true');
+    expect(files).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Browser' }));
+    expect(screen.getByRole('button', { name: 'Browser' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(files);
     expect(store.getState().rightPanel.open).toBe(false);
-    expect(screen.getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
   });
-  it('Details and a group are both lit when both are open (no "in front"), and the Details button closes only Details', () => {
-    setWidth(1440);
-    usePaneStore.setState({ byChat: {} });
-    const { store } = renderWithIdx(<PanelToggles />, { state: { activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1' }) }, rightPanel: { open: true, tab: 'diff' } } });
-    act(() => usePaneStore.getState().set('project:p1', openPane(openPane(EMPTY_LAYOUT, 'info', { cols: 3, rows: 2 }), 'diff', { cols: 3, rows: 2 })));
-    const details = screen.getByRole('button', { name: 'Details' });
-    const changes = screen.getByRole('button', { name: 'Changes' });
-    expect(details).toHaveAttribute('aria-pressed', 'true');
-    expect(changes).toHaveAttribute('aria-pressed', 'true');
-    expect(details.className).toContain('aria-pressed:bg-overlay-selected');
-    expect(details).not.toHaveAttribute('data-front');
-    fireEvent.click(details);
-    expect(details).toHaveAttribute('aria-pressed', 'false');
-    expect(changes).toHaveAttribute('aria-pressed', 'true');
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
-  });
-  it('design v4: icons at every width, the name is the accessible label (and the tooltip)', () => {
+  it('a wide header shows a word beside each icon; a narrow one shows icons with the name on hover', () => {
     setWidth(2560);
-    renderWithIdx(<PanelToggles />);
-    expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
-    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe('');
+    renderWithIdx(<PanelToggles />, { state: base });
+    expect(screen.getByTestId('panel-toggles')).toHaveAttribute('data-labelled');
+    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe('Terminal');
+    expect(screen.getByTestId('panel-more').textContent).toBe(TOP_BAR.panelMore.label);
   });
-  it('a wide window with panes beside the chat: the narrow chat header gets icons, so the title keeps its room', () => {
+  it('a narrow chat header (the toolbar-fit width) gets icons, so the title keeps its room', () => {
     setWidth(2560);
-    const proto = HTMLElement.prototype.getBoundingClientRect;
-    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
-      return { width: this.tagName === 'HEADER' ? TOP_BAR.panelLabelsFrom - 40 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
-    };
-    try {
-      renderWithIdx(<header><PanelToggles /></header>);
+    narrowHeader(() => {
+      renderWithIdx(<header><PanelToggles /></header>, { state: base });
       expect(screen.getByTestId('panel-toggles')).not.toHaveAttribute('data-labelled');
       expect(screen.getByRole('button', { name: 'Details' }).textContent).toBe('');
-    } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
+      expect(screen.getByTestId('panel-more').textContent).toBe('');
+    });
+  });
+  it('More is a menu: Changes with its one line and key, the machine row, and Changes opens and closes its pane', async () => {
+    usePaneStore.setState({ byChat: {} });
+    const { user, store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: false, tab: 'files' } } });
+    await user.click(screen.getByTestId('panel-more'));
+    const menu = screen.getByRole('menu', { name: TOP_BAR.panelMore.menuLabel });
+    const changes = within(menu).getByRole('menuitemcheckbox', { name: /Changes/ });
+    expect(changes).toHaveTextContent(TOP_BAR.panelMore.what.diff!);
+    expect(within(menu).getByRole('menuitem', { name: /This Mac|Where this chat runs/ })).toBeInTheDocument();
+    await user.click(changes);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+    await user.click(screen.getByTestId('panel-more'));
+    expect(within(screen.getByRole('menu')).getByRole('menuitemcheckbox', { name: /Changes/ })).toHaveAttribute('aria-checked', 'true');
+  });
+  it('Agents is a More row only while the chat has agents, with no running count anywhere in the group', async () => {
+    const { user } = renderWithIdx(<PanelToggles />, { state: base });
+    await user.click(screen.getByTestId('panel-more'));
+    expect(within(screen.getByRole('menu')).queryByRole('menuitemcheckbox', { name: /Agents/ })).toBeNull();
+    expect(document.querySelector('[data-agents-count]')).toBeNull();
+  });
+  it('Needs you is the only count: an amber dot before the word and the count in plain text, no badge; nothing waiting shows none', () => {
+    setWidth(2560);
+    const waiting = makeSession({ id: 's1', projectId: 'p1', title: 'x', status: 'needs_you' });
+    const perm = { id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 };
+    const { unmount } = renderWithIdx(<PanelToggles />, { state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: waiting }, permissions: { s1: [perm] } } });
+    const details = screen.getByRole('button', { name: 'Details' });
+    expect(details.querySelector('[data-needs-dot]')).not.toBeNull();
+    expect(details.querySelector('[data-needs-count]')?.textContent).toBe('1');
+    expect(details.querySelector('[data-needs-dot]')?.className).toContain('bg-attn-text');
+    expect(details.querySelector('[data-needs-count]')?.className).not.toMatch(/\bbg-/);
+    expect(details.getAttribute('aria-description')).toBe(TOP_BAR.panelMore.needsYou(1));
+    unmount();
+    renderWithIdx(<PanelToggles />, { state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'x', status: 'idle' }) } } });
+    expect(screen.getByRole('button', { name: 'Details' }).querySelector('[data-needs-dot]')).toBeNull();
   });
 });

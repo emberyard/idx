@@ -6,7 +6,7 @@ import { Composer } from './Composer';
 
 // IDX-1579: while a reply runs the toolbar shows round icon-only buttons; each one must say what it is, on hover and to a screen reader.
 describe('IDX-1579: every icon-only button in the send family has a name and a hover name', () => {
-  it('Correct course, Send now, Send and Stop', async () => {
+  it('Send and Stop (Send now and Correct course are in the Send menu)', async () => {
     const { user } = renderWithIdx(<Composer />, { state: {
       activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
       sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind: 'claude' }) },
@@ -15,7 +15,7 @@ describe('IDX-1579: every icon-only button in the send family has a name and a h
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'change of plan');
     const group = document.querySelector('[data-actions]') as HTMLElement;
     const buttons = within(group).getAllByRole('button');
-    expect(buttons.length).toBeGreaterThanOrEqual(4);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Send', 'Stop']);
     for (const b of buttons) {
       const name = b.getAttribute('aria-label') ?? b.textContent ?? '';
       expect(name.trim(), 'accessible name').not.toBe('');

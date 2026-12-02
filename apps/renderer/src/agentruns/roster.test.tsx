@@ -92,7 +92,8 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(head).toBe('4 helpers working · 1 needs you');
     expect(line.querySelector('[data-roster-line]')!.textContent).toBe(head);
     expect(line).toHaveAttribute('aria-label', head!);
-    expect(screen.getByRole('button', { name: 'Agents, 4' })).toBeInTheDocument();
+    // IDX-1570: no running count on a header button; the same number is the pane's tab and the line under the chat.
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4');
     expect(document.querySelector('[data-agents-badge]')).toHaveTextContent('4 running');
   });

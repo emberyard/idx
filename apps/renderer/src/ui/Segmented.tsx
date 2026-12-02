@@ -9,7 +9,9 @@ export interface SegmentedOption<V extends string> { value: V; label: string; hi
   /** ticket 1183: when picked, an outline only (no fill): the "nothing" choice (Off) must not look like the "something" one (On). */
   quiet?: boolean;
   /** A small count after the label, the same look as a tab badge (one count style per page). */
-  badge?: number }
+  badge?: number;
+  /** ticket 1570: a stable hook for a test or a live check (`data-testid` on the segment). */
+  testId?: string }
 export interface SegmentedProps<V extends string> {
   label: string;
   options: readonly SegmentedOption<V>[];
@@ -92,7 +94,7 @@ export function Segmented<V extends string>({ label, options, value, onValueChan
         const on = o.value === value;
         return (
           <Tooltip key={o.value} bare describe={false} label={o.hint ?? ''}>
-          <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on}
+          <button ref={(el) => { refs.current[o.value] = el; }} type="button" role="radio" aria-checked={on} {...(o.testId ? { 'data-testid': o.testId } : {})}
             tabIndex={o.disabled ? -1 : o.value === tabStop ? 0 : -1} aria-description={o.hint} aria-label={o.badge ? `${o.label}, ${o.badge}` : undefined} aria-disabled={o.disabled || undefined} onClick={() => { if (!o.disabled) onValueChange(o.value); }}
             className={cn('inline-flex min-w-0 items-center rounded-sm border border-transparent px-2 font-medium whitespace-nowrap transition-quick focus-ring-inset',
               className?.includes('w-full') && 'flex-1 justify-center',

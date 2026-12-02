@@ -17,7 +17,7 @@ export type { PermissionModeId, PermissionModeInfo, ModeAgent, BrowserLoadErrorK
 export { CURSOR_CLI, DSH_CLI, KIMI_CLI, kimiPermissionModes, codexPermissionModes, OPENCODE_CLI, opencodePermissionModes, CLI_CHIP, TERMINAL_START_CLIS, GEMINI_TERMINAL_START, TERMINAL_START, BILLED_MODEL_CONFIRM } from '@idx/protocol/config';
 export { TUNING, resolveTuning, FIRST_RUN, CLI_SWITCH, GROK_START, GROK_CONTEXT, grokContextWindow, NEW_CHAT_CLI, USAGE_LEDGER, USAGE_READERS } from '@idx/protocol/config';
 export type { ChatPillState } from '@idx/protocol/config';
-export { TOP_BAR, HEADER_TITLE, SEND_HOLD } from '@idx/protocol/config';
+export { TOP_BAR, HEADER_TITLE, SEND_HOLD, SEND_MENU } from '@idx/protocol/config';
 export type { GrokContextWindow } from '@idx/protocol/config';
 export { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 export { APP_MEMORY } from '@idx/protocol/config-memory';
@@ -42,7 +42,7 @@ export { userNoteFor } from '@idx/protocol/whats-new-notes';
 export { CHANGELOG, changelogEntry, changelogUpTo } from '@idx/protocol/changelog-app';
 export type { ChangelogEntry } from '@idx/protocol/changelog';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
-export { DATA_REMOVAL, DOCK_MENU, QUIT_GUARD, UPDATE_RESTART_GUARD, UPDATE_RESTART_SHEET } from '@idx/protocol/config-desktop';
+export { DATA_REMOVAL, DOCK_MENU, QUIT_GUARD, UPDATE_READY, UPDATE_RESTART_GUARD, UPDATE_RESTART_SHEET } from '@idx/protocol/config-desktop';
 export { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId } from '@idx/protocol/config';
 export { PROJECT_ROLLUP } from '@idx/protocol/config';
 export { DEV_MARKER, NIGHTLY_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle, nightlyMarkedTitle, nightlyStatusLine } from '@idx/protocol/config';

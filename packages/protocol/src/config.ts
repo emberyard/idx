@@ -1117,6 +1117,24 @@ export const CLAUDE_PARITY = {
  */
 /** IDX-839: one word leads every waiting message line, whichever CLI holds it. */
 export const QUEUED_WORD = 'Queued';
+/**
+ * IDX-1579: while a reply runs the message box shows two round buttons, Send and Stop. Send now and Correct course live in a small menu
+ * on the Send button: right-click it, press and hold it, or press the context-menu key on it. Rows read their names and one-line
+ * explanations from SENDING and CORRECT_COURSE (`apps/renderer/src/composer/sendMenu.ts`); only the menu's own words are here.
+ */
+export const SEND_MENU = {
+  /** Press and hold this long on the Send button to open the menu (the click that follows the hold sends nothing). */
+  holdMs: 450,
+  copy: {
+    /** Accessible name of the menu. */
+    label: 'Send options',
+    /** The Send button's hover text ends with this; the rows follow in the order of the menu. */
+    holdHint: 'Hold for',
+    /** Correct course is dimmed with this when the chat's CLI has no safe way to do it. */
+    noCorrect: 'Correct course is not available for this agent.',
+  },
+} as const;
+
 export const SENDING = {
   names: { send: 'Send', sendNow: 'Send now', redirect: 'Redirect' },
   /** One plain line per behaviour that does not depend on the agent (tooltips, the Shortcuts guide). Per-agent wording: `sendingCopy(kind)`. */
@@ -2559,8 +2577,22 @@ export const TOP_BAR = {
    * the button of the panel in front is selected. IDX-1265: from a chat header at least `panelLabelsFrom` CSS px wide each shows its name
    * beside the icon; a narrower header (panes beside the chat) keeps the room for the title and shows icons, lit when open, named on hover.
    */
-  panelToggles: ['info', 'browser', 'terminal', 'diff', 'files'] as const,
+  panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
+  /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
+  measuredFrom: 560,
+  /**
+   * IDX-1570: the panels that are not one of the four buttons live under one "More" menu (a menu with the name of each and one line of what it is).
+   * The names are the panels' own (`PANEL_MENU.tabLabel`); `hostLine` is the row of the machine the chat runs on (its name is the row's name).
+   */
+  panelMore: {
+    label: 'More',
+    aria: 'More panels and where this chat runs',
+    menuLabel: 'More panels',
+    what: { diff: 'What this chat changed in files', agents: 'Helpers and their chats', work: 'The work list', info: 'This chat at a glance', files: 'The project folder', browser: 'Web pages and dev servers', terminal: 'A shell beside the chat' } as Readonly<Record<string, string>>,
+    hostLine: 'Where this chat runs',
+    needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
+  },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
   viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
@@ -14645,6 +14677,8 @@ export const CHAT_TERMINAL = {
   copy: {
     /** IDX-925: the header switch shows the same conversation in the chat view or in the CLI's own terminal; the label names the CLI so it never reads as "open a terminal". */
     chatLabel: 'Chat',
+    /** IDX-1570: the second part of the Chat | Terminal switch: the agent's own terminal screen (the Terminal PANEL beside the chat is another thing). */
+    terminalLabel: 'Terminal',
     /** ticket 1570: the name of the two-icon Chat | Terminal switch in the top bar and in a chat column. */
     switchLabel: 'Show this chat as',
     chatHint: 'This conversation in the chat view',

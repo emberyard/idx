@@ -13,6 +13,10 @@ export type SheetStage = 'closed' | 'checking' | 'chats' | 'unknown' | 'installi
 export interface SheetState {
   stage: SheetStage;
   chats: ActiveChat[];
+  /** ticket 1597: background jobs the restart will stop (the CLI's own tracked ones; 0 = none, or none the app knows about). */
+  jobsStop: number;
+  /** ticket 1597: chats continue by themselves after the restart (Settings, "Carry on after a restart"; on unless the person turned it off). */
+  carryOn: boolean;
   /** The control that was pressed; the sheet hangs under it. */
   anchor: HTMLElement | null;
   /** Opened by the update centre on its own (not by a click on this control): the sheet never takes the keyboard. */
@@ -23,7 +27,7 @@ export interface SheetState {
   armed: boolean;
 }
 
-const fresh = (): SheetState => ({ stage: 'closed', chats: [], anchor: null, quiet: false, run: 0, armed: false });
+const fresh = (): SheetState => ({ stage: 'closed', chats: [], jobsStop: 0, carryOn: true, anchor: null, quiet: false, run: 0, armed: false });
 let state: SheetState = fresh();
 const subs = new Set<() => void>();
 export const sheetState = (): SheetState => state;
@@ -48,7 +52,7 @@ export const closeSheet = (): void => set({ stage: 'closed', chats: [] });
 export const retryCheck = (): void => set({ stage: 'checking', chats: [], run: state.run + 1 });
 export const armUpdate = (): void => set({ armed: true, stage: 'closed', chats: [] });
 export const disarmUpdate = (): void => set({ armed: false });
-export const showChats = (chats: ActiveChat[]): void => set({ stage: 'chats', chats });
+export const showChats = (chats: ActiveChat[], extra: { jobsStop?: number; carryOn?: boolean } = {}): void => set({ stage: 'chats', chats, jobsStop: extra.jobsStop ?? 0, carryOn: extra.carryOn ?? true });
 export const showUnknown = (): void => set({ stage: 'unknown', chats: [] });
 export const setInstalling = (): void => set({ stage: 'installing' });
 
@@ -72,4 +76,9 @@ export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: nu
   } finally { clearTimeout(timer); }
 }
 
-export const stateWord = (c: ActiveChat): string => (c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking);
+export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
+
+/** ticket 1597: "Carry on after a restart" as the host holds it: on unless the person turned it off (an explicit Off stays Off; no answer reads as the default, On). */
+export async function carryOnSetting(client: Pick<HostClient, 'call'>): Promise<boolean> {
+  try { const h = await client.call('settings.get', {}); return h?.autoContinueInterrupted !== false; } catch { return true; }
+}

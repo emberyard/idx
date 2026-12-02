@@ -16,7 +16,7 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Cdp, ROOT, hostRpc, killLeftovers, launch, listLeftovers, livePorts, log, quiet, dirStamp, setLiveHeadScript, sleep, stallWatch, step, until } from './lib.mjs';
+import { morePaneJs, Cdp, ROOT, hostRpc, killLeftovers, launch, listLeftovers, livePorts, log, quiet, dirStamp, setLiveHeadScript, sleep, stallWatch, step, until } from './lib.mjs';
 import { PROBES, REACT_HOOK, frameStat, stat } from './speed-sweep-page.mjs';
 import { LONG_IDS, PROJECTS, SHORT_IDS, STREAM_IDS, marker, seedGitChanges, seedSpeedData } from './speed-sweep-seed.mjs';
 
@@ -117,9 +117,12 @@ const logHas = (text) => `(document.querySelector('[role=log]')?.textContent ?? 
 const projectOf = (id) => st(`s.sessions[${JSON.stringify(id)}]?.projectId`);
 const openChat = async (id) => { const p = await until(`chat ${id} listed`, () => projectOf(id), 30000, 50); /* the chat list can land after the projects */ await ev(`window.__idxTest.actions.openChat(${JSON.stringify(p)}, ${JSON.stringify(id)})`); await until(`chat ${id}`, () => ev(logHas(marker(id))), 30000, 50); await sleep(300); };
 const shown = (sel) => `[...document.querySelectorAll(${JSON.stringify(sel)})].some((e) => e.getClientRects().length > 0)`;
-const panesOpen = `(${shown('[data-testid=browser-view]')} && ${shown('[data-panel-toggle=diff][aria-pressed=true]')} && ${shown('[data-panel-toggle=files][aria-pressed=true]')})`;
+const panesOpen = `(${shown('[data-testid=browser-view]')} && ${shown('[data-pane=diff]')} && ${shown('[data-panel-toggle=files][aria-pressed=true]')})`;
 const ensurePanel = async () => {
-  for (const t of ['browser', 'diff', 'files']) if (!(await ev(`document.querySelector('[data-panel-toggle=${t}]')?.getAttribute('aria-pressed') === 'true'`))) { await click(`[data-panel-toggle=${t}]`); await sleep(400); }
+  for (const t of ['browser', 'diff', 'files']) {
+    if (t === 'diff') { await ev(morePaneJs('Changes', true)); await sleep(400); continue; } // IDX-1570: Changes is a row of More
+    if (!(await ev(`document.querySelector('[data-panel-toggle=${t}]')?.getAttribute('aria-pressed') === 'true'`))) { await click(`[data-panel-toggle=${t}]`); await sleep(400); }
+  }
 };
 const streaming = () => st(`${JSON.stringify(STREAM_IDS)}.filter((id) => s.sessions[id]?.status === 'working').length`);
 const started = new Set();
@@ -195,8 +198,8 @@ async function interactions() {
       o.push(await timed(panesOpen, () => key('j', { meta: true }))); await sleep(400);
     }
     for (let i = 0; i < N; i++) {
-      await click('[data-panel-toggle=diff]'); await sleep(400);
-      d.push(await timed(`${pane('diff')} && /files changed/.test(document.querySelector('[data-pane=diff]').textContent)`, () => click('[data-panel-toggle=diff]'))); await sleep(400);
+      await ev(morePaneJs('Changes')); await sleep(400);
+      d.push(await timed(`${pane('diff')} && /files changed/.test(document.querySelector('[data-pane=diff]').textContent)`, () => ev(morePaneJs('Changes')))); await sleep(400);
       term.push(await timed(pane('terminal'), () => click('[data-panel-toggle=terminal]'))); await sleep(300);
       await click('[data-panel-toggle=terminal]'); await sleep(400);
       await ensurePanel();
