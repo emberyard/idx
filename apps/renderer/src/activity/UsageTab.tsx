@@ -1,16 +1,18 @@
 import { USAGE_ACTIVITY } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
-import type { ActivityQuery, ActivityResult, ActivityRow } from '@idx/protocol/observability';
+import type { ActivityQuery, ActivityRow } from '@idx/protocol/observability';
+import type { UsageLedgerActivity, UsageLedgerHealth } from '@idx/protocol/schemas';
 import { useMemo, useState } from 'react';
 import { formatTokens, formatUsd } from '../lib/format';
 import { useActions, useClient } from '../store/context';
 import { Button, Segmented, toast, Truncate } from '../ui';
-import { rowName, type ActivityFilters } from '../usage/activityModel';
+import { cliLabel, parseDay, rowName, type ActivityFilters } from '../usage/activityModel';
 import { dayBars } from './costModel';
 import { Card, DataTable, NotReported, type Column } from './parts';
 import { RefreshLine } from './RefreshLine';
 import { useLive } from './useLive';
-import { barShare, cacheShare, noThreads, numbersOf, tableOf } from './usageModel';
+import { barShare, cacheShare, coverageOf, ledgerParams, noThreads, numbersOf, tableOf } from './usageModel';
+import { rangeWords } from './rangeModel';
 import { Cell, Daily, nameCell } from './usageParts';
 import { LedgerHealth } from './LedgerHealth';
 
@@ -18,6 +20,7 @@ const T = ACTIVITY_TABS;
 const A = USAGE_ACTIVITY;
 const P = A.page;
 const C = P.copy.cost;
+const V = T.coverage;
 const tokenText = (v: number | null): string | null => (v === null ? null : formatTokens(v));
 
 /** One of the four figures: the number first, its label under it. Not reported is said in words, never 0. */
@@ -43,19 +46,44 @@ function NameWithBar({ name, pct, children }: { name: string; pct: number | null
   );
 }
 
+/** A day (YYYY-MM-DD) in words ("4 Nov 2026"). */
+const dayWords = (d: string): string => { const t = parseDay(d); return Number.isFinite(t) ? rangeWords(t, t) : d; };
+
+/**
+ * ticket 1595: what the figures leave out, in words and never as 0: the first and last day with a reply (so a gap shows), where the record begins, agents that
+ * report no tokens, and the older source on its own line (it may count a reply more than once, so it is never added to the figures above).
+ */
+function Coverage({ data }: { data: UsageLedgerActivity }) {
+  const c = coverageOf(data);
+  const o = c.older;
+  if (!c.covered && !c.notBefore && c.notReportedBy.length === 0 && !o) return null;
+  return (
+    <div data-testid="activity-coverage" className="flex min-w-0 flex-col gap-1 type-meta text-muted-foreground">
+      {c.covered ? <p data-testid="activity-covered">{T.range.covered(rangeWords(parseDay(c.covered[0]), parseDay(c.covered[1])))}</p> : null}
+      {c.notBefore ? <p data-testid="activity-not-recorded">{T.range.notRecordedBefore(dayWords(c.notBefore))}</p> : null}
+      {c.notReportedBy.length > 0 ? <p data-testid="activity-not-reported-by">{V.notReportedBy(c.notReportedBy.map(cliLabel).join(', '))}</p> : null}
+      {o ? (
+        <p data-testid="activity-older">
+          {V.older(o.replies.toLocaleString('en-US'), o.out === null ? null : formatTokens(o.out), o.estimateUsd === null ? null : formatUsd(o.estimateUsd), c.notBefore ? dayWords(c.notBefore) : null, o.agents.map(cliLabel).join(', '))}
+          {' '}<span className="text-subtle-foreground">{V.olderNote}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * ticket 1602: the Usage tab. Four numbers (output tokens first, cost last and said to be a list-price estimate on a plan), one table with a switch
  * for what it adds up by, and the replies-per-day chart under it. It always shows the last figures: a later answer replaces them, a failed one
  * leaves them with one line.
  */
-export function UsageTab({ filters, set, query, nonce, now, enabled }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null }) {
+export function UsageTab({ filters, set, query, nonce, now, enabled, health }: { filters: ActivityFilters; set: (p: Partial<ActivityFilters>) => void; query: ActivityQuery; nonce: number; now: number; enabled: boolean | null; health: UsageLedgerHealth | null }) {
   const client = useClient();
   const actions = useActions();
   const group = filters.group;
   const key = JSON.stringify(query);
-  const res = useLive<ActivityResult>(() => client.call('usage.activity', { ...query, groupBy: group, limit: A.rowsMax }), [client, key, group, nonce]);
-  // Any reply on a plan in the period? One small question; its answer only decides the words under the cost.
-  const plan = useLive(() => client.call('usage.activity', { ...query, billing: 'plan', groupBy: 'cli', limit: 1 }).then((r) => r.totals.turns > 0), [client, key, nonce]);
+  // ticket 1595: ONE question over the per-reply record (each reply counted once): rows, totals, the per-day bars and what the record covers.
+  const res = useLive<UsageLedgerActivity>(() => client.call('usage.messages.activity', ledgerParams(query, group, now, A.rowsMax)), [client, key, group, nonce]);
   const [all, setAll] = useState(false);
   const [turning, setTurning] = useState(false);
   const data = res.data;
@@ -106,7 +134,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled }: { filters
         <Figure id="out" label={T.numbers.out} value={nums?.out == null ? null : formatTokens(nums.out)} />
         <Figure id="replies" label={T.numbers.replies} value={nums ? nums.replies.toLocaleString('en-US') : null} />
         <Figure id="chats" label={T.numbers.chats} value={nums ? nums.chats.toLocaleString('en-US') : null} />
-        <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(plan.data === true ? { note: T.numbers.costPlan } : {})} />
+        <Figure id="cost" label={T.numbers.cost} value={nums?.cost == null ? null : formatUsd(nums.cost)} {...(data ? { note: data.ledger.planReplies > 0 ? T.numbers.costPlan : T.numbers.costList } : {})} />
       </section>
       <section aria-label={T.by.label} className="flex min-w-0 flex-col gap-3">
         <div data-testid="activity-group" className="flex flex-wrap items-center gap-3">
@@ -137,7 +165,8 @@ export function UsageTab({ filters, set, query, nonce, now, enabled }: { filters
       </section>
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length >= 2 ? <Daily bars={bars} forceTurns /> : null}
       {data && !empty && bars.length >= 2 && bars.filter((b) => b.turns > 0).length < 2 ? <p data-testid="activity-daily-sparse" className="type-meta text-muted-foreground">{C.dailySparse(bars.filter((b) => b.turns > 0).length)}</p> : null}
-      <LedgerHealth nonce={nonce} now={now} />
+      {data ? <Coverage data={data} /> : null}
+      <LedgerHealth health={health} now={now} />
       {data && !empty && t && t.costCliUsd === null && t.turns > 0 ? <p className="type-meta text-muted-foreground"><NotReported /> {C.noneReported}</p> : null}
     </div>
   );

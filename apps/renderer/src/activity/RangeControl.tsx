@@ -27,11 +27,12 @@ export function RangeControl({ filters, set, now }: { filters: ActivityFilters; 
       <Segmented label={R.label} value={range} onValueChange={choose} options={R.presets.map((p) => ({ value: p.id, label: p.label }))} />
       <DateRange label={R.label} from={shownFrom} to={shownTo} maxDay={dayString(now)} open={open} onOpenChange={setOpen}
         triggerLabel={words} testId="activity-period" onChange={(from, to) => {
-          const id = presetFor(from, to, now, filters.first);
+          const id = presetFor(from, to, now, filters.first, filters.ledgerFirst);
           set(id === 'custom' ? { range: 'custom', from, to, offset: 0 } : { range: id as ActivityFilters['range'], from, to, offset: 0 });
         }}
-        apply={{ applyLabel: R.apply, cancelLabel: R.cancel, presets: R.presets.filter((p) => p.id !== 'custom' && presetDays(p.id, now, filters.first) !== null).map((p) => ({ id: p.id, label: p.label, range: () => presetDays(p.id, now, filters.first)! })) }} />
+        apply={{ applyLabel: R.apply, cancelLabel: R.cancel, presets: R.presets.filter((p) => p.id !== 'custom' && presetDays(p.id, now, filters.first, filters.ledgerFirst) !== null).map((p) => ({ id: p.id, label: p.label, range: () => presetDays(p.id, now, filters.first, filters.ledgerFirst)! })) }} />
       {range === 'all' ? <span data-testid="activity-since" className="type-meta text-muted-foreground">{sinceWords(filters.first)}</span> : null}
+      {range === 'lifetime' ? <span data-testid="activity-since" className="type-meta text-muted-foreground">{filters.ledgerFirst === '' ? R.lifetimeNone : sinceWords(filters.ledgerFirst)}</span> : null}
     </div>
   );
 }

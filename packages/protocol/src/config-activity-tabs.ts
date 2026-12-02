@@ -21,10 +21,15 @@ export const ACTIVITY_TABS = {
       { id: 'month', label: '30 days' },
       { id: 'thisMonth', label: 'This month' },
       { id: 'all', label: 'All time' },
+      { id: 'lifetime', label: 'Lifetime' },
       { id: 'custom', label: 'Custom' },
     ] as const,
     since: (day: string) => `since ${day}`,
     sinceUnknown: 'no record yet',
+    /** Lifetime = from the first reply the per-reply record holds to now; the first and last day with a reply are said under the range so a gap shows. */
+    lifetimeNone: 'no reply recorded yet',
+    covered: (words: string) => `Replies recorded: ${words}`,
+    notRecordedBefore: (day: string) => `Not recorded before ${day}`,
     apply: 'Apply',
     cancel: 'Cancel',
     from: 'From',
@@ -41,6 +46,8 @@ export const ACTIVITY_TABS = {
     cost: 'Cost',
     /** Under the cost figure when any account in range is on a plan: the figure is the list price, not a bill. */
     costPlan: 'list-price estimate · not billed on a plan',
+    /** Under the cost figure when no account in range is on a plan: still the list price, not what the agent billed. */
+    costList: 'list-price estimate',
     notReported: 'Not reported',
   },
 
@@ -79,6 +86,19 @@ export const ACTIVITY_TABS = {
     barLabel: (name: string, pct: number) => `${name}: ${pct}% of the output tokens`,
   },
   perDay: { title: 'Replies per day' },
+
+  /** Honest coverage under the Usage tab (IDX-1595): what the record does not hold is said in words, never shown as 0. */
+  coverage: {
+    notReportedBy: (agents: string) => `Not reported by ${agents}`,
+    /** The older source, on its own line; never added to the totals above. */
+    older: (replies: string, written: string | null, estimate: string | null, before: string | null, agents: string) =>
+      `Older estimate (may count a reply more than once): ${replies} replies${written ? ` · ${written} written` : ''}${estimate ? ` · ${estimate}` : ''}${before ? ` · before ${before}` : ''} · ${agents}`,
+    olderNote: 'Kept apart from the figures above: they come from the per-reply record, which counts each reply once.',
+    /** Under the cost figure and in the Estimate column: always a list price, never a charge. */
+    estimateLabel: 'list-price estimate',
+    estimatePlan: 'list-price estimate · not billed on a plan',
+    estimateMixed: 'list-price estimate · not billed on a plan; pay-per-token accounts are billed by the agent',
+  },
 
   /** One small line under the Usage tab: how healthy the lasting record is (from `usage.ledgerHealth`). */
   ledger: {

@@ -1157,7 +1157,13 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     enabled: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off',
     capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
   });
-  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)) });
+  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
+    // IDX-1595: the Usage tab's one question asks the older source only for what the ledger does not cover.
+    activity: {
+      metered: (id) => { try { return profiles.isMetered(id); } catch { return undefined; } },
+      older: (q) => { if (q.scope === 'mac') { macActivity.ensureStarted(); return macActivity.query(q); } return usage.activity(q); },
+      describeOutside: (cli, nativeId) => recall.describe(cli as never, nativeId),
+    } });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };

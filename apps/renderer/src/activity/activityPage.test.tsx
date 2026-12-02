@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { USAGE_ACTIVITY } from '#config';
 import { ACTIVITY_TABS } from '@idx/protocol/config-activity-tabs';
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
+import type { UsageLedgerActivity, UsageLedgerActivityParams } from '@idx/protocol/schemas';
 import type { ScheduledJob } from '@idx/protocol/scheduled';
 import { summarizeSpans } from '@idx/protocol/time-ledger';
 import { useAccountMeta } from '../accounts/meta';
@@ -50,6 +51,12 @@ const result = (o: Partial<ActivityResult> = {}): ActivityResult => ({
   options: { cli: ['claude', 'gemini', 'grok'], project: [{ id: 'p1', name: 'idx' }], model: ['m1'] },
   coverage: { rows: 30, since: '2026-10-01', imported: 0 }, ...o,
 });
+/** ticket 1595: the Usage tab reads ONE method over the per-reply record; its answer is the same shape plus what the record covers. */
+const led = (r: ActivityResult, ledger: Partial<UsageLedgerActivity['ledger']> = {}): UsageLedgerActivity => ({
+  ...r, previous: null,
+  ledger: { from: 0, to: 0, firstRowAt: null, coveredFrom: null, coveredTo: null, notRecordedBefore: null, notReportedBy: [], planReplies: 5, meteredReplies: 0, older: null, priceVersion: 'x', generatedAt: 0, truncated: false, ...ledger },
+});
+const asQuery = (p: UsageLedgerActivityParams): ActivityQuery => ({ sinceMs: p.from, untilMs: p.to, groupBy: p.groupBy, ...(p.scope ? { scope: p.scope } : {}) });
 const chatRows = (): ActivityRow[] => [
   row('s1', 'Fix the checkout', { projectId: 'p1', projectName: 'idx', cli: 'claude', status: 'done', costCliUsd: 3.1 }),
   row('s2', 'Write the release note', { projectId: 'p1', projectName: 'idx', cli: 'gemini', status: 'idle', costCliUsd: 2.2 }),
@@ -62,7 +69,7 @@ const job = (o: Partial<ScheduledJob> = {}): ScheduledJob => ({ key: 'j1', kind:
 type Handlers = Parameters<typeof createFakeHost>[0];
 const host = (extra: Handlers = {}, queries: ActivityQuery[] = []) => createFakeHost({
   'usage.status': () => ({ enabled: true, rows: 30, since: null }),
-  'usage.activity': (q) => { queries.push(q); return q.groupBy === 'chat' ? result({ rows: chatRows(), rowCount: 3 }) : result({ rows: q.groupBy === 'account' ? [row('max', 'Claude Max', { costCliUsd: 4 }), row('light', 'Claude Light', { costCliUsd: 2.4 })] : result().rows }); },
+  'usage.messages.activity': (p) => { const q = asQuery(p); queries.push(q); return led(q.groupBy === 'chat' ? result({ rows: chatRows(), rowCount: 3 }) : result({ rows: q.groupBy === 'account' ? [row('max', 'Claude Max', { costCliUsd: 4 }), row('light', 'Claude Light', { costCliUsd: 2.4 })] : result().rows })); },
   'usage.daily': () => [],
   'time.summary': (p) => summary(p.from, p.to),
   'schedule.list': () => ({ items: [{ sessionId: 's1', projectId: 'p1', job: job() }, { sessionId: 's2', projectId: 'p1', job: job({ key: 'j2', kind: 'wakeup', jobId: null, recurring: false, prompt: 'look again', nextAt: NOW + 3 * 60_000 }) }] }),
@@ -169,7 +176,7 @@ describe('ticket 1602: the Usage tab', () => {
   it('the table is by account first; columns are name, replies, tokens read, tokens written, from cache, estimate; each row has a thin bar; the totals row says what it leaves out', async () => {
     const queries: ActivityQuery[] = [];
     const three = [row('max', 'Claude Max', { costCliUsd: 4 }), row('light', 'Claude Light', { costCliUsd: 1 }), row('work', 'Claude Work', { costCliUsd: 1 })];
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': (q) => { queries.push(q); return result({ rows: three, rowCount: 3 }); } }), state });
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => { queries.push(asQuery(p)); return led(result({ rows: three, rowCount: 3 })); } }), state });
     const table = await screen.findByTestId('activity-breakdown-table');
     await waitFor(() => expect(queries.some((q) => q.groupBy === 'account')).toBe(true));
     expect([...table.querySelectorAll('[role=columnheader]')].map((e) => e.textContent?.trim())).toEqual(['Account', 'Replies', 'Tokens read', 'Tokens written', 'From cache', 'Estimate']);
@@ -187,12 +194,12 @@ describe('ticket 1602: the Usage tab', () => {
     expect(await screen.findByRole('button', { name: /Fix the checkout/ })).toBeInTheDocument();
   });
   it('a thread-of-work breakdown where no chat is linked says so', async () => {
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': (q) => (q.groupBy === 'work' ? result({ rows: [row('', null)], rowCount: 1 }) : result()) }), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => led(p.groupBy === 'work' ? result({ rows: [row('', null)], rowCount: 1 }) : result()) }), state });
     await user.click(await screen.findByRole('radio', { name: 'By thread of work' }));
     expect(await screen.findByTestId('activity-no-threads')).toBeInTheDocument();
   });
   it('the replies-per-day chart stays under the table; a cost nobody reported is "Not reported", never 0', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => result({ totals: totals({ costCliUsd: null, turns: 30 }), days: [{ day: '2026-12-01', cli: 'claude', out: 10, turns: 3, costCliUsd: null }, { day: '2026-12-02', cli: 'claude', out: 10, turns: 4, costCliUsd: null }] }) }), state });
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => led(result({ totals: totals({ costCliUsd: null, turns: 30 }), days: [{ day: '2026-12-01', cli: 'claude', out: 10, turns: 3, costCliUsd: null }, { day: '2026-12-02', cli: 'claude', out: 10, turns: 4, costCliUsd: null }] })) }), state });
     expect(await screen.findByTestId('activity-daily')).toHaveTextContent('Replies per day');
     expect(screen.getByTestId('activity-number-cost')).toHaveTextContent('Not reported');
     expect(screen.getByTestId('activity-number-cost')).not.toHaveTextContent('$0');
@@ -217,7 +224,7 @@ describe('ticket 1602: the Usage tab', () => {
   });
   it('a failed refresh keeps the last figures and says so in one line with Try again; the frame is never empty', async () => {
     let fail = false;
-    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.activity': () => { if (fail) throw new Error('boom'); return result(); } }), state });
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => { if (fail) throw new Error('boom'); return led(result()); } }), state });
     await screen.findByTestId('activity-breakdown-table');
     fail = true;
     await user.click(within(last7()).getByRole('radio', { name: '30 days' }));
@@ -353,3 +360,68 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
   });
 });
 
+
+describe('ticket 1595: the Usage tab reads the per-reply record, with Lifetime and honest coverage', () => {
+  const health = (firstRowAt: number | null) => ({ enabled: true, rows: 5, bySource: [], byAgent: [], firstRowAt, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } });
+
+  it('every Usage question goes to usage.messages.activity (never the older usage.activity), one call per grouping', async () => {
+    const asked: string[] = [];
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => { asked.push(p.groupBy); return led(result()); }, 'usage.activity': () => { throw new Error('the older source must not be asked'); } }), state });
+    await screen.findByTestId('activity-breakdown-table');
+    await user.click(within(screen.getByTestId('activity-group')).getByRole('radio', { name: 'By model' }));
+    await waitFor(() => expect(asked).toContain('model'));
+    expect(asked.every((g) => ['account', 'cli', 'model', 'project', 'work', 'chat'].includes(g))).toBe(true);
+  });
+
+  it('Lifetime sits beside the presets, starts at the first reply of the record, and says since when', async () => {
+    const queries: ActivityQuery[] = [];
+    const first = new Date(2026, 10, 4, 15).getTime();
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health(first) as never }, queries), state });
+    expect(within(last7()).getByRole('radio', { name: 'Lifetime' })).toBeInTheDocument();
+    await waitFor(() => expect(within(last7()).getByRole('radio', { name: 'Lifetime' })).toBeEnabled());
+    await user.click(within(last7()).getByRole('radio', { name: 'Lifetime' }));
+    expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 4 Nov 2026');
+    await waitFor(() => expect(queries.some((q) => q.sinceMs === new Date(2026, 10, 4).getTime() && q.untilMs !== undefined)).toBe(true));
+  });
+
+  it('Lifetime with nothing recorded says so, in words', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health(null) as never }), state });
+    await user.click(within(last7()).getByRole('radio', { name: 'Lifetime' }));
+    expect(await screen.findByTestId('activity-since')).toHaveTextContent('no reply recorded yet');
+  });
+
+  it('under the table: the first and last day with a reply, where the record begins, agents that report no tokens; never a 0', async () => {
+    const r = led(result(), { coveredFrom: '2026-11-10', coveredTo: '2026-12-02', notRecordedBefore: '2026-11-10', notReportedBy: ['grok', 'cursor'] });
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    expect(await screen.findByTestId('activity-covered')).toHaveTextContent('Replies recorded: 10 Nov – 2 Dec 2026');
+    expect(screen.getByTestId('activity-not-recorded')).toHaveTextContent('Not recorded before 10 Nov 2026');
+    expect(screen.getByTestId('activity-not-reported-by')).toHaveTextContent('Not reported by Grok, Cursor');
+    expect(screen.queryByTestId('activity-older')).toBeNull();
+  });
+
+  it('older data that only the older source holds is its own labelled line and is never added to the figures', async () => {
+    const r = led(result(), { notRecordedBefore: '2026-11-10', older: { until: new Date(2026, 10, 10).getTime(), replies: 120, chats: 9, out: 52_000, estimateUsd: 13.5, agents: ['claude', 'grok'] } });
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    const line = await screen.findByTestId('activity-older');
+    expect(line).toHaveTextContent('Older estimate (may count a reply more than once): 120 replies');
+    expect(line).toHaveTextContent('before 10 Nov 2026');
+    expect(line).toHaveTextContent('Claude, Grok');
+    expect(screen.getByTestId('activity-number-replies')).toHaveTextContent('30'); // the record's own count, unchanged
+    expect(screen.getByTestId('activity-total-turns')).toHaveTextContent('30');
+  });
+
+  it('cost is always a list-price estimate: "not billed on a plan" when a plan account is in range, plain "list-price estimate" otherwise', async () => {
+    const { unmount } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => led(result(), { planReplies: 0, meteredReplies: 4 }) }), state });
+    await waitFor(() => expect(screen.getByTestId('activity-cost-note')).toHaveTextContent(/^list-price estimate$/));
+    unmount();
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => led(result(), { planReplies: 4 }) }), state });
+    await waitFor(() => expect(screen.getByTestId('activity-cost-note')).toHaveTextContent('list-price estimate · not billed on a plan'));
+  });
+
+  it('a range with no reply shows the plain "nothing" line and still says where the record begins', async () => {
+    const r = led(result({ rows: [], rowCount: 0, totals: totals({ turns: 0, chats: 0, out: null, inTotal: null, costCliUsd: null }), days: [] }), { notRecordedBefore: '2026-11-10' });
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => r }), state });
+    expect(await screen.findByTestId('activity-none')).toBeInTheDocument();
+    expect(screen.getByTestId('activity-not-recorded')).toHaveTextContent('Not recorded before 10 Nov 2026');
+  });
+});
