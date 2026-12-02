@@ -138,7 +138,7 @@ export class FileScan {
     return out;
   }
 
-  async #file(f: ChatFile, key: string, cur: ReturnType<FileScan['#cursor']>): Promise<{ rows: number; tooLong: number }> {
+  async #file(f: ChatFile, key: string, cur: { size: number; mtime_ms: number; read_offset: number; head_sum: string | null } | undefined): Promise<{ rows: number; tooLong: number }> {
     // The head of the file tells a file that grew from one that was replaced; a replaced one is read again from the start (rows dedupe, so this only costs time).
     const headLen = 4096;
     let from = 0;

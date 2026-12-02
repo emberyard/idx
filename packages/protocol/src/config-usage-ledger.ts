@@ -87,7 +87,7 @@ export const USAGE_LEDGER_STORE = {
 } as const;
 
 export type UsageSourceKind = (typeof USAGE_LEDGER_STORE.sources)[number];
-export type UsageGroupBy = (typeof USAGE_LEDGER_STORE.groupBy)[number];
+export type UsageLedgerGroupBy = (typeof USAGE_LEDGER_STORE.groupBy)[number];
 
 /** Parts of one reply, as an agent reports them. `undefined` / null = not reported (never 0). */
 export interface PriceInput { model: string | null | undefined; day: string; in: number | null | undefined; out: number | null | undefined; cacheWrite: number | null | undefined; cacheWrite1h: number | null | undefined; cacheRead: number | null | undefined }
