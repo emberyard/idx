@@ -382,7 +382,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     idxStore.setState({ composerPut: null });
     // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
     if (put.key === draftKey.current) {
-      setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
+      // ticket 1606: an Edit adds after what is typed (a blank line between) and is never dropped as a duplicate.
+      if (put.after) setText((now) => (now.trim() ? `${now.replace(/\s+$/, '')}\n\n${put.text}` : put.text));
+      else setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
       for (const p of put.pasted ?? []) addPastedText(p);
       return;
     }
@@ -391,6 +393,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const parked = put.pasted?.length ? composeMessage(put.text, put.pasted.map((t) => ({ text: t }))) : put.text;
     idxStore.setState((s) => {
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
+      if (put.after) return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${now.replace(/\s+$/, '')}\n\n${parked}` : parked } };
       if (now.includes(parked)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
       return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${parked}\n${now}` : parked } };
     });

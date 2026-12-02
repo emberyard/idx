@@ -83,6 +83,14 @@ describe('Composer', () => {
     expect(box).toHaveValue('queued words\nnew words');
     expect(store.getState().composerDrafts.s9).toBe('elsewhere');
   });
+  it('IDX-1606: an Edit (after) adds the queued text after what is typed with a blank line, even when the words repeat', async () => {
+    const { user, store } = renderWithIdx(<Composer />, { state: state('working') });
+    const box = screen.getByRole('textbox', { name: 'Message' });
+    await user.type(box, 'ok');
+    act(() => store.setState({ composerPut: { key: 's1', text: 'ok', nonce: 1, after: true } }));
+    expect(box).toHaveValue('ok\n\nok');
+    expect(store.getState().composerPut).toBeNull();
+  });
   it('redirects with ⌘Enter while working', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'stop{Meta>}{Enter}{/Meta}');
