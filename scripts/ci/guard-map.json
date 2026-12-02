@@ -284,6 +284,13 @@
         "packages/adapter-kimi/src/",
         "packages/adapter-opencode/src/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/lib/noStrayOpen.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/desktop/src/"
+      ]
     }
   ],
   "notGuards": {

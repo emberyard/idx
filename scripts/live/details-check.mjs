@@ -331,7 +331,7 @@ try {
   // IDX-955: IDX-917 (#729) renamed the Source tab to Raw on purpose.
   check('9 Markdown is rendered in Details, with Preview, Raw and Changes (the Write)', md.h1 === 'Release notes' && md.tabs.join() === 'Preview,Raw,Changes', md);
   await previewOf(keys.indexOf('data/scores.csv'));
-  const csv = await M.eval(`({ counts: document.querySelector('[data-testid=csv-counts]')?.innerText, rows: document.querySelectorAll('[data-testid=csv-table] tbody tr').length })`);
+  const csv = await M.eval(`({ counts: document.querySelector('[data-testid=csv-counts]')?.innerText, rows: document.querySelectorAll('[data-testid=csv-table] tbody tr').length, view: (document.querySelector('[data-testid=file-view]')?.innerText ?? '').slice(0, 160), tabs: [...document.querySelectorAll('[aria-label="File view"] [role=tab]')].map((t) => t.innerText + ':' + t.getAttribute('aria-selected')) })`);
   check('9 CSV is a table (1,200 rows counted, the first 1,000 drawn)', /1,200 rows · 3 columns/.test(csv.counts) && csv.rows === 1000, csv);
   await M.eval(`[...document.querySelectorAll('[data-testid=csv-table] th button')].find((b) => /score/.test(b.getAttribute('aria-label')))?.click()`); await sleep(200);
   const sorted = await M.eval(`document.querySelector('[data-testid=csv-table] tbody tr td:nth-child(4)')?.innerText`);

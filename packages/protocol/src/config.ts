@@ -13471,11 +13471,11 @@ export const MAC_ACTIVITY = {
 export const USAGE_ACTIVITY = {
   /** ticket 1165 (wave 4): the Breakdown's group switch. Chat first: "which chats cost it". */
   groups: [
-    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' },
+    { id: 'chat', label: 'Chat' }, { id: 'cli', label: 'Agent' }, { id: 'account', label: 'Account' }, { id: 'project', label: 'Project' }, { id: 'model', label: 'Model' }, { id: 'work', label: 'Thread of work' },
   ] as const,
-  defaultGroup: 'chat' as 'chat' | 'cli' | 'account' | 'project' | 'model',
-  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
-  defaultRange: 'week' as 'today' | 'week' | 'month' | 'custom',
+  defaultGroup: 'account' as 'chat' | 'cli' | 'account' | 'project' | 'model' | 'work',
+  ranges: [{ id: 'today', label: 'Today', days: 1 }, { id: 'week', label: '7 days', days: 7 }, { id: 'month', label: '30 days', days: 30 }, { id: 'thisMonth', label: 'This month', days: 0 }, { id: 'all', label: 'All time', days: 0 }, { id: 'custom', label: 'Custom', days: 0 }] as const,
+  defaultRange: 'week' as 'today' | 'week' | 'month' | 'thisMonth' | 'all' | 'custom',
   /** "Long turns" means a single turn at least this long. */
   longTurnMinutes: 5,
   longTurnMs: 5 * 60 * 1000,
@@ -13611,9 +13611,9 @@ export const USAGE_ACTIVITY = {
     noPrevious: 'Nothing recorded in the period before',
     daysTitle: 'Output tokens per day',
     daysEmpty: 'No days to show.',
-    colName: { day: 'Day', cli: 'Agent', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account' },
+    colName: { day: 'Day', cli: 'Agent', project: 'Project', model: 'Model', chat: 'Chat', account: 'Account', work: 'Thread of work' },
     colTurns: 'Replies', colChats: 'Chats', colOut: 'Output', colIn: 'Input', colCost: 'Cost', colTime: 'Working', colLast: 'Last reply', colCli: 'Agent', colProject: 'Project', colState: 'State',
-    unknown: { day: 'Unknown day', cli: 'Unknown agent', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account' },
+    unknown: { day: 'Unknown day', cli: 'Unknown agent', project: 'Deleted or unknown project', model: 'Unknown model', chat: 'Deleted chat', account: 'Unknown account', work: 'Chats outside any thread of work' },
     loading: 'Loading…',
     failed: (why: string) => (why ? `Activity didn't load. ${why}` : "Activity didn't load."),
     retry: 'Try again',

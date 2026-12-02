@@ -69,10 +69,15 @@ export interface DateRangeProps {
   /** The quiet label on the trigger ("31 Oct – 7 Nov"). */
   triggerLabel: string;
   testId?: string;
+  /**
+   * ticket 1602: a choice is held as a draft until Apply (Cancel and Esc drop it); the preset buttons are the caller's own (each gives the two days
+   * it stands for) and apply at once. Without it the range applies as soon as the second day is clicked, as before.
+   */
+  apply?: { applyLabel: string; cancelLabel: string; presets: ReadonlyArray<{ id: string; label: string; range(): readonly [string, string] }> };
 }
 
 /** One range control. The trigger is a quiet label; the panel is two months, presets, and two typed dates. */
-export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChange, onChange, triggerLabel, testId }: DateRangeProps) {
+export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChange, onChange, triggerLabel, testId, apply }: DateRangeProps) {
   const anchor = useRef<HTMLButtonElement>(null);
   const [uncontrolled, setUncontrolled] = useState(false);
   const open = openProp ?? uncontrolled;
@@ -84,6 +89,8 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
     return end ? addMonths(startOfMonth(end), -1) : startOfMonth(initial);
   });
   const [anchorDay, setAnchorDay] = useState<string | null>(null);
+  // Apply mode: the range being chosen. Held here until Apply; the calendar and the two typed days both edit it.
+  const [draft, setDraft] = useState<readonly [string, string]>([from, to]);
   const [focusDay, setFocusDay] = useState(from || toDay(new Date()));
   const [typedFrom, setTypedFrom] = useState(() => formatTypedDay(from));
   const [typedTo, setTypedTo] = useState(() => formatTypedDay(to));
@@ -98,6 +105,8 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
       setTypedFrom(formatTypedDay(from));
       setTypedTo(formatTypedDay(to));
       setFocusDay(from || toDay(new Date()));
+      setDraft([from, to]);
+      setAnchorDay(null);
     }
     wasOpen.current = open;
   }, [open, from, to]);
@@ -117,9 +126,19 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
     setAnchorDay(null);
     setOpen(false);
   };
+  /** Apply mode: show a chosen range in the calendar and in the two boxes without applying it. */
+  const hold = (a: string, b: string): void => {
+    const left = a <= b ? a : b;
+    const right = a <= b ? b : a;
+    setDraft([left, right]);
+    setTypedFrom(formatTypedDay(left));
+    setTypedTo(formatTypedDay(right));
+    setAnchorDay(null);
+  };
   const pick = (day: string): void => {
     if (maxDay && day > maxDay) return;
-    if (!anchorDay) { setAnchorDay(day); setFocusDay(day); return; }
+    if (!anchorDay) { setAnchorDay(day); setFocusDay(day); if (apply) { setDraft([day, day]); setTypedFrom(formatTypedDay(day)); setTypedTo(formatTypedDay(day)); } return; }
+    if (apply) { hold(anchorDay, day); return; }
     commit(anchorDay, day);
   };
   const onGridKey = (e: KeyboardEvent<HTMLDivElement>): void => {
@@ -146,7 +165,15 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
     const a = parseTypedDay(typedFrom, initial);
     const b = parseTypedDay(typedTo, initial);
     if (!a || !b) return;
+    if (apply) { const [x, y] = toDay(a) <= toDay(b) ? [toDay(a), toDay(b)] : [toDay(b), toDay(a)]; if (maxDay && y > maxDay) return; hold(x, y); return; }
     commit(toDay(a), toDay(b));
+  };
+  /** Apply mode: Apply takes what is typed (when it is two real days) or else the range held in the calendar. */
+  const confirm = (): void => {
+    const a = parseTypedDay(typedFrom, initial);
+    const b = parseTypedDay(typedTo, initial);
+    if (a && b) { commit(toDay(a), toDay(b)); return; }
+    if (typedFrom.trim() === '' && typedTo.trim() === '') commit(draft[0], draft[1]);
   };
   const preset = (days: number): void => {
     const end = max ?? new Date();
@@ -171,11 +198,13 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
             <Button size="sm" variant="quiet" aria-label="Next months" onClick={() => setCursor(addMonths(cursor, 1))}>›</Button>
           </div>
           <div className="flex items-center gap-1">
-            {USAGE_ACTIVITY.ranges.filter((r) => r.days > 0).map((r) => (
-              <Button key={r.id} size="sm" variant="ghost" onClick={() => preset(r.days)}>{r.label}</Button>
-            ))}
+            {apply
+              ? apply.presets.map((r) => <Button key={r.id} size="sm" variant="ghost" data-testid={`range-popover-${r.id}`} onClick={() => { const [x, y] = r.range(); commit(x, y); }}>{r.label}</Button>)
+              : USAGE_ACTIVITY.ranges.filter((r) => r.days > 0).map((r) => (
+                <Button key={r.id} size="sm" variant="ghost" onClick={() => preset(r.days)}>{r.label}</Button>
+              ))}
           </div>
-          <div ref={gridRef} data-date-grid="" className="grid grid-cols-2 gap-4" onKeyDown={onGridKey}>
+          <div ref={gridRef} data-date-grid="" className="grid grid-cols-2 gap-4 max-sm:grid-cols-1" onKeyDown={onGridKey}>
             {months.map((month) => (
               <div key={toDay(month)} role="grid" aria-label={`${MONTHS[month.getMonth()]} ${month.getFullYear()}`}>
                 <p className="mb-1 type-ui text-foreground">{MONTHS[month.getMonth()]} {month.getFullYear()}</p>
@@ -187,8 +216,8 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
                     if (!d) return <span key={`e${i}`} />;
                     const iso = toDay(d);
                     const disabled = maxDay !== undefined && iso > maxDay;
-                    const start = anchorDay ?? from;
-                    const end = anchorDay ? anchorDay : to;
+                    const start = apply ? (anchorDay ?? draft[0]) : (anchorDay ?? from);
+                    const end = apply ? (anchorDay ?? draft[1]) : (anchorDay ? anchorDay : to);
                     const lo = start < end ? start : end;
                     const hi = start < end ? end : start;
                     const inRange = !disabled && iso >= lo && iso <= hi;
@@ -216,10 +245,15 @@ export function DateRange({ label, from, to, maxDay, open: openProp, onOpenChang
             ))}
           </div>
           <div className="flex items-center gap-2">
-            <Input size="sm" aria-label="From" value={typedFrom} onChange={(e) => setTypedFrom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyTyped(); }} className="w-36" />
+            <Input size="sm" aria-label="From" value={typedFrom} onChange={(e) => setTypedFrom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (apply) confirm(); else applyTyped(); } }} className="w-36" />
             <span className="text-muted-foreground" aria-hidden>–</span>
-            <Input size="sm" aria-label="To" value={typedTo} onChange={(e) => setTypedTo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') applyTyped(); }} className="w-36" />
-            <Button size="sm" variant="secondary" onClick={applyTyped}>Apply</Button>
+            <Input size="sm" aria-label="To" value={typedTo} onChange={(e) => setTypedTo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { if (apply) confirm(); else applyTyped(); } }} className="w-36" />
+            {apply ? (
+              <>
+                <Button size="sm" variant="primary" data-testid="range-apply" onClick={confirm}>{apply.applyLabel}</Button>
+                <Button size="sm" variant="ghost" data-testid="range-cancel" onClick={() => setOpen(false)}>{apply.cancelLabel}</Button>
+              </>
+            ) : <Button size="sm" variant="secondary" onClick={applyTyped}>Apply</Button>}
           </div>
         </div>
       </Popover>

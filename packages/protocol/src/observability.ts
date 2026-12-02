@@ -360,7 +360,8 @@ export type SmokeStatus = z.infer<typeof SmokeStatus>;
 // ---- IDX-972 Usage page: Activity panel (`usage.activity`, `usage.activityExport`) ----
 
 /** ticket 1165 (wave 4): `account` groups by the account (profile) that ran the turn; its label is the profile's own label. */
-export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat', 'account'] as const;
+/** ticket 1602: `work` groups the chats by the thread of work (work list item) they are linked to; a chat linked to none is the unknown row. */
+export const ACTIVITY_GROUPS = ['day', 'cli', 'project', 'model', 'chat', 'account', 'work'] as const;
 export const ActivityGroupBy = z.enum(ACTIVITY_GROUPS);
 export type ActivityGroupBy = z.infer<typeof ActivityGroupBy>;
 
