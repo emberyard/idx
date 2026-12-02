@@ -11,7 +11,7 @@ import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, see, sleep, stallWatch, step, until } from './lib.mjs';
+import { morePaneJs, hostRpc, launch, livePorts, log, openAllProjects, openProject, rendererFor, results, see, sleep, stallWatch, step, until } from './lib.mjs';
 
 const OUT = process.argv[2] ?? join(tmpdir(), 'idx-panesproof-shots');
 mkdirSync(OUT, { recursive: true });
@@ -105,6 +105,7 @@ try {
   await M2.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.innerText.trim() === 'Dismiss'); if (b) b.click(); return !!b; })()`);
   const click = (sel) => M2.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e) e.click(); return !!e; })()`);
   const toggle = async (name) => {
+    if (name === 'diff') { await M2.eval(morePaneJs('Changes', true)); return; } // IDX-1570: Changes is a row of More
     const on = await M2.eval(`document.querySelector('button[data-panel-toggle=${JSON.stringify(name)}]')?.getAttribute('aria-pressed') === 'true'`);
     if (!on) await click(`button[data-panel-toggle="${name}"]`);
   };
@@ -341,7 +342,8 @@ try {
   await sleep(400);
   const layoutB = await panes();
   await toggle('files');
-  for (const name of ['browser', 'terminal', 'diff']) {
+  await M2.eval(morePaneJs('Changes', false));
+  for (const name of ['browser', 'terminal']) {
     const on = await M2.eval(`document.querySelector('button[data-panel-toggle=${JSON.stringify(name)}]')?.getAttribute('aria-pressed') === 'true'`);
     if (on) await click(`button[data-panel-toggle="${name}"]`);
   }

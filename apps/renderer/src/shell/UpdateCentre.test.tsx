@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UPDATE_CENTRE } from '#config';
+import { UPDATE_CENTRE, UPDATE_READY } from '#config';
 import type { AgentUpdatesState } from '../host/rpc';
 import type { UpdateStatus } from '../host/preload';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
@@ -84,6 +84,7 @@ describe('update centre: pure parts (IDX-1113)', () => {
   it('picks the footer line: agents, waiting, failure, download', () => {
     const base = { phase: 'idle' as const, popover: false, dialog: false, ids: ['opencode'], withApp: false, agents: NO_AGENTS, agentsLoaded: true, updatedCount: 0, unticked: [] };
     expect(progressOf({ ...base, phase: 'agents', agents: agents([row({ status: 'updating' })], { running: true, done: 0, total: 2, current: 'OpenCode' }) }, { state: 'idle' })).toEqual({ kind: 'agents', name: 'OpenCode', done: 0, total: 2 });
+    // IDX-1597: waiting for an idle moment is the update card (title, reason, buttons), not a footer line.
     expect(progressOf({ ...base, phase: 'app-wait' }, READY)).toEqual({ kind: 'waiting' });
     expect(progressOf({ ...base, agents: agents([row({ status: 'failed', error: 'boom' })]) }, { state: 'idle' })).toMatchObject({ kind: 'failed' });
     expect(progressOf(base, { state: 'downloading', version: '0.9.3', percent: 40 })).toEqual({ kind: 'downloading', version: '0.9.3', percent: 40 });
@@ -216,11 +217,13 @@ describe('update centre: screens (IDX-1113)', () => {
     await waitFor(() => expect(p.update.install).toHaveBeenCalledOnce());
   });
 
-  it('with a chat working the app says "Restart when idle" and restarts only when the chat stops', async () => {
+  it('IDX-1597: with a chat working the card says Update ready and why it waits, and restarts only when the chat stops', async () => {
     const { p, ui } = setup(READY, NO_AGENTS, true);
     await act(async () => {});
     await act(async () => { setCentre({ phase: 'app-wait', withApp: true }); });
-    expect(await screen.findByText(G.waitingIdle)).toBeTruthy();
+    expect(await screen.findByTestId('update-ready-title')).toHaveTextContent(UPDATE_READY.title('0.9.2'));
+    expect(screen.getByTestId('update-ready-reason')).toHaveTextContent('Waiting: 1 chat working.');
+    expect(screen.queryByText('Updating…')).toBeNull();
     expect(p.update.install).not.toHaveBeenCalled();
     await act(async () => { ui.store.setState({ sessions: {} }); });
     await waitFor(() => expect(p.update.install).toHaveBeenCalledOnce());

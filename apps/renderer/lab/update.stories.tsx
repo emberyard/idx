@@ -9,6 +9,7 @@ import { createIdxStore, type IdxStore } from '../src/store/store';
 import { createFakeHost } from '../src/test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../src/test/fixtures';
 import { NO_AGENTS, resetCentre, setCentre } from '../src/shell/updateCentreState';
+import { requestRestart } from '../src/shell/restartSheetState';
 import { demoPrelude, labDemo } from './screen';
 
 /**
@@ -19,7 +20,7 @@ const meta = { title: 'Screens/Update centre' } satisfies Meta;
 export default meta;
 type Story = StoryObj;
 
-type Scene = 'button' | 'popover' | 'dialog' | 'updating' | 'waiting' | 'failed' | 'agents-only' | 'not-applied' | 'not-applied-pill';
+type Scene = 'button' | 'popover' | 'dialog' | 'updating' | 'waiting' | 'failed' | 'agents-only' | 'not-applied' | 'not-applied-pill' | 'card' | 'card-idle' | 'confirm';
 /** IDX-1363: Nightly's Restart did not install; the app reopened and says why. */
 const NOT_APPLIED = 'Nightly did not close within 30 s, so nothing was changed. A chat may be running, or Nightly asked a question.';
 
@@ -47,13 +48,13 @@ function build(scene: Scene): { host: HostClient; store: IdxStore } {
   const ago = (min: number) => now - min * CAPTURE_FIXTURE.minuteMs;
   const app = scene !== 'agents-only';
   const notApplied = scene === 'not-applied' || scene === 'not-applied-pill';
-  const readyStatus = notApplied ? { state: 'ready', version: 'Nightly 89fc76c48', applyError: NOT_APPLIED, failedAt: now } : { state: 'ready', version: '0.9.2', notes: NOTES };
+  const readyStatus = notApplied ? { state: 'ready', version: 'Nightly 89fc76c48', applyError: NOT_APPLIED, failedAt: now } : { state: 'ready', version: scene.startsWith('card') || scene === 'confirm' ? '0.1.86-nightly.20261202.cd48a1234' : '0.9.2', notes: NOTES };
   setLabBridge('.update.getStatus', () => Promise.resolve(app ? readyStatus : { state: 'none', version: '0.9.1', checkedAt: now }));
   setLabBridge('.update.onStatus', (cb: unknown) => { (cb as (s: unknown) => void)(app ? readyStatus : { state: 'none', version: '0.9.1', checkedAt: now }); return () => {}; });
   const projects = Object.fromEntries(['idx', 'billing-service', 'ios-app'].map((name, i) => [`p${i}`, makeProject({ id: `p${i}`, name, kind: 'repo', path: `/private/tmp/idx-lab/${name}`, createdAt: ago(40000), lastOpenedAt: ago(i * 90) })]));
   const personal = makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const titles = ['Sidebar overhaul: rows, marks and the usage footer', 'Refund flow for partial captures', 'Dynamic Type at the largest size', 'Typecheck failed after the schema change', 'Release notes for 0.9.2', 'Which port should the preview server use?'];
-  const sessions: Session[] = titles.map((t, i) => makeSession({ id: `s${i}`, projectId: `p${i % 3}`, title: t, titleSource: 'user', status: scene === 'waiting' && i === 0 ? 'working' : i === 1 ? 'done' : 'idle', profileId: 'personal', kind: 'claude', model: 'claude-opus', createdAt: ago(900 + i), updatedAt: ago(i * 25 + 2), lastEventAt: ago(i * 25 + 2), lastActivityAt: ago(i * 25 + 2) }));
+  const sessions: Session[] = titles.map((t, i) => makeSession({ id: `s${i}`, projectId: `p${i % 3}`, title: t, titleSource: 'user', status: scene === 'card-idle' ? 'idle' : (scene === 'card' || scene === 'confirm') ? (i === 0 || i === 2 ? 'working' : i === 3 ? 'needs_you' : 'idle') : scene === 'waiting' && i === 0 ? 'working' : i === 1 ? 'done' : 'idle', profileId: 'personal', kind: 'claude', model: 'claude-opus', createdAt: ago(900 + i), updatedAt: ago(i * 25 + 2), lastEventAt: ago(i * 25 + 2), lastActivityAt: ago(i * 25 + 2) }));
   const demo = labDemo();
   const base = (sessionId: string) => [
     makeMessage({ id: `${sessionId}-1`, sessionId, role: 'user', parts: [textPart('can you look at why the rows jump when a reply lands?')], ts: ago(30) }),
@@ -97,6 +98,8 @@ function Scene({ scene }: { scene: Scene }): ReactNode {
         else if (scene === 'not-applied-pill') setCentre({ agents: { ...agents, rows: [] }, agentsLoaded: true });
         else if (scene === 'dialog') setCentre({ agents, agentsLoaded: true, dialog: true });
         else if (scene === 'updating') setCentre({ phase: 'agents', popover: true, ids: ['gemini', 'claude'], withApp: true, agentsLoaded: true, agents: { ...agents, rows: [{ ...AUTO[0]!, status: 'updating' as const }, { ...AUTO[1]!, status: 'failed' as const, error: 'it took too long and was stopped' }], running: true, done: 1, total: 2, current: 'Gemini' } });
+        else if (scene === 'confirm') { setCentre({ agents: { ...agents, rows: [] }, agentsLoaded: true }); window.setTimeout(() => requestRestart(document.querySelector<HTMLElement>('[data-testid="update-ready-restart"]')), 300); }
+        else if (scene === 'card' || scene === 'card-idle') setCentre({ agents: { ...agents, rows: [] }, agentsLoaded: true });
         else if (scene === 'waiting') setCentre({ phase: 'app-wait', withApp: true, agentsLoaded: true, agents: { ...agents, rows: [] } });
         else if (scene === 'failed') setCentre({ agentsLoaded: true, agents: { ...agents, rows: AUTO.map((r, i) => (i === 0 ? { ...r, status: 'failed' as const, error: 'it took too long and was stopped' } : r)) } });
         else setCentre({ agents, agentsLoaded: true });
@@ -125,3 +128,8 @@ export const AgentFailed: Story = scene('failed');
 export const AgentsOnly: Story = scene('agents-only');
 export const NightlyRestartNotInstalled: Story = scene('not-applied');
 export const NightlyRestartNotInstalledPill: Story = scene('not-applied-pill');
+
+/** IDX-1597: the update card from the first second (work running), with nothing running, and the confirm after Restart now. */
+export const UpdateCardWorkRunning: Story = scene('card');
+export const UpdateCardNothingRunning: Story = scene('card-idle');
+export const RestartConfirm: Story = scene('confirm');

@@ -42,7 +42,7 @@ export { userNoteFor } from '@idx/protocol/whats-new-notes';
 export { CHANGELOG, changelogEntry, changelogUpTo } from '@idx/protocol/changelog-app';
 export type { ChangelogEntry } from '@idx/protocol/changelog';
 export type { AccountKindInfo, AccountKindId, AgentChoice, EarlyModel, AccountCapabilities, CapabilityCell, CapabilityId, CapabilityState, UsageStyle } from '@idx/protocol/config';
-export { DATA_REMOVAL, DOCK_MENU, QUIT_GUARD, UPDATE_RESTART_GUARD, UPDATE_RESTART_SHEET } from '@idx/protocol/config-desktop';
+export { DATA_REMOVAL, DOCK_MENU, QUIT_GUARD, UPDATE_READY, UPDATE_RESTART_GUARD, UPDATE_RESTART_SHEET } from '@idx/protocol/config-desktop';
 export { ATTENTION_STATE, type AttentionReasonId, type AttentionStateId } from '@idx/protocol/config';
 export { PROJECT_ROLLUP } from '@idx/protocol/config';
 export { DEV_MARKER, NIGHTLY_MARKER, appIdentity, devBadgeLabel, devMainAge, devMarkedTitle, nightlyMarkedTitle, nightlyStatusLine } from '@idx/protocol/config';
