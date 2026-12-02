@@ -16,7 +16,6 @@ import { useShell } from './AppShell';
 import { sidebarWidthFor } from './layout';
 import { useWindowSize } from '../lib/useWindowSize';
 
-const RAIL_PX = 56;
 import { useHeaderSlot } from './headerSlot';
 import { crumbProjectOf } from './headerCrumb';
 import { useKeepAwake } from './KeepAwakeNote';
@@ -78,7 +77,7 @@ export function TopBar() {
   // ticket 1581: the title keeps its place. With the sidebar closed the header leaves the width the sidebar had (never less than the chrome), so the title sits where it sat.
   const winW = useWindowSize().width;
   const sidebarPx = useIdx((s) => sidebarWidthFor(s.sizes.sidebar, winW));
-  const headerInset = sidebarShown ? '1rem' : rail ? `calc(max(var(--chrome-w, 0px) - ${RAIL_PX}px, 0px) + 1.25rem)` : wide ? `calc(max(${sidebarPx}px, var(--chrome-w, 0px)) + 0.5rem)` : 'var(--chrome-w, 0px)';
+  const headerInset = sidebarShown ? '1rem' : rail ? `calc(max(var(--chrome-w) - ${LAYOUT.sidebar.railWidth}px, 0rem) + 1.25rem)` : wide ? `calc(max(${sidebarPx}px, var(--chrome-w)) + 0.5rem)` : 'var(--chrome-w)';
   const store = useIdxStore();
   const focusedId = useIdx((s) => focusedProjectId(s));
   const ownName = useIdx((s) => { const id = focusedProjectId(s); return id ? projectLabel(s.projects[id]) : null; });

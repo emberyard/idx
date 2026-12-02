@@ -48,13 +48,14 @@ describe('Settings in the content area', () => {
     expect(screen.getByTestId('settings-header-section')).toHaveTextContent('Appearance');
   });
 
-  it('beside the window buttons (no sidebar docked) the header keeps their inset and row class; with a sidebar it does not', () => {
+  it('beside the window buttons (no sidebar docked) the header leaves the window chrome its room (ticket 1581) and keeps the row class; with a sidebar it does not', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1600 });
     (window as { idx?: unknown }).idx = {};
     try {
       renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general', sidebarOpen: false } });
       const header = document.querySelector('[data-settings-header]') as HTMLElement;
-      expect(header.firstElementChild).toHaveAttribute('data-traffic-inset');
+      expect(header.style.paddingLeft).toBe('var(--chrome-w)');
+      expect(header.querySelector('[data-traffic-inset]')).toBeNull();
       expect(header).toHaveClass('traffic-row');
     } finally { delete (window as { idx?: unknown }).idx; }
   });
