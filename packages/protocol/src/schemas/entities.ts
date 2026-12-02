@@ -1600,6 +1600,8 @@ export const HostSettings = z.object({
   dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-1595: the size limit of the archive of agents' chat files, in GB. Absent = the default (USAGE_LEDGER_STORE.capGb). */
+  usageArchiveCapGb: z.number().min(1).max(2000).optional(),
   /** Ticket 1583: send the daily anonymous usage counts (`SIGNALS_DOC`). Absent = on. Never changed by a chat or tool. */
   usageSignals: z.boolean().optional(),
   /** Ticket 1583: the one quiet line about the usage counts was shown. */

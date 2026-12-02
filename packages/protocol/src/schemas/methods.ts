@@ -53,6 +53,7 @@ import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 import { ContextLayers, ContextLayersParams } from './context-layers.js';
 import { WORKTREE_TASK } from '../config-worktree.js';
+import { UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from './usage-ledger.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -1316,7 +1317,13 @@ export const methods = {
   'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   /** IDX-747 P4: chats' use of accounts since a time (tokens and cost from the usage ledger, share of the weekly window split from the readings). */
   'usage.eaters': { params: z.object({ sinceMs: Timestamp, accountId: Id.optional() }), result: UsageEaters },
-  'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
+  'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative(), /** IDX-1595: the per-reply ledger, one JSON line per reply, beside the file above. */ messagesPath: z.string().optional(), messageRows: z.number().int().nonnegative().optional() }) },
+  /** IDX-1595: what replies used (tokens by kind, list-price estimate) over a time range, grouped by agent, account, model, project, work item, day or month. Read only, bounded. */
+  'usage.messages.totals': { params: UsageTotalsParams, result: UsageTotals },
+  /** IDX-1595: every limit window at its reset: the last percent read before it, when, how many readings (history for "how much headroom went unused"). Read only. */
+  'usage.resets': { params: UsageResetsParams, result: z.array(UsageResetRow) },
+  /** IDX-1595: the lasting record's health: rows by source and agent, last live row, last file scan, files archived and bytes. Read only. */
+  'usage.ledgerHealth': { params: Empty, result: UsageLedgerHealth },
   /** IDX-972: what the ledger's turns used, grouped by day, CLI, project, model or chat, with filters, the period before, and the values for the filter menus. Read only. */
   'usage.activity': { params: ActivityQuery, result: ActivityResult },
   /** Ticket 1526: where the whole-Mac index stands. The first ask starts it (never at host start). */

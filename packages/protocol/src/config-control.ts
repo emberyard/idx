@@ -304,6 +304,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each reply\'s usage on this Mac.' },
+  usageArchiveCapGb: { access: 'change', default: 20, help: 'Size limit in GB of the archive of agents\' saved chat files kept on this Mac (the archive never deletes; at the limit, new files are not copied).' },
   usageSignals: { access: 'hidden', default: true, help: '' },
   usageSignalsNoticeSeen: { access: 'hidden', default: false, help: '' },
   spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
