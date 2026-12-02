@@ -97,7 +97,7 @@ describe('agents view workers', () => {
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '2');
     expect(document.querySelector('[data-agents-tab="all"]')).toHaveTextContent(AGENT_RUNS.pane.all(2));
     expect(document.querySelector('[data-roster-fold]')).toHaveTextContent('Show 2 finished');
-    expect(document.querySelector('[data-roster-footer]')).toHaveTextContent('2 agents \u00b7 1 working \u00b7 1 queued');
+    expect(document.querySelector('[data-roster-line-head]')).toHaveTextContent('2 helpers working');
     expect(screen.queryByText(AGENT_RUNS.pane.emptyTitle)).toBeNull();
   });
   it('IDX-1329: with no agents and no workers the Agents pane says so once', async () => {

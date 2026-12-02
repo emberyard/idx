@@ -10987,6 +10987,45 @@ export const QUIET_WORK = {
 } as const;
 
 /**
+ * IDX-1599: the one step row. [mark] [plain name] [time]; the raw command is never the title. Three marks (passed, failed, not known), one
+ * expanded shape (What ran, Result, Last lines), one status line above the message box. Words only from here.
+ */
+export const STEP_ROWS = {
+  /** A shell step with no better name (the agent's own description is used when there is one). */
+  ranCommand: 'Ran a command',
+  ranBackgroundJob: 'Ran a background job',
+  stoppedBackgroundJob: 'Stopped a background job',
+  /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
+  commandHintMax: 28,
+  marks: { passed: 'Passed', failed: 'Failed', unknown: 'Result not known' },
+  parts: { whatRan: 'What ran', result: 'Result', lastLines: 'Last lines' },
+  result: {
+    passed: 'Passed',
+    failed: (code: number | null): string => (code === null ? 'Failed' : `Failed \u00b7 exit code ${code}`),
+    unknown: 'Result not known',
+    unknownWhy: 'It ran in the background, so only its end can be seen.',
+  },
+  /** How many of the newest output lines "Last lines" shows. */
+  lastLinesCount: 8,
+  /** The note that Run without asking let this step run: one quiet line under the step, never its title. */
+  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
+  /** A helper's own commands, folded into one line in the lead chat. */
+  helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
+  helperSee: 'see them in the Agents panel',
+  helperName: 'Helper',
+  /** Explicit failure markers in a job's captured last lines (checked only when no exit code is known). */
+  failureMarkers: [/^\s*EXIT\s+(?!0\b)\d+\s*$/im, /\bexit code\s+(?!0\b)\d+\b/i, /\bCommand failed\b/i, /\bFAILED\b/],
+  /** The line above the message box: ONE line for helpers, what needs you and background jobs. */
+  status: {
+    helpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} working`,
+    needs: (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`,
+    jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
+    open: 'Open',
+    openLabel: 'Open the Agents panel',
+  },
+} as const;
+
+/**
  * IDX-313: a hook the user wrote (a PreToolUse hook in their Claude settings) said no to a tool call. That is the hook doing
  * its job, not a failure: the call shows "Blocked", the work row does not count it as failed, a run of identical block notices
  * is one row with a count, and the hook's message is shown once with a Copy button. All wording here.

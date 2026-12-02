@@ -162,7 +162,7 @@ describe('IDX-1259 the Agents list', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['n', 'w']);
     expect(document.querySelector('[data-roster-fold]')).toHaveTextContent('Show 3 finished');
-    expect(document.querySelector('[data-roster-footer]')).toHaveTextContent('2 agents · 1 working · 1 needs you');
+    expect(document.querySelector('[data-roster-line-head]')).toHaveTextContent('2 helpers working · 1 needs you');
     fireEvent.click(document.querySelector('[data-roster-fold]')!);
     expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['n', 'w', 's', 'f', 'd']);
     const row = document.querySelector('[data-roster-row="s"]') as HTMLElement;
