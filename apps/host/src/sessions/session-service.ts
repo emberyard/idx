@@ -1260,13 +1260,55 @@ export class SessionService {
   private readonly personNext = new Set<string>();
   private readonly turnOrigins = new Map<string, 'person' | 'auto'>();
   expectPerson(id: string): void { this.personNext.add(id); }
-  turnByPerson(id: string): boolean { return this.turnOrigins.get(id) === 'person'; }
+  turnByPerson(id: string): boolean {
+    const st = this.store.getSession(id)?.status;
+    return (st === 'working' || st === 'needs_you') && this.turnOrigins.get(id) === 'person';
+  }
+
+  /** IDX-1587: question cards the host raised itself (not a CLI's): request id -> what to do with the answer, and the status to go back to. */
+  private readonly hostAsks = new Map<string, { onAnswer: (picked: string | null) => void | Promise<void>; prior: SessionStatus }>();
+
+  /**
+   * IDX-1587: puts a question card in a chat that waits for the PERSON (a coordinator's note to a chat above its ceiling: "Send / Don't send").
+   * It is the ordinary question card (same tool, same renderer, same guards); no chat can answer it (`via: 'agent'` is refused). `onAnswer`
+   * gets the chosen label, or null for a skip, a close or a restart. Returns the request id.
+   */
+  askPerson(id: string, spec: { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (picked: string | null) => void | Promise<void> }): string {
+    const before = this.get(id);
+    const permission: Permission = {
+      id: `host-ask:${newId()}`, sessionId: id, tool: 'AskUserQuestion', ts: this.deps.now(), isQuestion: true, allowAlways: false, defaultToNo: false,
+      input: { questions: [{ question: spec.question, header: spec.header, multiSelect: false, options: spec.options }] },
+    };
+    this.store.insertPermission(permission);
+    this.hostAsks.set(permission.id, { onAnswer: spec.onAnswer, prior: before.status });
+    this.emit(id, { type: 'permission', permission: this.withRisk(permission) });
+    this.setStatus(id, 'needs_you', { attention: 'question' });
+    return permission.id;
+  }
+
+  private answerHostAsk(id: string, permissionId: string, decision: PermissionDecision, extra: AnswerExtra): Permission {
+    if (extra.via === 'agent') throw conflict('Only the person answers this question.');
+    const ask = this.hostAsks.get(permissionId)!;
+    this.hostAsks.delete(permissionId);
+    const first = extra.answers ? Object.values(extra.answers)[0] : undefined;
+    const picked = decision === 'allow' ? (Array.isArray(first) ? first[0] ?? null : first ?? null) : null;
+    const resolved = this.onPermissionResolved(id, permissionId, decision);
+    if (!resolved) throw notFound('permission', permissionId);
+    // The card put the chat in needs_you; with nothing else waiting and no turn running it goes back to where it was.
+    const live = this.live.get(id);
+    if (this.get(id).status === 'needs_you' && this.store.pendingPermissions(id).length === 0 && !(live && !live.paused && live.driver.status === 'working')) this.setStatus(id, ask.prior === 'needs_you' ? 'idle' : ask.prior);
+    void Promise.resolve().then(() => ask.onAnswer(picked)).catch((err) => this.deps.log(`host question answer failed for ${id}`, err));
+    return resolved;
+  }
 
   async send(id: string, input: UserInput): Promise<{ messageId: string }> {
     const session = this.get(id);
     const byPerson = this.personNext.delete(id);
-    if (session.status !== 'working' && session.status !== 'needs_you') this.turnOrigins.set(id, byPerson ? 'person' : 'auto');
-    else if (byPerson) this.turnOrigins.set(id, 'person');
+    // IDX-1587: the turn is the person's only while every message in it is the person's. A message from a window starts (or joins) a person turn;
+    // any other send (a notice, a wake, another chat's note) starts an automatic turn, and one that joins a RUNNING turn makes it automatic
+    // (the agent now also acts on words the person did not type). The mark is cleared when the turn ends (`setStatus`).
+    if (byPerson) { if (session.status !== 'working' && session.status !== 'needs_you') this.turnOrigins.set(id, 'person'); else if (this.turnOrigins.get(id) !== 'auto') this.turnOrigins.set(id, 'person'); }
+    else this.turnOrigins.set(id, 'auto');
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
@@ -2115,6 +2157,7 @@ export class SessionService {
     const permission = this.store.getPermission(permissionId);
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
+    if (this.hostAsks.has(permissionId)) return this.answerHostAsk(id, permissionId, decision, extra);
     const driver = this.requireLive(id);
     this.decisionBy.set(permissionId, extra);
     if (extra.via === 'away' && extra.answers) this.awayAnswersOf.set(permissionId, extra.answers);
@@ -4514,6 +4557,7 @@ export class SessionService {
   private expirePendingPermissions(id: string): boolean {
     const pending = this.store.pendingPermissions(id);
     for (const p of pending) {
+      this.hostAsks.delete(p.id);
       this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
       this.noteDecision(id, p, 'cancelled', undefined);
     }
@@ -5147,6 +5191,8 @@ export class SessionService {
     if (status === 'working' && before.status !== 'working') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (status === 'working' && before.status !== 'working') this.turnRanWith.set(id, { model: before.model, chatOptions: before.chatOptions });
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else { this.workingSince.delete(id); this.stepNow.delete(id); }
+    // IDX-1587: a turn that ends leaves no "started by the person" mark behind for the next one.
+    if ((before.status === 'working' || before.status === 'needs_you') && status !== 'working' && status !== 'needs_you') this.turnOrigins.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
     // IDX-1608: a coordinator's turn ended: look (after the context figure arrives) whether it should start fresh. Fault-isolated, never blocks the status.
     if (before.status === 'working' && (status === 'done' || status === 'idle')) { try { this.deps.fresh?.turnEnded(id); } catch (e) { this.deps.log(`fresh start hook failed: ${(e as Error).message}`); } }
