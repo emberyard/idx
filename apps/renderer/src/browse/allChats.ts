@@ -74,13 +74,14 @@ export function toOutsideItem(hit: RecallHit): AllChatItem {
 }
 
 /** Every chat the app lists (not archived, not about to be, not a plain terminal), in a project the window knows; `projectId` limits it to one project. */
-export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[] }, waiting: ReadonlySet<string>, projectId: string | null = null): AllChatItem[] {
+export function liveItems(st: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; profiles: readonly Profile[] }, waiting: ReadonlySet<string>, projectId: string | null = null, noProject = false): AllChatItem[] {
   const out: AllChatItem[] = [];
   for (const x of Object.values(st.sessions)) {
     if (x.archived || st.pendingArchive[x.id] || x.kind === 'shell' || isTryLane(x.id)) continue;
     if (projectId !== null && x.projectId !== projectId) continue;
     const p = st.projects[x.projectId];
     if (!p || p.archived) continue;
+    if (noProject && !isQuickChat(p)) continue;
     out.push(toItem(x, p, waiting, st.profiles));
   }
   return out;

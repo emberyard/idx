@@ -155,7 +155,7 @@ export function Sidebar() {
                     project, one plain recent list ending in the "All chats · N" line. */}
                 {side === 'projects' ? <OtherProjects currentId={null} labelled /> : (
                   <>
-                    <ChatsList labelled />
+                    <ChatsList labelled fill />
                     {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
                     <EmptyChatsOffer />
                   </>

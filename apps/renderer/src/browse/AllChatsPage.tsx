@@ -148,12 +148,13 @@ export function AllChatsPage() {
   const client = useClient();
   const store = useIdxStore();
   const startProject = useIdx((s) => s.chatsFor);
+  const noProject = useIdx((s) => s.chatsNoProject);
   const opened = useIdx((s) => s.chatsOpened);
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
-  return <AllChatsBody key={`${opened}:${startProject ?? ''}`} projectId={startProject} back={() => actions.openBrowser(null)} />;
+  return <AllChatsBody key={`${opened}:${startProject ?? ''}:${noProject}`} projectId={startProject} noProject={noProject && startProject === null} back={() => actions.openBrowser(null)} />;
 }
 
-function AllChatsBody({ projectId, back }: { projectId: string | null; back(): void }) {
+function AllChatsBody({ projectId, noProject = false, back }: { projectId: string | null; /** IDX-1580: only the chats with no project (opened from the Chats side). */ noProject?: boolean; back(): void }) {
   const actions = useActions();
   const now = useNow(RENDERER.ageTickMs);
   const sessions = useIdx((s) => s.sessions);
@@ -176,11 +177,11 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
 
   const index = useOutsideIndexLoaded();
   const outsideOn = index.on === true;
-  const outside = useOutsideChats(scopeId === null ? null : path, outsideOn && (scopeId === null || path !== null));
-  const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, scopeId), [sessions, projects, pendingArchive, profiles, waiting, scopeId, hideRev]);
+  const outside = useOutsideChats(scopeId === null ? null : path, outsideOn && !noProject && (scopeId === null || path !== null));
+  const live = useMemo(() => liveItems({ sessions, projects, pendingArchive, profiles }, waiting, scopeId, noProject), [sessions, projects, pendingArchive, profiles, waiting, scopeId, noProject, hideRev]);
   const all = useMemo(() => [...live, ...outside.items], [live, outside.items]);
   const list = useMemo(() => listChats(all, { filter, query }), [all, filter, query]);
-  const outsideTotal = outsideOn ? outsideCount(index, scopeId === null ? null : path, live.map((c) => c.session!)) : null;
+  const outsideTotal = outsideOn && !noProject ? outsideCount(index, scopeId === null ? null : path, live.map((c) => c.session!)) : null;
   const counts = useMemo(() => filterCounts(all, query, outsideTotal), [all, query, outsideTotal]);
 
   // ticket 1587: the Chats | Work switch and the work list; off = the page as it was.
@@ -219,7 +220,7 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
 
   const listId = useId();
   const rowId = (i: number) => `${listId}-${lines[i]?.id ?? i}`;
-  const scope = scopeProject ? projectLabel(scopeProject) : C.allScope;
+  const scope = scopeProject ? projectLabel(scopeProject) : noProject ? C.noProjectScope : C.allScope;
   const total = counts.all;
   const filterWord = C.filters[filter];
   const countsLine = view === 'work' && work.counts ? ` \u00b7 ${W.countsLine(work.counts.open, work.counts.needsYou)}` : '';
