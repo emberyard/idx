@@ -9,18 +9,14 @@ import type { LabRow } from '@idx/protocol/schemas';
 import { labLine } from './settings/LabsSettings';
 
 describe('settings, projects, usage copy', () => {
-  it('Settings takes the whole window: no dimmed app around it, no box, and the page can fade', () => {
+  it('Settings is a page of the content area: no dialog, no dimmed app around it, and the page can fade', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 });
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
-    const dialog = screen.getByRole('dialog', { name: 'Settings' });
-    expect(dialog).toHaveAttribute('data-kit', 'dialog');
-    expect(dialog).toHaveAttribute('data-size', 'window');
-    expect(dialog.className).toContain('h-full');
-    expect(dialog.className).not.toMatch(/max-w-|rounded-dialog|shadow-dialog/);
-    expect(dialog.parentElement?.className).toContain('inset-0');
-    expect(dialog.parentElement?.className).not.toMatch(/\bpx-4\b|pt-topbar/);
+    const page = screen.getByRole('region', { name: 'Settings' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(page.className).toContain('absolute');
     expect(document.querySelector('[data-dialog-scrim]')).toBeNull();
-    expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'window');
+    expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'content');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
     expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Agents and accounts' })).toBeInTheDocument();

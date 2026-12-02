@@ -42,10 +42,10 @@ describe('page column', () => {
     } finally { restore(); }
   });
 
-  it('settings covers the window (a kit dialog at its window size) and its page area keeps a stable scrollbar gutter', () => {
+  it('settings is a page of the content area (not a dialog) and its page area keeps a stable scrollbar gutter', () => {
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'general' } });
     const dialog = document.querySelector('[data-settings-page]') as HTMLElement;
-    expect(dialog.closest('[data-kit="dialog"]')).not.toBeNull();
+    expect(dialog.closest('[data-kit="dialog"]')).toBeNull();
     const scroller = dialog.querySelector('.scrollbar-gutter-stable');
     expect(scroller).not.toBeNull();
     expect(scroller?.className).toContain('edge-fade-y');

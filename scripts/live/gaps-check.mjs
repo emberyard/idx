@@ -81,7 +81,7 @@ try {
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  // Settings covers the window (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
+  // Settings is a page in the content area, beside the sidebar (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
   const leaveSettings = async () => {
     if (await M.eval(`!!document.querySelector('[data-settings-page]')`)) {
       await M.eval(`document.querySelector('[data-testid=settings-back]')?.click()`);
