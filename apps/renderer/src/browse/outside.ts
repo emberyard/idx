@@ -63,14 +63,14 @@ export function outsideCount(index: OutsideIndex, path: string | null, inApp: re
 }
 
 /** The number on a sidebar "All chats · N" line: the in-app chats plus the outside ones when they are known. */
-export function useAllChatsCount(projectId: string | null): number {
+export function useAllChatsCount(projectId: string | null, noProject = false): number {
   const index = useOutsideIndexLoaded();
   const sessions = useIdx((s) => s.sessions);
   const projects = useIdx((s) => s.projects);
   const pending = useIdx((s) => s.pendingArchive);
-  const live = Object.values(sessions).filter((x) => !x.archived && !pending[x.id] && x.kind !== 'shell' && (projectId === null || x.projectId === projectId) && projects[x.projectId] && !projects[x.projectId]!.archived);
+  const live = Object.values(sessions).filter((x) => !x.archived && !pending[x.id] && x.kind !== 'shell' && (projectId === null || x.projectId === projectId) && projects[x.projectId] && !projects[x.projectId]!.archived && (!noProject || isQuickChat(projects[x.projectId]!)));
   const path = projectId === null ? null : projects[projectId]?.path ?? null;
-  const outside = projectId !== null && (path === null || isQuickChat(projects[projectId]!)) ? null : outsideCount(index, path, live);
+  const outside = noProject ? null : projectId !== null && (path === null || isQuickChat(projects[projectId]!)) ? null : outsideCount(index, path, live);
   return live.length + (outside ?? 0);
 }
 

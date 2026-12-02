@@ -28,6 +28,7 @@ import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
 import { NeedsYouSection } from './NeedsYouSection';
 import { SidebarSwitchRow, useSidebarSide } from './SidebarSwitch';
+import { useFollowFrontChatSide } from './followSide';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { NestEngine } from './NestRows';
@@ -77,6 +78,7 @@ export function Sidebar() {
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
   const side = useSidebarSide();
+  useFollowFrontChatSide(focused !== null);
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
   const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
@@ -155,7 +157,7 @@ export function Sidebar() {
                     project, one plain recent list ending in the "All chats · N" line. */}
                 {side === 'projects' ? <OtherProjects currentId={null} labelled /> : (
                   <>
-                    <ChatsList labelled />
+                    <ChatsList labelled fill />
                     {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
                     <EmptyChatsOffer />
                   </>

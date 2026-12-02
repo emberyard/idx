@@ -56,8 +56,8 @@ export function WindowChrome() {
   return (
     <div data-testid="window-chrome" data-window-chrome className="traffic-row pointer-events-none absolute left-0 top-0 layer-popup flex items-center gap-1 pr-2">
       <TrafficInset />
-      <span className="pointer-events-auto flex items-center"><SidebarToggle /></span>
-      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="pointer-events-auto flex shrink-0 items-center" />
+      <span className="pointer-events-auto app-no-drag flex items-center"><SidebarToggle /></span>
+      <span ref={useHeaderSlot.getState().setNavEl} data-testid="topbar-nav" className="pointer-events-auto app-no-drag flex shrink-0 items-center" />
     </div>
   );
 }

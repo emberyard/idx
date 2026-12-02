@@ -152,6 +152,7 @@ describe('ticket 76 sidebar windows', () => {
     const s = seed(5, 5);
     for (let i = 0; i < 30; i++) s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p2', title: `Thread ${i}`, lastEventAt: now - i * 1000, lastActivityAt: now - i * 1000 });
     s.projects.q1 = makeProject({ id: 'q1', name: 'hi', kind: 'sandbox', lastOpenedAt: now });
+    s.sessions.qs1 = makeSession({ id: 'qs1', projectId: 'q1', title: 'hi', lastEventAt: now, lastActivityAt: now }); // ticket 1580: the Recents line counts the chats with no project only
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, windowProjectIds: ['p2'], activeProjectId: 'p2', dedicatedProjectId: 'p2' } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-window-role', 'project');

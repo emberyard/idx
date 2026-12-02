@@ -149,8 +149,6 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
       <div ref={desk} data-desk className="relative flex h-dvh max-h-dvh overflow-hidden bg-sidebar text-foreground">
-        {/* ticket 1581: the sidebar button and Back / Forward, once, at a fixed place; its width is the room the header and Settings leave. */}
-        <div ref={chromeBox} className="contents"><WindowChrome /></div>
         {sidebarDocked ? (
           <SidebarColumn width={sidebarWidth} closing={sidebarClosing}>
             {/* ticket 1176 (W2, W4): the sidebar's top band is the header's height and holds the window buttons' inset, the sidebar toggle and Back / Forward. The edge is the fill step alone in dark; light keeps the hairline. */}
@@ -182,6 +180,9 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
         {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}
         {asideFullHeight ? aside : null}
         </div>
+        {/* ticket 1581: LAST in the document on purpose. The window's drag regions (the sidebar's top strip, the header) are resolved in document order and a later
+            drag region wins over an earlier no-drag one, whatever the z-order: drawn first, this row's buttons were swallowed as a window drag in the real window. */}
+        <div ref={chromeBox} className="contents"><WindowChrome /></div>
       </div>
     </ShellContext.Provider>
   );

@@ -81,7 +81,7 @@ describe('Sidebar (ticket 66): project-first', () => {
     showChats();
     const recents = screen.getByRole('region', { name: 'Chats' });
     expect(within(recents).getByRole('button', { name: /Quick one/ })).toBeInTheDocument();
-    expect(within(recents).getByTestId('sidebar-view-all-chats')).toHaveTextContent('All chats \u00b7 4');
+    expect(within(recents).getByTestId('sidebar-view-all-chats')).toHaveTextContent('All chats \u00b7 1'); // IDX-1580: only the chats with no project
     for (const gone of ['Show more', 'View all chats']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     expect(document.querySelector('[data-sandbox-badge]')).toBeNull();
   });
@@ -214,11 +214,11 @@ describe('Sidebar (ticket 66): Quick chats', () => {
     return { projects: ps, sessions: ss };
   };
 
-  it('design v5: Chats lists the newest few (capped), always open, then one muted "All chats · N" row that opens the All chats page', async () => {
+  it('design v5: Chats lists the newest chats (IDX-1580: the Chats side is not held to the per-project cap), always open, then one muted "All chats · N" row that opens the All chats page', async () => {
     showChats();
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...many() } });
     const rows = () => within(screen.getByRole('list', { name: 'Chats' })).getAllByRole('listitem').map((li) => li.getAttribute('data-quick-chat'));
-    expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`).slice(0, CHAT_LIST.perProject));
+    expect(rows()).toEqual(Array.from({ length: 12 }, (_, i) => `c${i}`));
     expect(screen.queryByRole('button', { name: /^See \d+ more$/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Chats/ })).toBeNull(); // no fold, no count in a header
