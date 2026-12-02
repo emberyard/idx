@@ -51,7 +51,7 @@ export function MasterWorkPanel({ projectId }: { projectId: string }) {
   return (
     <aside aria-label={C.panelTitle} data-master-work={projectId} style={{ width: P.width }} className="flex min-h-0 shrink-0 flex-col border-l border-border bg-background">
       <header className="flex min-h-control shrink-0 items-center gap-2 px-3 text-sm">
-        <h2 className="font-medium text-foreground-strong">{C.panelTitle}</h2>
+        <h2 className="section-title">{C.panelTitle}</h2>
         {counts ? <span data-work-head className="text-xs text-muted-foreground">{C.panelHead(counts.open, counts.needsYou)}</span> : null}
         {counts ? <span data-work-done className="ms-auto text-xs text-muted-foreground">{C.doneOf(counts.done, counts.open + counts.done)}</span> : null}
       </header>
@@ -60,7 +60,7 @@ export function MasterWorkPanel({ projectId }: { projectId: string }) {
           : rows !== null && groups.length === 0 ? <p data-work-empty className="px-3 py-2 text-sm text-muted-foreground">{C.panelEmpty}</p>
           : groups.map((g) => (
             <section key={g.state} data-work-group={g.state} aria-label={C.groupLabel[g.state]} className="mt-2">
-              <h3 className="px-2 py-1 text-xs text-muted-foreground">{C.groupLabel[g.state]}</h3>
+              <h3 className="group-label px-2 py-1">{C.groupLabel[g.state]}</h3>
               <ul className="flex flex-col">{g.rows.map((r) => <WorkItem key={r.id} row={r} projectId={projectId} />)}</ul>
             </section>
           ))}
