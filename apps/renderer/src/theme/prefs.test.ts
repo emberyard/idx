@@ -169,6 +169,20 @@ describe('retired sidebar and tab settings', () => {
   });
 });
 
+describe('IDX-1593: copy on select and background replies default on', () => {
+  it.each(['terminalCopyOnSelect', 'openBackgroundReplies'] as const)('%s: never set reads On; an old stored false follows; a chosen Off stays Off', (k) => {
+    expect(DEFAULT_PREFS[k]).toBe(true);
+    expect(sanitizePrefs({}, 'prod')[k]).toBe(true);
+    for (const flavor of ['prod', 'nightly', 'dev'] as const) {
+      expect(sanitizePrefs({ ...DEFAULT_PREFS, [k]: false, prefsChosen: undefined }, flavor)[k]).toBe(true);
+      expect(sanitizePrefs({ ...DEFAULT_PREFS, [k]: false, prefsChosen: [k] }, flavor)[k]).toBe(false);
+    }
+    usePrefs.getState().update({ [k]: false });
+    expect(sanitizePrefs(usePrefs.getState(), 'prod')[k]).toBe(false);
+    usePrefs.getState().update({ [k]: true });
+  });
+});
+
 describe('ticket 1383: a flipped default reaches an existing install, a choice stays', () => {
   it('fresh prefs: shortcut hints are on', () => {
     expect(DEFAULT_PREFS.showShortcutHints).toBe(true);
