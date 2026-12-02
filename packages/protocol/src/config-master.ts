@@ -311,6 +311,8 @@ export const MASTER_HANDOFF = {
     /** A file larger than this is never handed on (the composer's own limit). */
     maxFileBytes: COMPOSER.maxFileBytes,
   },
+  /** Agents whose chats take a thinking effort (the session service's own list: Claude and Grok, plus Codex, OpenCode and DSH); the others have none to set. */
+  effortAgents: ['claude', 'grok', 'codex', 'opencode', 'dsh'] as readonly string[],
   /** Models listed per account in one answer. */
   modelsPerAccountMax: 80,
   copy: {
@@ -326,6 +328,7 @@ export const MASTER_HANDOFF = {
     unknownModel: (model: string, account: string): string => `${model} is not a model ${account} offers now. List them with idx_accounts_list.`,
     noModelList: (account: string): string => `The app has no model list for ${account} yet, so it will not run a model by name. Leave the model empty, or ask the person to open the model picker once.`,
     unknownEffort: (effort: string, model: string): string => `${model} does not offer the effort ${effort}.`,
+    noEffortAgent: (agent: string): string => `${agent} has no thinking effort setting. Leave the effort empty.`,
     noEffort: (model: string): string => `${model} has no effort setting.`,
     modeLowered: 'The Worker runs in a stricter mode than you asked for: a coordinator never gives more than the person\'s default for new chats.',
     meteredNeedsPerson: 'That account is billed per token. The person confirms it once for the project, in the app, before a coordinator can use it.',

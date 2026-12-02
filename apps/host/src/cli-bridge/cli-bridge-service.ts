@@ -668,6 +668,7 @@ export class CliBridge {
    */
   private async checkChoice(cli: string, account: { id: string; label?: string | undefined } | undefined, model: string | undefined, effort: string | undefined): Promise<void> {
     if (model === undefined && effort === undefined) return;
+    if (effort !== undefined && !H.effortAgents.includes(cli)) throw new ControlError('bad_input', H.copy.noEffortAgent(AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli));
     const label = account?.label ?? account?.id ?? cli;
     if (model === undefined) return;
     if (!account) throw new ControlError('not_found', CONTROL_COPY.notFound('account', clip(cli, L.echoIdChars)));

@@ -11,6 +11,9 @@ import { cliBridgeCommand, idxServerSpec, shellPath } from '../src/cli-bridge/co
 import { HIDDEN } from '../src/cli-bridge/guard.js';
 import { CallerIdentity, McpAudit, MemoryItems } from '../src/cli-bridge/orchestrate.js';
 import { SettingsService } from '../src/settings/settings-service.js';
+import { openDatabase } from '../src/db/database.js';
+import { ChatSearchIndex } from '../src/search/chat-search-index.js';
+import { ProjectMemory } from '../src/search/project-memory.js';
 import { makeTestEnv, type TestEnv } from './helpers.js';
 
 const SECRET = 'sk-ant-api03-SECRETSECRETSECRET1234567890';
@@ -1196,6 +1199,12 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(delegated.length).toBe(n);
     });
 
+    it('an effort is refused up front for an agent that has none (Gemini, Cursor, Kimi), not silently dropped', async () => {
+      r.app.firstProfiles = [{ id: 'gem', label: 'Gemini', provider: 'gemini', env: {}, kind: 'gemini-default', metered: false }];
+      expect(await err(as('s1', 'idx_worker_start', { cli: 'gemini', task: 'x', accountId: 'gem', effort: 'low' }), 'bad_input')).toContain('no thinking effort');
+      expect(delegated).toEqual([]);
+    });
+
     it('a Cursor model that bills per token is never chosen by a coordinator; an included one is', async () => {
       r.app.firstProfiles = [{ id: 'cur', label: 'Cursor', provider: 'cursor', env: {}, kind: 'cursor-default', metered: false }];
       r.app.models.cur = [model('composer-2'), model('gpt-x')];
@@ -1273,6 +1282,42 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(await err(as('s1', 'idx_approval_answer', { chatId: 's1', approvalId: 'perm1', decision: 'allow' }), 'not_allowed')).toContain('never answers an approval');
       expect(r.app.calls.slice(before).filter((c) => c.method === 'session.answerPermission')).toEqual([]);
       expect(r.app.pending.find((x) => x.id === 'perm1')?.resolvedAs).toBeUndefined();
+    });
+  });
+
+  describe('talking back and forth', () => {
+    beforeEach(() => { workers.push(row({ childId: 'w1', sessionId: 's2' })); });
+
+    it('send a note, wait for the Worker to finish, read its reply, send the next note', async () => {
+      const memDb = openDatabase(':memory:');
+      memDb.prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, ?, ?, ?, 1, 1)').run(P1, 'alpha', '/tmp/nope', 'repo');
+      for (const sid of ['s1', 's2']) memDb.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived) VALUES (?, ?, 'personal', 'claude', ?, 'idle', 1, 1, 50, 0)").run(sid, P1, sid);
+      const parts = (t: string): string => JSON.stringify([{ type: 'text', text: t }]);
+      memDb.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m1', 's2', 'user', parts('Fix the parser'), 10);
+      memDb.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m2', 's2', 'assistant', parts('Which style do you want: tabs or spaces?'), 11);
+      const d = (b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d;
+      const loop = new CliBridge({
+        ...d, memory: new ProjectMemory({ db: memDb, search: new ChatSearchIndex(memDb), embeddingsOn: () => false }),
+        sleep: async (ms) => { env.tick(ms); r.app.sessions.find((x) => x.id === 's2')!.status = 'idle'; },
+      });
+      const asL = (tool: string, a: Record<string, unknown> = {}) => loop.call(tool, a, 's1', id.token('s1'));
+      r.app.sessions.find((x) => x.id === 's2')!.status = 'working';
+      expect(await ok(asL('idx_worker_note', { workerId: 'w1', text: 'Start with the lexer' }))).toMatchObject({ sent: true });
+      expect(notes.at(-1)).toMatchObject({ id: 'w1', text: 'Start with the lexer' });
+      expect(await ok(asL('idx_chat_wait', { chatId: 's2', timeoutSec: 5 }))).toMatchObject({ state: 'idle', timedOut: false });
+      const read = await ok(asL('idx_read_chat', { chatId: 's2' }));
+      expect((read.turns as Array<{ text: string }>).map((t) => t.text)).toContain('Which style do you want: tabs or spaces?');
+      expect(await ok(asL('idx_worker_note', { workerId: 'w1', text: 'The person said: tabs' }))).toMatchObject({ sent: true });
+      expect(notes.map((n) => n.text)).toEqual(['Start with the lexer', 'The person said: tabs']);
+      memDb.close();
+    });
+
+    it('a Worker waiting on a question or approval: the coordinator may pass on what the person said, and that answers nothing', async () => {
+      on(r, 'chats');
+      r.app.pending.push({ id: 'perm-w', sessionId: 's2', tool: 'Bash', input: { command: 'rm -rf build' }, ts: 4, title: 'Run a command', risk: { level: 'serious', reason: 'delete' } });
+      await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: 'The person said: yes, go ahead' }));
+      expect(r.app.calls.filter((c) => c.method === 'session.answerPermission')).toEqual([]);
+      expect(r.app.pending.find((x) => x.id === 'perm-w')?.resolvedAs).toBeUndefined();
     });
   });
 });
