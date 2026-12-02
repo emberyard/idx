@@ -1,5 +1,8 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MASTER_CHAT } from '#config';
+import { useLabsStore } from '../store/labs';
+import type { WorkRow } from './workView';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
@@ -88,5 +91,133 @@ describe('ticket 1580 All chats page', () => {
     renderWithIdx(<AllChatsPage />, { state: { ...state, sessions: many, attention: [] } });
     expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('250 chats');
     expect(shown().length).toBeLessThan(100);
+  });
+});
+
+const labRow = (st: 'on' | 'off') => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.86', ships: 'on' as const, limited: { kind: 'projects' as const }, state: st, projects: [], cap: null }] });
+const ref = (sessionId: string, role: 'owner' | 'helper' = 'owner') => ({ sessionId, role, addedAt: now, missing: false, title: null, state: 'idle' as const });
+const item = (id: string, title: string, chats: ReturnType<typeof ref>[], over: Partial<WorkRow> = {}): WorkRow => ({
+  id, title, projectId: 'p1', state: 'working', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, createdAt: now, updatedAt: now, closedAt: null,
+  createdBy: 'person', owner: null, chats, lastActivityAt: now, did: null, needs: null, ...over,
+});
+const rows = (): WorkRow[] => [
+  item('11111111-1111-4111-8111-000000000001', 'Calm sidebar', [ref('c0'), ref('c2', 'helper')], { priority: 'high', ticket: 'IDX-101' }),
+  item('11111111-1111-4111-8111-000000000002', 'Landing page', [ref('c1')]),
+];
+const workHost = (list: () => WorkRow[] = rows) => createFakeHost({
+  'work.list': () => list(), 'work.counts': () => ({ open: 2, needsYou: 1, done: 0 }),
+  'work.update': (p: never) => ({ ...rows()[0]!, ...(p as object) }) as never,
+  'work.create': () => rows()[0]!,
+} as never);
+const noOutside = () => useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
+const cell = (id: string, col: string) => list().querySelector(`[data-all-chat="${id}"] [data-col="${col}"]`) as HTMLElement;
+const groups = () => [...list().querySelectorAll('[data-work-group]')].map((e) => e.textContent);
+
+describe('IDX-1587 Work view on the All chats page', () => {
+  afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); try { localStorage.removeItem(MASTER_CHAT.workView.viewKey); } catch { /* none */ } });
+
+  it('with the Lab off there is no switch, no Priority or Ticket column and no work call', () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('off'), load: 'ready' });
+    const client = workHost();
+    renderWithIdx(<AllChatsPage />, { state, client });
+    expect(screen.queryByRole('radio', { name: 'Work' })).toBeNull();
+    expect(list().querySelector('[data-col="priority"]')).toBeNull();
+    expect(client.calls.filter((c) => String(c.method).startsWith('work.'))).toHaveLength(0);
+    expect(shown()).toHaveLength(12);
+  });
+
+  it('Chats view: Priority and Ticket come from the linked work item, blank when a chat has none', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    expect(cell('c0', 'ticket')).toHaveTextContent('IDX-101');
+    expect(cell('c2', 'priority')).toHaveTextContent('High');
+    expect(cell('c1', 'priority')).toHaveTextContent('Normal');
+    expect(cell('c1', 'ticket')).toHaveTextContent('\u2014');
+    expect(cell('c4', 'priority')).toHaveTextContent('');
+    expect(cell('c4', 'ticket')).toHaveTextContent('');
+    expect(cell('c4', 'priority').querySelector('button')).toBeNull();
+  });
+
+  it('Work view: rows under one plain group row per thread, a last group for chats on no list; groups are not folds', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user, client } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    await user.click(screen.getByRole('radio', { name: 'Work' }));
+    expect(groups()).toEqual(['Calm sidebar2 chats', 'Landing page1 chat', 'Not on the work list9 chats']);
+    expect(list().querySelector('[data-work-group] button, [data-work-group][aria-expanded]')).toBeNull();
+    const order = [...list().querySelectorAll('[data-all-chat], [data-work-group]')].map((e) => e.getAttribute('data-all-chat') ?? 'G');
+    expect(order.slice(0, 5)).toEqual(['G', 'c0', 'c2', 'G', 'c1']);
+    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('2 open \u00b7 1 need you');
+    expect(client.calls.some((c) => c.method === 'work.counts')).toBe(true);
+    expect(localStorage.getItem(MASTER_CHAT.workView.viewKey)).toBe('work');
+  });
+
+  it('keeps the choice, and arrow keys skip group rows', async () => {
+    noOutside();
+    localStorage.setItem(MASTER_CHAT.workView.viewKey, 'work');
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(groups().length).toBe(3));
+    await user.click(screen.getByRole('searchbox'));
+    const active = () => [...list().querySelectorAll('[data-active]')].map((e) => e.getAttribute('data-all-chat'));
+    expect(active()).toEqual(['c0']);
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toEqual(['c2']);
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toEqual(['c1']);
+  });
+
+  it('a Priority click offers High, Normal, Low and writes the choice as the person\'s', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user, client } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    await user.click(within(cell('c0', 'priority')).getByTestId('work-priority'));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Low' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'work.update')?.params).toEqual({ id: '11111111-1111-4111-8111-000000000001', priority: 'low', by: 'person' }));
+  });
+
+  it('a chat on no list offers Add to work list, which creates an item it owns', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user, client } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    await user.click(within(list().querySelector('[data-all-chat="c4"]') as HTMLElement).getByRole('button', { name: /Chat actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to work list' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'work.create')?.params).toEqual({ title: 'Chat number 4', projectId: 'p1', ownerChatId: 'c4', by: 'person' }));
+    await user.click(within(list().querySelector('[data-all-chat="c0"]') as HTMLElement).getByRole('button', { name: /Chat actions/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Add to work list' })).toBeNull();
+  });
+
+  it('search and the filters work in the Work view', async () => {
+    noOutside();
+    localStorage.setItem(MASTER_CHAT.workView.viewKey, 'work');
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(groups().length).toBe(3));
+    await user.type(screen.getByRole('searchbox'), 'number 2');
+    expect(shown()).toEqual(['c2']);
+    expect(groups()).toEqual(['Calm sidebar1 chat']);
+    await user.clear(screen.getByRole('searchbox'));
+    await user.click(screen.getByTestId('all-chats-filter-needsYou'));
+    expect(shown()).toEqual(['c7']);
+    expect(groups()).toEqual(['Not on the work list1 chat']);
+  });
+
+  it('follows work.changed without a reload', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    let data = rows();
+    const { client } = renderWithIdx(<AllChatsPage />, { state, client: workHost(() => data) });
+    await waitFor(() => expect(cell('c1', 'priority')).toHaveTextContent('Normal'));
+    data = [data[0]!, { ...data[1]!, priority: 'low', ticket: 'IDX-9' }];
+    client.emit('work.changed', { itemIds: [data[1]!.id], at: now });
+    await waitFor(() => expect(cell('c1', 'priority')).toHaveTextContent('Low'));
+    expect(cell('c1', 'ticket')).toHaveTextContent('IDX-9');
   });
 });
