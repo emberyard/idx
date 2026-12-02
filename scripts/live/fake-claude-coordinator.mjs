@@ -17,7 +17,7 @@
 //   from the CEO: <task>       the same as "hand out"
 // CEO:
 //   overview                   idx_projects_list, idx_work_list (all projects) and idx_chats_list; the reply is grouped by project
-//   hand work to <project>: <task>   that project's Team Lead gets "From the CEO: <task>" by idx_chat_send; none yet: idx_chat_create first
+//   hand work to <project>: <task>   that project's Team Lead gets "From the CEO: <task>" by idx_chat_send; none yet: idx_team_lead makes it, then idx_chat_send
 //   hand a follow up to <project>: <word>: <note>   the Team Lead gets "follow up on <word>: <note>" by idx_chat_send
 // A message that starts with the app's marker line "[From <role>, on the Owner's request]" is read as the text after it.
 // Everyone (also a Worker or an ordinary chat):
@@ -193,8 +193,11 @@ async function runCeo(p) {
       const s = await tool('idx_chat_send', { chatId: lead.id, text });
       return reply(s.isError ? `refused: ${s.text.slice(0, 300)}` : `Sent to ${lead.link ?? lead.id}`);
     }
-    const c = await tool('idx_chat_create', { projectId: proj.id, cli: 'claude', title: 'Team Lead', message: text });
-    return reply(c.isError ? `refused: ${c.text.slice(0, 300)}` : `Started ${c.json?.link ?? c.json?.chatId}`);
+    // None yet: idx_team_lead makes it (the CEO may, for any project), then the work goes to it by idx_chat_send.
+    const tl = await tool('idx_team_lead', { projectId: proj.id });
+    if (tl.isError || !tl.json?.chatId) return reply(`refused: ${tl.text.slice(0, 300)}`);
+    const s2 = await tool('idx_chat_send', { chatId: tl.json.chatId, text });
+    return reply(s2.isError ? `refused: ${s2.text.slice(0, 300)}` : `Sent to ${tl.json.link ?? tl.json.chatId}`);
   }
   return bad(p);
 }

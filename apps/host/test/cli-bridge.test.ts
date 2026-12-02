@@ -1441,6 +1441,63 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(rows).toEqual([]);
     });
 
+    describe('IDX-1587: a note above the ceiling in a turn the person did not start is held as a question for the person', () => {
+      type Spec = { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (p: string | null) => void | Promise<void> };
+      let cards: Array<{ chatId: string; spec: Spec }>;
+      let hb: CliBridge;
+      const hold = (chat: string, tool: string, a: Record<string, unknown>) => hb.call(tool, a, chat, id.token(chat));
+      beforeEach(() => {
+        cards = [];
+        const d = (b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d;
+        hb = new CliBridge({ ...d, askPerson: (chatId, spec) => { cards.push({ chatId, spec }); return `q${cards.length}`; } });
+      });
+
+      it('nothing is sent; the coordinator\'s chat gets "Send this note to <chat>? It runs without asking." with Send and Don\'t send', async () => {
+        on(r, 'chats'); runsFree(); person = false;
+        const before = sent().length;
+        expect(await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person')).toContain('Not sent yet');
+        expect(sent().length).toBe(before);
+        expect(cards).toHaveLength(1);
+        expect(cards[0]!.chatId).toBe('s1');
+        expect(cards[0]!.spec.question).toMatch(/^Send this note to .+\? It runs without asking\.$/);
+        expect(cards[0]!.spec.options.map((o) => o.label)).toEqual(['Send', "Don't send"]);
+        expect(rows).toEqual([]);
+      });
+
+      it('the person pressing Send delivers it once, marked as on the Owner\'s request; Don\'t send and a closed card send nothing; the same note is not asked twice', async () => {
+        on(r, 'chats'); runsFree(); person = false;
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        expect(cards).toHaveLength(1);
+        await cards[0]!.spec.onAnswer("Don't send");
+        expect(sent().filter((x) => x.input.text.includes('ship it'))).toHaveLength(0);
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        expect(cards).toHaveLength(2);
+        await cards[1]!.spec.onAnswer(null);
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'ship it' }), 'needs_person');
+        await cards[2]!.spec.onAnswer('Send');
+        const got = sent().filter((x) => x.input.text.includes('ship it'));
+        expect(got).toHaveLength(1);
+        expect(got[0]).toMatchObject({ id: 's2', input: { text: "[From Team Lead, on the Owner's request]\nship it" } });
+      });
+
+      it('a note at or below the ceiling needs no card, and a person turn needs none either', async () => {
+        on(r, 'chats'); person = false;
+        await ok(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'plain' }));
+        expect(cards).toEqual([]);
+        runsFree(); person = true;
+        await ok(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'again' }));
+        expect(cards).toEqual([]);
+      });
+
+      it('at most a few notes wait at once', async () => {
+        on(r, 'chats'); runsFree(); person = false;
+        for (let i = 0; i < 5; i++) await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: `n${i}` }), 'needs_person');
+        await err(hold('s1', 'idx_chat_send', { chatId: 's2', text: 'n5' }), 'rate_limited');
+        expect(cards).toHaveLength(5);
+      });
+    });
+
     it('the project scope still holds: a Team Lead cannot send to a chat of another project, even in a person turn', async () => {
       on(r, 'chats'); r.app.sessions.find((x) => x.id === 's3')!.permissionMode = 'bypass';
       expect(await err(as('s1', 'idx_chat_send', { chatId: 's3', text: 'x' }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
@@ -1493,12 +1550,15 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(by('s1')).not.toHaveProperty('role');
     });
 
-    it('idx_team_lead gives the Team Lead chat id of a project; it makes one only when asked to; a Team Lead cannot ask for another project', async () => {
-      expect(await ok(as('s1', 'idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: false, chatId: null });
+    it('idx_team_lead gives the Team Lead chat id of a project and makes one when there is none (create false only looks); a Team Lead cannot ask for another project', async () => {
+      expect(await ok(as('s1', 'idx_team_lead', { projectId: P1, create: false }))).toMatchObject({ exists: false, chatId: null });
       expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
       on(r, 'chats');
-      const made = await ok(as('s1', 'idx_team_lead', { projectId: P1, create: true }));
-      expect(made).toMatchObject({ exists: true, created: true, chatId: expect.any(String) });
+      // A chat that is not a coordinator only looks, whatever it passes.
+      expect(await ok(r.bridge.call('idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: false, chatId: null });
+      expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
+      const made = await ok(as('s1', 'idx_team_lead', { projectId: P1 }));
+      expect(made).toMatchObject({ exists: true, created: true, chatId: expect.any(String), link: expect.any(String) });
       expect(await ok(as('s1', 'idx_team_lead', { projectId: P1 }))).toMatchObject({ exists: true, created: false, chatId: made.chatId });
       expect(await err(as('s1', 'idx_team_lead', { projectId: P2, create: true }), 'not_allowed')).toBe(MASTER_CHAT.copy.otherProject);
     });
@@ -1543,7 +1603,51 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       expect(rows[0]!.top.map((x) => x.id)).toEqual(['s1', 's2']);
       expect(d).toMatchObject({ total: 2, truncated: false });
       expect(await ok(r.bridge.call('idx_overview', { limit: 1 }))).toMatchObject({ truncated: true, nextCursor: '1' });
-      expect((await ok(as('s3', 'idx_overview', {}))).projects).toEqual([expect.objectContaining({ projectId: P1 })]); // a caller's own chat is not counted
+      const own = (await ok(as('s3', 'idx_overview', {}))).projects as Array<{ projectId: string; chats: number }>;
+      expect(own.find((x) => x.projectId === P2)).toMatchObject({ chats: 0 }); // a caller's own chat is not counted; its project is still a row
+      expect(own.find((x) => x.projectId === P1)!.chats).toBeGreaterThan(0);
+    });
+
+    it('idx_overview covers every project and every chat in its counts; only the top chats are cut, and it says by how many', async () => {
+      for (let i = 0; i < 9; i++) r.app.sessions.push(r.app.chat({ id: `more${i}`, projectId: P1, title: `More ${i}`, status: 'idle', lastEventAt: 200 + i }));
+      const d = await ok(r.bridge.call('idx_overview', { top: 2 }));
+      const rows = d.projects as Array<{ projectId: string; chats: number; top: unknown[]; moreChats: number }>;
+      const p1 = rows.find((x) => x.projectId === P1)!;
+      expect(p1.top).toHaveLength(2);
+      expect(p1.moreChats).toBe(p1.chats - 2);
+      expect(d.totals).toMatchObject({ chats: rows.reduce((n, x) => n + x.chats, 0) });
+      expect(String(d.note)).toContain('moreChats');
+      expect(String(d.note)).not.toMatch(/every chat is listed/i);
+      expect(d).toMatchObject({ truncated: false, nextCursor: null });
+    });
+  });
+
+  describe('IDX-1587: chain fixes', () => {
+    it('idx_worker_start (one, and a list) answers with the new Worker\'s chat id and link, the shape the list tools use', async () => {
+      on(r, 'orchestrate', 'chatText');
+      const one = await ok(as('s1', 'idx_worker_start', { cli: 'claude', task: 'Write it', accountId: 'personal' }));
+      expect(one).toMatchObject({ chatId: 's2', link: expect.stringContaining('s2') });
+      const listed = (await ok(as('s1', 'idx_chats_list', {}))).chats as Array<{ id: string; link?: string }>;
+      expect(one.link).toBe(listed.find((x) => x.id === 's2')!.link);
+      const many = await ok(as('s1', 'idx_worker_start', { workers: [{ cli: 'claude', task: 'A', accountId: 'personal' }, { cli: 'claude', task: 'B', accountId: 'personal' }] }));
+      for (const w of many.workers as Array<{ chatId: string; link: string }>) expect(w).toMatchObject({ chatId: 's2', link: expect.any(String) });
+    });
+
+    it('idx_chat_create never makes a coordinator', async () => {
+      on(r, 'chats');
+      const made = await ok(as('s1', 'idx_chat_create', { projectId: P1, cli: 'claude', title: 'Team Lead' }));
+      expect(made).not.toHaveProperty('role');
+      expect(r.app.sessions.some((x) => x.role === 'master')).toBe(false);
+    });
+
+    it('idx_approvals_list and idx_changes_list page with a cursor and a total', async () => {
+      on(r, 'chats');
+      for (let i = 0; i < 3; i++) await ok(as('s1', 'idx_chat_send', { chatId: 's2', text: `m${i}` }));
+      const page = await ok(as('s1', 'idx_changes_list', { limit: 2 }));
+      expect(page).toMatchObject({ total: expect.any(Number) });
+      if ((page.total as number) > 2) expect(page).toMatchObject({ truncated: true, nextCursor: '2' });
+      const approvals = await ok(as('s1', 'idx_approvals_list', {}));
+      expect(approvals).toMatchObject({ total: expect.any(Number), truncated: false, nextCursor: null });
     });
   });
 

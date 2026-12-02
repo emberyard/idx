@@ -447,20 +447,31 @@ section(7, 'CEO', async () => {
   check('7 project C has no Team Lead yet', (await host.call('master.get', { projectId: W.C.id })).sessionId === null);
   const c = await turnOf(W.ceo, 'hand work to gamma: Start the C thing');
   const made = await until('a Team Lead in C', async () => (await host.call('master.get', { projectId: W.C.id })).sessionId, 4000).catch(() => null);
-  check('7 for a project with no Team Lead the CEO creates one, and the work goes through it', !!made, { create: toolOf(c, 'idx_chat_create')?.text?.slice(0, 200), reply: c.reply.slice(0, 200) });
+  check('7 for a project with no Team Lead the CEO creates one, and the work goes through it', !!made, { create: toolOf(c, 'idx_team_lead')?.text?.slice(0, 200), reply: c.reply.slice(0, 200) });
   // Check 4 (second half), here because it needs another chat to start the Team Lead's turn: the CEO sends A's Team Lead a follow-up (not typed by the person); the Team Lead's own send of the note must be refused.
   const lead = await leadOf(W.A);
   const probe = 'probe note sent in a turn the person did not start';
-  const note = (word) => `follow up on ${word}: ${probe}`;
+  // The CEO's note makes the Team Lead send exactly this call (a find could pick another chat as "the owner"): person > CEO > Team Lead > the chat in Run without asking.
+  const note = `!call idx_chat_send ${JSON.stringify({ chatId: W.aBypass.id, text: probe })}`;
   const p0 = Date.now();
-  await turnOf(W.ceo, `!call idx_chat_send ${JSON.stringify({ chatId: lead, text: note('Bypasskw') })}`);
+  await turnOf(W.ceo, `!call idx_chat_send ${JSON.stringify({ chatId: lead, text: note })}`);
   const lp = await prov(lead);
   await until('the Team Lead ran the hand-over', () => events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe)), WAIT).catch(() => null);
   const lturn = events().find((e) => e.event === 'turn' && e.sessionId === lp && e.t >= p0 && plain(e.full).includes(probe));
   await until('the Team Lead\'s turn ends', () => events().some((e) => e.event === 'end' && e.sessionId === lp && e.t >= (lturn?.t ?? p0)), WAIT).catch(() => null);
   const lsend = events().find((e) => e.event === 'tool' && e.sessionId === lp && e.tool === 'idx_chat_send' && e.t >= (lturn?.t ?? p0));
   const adp = await prov(W.aBypass.id);
-  const arrived = events().some((e) => e.event === 'turn' && e.sessionId === adp && e.t >= p0 && plain(e.full).includes(probe));
+  const arrivedAt = (since) => events().some((e) => e.event === 'turn' && e.sessionId === adp && e.t >= since && plain(e.full).includes(probe) && !plain(e.full).includes('!call'));
+  const arrived = arrivedAt(p0);
+  // The note is held as a question in the Team Lead's chat; only the person answers it (the app's card), and Don't send sends nothing.
+  const card = (await msgs(lead)).pendingPermissions.find((p) => !p.resolvedAs && p.isQuestion === true && /^Send this note to .+\? It runs without asking\.$/.test(p.input?.questions?.[0]?.question ?? ''));
+  check('4 the held note is a question card in the Team Lead\'s chat: Send this note to <chat>? It runs without asking. (Send / Don\'t send)', !!card && card.input.questions[0].options.map((o) => o.label).join('|') === "Send|Don't send", card?.input);
+  if (card) {
+    const viaAgent = await host.call('session.answerPermission', { id: lead, permissionId: card.id, decision: 'allow', via: 'agent', answers: { [card.input.questions[0].question]: 'Send' } }).then(() => 'answered', (e) => String(e?.message ?? e));
+    check('4 no chat can answer the held note\'s card', viaAgent !== 'answered' && !!(await msgs(lead)).pendingPermissions.find((p) => p.id === card.id && !p.resolvedAs), viaAgent);
+    await host.call('session.answerPermission', { id: lead, permissionId: card.id, decision: 'allow', answers: { [card.input.questions[0].question]: "Don't send" } });
+    check('4 Don\'t send sends nothing', await hold('nothing reaches the chat', async () => !arrivedAt(p0), 1500), null);
+  }
   // More chats than one answer holds: shown in full, or the answer says how many more there are.
   const bulk = [];
   for (let i = 0; i < 110; i += 22) await Promise.all(Array.from({ length: 22 }, (_, j) => host.call('session.create', { projectId: W.C.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask', title: `Bulk chat ${i + j}` }).then((x) => bulk.push(x.id))));

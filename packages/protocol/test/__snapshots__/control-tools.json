@@ -269,6 +269,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -419,6 +424,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -686,6 +696,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -1625,7 +1640,7 @@
           "description": "A project id from idx_projects_list."
         },
         "create": {
-          "description": "Make the Team Lead chat when there is none (default false).",
+          "description": "Make the Team Lead chat when there is none (default true; a coordinator only). False = only look.",
           "type": "boolean"
         }
       },
