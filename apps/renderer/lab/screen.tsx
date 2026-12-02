@@ -109,6 +109,7 @@ export type LabScene =
   | 'thread'
   | 'thread-running'
   | 'thread-bgjob'
+  | 'two-replies'
   | 'panes-details'
   | 'panes-details-total'
   | 'panes-limits'
@@ -495,7 +496,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart(`${carriedPack('s0')}\nAdd a test for the 30 second cap.`)], ts: now - CAPTURE_FIXTURE.twoMinMs }),
     makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('Added a test that drives five failed tries and checks the waits: 1, 2, 4, 8 and then 16 seconds, never above 30.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
   ] : null;
-  const baseMessages = scene === 'carry-draft' ? [] : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
+  const twoReplies = scene === 'two-replies' ? [
+    makeMessage({ id: 'u1', sessionId: 's1', role: 'user', parts: [textPart('Start the long check, then tell me what you find.')], ts: now - 4 * CAPTURE_FIXTURE.minuteMs }),
+    makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', parts: [textPart('I started it in the background. I will report when it ends.')], ts: now - 3 * CAPTURE_FIXTURE.minuteMs }),
+    makeMessage({ id: 't1', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 13000, costUsd: 0 }] as never, ts: now - 3 * CAPTURE_FIXTURE.minuteMs + 1 }),
+    makeMessage({ id: 'a2', sessionId: 's1', role: 'assistant', parts: [textPart('The check finished. One real finding from a long run: the retry waits too long.')], ts: now - CAPTURE_FIXTURE.minuteMs }),
+    makeMessage({ id: 't2', sessionId: 's1', role: 'system', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 13000, costUsd: 0 }] as never, ts: now - CAPTURE_FIXTURE.minuteMs + 1 }),
+  ] : null;
+  const baseMessages = scene === 'carry-draft' ? [] : twoReplies ? twoReplies : scene === 'reply-model' ? replyModelMessages(now) : carriedMessages ?? (fresh ? [] : isAgentsScene(scene) ? agentsWork(now) : thread ? [...threadMessages(now, scene === 'thread-running'), ...(panes ? paneWork(now, codex) : []), ...(scene === 'thread-bgjob' ? [makeMessage({ id: 'task-done:b1:', sessionId: 's1', role: 'system', parts: [{ type: 'notice', kind: 'task_done', taskId: 'b1', title: 'Background job ended: python serve.py', detail: 'Its exit code is not known: it ran in the background, so only its end can be seen.', tone: 'info' }] as never, ts: now - 1000 })] : [])] : limitWait ? [user, assistant, limitNote] : [user, assistant]);
   const messages = demo && !carried && baseMessages.length > 0 && baseMessages.length <= 3 ? [...demoPrelude(now, 's1'), ...baseMessages] : baseMessages;
   if (panes) seedPanes(scene, now);
   const approval = scene in COMMAND ? scene as keyof typeof COMMAND : null;
