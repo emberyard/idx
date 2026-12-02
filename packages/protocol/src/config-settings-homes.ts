@@ -102,6 +102,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   emailRelease: set('notifications', 'Email', 'Email for a new release', 'Needs an address and a key.'),
   tidyEmptyChats: set('data', 'Archive rules', 'Archive empty chats', 'Chats that never got a message are archived when idle.'),
   dailyRealCliCheck: set('diagnostics', 'Real agent check', 'Daily real-agent check', 'Once a day, one tiny prompt to each installed agent.'),
+  usageArchiveCapGb: state('A size limit for the archive of agents\' chat files. No Settings row yet (the Activity page owner adds one); the host reads it, default in USAGE_LEDGER_STORE.'),
   usageTracking: set('data', 'Recorded activity', 'Record usage and time', 'Off records nothing new. History you already have stays.'),
   usageSignals: set('data', 'Anonymous usage counts', 'Send anonymous usage counts', 'Daily counts of features used. Never chats or files.'),
   usageSignalsNoticeSeen: state('Written once when the first-run line about the usage counts has been shown (ticket 1583).'),

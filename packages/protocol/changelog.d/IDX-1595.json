@@ -1,0 +1,11 @@
+{
+  "new": [
+    "IDX now keeps its own lasting record of AI usage: one line for every reply an agent gave, with tokens in, out, cache written and cache read, the model as the agent named it, the account, the project and whether a helper wrote it. Replies read from Claude's saved chat files count once, even when the file is copied, resumed or written on several lines. Nothing is read as text; only numbers and ids are kept.",
+    "At every limit reset IDX now keeps one line per account and window: the last percent read before the reset and when, so a later audit can see how much of each limit went unused.",
+    "IDX keeps a private copy of each agent's saved chat files, so usage can still be counted after the agent deletes them (Claude Code does after about 30 days). It copies only while the Mac is quiet, never changes or deletes the originals, and stops at a size limit."
+  ],
+  "switches": ["Keep a copy of agents' chat files"],
+  "behind": [
+    "New tables usage_messages, usage_file_cursor, usage_archive and usage_resets (migration 70). Read methods: usage.messages.totals, usage.resets, usage.ledgerHealth. usage.export also writes the per-reply ledger as JSON lines, and usage.reset clears it (never the archive). The size limit is the host setting usageArchiveCapGb (default 20 GB)."
+  ]
+}

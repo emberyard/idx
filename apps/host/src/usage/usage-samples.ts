@@ -1,4 +1,5 @@
 import { DAY_MS, USAGE_SAMPLES, type UsageSampleSource } from '@idx/protocol/config';
+import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import type { UsageSample, UsageWindow } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 
@@ -8,6 +9,8 @@ export interface SamplesDeps {
   /** Recording follows the one `usageTracking` switch (same as the usage ledger). */
   enabled: () => boolean;
   log: (msg: string, err?: unknown) => void;
+  /** IDX-1595: a window's reset time moved forward (the window before it ended). The lasting record writes that window's row. */
+  onRollover?: ((accountId: string, windowId: string) => void) | undefined;
 }
 
 interface Row { account_id: string; window_id: string; percent: number | null; resets_at: number | null; source: string; basis: string; measured_at: number }
@@ -23,6 +26,7 @@ export class UsageSamples {
   record(accountId: string, windows: readonly UsageWindow[], source: UsageSampleSource, measuredAt: number, basis: 'measured' | 'estimated' = 'measured'): number {
     if (!this.d.enabled()) return 0;
     let n = 0;
+    const rolled: string[] = [];
     try {
       const last = this.d.db.prepare('SELECT percent, resets_at, measured_at FROM usage_samples WHERE account_id = ? AND window_id = ? ORDER BY measured_at DESC, id DESC LIMIT 1');
       const ins = this.d.db.prepare('INSERT INTO usage_samples (account_id, window_id, percent, resets_at, source, basis, measured_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -32,8 +36,10 @@ export class UsageSamples {
         if (prev && prev.percent === (w.percent ?? null) && prev.resets_at === (w.resetsAt ?? null) && measuredAt - prev.measured_at < USAGE_SAMPLES.dedupeMs) continue;
         ins.run(accountId, w.id, w.percent ?? null, w.resetsAt ?? null, source, basis, measuredAt);
         n++;
+        if (prev && prev.resets_at !== null && w.resetsAt !== undefined && w.resetsAt - prev.resets_at > USAGE_LEDGER_STORE.reset.sameWindowToleranceMs) rolled.push(w.id);
       }
     } catch (e) { this.d.log('usage samples: write failed', e); }
+    for (const id of rolled) { try { this.d.onRollover?.(accountId, id); } catch (e) { this.d.log('usage samples: reset row failed', e); } }
     return n;
   }
 

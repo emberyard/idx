@@ -18,6 +18,22 @@ Captured 24 Oct 2026 in an empty scratch dir with a bundled model, or taken from
 
 Cursor usage exists in print mode only. IDX drives Cursor over ACP, so Cursor turns have no token row; the ledger still records the chat open and every feature event.
 
+## The lasting per-reply record: what is recorded from where (IDX-1595)
+
+`usage_messages` (host database, migration v70) is one row per model reply, ids and numbers only. `usage_events` above stays the per-turn ledger the Activity page reads today. Dedupe is by the reply's own message id, so a reply seen live and in a file counts once. NULL = not reported, never 0.
+
+| Agent | Live, chats the app runs | From the agent's saved chat files | Archived (copy of the files) | Not recorded |
+|---|---|---|---|---|
+| Claude | one row per reply as it streams (`apiUsage`, main thread and helpers, helper id = the starting tool call); a turn with no per-reply report becomes one row flagged "includes helpers" | yes: `~/.claude/projects/**/*.jsonl` and `subagents/agent-*.jsonl`, every account folder the app knows; one reply on several lines counts once with the finished output | yes | terminal chats' live rows (files cover them, after the next pass); the 1-hour cache price (the pricing page gave only the 5-minute write rate: priced at that rate and flagged `floor`); Haiku 5.5 prompts over 100k |
+| Codex | one row per turn (tokens, no per-reply detail) | no: the rollout files hold cumulative `token_count` events, a forked session repeats earlier totals and a reply has no id to dedupe on; the layout is known only from third-party notes, not a vendor spec | yes | per-reply rows from files |
+| Gemini | one row per turn (input, output; cache not reported) | no: session files exist but no verified per-reply usage with a stable id | yes | cache and thinking tokens; per-reply rows from files |
+| Grok | one row per turn (`_meta.usage`; cached read taken out of input) | no: `chat_history.jsonl` per session; per-reply usage shape not verified | yes | per-reply rows from files |
+| Cursor | none: ACP reports no tokens (print mode does, but the app does not drive it) | no (and `~/.cursor` beyond the transcript folder is never read) | transcript files only | everything |
+| Antigravity | one row per turn when the stream reports it | no: its chats are binary; only a summaries database | no | everything from files |
+| Kimi, OpenCode | one row per turn when reported | no (SQLite stores) | no | everything from files |
+
+A row's account and plan: live rows carry the chat's account; file rows carry the account of the chat that holds the session, else of the Claude account folder the file sits in, else NULL (files carry no account; the shared `~/.claude` cannot tell two accounts apart). The estimate is the dated list price (`USAGE_PRICES`), never a bill on a plan. Reading, archive, resets and the methods: `docs/DEVELOPING.md` "Lasting usage record".
+
 ## Live figures while a turn runs (IDX-404)
 
 The working line (`LiveStatusLine`) shows `N in context · N written so far` after the clock, only for the parts the CLI has reported; nothing is estimated and a missing figure is never 0. Driver event `turnUsage` -> session event `turn_usage` -> `liveUsage[sessionId]` in the renderer store (never persisted, dropped when the chat leaves `working`). Words: `LIVE_STATUS.copy.liveIn / liveOut`.
@@ -43,4 +59,4 @@ No cost mid-turn for any CLI: Claude's `total_cost_usd` and Grok's `costUsdTicks
 
 ## Not done here
 
-Terminal-chat token reads (Claude transcript, Gemini chat files, Grok `usage.json`), plan-window samples over time, a cost estimate table, and a Cursor print-mode driver. Each needs its own capture and ticket.
+Terminal-chat token reads for Gemini chat files and Grok `usage.json`, and a Cursor print-mode driver (Claude transcripts, plan-window history and a dated price table are now in the lasting record above). Each needs its own capture and ticket.
