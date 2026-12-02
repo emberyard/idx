@@ -9,7 +9,7 @@ import { installCapturePreload, setLabBridge } from '../harness/preloadStub';
 import { useInAppGuide } from '../src/guide/guideStore';
 import { usePermissions } from '../src/settings/Permissions';
 import { PERMISSIONS } from '#config';
-import type { HostClient, Permission } from '../src/host/rpc';
+import type { HostClient, OrchBoard, OrchRow, Permission } from '../src/host/rpc';
 import type { IdxStore } from '../src/store/store';
 import { DEFAULT_NAV } from '../src/store/nav';
 import { createIdxStore } from '../src/store/store';
@@ -539,8 +539,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
       : { kind: 'text', text: LISTING_SOURCE }) as never,
     'session.changes': () => ({ source: labFiles ? 'turn' as const : 'git' as const, files: labFiles ? labFiles.map((f) => ({ ...f, hunkHashes: [...f.hunkHashes] })) : [], base: { label: '', at: null, sha: null }, chatFiles: labFiles ? labFiles.map((f) => f.path) : [], truncated: false }),
     'git.status': () => ({ repo: true, branch: 'main', copy: false, protected: false, defaultBranch: 'main', upstream: 'origin/main', ahead: 1, behind: 0, dirty: labFiles?.length ?? 0, lastCommit: null }),
+    // IDX-1574: the Agents panel also lists the workers this chat leads, with the facts their chats reported.
+    ...(isAgentsScene(scene) ? { 'orchestration.board': () => agentsBoard(now) } : {}),
     'labs.get': () => ({
-      features: [...(limitWait ? [{ id: 'chats.limit-card', name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), {
+      features: [...(isAgentsScene(scene) ? [{ id: 'orchestration', name: 'Orchestration', what: 'w', writes: 'w', since: '0.1.80', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), ...(limitWait ? [{ id: 'chats.limit-card', name: 'Limit card', what: 'w', writes: 'w', since: '0.1.60', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] : []), {
         id: 'test.fixture', name: 'Sample lab', what: 'A feature you can try in the projects you pick.', writes: 'Nothing.', since: '0.1.56', ships: 'off' as const,
         limited: { kind: 'projects' as const }, state: 'off' as const, projects: [], cap: null,
       }],
@@ -881,12 +883,27 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
 
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run';
 
+/** IDX-1574: four invented workers: working, Stuck, Failing (one reports no tokens or model) and queued. Everything an agent did not report is left out. */
+function agentsBoard(now: number): OrchBoard {
+  const M = CAPTURE_FIXTURE.minuteMs;
+  const row = (n: number, o: Record<string, unknown>): OrchRow => ({ childId: `0000000${n}-0000-4000-8000-000000000000`, mainId: 's1', cli: 'claude', profileId: 'personal', model: null, createdAt: now - n * 1000, startedAt: now - 9 * M, finishedAt: null, lastLine: '', ...o }) as OrchRow;
+  return {
+    mainId: 's1', perMain: 4, tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false,
+    rows: [
+      row(1, { task: 'Review IDX-1580 sidebar lists', state: 'working', sessionId: 'w1', model: 'model-a', effort: 'high', doing: 'Running tests \u00b7 pnpm test packages/protocol', steps: 14, tokensIn: 188_000, tokensOut: 21_000, lastActivityAt: now - 20_000, startedAt: now - 12 * M }),
+      row(2, { task: 'Plan the docs move, see PR #1349', state: 'stuck', sessionId: 'w2', model: 'model-b', steps: 3, tokensIn: 41_000, tokensOut: 2_000, lastActivityAt: now - 11 * M, startedAt: now - 24 * M }),
+      row(3, { task: 'Scout the logs', state: 'working', sessionId: 'w3', doing: 'Reading logs/run-3.txt', steps: 9, failedRun: 3, lastActivityAt: now - 3 * M, startedAt: now - 7 * M, cli: 'grok' }),
+      row(4, { task: 'Tidy the release notes', state: 'queued', startedAt: null }),
+    ],
+  };
+}
+
 /** What a request from one of the agents looks like: its step waits on the person. */
 const agentsAsk = (now: number): Permission => makePermission({ id: 'ag-ask', sessionId: 's1', tool: 'Bash', title: 'Run the docs link check?', toolUseId: 'ag-n-step', input: { command: 'pnpm docs:links' }, ts: now - 30_000 });
 
 /** One reply that started six agents: two working, one waiting on the person, one stopped by the person's own rule, two done. */
 function agentsWork(now: number): Message[] {
-  const use = (id: string, description: string, prompt: string): Part => ({ type: 'tool_use', id, name: 'Agent', input: { description, subagent_type: 'general-purpose', prompt } }) as Part;
+  const use = (id: string, description: string, prompt: string): Part => ({ type: 'tool_use', id, name: 'Agent', input: { description, subagent_type: 'general-purpose', prompt, ...(id === 'ag-w' ? { model: 'sonnet' } : {}) } }) as Part;
   const task = (id: string, o: Record<string, unknown>): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', ts: now - 60_000,
     parts: [{ type: 'task', taskId: `k-${id}`, toolUseId: id, taskType: 'local_agent', status: 'running', background: true, startedAt: now - 60_000, ...o }] as never });
   const ASK = 'Run the full test suite on the release branch and report each failure with its file and line. Keep the dev server running while you work.';
