@@ -3240,7 +3240,7 @@ export const CHAT_MENU = {
    * IDX-1600: the header and sidebar chat menus. Top rows in three groups (This chat, View, Work), then the header's Panels group, then ONE row that
    * opens the command palette on this chat's actions. Everything the old More list held is in that palette, with the same words and keys.
    */
-  topRows: 8,
+  topRows: 10,
   groups: { chat: 'This chat', view: 'View', work: 'Work' },
   panels: 'Panels',
   phone: 'Phone',
@@ -16992,7 +16992,7 @@ export const SIMPLER = {
   /** The settings budget: rows shown in all sections together before anything is opened (Advanced folds and lists of accounts, devices or rules not counted). */
   maxVisibleRows: 40,
   /** The chat menu budget: rows at the top level (Copy and More are one row each). */
-  maxMenuRows: 8,
+  maxMenuRows: 10,
   copy: {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
     wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 8 sections. Nothing was deleted.',

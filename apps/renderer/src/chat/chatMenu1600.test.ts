@@ -29,7 +29,7 @@ describe('the short chat menu', () => {
     const labels = labelsOf(m);
     const top = labels.slice(0, labels.indexOf('Changes'));
     expect(top.length).toBeLessThanOrEqual(SIMPLER.maxMenuRows);
-    expect(top).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Archive', 'Show terminal', 'Pop out to new window', 'Stop', 'Rewind…']);
+    expect(top).toEqual(['Rename chat', 'Pin chat', 'Fork chat', CHAT_MENU.copy, 'Archive', 'Show terminal', 'Pop out to new window', 'Retry last answer', 'Stop', 'Rewind…']);
     expect(m.filter((e) => e.kind === 'label').map((e) => (e.kind === 'label' ? e.label : ''))).toEqual(['This chat', 'View', 'Work', 'Panels']);
     expect(labels.slice(labels.indexOf('Changes'))).toEqual(['Changes', 'Work', 'This Mac', CHAT_MENU.phone, CHAT_MENU.allActions]);
     expect(labels.filter((l) => l === CHAT_MENU.allActions)).toHaveLength(1);
@@ -38,7 +38,7 @@ describe('the short chat menu', () => {
 
   it('a sidebar row has the same top rows (Rewind is for the chat in front) and no Panels', () => {
     const row = buildChatMenu(buildChatActions('sidebar', facts({ inFront: false }), ops()), { inFront: false, surface: 'sidebar', allActions: noop });
-    expect(labelsOf(row)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', 'Archive', 'Show terminal', 'Pop out to new window', 'Stop', CHAT_MENU.allActions]);
+    expect(labelsOf(row)).toEqual(['Rename chat', 'Pin chat', 'Fork chat', CHAT_MENU.copy, 'Archive', 'Show terminal', 'Pop out to new window', 'Stop', CHAT_MENU.allActions]);
   });
 
   it('a group with no row draws no label', () => {

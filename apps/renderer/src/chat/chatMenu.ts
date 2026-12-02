@@ -45,7 +45,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
 
 /**
  * ticket 1600: the header ... menu and the sidebar row menu. At most `CHAT_MENU.topRows` rows in three groups (This chat: Rename, Pin, Fork,
- * Archive; View: Show terminal / Show chat, Pop out / Dock back; Work: Stop, Rewind), the header's Panels group, then ONE row, All actions...,
+ * Copy (a submenu), Archive; View: Show terminal / Show chat, Pop out / Dock back; Work: Retry, Stop, Rewind), the header's Panels group, then ONE row, All actions...,
  * that opens the command palette on this chat's actions. Rows that cannot work now are left out (`tidyChatMenu`), as before.
  */
 export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): MenuEntry[] {
@@ -57,10 +57,13 @@ export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtra
     const kept = tidyChatMenu(rows);
     return kept.length === 0 ? [] : [{ kind: 'label', id: `label-${id}`, label }, ...kept];
   };
+  // Copy stays one row (a submenu): last answer, transcript, Markdown, chat ID, resume command and the extras of the surface.
+  const copyRows = [...chatMenuEntries(acts, ['copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'], x.markdown ? { copyMarkdown: x.markdown } : {}), ...(x.copy ?? [])];
+  const copyGroup: MenuEntry[] = copyRows.length > 0 ? [{ kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copyRows, onSelect: () => undefined }] : [];
   return oneLine([
-    ...group('chat', CHAT_MENU.groups.chat, pick('rename', 'pin', 'fork', 'archive')),
+    ...group('chat', CHAT_MENU.groups.chat, [...pick('rename', 'pin', 'fork'), ...copyGroup, ...pick('archive')]),
     ...group('view', CHAT_MENU.groups.view, pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
-    ...group('work', CHAT_MENU.groups.work, pick('stop', ...(x.inFront ? (['rewind'] as const) : []))),
+    ...group('work', CHAT_MENU.groups.work, pick(...(x.inFront ? (['retry'] as const) : []), 'stop', ...(x.inFront ? (['rewind'] as const) : []))),
     ...group('panels', CHAT_MENU.panels, x.panels ?? []),
     sep('sep-all'),
     all,
