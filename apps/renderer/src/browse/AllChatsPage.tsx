@@ -1,4 +1,4 @@
-import { ALL_CHATS, ATTENTION_STATE, LISTS, RECALL, RENDERER, SEARCH, type AllChatsFilter } from '#config';
+import { ALL_CHATS, ATTENTION_STATE, LISTS, MASTER_CHAT, RECALL, RENDERER, SEARCH, type AllChatsFilter, type WorkPriority } from '#config';
 import { MessagesSquare, Pin, PinOff, SquareArrowOutUpRight } from 'lucide-react';
 import { type KeyboardEvent, type MouseEvent, memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RecallHit } from '../host/rpc';
@@ -12,15 +12,21 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { useChatAttention } from '../store/attention';
 import { loadAllSessions } from '../store/hydrate';
 import { useWaitingChats } from '../store/useWaiting';
-import { Button, EmptyState, IconButton, SearchField, Tabs, Tooltip, Truncate, VirtualList, type VirtualListHandle } from '../ui';
+import { Button, DropdownMenu, EmptyState, IconButton, SearchField, Segmented, Tabs, toast, Tooltip, Truncate, VirtualList, type MenuEntry, type VirtualListHandle } from '../ui';
+import { useLab } from '../store/labs';
 import { CliMark } from '../ui/CliMark';
 import { useTryHideRev } from '../compare/tryHide';
-import { projectLabel } from '../store/selectors';
+import { projectLabel, sessionLabel } from '../store/selectors';
 import { ChatRowMenu } from './RowMenus';
 import { type AllChatItem, filterCounts, liveItems, listChats, toOutsideItem } from './allChats';
 import { outsideCount, useOutsideIndexLoaded } from './outside';
+import { chatLines, firstChat, linkIndex, stepChat, workLines, type WorkLine, type WorkRow } from './workView';
+import { useWorkRows } from './useWorkRows';
 
 const C = ALL_CHATS.copy;
+const W = MASTER_CHAT.workView.copy;
+type PageView = (typeof MASTER_CHAT.workView.views)[number];
+const readView = (): PageView => { try { return localStorage.getItem(MASTER_CHAT.workView.viewKey) === 'work' ? 'work' : 'chats'; } catch { return 'chats'; } };
 
 /**
  * ticket 1580: the chats started outside the app that belong to this page's scope, newest first, read page by page from the host's whole-Mac index
@@ -49,17 +55,42 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
   return { items, more: fresh && hits.more, loadMore: () => read(false), loading: !fresh || hits.loading };
 }
 
-interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void }
+/** IDX-1587: the Priority pill of a chat that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
+function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
+  const client = useClient();
+  const [open, setOpen] = useState(false);
+  const word = W.priority[item.priority];
+  const choose = (p: WorkPriority): void => {
+    if (p !== item.priority || item.priorityBy !== 'person') void client.call('work.update', { id: item.id, priority: p, by: 'person' }).catch(() => toast({ title: W.priorityFailed, tone: 'error' }));
+  };
+  const entries: MenuEntry[] = open ? MASTER_CHAT.priorityOrder.map((p) => ({ kind: 'item' as const, id: `priority-${p}`, label: W.priority[p], checked: p === item.priority, onSelect: () => choose(p) })) : [];
+  return (
+    <DropdownMenu label={W.priorityMenu} align="start" open={open} onOpenChange={setOpen} entries={entries}
+      trigger={(p) => (
+        <button type="button" {...p} data-testid="work-priority" data-priority={item.priority} aria-label={W.priorityHint(title, word)} title={W.priorityHint(title, word)}
+          className={cn('rounded-sm px-2 type-caption focus-ring transition-quick hover:bg-overlay-hover', item.priority === 'high' ? 'bg-overlay-selected font-medium text-foreground' : 'border border-border text-muted-foreground')}>{word}</button>
+      )} />
+  );
+}
+
+interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; workOn: boolean; view: PageView; link: WorkRow | undefined }
 
 /** One chat: agent mark, title over the one line of what it did, where it started, its state, the time, and Pin to sidebar / Open on hover or keyboard focus. */
-const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover }: RowProps) {
+const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover, workOn, view, link }: RowProps) {
   const actions = useActions();
+  const client = useClient();
   const outside = c.kind === 'outside';
   // The state is the one attention state of an app chat (ATTENTION_STATE words); an outside chat has none the app could know.
   const att = useChatAttention(c.session?.id ?? '');
   const stateWord = outside ? '' : ATTENTION_STATE.states[att.state].word;
   const g = c.waiting ? { kind: 'approval' as const, label: ATTENTION_STATE.states.needs_you.word } : c.working ? { ...glyphFor('working'), kind: 'running' as const } : null;
   const pin = () => void actions.setPinned(c.id, !c.pinned);
+  const addToWork = (): void => {
+    if (!c.session) return;
+    void client.call('work.create', { title: sessionLabel(c.session), projectId: c.quick ? null : c.session.projectId, ownerChatId: c.id, by: 'person' })
+      .then(() => toast({ title: W.added }), () => toast({ title: W.addFailed, tone: 'error' }));
+  };
+  const extra: MenuEntry[] = workOn && !link ? [{ kind: 'item', id: 'add-to-work', label: W.addToWork, onSelect: addToWork }] : [];
   return (
     <div id={domId} role="option" aria-selected={active} data-all-chat={c.id} data-kind={c.kind} data-active={active || undefined}
       onMouseEnter={() => onHover(idx)} onClick={() => onOpen(idx)}
@@ -75,13 +106,23 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
         </span>
         {c.summary ? <span data-chat-summary className="min-w-0 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
       </span>
-      <span data-col="where" className="hidden w-40 shrink-0 items-center gap-1.5 truncate type-meta text-muted-foreground @3xl/list:flex">
+      <span data-col="where" className={cn('hidden w-32 shrink-0 items-center gap-1.5 truncate type-meta text-muted-foreground', view === 'chats' ? '@3xl/list:flex' : '')}>
         {outside ? <Tooltip bare label={C.outsideHint} className="flex min-w-0"><span className="inline-flex items-center gap-1.5"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : C.where.app}
       </span>
       <span data-col="state" className="hidden w-28 shrink-0 items-center gap-1.5 truncate type-meta @2xl/list:flex">
         {g ? <ChatMark kind={g.kind} label={g.label} /> : null}
         <span className={cn(c.waiting ? 'text-attn-text' : 'text-muted-foreground')}>{stateWord}</span>
       </span>
+      {workOn ? (
+        <>
+          <span data-col="priority" className="hidden w-24 shrink-0 items-center @2xl/list:flex" onClick={(e: MouseEvent) => e.stopPropagation()}>
+            {link ? <PriorityCell item={link} title={c.title} /> : null}
+          </span>
+          <span data-col="ticket" className="hidden w-24 shrink-0 truncate type-meta tabular-nums text-muted-foreground @3xl/list:block">
+            {link?.ticket ? <Truncate text={link.ticket} /> : link ? W.noTicket : null}
+          </span>
+        </>
+      ) : null}
       <span data-col="last" className="w-16 shrink-0 text-right type-meta tabular-nums text-muted-foreground">{formatAge(now - c.lastAt)}</span>
       <span data-reveal="" className="flex w-36 shrink-0 items-center justify-end gap-0.5 transition-quick" onClick={(e: MouseEvent) => e.stopPropagation()}>
         {c.session ? (
@@ -90,7 +131,7 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
           </Tooltip>
         ) : null}
         <Button size="sm" variant="secondary" data-testid="all-chats-open" aria-label={`${C.open}: ${c.title}`} onClick={() => onOpen(idx)}>{C.open}</Button>
-        {c.session ? <ChatRowMenu session={c.session} rename={() => undefined} /> : null}
+        {c.session ? <ChatRowMenu session={c.session} rename={() => undefined} extra={extra} /> : null}
       </span>
     </div>
   );
@@ -140,35 +181,47 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
   const list = useMemo(() => listChats(all, { filter, query }), [all, filter, query]);
   const outsideTotal = outsideOn ? outsideCount(index, scopeId === null ? null : path, live.map((c) => c.session!)) : null;
   const counts = useMemo(() => filterCounts(all, query, outsideTotal), [all, query, outsideTotal]);
-  useEffect(() => { if (active >= list.length) setActive(Math.max(0, list.length - 1)); }, [list.length, active]);
+
+  // IDX-1587: the Chats | Work switch and the work list; off = the page as it was.
+  const workOn = useLab(MASTER_CHAT.labId).state !== 'off';
+  const [pick, setPick] = useState<PageView>(readView);
+  const view: PageView = workOn ? pick : 'chats';
+  const setView = (v: PageView) => { setPick(v); setActive(0); try { localStorage.setItem(MASTER_CHAT.workView.viewKey, v); } catch { /* private mode */ } };
+  const work = useWorkRows(scopeId, workOn);
+  const links = useMemo(() => linkIndex(work.rows), [work.rows]);
+  const lines = useMemo<WorkLine[]>(() => (view === 'work' ? workLines(list, work.rows, links) : chatLines(list)), [view, list, work.rows, links]);
+  useEffect(() => { if (active >= lines.length) setActive(Math.max(0, lines.length - 1)); }, [lines.length, active]);
+  useEffect(() => { if (lines[active]?.t === 'group') setActive(firstChat(lines)); }, [lines, active]);
 
   const open = useCallback((idx: number) => {
-    const c = list[idx];
-    if (!c) return;
+    const line = lines[idx];
+    if (!line || line.t !== 'chat') return;
+    const c = line.c;
     if (c.hit) { openPastChat(c.hit.id, c.hit.seq, ''); return; }
     if (c.project) void actions.openChat(c.project.id, c.quick ? undefined : c.id);
-  }, [list, actions]);
+  }, [lines, actions]);
   const move = useCallback((i: number) => { setActive(i); handle.current?.scrollToIndex(i); }, []);
   const hover = useCallback((idx: number) => setActive(idx), []);
 
   const keys = (e: KeyboardEvent<HTMLElement>, inSearch: boolean) => {
-    const n = list.length;
+    const n = lines.length;
     if (e.key === 'Escape') {
       if (query) { e.preventDefault(); e.stopPropagation(); setQuery(''); }
       return; // the page's own Esc goes back
     }
     if (n === 0) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? Math.min(n - 1, active + 1) : Math.max(0, active - 1)); }
-    else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); move(e.key === 'PageDown' ? Math.min(n - 1, active + LISTS.overscanRows) : Math.max(0, active - LISTS.overscanRows)); }
-    else if ((e.key === 'Home' || e.key === 'End') && !inSearch) { e.preventDefault(); move(e.key === 'Home' ? 0 : n - 1); }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(stepChat(lines, active, e.key === 'ArrowDown' ? 1 : -1)); }
+    else if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); { let i = active; for (let k = 0; k < LISTS.overscanRows; k++) i = stepChat(lines, i, e.key === 'PageDown' ? 1 : -1); e.preventDefault(); move(i); } }
+    else if ((e.key === 'Home' || e.key === 'End') && !inSearch) { e.preventDefault(); move(e.key === 'Home' ? firstChat(lines) : stepChat(lines, n, -1)); }
     else if (e.key === 'Enter' && (inSearch || (e.target as HTMLElement).getAttribute('role') === 'listbox')) { e.preventDefault(); open(active); }
   };
 
   const listId = useId();
-  const rowId = (i: number) => `${listId}-${list[i]?.id ?? i}`;
+  const rowId = (i: number) => `${listId}-${lines[i]?.id ?? i}`;
   const scope = scopeProject ? projectLabel(scopeProject) : C.allScope;
   const total = counts.all;
   const filterWord = C.filters[filter];
+  const countsLine = view === 'work' && work.counts ? ` \u00b7 ${W.countsLine(work.counts.open, work.counts.needsYou)}` : '';
   return (
     <section aria-label={C.title} data-all-chats-page data-testid="all-chats-page"
       onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); back(); } }}
@@ -176,11 +229,14 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
       <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <h1 className="page-title text-foreground">{C.title}</h1>
-          <p data-testid="all-chats-summary" className="type-meta text-muted-foreground">{C.scopeLine(scope, total)}</p>
+          <p data-testid="all-chats-summary" className="type-meta text-muted-foreground">{C.scopeLine(scope, total)}{countsLine}</p>
         </div>
-        <SearchField className="min-w-64 basis-96" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
+        <div className="flex min-w-0 flex-1 basis-96 items-center justify-end gap-2">
+          {workOn ? <Segmented label={W.switchLabel} value={view} onValueChange={setView} options={[{ value: 'chats' as PageView, label: W.chats }, { value: 'work' as PageView, label: W.work }]} /> : null}
+        <SearchField className="min-w-48 max-w-96 flex-1" label={C.search} placeholder={C.search} value={query} onValueChange={setQuery} autoFocus inputRef={searchEl}
           onKeyDown={(e) => keys(e, true)} inputProps={{ 'data-browser-search': '' }}
           listbox={{ expanded: list.length > 0, controls: listId, activeId: list.length > 0 ? rowId(active) : null }} />
+        </div>
       </header>
       <div className="flex flex-wrap items-center gap-2" data-testid="all-chats-filters">
         <Tabs idBase="all-chats" label={C.filterLabel} value={filter} onValueChange={(f: AllChatsFilter) => { setFilter(f); setActive(0); }}
@@ -192,8 +248,9 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
         <div aria-hidden className="flex h-8 shrink-0 items-center gap-3 pr-2 pl-3 type-caption text-muted-foreground">
           <span className="w-5 shrink-0" />
           <span className="min-w-0 flex-1">{C.columns.chat}</span>
-          <span className="hidden w-40 shrink-0 @3xl/list:block">{C.columns.where}</span>
+          {view === 'chats' ? <span className="hidden w-32 shrink-0 @3xl/list:block">{C.columns.where}</span> : null}
           <span className="hidden w-28 shrink-0 @2xl/list:block">{C.columns.state}</span>
+          {workOn ? <><span className="hidden w-24 shrink-0 @2xl/list:block">{W.columns.priority}</span><span className="hidden w-24 shrink-0 @3xl/list:block">{W.columns.ticket}</span></> : null}
           <span className="w-16 shrink-0 text-right">{C.columns.last}</span>
           <span className="w-36 shrink-0" />
         </div>
@@ -201,9 +258,14 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
           <EmptyState variant="page" icon={MessagesSquare} title={query.trim() ? C.noMatch(query.trim()) : filter === 'all' ? C.empty : C.filterEmpty(filterWord)}
             description={query.trim() ? SEARCH.copy.notSearched : filter === 'all' ? C.emptyHint : null} />
         ) : (
-          <VirtualList handle={handle} items={list} rowPx={ALL_CHATS.rowPx} id={listId} role="listbox" label={C.title} tabIndex={0}
-            activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 flex-1 focus-ring-inset outline-none" getKey={(c) => c.id}
-            renderRow={(c, idx) => <ChatRow c={c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} />} />
+          <VirtualList handle={handle} items={lines} rowPx={ALL_CHATS.rowPx} id={listId} role="listbox" label={C.title} tabIndex={0}
+            activeId={rowId(active)} onKeyDown={(e) => keys(e, false)} className="min-h-0 flex-1 focus-ring-inset outline-none" getKey={(l) => l.id}
+            renderRow={(l, idx) => l.t === 'group' ? (
+              <div id={rowId(idx)} role="group" aria-label={`${l.title}, ${W.groupChats(l.count)}`} data-work-group={l.id} className="flex h-full items-center gap-2 rounded-md bg-overlay-hover pl-3">
+                <Truncate text={l.title} className="type-ui font-medium text-foreground" />
+                <span className="shrink-0 type-meta text-muted-foreground">{W.groupChats(l.count)}</span>
+              </div>
+            ) : <ChatRow c={l.c} idx={idx} domId={rowId(idx)} now={now} active={idx === active} onOpen={open} onHover={hover} workOn={workOn} view={view} link={l.c.kind === 'app' ? links.get(l.c.id) : undefined} />} />
         )}
         <footer className="flex shrink-0 items-center gap-3 px-3 pt-2 type-caption text-muted-foreground">
           <span data-testid="all-chats-showing" className="tabular-nums">{C.showing(list.length, filter === 'all' ? total : counts[filter])}</span>
