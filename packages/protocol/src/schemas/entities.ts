@@ -1621,6 +1621,12 @@ export const HostSettings = z.object({
   supervisorOff: z.array(z.enum(['stuck', 'failing', 'loop', 'budget'])).max(8).optional(),
   /** ticket 506: thresholds the person changed (whole numbers inside each rule's range; absent = the default). */
   supervisorLimits: z.partialRecord(z.enum(['stuck', 'failing', 'loop', 'budget']), z.number().int().min(0).max(100_000)).optional(),
+  /** IDX-1604: Run watch rule ids the person turned off (absent = every rule on). */
+  runWatchOff: z.array(z.enum(['long', 'silent', 'orphan', 'token', 'leftover'])).max(8).optional(),
+  /** IDX-1604: thresholds the person changed (long: hours, silent: minutes, token: thousand tokens; absent = the default). */
+  runWatchLimits: z.partialRecord(z.enum(['long', 'silent', 'orphan', 'token', 'leftover']), z.number().int().min(0).max(1_000_000)).optional(),
+  /** IDX-1604: opt-in. A Worker that passes the token cap has its current turn stopped and the person is asked. Absent = off. */
+  runWatchPause: z.boolean().optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */

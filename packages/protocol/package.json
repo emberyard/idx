@@ -71,6 +71,8 @@
     "./config-chatstd": { "@idx/source": "./src/config-chatstd.ts", "types": "./dist/config-chatstd.d.ts", "default": "./dist/config-chatstd.js" },
     "./config-handover": { "@idx/source": "./src/config-handover.ts", "types": "./dist/config-handover.d.ts", "default": "./dist/config-handover.js" },
     "./config-supervisor": { "@idx/source": "./src/config-supervisor.ts", "types": "./dist/config-supervisor.d.ts", "default": "./dist/config-supervisor.js" },
+    "./config-run-watch": { "@idx/source": "./src/config-run-watch.ts", "types": "./dist/config-run-watch.d.ts", "default": "./dist/config-run-watch.js" },
+    "./run-watch": { "@idx/source": "./src/run-watch.ts", "types": "./dist/run-watch.d.ts", "default": "./dist/run-watch.js" },
     "./supervisor": { "@idx/source": "./src/supervisor.ts", "types": "./dist/supervisor.d.ts", "default": "./dist/supervisor.js" },
     "./config-sync-check": { "@idx/source": "./src/config-sync-check.ts", "types": "./dist/config-sync-check.d.ts", "default": "./dist/config-sync-check.js" },
     "./config-shared-instructions": { "@idx/source": "./src/config-shared-instructions.ts", "types": "./dist/config-shared-instructions.d.ts", "default": "./dist/config-shared-instructions.js" },

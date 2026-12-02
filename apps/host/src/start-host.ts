@@ -98,6 +98,8 @@ import { LastingUsage } from './usage/lasting-usage.js';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
+import { RUN_WATCH } from '@idx/protocol/config-run-watch';
+import { RunWatchService, readTokens } from './runwatch/run-watch-service.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
 import { SignalsService, type SignalsSender } from './signals/signals-service.js';
@@ -1342,7 +1344,38 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
-  registerCoreHandlers(server, { work, master, browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  // IDX-1604: Run watch. One list of everything running, built only from what is live; rules only, read-only, stops nothing by itself.
+  const runWatch = new RunWatchService({
+    now, log: (m, e) => log(m, e),
+    allowed: () => labs.allows(RUN_WATCH.labId),
+    settings: () => { const st = settings.get(); return { off: st.runWatchOff ?? [], limits: st.runWatchLimits ?? {}, pause: st.runWatchPause === true }; },
+    live: () => {
+      const pids = new Map(children.list().filter((c) => c.sessionId && c.kind !== 'pty').map((c) => [c.sessionId!, c]));
+      return sessions.liveChats().map((c) => ({ id: c.id, pid: pids.get(c.id)?.pid, startedAt: pids.get(c.id)?.startedAt }));
+    },
+    chat: (id) => {
+      const x = snoozeStore.getSession(id);
+      if (!x) return undefined;
+      let projectName: string | null = null;
+      try { projectName = projects.get(x.projectId).name; } catch { /* gone */ }
+      return { title: x.title || DEFAULT_SESSION_TITLE, projectId: x.projectId, projectName, archived: x.archived === true, status: x.status, lastEventAt: x.lastEventAt, lastActivityAt: x.lastActivityAt, lead: x.role === 'master' ? (x.masterScope === 'all' ? 'ceo' : 'team_lead') : null };
+    },
+    jobs: () => sessions.jobs.snapshot(),
+    agents: () => chatAgents.current(),
+    workers: (limit) => (orchestrationRef ? orchestrationRef.runningChildren(limit) : []),
+    tokens: (ids) => readTokens(db, ids),
+    alive: (pid) => { try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; } },
+    stopChat: (id) => sessions.release(id, { force: true }),
+    stopTask: (id, taskId) => sessions.stopTask(id, taskId),
+    stopAgent: (id, pid) => chatAgents.stop(id, pid),
+    stopWorker: (childId) => (orchestrationRef ? orchestrationRef.stop(childId) : Promise.resolve()),
+    clearJob: (taskId) => sessions.jobs.clearRecord(taskId),
+    pause: (id) => sessions.interrupt(id),
+    changed: (e) => deps.broadcast('running.changed', e),
+    flagged: (e) => deps.broadcast('running.flag', e),
+  });
+  runWatch.start();
+  registerCoreHandlers(server, { work, master, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1756,6 +1789,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         usageMonitor.stop();
         lastingUsage.stop();
         supervisor.stop();
+        runWatch.stop();
         costRepair.stop();
         chatAgents.dispose();
         projectCards.dispose();
