@@ -678,7 +678,9 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         }, 300);
       }, 600);
       if (scene === 'model-carry') window.setTimeout(() => {
-        document.querySelector<HTMLElement>('[data-switch-agent="gemini"]')?.click(); // ticket 1379: the Gemini mark narrows the list (the account rail is gone)
+        // ticket 1573: a search for the agent's name reaches every agent (the list of a started chat is its own agent's).
+        const box = document.querySelector<HTMLInputElement>('[data-model-search]');
+        if (box) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, 'Argon'); box.dispatchEvent(new Event('input', { bubbles: true })); }
         window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[data-model-tray] [role="option"]')].find((o) => (o.textContent ?? '').includes('Argon'))?.click(), 500);
       }, 600);
     }, 200);

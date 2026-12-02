@@ -111,7 +111,12 @@ export function pickInTray(re, account) {
     return true;
   }
   const rx = new RegExp(re);
-  const hit = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-account-row]')].find((e) => enabled(e) && rx.test(text(e)));
+  // Ticket 1573: a new chat lists every agent, each with its own Default row: a text match prefers the rows of the account the chat (or its draft) is on.
+  const st = window.__idxTest?.getState?.();
+  const sid = st?.activeSessionByProject?.[st?.activeProjectId];
+  const pid = (sid && st?.sessions?.[sid]?.profileId) || st?.draft?.profileId;
+  const all = [...document.querySelectorAll('[role^=menuitem], [role=option], [data-account-row]')].filter((e) => enabled(e) && rx.test(text(e)));
+  const hit = all.find((e) => pid && (e.id || '').includes(`-opt-${pid}:`)) ?? all[0];
   if (hit) { hit.click(); closeTray(); return true; }
   if (!tray) return false;
   const group = [...tray.querySelectorAll('[role=listbox] [role=group]')].find((g) => rx.test(g.getAttribute('aria-label') ?? ''));
