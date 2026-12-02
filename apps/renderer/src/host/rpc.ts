@@ -550,7 +550,7 @@ export interface RpcMap {
   'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
   'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
   'orchestration.waiting': { params: Empty; result: OrchWaiting };
-  /** IDX-1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */
+  /** ticket 1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */
   'work.list': { params: MethodParams<'work.list'>; result: WorkRow[] };
   'work.counts': { params: MethodParams<'work.counts'>; result: WorkCounts };
   'work.create': { params: MethodParams<'work.create'>; result: WorkRow };

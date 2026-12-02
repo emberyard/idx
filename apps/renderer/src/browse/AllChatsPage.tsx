@@ -55,7 +55,7 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
   return { items, more: fresh && hits.more, loadMore: () => read(false), loading: !fresh || hits.loading };
 }
 
-/** IDX-1587: the Priority pill of a chat that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
+/** ticket 1587: the Priority pill of a chat that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
 function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
   const client = useClient();
   const [open, setOpen] = useState(false);
@@ -67,8 +67,9 @@ function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
   return (
     <DropdownMenu label={W.priorityMenu} align="start" open={open} onOpenChange={setOpen} entries={entries}
       trigger={(p) => (
-        <button type="button" {...p} data-testid="work-priority" data-priority={item.priority} aria-label={W.priorityHint(title, word)} title={W.priorityHint(title, word)}
-          className={cn('rounded-sm px-2 type-caption focus-ring transition-quick hover:bg-overlay-hover', item.priority === 'high' ? 'bg-overlay-selected font-medium text-foreground' : 'border border-border text-muted-foreground')}>{word}</button>
+        <Tooltip label={W.priorityHint(title, word)}>
+          <Button {...p} size="sm" variant={item.priority === 'high' ? 'secondary' : 'quiet'} data-testid="work-priority" data-priority={item.priority} aria-label={W.priorityHint(title, word)}>{word}</Button>
+        </Tooltip>
       )} />
   );
 }
@@ -182,7 +183,7 @@ function AllChatsBody({ projectId, back }: { projectId: string | null; back(): v
   const outsideTotal = outsideOn ? outsideCount(index, scopeId === null ? null : path, live.map((c) => c.session!)) : null;
   const counts = useMemo(() => filterCounts(all, query, outsideTotal), [all, query, outsideTotal]);
 
-  // IDX-1587: the Chats | Work switch and the work list; off = the page as it was.
+  // ticket 1587: the Chats | Work switch and the work list; off = the page as it was.
   const workOn = useLab(MASTER_CHAT.labId).state !== 'off';
   const [pick, setPick] = useState<PageView>(readView);
   const view: PageView = workOn ? pick : 'chats';

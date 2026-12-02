@@ -3,7 +3,7 @@ import type { WorkRow } from '@idx/protocol/schemas';
 import type { AllChatItem } from './allChats';
 
 /**
- * IDX-1587 (slice 3): the Work view of the All chats page, pure (tested without React). The host's work list says which chat belongs to which piece of
+ * ticket 1587 (slice 3): the Work view of the All chats page, pure (tested without React). The host's work list says which chat belongs to which piece of
  * work; this file only lays the page's rows out under it. State, priority and ticket are never worked out here: they are the host's words.
  */
 export type { WorkRow };

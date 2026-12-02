@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useClient } from '../store/context';
 
 /**
- * IDX-1587 (slice 3): the work list for the All chats page: the items of one project (or every project), read from the host and read again on every
+ * ticket 1587 (slice 3): the work list for the All chats page: the items of one project (or every project), read from the host and read again on every
  * `work.changed`. Nothing is read while the switch is off. The counts are the host's (`work.counts`), never counted here.
  */
 export function useWorkRows(projectId: string | null, on: boolean): { rows: WorkRow[]; counts: WorkCounts | null } {
