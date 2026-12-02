@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, revealChatRow, livePorts } from './lib.mjs';
 import { LAYOUT } from '../../packages/protocol/src/config.ts';
 
@@ -184,8 +185,9 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const openChat = async (C, id, project) => {
-    await revealChatRow(C, id);
-    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000);
+    // IDX-1593: the sidebar is one column of Chats and Projects now, so a row may sit in a fold; open the chat through the store (nav.chat) and wait for its transcript.
+    await nav.chat(C, id, { projectId: project });
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]')`), 8000);
     await sleep(500);
   };
   const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
