@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { UPDATE_RESTART_GUARD } from '@idx/protocol/config-desktop';
+import { QUIT_GUARD, UPDATE_RESTART_GUARD } from '@idx/protocol/config-desktop';
 import { mayQuit, noteQuitAnswer } from './quit-guard';
 
 describe('mayQuit (IDX-41)', () => {
@@ -19,6 +19,24 @@ describe('mayQuit (IDX-41)', () => {
     expect(detail).toContain('• Ship DMG');
     ask.mockResolvedValue(true);
     expect(await mayQuit({ working: async () => ['Fix login'], ask })).toBe(true);
+  });
+
+  it('IDX-1604: lists what will KEEP running (detached jobs) after what will stop; a failing list changes nothing; nothing to stop still quits without asking', async () => {
+    const ask = vi.fn(async () => true);
+    await mayQuit({ working: async () => ['Fix login'], keeps: async () => ['npm run dev (Alpha)', 'Overnight crawl'], ask });
+    const detail = (ask.mock.calls[0] as unknown as [string, string])[1];
+    expect(detail).toContain('• Fix login');
+    expect(detail).toContain(QUIT_GUARD.keepsRunningHeader);
+    expect(detail).toContain('• npm run dev (Alpha)');
+    expect(detail.indexOf('• Fix login')).toBeLessThan(detail.indexOf(QUIT_GUARD.keepsRunningHeader));
+    ask.mockClear();
+    await mayQuit({ working: async () => ['Fix login'], keeps: async () => { throw new Error('down'); }, ask });
+    expect((ask.mock.calls[0] as unknown as [string, string])[1]).not.toContain(QUIT_GUARD.keepsRunningHeader);
+    ask.mockClear();
+    expect(await mayQuit({ working: async () => [], keeps: async () => ['x'], ask })).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    await mayQuit({ working: async () => ['a'], keeps: async () => ['1', '2', '3', '4', '5', '6', '7'], ask });
+    expect((ask.mock.calls[0] as unknown as [string, string])[1]).toContain(QUIT_GUARD.keepsRunningMore(2));
   });
 
   it('caps the list and counts the rest', async () => {
