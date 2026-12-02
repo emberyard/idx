@@ -1,5 +1,5 @@
 import { ChevronLeft, Ellipsis, Search } from 'lucide-react';
-import { LAYOUT, NEEDS_YOU, SETTINGS_NAV } from '#config';
+import { LAYOUT, SETTINGS_NAV } from '#config';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { devFlavor } from '../lib/devMarker';
 import { useEdgeFadeY } from '../lib/useEdgeFade';
@@ -7,8 +7,10 @@ import { useNarrowerThan } from '../lib/useElementWidth';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
-import { Button, Dialog, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
-import { useNeedsYouCount } from '../store/attention';
+import { Button, DropdownMenu, FoldToggle, IconButton, Kbd, Tooltip, Truncate, useOverlayStore, Card as KitCard } from '../ui';
+import { cn } from '../lib/cn';
+import { SidebarToggle } from '../shell/TopBar';
+import { useShell } from '../shell/AppShell';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { defaultLook, lookById, lookFits, useSettingsLook, visibleLooks } from './look';
 import type { LookId, SettingsLookItem } from '@idx/protocol/config-settings-look';
@@ -192,23 +194,12 @@ export function SettingsView() {
   );
 }
 
-/** The one Needs you count, in words, while Settings covers the window; a click leaves Settings for the Inbox. Nothing while nothing waits. */
-function NeedsYouLink() {
-  const n = useNeedsYouCount();
-  const actions = useActions();
-  if (n === 0) return null;
-  return (
-    <Tooltip label={NEEDS_YOU.chats}>
-      <Button look="text" variant="quiet" size="sm" data-testid="settings-needs-you" className="text-attn-text" onClick={() => actions.openHome()}>{NEEDS_YOU.count(n)}</Button>
-    </Tooltip>
-  );
-}
-
 /**
- * Settings takes the whole window: it is not a place you pass through while working, so it gets full attention and room. Its section list sits
- * where the sidebar is, under a header that leaves room for the window buttons and names the way back ("Back to <where you were>", and Esc). It is
- * the kit Dialog at its `window` size, so focus, Esc and dialogs opened from a page behave as before. While it covers the window, the one Needs you
- * count (`useNeedsYouCount`, from `needsYouList`) stays in its header, so a chat that waits on you is still seen.
+ * ticket 1577: Settings is a page of the main window's content area, not a takeover. It draws over the work sheet (the shell passes it in as the
+ * overlay of its content column), so the main sidebar stays as it was: same width, scroll and folds, and a click on a chat or project in it leaves
+ * Settings for that chat. The section list is a column inside this page, with the search box on top; under `LAYOUT.settingsTopNavBelow` it is the
+ * Select at the top of the page. The header is a normal content header: the way back ("Back to <where you were>", Esc), the title and the section.
+ * Nothing behind it takes focus (the shell makes the page and its header inert), and the chat stays mounted, so Back finds it as it was.
  */
 export function SettingsShell() {
   const { width } = useWindowSize();
@@ -217,6 +208,11 @@ export function SettingsShell() {
   const back = useBackLabel();
   const body = useRef<HTMLDivElement>(null);
   const section = useIdx((s) => s.settingsSection);
+  const lens = useSettingsLook((s) => (s.active ? s.lens : null));
+  const { wide, rail } = useShell();
+  const sidebarDocked = useIdx((s) => wide && s.sidebarOpen);
+  // The header sits beside the window buttons only while no sidebar (or rail) holds them; then it keeps the toggle and the buttons' row height.
+  const besideButtons = !sidebarDocked && !rail;
   useLayoutEffect(() => {
     const was = useSettingsLook.getState().active;
     useSettingsLook.getState().setActive(true);
@@ -225,32 +221,34 @@ export function SettingsShell() {
     if (!was || !lookFits(lens, section)) useSettingsLook.getState().set(defaultLook(section));
   }, [section]);
   useEffect(() => () => useSettingsLook.getState().clear(), []);
+  // Focus starts on the page body, so opening Settings shows no focus ring and no tooltip on the way back; Tab goes to search.
+  useEffect(() => { body.current?.focus({ preventScroll: true }); }, []);
   return (
-    <Dialog open onOpenChange={(o) => { if (!o) actions.closeSettings(); }} title={SETTINGS_NAV.copy.title} hideTitle size="window" initialFocusRef={body}>
-      {/* Focus starts on the page body, so opening Settings shows no focus ring and no tooltip on the way back; Tab goes to search. */}
-      <div ref={body} tabIndex={-1} data-settings-page data-settings-pane="window" className="flex min-h-0 flex-1 flex-col outline-none">
-        <div data-settings-header className="app-drag traffic-row flex shrink-0 items-center gap-2 border-b border-border bg-sidebar pr-3 pl-0">
-          <TrafficInset />
-          <Tooltip label={back} keys="esc" side="bottom">
-            <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
-              <ChevronLeft aria-hidden /><Truncate text={back} />
-            </Button>
-          </Tooltip>
-          <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
-          <span className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
-            <NeedsYouLink />
-            <Kbd keys="esc" className="hidden md:inline-flex" />
-          </span>
-        </div>
-        <div className="flex min-h-0 flex-1">
-          {topNav ? null : (
-            <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
-              <SettingsNav />
-            </div>
-          )}
-          <SettingsView />
-        </div>
+    <div ref={body} tabIndex={-1} role="region" aria-label={SETTINGS_NAV.copy.title} data-settings-page data-settings-pane="content"
+      className="absolute inset-0 layer-sticky flex min-h-0 min-w-0 flex-col bg-background text-foreground outline-none">
+      <div data-settings-header className={cn('app-drag flex h-chat-header shrink-0 items-center gap-1 border-b border-border pr-3', besideButtons ? 'traffic-row pl-0' : 'pl-3')}>
+        {besideButtons ? <TrafficInset /> : null}
+        {besideButtons ? <SidebarToggle /> : null}
+        <Tooltip label={back} keys="esc" side="bottom">
+          <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
+            <ChevronLeft aria-hidden /><Truncate text={back} />
+          </Button>
+        </Tooltip>
+        <span aria-hidden className="shrink-0 type-ui text-foreground-strong">{SETTINGS_NAV.copy.title}</span>
+        <span aria-hidden className="shrink-0 type-ui text-subtle-foreground">/</span>
+        <span data-testid="settings-header-section" aria-hidden className="min-w-0 truncate type-ui text-subtle-foreground">{lookTitle(section, lens)}</span>
+        <span className="app-no-drag ml-auto flex shrink-0 items-center gap-2">
+          <Kbd keys="esc" className="hidden md:inline-flex" />
+        </span>
       </div>
-    </Dialog>
+      <div className="flex min-h-0 flex-1">
+        {topNav ? null : (
+          <div data-settings-nav-slot className="w-settings-nav shrink-0 overflow-y-auto border-e border-border bg-sidebar">
+            <SettingsNav />
+          </div>
+        )}
+        <SettingsView />
+      </div>
+    </div>
   );
 }
