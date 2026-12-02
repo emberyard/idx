@@ -102,7 +102,7 @@ describe('chat search index', () => {
     addMsg(db as Db, 'sub', 's1', 'assistant', text('zebra in a sub-agent'), 99, 'toolu_9');
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts')").all()).toEqual([{ name: 'chat_snoozes' }]);
     expect(migrate(db)).toBe(migrations.length);
-    expect(migrations.length).toBe(70); // v69 lasting usage record (IDX-1595); v68 coordinator name (IDX-1587 rename); v67 cost repair (IDX-1519); v66 work item thread name, worker item link, review update kind (IDX-1587); v65 master chat link (IDX-1587 slice 2); v64 work list (IDX-1587); v63 whole-Mac activity index (ticket 1526); v62 added agents; v61 schedules; v60 chat outputs; v59 agent updates; v58 limit resumes; v57 agent audit + memory; v56 codex kind
+    expect(migrations.length).toBe(71); // v70 coordinator memory (IDX-1591, IDX-1608); v69 lasting usage record (IDX-1595); v68 coordinator name (IDX-1587 rename); v67 cost repair (IDX-1519); v66 work item thread name, worker item link, review update kind (IDX-1587); v65 master chat link (IDX-1587 slice 2); v64 work list (IDX-1587); v63 whole-Mac activity index (ticket 1526); v62 added agents; v61 schedules; v60 chat outputs; v59 agent updates; v58 limit resumes; v57 agent audit + memory; v56 codex kind
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name IN ('chat_snoozes', 'chat_fts') ORDER BY name").all()).toEqual([{ name: 'chat_fts' }, { name: 'chat_snoozes' }]);
     const idx = new ChatSearchIndex(db as Db, { chunkRows: 7 });
     expect(idx.status()).toMatchObject({ enabled: true, state: 'building', indexed: 0 });
