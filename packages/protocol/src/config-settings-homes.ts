@@ -116,7 +116,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   supervisorLimits: set('diagnostics', 'Supervisor', 'Supervisor thresholds', 'When each rule speaks up.'),
   runWatchOff: set('diagnostics', 'Running now', 'Run watch rules', 'Five rules watch for long runs, silence, no owner, token use and stale records.'),
   runWatchLimits: set('diagnostics', 'Running now', 'Run watch thresholds', 'When each rule speaks up.'),
-  runWatchPause: set('diagnostics', 'Running now', 'Pause and ask at the token cap', 'Stops a Worker\'s current turn when it passes the cap, then asks you.'),
+  runWatchPause: set('diagnostics', 'Running now', 'Pause and ask at the token cap', 'Stops a Worker\'s current reply when it passes the cap, then asks you.'),
   notifyAttention: set('notifications', 'On this Mac', 'Notify when a chat needs me', 'A banner and a Dock bounce while you are elsewhere.'),
   notifyFinished: set('notifications', 'On this Mac', 'Notify when a chat finishes', 'A notification when a reply finishes in a chat you are not looking at.'),
   notifySound: set('notifications', 'On this Mac', 'Play a sound with notifications', 'Do Not Disturb silences it.'),

@@ -313,7 +313,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
   runWatchOff: { access: 'change', default: [], help: 'Run watch rules turned off (long, silent, orphan, token, leftover).' },
   runWatchLimits: { access: 'change', default: null, help: 'Run watch thresholds per rule (whole numbers: long in hours, silent in minutes, token in thousand tokens).' },
-  runWatchPause: { access: 'change', default: false, help: 'Stop a Worker\'s current turn and ask when it passes the token cap.' },
+  runWatchPause: { access: 'change', default: false, help: 'Stop a Worker\'s current reply and ask when it passes the token cap.' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
   notifySound: { access: 'change', default: true, help: 'The notification plays a sound.' },
   notifyFinished: { access: 'change', /** IDX-1593: on (a helpful alert, no spend/delete/publish). It never fires for the chat in front of a focused window. Only a hand-set false turns it off. */ default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },

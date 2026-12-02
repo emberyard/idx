@@ -31,7 +31,7 @@ export const RUN_WATCH = {
   rules: {
     long: {
       word: 'Long run', label: 'Has run for hours',
-      help: 'Alive for longer than this. Time the Mac slept is not counted. A chat counts only while a turn is running, not while it waits for you.',
+      help: 'Alive for longer than this. Time the Mac slept is not counted. A chat counts only while a reply is being written, not while it waits for you.',
       unit: 'hours', defaultValue: 6, limits: limits(1, 720), push: false,
     },
     silent: {
@@ -78,7 +78,7 @@ export const RUN_WATCH = {
   kinds: ['chat', 'helper', 'worker', 'job', 'detached', 'agent'] as const,
   copy: {
     section: 'Running now',
-    hint: 'Everything the app started that is running: chat programs, turns, helpers, Workers and background jobs. A flag says what it saw; nothing here stops anything by itself.',
+    hint: 'Everything the app started that is running: chat programs, replies, helpers, Workers and background jobs. A flag says what it saw; nothing here stops anything by itself.',
     empty: 'Nothing is running.',
     off: 'Run watch is off.',
     kind: { chat: 'Chat', helper: 'Helper', worker: 'Worker', job: 'Background job', detached: 'Detached job', agent: 'Detached agent' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,
@@ -117,7 +117,7 @@ export const RUN_WATCH = {
     // The quit and restart dialogs.
     settingsTitle: 'Run watch rules',
     pauseTitle: 'Pause and ask at the token cap',
-    pauseHelp: 'When a Worker passes the token cap, stop its current turn and ask you. Off by default. A helper inside a chat cannot be paused alone.',
+    pauseHelp: 'When a Worker passes the token cap, stop its current reply and ask you. Off by default. A helper inside a chat cannot be paused alone.',
     on: 'On', off2: 'Off',
     reset: 'Reset to default',
     invalid: (min: number, max: number): string => `Enter a whole number from ${min} to ${max}.`,

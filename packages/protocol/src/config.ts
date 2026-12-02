@@ -16893,7 +16893,7 @@ export const LABS = {
     {
       // IDX-1604 (RUN_WATCH in config-run-watch.ts): rules only, read-only; the one list of what runs and its flags. Ships On; Off lists and flags nothing and deletes nothing.
       id: 'run.watch', name: 'Run watch',
-      what: 'One list of everything running (chat programs, turns, helpers, Workers, background jobs) with flags for long runs, silence, no owner, token use and stale records. Never stops anything by itself.',
+      what: 'One list of everything running (chat programs, replies, helpers, Workers, background jobs) with flags for long runs, silence, no owner, token use and stale records. Never stops anything by itself.',
       writes: 'Nothing outside the IDX database. Reads the app\'s own process list, job records and usage record. Clear removes only a stale record, and is logged.',
       since: '0.1.90', ships: 'on', limited: { kind: 'projects' },
     },
