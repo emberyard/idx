@@ -163,7 +163,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
         {tag ? <span data-picker-account className="min-w-10 max-w-40 shrink-[3] truncate whitespace-nowrap text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(tag)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}
         {/* ticket 1562: what is left on this chat's account and the time to its reset; left out when the account reports nothing. */}
-        {limit ? <span data-picker-limit data-low={limit.low || undefined} className={cn('shrink-0 whitespace-nowrap tabular-nums', limit.low ? limitTextTone('near') : 'text-muted-foreground')}>{limit.text}</span> : null}
+        {limit ? <span data-picker-limit data-low={limit.low || undefined} data-reached={limit.reached || undefined} className={cn('shrink-0 whitespace-nowrap tabular-nums', limit.reached ? limitTextTone('reached') : limit.low ? limitTextTone('near') : 'text-muted-foreground')}>{limit.text}</span> : null}
         <ChevronDown className="shrink-0" />
       </Button>
     </Tooltip>

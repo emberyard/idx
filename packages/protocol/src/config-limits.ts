@@ -109,39 +109,44 @@ export const CONTEXT_METER = {
 } as const;
 
 /**
- * IDX-1562: how Details, the message box and the sidebar dot show plan limits across accounts. The logic is `limit-table.ts`; this file
- * holds only the numbers and the words. Bar and number always mean what is LEFT. Time left is days and hours ("2d 5h", "5h 10m");
- * the date is only in hover text. A figure is amber only when it is low (`LIMIT_VIEW.bar.lowLeftPercent`); unknown is "Not reported", never 0.
+ * ticket 1562: how Details and the message box show plan limits across accounts. The logic is `limit-table.ts`; this file holds only the
+ * numbers and the words. Bars fill with what is USED (`LIMIT_VIEW.bar`) and the words beside them say both shares; the message-box figure
+ * says what is LEFT. Time left is days and hours ("2d 5h", "5h 10m"); the date is only in hover text. Amber and red are the limit states of
+ * `LIMIT_VIEW.bar`; unknown is "Not reported", never 0.
  */
 export const LIMITS_TABLE = {
   /**
-   * The one sentence under this chat's account, built by rules. It shows only when a rule fires. Rule 1: another account has at least
-   * `minLeftPercent` left and resets within `withinMs`, so that room would go unused.
+   * "Use it or lose it": a window with at least `minLeftPercent` left that resets within `withinMs` is marked on its row and listed under
+   * "Use first". Only windows of these roles count: the 5-hour window refills so fast that unused room there is never worth a note.
    */
-  hint: {
-    minLeftPercent: 60,
-    withinMs: 2 * 24 * 60 * 60 * 1000,
+  useFirst: {
+    minLeftPercent: 50,
+    withinMs: 24 * 60 * 60 * 1000,
+    roles: ['weekly'] as readonly string[],
   },
+  /**
+   * Plan tiers, highest first, matched as whole words against the plan label an account reports ("Max 20x", "Pro", "Ultra"). A label
+   * that names none of them sorts last. Inside one tier a bigger multiplier ("20x") comes first.
+   */
+  planTiers: ['ultra', 'max', 'pro+', 'pro', 'plus', 'team', 'business', 'free'] as readonly string[],
   copy: {
     /** Time left, one form everywhere: "2d 5h", "5h 10m", "45m". */
     days: (d: number, h: number): string => (h > 0 ? `${d}d ${h}h` : `${d}d`),
     hours: (h: number, m: number): string => (m > 0 ? `${h}h ${m}m` : `${h}h`),
     minutes: (m: number): string => `${m}m`,
-    /** Under the bar of the account the chat uses. */
+    /** The account the chat uses. */
     thisChat: 'This chat',
-    thisChatResets: (when: string): string => `This chat \u00b7 resets in ${when}`,
-    /** One figure, "39% left". */
-    left: (n: number): string => `${n}% left`,
-    /** The hint sentence. */
-    hint: (account: string, when: string, leftPercent: number): string => `${account} resets in ${when} with ${leftPercent}% unused.`,
-    /** Table head. */
-    otherAccounts: 'Other accounts',
-    headLeft: 'left',
-    headResets: 'resets in',
+    /** Under each window: when it refills. */
+    resetsIn: (when: string): string => `resets in ${when}`,
+    /** The marked line on a window that would go unused. */
+    useBefore: 'Use before it resets',
+    /** The list at the top of the block. */
+    useFirstTitle: 'Use first',
+    useFirstLine: (account: string, window: string, leftPercent: number, when: string): string => `${account} \u00b7 ${window} \u00b7 ${leftPercent}% left \u00b7 resets in ${when}`,
     notReported: 'Not reported',
     payPerUse: 'Pay per use',
-    /** Message box: "39% \u00b7 2d 5h" (what is left, then the time to reset). */
-    chip: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% \u00b7 ${when}` : `${leftPercent}%`),
+    /** Message box: "35% left \u00b7 1d 13h" (what is left, then the time to reset). */
+    chip: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% left \u00b7 ${when}` : `${leftPercent}% left`),
     chipHover: (account: string, name: string, leftPercent: number, resets: string | undefined): string => `${account} \u00b7 ${name} \u00b7 ${leftPercent}% left${resets ? ` \u00b7 resets ${resets}` : ''}`,
   },
 } as const;

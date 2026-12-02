@@ -28,7 +28,7 @@ describe('message box: what is left on this chat\'s account', () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
     const chip = await screen.findByRole('button', { name: /^Model: Opus/ });
     const limit = chip.querySelector('[data-picker-limit]') as HTMLElement;
-    expect(limit).toHaveTextContent(/^39% · 2d 5h$/);
+    expect(limit).toHaveTextContent(/^39% left · 2d 5h$/);
     expect(limit).not.toHaveAttribute('data-low');
   });
   it('turns amber only when the account is low', async () => {
@@ -36,7 +36,7 @@ describe('message box: what is left on this chat\'s account', () => {
     act(() => useAccountMeta.setState({ usage: { work: { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 90, resetsAt: now + 5 * H, at: now }] } } } as never));
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
     const limit = (await screen.findByRole('button', { name: /^Model: Opus/ })).querySelector('[data-picker-limit]') as HTMLElement;
-    expect(limit).toHaveTextContent(/^10% · 5h$/);
+    expect(limit).toHaveTextContent(/^10% left · 5h$/);
     expect(limit).toHaveAttribute('data-low');
     expect(limit.className).toContain('text-attn-text');
   });
