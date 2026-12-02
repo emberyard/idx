@@ -103,6 +103,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   tidyEmptyChats: set('data', 'Archive rules', 'Archive empty chats', 'Chats that never got a message are archived when idle.'),
   dailyRealCliCheck: set('diagnostics', 'Real agent check', 'Daily real-agent check', 'Once a day, one tiny prompt to each installed agent.'),
   usageTracking: set('data', 'Recorded activity', 'Record usage and time', 'Off records nothing new. History you already have stays.'),
+  usageSignals: set('data', 'Anonymous usage counts', 'Send anonymous usage counts', 'Counts of which features are used, once a day. Never chats, files, names or paths.'),
+  usageSignalsNoticeSeen: state('Written once when the first-run line about the usage counts has been shown (ticket 1583).'),
   spendAlerts: state('Holds the four Spend alerts rows (spendAlerts.*).'),
   'spendAlerts.dayUsd': set('notifications', 'Spend alerts', 'Daily limit', 'Dollars a day on metered accounts. 0 is off.'),
   'spendAlerts.monthUsd': set('notifications', 'Spend alerts', 'Monthly limit', 'Dollars a month on metered accounts. 0 is off.'),

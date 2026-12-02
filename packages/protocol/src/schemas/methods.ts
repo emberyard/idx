@@ -6,6 +6,8 @@ import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
+import { SIGNAL_FEATURES } from '../config-signals.js';
+import { SIGNALS_DOC } from '../signals.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
   RunningProcesses, ReleaseResult, RunningVersion, HostInfo,
@@ -1261,6 +1263,10 @@ export const methods = {
   /** IDX-626: this chat and today from the ledger. Dollars are CLI-reported only; null means not reported. */
   'usage.costBar': { params: z.object({ sessionId: z.string().min(1) }), result: UsageCostBar },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
+  /** Ticket 1583: one feature opened (a fixed id), for the daily anonymous counts. Counted only while they are on. */
+  'signals.feature': { params: z.object({ id: z.enum(SIGNAL_FEATURES) }), result: Ok },
+  /** Ticket 1583: today's document as it would be sent (null when the counts are off or nothing is counted yet), so Settings can show it. */
+  'signals.pending': { params: z.object({}), result: z.object({ on: z.boolean(), doc: SIGNALS_DOC.nullable() }) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
     params: z.object({

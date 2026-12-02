@@ -92,6 +92,10 @@ import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { SignalsService, type SignalsSender } from './signals/signals-service.js';
+import { postSignals } from './signals/signals-send.js';
+import { macProductVersion } from './signals/signals-machine.js';
+import { SIGNALS } from '@idx/protocol/config-signals';
 import { MacPresence } from './phone/mac-presence.js';
 import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
@@ -152,7 +156,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -303,6 +307,8 @@ export interface StartHostOptions {
   phoneAdvertise?: boolean | undefined;
   /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
   phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
+  /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
+  signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
   /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
@@ -330,6 +336,8 @@ export interface HostContext {
   readonly usage: UsageLedger;
   /** IDX-732: the time ledger (tests drive focus and presence through it). */
   readonly time: TimeLedger;
+  /** Ticket 1583: the daily anonymous counts. */
+  readonly signals: SignalsService;
   readonly errors: ErrorStore;
   /** IDX-624 phone remote; IDX-690: tests wait on `phone.push.idle()` instead of sleeping. */
   readonly phone: PhoneService;
@@ -1128,6 +1136,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   attention.onDismiss = (id) => { time.noteDismiss(id); };
   // IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then), from the same presence samples as the time ledger.
   const macPresence = new MacPresence(now);
+  // Ticket 1583: anonymous daily counts. Off under the fake driver, off on anything but macOS, off in an unpackaged run unless IDX_SIGNALS=1; every count and send re-checks the switches.
+  const signalsEnv = options.signals?.env ?? process.env;
+  const signalsMachine = { app: HOST_VERSION, osVersion: '0.0', arch: process.arch, locale: Intl.DateTimeFormat().resolvedOptions().locale };
+  const signals = new SignalsService({
+    file: join(paths.root, SIGNALS.file), now, settings, labs, env: signalsEnv,
+    channel: options.signals?.channel ?? (signalsEnv[SIGNALS.env.channel] === 'stable' ? 'stable' : signalsEnv[SIGNALS.env.channel] === 'nightly' ? 'nightly' : 'dev'),
+    fakeDriver: options.signals?.fakeDriver ?? (process.env[ENV_FAKE_DRIVER] === '1' || process.platform !== 'darwin'),
+    agents: () => Object.entries(agentsHere?.snapshot().agents ?? {}).filter(([, st]) => st === 'ready').map(([id]) => id),
+    machine: () => signalsMachine,
+    send: options.signals?.send ?? postSignals, log, timers: options.signals?.timers ?? !process.env.VITEST,
+  });
+  if (!options.signals?.send) void macProductVersion().then((v) => { signalsMachine.osVersion = v; }, () => undefined);
+  const signalAgentOf = (id: string): string | undefined => { try { const s = sessions.get(id); return s.kind === 'shell' ? undefined : ACCOUNT_KIND_INFO[profiles.kind(s.profileId)]?.agent; } catch { return undefined; } };
+  sessions.whenCreated = (s) => { if (s.kind !== 'shell') { const a = signalAgentOf(s.id) ?? s.kind; signals.chatStarted(a); } };
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
@@ -1201,7 +1223,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
-  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, macActivity, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1295,7 +1317,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();
-  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
+  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); signals.observe(event, payload, signalAgentOf); };
   phonePushRef = phone.push;
   phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
@@ -1497,7 +1519,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     };
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, signals, errors, phone };
   try {
     await options.register?.(context);
     if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);
@@ -1553,7 +1575,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Ticket 1382: this start counts toward the crash-loop check (more than 3 starts in 10 minutes: nothing carries on by itself).
   phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
-  if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
+  if (orphans.length > 0) { log(`settled ${orphans.length} session(s) left working by the previous host`); signals.error('host-restart'); }
+  signals.start();
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));

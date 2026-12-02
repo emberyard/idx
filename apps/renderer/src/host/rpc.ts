@@ -13,6 +13,8 @@ export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
 export type { SupervisorFlag, SupervisorList };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
+import type { SignalFeature } from '@idx/protocol/config-signals';
+import type { SignalsDoc } from '@idx/protocol/signals';
 export type { UsageTimeline };
 import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
@@ -397,6 +399,8 @@ export interface RpcMap {
   'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
   /** ticket 626: this chat and today from the ledger. A null dollar is not reported. */
   'usage.costBar': { params: { sessionId: string }; result: UsageCostBar };
+  'signals.feature': { params: { id: SignalFeature }; result: { ok: true } };
+  'signals.pending': { params: Record<string, never>; result: { on: boolean; doc: SignalsDoc | null } };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
