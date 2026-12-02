@@ -110,7 +110,7 @@ describe('Composer', () => {
     await user.hover(screen.getByRole('button', { name: 'Stop' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Stop (⌘.)');
   });
-  it('Stop stays visible while you type during a turn, beside Send now and Send buttons', async () => {
+  it('Stop stays visible while you type during a turn, beside the Send button', async () => {
     const { user, client } = renderWithIdx(<Composer />, { state: state('working') });
     await user.type(screen.getByRole('textbox', { name: 'Message' }), 'next');
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('Composer', () => {
     }
     expect(screen.queryByTestId('composer-send')).toBeNull(); // nothing typed: only the Stop slot
   });
-  it('IDX-1177 1b-23 (v5): the "+" stays left with the mode, the ring and the model chip sit at the right; mid-turn typing only adds Send (and Send now) left of Stop', async () => {
+  it('IDX-1177 1b-23 (v5): the "+" stays left with the mode, the ring and the model chip sit at the right; mid-turn typing only adds Send left of Stop (IDX-1579: Send now and Correct course are in the Send menu)', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('working') });
     const bar = document.querySelector('.composer-surface') as HTMLElement;
     const actions = bar.querySelector('[data-actions]') as HTMLElement;
@@ -174,11 +174,10 @@ describe('Composer', () => {
     expect(buttons.at(-1)).toHaveAttribute('data-stop');
     expect(buttons.at(-1)).toHaveAttribute('data-variant', 'secondary');
     const send = buttons.find((b) => b.getAttribute('aria-label') === 'Send');
-    const sendNow = buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow);
+    expect(buttons).toHaveLength(2);
+    expect(buttons.find((b) => b.getAttribute('aria-label') === SENDING.names.sendNow)).toBeUndefined();
     expect(send).toHaveAttribute('data-variant', 'ghost');
     expect(send).not.toHaveClass('bg-primary');
-    expect(sendNow).toHaveAttribute('data-variant', 'ghost');
-    expect(sendNow).not.toHaveClass('bg-primary');
   });
   it('recalls the previous prompt with ↑', async () => {
     const { user } = renderWithIdx(<Composer />, { state: state('idle') });
