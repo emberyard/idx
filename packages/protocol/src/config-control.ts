@@ -376,7 +376,7 @@ export const CONTROL_COPY = {
   accountUnusable: 'That account is switched off or not available on this Mac.',
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
   targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
-  targetMorePermissiveAuto: 'That chat may do more without asking than this chat may hand out. A coordinator sends a note to such a chat only in a turn the person started with a message. Ask the person to write to you first, or to send it themselves.',
+  targetMorePermissiveAuto: 'That chat may do more without asking than this chat may hand out. A coordinator sends a note to such a chat only while it answers a message the person wrote. Ask the person to write to you first, or to send it themselves.',
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
   /** IDX-1420: Antigravity runs in its own terminal and its terms forbid typed prompts from another app. */
   antigravityNoSend: 'Antigravity chats run in their own terminal, and the app never types into them. Open the chat and type there.',

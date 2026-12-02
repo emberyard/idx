@@ -1344,7 +1344,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
     it('in a turn the person did not start (a notice, a worker report, a wake): refused, with the clearer message; nothing sent', async () => {
       on(r, 'chats'); runsFree(); person = false;
       const before = sent().length;
-      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'not_allowed')).toContain('turn the person started');
+      expect(await err(as('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'not_allowed')).toContain('answers a message the person wrote');
       expect(sent().length).toBe(before);
       expect(rows).toEqual([]);
     });
