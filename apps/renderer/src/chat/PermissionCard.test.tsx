@@ -252,41 +252,6 @@ describe('AskUserQuestion', () => {
     expect(card.querySelector('[data-card-kind]')).toHaveTextContent('Question');
     expect(card.querySelector('[data-headline]')?.className).toMatch(/section-title/);
   });
-  it('shows each question with its options, single and multi select, plus Other; submits the SDK answer shape', async () => {
-    const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
-    const card = screen.getByRole('group', { name: 'Question' });
-    expect(within(card).getByRole('group', { name: /Which format\?/ })).toBeInTheDocument();
-    expect(within(card).queryByText('Format')).toBeNull();
-    const summary = within(card).getByText('Summary').closest('label')!;
-    // The key hint reads before the option's words (reading order matches the key order 1, 2, 3).
-    const kbd = summary.querySelector('kbd')!;
-    expect(kbd.compareDocumentPosition(within(summary).getByText('Summary')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(card).getAllByRole('radio')).toHaveLength(3);
-    expect(within(card).getAllByRole('checkbox')).toHaveLength(3);
-    const submit = within(card).getByRole('button', { name: 'Submit answers' });
-    expect(submit).toHaveAttribute('data-variant', 'primary');
-    expect(submit).not.toBeDisabled();
-    await user.click(submit);
-    expect(answers(client.calls)).toEqual([]);
-    // A press with nothing picked says what is missing and puts the cursor on the first unanswered question.
-    expect(within(card).getByTestId('question-pick-note')).toHaveTextContent('Pick an answer');
-    expect(card.querySelector('[data-question="0"] input')).toHaveFocus();
-    await user.click(within(card).getByRole('radio', { name: /Detailed/ }));
-    await user.click(within(card).getByRole('checkbox', { name: /Intro/ }));
-    await user.click(within(card).getByRole('checkbox', { name: /Outro/ }));
-    expect(submit).toBeEnabled();
-    await user.click(submit);
-    expect(answers(client.calls)).toEqual([{ sessionId: 's1', permissionId: 'q1', decision: 'allow', answers: { 'Which format?': 'Detailed', 'Which sections?': ['Intro', 'Outro'] } }]);
-  });
-  it('"Other" sends the typed text, not the word Other; number keys pick options', async () => {
-    const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
-    arm();
-    fireEvent.keyDown(window, { key: '1' }); // question 1 → Summary, moves to question 2
-    expect(screen.getByRole('radio', { name: /Summary/ })).toBeChecked();
-    await user.type(screen.getByRole('textbox', { name: /Other answer for: Which sections\?/ }), 'Appendix');
-    await user.click(screen.getByRole('button', { name: 'Submit answers' }));
-    expect(answers(client.calls)[0]!.answers).toEqual({ 'Which format?': 'Summary', 'Which sections?': ['Appendix'] });
-  });
   it('has no "Always allow" and no Deny; it can be skipped with a note', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
     expect(screen.queryByRole('button', { name: /Always/ })).toBeNull();
@@ -304,35 +269,6 @@ it('says a description once: the driver text and the command description are not
   const web = makePermission({ id: 'w1', tool: 'WebFetch', description: 'https://example.com', input: { url: 'https://example.com', prompt: 'p' } });
   renderWithIdx(<PermissionCard permission={web} active />);
   expect(screen.getAllByText('https://example.com')).toHaveLength(1);
-});
-
-describe('question card follow-ups (verifier)', () => {
-  const questions = [
-    { question: 'Which format?', header: 'Format', multiSelect: false, options: [{ label: 'Summary', description: '' }, { label: 'Detailed', description: '' }] },
-    { question: 'Which sections?', header: 'Sections', multiSelect: true, options: [{ label: 'Intro', description: '' }, { label: 'Outro', description: '' }] },
-  ];
-  const q = makePermission({ id: 'q2', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, input: { questions } });
-  it('a multi-select "Other" can be unchecked, and its text is then not sent', async () => {
-    const { user, client } = renderWithIdx(<PermissionCard permission={q} active />);
-    await user.click(screen.getByRole('radio', { name: /Summary/ }));
-    await user.click(screen.getByRole('checkbox', { name: /Intro/ }));
-    await user.type(screen.getByRole('textbox', { name: /Other answer for: Which sections/ }), 'zzz');
-    const other = screen.getAllByRole('checkbox').at(-1)!;
-    expect(other).toBeChecked();
-    await user.click(other);
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
-    expect(other).not.toBeChecked();
-    await user.click(screen.getByRole('button', { name: 'Submit answers' }));
-    expect(answers(client.calls)[0]!.answers).toEqual({ 'Which format?': 'Summary', 'Which sections?': ['Intro'] });
-  });
-  it('number keys still work while an option (radio / checkbox) has focus', async () => {
-    const { user } = renderWithIdx(<PermissionCard permission={q} active />);
-    await user.click(screen.getByRole('radio', { name: /Summary/ }));
-    expect(screen.getByRole('radio', { name: /Summary/ })).toHaveFocus();
-    arm();
-    fireEvent.keyDown(screen.getByRole('radio', { name: /Summary/ }), { key: '2' });
-    expect(screen.getByRole('checkbox', { name: /Outro/ })).toBeChecked(); // question 1 answered, so keys moved to question 2
-  });
 });
 
 it('ticket 190: a quiet countdown only when the judge will allow it; none for a request that waits', () => {

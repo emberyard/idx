@@ -157,8 +157,10 @@ const questionPermission = (now: number): Permission => makePermission({
   id: 'permq', sessionId: 's1', tool: 'AskUserQuestion', isQuestion: true, ts: now - CAPTURE_FIXTURE.fortyFiveSecMs,
   input: {
     questions: [
-      { question: 'Which port?', header: 'Port', multiSelect: false, options: [{ label: '3000', description: 'The usual dev server' }, { label: '8080', description: 'The other one' }] },
-      { question: 'Which checks?', header: 'Checks', multiSelect: true, options: [{ label: 'Types', description: 'tsc' }, { label: 'Tests', description: 'vitest' }] },
+      { question: 'Where should the list live?', header: 'Where', multiSelect: false, options: [{ label: 'Sidebar only', description: 'Compact, always in view' }, { label: 'Own page in the main area', description: 'Roomy, one click away' }, { label: 'Both', description: 'The sidebar shows a short list' }] },
+      { question: 'How many recent chats stay under a project?', header: 'Count', multiSelect: false, options: [{ label: '3', description: '' }, { label: '4 (Recommended)', description: '' }, { label: '6', description: '' }] },
+      { question: 'Show chats started outside?', header: 'Outside', multiSelect: false, options: [{ label: 'Yes, marked', description: 'Read only, with a small mark' }, { label: 'No', description: '' }] },
+      { question: 'Where does the page open?', header: 'Open', multiSelect: false, options: [{ label: 'Main area', description: '' }, { label: 'A panel on the side', description: '' }] },
     ],
   },
 });
