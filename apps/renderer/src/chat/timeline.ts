@@ -497,7 +497,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const cacheKey = `${working}|${rawTranscript}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
   const cached = timelineCache.get(stored);
   if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
-  // IDX-1519: older stored replies booked the chat's running total as one reply's cost; show each reply's own share.
+  // ticket 1519: older stored replies booked the chat's running total as one reply's cost; show each reply's own share.
   const corrected = withCorrectedCosts(stored);
   const repair = repairReplays(corrected);
   const raw = rawTranscript ? corrected : repair.messages;
