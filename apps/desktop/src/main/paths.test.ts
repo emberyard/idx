@@ -93,9 +93,9 @@ describe('readBundleId (IDX-41)', () => {
 
 describe('shippedHostEnv (security review 22 Nov, finding 20)', () => {
   it('a packaged Stable or Nightly host is marked shipped and the test-key switch is blanked', () => {
-    for (const flavor of ['prod', 'nightly'] as const) {
-      expect(shippedHostEnv({ isPackaged: true, flavor })).toEqual({ IDX_SHIPPED_BUILD: '1', IDX_INSECURE_SECRETS: '' });
-    }
+    // Ticket 1583: it also names its channel, which is what lets the anonymous counts run (an unpackaged run names none).
+    expect(shippedHostEnv({ isPackaged: true, flavor: 'prod' })).toEqual({ IDX_SHIPPED_BUILD: '1', IDX_INSECURE_SECRETS: '', IDX_SIGNALS_CHANNEL: 'stable' });
+    expect(shippedHostEnv({ isPackaged: true, flavor: 'nightly' })).toEqual({ IDX_SHIPPED_BUILD: '1', IDX_INSECURE_SECRETS: '', IDX_SIGNALS_CHANNEL: 'nightly' });
   });
   it('the dev app and the package:dir IDX Dev build keep the test key for live checks', () => {
     expect(shippedHostEnv({ isPackaged: false, flavor: 'prod' })).toEqual({});

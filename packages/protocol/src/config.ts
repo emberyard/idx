@@ -16017,7 +16017,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
@@ -16549,6 +16549,13 @@ export const LABS = {
       id: 'chats.started-agents', name: 'Agents a chat started',
       what: 'Shows the agents and jobs a chat started on its own (a lane run with nohup, a detached job) under that chat: Details, the background strip and the sidebar, with the last line of each one\'s STATUS.log. Stop ends one after you confirm.',
       writes: 'Writes nothing. Reads your own process list and each program\'s STATUS.log every few seconds; only the chat id is taken from a program\'s environment. Stop sends one stop signal to that one program.',
+      since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+    },
+{
+      // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
+      id: 'app.signals', name: 'Anonymous usage counts',
+      what: 'Sends one small document of anonymous usage counts a day to the IDX website. Never content.',
+      writes: 'Writes signals.json in the IDX data folder (a random install id and the day\'s counts). Sends one HTTPS request a day. Off by DO_NOT_TRACK=1 or IDX_SIGNALS=0.',
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },
 {

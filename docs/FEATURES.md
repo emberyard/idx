@@ -845,6 +845,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | About: Install previous version | Reinstall an older release from the updater feed | ✅ done | apps/renderer/src/settings/PreviousVersion.tsx |  |
 | About: Links, licence, notices | Website, terms, privacy, issue link, in-app guide, licence, third-party notices | ✅ done | apps/renderer/src/settings/About.tsx |  |
 | Privacy statement | Diagnostics stays on this Mac; no chats, prompts or files uploaded | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
+| Anonymous usage counts | One small document of counts a day (features opened, chats and replies per agent, error counts, minutes in front); on by default; every field in TELEMETRY.md; switch and "See exactly what is sent" in Settings > Data and privacy; off by DO_NOT_TRACK=1 or IDX_SIGNALS=0 | ✅ done | apps/host/src/signals/signals-service.ts; apps/renderer/src/settings/UsageSignals.tsx | IDX-1583 |
 | Say reported, estimated or not reported | Usage numbers carry how they were obtained | ⬜ not started | apps/renderer/src/usage | IDX-1026 |
 | Real bills from every provider | Pull invoices into the usage page | ⬜ not started | apps/host/src/usage | IDX-914 |
 | One token ledger | Every token across all tools with a Where did the tokens go page | ⬜ not started | apps/host/src/usage/usage-ledger.ts | IDX-913 |

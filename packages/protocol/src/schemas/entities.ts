@@ -1592,6 +1592,10 @@ export const HostSettings = z.object({
   dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** Ticket 1583: send the daily anonymous usage counts (`SIGNALS_DOC`). Absent = on. Never changed by a chat or tool. */
+  usageSignals: z.boolean().optional(),
+  /** Ticket 1583: the one quiet line about the usage counts was shown. */
+  usageSignalsNoticeSeen: z.boolean().optional(),
   /** IDX-747 P5 (Labs ▸ Spend alerts): alert lines for metered accounts in dollars (absent field = SPEND_ALERTS.defaults, 0 = off) and what happens at the month line. */
   spendAlerts: z.object({
     dayUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),

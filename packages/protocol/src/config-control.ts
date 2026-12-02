@@ -296,6 +296,8 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each reply\'s usage on this Mac.' },
+  usageSignals: { access: 'hidden', default: true, help: '' },
+  usageSignalsNoticeSeen: { access: 'hidden', default: false, help: '' },
   spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
   trackerBaseUrl: { access: 'change', default: '', help: 'Where tickets live, for Open ticket: an https:// address with {key} for the ticket key.' },
   supervisorOff: { access: 'change', default: [], help: 'Supervisor rules turned off (stuck, failing, loop, budget).' },
