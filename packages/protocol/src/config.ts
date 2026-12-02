@@ -2614,6 +2614,8 @@ export const TOP_BAR = {
 } as const;
 
 export const GLOSSARY = {
+  /** IDX-1602: the page behind the bell (it was called Inbox); its title and nav word are `HOME_PAGE.copy`. */
+  home: 'Home',
   chat: 'Chat',
   chats: 'Chats',
   newChat: 'New chat',
@@ -5504,8 +5506,8 @@ export const CHAT_HISTORY = {
 export const SIDEBAR_NAV = {
   copy: {
     needsYou: NEEDS_YOU.label,
-    /** The row beside New chat and Search that opens the Inbox; its count is the one Needs you count, in words on hover. */
-    inbox: 'Inbox',
+    /** The row beside New chat and Search that opens Home; its count is the one Needs you count, in words on hover. */
+    inbox: 'Home',
     thisProject: 'This project',
     otherProjects: 'Other projects',
     /** The same list when no project is in front (Home): there is no "other". */
@@ -9417,7 +9419,7 @@ export const SHORTCUTS = [
   // IDX-1163: the Inbox (every chat that needs you, what works, what finished today) replaces Home and Board. Its own name finds it in the palette.
   // IDX-1165: Activity (limits, cost, scheduled work and time) is a place, not a Settings page. ⌘⇧Y was free (checked by the conflict test).
   { id: 'activity.go', keys: ['mod+shift+y'], label: 'Activity', scope: 'app', menu: 'go', menuLabel: 'Activity', command: 'go-activity' },
-  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Inbox', scope: 'app', menu: 'go', menuLabel: 'Inbox', command: 'go-inbox' },
+  { id: 'inbox.go', keys: ['mod+shift+i', 'mod+shift+h'], label: 'Home', scope: 'app', menu: 'go', menuLabel: 'Home', command: 'go-inbox' },
   // IDX-1264: All chats, the full list of every chat (search, filters, select many). ⌘⇧K was free (checked by the conflict test); ⌘K searches everything.
   { id: 'chats.go', keys: ['mod+shift+k'], label: 'All chats', scope: 'app', menu: 'go', menuLabel: 'All Chats', command: 'go-all-chats' },
   { id: 'attention.next', keys: ['mod+shift+u'], label: NEEDS_YOU.nextChat, scope: 'app', menu: 'go', menuLabel: 'Next Needs You', command: 'next-needs-you' },
@@ -17013,7 +17015,7 @@ export const SETTINGS_NAV = {
     advanced: 'Advanced',
     /** The close button in the dialog header: where it and Esc go. `place` is the view the person came from. */
     backTo: (place: string) => `Back to ${place}`,
-    places: { chat: 'chat', home: 'Inbox', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
+    places: { chat: 'chat', home: 'Home', projects: 'Projects', activity: 'Activity', chats: 'All chats', tiles: 'Tiles', archive: 'Projects' } as Readonly<Record<string, string>>,
     /** The 1024 fallback: the nav is a Select at the top of the column and search is an icon that opens its field in place. */
     topNavLabel: 'Settings page',
     searchOpen: 'Search settings',

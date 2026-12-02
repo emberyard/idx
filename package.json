@@ -128,6 +128,7 @@
     "live:stale": "node scripts/live/stale-check.mjs",
     "live:subagents": "node --no-warnings scripts/live/subagents-check.mjs",
     "live:orchestration": "node --no-warnings scripts/live/orchestration-check.mjs",
+    "live:coordinator": "node --no-warnings scripts/live/coordinator-check.mjs",
     "live:token-scope": "node --no-warnings scripts/live/agent-token-scope-check.mjs",
     "live:bgjobs": "node --no-warnings scripts/live/bgjobs-check.mjs",
     "live:bgsurvive": "node --no-warnings scripts/live/bgsurvive.mjs",
@@ -180,6 +181,7 @@
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
     "live:display4": "node --no-warnings scripts/live/display-shards.mjs",
+    "live:explore": "node --no-warnings scripts/live/explore-sweep.mjs",
     "live:restart": "node --no-warnings scripts/live/restart-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"
   },

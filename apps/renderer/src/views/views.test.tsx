@@ -1,6 +1,6 @@
 import { usePanelPopOut } from '../panel/panelPopOut';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ChatView } from '../app/ChatView';
 import { untypedClient } from '../host/client';
 import type { View } from '../host/rpc';
@@ -153,13 +153,51 @@ describe('the view window (ticket 7)', () => {
     expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'master.ensure')).toBe(false);
   });
 
-  it('IDX-1587: a CEO window with no chat yet shows the CEO box, not a chat; with a chat it shows that chat in its own project', async () => {
-    useLabsStore.setState({ snapshot: { features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] }, load: 'ready' });
-    const role = chatView({ ref: { master: 'app' } });
+  const ceoLab = (state: 'on' | 'off') => useLabsStore.setState({ snapshot: { features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state, projects: [], cap: null }] }, load: 'ready' });
+  const ceoWindow = (extra: Record<string, unknown> = {}) => createIdxStore('vw1', { ...base(), windowKind: 'view', activeProjectId: null, windowProjectIds: [], views: { v1: chatView({ projectId: 'q1', ref: { master: 'app' } }) }, projects: { ...base().projects, q1: makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox' as const, path: '/tmp/q1', quick: true }) }, sessions: {}, activeSessionByProject: {}, ...extra });
+
+  it('IDX-1587 / ticket 1602: a CEO window with no chat yet shows the SAME composer as New chat (draft, aimed at the all-projects coordinator), not a chat; with a chat it shows that chat in its own project', async () => {
+    ceoLab('on');
     const client = createFakeHost({ 'master.get': () => ({ sessionId: null }), 'work.countsByProject': () => [] });
-    renderWithIdx(<ViewWindow />, { store: createIdxStore('vw1', { ...base(), windowKind: 'view', activeProjectId: null, windowProjectIds: [], views: { v1: role }, sessions: {}, activeSessionByProject: {} }), client });
-    expect(await screen.findByLabelText(/./, { selector: '[data-home-master-box]' })).toBeInTheDocument();
+    renderWithIdx(<ViewWindow />, { store: ceoWindow(), client });
+    expect(await screen.findByTestId('composer')).toBeInTheDocument();
+    expect(screen.getByTestId('composer-send')).toBeInTheDocument();
+    expect(document.querySelector('[data-home-master-box]')).not.toBeNull();
+    expect(document.querySelectorAll('textarea')).toHaveLength(1);
+    expect(screen.getByPlaceholderText(MASTER_CHAT.home.copy.boxPlaceholder)).toBeInTheDocument();
     expect(document.title).toBe('CEO');
+    expect(client.calls.some((c) => c.method === 'session.create' || c.method === 'master.ensure')).toBe(false);
+    ceoLab('off');
+    useLabsStore.setState({ snapshot: null, load: 'loading' });
+  });
+
+  it('ticket 1602: a project card in a popped-out CEO window opens that project where the window rules put it (the main window), and never makes a draft here', async () => {
+    ceoLab('on');
+    const counts = [{ projectId: 'p1', open: 1, needsYou: 0, working: 0, done: 0 }];
+    // Main says the project is not in this window: it opens elsewhere, and this window stays the CEO window.
+    vi.mocked(getPreloadMock().openPlace).mockResolvedValue({ here: false });
+    const lead = makeSession({ id: 'm1', projectId: 'p1', title: 'Team Lead \u00b7 idx', role: 'master' });
+    // 1. The project has a Team Lead chat: its chat is asked for in main (openPlace with that chat).
+    const withLead = ceoWindow({ sessions: { m1: lead } });
+    const first = renderWithIdx(<ViewWindow />, { store: withLead, client: createFakeHost({ 'master.get': () => ({ sessionId: 'm1' }), 'work.countsByProject': () => counts }) });
+    await waitFor(() => expect(document.querySelector('[data-home-master-card="p1"]')).not.toBeNull());
+    await first.user.click(document.querySelector('[data-home-master-card="p1"]')!);
+    await waitFor(() => expect(getPreloadMock().openPlace).toHaveBeenCalledWith('p1', expect.objectContaining({ sessionId: 'm1' })));
+    expect(withLead.getState().masterPending).toBeNull();
+    expect(withLead.getState().windowProjectIds).not.toContain('p1');
+    expect(screen.getByTestId('composer')).toBeInTheDocument();
+    first.unmount();
+    // 2. No Team Lead chat yet: the project opens in main (a new chat there); this window makes no Team Lead draft of its own.
+    vi.mocked(getPreloadMock().openPlace).mockClear();
+    const noLead = ceoWindow();
+    const second = renderWithIdx(<ViewWindow />, { store: noLead, client: createFakeHost({ 'master.get': () => ({ sessionId: null }), 'work.countsByProject': () => counts }) });
+    await waitFor(() => expect(document.querySelector('[data-home-master-card="p1"]')).not.toBeNull());
+    await second.user.click(document.querySelector('[data-home-master-card="p1"]')!);
+    await waitFor(() => expect(getPreloadMock().openPlace).toHaveBeenCalledWith('p1', expect.objectContaining({ newChat: true })));
+    expect(noLead.getState().masterPending).toBeNull();
+    expect(screen.getByTestId('composer')).toBeInTheDocument();
+    vi.mocked(getPreloadMock().openPlace).mockResolvedValue({ here: true });
+    ceoLab('off');
     useLabsStore.setState({ snapshot: null, load: 'loading' });
   });
 

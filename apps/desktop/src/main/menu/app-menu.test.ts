@@ -77,7 +77,7 @@ describe('buildAppMenuTemplate', () => {
     // Actual Size moved off ⌘0.
     expect(items.find((i) => i.label === 'Actual Size')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
-    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Inbox');
+    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
     expect((go?.submenu as MenuItemConstructorOptions[])[1]?.label).toBe('Projects');
   });
   it('IDX-53: ⌘W is File › Close (closes what has focus); ⌘⇧W stays Close Window', () => {

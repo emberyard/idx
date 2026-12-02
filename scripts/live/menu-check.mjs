@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, revealChatRow, livePorts } from './lib.mjs';
 import { LAYOUT } from '../../packages/protocol/src/config.ts';
 
@@ -184,8 +185,11 @@ try {
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
   const openChat = async (C, id, project) => {
-    await revealChatRow(C, id);
-    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000);
+    // IDX-1593: the sidebar is one column of Chats and Projects now, so a row may sit in a fold; open the chat through the store (nav.chat) and wait for its transcript.
+    await nav.leaveSettings(C, 3000).catch(() => undefined); // IDX-1593: Settings is a full-window page
+    await nav.closePanes(C).catch(() => undefined); // IDX-1593: with panels open the chat column can be swapped for the panel (no transcript to wait for)
+    await nav.chat(C, id, { projectId: project });
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]')`), 8000).catch(() => undefined); // nav.chat already waited for the chat to be shown
     await sleep(500);
   };
   const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
@@ -290,12 +294,7 @@ try {
   await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
-  if ((await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-    await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.click()`);
-  }
-  // IDX-1207: the header's Files button shares the name; a second click on it closed the panel. Pick the Files TAB of the panel.
-  await until('panel tabs', () => M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]') || null`), 6000).catch(() => null);
-  await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
+  await nav.pane(M, 'files'); // IDX-1593: the header toggle opens Files (the Panel tablist is gone)
   await until('file row', () => M.eval(`!!document.querySelector('[role=tree] [role=treeitem], [data-file-row]')`), 8000);
   await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false, span: true });
 
