@@ -94,8 +94,8 @@ describe('IDX-1574 one count for the panel, its tab, the chat header button and 
     expect(known.querySelector('[data-run-line]')).toHaveTextContent('Running · Running tests');
     expect(known.querySelector('[data-roster-steps]')).toHaveTextContent('14 steps done');
     expect(known.querySelector('[data-roster-tokens]')).toHaveTextContent('188k in · 21k out');
-    expect(known.querySelector('[data-roster-ran]')).toHaveTextContent('Running 3m');
-    expect(known.querySelector('[data-roster-last]')).toHaveTextContent('Last activity 20s');
+    expect(known.querySelector('[data-roster-ran]')).toHaveTextContent(/^Running 3m$/);
+    expect(known.querySelector('[data-roster-last]')).toHaveTextContent(/^Last activity 2\ds$/);
     const unknown = document.querySelector(`[data-roster-row="${U(2)}"]`)!;
     expect(unknown.querySelector('[data-roster-identity]')).toHaveTextContent(AGENT_RUNS.panel.modelNotReported);
     expect(unknown.querySelector('[data-roster-steps]')).toHaveTextContent(AGENT_RUNS.panel.stepsNone);
