@@ -27,10 +27,10 @@ describe('window fit (IDX-1196)', () => {
     expect(col.parentElement!.className).toMatch(/\bmin-w-0\b/);
   });
 
-  it('keeps the activity column centred and able to shrink', async () => {
+  it('keeps the activity column full width and able to shrink (ticket 1602: the page fills the window)', async () => {
     renderWithIdx(<ActivityPage />, { client: createFakeHost({}), state: { view: 'activity' } });
     const col = await screen.findByTestId('activity-column');
-    expect(col.className).toMatch(/\bmx-auto\b/);
+    expect(col.className).toMatch(/\bw-full\b/);
     expect(col.className).toMatch(/\bmin-w-0\b/);
     expect(screen.getByTestId('activity-page').className).toMatch(/\bmin-w-0\b/);
   });

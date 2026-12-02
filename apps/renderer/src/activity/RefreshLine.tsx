@@ -11,7 +11,7 @@ const S = ACTIVITY_TABS.status;
 export function RefreshLine({ updating, failed, onRetry, testId }: { updating: boolean; failed: string | null; onRetry(): void; testId: string }) {
   if (failed !== null) {
     return (
-      <p role="status" data-testid={testId} data-state="failed" title={failed} className="flex items-center gap-2 type-meta text-muted-foreground">
+      <p role="status" data-testid={testId} data-state="failed" aria-description={failed} className="flex items-center gap-2 type-meta text-muted-foreground">
         <span>{S.failed}</span><span aria-hidden>·</span>
         <Button size="sm" variant="ghost" onClick={onRetry}>{S.tryAgain}</Button>
       </p>

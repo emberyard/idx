@@ -36,7 +36,7 @@ function NameWithBar({ name, pct, children }: { name: string; pct: number | null
     <span className="flex min-w-0 flex-col gap-1 py-1">
       {children}
       <span aria-hidden className="block h-0.5 w-full rounded-full bg-muted">
-        {pct === null ? null : <span data-testid="activity-bar" data-pct={pct} title={T.table.barLabel(name, pct)} className="block h-full rounded-full bg-foreground/60" style={{ width: `${pct}%` }} />}
+        {pct === null ? null : <span data-testid="activity-bar" data-pct={pct} aria-label={T.table.barLabel(name, pct)} role="img" className="block h-full rounded-full bg-foreground/60" style={{ width: `${pct}%` }} />}
       </span>
     </span>
   );
