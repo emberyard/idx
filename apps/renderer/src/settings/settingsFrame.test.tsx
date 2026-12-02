@@ -35,12 +35,12 @@ describe('IDX-1165: the frame', () => {
     expect(screen.getByTestId('settings-nav-updates')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
   });
-  it('Esc from Settings opened from the Inbox returns to the Inbox; Back says where it goes', async () => {
+  it('Esc from Settings opened from Home returns to Home; Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });
     act(() => store.setState({ settingsReturn: null }));
     const { actions } = await import('../store/actions').then((m) => ({ actions: m.createActions(createFakeHost(), store) }));
     act(() => actions.openSettings('data'));
-    expect(screen.getByTestId('settings-back')).toHaveAccessibleName('Back to Inbox');
+    expect(screen.getByTestId('settings-back')).toHaveAccessibleName('Back to Home');
     await user.keyboard('{Escape}');
     expect(store.getState().view).toBe('home');
   });

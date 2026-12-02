@@ -8,6 +8,7 @@ import { useLabsStore } from '../store/labs';
 import { selectActiveSessionId } from '../store/selectors';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { HomeMaster } from './HomeMaster';
+import { Composer } from '../composer/Composer';
 import { sessionLabel } from '../store/selectors';
 
 const C = MASTER_CHAT.home.copy;
@@ -30,6 +31,11 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     const client = createFakeHost({ 'work.countsByProject': () => counts });
     renderWithIdx(<HomeMaster />, { client, state });
     expect(await screen.findByPlaceholderText(C.boxPlaceholder)).toBeTruthy();
+    // IDX-1602: the SAME composer as the New chat page (same test id, same Send button); no second input remains.
+    expect(screen.getByTestId('composer')).toBeInTheDocument();
+    expect(screen.getByTestId('composer-send')).toBeInTheDocument();
+    expect(document.querySelector('[data-home-master-send]')).toBeNull();
+    expect(document.querySelectorAll('textarea')).toHaveLength(1);
     await waitFor(() => expect(document.querySelectorAll('[data-home-master-card]')).toHaveLength(3));
     const line = (key: string) => document.querySelector(`[data-home-master-card="${key}"] [data-row-description]`)?.textContent;
     expect(line('p1')).toBe(C.cardLine(2, 1, 3, 7));
@@ -71,7 +77,7 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     await act(async () => { await Promise.resolve(); });
     expect(client.calls.some((c) => c.method === 'master.ensure' || c.method === 'session.create')).toBe(false);
     await user.type(await screen.findByPlaceholderText(C.boxPlaceholder), 'what is everyone doing');
-    await user.click(screen.getByRole('button', { name: C.send }));
+    await user.click(screen.getByTestId('composer-send'));
     await waitFor(() => expect(client.calls.some((c) => c.method === 'master.ensure')).toBe(true));
     const call = client.calls.find((c) => c.method === 'master.ensure')!;
     expect(call.params).toMatchObject({ projectId: null, profileId: 'personal', kind: 'claude', asPicked: true });
@@ -86,7 +92,7 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     const client = createFakeHost({ 'work.countsByProject': () => counts, 'master.get': () => ({ sessionId: 'am' }), 'master.ensure': () => { throw new Error('must not make a second master'); } });
     const { user, store } = renderWithIdx(<HomeMaster />, { client, state: { ...state, sessions: { am: have } } });
     await user.type(await screen.findByPlaceholderText(C.boxPlaceholder), 'hand out work');
-    await user.click(screen.getByRole('button', { name: C.send }));
+    await user.click(screen.getByTestId('composer-send'));
     await waitFor(() => expect(selectActiveSessionId(store.getState())).toBe('am'));
     expect(client.calls.some((c) => c.method === 'master.ensure')).toBe(false);
   });
@@ -119,7 +125,19 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     for (const li of list.querySelectorAll('li')) { expect(li.className).toContain('min-w-48'); expect(li.className).toContain('flex-1'); }
     // the kit Row cuts a long name and keeps the full text for reading (Truncate); the figures are their own line
     for (const b of list.querySelectorAll('[data-home-master-card]')) expect(b.querySelector('[data-row-description]')).not.toBeNull();
-    // the pickers row wraps too
-    expect(document.querySelector('[data-home-master-pickers]')!.className).toContain('flex-wrap');
+  });
+
+  it('IDX-1602: Home draws the same message box as the New chat page (one component, same parts), with the coordinator\'s own placeholder', async () => {
+    const client = createFakeHost({ 'work.countsByProject': () => counts });
+    const home = renderWithIdx(<HomeMaster />, { client, state });
+    await screen.findByTestId('composer');
+    const parts = (root: ParentNode) => ['[data-testid="composer"]', '[data-testid="composer-send"]', '[data-composer-row]', '[data-status-row]'].map((q) => root.querySelectorAll(q).length);
+    const homeParts = parts(document);
+    const homePlaceholder = document.querySelector('textarea')!.getAttribute('placeholder');
+    home.unmount();
+    renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...state, view: 'chat' as const } });
+    expect(parts(document)).toEqual(homeParts); // same shape, toolbar and Send button as the New chat page
+    expect(homePlaceholder).toBe(C.boxPlaceholder);
+    expect(document.querySelector('textarea')!.getAttribute('placeholder')).not.toBe(C.boxPlaceholder);
   });
 });

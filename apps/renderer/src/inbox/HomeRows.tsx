@@ -20,12 +20,12 @@ import { type DoneRow as DoneModel, finishedLine, needsAsk, type NeedsKind, type
 const L = HOME_PAGE.copy.list;
 
 /**
- * IDX-1602: ONE line per row, the same six places in every group, so the three groups read as one list:
+ * ticket 1602: ONE line per row, the same six places in every group, so the three groups read as one list:
  * mark · what (one line) · project · chat or agent · time · actions. Below the narrow width the project and chat places drop.
  */
-export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,1fr)_minmax(0,12rem)_minmax(0,14rem)_4.5rem_auto] items-center gap-x-4 @max-[60rem]:grid-cols-[1rem_minmax(0,1fr)_4.5rem_auto] @max-[60rem]:[&>[data-col=project]]:hidden @max-[60rem]:[&>[data-col=who]]:hidden';
+export const ROW_GRID = 'grid grid-cols-[1rem_minmax(0,1fr)_minmax(0,12rem)_minmax(0,14rem)_4.5rem_auto] items-center gap-x-4 @max-4xl:grid-cols-[1rem_minmax(0,1fr)_4.5rem_auto] @max-4xl:[&>[data-col=project]]:hidden @max-4xl:[&>[data-col=who]]:hidden';
 
-/** A group head: a plain word and its count. Only Needs you carries colour (a small amber dot beside the count). */
+/** A group head (Failed and Error rows are red only with the X glyph and the word, from `StatusGlyph` kind `error`): a plain word and its count. Only Needs you carries colour (a small amber dot beside the count). */
 export function GroupHead({ id, label, count, amber = false }: { id: 'needs' | 'working' | 'done'; label: string; count: number; amber?: boolean }) {
   return (
     <h2 data-testid={`home-head-${id}`} className="flex h-8 items-center gap-2 card-title text-foreground">

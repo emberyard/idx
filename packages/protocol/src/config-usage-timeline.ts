@@ -21,7 +21,7 @@ const PANELS: readonly FeatureRow[] = [
   { id: 'panel.info', group: 'panel', label: 'Chat details panel' },
   { id: 'palette.open', group: 'menu', label: 'Command palette' },
   { id: 'page.projects', group: 'menu', label: 'Projects page' },
-  { id: 'page.home', group: 'menu', label: 'Inbox' },
+  { id: 'page.home', group: 'menu', label: 'Home' },
 ];
 
 /** IDX-1441: the stored Settings pages and their names come from the one Settings list (`SETTINGS_PAGES`, config-settings-look.ts). */

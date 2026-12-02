@@ -7,14 +7,14 @@ import { useNow } from '../lib/useNow';
 import { useActions, useIdx } from '../store/context';
 import { stripAccounts } from '../usage/stripModel';
 import { clockText, worstHeadline } from './limitsModel';
-import { Button, limitTextTone } from '../ui';
+import { Button, limitDotTone, limitTextTone } from '../ui';
 import { cn } from '../lib/cn';
 
 const L = USAGE_ACTIVITY.page.copy.limits;
 const HOME = HOME_PAGE.copy.list;
 
 /**
- * IDX-1602: the one quiet line Home shows under its title, only while an account's headline limit is at the warn line (80%) or over:
+ * ticket 1602: the one quiet line Home shows under its title, only while an account's headline limit is at the warn line (80%) or over:
  * an amber dot and "Account A 82% used this week · resets Fri 03:30". Used, never left. A reached limit is the same line in the failure colour.
  * Click opens Activity. Nothing otherwise.
  */
@@ -34,7 +34,7 @@ export function InboxLimitsLine() {
     w.resetsAt === undefined ? L.resetsUnknown : `resets ${clockText(w.resetsAt, now)}`);
   return (
     <Button look="text" variant="quiet" size="sm" data-testid="inbox-limits-line" data-state={state} onClick={() => actions.openActivity()} className="-ml-2 max-w-full self-start gap-2 tabular-nums">
-      <span aria-hidden data-testid="home-limit-dot" className={cn('size-1.5 shrink-0 rounded-full', reached ? 'bg-danger' : 'bg-attn')} />
+      <span aria-hidden data-testid="home-limit-dot" className={cn('size-1.5 shrink-0 rounded-full', limitDotTone(state))} />
       <span className={cn('truncate', limitTextTone(state))}>{text}</span>
     </Button>
   );

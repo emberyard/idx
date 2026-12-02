@@ -7,7 +7,7 @@ import type { TicketRow, UnsavedRow } from './inboxModel';
 const L = HOME_PAGE.copy.list;
 
 /**
- * IDX-1602: Unsaved work and My tickets are two quiet one-line links under the list. Each opens its existing list (the same rows the folds held)
+ * ticket 1602: Unsaved work and My tickets are two quiet one-line links under the list. Each opens its existing list (the same rows the folds held)
  * in a dialog; nothing on the page folds. A link with nothing behind it is not drawn.
  */
 export function HomeLinks({ unsaved, tickets, now }: { unsaved: readonly UnsavedRow[]; tickets: readonly TicketRow[]; now: number }) {

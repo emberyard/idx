@@ -250,7 +250,7 @@ export function byUrgency<T extends { waiting: Parameters<typeof needsKind>[0]; 
   return list.map((e) => ({ e, r: rank(e) })).sort((a, b) => a.r - b.r || a.e.since - b.e.since || a.e.sessionId.localeCompare(b.e.sessionId)).map((x) => x.e);
 }
 
-/* ── IDX-1602: the one-line words of the Home list ───────────────────────────────────────────────────────────── */
+/* ── ticket 1602: the one-line words of the Home list ───────────────────────────────────────────────────────────── */
 
 /**
  * What a waiting chat asks, in one line, from the request the store holds (never a model, never the chat text). A tool says its command or file,
