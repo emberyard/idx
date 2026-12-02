@@ -43,7 +43,7 @@ export function tableOf(res: Pick<ActivityResult, 'rows' | 'rowCount'>, all: boo
 export const noThreads = (res: Pick<ActivityResult, 'rows'>): boolean => res.rows.every((r) => r.key === '');
 
 /**
- * IDX-1595: the Usage tab's question for the per-reply record. The range and the narrowing filters carry over from the page's query; the filters only
+ * ticket 1595: the Usage tab's question for the per-reply record. The range and the narrowing filters carry over from the page's query; the filters only
  * the older source knew (billing, state, ticket, errors, Bypass, long turns, spend) have no meaning for a reply and are not sent. `to` is exclusive
  * (up to now when the range is open).
  */

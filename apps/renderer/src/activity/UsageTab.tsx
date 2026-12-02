@@ -50,7 +50,7 @@ function NameWithBar({ name, pct, children }: { name: string; pct: number | null
 const dayWords = (d: string): string => { const t = parseDay(d); return Number.isFinite(t) ? rangeWords(t, t) : d; };
 
 /**
- * IDX-1595: what the figures leave out, in words and never as 0: the first and last day with a reply (so a gap shows), where the record begins, agents that
+ * ticket 1595: what the figures leave out, in words and never as 0: the first and last day with a reply (so a gap shows), where the record begins, agents that
  * report no tokens, and the older source on its own line (it may count a reply more than once, so it is never added to the figures above).
  */
 function Coverage({ data }: { data: UsageLedgerActivity }) {
@@ -82,7 +82,7 @@ export function UsageTab({ filters, set, query, nonce, now, enabled, health }: {
   const actions = useActions();
   const group = filters.group;
   const key = JSON.stringify(query);
-  // IDX-1595: ONE question over the per-reply record (each reply counted once): rows, totals, the per-day bars and what the record covers.
+  // ticket 1595: ONE question over the per-reply record (each reply counted once): rows, totals, the per-day bars and what the record covers.
   const res = useLive<UsageLedgerActivity>(() => client.call('usage.messages.activity', ledgerParams(query, group, now, A.rowsMax)), [client, key, group, nonce]);
   const [all, setAll] = useState(false);
   const [turning, setTurning] = useState(false);

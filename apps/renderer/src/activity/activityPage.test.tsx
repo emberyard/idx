@@ -51,7 +51,7 @@ const result = (o: Partial<ActivityResult> = {}): ActivityResult => ({
   options: { cli: ['claude', 'gemini', 'grok'], project: [{ id: 'p1', name: 'idx' }], model: ['m1'] },
   coverage: { rows: 30, since: '2026-10-01', imported: 0 }, ...o,
 });
-/** IDX-1595: the Usage tab reads ONE method over the per-reply record; its answer is the same shape plus what the record covers. */
+/** ticket 1595: the Usage tab reads ONE method over the per-reply record; its answer is the same shape plus what the record covers. */
 const led = (r: ActivityResult, ledger: Partial<UsageLedgerActivity['ledger']> = {}): UsageLedgerActivity => ({
   ...r, previous: null,
   ledger: { from: 0, to: 0, firstRowAt: null, coveredFrom: null, coveredTo: null, notRecordedBefore: null, notReportedBy: [], planReplies: 5, meteredReplies: 0, older: null, priceVersion: 'x', generatedAt: 0, truncated: false, ...ledger },
@@ -361,7 +361,7 @@ describe('the Inbox line and the footer (ticket 1165)', () => {
 });
 
 
-describe('IDX-1595: the Usage tab reads the per-reply record, with Lifetime and honest coverage', () => {
+describe('ticket 1595: the Usage tab reads the per-reply record, with Lifetime and honest coverage', () => {
   const health = (firstRowAt: number | null) => ({ enabled: true, rows: 5, bySource: [], byAgent: [], firstRowAt, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } });
 
   it('every Usage question goes to usage.messages.activity (never the older usage.activity), one call per grouping', async () => {

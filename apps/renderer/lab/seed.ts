@@ -553,7 +553,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
     'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: emptyActivity ? null : '2026-09-12' }),
     'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : q.groupBy === 'account' ? accountRows : cliRows, emptyActivity),
-    // IDX-1595: the Usage tab reads the per-reply record (same rows here, plus what the record covers).
+    // ticket 1595: the Usage tab reads the per-reply record (same rows here, plus what the record covers).
     'usage.messages.activity': (p) => ({
       ...activityResult(p.groupBy === 'chat' ? chatRows : p.groupBy === 'account' ? accountRows : cliRows, emptyActivity), previous: null,
       ledger: { from: p.from, to: p.to, firstRowAt: emptyActivity ? null : now - 90 * DAY, coveredFrom: null, coveredTo: null, notRecordedBefore: null, notReportedBy: [], planReplies: emptyActivity ? 0 : 12, meteredReplies: 0, older: null, priceVersion: 'lab', generatedAt: now, truncated: false },

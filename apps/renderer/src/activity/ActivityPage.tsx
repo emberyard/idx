@@ -73,7 +73,7 @@ export function ActivityPage() {
   // ticket 1602: All time starts at the first record the app holds.
   const first = ledger.data?.since ?? '';
   useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
-  // IDX-1595: Lifetime starts at the first reply the per-reply record holds (read once here; the record line under the Usage tab shows the same answer).
+  // ticket 1595: Lifetime starts at the first reply the per-reply record holds (read once here; the record line under the Usage tab shows the same answer).
   const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce]);
   const ledgerFirst = health.data?.firstRowAt == null ? '' : dayString(health.data.firstRowAt);
   useEffect(() => { if (ledgerFirst !== filters.ledgerFirst) setFilters((f) => ({ ...f, ledgerFirst })); }, [ledgerFirst]); // eslint-disable-line react-hooks/exhaustive-deps

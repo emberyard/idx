@@ -5,7 +5,7 @@ import { relativeAge } from '../lib/format';
 const G = ACTIVITY_TABS.ledger;
 
 /**
- * ticket 1602: one small line under the Usage tab, from the host's `usage.ledgerHealth` (IDX-1595: read once by the page, which also needs its first-reply time): replies recorded, when the last live reply and the last file scan
+ * ticket 1602: one small line under the Usage tab, from the host's `usage.ledgerHealth` (ticket 1595: read once by the page, which also needs its first-reply time): replies recorded, when the last live reply and the last file scan
  * were, and how many agent files are archived. A host that cannot answer (the record is not available) leaves the line out; nothing is invented.
  */
 export function LedgerHealth({ health: d, now }: { health: UsageLedgerHealth | null; now: number }) {
