@@ -5416,7 +5416,7 @@ export const SIDEBAR_ITEMS = [
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
-  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
+  { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: true },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
@@ -6200,7 +6200,7 @@ export const TERMINAL_SCROLL = {
 /** IDX-322: Settings ▸ Chats ▸ Copy on select. Off by default: a selection stays a selection until the user copies it. */
 export const TERMINAL_COPY_ON_SELECT = {
   label: 'Copy on select',
-  description: 'In a terminal, copy the text as soon as you select it with the mouse. Off by default.',
+  description: 'In a terminal, copy the text as soon as you select it with the mouse. On by default.',
 };
 
 /**
@@ -6885,7 +6885,7 @@ export const ATTENTION = {
     finishedHelp: 'A notification when a reply arrives in a chat you are not looking at. A finished reply never bounces the Dock or counts in the badge.',
     finishedReset: 'Reset',
     soundLabel: 'Play a sound with notifications',
-    soundHelp: 'Off by default. The sound belongs to the notification, so Do Not Disturb silences it.',
+    soundHelp: 'The sound belongs to the notification, so Do Not Disturb silences it.',
     chip: 'Needs you',
     chipDone: 'Claude finished',
     chipJump: 'Jump to the latest output',
