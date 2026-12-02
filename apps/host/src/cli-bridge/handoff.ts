@@ -1,7 +1,6 @@
 import { stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { CURSOR_CLI } from '@idx/protocol/config';
-import { MASTER_HANDOFF as H } from '@idx/protocol/config-master';
 import type { Message, ModelInfo } from '@idx/protocol/schemas';
 
 /**
@@ -61,5 +60,3 @@ export function cursorBilled(model: Pick<ModelInfo, 'value' | 'displayName'>): b
   if (CURSOR_CLI.routerModelIds.includes(model.value)) return true;
   return !CURSOR_CLI.includedModelPatterns.some((p) => new RegExp(p, 'i').test(model.value) || new RegExp(p, 'i').test(model.displayName));
 }
-
-export const takesNoPictures = (cli: string): boolean => H.attachments.noPictures.includes(cli);

@@ -310,8 +310,6 @@ export const MASTER_HANDOFF = {
     listMax: 60,
     /** A file larger than this is never handed on (the composer's own limit). */
     maxFileBytes: COMPOSER.maxFileBytes,
-    /** Agents whose driver takes no pictures at all (the others report a per-model reason in the chat itself). */
-    noPictures: ['dsh', 'acp'] as readonly string[],
   },
   /** Models listed per account in one answer. */
   modelsPerAccountMax: 80,
@@ -322,7 +320,8 @@ export const MASTER_HANDOFF = {
     tooMany: (max: number): string => `At most ${max} attachments in one call.`,
     gone: (name: string): string => `${name} is not on this Mac any more, so it was not passed on.`,
     tooBig: (name: string, label: string): string => `${name} is over ${label}, so it was not passed on.`,
-    noPictures: (cli: string): string => ACP_TURN.imagesLeftOut.replaceAll('{cli}', cli),
+    /** Said with every answer that handed pictures on: an agent that cannot take them says so in its own chat, in the app's own words (`ACP_TURN.imagesLeftOut`, the Codex model notice). */
+    pictureNote: `A picture the agent cannot take stays on the message and the agent says so in that chat. (${ACP_TURN.imagesLeftOut.replace('{cli}', 'An agent')})`,
     listNote: 'Pass the ids in `attachments` of idx_chat_send, idx_worker_start or idx_worker_note. The target gets them as if the person had attached them there.',
     unknownModel: (model: string, account: string): string => `${model} is not a model ${account} offers now. List them with idx_accounts_list.`,
     noModelList: (account: string): string => `The app has no model list for ${account} yet, so it will not run a model by name. Leave the model empty, or ask the person to open the model picker once.`,

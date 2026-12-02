@@ -43,6 +43,9 @@ class FakeApp {
     if (!w) throw new RpcError(RpcErrorCode.NotFound, 'That item is not in the work list.');
     return w;
   }
+  /** IDX-1587 (hand-off): the model list the app holds per account, and the person's default mode for new chats. */
+  models: Record<string, Array<Record<string, unknown>>> = {};
+  defaultMode: string | null = null;
   /** Accounts listed before 'personal' (a test that needs several accounts of one agent). */
   firstProfiles: Array<Record<string, unknown>> = [];
 
@@ -72,10 +75,13 @@ class FakeApp {
         return this.answer('phone.alerts.get', p);
       }
       case 'profile.list': return [...this.firstProfiles, { id: 'personal', label: 'Personal', provider: 'claude', env: { ANTHROPIC_API_KEY: SECRET }, kind: 'claude-subscription', metered: false }];
+      case 'account.models': return { models: this.models[p.id as string] ?? [], source: (this.models[p.id as string] ?? []).length > 0 ? 'cli' : 'none' };
+      case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false, defaultMode: this.defaultMode, imported: true };
+      case 'session.setChatOptions': { const x = this.s(p.id as string); x.chatOptions = { ...(x.chatOptions ?? {}), ...(p.effort === null ? {} : { effort: p.effort as 'low' }) }; if (p.effort === null) delete x.chatOptions.effort; return x; }
       case 'account.lastStatus': return [{ id: 'personal', state: 'signed-in', checkedAt: 9 }];
       case 'account.usage': return [{ accountId: 'personal', windows: [{ id: 'week', percent: 40 }], updatedAt: 1 }];
       case 'session.create': {
-        const x = this.chat({ id: `c${this.nextId++}`, projectId: p.projectId as string, title: (p.title as string | undefined) ?? 'New chat', status: 'idle', kind: p.kind as 'claude', ...(p.model ? { model: p.model as string } : {}), ...(p.permissionMode ? { permissionMode: p.permissionMode as 'ask' } : {}) });
+        const x = this.chat({ id: `c${this.nextId++}`, projectId: p.projectId as string, title: (p.title as string | undefined) ?? 'New chat', status: 'idle', kind: p.kind as 'claude', ...(p.model ? { model: p.model as string } : {}), ...(p.chatOptions ? { chatOptions: p.chatOptions as { effort: 'low' } } : {}), ...(p.permissionMode ? { permissionMode: p.permissionMode as 'ask' } : {}) });
         this.sessions.push(x);
         return x;
       }
@@ -272,7 +278,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
       expect(j.programs).toEqual([expect.objectContaining({ pid: 42, cli: 'claude', chatId: 's2', memoryMb: 100, keepsRunningBecause: 'working' })]);
       expect(j.backgroundAgents).toBeNull();
       const a = await ok(r.bridge.call('idx_accounts_list', {}));
-      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, resetsAt: null, status: null }] })]);
+      expect(a.accounts).toEqual([expect.objectContaining({ id: 'personal', label: 'Personal', cli: 'claude', billedPerToken: false, signedIn: 'signed-in', usage: [{ window: 'week', percent: 40, percentLeft: 60, resetsAt: null, status: null }] })]);
       expect(JSON.stringify(a)).not.toContain('ANTHROPIC_API_KEY');
       expect(JSON.stringify(a)).not.toContain('SECRET');
       expect(await ok(r.bridge.call('idx_alerts_get', {}))).toMatchObject({ mac: { notifyAttention: true, notifySound: false, notifyFinished: false }, phones: [{ deviceId: 'ph1', enabled: true }] });

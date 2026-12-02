@@ -21,7 +21,7 @@ import type { Db } from '../db/database.js';
 import type { ProjectMemory } from '../search/project-memory.js';
 import { isToolboxTool } from '@idx/protocol/toolbox';
 import { clip, ControlError, Idempotency, maskSecrets, RateLimiter, sameJson } from './guard.js';
-import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, takesNoPictures, withFacts, type AttachmentRow, type StatFn } from './handoff.js';
+import { attachmentCandidates, cursorBilled, defaultStat, mentionsText, withFacts, type AttachmentRow, type StatFn } from './handoff.js';
 import { activityOf, limitOf, type CallerIdentity, type McpAudit, type MemoryItems } from './orchestrate.js';
 
 type Json = boolean | number | string | null | Json[] | { [k: string]: Json };
@@ -643,10 +643,9 @@ export class CliBridge {
   }
 
   /**
-   * Ids named by the caller -> the stored files to hand on. Only ids of the caller's own chat; a missing, over-size or (for a picture) an
-   * agent that takes no pictures stops the whole call before anything is sent. Pictures go as pictures, every other file as an `@` mention.
+   * Ids named by the caller -> the stored files to hand on. Only ids of the caller's own chat; a missing or over-size one stops the whole call before anything is sent. Pictures go as pictures, every other file as an `@` mention.
    */
-  private async takeAttachments(caller: string | undefined, ids: unknown, target: { cli: string; label: string }): Promise<{ images: string[]; files: string[]; names: string[] }> {
+  private async takeAttachments(caller: string | undefined, ids: unknown): Promise<{ images: string[]; files: string[]; names: string[] }> {
     const none = { images: [] as string[], files: [] as string[], names: [] as string[] };
     if (!Array.isArray(ids) || ids.length === 0) return none;
     if (ids.length > H.attachments.maxPerCall) throw new ControlError('bad_input', H.copy.tooMany(H.attachments.maxPerCall));
@@ -659,7 +658,6 @@ export class CliBridge {
       if ((row.size ?? 0) > H.attachments.maxFileBytes) throw new ControlError('too_big', H.copy.tooBig(row.name, COMPOSER.maxFileLabel));
       picked.push(row);
     }
-    if (takesNoPictures(target.cli) && picked.some((x) => x.kind === 'picture')) throw new ControlError('not_allowed', H.copy.noPictures(target.label));
     return { images: picked.filter((x) => x.kind === 'picture').map((x) => x.path), files: picked.filter((x) => x.kind === 'file').map((x) => x.path), names: picked.map((x) => x.name) };
   }
 
@@ -840,12 +838,12 @@ export class CliBridge {
     const target = x.permissionMode ?? DEFAULT_MODE;
     if (ceiling && stricterMode(target, ceiling) !== stricterMode(target, target)) throw new ControlError('not_allowed', verified ? CONTROL_COPY.targetMorePermissive : CONTROL_COPY.targetNeedsActForMe);
     // IDX-1587: pictures and files the caller was given, handed on as if the person had attached them to the target (checked before anything is sent).
-    const att = await this.takeAttachments(verified, attach, { cli: x.kind, label: AGENT_CHOICE_LABEL[agent as AgentChoice] ?? x.kind });
+    const att = await this.takeAttachments(verified, attach);
     this.brake('send');
     const body = att.files.length > 0 ? `${text}\n\n${mentionsText(att.files)}` : text;
     const r = await this.rpc()('session.send', { id: chatId, input: { text: body, ...(att.images.length > 0 ? { images: att.images } : {}), ...(delivery ? { delivery } : {}) } });
     this.record({ key: 'idx_chat_send', tool: 'idx_chat_send', what: `Sent a message (${text.length} characters${att.names.length > 0 ? `, ${att.names.length} attached` : ''})`, caller, group: 'chats' });
-    return { chatId, messageId: r.messageId, delivery: delivery ?? 'queue', ...(att.names.length > 0 ? { attached: att.names } : {}) };
+    return { chatId, messageId: r.messageId, delivery: delivery ?? 'queue', ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}) };
   }
 
   private async interrupt(chatId: string, caller: string | undefined): Promise<Data> {
@@ -1049,7 +1047,7 @@ export class CliBridge {
     const effort = typeof w.effort === 'string' ? w.effort : undefined;
     await this.checkChoice(cli, account, model, effort);
     const chosenMode = await this.workerMode(typeof w.mode === 'string' ? w.mode : undefined, sw, caller);
-    const att = await this.takeAttachments(caller, w.attachments, { cli, label: AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli });
+    const att = await this.takeAttachments(caller, w.attachments);
     this.brake('create');
     const r = await o.delegate({
       mainId: caller, task: w.task as string, cli: cli as 'claude',
@@ -1062,7 +1060,7 @@ export class CliBridge {
     return {
       status: r.status, ...this.workerRow(r.row),
       chosen: H.copy.chosen(AGENT_CHOICE_LABEL[cli as AgentChoice] ?? cli, r.row.model ?? model ?? null),
-      ...(att.names.length > 0 ? { attached: att.names } : {}),
+      ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}),
       ...(chosenMode.lowered ? { modeLowered: chosenMode.lowered, modeNote: H.copy.modeLowered } : {}),
     };
   }
@@ -1100,10 +1098,10 @@ export class CliBridge {
     try { row = o.collect(workerId); } catch { throw new ControlError('not_found', CONTROL_COPY.notFound('worker', clip(workerId, L.echoIdChars))); }
     if (row.mainId !== caller) throw new ControlError('not_allowed', ORCH_MCP.notYourWorker);
     if (!o.note) throw new ControlError('failed', CONTROL_COPY.failed);
-    const att = await this.takeAttachments(caller, attach, { cli: row.cli, label: AGENT_CHOICE_LABEL[row.cli as AgentChoice] ?? row.cli });
+    const att = await this.takeAttachments(caller, attach);
     await o.note(workerId, text, { images: att.images, files: att.files });
     this.record({ key: 'idx_worker_note', tool: 'idx_worker_note', what: `Sent a note to a worker${att.names.length > 0 ? ` (${att.names.length} attached)` : ''}`, caller, group: 'orchestrate' });
-    return { workerId, sent: true, ...(att.names.length > 0 ? { attached: att.names } : {}) };
+    return { workerId, sent: true, ...(att.names.length > 0 ? { attached: att.names, ...(att.images.length > 0 ? { note: H.copy.pictureNote } : {}) } : {}) };
   }
 
   /** IDX-1587: the model and/or effort of a Worker THIS chat started. Same checks as at start; the account never changes; logged with Undo. */
