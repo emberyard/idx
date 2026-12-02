@@ -661,4 +661,42 @@ describe('WorkService', () => {
       expect(svc.list({ projectId: 'p1', withChats: true })).toHaveLength(1);
     });
   });
+
+  describe('IDX-1587 budget: the list does not grow the work of every event with the number of chats', () => {
+    it('work.list and work.counts over 3,000 chats stay inside a budget, read what a chat did only for returned rows, and an event touches no chat that is not linked', () => {
+      const { svc, sessions, dids, busy, needs, finished, chat } = make();
+      const now = env.deps.now();
+      env.tick(200 * 24 * 60 * 60 * 1000);
+      const t = env.deps.now();
+      for (let i = 0; i < 3000; i++) {
+        sessions.set(`c${i}`, { id: `c${i}`, projectId: 'p1', title: `Chat ${i}`, kind: 'claude', status: i % 50 === 0 ? 'working' : 'idle', archived: false, createdAt: 1, lastEventAt: i % 7 === 0 ? t - 1000 : t - 90 * 24 * 60 * 60 * 1000 });
+        if (i % 40 === 0) busy.set(`c${i}`, { helpers: 1, jobs: 0 });
+        if (i % 97 === 0) needs.set(`c${i}`, 'answer');
+        if (i % 61 === 0) finished.add(`c${i}`);
+      }
+      chat('owner'); svc.create({ title: 'An item', ownerChatId: 'owner' });
+      let didReads = 0; let busyReads = 0;
+      const d = (svc as unknown as { d: { did: (id: string) => string | null; busy: (id: string) => { helpers: number; jobs: number } } }).d;
+      const realDid = d.did; d.did = (id) => { didReads += 1; return realDid(id) ?? dids.get(id) ?? null; };
+      const realBusy = d.busy; d.busy = (id) => { busyReads += 1; return realBusy(id); };
+      const t0 = performance.now();
+      const rows = svc.list({ projectId: 'p1', withChats: true });
+      const listMs = performance.now() - t0;
+      const t1 = performance.now();
+      const counts = svc.counts({ projectId: 'p1', withChats: true });
+      const countsMs = performance.now() - t1;
+      expect(rows).toHaveLength(M.limits.listDefault);
+      expect(counts.open).toBeGreaterThan(300);
+      expect(didReads).toBeLessThanOrEqual(M.limits.listDefault + 5); // what a chat did: only for the rows returned
+      expect(busyReads).toBeLessThanOrEqual(4 * 3001);               // list + counts: a constant number of lookups per chat each, never a scan per chat
+      expect(listMs).toBeLessThan(1000);
+      expect(countsMs).toBeLessThan(1000);
+      // An event (a chat's status or attention changed) works on the work items only: no chat lookup grows with the 3,000 chats.
+      busyReads = 0;
+      const t2 = performance.now();
+      for (let i = 0; i < 50; i++) svc.observe('attention.changed', {});
+      expect(performance.now() - t2).toBeLessThan(1000);
+      expect(busyReads).toBeLessThanOrEqual(50 * 3);
+    });
+  });
 });

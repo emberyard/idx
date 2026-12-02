@@ -93,6 +93,12 @@ export class OrchestrationService {
   }
   private byId(childId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE child_id = ?').get(childId) as Row | undefined; }
   private bySession(sessionId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE session_id = ?').get(sessionId) as Row | undefined; }
+  /** Running workers per lead chat in ONE query (the work list reads it once per second, never once per chat). */
+  runningWorkersByMain(): Map<string, number> {
+    const rows = this.d.db.prepare('SELECT main_id AS id, COUNT(*) AS n FROM orch_children WHERE started_at IS NOT NULL AND finished_at IS NULL AND stopped = 0 GROUP BY main_id').all() as Array<{ id: string; n: number }>;
+    return new Map(rows.map((r) => [r.id, r.n]));
+  }
+
   /** Workers of one lead chat that run now (the count the work list adds to the chat's helpers). */
   runningWorkers(mainId: string): number { return this.running(mainId); }
   private running(mainId?: string): number {

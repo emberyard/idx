@@ -112,7 +112,8 @@ export class WorkService {
     if (s.status === 'needs_you') return 'needs_you';
     if (s.status === 'working') return childState({ queued: false, stopped: false, finished: null, status: 'working', lastEventAt: s.lastEventAt, now }) === 'stuck' ? 'stuck' : 'working';
     // Helpers or background jobs running inside the chat: it is working, never idle (the count the Agents panel and the sidebar badge read).
-    return this.busyOf(s.id).helpers + this.busyOf(s.id).jobs > 0 ? 'working' : 'idle';
+    const b = this.busyOf(s.id);
+    return b.helpers + b.jobs > 0 ? 'working' : 'idle';
   }
 
   private busyOf(id: string): { helpers: number; jobs: number } {
@@ -200,7 +201,8 @@ export class WorkService {
     const scope = p.all === true ? undefined : p.projectId;
     const rows = this.items(scope, p.includeDone !== false).map((i) => this.row(i, needs, now, true, fin));
     if (p.withChats === true) rows.push(...this.activityRows(scope, needs, fin, now, p.exceptChatId));
-    return this.sorted(rows).slice(0, p.limit ?? M.limits.listDefault);
+    // The one costly part of a chat row (what it did: a read of its stored rows) is read only for the rows that are returned, never for every chat.
+    return this.sorted(rows).slice(0, p.limit ?? M.limits.listDefault).map((r) => (r.onList || r.did !== null ? r : { ...r, did: this.didOf(r.owner?.sessionId ?? '') }));
   }
 
   private fin(): ReadonlySet<string> {
@@ -229,7 +231,7 @@ export class WorkService {
         id: `chat:${s.id}`, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null,
         createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
         chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
-        lastActivityAt: last, did: this.didOf(s.id), needs: state === 'needs_you' ? (needs.get(s.id) ?? 'answer') : null,
+        lastActivityAt: last, did: null, needs: state === 'needs_you' ? (needs.get(s.id) ?? 'answer') : null,
         onList: false, running: busy, newReply: fresh,
       });
     }

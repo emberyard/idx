@@ -1245,10 +1245,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
     chats: (projectId) => snoozeStore.listSessions({ projectId: projectId ?? undefined }),
     // What runs inside a chat now, from the same counts the Agents panel and the sidebar badge read: detached agents and jobs (the chat-agents scan), the chat's own background jobs, and the workers it leads.
-    busy: (id) => {
-      const a = chatAgents.runningBySession().get(id);
-      return { helpers: (a?.agents ?? 0) + (orchestrationRef ? orchestrationRef.runningWorkers(id) : 0), jobs: (a?.jobs ?? 0) + (sessions.jobs.runningBySession().get(id) ?? 0) };
-    },
+    // The three sources are read ONCE per second for the whole host (never once per chat, never once per event): the work list asks per chat, the answer is a map lookup.
+    busy: (() => {
+      let at = 0;
+      let snap: { agents: ReturnType<typeof chatAgents.runningBySession>; jobs: Map<string, number>; workers: Map<string, number> } | null = null;
+      return (id: string) => {
+        const t = Date.now();
+        if (snap === null || t - at > 1000) {
+          snap = { agents: chatAgents.runningBySession(), jobs: sessions.jobs.runningBySession(), workers: orchestrationRef ? orchestrationRef.runningWorkersByMain() : new Map() };
+          at = t;
+        }
+        const a = snap.agents.get(id);
+        return { helpers: (a?.agents ?? 0) + (snap.workers.get(id) ?? 0), jobs: (a?.jobs ?? 0) + (snap.jobs.get(id) ?? 0) };
+      };
+    })(),
     did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },
     searchChats: (q, projectId, limit) => {
       const idx = sessions.searchIndex();

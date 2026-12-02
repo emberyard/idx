@@ -43,7 +43,9 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
     const read = (): void => { void client.call('work.counts', { projectId, ...(withChats ? { withChats: true } : {}) }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
-    return () => { alive = false; off(); };
+    // Chats on no work item change without a work event: read again now and then (bounded, never per event).
+    const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;
+    return () => { alive = false; off(); if (poll !== null) window.clearInterval(poll); };
   }, [client, projectId, enabled, withChats]);
   return counts;
 }
@@ -58,7 +60,8 @@ export function useWorkRows(projectId: string | null, enabled = true, withChats 
     const read = (): void => { void client.call('work.list', { projectId, includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
     read();
     const off = client.on('work.changed', read);
-    return () => { alive = false; off(); };
+    const poll = withChats ? window.setInterval(read, MASTER_CHAT.refreshMs) : null;
+    return () => { alive = false; off(); if (poll !== null) window.clearInterval(poll); };
   }, [client, projectId, enabled, withChats]);
   return rows;
 }

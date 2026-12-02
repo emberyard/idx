@@ -30,6 +30,8 @@ export const MASTER_CHAT = {
   priorityOrder: WORK_PRIORITIES,
   /** A chat that is on no work item still shows in the master's list when it was active within this many days (and always while it works or waits on the person). */
   activeDays: 2,
+  /** A window showing the chats that are on no work item reads the list again this often (they change without a work event). */
+  refreshMs: 20_000,
   /** `work.changed` is sent at most once per this long (changes inside it are folded into one event). */
   changedDebounceMs: 250,
   /** How often the host looks again for the one state that depends on the clock (Stuck). */
