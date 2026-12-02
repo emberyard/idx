@@ -119,6 +119,22 @@ describe('IDX-1587: the master\'s list is not opt-in, and speaks the app\'s word
     expect(((await ok(w.bridge.call('idx_work_list', {}, 'm1'))).items as Array<Record<string, any>>)[0]!.title).toBe('Quarterly layoffs plan');
   });
 
+  it('the app-level master still sees ALL projects (not held to a project), never its own chat, and a project master only its own', async () => {
+    const w = world();
+    w.chat('app', { role: 'master', masterScope: 'all', status: 'working', lastEventAt: w.now });
+    w.chat('pm', { role: 'master', status: 'working', lastEventAt: w.now });
+    w.chat('a', { status: 'working', lastEventAt: w.now });
+    w.chat('b', { projectId: P2, status: 'working', lastEventAt: w.now });
+    const all = await ok(w.bridge.call('idx_work_list', {}, 'app'));
+    expect((all.items as Array<Record<string, any>>).map((r) => r.owner.chatId).sort()).toEqual(['a', 'b']);
+    expect(all.projectId).toBeUndefined();
+    expect(all.counts.open).toBe(2);
+    const mine = await ok(w.bridge.call('idx_work_list', {}, 'pm'));
+    expect((mine.items as Array<Record<string, any>>).map((r) => r.owner.chatId)).toEqual(['a']);
+    const chats = await ok(w.bridge.call('idx_chats_list', {}, 'app'));
+    expect((chats.chats as Array<Record<string, any>>).map((c) => c.id).sort()).toEqual(['a', 'app', 'b', 'pm']);
+  });
+
   it('naming: a master chat is never listed under its first prompt: the chat listing hands the fixed name', async () => {
     const w = world();
     w.chat('m1', { role: 'master', title: 'Make the sidebar calmer and add counters', status: 'idle' });

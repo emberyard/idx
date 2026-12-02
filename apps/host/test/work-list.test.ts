@@ -654,6 +654,16 @@ describe('WorkService', () => {
       expect(svc.get(row.id)).toMatchObject({ state: 'open', newReply: true });
     });
 
+    it('the Home cards count the chats on no work item too (per project), by the same rule', () => {
+      const { svc, chat, needs } = make();
+      chat('a', { status: 'working' }); chat('b', { projectId: 'p2', status: 'working' }); chat('c', { projectId: 'p2' });
+      needs.set('c', 'answer');
+      const by = (id: string | null) => svc.countsByProject().find((r) => r.projectId === id);
+      expect(by('p1')).toMatchObject({ open: 1, needsYou: 0, working: 1 });
+      expect(by('p2')).toMatchObject({ open: 2, needsYou: 1, working: 1 });
+      expect(by(null)).toBeDefined();
+    });
+
     it('a failing busy lookup never breaks the list (the count reads as none)', () => {
       const { svc, chat } = make();
       chat('a', { status: 'working' });
