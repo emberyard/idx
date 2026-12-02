@@ -4,7 +4,7 @@ import { PanelToggles } from '../shell/PanelToggles';
 import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -50,6 +50,7 @@ import { chatClockLabel, measuredTitle } from '@idx/protocol/measured';
 import { useKeepAwake } from '../shell/KeepAwakeNote';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
+import { MeasuredChip } from './MeasuredChip';
 import { ChatStatusPill, usePillState } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
 import { isBlocker } from '../store/turn';
@@ -72,6 +73,9 @@ import { useLab, useSimpler } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { useMasterCrumb, useMasterOn } from '../master/useMaster';
+
+/** ticket 1570: a hover line plus its key, when the action has one. */
+const withKey = (text: string, keys: string | undefined): string => (keys ? `${text} (${keys})` : text);
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -447,7 +451,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
       {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
           title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}
-      <div className="flex min-h-control-sm min-w-0 max-w-full flex-1 flex-nowrap items-center gap-2 overflow-hidden text-sm">
+      <div className="flex min-h-control-sm min-w-0 max-w-full flex-initial shrink flex-nowrap items-center gap-2 overflow-hidden text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
         {crumb ? (
@@ -512,29 +516,20 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
       {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
           action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
+      {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
       {toggle.state !== 'hidden' ? (
-        inBar || multi ? (
-          <span role="group" aria-label={CHAT_TERMINAL.copy.switchLabel} data-testid="chat-cli-switch" className={cn('inline-flex shrink-0 items-center gap-px', noDrag)}>
-            <Tooltip label={CHAT_TERMINAL.copy.chatLabel} side="bottom">
-              <IconButton label={CHAT_TERMINAL.copy.chatLabel} size="sm" variant="quiet" data-testid="chat-cli-chat" aria-pressed={!chatTerm} className="shrink-0" onClick={() => { if (chatTerm) switchSurface('chat'); }}>
-                <MessageSquare />
-              </IconButton>
-            </Tooltip>
-            <Tooltip label={terminalHold && !chatTerm ? terminalHold : TOP_BAR.copy.toCli(cliName)} side="bottom">
-              <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
-                <IconButton label={CHAT_TERMINAL.copy.cliLabel(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={!!chatTerm}
-                  aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-foreground opacity-(--idx-effect-disabled-opacity)')} onClick={() => { if (terminalHold !== null && !chatTerm) return; if (!chatTerm) switchSurface('terminal'); }}>
-                  <SquareTerminal />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </span>
-        ) : (
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
-          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: terminalHold && !chatTerm ? terminalHold : toggle.hint, disabled: terminalHold !== null && !chatTerm }]}
-          onValueChange={switchSurface} />
-        )
+        <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="xs"
+            options={[
+              { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
+              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: withKey(terminalHold && !chatTerm ? terminalHold : toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
+            onValueChange={switchSurface} />
+        </span>
       ) : null}
+      {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
+      {rowW !== null && rowW < TOP_BAR.measuredFrom ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+      {/* ticket 1570: the title sizes to its text so the switch sits beside it; this spacer keeps the controls after it at the far end. */}
+      <span aria-hidden className="min-w-0 flex-1" />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is.
           :empty misses the newline text nodes between these children, which would stay a flex item and open the icon pitch. */}
       <span className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden', noDrag)}>

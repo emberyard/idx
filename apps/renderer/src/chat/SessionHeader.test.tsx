@@ -60,7 +60,7 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
     expect(group).not.toHaveClass('invisible');
-    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
+    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).not.toHaveAttribute('title');
     expect(cli.getAttribute('aria-description')).toMatch(/\S/);
@@ -87,8 +87,10 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     try {
       const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
-      const group = within(slot).getByRole('group', { name: CHAT_TERMINAL.copy.switchLabel });
-      expect(within(group).getByRole('button', { name: CHAT_TERMINAL.copy.chatLabel })).toHaveAttribute('aria-pressed', 'true');
+      const group = within(slot).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
+      // IDX-1570: labelled words, not two icons: "Chat | Terminal".
+      expect([...group.querySelectorAll('[role=radio]')].map((r) => r.textContent)).toEqual([CHAT_TERMINAL.copy.chatLabel, CHAT_TERMINAL.copy.terminalLabel]);
+      expect(within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.chatLabel })).toHaveAttribute('aria-checked', 'true');
       const term = within(group).getByTestId('chat-cli-toggle');
       expect(term).toHaveAttribute('aria-disabled', 'true');
       expect(slot.querySelector('[data-terminal-hold]')).not.toBeNull();
