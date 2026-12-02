@@ -34,7 +34,7 @@ function AccountMark({ profile }: { profile: Profile }) {
 /** This chat's own usage: tokens read and written, replies and cost, as the CLI reported them per reply. A cost on a plan says what it is. Never 0 for "not reported". */
 function ChatUsage({ sessionId, cliName }: { sessionId: string; cliName: string }) {
   const now = useNow(0);
-  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now));
+  const totals = useIdx((s) => chatTotals(s.messages[sessionId] ?? EMPTY_MESSAGES, now, s.sessions[sessionId]?.kind));
   const metered = useMetered(sessionId);
   const T = CHAT_INFO.usage;
   if (totals.turns === 0) return <Note>{T.none}</Note>;

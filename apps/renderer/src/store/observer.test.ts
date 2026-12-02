@@ -16,7 +16,7 @@ const turnFor = (status: 'working' | 'done' | 'error' | 'needs_you' | 'idle', o:
 const facts = (over: Partial<ObserverFacts> = {}): ObserverFacts => ({
   session: { id: 's1', projectId: 'p1', status: 'working', lastEventAt: NOW - 30 * MIN, archived: false, kind: 'claude' },
   turn: turnFor('working'), agent: 'claude', lastSignalAt: undefined, awakeSince: 0, attentionSince: null, failures: NO_FAILURES,
-  totalCostUsd: null, off: [], limits: {}, now: NOW, ...over,
+  costSinceUsd: null, off: [], limits: {}, now: NOW, ...over,
 });
 const fail = (n: number, ts = NOW - MIN): Message => makeMessage({ role: 'tool', ts, parts: Array.from({ length: n }, (_, i) => ({ type: 'tool_result' as const, id: `t${i}`, output: 'boom', isError: true })) });
 const ok = (ts = NOW - MIN): Message => makeMessage({ role: 'tool', ts, parts: [{ type: 'tool_result', id: 'ok', output: 'fine', isError: false }] });
@@ -92,23 +92,22 @@ describe('Observer rule: Over what you expected (IDX-514)', () => {
     // Finished inside or after: nothing to be over.
     expect(observeChat(facts({ turn: turnFor('done'), expect: e({ minutes: 30 }) }))).toEqual([]);
   });
-  it('cost: needs a measured baseline and total; a CLI that reports none is "not measured", never zero', () => {
-    expect(observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5 }), totalCostUsd: 5 }))).toEqual([]);
-    const [f] = observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5 }), totalCostUsd: 6.5 }));
+  it('cost (IDX-1519): what the replies since the expectation cost, each once; a CLI that reports none is "not measured", never zero', () => {
+    expect(observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5 }), costSinceUsd: 4.99 }))).toEqual([]);
+    const [f] = observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5 }), costSinceUsd: 5.5 }));
     expect(f!.rule).toBe('over');
     expect(f!.text).toContain('$5.50');
     expect(f!.text).toContain('not a bill');
-    expect(observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5 }), totalCostUsd: null }))).toEqual([]);
-    expect(observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5, baseUsd: null }), totalCostUsd: 99 }))).toEqual([]);
+    expect(observeChat(facts({ lastSignalAt: NOW, expect: e({ usd: 5 }), costSinceUsd: null }))).toEqual([]);
   });
   it('a clock that went back (expectation set "in the future") never fires', () => {
     expect(observeChat(facts({ lastSignalAt: NOW, expect: { at: NOW + 5 * MIN, minutes: 1, baseUsd: null } }))).toEqual([]);
   });
-  it('measuredCost reads the newest footer that reports a cost, and is null when none does', () => {
+  it('measuredCost sums the replies that report a cost, each once, and is null when none does', () => {
     const usage = (cost: number): Message => makeMessage({ role: 'assistant', parts: [{ type: 'usage', inputTokens: 1, outputTokens: 1, durationMs: 1, costUsd: cost, totalCostUsd: cost, totalTokens: 2 }] });
-    expect(measuredCost([usage(0), usage(0)])).toBeNull();
-    expect(measuredCost([usage(1.5), usage(0)])).toBe(1.5);
-    expect(measuredCost(undefined)).toBeNull();
+    expect(measuredCost([usage(0), usage(0)], 'claude')).toBeNull();
+    expect(measuredCost([usage(1.5), usage(0)], 'claude')).toBe(1.5);
+    expect(measuredCost(undefined, 'claude')).toBeNull();
   });
 });
 

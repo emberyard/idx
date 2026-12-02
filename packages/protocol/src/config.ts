@@ -4777,6 +4777,8 @@ export const CHAT_LIST = {
   perProject: 4,
   /** How many more rows one "See more" adds (the settled group). */
   pageSize: 10,
+  /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
+  chatsSide: { firstPage: 40, pageSize: 40, rootMargin: '320px 0px' },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 } },
   /**
@@ -4821,7 +4823,7 @@ export const CHAT_LIST = {
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
-    perProjectHelp: 'How many chats a project lists in the sidebar before the All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. It does not limit the Chats side, which scrolls and loads more as you go. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -4868,6 +4870,8 @@ export const ALL_CHATS = {
     unpinFromSidebar: 'Unpin from sidebar',
     scopeLine: (scope: string, n: number): string => `${scope} \u00b7 ${n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`}`,
     allScope: 'Every project',
+    /** IDX-1580: the scope of the page opened from the Chats side of the sidebar. */
+    noProjectScope: 'Chats with no project',
     showing: (shown: number, total: number): string => `Showing ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} \u00b7 newest first`,
     moreOutside: 'Show older chats from outside the app',
     outsideLoading: 'Reading the chats saved outside the app\u2026',

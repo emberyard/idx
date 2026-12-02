@@ -180,3 +180,22 @@ it('IDX-1581: exactly one sidebar toggle, in the same chrome element, with the s
   expect(store.getState().sidebarOpen).toBe(true);
   expect(toggles()).toHaveLength(1);
 });
+
+it('ticket 1581: the window chrome (sidebar button, Back, Forward) is no-drag and comes after every drag region, and the button toggles the sidebar', async () => {
+  mockMatchMedia(() => true);
+  const { user, store } = renderWithIdx(ui);
+  const chrome = screen.getByTestId('window-chrome');
+  const toggle = within(chrome).getByRole('button', { name: 'Toggle sidebar' });
+  const nav = screen.getByTestId('topbar-nav');
+  for (const el of [toggle, nav]) expect(el.closest('.app-no-drag'), 'no-drag on the control or its row').not.toBeNull();
+  // a drag region later in the document than a no-drag one wins in the real window, whatever the z-order
+  for (const drag of document.querySelectorAll('.app-drag')) {
+    if (chrome.contains(drag)) continue;
+    expect(drag.compareDocumentPosition(chrome) & Node.DOCUMENT_POSITION_FOLLOWING, 'the chrome comes after every drag region').toBeTruthy();
+  }
+  // nothing between the controls and the chrome root turns dragging back on
+  for (let e: HTMLElement | null = toggle; e && e !== chrome.parentElement; e = e.parentElement) expect(e.classList.contains('app-drag')).toBe(false);
+  const before = store.getState().sidebarOpen;
+  await user.click(toggle);
+  expect(store.getState().sidebarOpen).toBe(!before);
+});
