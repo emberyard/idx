@@ -63,7 +63,7 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
+import type { ApiUsage, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
@@ -107,6 +107,7 @@ import { RestartService } from './restart-service.js';
 import { mayAutoContinue } from './restart-resume.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
+import type { LiveRecorder } from '../usage/live-record.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
@@ -236,6 +237,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
   /** IDX-496: the local usage ledger (one row per turn, feature events). Absent in tests that don't check it. */
   readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
+  /** IDX-1595: the lasting per-reply usage record's live source (a reply as it streams, a whole turn for agents that report only that). Absent in tests that don't check it. */
+  readonly usageMessages?: Pick<LiveRecorder, 'api' | 'turn'> | undefined;
   /** IDX-732 P5: the background-job history (optional so older wiring and tests compile). */
   readonly jobHistory?: BackgroundJobsDeps['history'] | undefined;
   /**
@@ -3991,6 +3994,7 @@ export class SessionService {
         this.emit(sessionId, { type: 'activity', activity });
       }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
+      on('apiUsage', (u) => { this.recordApiUsage(sessionId, u); }),
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
       on('suggestions', (list) => { this.noteSuggestions(sessionId, list); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
@@ -4126,13 +4130,23 @@ export class SessionService {
     if (ms <= OBSERVABILITY.metrics.firstTokenMaxMs) this.deps.metrics.timing('firstToken', ms);
   }
 
+  /** IDX-1595: one streamed reply of the chat's agent goes into the lasting per-reply record (ids and numbers only; a failure is dropped). */
+  private recordApiUsage(sessionId: string, u: ApiUsage): void {
+    if (!this.deps.usageMessages) return;
+    try {
+      const session = this.store.getSession(sessionId);
+      if (session) this.deps.usageMessages.api({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId }, u);
+    } catch (err) { this.deps.log('usage record: a reply could not be recorded', err); }
+  }
+
   /** IDX-496: a finished turn's usage part goes into the ledger (idempotent by message id; counts only). */
   private ledgerTurn(sessionId: string, message: Message): void {
-    if (!this.deps.usage || message.role === 'user') return;
+    if ((!this.deps.usage && !this.deps.usageMessages) || message.role === 'user') return;
     const part = message.parts.find((p) => p.type === 'usage');
     if (part?.type !== 'usage') return;
     const session = this.store.getSession(sessionId);
-    if (session) this.deps.usage.recordTurn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId, title: session.title }, message.id, part, message.ts);
+    if (session) this.deps.usage?.recordTurn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId, title: session.title }, message.id, part, message.ts);
+    if (session) { try { this.deps.usageMessages?.turn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId }, message.id, part, message.ts); } catch (err) { this.deps.log('usage record: a turn could not be recorded', err); } }
   }
 
   /** IDX-67: tool calls by name, and a turn's tokens and cost by model, from a completed message. Names only. */

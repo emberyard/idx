@@ -273,11 +273,26 @@ export type DriverEvents = {
   activity: [ActivityShape];
   /** IDX-404: tokens reported so far for the running turn (Claude: the API's message_start / message_delta usage). Optional: a CLI that streams none never emits it. */
   turnUsage: [LiveUsage];
+  /** IDX-1595: one model reply's own usage as the CLI streams it (Claude: every `assistant` message, main thread or helper). Optional; a message streams on several lines, so the same `messageId` repeats and the last, largest figure wins in the ledger. */
+  apiUsage: [ApiUsage];
   /** IDX-78: the CLI's own usage report (Claude `rate_limit_event.rate_limit_info`, passed as received). Optional. */
   usage: [unknown];
   /** IDX-78: the CLI's account (Claude SDK `accountInfo()`: email, organization, subscriptionType…; never a token). Optional. */
   account: [Record<string, unknown>];
 };
+
+/** IDX-1595: one model reply's usage. A figure the CLI did not report is absent, never 0. */
+export interface ApiUsage {
+  messageId: string;
+  model?: string | undefined;
+  inputTokens?: number | undefined;
+  outputTokens?: number | undefined;
+  cacheWriteTokens?: number | undefined;
+  cacheWrite1hTokens?: number | undefined;
+  cacheReadTokens?: number | undefined;
+  /** Set when a helper (sub-agent) made the reply: the tool call that started it. */
+  helperId?: string | undefined;
+}
 
 export interface StartOptions {
   cwd: string;

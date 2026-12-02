@@ -3205,6 +3205,11 @@ export const CHAT_ACTIONS = {
     answerFirst: 'Answer the request first',
     noShellBlock: 'No shell command in the last answer',
     nothingToSummarise: 'Nothing said yet',
+    /** IDX-1587: a CEO or Team Lead chat is not archived from its row. */
+    coordinatorArchive: 'A CEO or Team Lead chat is not archived from here',
+    /** IDX-1587: a CEO or Team Lead with no chat yet (a draft until the first send). */
+    draftRename: 'Send a first message to name it',
+    draftBeside: 'Send a first message to put it beside another chat',
   },
 } as const satisfies Record<string, unknown>;
 export type ChatActionId = Exclude<keyof typeof CHAT_ACTIONS, 'reasons'>;
@@ -16855,6 +16860,13 @@ export const LABS = {
       what: 'Saves the project folder at the start and end of every reply, for every agent, so "Restore files to before this reply" works in any chat and can itself be undone. Says so when a second chat starts editing a folder another chat is working in.',
       writes: `A private git store in ${PRODUCT_NAME}'s data folder (nothing is written into your folder). Skips files over 50 MB, .env files and what your .gitignore ignores; kept 30 days.`,
       since: '0.1.59', ships: 'on', limited: { kind: 'projects' },
+    },
+    {
+      // IDX-1595: USAGE_LEDGER_STORE.archiveLabId. Ships On: agents delete their chat files after about a month, and the usage record must outlive them.
+      id: 'usage.archive', name: 'Keep a copy of agents\' chat files',
+      what: 'Copies each agent\'s saved chat files (Claude, Codex, Gemini, Grok, Cursor and more) into a private archive, only while the Mac is idle, so usage can still be counted after the agent deletes its own files (Claude Code does after about 30 days).',
+      writes: `Copies into ${PRODUCT_NAME}'s data folder only (usage-archive). The originals are never changed or deleted, and the archive is never deleted by this switch. A size limit applies.`,
+      since: '0.1.96', ships: 'on', limited: { kind: 'projects' },
     },
     {
       // IDX-205: Help ▸ Guide. Read-only. Ships On so a new window can open it before any switch is saved.

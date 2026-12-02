@@ -89,6 +89,13 @@ import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
+import { MessageLedger } from './usage/message-ledger.js';
+import { LiveRecorder } from './usage/live-record.js';
+import { UsageResets } from './usage/usage-resets.js';
+import { FileScan } from './usage/file-scan.js';
+import { FileArchive } from './usage/file-archive.js';
+import { LastingUsage } from './usage/lasting-usage.js';
+import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
@@ -157,6 +164,7 @@ import { MacActivityIndex } from './usage/mac-index.js';
 import { warmFixedEvents } from './usage/usage-cost-cache.js';
 import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
 import { recallHomes as defaultRecallHomes } from './recall/sources.js';
+import { samePlace } from './accounts/account-folders.js';
 import type { RecallHomes } from './recall/sources.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
@@ -672,7 +680,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const agentsKnown = (): Promise<void> => (agentsHere ? Promise.race([agentsHere.refresh(), new Promise<void>((r) => { setTimeout(r, AGENT_PRESENCE.launchWaitMs).unref?.(); })]) : Promise.resolve());
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
-  const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
+  // IDX-1595: the lasting per-reply usage record (the live source here; the file reader and the archive are built below), and one row per limit window at every reset.
+  const msgLedger = new MessageLedger({ db, now, log, enabled: () => usage.enabled() });
+  const usageResets = new UsageResets({ db, now, log, enabled: () => usage.enabled() });
+  const liveUsage = new LiveRecorder({ ledger: msgLedger, db, now, account: (id) => ({ kind: profiles.kind(id) }) });
+  const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled(), onRollover: (accountId, windowId) => { usageResets.onRollover(accountId, windowId); } });
   const accounts = new AccountService({
     samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
@@ -914,6 +926,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
     usage,
+    usageMessages: liveUsage,
     accountModels: async (profileId) => (await accounts.models(profileId)).models.map((m) => ({ id: m.value, name: m.displayName })),
     // IDX-515: `cursor-agent models` under the account's own env; the answer is remembered on the account like a chat's list.
     cursorModels: async (profileId) => {
@@ -1111,6 +1124,32 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     prune: () => { usageSamples.prune(); },
   });
   usageMonitor.start();
+  // IDX-1595: the background reader over the agents' saved chat files and the append-only archive of them. Neither runs at host start (first pass after
+  // `work.firstMs`); a switched-off agent's folder is never opened; the archive is behind Labs `usage.archive` and the one `usageTracking` switch.
+  const usageHomes = (): RecallHomes => options.recallHomes?.() ?? defaultRecallHomes(homedir(), process.env);
+  const usageAgentsOff = (): ReadonlySet<string> => new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity'].filter((a) => agentOff(a)));
+  const claudeAccountFolders = (): Array<{ folder: string; id: string; plan: string }> => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => {
+    const f = profiles.folder(p.id);
+    return f ? [{ folder: samePlace(f, homedir()), id: p.id, plan: ACCOUNT_KIND_INFO['claude-subscription'].label }] : [];
+  });
+  const usageScan = new FileScan({
+    db, ledger: msgLedger, now, log, homes: () => {
+      const h = usageHomes();
+      const more = claudeAccountFolders().map((a) => a.folder);
+      return more.length ? { ...h, claudeMore: [...new Set([...(h.claudeMore ?? []), ...more])] } : h;
+    },
+    skip: usageAgentsOff,
+    held: (sessionId) => { const x = sessions.heldBy([sessionId]); return x ? { sessionId: x.id, projectId: x.projectId, profileId: x.profileId } : undefined; },
+    projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
+    accountOfFile: (file) => { const a = claudeAccountFolders().filter((x) => file.startsWith(x.folder.endsWith('/') ? x.folder : `${x.folder}/`)).sort((x, y) => y.folder.length - x.folder.length)[0]; return a ? { id: a.id, plan: a.plan } : undefined; },
+    afterPass: () => { usageResets.sweep(); },
+  });
+  const usageArchive = new FileArchive({
+    db, dataDir: paths.root, now, log, homes: usageHomes, skip: usageAgentsOff,
+    enabled: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off',
+    capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
+  });
+  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)) });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
@@ -1303,7 +1342,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
-  registerCoreHandlers(server, { work, master, browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  registerCoreHandlers(server, { work, master, browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1614,6 +1653,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     sessions.searchIndex().startBackfill();
     costRepair.start(); // IDX-1519: stored cost figures, once, in short chunks (a no-op when every chat is done)
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
+    lastingUsage.start(); // IDX-1595: first file pass and archive pass after USAGE_LEDGER_STORE.work.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
     // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
     setTimeout(() => { try { if (db.open) warmFixedEvents(db).catch((err: unknown) => { log('activity cost warm-up failed', err); }); } catch (err) { log('activity cost warm-up failed', err); } }, 20_000).unref();
@@ -1714,6 +1754,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         keepAwake.stop();
         smokeScheduler.stop();
         usageMonitor.stop();
+        lastingUsage.stop();
         supervisor.stop();
         costRepair.stop();
         chatAgents.dispose();

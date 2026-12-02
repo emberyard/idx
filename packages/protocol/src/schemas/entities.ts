@@ -1205,6 +1205,8 @@ export const ViewRef = z.object({
   path: z.string().min(1).optional(),
   /** IDX-65: the browser tab a browser view shows (tab ids persist across relaunch). */
   tabId: Id.optional(),
+  /** IDX-1587: a CEO ('app') or Team Lead ('project') chat popped out by role, so it can leave before its first message and keeps one window after it. */
+  master: z.enum(['project', 'app']).optional(),
 });
 export type ViewRef = z.infer<typeof ViewRef>;
 export const ViewSpec = z.object({ kind: ViewKind, projectId: Id, ref: ViewRef }).refine(
@@ -1226,9 +1228,9 @@ export const View = z.object({
 export type View = z.infer<typeof View>;
 
 /** The one-placement key: two views with the same key are the same thing. null = the spec names no target. */
-export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string | null {
+export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined; master?: 'project' | 'app' | undefined } }): string | null {
   switch (v.kind) {
-    case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
+    case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : v.ref.master ? `master:${v.ref.master === 'app' ? 'app' : v.projectId}` : null;
     case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
     case 'diff': return `diff:${v.projectId}`;
     case 'file': {
@@ -1600,6 +1602,8 @@ export const HostSettings = z.object({
   dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-1595: the size limit of the archive of agents' chat files, in GB. Absent = the default (USAGE_LEDGER_STORE.capGb). */
+  usageArchiveCapGb: z.number().min(1).max(2000).optional(),
   /** Ticket 1583: send the daily anonymous usage counts (`SIGNALS_DOC`). Absent = on. Never changed by a chat or tool. */
   usageSignals: z.boolean().optional(),
   /** Ticket 1583: the one quiet line about the usage counts was shown. */
