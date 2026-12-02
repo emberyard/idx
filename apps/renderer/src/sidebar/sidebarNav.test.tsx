@@ -37,12 +37,12 @@ describe('IDX-295 sidebar sections', () => {
     expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
   });
 
-  it('ticket 1563: Needs you first, then Pinned, then the side showing (Projects here; the one in front included)', () => {
+  it('ticket 1563: Needs you first, then Pinned, then Chats and Projects', () => {
     renderWithIdx(<Sidebar />, { state: { ...state, attention: [makeAttention({ sessionId: 'c', projectId: 'p2', kind: 'permission', since: now })] } });
     const names = [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section'));
     // ticket 879: an empty No project fold is not drawn. IDX-1163: Needs you is pinned first again, from the one list.
     // ticket 1264: Pinned (every project's pinned chats) sits under Needs you, above the project groups.
-    expect(names).toEqual(['needs-you', 'pinned', 'other-projects']); // the Chats side is the other half of the switch
+    expect(names).toEqual(['needs-you', 'pinned', 'quick-chats', 'other-projects']); // ticket 1563: one column, Chats then Projects
     expect(screen.getByRole('region', { name: 'Needs you' })).toHaveAttribute('data-count', '1');
   });
 
@@ -146,21 +146,18 @@ describe('IDX-249 sidebar folds', () => {
   });
 
   it('design v5: a quick chat that waits on you is listed in Chats with the amber dot', () => {
-    usePrefs.getState().update({ sidebarSide: 'chats' });
     renderWithIdx(<Sidebar />, { state: { ...state, projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Quick', status: 'needs_you' }) }, attention: [makeAttention({ sessionId: 'q', projectId: 'c1', kind: 'question', since: now })] } });
     expect(screen.getByRole('region', { name: 'Chats' })).toBeInTheDocument();
     expect(document.querySelector('[data-quick-chat="c1"] [data-row-mark-kind="needs"]')).not.toBeNull();
   });
 
   it('design v5: opening a chat with no project folds nothing (the projects keep their state)', async () => {
-    usePrefs.getState().update({ sidebarSide: 'chats' });
     const quick = { ...state, nav: navFromSaved({ expanded: ['p2'] }), projects: { ...projects, c1: makeProject({ id: 'c1', name: 'Quick', kind: 'sandbox' }) }, sessions: { ...sessions, q: makeSession({ id: 'q', projectId: 'c1', title: 'Loose chat', lastEventAt: now }) } };
     const { user, store } = renderWithIdx(<Sidebar />, { state: quick as never });
     const before = [...store.getState().nav.expanded];
     await user.click(screen.getByText('Loose chat'));
     expect(store.getState().activeProjectId).toBe('c1');
     expect(store.getState().nav.expanded).toEqual(expect.arrayContaining(before));
-    act(() => usePrefs.getState().update({ sidebarSide: 'projects' }));
     expect(document.querySelector('[data-project-row="p2"]')).toHaveAttribute('data-expanded');
   });
 

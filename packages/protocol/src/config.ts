@@ -4810,8 +4810,10 @@ export const CHAT_LIST = {
   pageSize: 10,
   /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
   chatsSide: { firstPage: 40, pageSize: 40, rootMargin: '320px 0px' },
+  /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
+  chatsSection: { shown: 5 },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
-  limits: { perProject: { min: 3, max: 100 } },
+  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 } },
   /**
    * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
    * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
@@ -4854,7 +4856,9 @@ export const CHAT_LIST = {
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
-    perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. It does not limit the Chats side, which scrolls and loads more as you go. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    chatsSectionLabel: 'Chats shown under Chats',
+    chatsSectionHelp: 'How many chats the Chats section lists while Projects is open beside it. With Projects folded or hidden, Chats scrolls and loads more as you go. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
@@ -5003,22 +5007,29 @@ export const CHAT_SECTIONS = {
 } as const;
 
 /**
- * ticket 1563: the Chats | Projects switch at the right end of the sidebar's top row. Chats = the chats with no project, one plain list; Projects = the project
- * lists. The side used last is remembered. Needs you stays at the top on both sides. A dot on the hidden side only when something there needs the person
- * (never a finished reply). With less room than `minRoomPx` beside the window buttons, the switch drops to its own row under the top row.
+ * IDX-1563: the sidebar is one column. Under New chat and Search: the app master row (Labs `master.chat`), Needs you (only while something waits), then two sections,
+ * Chats (chats with no project) and Projects, each with a header that folds. Each section remembers open or closed. The section header is the only fold level
+ * above a project. Both sections are rows of `SIDEBAR_ITEMS` (Hide) and can be moved (`prefs.sidebarSectionOrder`, only a difference from `sections` is stored).
  */
-export const SIDEBAR_SWITCH = {
-  sides: ['chats', 'projects'] as const,
-  defaultSide: 'projects',
-  label: 'Sidebar side',
+export const SIDEBAR_COLUMN = {
+  /** The sections in their default order. */
+  sections: ['chats', 'projects'] as const,
   chats: 'Chats',
   projects: 'Projects',
-  dotHint: (side: string): string => `${side}: something there needs you`,
   needsYou: (n: number): string => `Needs you \u00b7 ${n}`,
-  /** Width (px) the switch needs in the top row, after the window buttons and the sidebar button. */
-  minRoomPx: 140,
+  copy: {
+    /** The small action in the Chats header: opens the All chats page for chats with no project. */
+    all: 'All',
+    allHint: 'All chats with no project',
+    foldedNeeds: (n: number): string => (n === 1 ? '1 chat needs you' : `${n} chats need you`),
+    moveUp: 'Move section up',
+    moveDown: 'Move section down',
+    hide: 'Hide this section',
+    sectionMenu: 'Section options',
+    foldHint: (name: string, open: boolean): string => (open ? `Fold ${name}` : `Open ${name}`),
+  },
 } as const;
-export type SidebarSide = (typeof SIDEBAR_SWITCH.sides)[number];
+export type SidebarSection = (typeof SIDEBAR_COLUMN.sections)[number];
 
 export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
 export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
@@ -5029,6 +5040,7 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
   return typeof raw === 'number' && Number.isInteger(raw) && raw >= lim.min && raw <= lim.max ? raw : def;
 }
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
+export const resolveChatsSectionShown = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.chatsSection.shown, CHAT_LIST.limits.chatsSection);
 
 /**
  * IDX-599 chat identity: with many chats open every row looked alike. A row says what the chat is about (the "about line": cut from the
@@ -5386,6 +5398,9 @@ export const NEEDS_YOU = {
 export const SIDEBAR_ITEMS = [
   // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
   { id: 'turnFilter', kind: 'section', label: 'Your reply filter', help: 'The Your reply, AI working and Come back counts under Projects.', default: false },
+  // IDX-1563: the two sections of the one column. Hide is also in the header's right-click menu.
+  { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
+  { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: false },
   { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
@@ -5434,7 +5449,7 @@ export type SidebarItemId = (typeof SIDEBAR_ITEMS)[number]['id'];
 export const SIDEBAR_ITEM_IDS: readonly SidebarItemId[] = SIDEBAR_ITEMS.map((i) => i.id);
 export const SIDEBAR_LAYOUT = {
   /** The sections that fold (header click), with their default state. Chats and Open projects keep their own remembered folds (nav). */
-  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
+  folds: { thisProject: true, watch: true, needsYou: true, pinned: true, settled: false, chats: true, projects: true } as Readonly<Record<string, boolean>>, // IDX-1264: Needs you, Pinned and Settled fold too (Settled starts folded)
   copy: {
     title: 'Sidebar',
     reset: 'Reset sidebar',
@@ -9404,6 +9419,7 @@ export const SHORTCUTS = [
   { id: 'region.next', keys: ['f6'], label: 'Next area (sidebar, chat, message box, panel)', scope: 'app' },
   { id: 'region.prev', keys: ['shift+f6'], label: 'Previous area', scope: 'app' },
   // ticket 1183 (R2A2, UX-60): the resize handles are not Tab stops (they took focus with no ring, two dead Tabs per cycle), so resizing by keyboard is these keys; a click on a handle still lets the arrow keys nudge it.
+  { id: 'sidebar.section', keys: ['mod+alt+s'], label: 'Jump between the Chats and Projects sections of the sidebar', scope: 'app' },
   { id: 'sidebar.wider', keys: ['ctrl+mod+right'], label: 'Make the sidebar wider', scope: 'app' },
   { id: 'sidebar.narrower', keys: ['ctrl+mod+left'], label: 'Make the sidebar narrower', scope: 'app' },
   { id: 'panel.wider', keys: ['ctrl+mod+shift+left'], label: 'Make the right panel wider', scope: 'app' },
@@ -9546,7 +9562,7 @@ export const SHORTCUT_GUIDE: Readonly<Record<ShortcutId, ShortcutGuideInfo>> = {
   'composer.focus': G('chat'), 'chat.width': G('chat'), 'folds.expandAll': G('chat'), 'folds.collapseAll': G('chat'), 'detail.cycle': G('chat'), 'session.rename': G('chat'), 'session.fork': G('chat'), 'session.archive': G('chat'),
   'answer.copy': G('chat'), 'shell.runLast': G('chat'), 'session.copyTranscript': G('chat'), 'transcript.find': G('chat', true), 'transcript.jumpLatest': G('chat'), 'transcript.prevPrompt': G('chat'), 'transcript.nextPrompt': G('chat'),
   'attention.next': G('project'), 'attention.prev': G('project'), 'project.prev': G('project'), 'project.next': G('project'), 'project.quickSwitch': G('project'), 'project.recent': G('project'), 'project.recentBack': G('project'), 'session.prev': G('project'),
-  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
+  'history.back': G('project'), 'history.forward': G('project'), 'session.next': G('project'), 'session.pin': G('project'), 'archive.go': G('project'), 'sidebar.section': G('project'), 'sidebar.wider': G('windows'), 'sidebar.narrower': G('windows'), 'panel.wider': G('windows'), 'panel.narrower': G('windows'), 'region.next': G('everywhere'), 'region.prev': G('everywhere'), 'column.new': G('chat'), 'column.prev': G('project'), 'column.next': G('project'), 'sidebar.moveUp': G('project'), 'sidebar.moveDown': G('project'), 'tab.moveLeft': G('project'), 'tab.moveRight': G('project'), 'project.switch': G('project', true), 'session.switch': G('project'), 'view.zoomReset': G('windows'), 'view.zoomIn': G('windows', true),
   'view.zoomOut': G('windows', true), 'view.fullscreen': G('windows', true),
   'composer.send': G('chat'), 'composer.sendNow': G('chat'), 'composer.redirect': G('chat'), 'composer.newline': G('chat'), 'composer.history': G('chat'), 'composer.cycleMode': G('chat'), 'composer.acceptNextStep': G('chat'), 'composer.clearDraft': G('chat'), 'composer.clearCtrlC': G('chat'), 'composer.historySearch': G('chat'),
   'composer.mention': G('chat'), 'composer.shellMode': G('chat'), 'composer.stash': G('chat'), 'composer.dictate': G('chat'), 'composer.editor': G('chat'), 'composer.model': G('chat'), 'composer.command': G('chat'), 'composer.menu': G('chat'), 'rewind.open': G('chat'),
@@ -16153,6 +16169,7 @@ export const SETTINGS_RESET = {
       { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
+      { keys: ['chatsSectionShown'], label: CHAT_LIST.copy.chatsSectionLabel, show: resetNumber('chatsSectionShown', CHAT_LIST.chatsSection.shown) },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
       { keys: ['infoTabOrder', 'infoTabHidden'], label: INFO_TABS_LAYOUT.copy.settingsLabel,

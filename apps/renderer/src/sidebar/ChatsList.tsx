@@ -1,6 +1,6 @@
 import { useWaitingChats } from '../store/useWaiting';
 import { hintSwitch } from '../keys/hints';
-import { ALL_CHATS, CHAT_LIST, GLOSSARY, LISTS, RENDERER, STATUS_HINTS } from '#config';
+import { ALL_CHATS, CHAT_LIST, GLOSSARY, LISTS, RENDERER, SIDEBAR_COLUMN, STATUS_HINTS } from '#config';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import { compactTime } from '../lib/format';
@@ -44,6 +44,8 @@ import { Age, LEADING, RestAge, RowAgentMark, RowMark, rowMarkKind, rowWhenLine,
 import { LABEL_PAD, SECTION_HEAD } from './geometry';
 import { distinctPreview, standsLine } from './rowDetail';
 import { itemShown } from './layout';
+import { SectionFold } from './SectionFold';
+import { useSectionOpen } from './columnSections';
 
 /**
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
@@ -138,13 +140,14 @@ function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: Ch
  * open, it shows the last `RENDERER.nav.quickChatsVisible` until "Show all". A quick chat waiting on you is always
  * listed, collapsed or not, and counted on the header. Open/closed and "Show all" persist per window.
  */
-export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580: the Chats side of the sidebar: the list owns the column, scrolls in it and loads `CHAT_LIST.chatsSide.pageSize` more rows as the end nears; "All chats · N" is also in the header. */ fill?: boolean; /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
+export function ChatsList({ labelled = false, fill = false, section = false }: { /** ticket 1580: the list owns the column, scrolls in it and loads `CHAT_LIST.chatsSide.pageSize` more rows as the end nears (Projects folded or hidden). */ fill?: boolean; /** ticket 1563: the Chats section of the one sidebar column: a folding header (name, count, All), the newest `Chats shown under Chats` while Projects is open beside it. */ section?: boolean; /** Design v5: the "Recents" list: always open, under its own label, ending in the "All chats · N" row (no fold, no Show more, no Earlier). */ labelled?: boolean } = {}) {
   const projects = useIdx((s) => s.projects);
   const sessions = useIdx((s) => s.sessions);
   const hidden = useIdx((s) => s.pendingArchive);
   const activeId = useIdx((s) => s.activeProjectId);
   const storedOpen = useIdx((s) => s.nav.quickOpen);
-  const open = labelled || storedOpen;
+  const sectionOpen = useSectionOpen('chats');
+  const open = section ? sectionOpen.open : labelled || storedOpen;
   const waitingAll = useWaitingChats();
   const actions = useActions();
   const client = useClient();
@@ -158,10 +161,10 @@ export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580:
   // ticket 563: Recent (default) = the chat last sent to or answered in is first; Manual = the order you set. Switching shows at once.
   const manual = sort === 'manual' ? set : undefined;
   const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
-  const { cap: perProjectCap } = useChatListLimits();
+  const { cap: perProjectCap, chatsShown } = useChatListLimits();
   // ticket 1580: on the Chats side the per-project number does not apply: first page, then a page more each time the end of the list nears the edge.
   const [pages, setPages] = useState(0);
-  const cap = fill ? CHAT_LIST.chatsSide.firstPage + pages * CHAT_LIST.chatsSide.pageSize : perProjectCap;
+  const cap = fill ? CHAT_LIST.chatsSide.firstPage + pages * CHAT_LIST.chatsSide.pageSize : section ? chatsShown : perProjectCap;
   const [extra, setExtra] = useState(0);
   const [olderOpen, setOlderOpen] = useState(false);
   const parkedIds = usePrefs((p) => p.parked);
@@ -193,12 +196,13 @@ export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580:
     const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r));
     const olderRows = rows.filter(isParked);
     if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
+    // ticket 1563: the Chats section lists the newest `cap` by the configured sort, plus any that work, wait on you or are in front (they do not use up the number).
     let room = Math.max(0, cap + extra - listed.filter(must).length);
-    const ids = listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
+    const ids = section && !fill ? listed.filter((r, i) => must(r) || i < cap + extra).map((r) => r.project.id) : listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
     return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows };
-  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds]);
+  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds, section, fill]);
   // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
-  const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}`, { newOnTop: true });
+  const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}|${section && !fill ? chatsShown : ''}`, { newOnTop: true });
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
   const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.map((r) => r.project.id) };
@@ -209,7 +213,7 @@ export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580:
   const total = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id)).length, [sessions, hideRev]);
   const allCount = useAllChatsCount(null, true);
   const endRef = useRef<HTMLLIElement | null>(null);
-  const moreRows = fill && moreCount > 0;
+  const moreRows = fill && moreCount > 0 && open;
   // ticket 1580: the sentinel row at the end of the loaded rows asks for the next page when it nears the visible edge (watched again after every page).
   useEffect(() => {
     const el = endRef.current;
@@ -218,6 +222,23 @@ export function ChatsList({ labelled = false, fill = false }: { /** ticket 1580:
     io.observe(el);
     return () => io.disconnect();
   }, [moreRows, shown.length]);
+  if (section) {
+    if (rows.length === 0 && total === 0) return null;
+    return (
+      <SectionFold id="chats" label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
+        actions={allCount > 0 ? (
+          <Button size="xs" variant="quiet" aria-description={SIDEBAR_COLUMN.copy.allHint} data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{SIDEBAR_COLUMN.copy.all}</Button>
+        ) : null}>
+        <ul ref={listRef} aria-label={SIDEBAR_COLUMN.chats} className="flex flex-col gap-0">
+          {shown.map((row) => (
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+              onOpen={() => void actions.openChat(row.project.id)} />
+          ))}
+          {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
+        </ul>
+      </SectionFold>
+    );
+  }
   if (labelled) {
     if (shown.length === 0 && total === 0) return null;
     return (

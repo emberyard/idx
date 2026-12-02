@@ -220,7 +220,6 @@ describe('IDX-688 one activity time drives both the label and the order', () => 
 
 describe('Recents rows carry the agent mark (IDX-1259)', () => {
   it('a chat with no project shows the mark of its agent before the title', () => {
-    usePrefs.getState().update({ sidebarSide: 'chats' });
     const q = makeProject({ id: 'q1', name: 'Plan the trip', kind: 'sandbox', path: '/tmp/q1' });
     const s = makeSession({ id: 'qs', projectId: 'q1', kind: 'grok', title: 'Plan the trip', lastEventAt: now });
     renderWithIdx(<Sidebar />, { state: { ...ready, projects: { p1: project, q1: q }, sessions: { qs: s }, activeProjectId: 'p1', windowProjectIds: ['p1'] } });
