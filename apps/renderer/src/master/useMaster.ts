@@ -16,7 +16,7 @@ import { useLab } from '../store/labs';
 export const useMasterOn = (): boolean => useLab(MASTER_CHAT.labId).allows();
 
 /**
- * IDX-1587: chats on no work item change without a work event, so a count or a row list that includes them also looks again when a chat's
+ * Ticket 1587: chats on no work item change without a work event, so a count or a row list that includes them also looks again when a chat's
  * state or attention changes (debounced, `MASTER_CHAT.chatChangeDebounceMs`). The slow timer stays as the fallback. Returns the unsubscribe.
  */
 function onChatChange(client: NonNullable<ReturnType<typeof useClientOr>>, read: () => void): () => void {
