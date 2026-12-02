@@ -169,13 +169,15 @@ async function runLead(p) {
 async function runCeo(p) {
   let m;
   if (/^overview/i.test(p)) {
-    await tool('idx_projects_list', {});
+    const pl = await tool('idx_projects_list', {});
     const wl = await tool('idx_work_list', {});
     await tool('idx_chats_list', {});
+    const names = new Map((pl.json?.projects ?? []).map((p) => [p.id, p.name]));
     const items = wl.json?.items ?? [];
     const by = new Map();
     for (const r of items) by.set(r.projectId, [...(by.get(r.projectId) ?? []), r]);
-    return reply([...by.entries()].map(([pid, rows]) => `## ${pid}\n${rows.map((r) => `| ${r.stateWord} | ${r.title ?? '(no title)'} | ${linkOf(r) ?? ''} |`).join('\n')}`).join('\n') || 'Nothing is on record.');
+    const more = wl.json?.counts && items.length < wl.json.counts.open ? `\n(${items.length} of ${wl.json.counts.open} shown)` : '';
+    return reply(([...by.entries()].map(([pid, rows]) => `## ${names.get(pid) ?? pid}\n${rows.map((r) => `| ${r.stateWord} | ${r.title ?? '(no title)'} | ${linkOf(r) ?? ''} |`).join('\n')}`).join('\n') || 'Nothing is on record.') + more);
   }
   if ((m = /^hand (work|a follow up) to (\S+): ?([\s\S]+)$/i.exec(p))) {
     const text = /follow/i.test(m[1]) ? m[3].trim().replace(/^/, 'follow up on ') : `From the CEO: ${m[3].trim()}`;
@@ -295,7 +297,7 @@ createInterface({ input: process.stdin }).on('line', (line) => {
       initReq = m.request;
       initText = JSON.stringify({ ...m.request, hooks: undefined });
       role = /You are the CEO\b/.test(initText) ? 'ceo' : /You are the Team Lead\b/.test(initText) ? 'lead' : 'worker';
-      log({ event: 'init', role, systemPromptChars: initText.length, keys: Object.keys(m.request), hooks: Object.keys(m.request.hooks ?? {}), instructions: (/You are the (?:CEO|Team Lead)[^"]{0,400}/.exec(initText) ?? [''])[0] });
+      log({ event: 'init', role, systemPromptChars: initText.length, keys: Object.keys(m.request), hooks: Object.keys(m.request.hooks ?? {}), instructions: (/You are the (?:CEO|Team Lead)[^"]{0,400}/.exec(initText) ?? [''])[0], neverEdit: /Never edit files and never run commands/.test(initText) });
     }
     const response = sub === 'initialize'
       ? { commands: [], agents: [], output_style: 'default', available_output_styles: ['default'], models: [{ value: 'default', displayName: 'Default', description: 'Fake' }], account: { email: 'fake@example.invalid', subscriptionType: 'max' } }
