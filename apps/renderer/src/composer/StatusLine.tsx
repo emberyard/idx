@@ -1,6 +1,6 @@
 import { STEP_ROWS } from '#config';
 import { Layers } from 'lucide-react';
-import { useAgentsMemory } from '../agentruns/agentsMemory';
+import { openWork } from '../agentruns/agentsMemory';
 import { hasRosterWork, rosterLine } from '../agentruns/roster';
 import { useChatRoster } from '../agentruns/useRoster';
 import { usePaneCommands } from '../panel/RightPanel';
@@ -9,7 +9,7 @@ import { RosterLine } from '../agentruns/AgentsRoster';
 
 /**
  * ticket 1599: THE one status line above the message box: "3 helpers working · 1 needs you · 6 background jobs" and one Open control that opens
- * the Agents panel. It replaces five stacked lines (Waiting for N agents, the background strip, the limit warning, N agents · N working).
+ * the Work tab of Details (IDX-1600: the Agents panel is the same list). It replaces five stacked lines (Waiting for N agents, the background strip, the limit warning, N agents · N working).
  * The numbers come from `useChatRoster` (`rosterCounts`), the same function the panel header and the sidebar badge read. Hidden when nothing
  * runs and nothing needs the person. The plan-limit warning is the account chip's own amber text, not a line here.
  */
@@ -18,7 +18,7 @@ export function StatusLine({ sessionId }: { sessionId: string }) {
   const panes = usePaneCommands();
   if (!hasRosterWork(counts)) return null;
   const label = rosterLine(counts);
-  const open = () => { useAgentsMemory.getState().showAll(sessionId); panes.open('agents'); };
+  const open = () => openWork({ openPanel: (t) => panes.open(t) }, sessionId);
   return (
     <div role="status" data-testid="status-line" aria-label={label} className="mb-1 flex w-full min-w-0 items-center gap-2 rounded-lg bg-muted px-3 py-1.5 type-meta text-muted-foreground">
       <Layers aria-hidden className="size-icon-sm shrink-0" />

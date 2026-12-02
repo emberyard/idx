@@ -1,5 +1,5 @@
 import { CHAT_MENU, type ChatActionId } from '#config';
-import { Copy, Ellipsis } from 'lucide-react';
+import { Copy, Ellipsis, ListFilter } from 'lucide-react';
 import { type MenuEntry, oneLine } from '../ui';
 import { type ChatAction, chatMenuEntries } from './chatActions';
 import { tidyChatMenu } from './chatMenuModel';
@@ -22,6 +22,10 @@ export interface ChatMenuExtras {
   extra?: MenuEntry[];
   /** Ticket 1183 (R3-28 header, R3-29 row): a short top. Everything else sits under More. */
   surface?: 'header' | 'sidebar';
+  /** IDX-1600: the header's Panels group (Changes, Work, This Mac, Phone ...). */
+  panels?: MenuEntry[];
+  /** IDX-1600: the "All actions..." row opens the command palette on this chat's actions (the full list `buildFullChatMenu` makes). */
+  allActions?: () => void;
 }
 
 const sep = (id: string): MenuEntry => ({ kind: 'separator', id });
@@ -35,6 +39,36 @@ const RED: readonly string[] = [];
  * left out (`tidyChatMenu`); one line per row, explanations are tooltips (DropdownMenu `descriptions="tooltip"`).
  */
 export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): MenuEntry[] {
+  if ((x.surface === 'header' || x.surface === 'sidebar') && x.allActions) return buildShortChatMenu(acts, x);
+  return buildFullChatMenu(acts, x);
+}
+
+/**
+ * IDX-1600: the header ... menu and the sidebar row menu. At most `CHAT_MENU.topRows` rows in three groups (This chat: Rename, Pin, Fork,
+ * Archive; View: Show terminal / Show chat, Pop out / Dock back; Work: Stop, Rewind), the header's Panels group, then ONE row, All actions...,
+ * that opens the command palette on this chat's actions. Rows that cannot work now are left out (`tidyChatMenu`), as before.
+ */
+export function buildShortChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): MenuEntry[] {
+  const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids)
+    .map((e) => (e.kind === 'item' && e.destructive ? { ...e, destructive: false } : e));
+  const all: MenuEntry = { kind: 'item', id: 'all-actions', label: CHAT_MENU.allActions, icon: ListFilter, tooltip: CHAT_MENU.allActionsHint, onSelect: x.allActions ?? (() => undefined) };
+  // A group is drawn only when it has a row: its label never hangs over nothing.
+  const group = (id: string, label: string, rows: MenuEntry[]): MenuEntry[] => {
+    const kept = tidyChatMenu(rows);
+    return kept.length === 0 ? [] : [{ kind: 'label', id: `label-${id}`, label }, ...kept];
+  };
+  return oneLine([
+    ...group('chat', CHAT_MENU.groups.chat, pick('rename', 'pin', 'fork', 'archive')),
+    ...group('view', CHAT_MENU.groups.view, pick('showTerminal', 'showChat', 'popOut', 'dockBack', 'goToWindow')),
+    ...group('work', CHAT_MENU.groups.work, pick('stop', ...(x.inFront ? (['rewind'] as const) : []))),
+    ...group('panels', CHAT_MENU.panels, x.panels ?? []),
+    sep('sep-all'),
+    all,
+  ]);
+}
+
+/** The whole old menu (Copy, More, ship, order, extra ...). The header and the row now offer it as the palette's chat actions. */
+export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): MenuEntry[] {
   const pick = (...ids: ChatActionId[]) => chatMenuEntries(acts, ids, x.markdown ? { copyMarkdown: x.markdown } : {})
     .map((e) => (e.kind === 'item' && e.destructive && !RED.includes(acts.find((a) => a.entryId === e.id)?.id ?? '') ? { ...e, destructive: false } : e));
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];

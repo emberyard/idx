@@ -3,7 +3,7 @@ import { type ChildState } from '@idx/protocol/config-orchestration';
 import { useState } from 'react';
 import type { OrchRow } from '../host/rpc';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, Input, Switch, toast } from '../ui';
+import { Button, Input, toast } from '../ui';
 import { useOrchBoard, useOrchestrationOn } from './useBoard';
 
 const LIVE = new Set<ChildState>(['queued', 'working', 'needs_you', 'stuck']);
@@ -67,25 +67,20 @@ export function WorkerActions({ row, w }: { row: OrchRow; w: Pick<ReturnType<typ
   );
 }
 
-/** Agents view, top: the switch, and the sentence when this agent cannot take the app's tools. One row. */
-export function LeadChoice({ sessionId }: { sessionId: string }) {
+/**
+ * ticket 1600 (IDX-1600): the "Let this chat start workers" switch, now a row of the Work tab's own ... menu. `visible` is false where the chat
+ * has no lead state to show (orchestration off, a Worker chat, nothing read yet); `cannot` is the sentence for an agent that cannot take the tools.
+ */
+export function useLeadSwitch(sessionId: string): { visible: boolean; on: boolean; cannot: string | null; set(on: boolean): void } {
   const client = useClient();
   const w = useWorkers(sessionId);
-  if (!w.on || w.board?.child || (!w.board && !w.error)) return null;
-  const leadOn = w.board?.leadOn !== false;
+  const visible = !(!w.on || w.board?.child || (!w.board && !w.error));
+  const on = w.board?.leadOn !== false;
   const cannot = w.board?.via === 'hand' && w.board.cannot ? w.board.cannot : null;
-  const setLead = (on: boolean) => {
-    void client.call('orchestration.setLead', { mainId: sessionId, on }).then(w.refresh, (e: unknown) => {
+  const set = (next: boolean) => {
+    void client.call('orchestration.setLead', { mainId: sessionId, on: next }).then(w.refresh, (e: unknown) => {
       toast({ title: LEAD.switchLabel, description: e instanceof Error ? e.message : String(e), tone: 'error' });
     });
   };
-  return (
-    <div data-testid="lead-choice" data-lead-on={leadOn ? 'on' : 'off'} className="flex min-w-0 items-center gap-3 border-b border-border px-3 py-1.5">
-      <label className="flex shrink-0 items-center gap-2 type-meta text-foreground">
-        {LEAD.switchLabel}
-        <Switch checked={leadOn} aria-label={LEAD.switchLabel} data-testid="lead-switch" onChange={(e) => setLead(e.target.checked)} />
-      </label>
-      {cannot ? <span data-testid="lead-cannot" className="min-w-0 text-pretty type-meta text-muted-foreground">{cannot}</span> : null}
-    </div>
-  );
+  return { visible, on, cannot, set };
 }

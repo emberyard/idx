@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useInfoTab } from '../info/infoTab';
 import type { RunFilter } from './runs';
 
 /** What the Agents group shows for one chat: the runs opened as tabs, the tab in front ('all' = the list), the list's filter, and Follow. In memory for this window. */
@@ -36,14 +37,28 @@ export const useAgentsMemory = create<Store>((set, get) => {
 
 export const useAgentsView = (chat: string | null): AgentsView => useAgentsMemory((s) => (chat ? s.byChat[chat] ?? EMPTY : EMPTY));
 
-/** Open the group on the list ("Open all": the block, Details, the header button, the sidebar). */
-export function showAllAgents(actions: { openPanel(tab: 'agents'): void }, chat: string): void {
-  useAgentsMemory.getState().showAll(chat);
-  actions.openPanel('agents');
+/**
+ * IDX-1600: which row of a chat's Work list shows its detail in place (one at a time). The Agents panel no longer lists the same helpers a
+ * second time: every way to "open the Agents" opens the Work tab of Details instead, with that row's detail open when one was asked for.
+ */
+export const useWorkOpen = create<{ byChat: Record<string, string | null>; set(chat: string, key: string | null): void }>((set) => ({
+  byChat: {},
+  set: (chat, key) => set((s) => ({ byChat: { ...s.byChat, [chat]: key } })),
+}));
+
+/** Open the Work tab of Details for a chat (the one list of who works for it); with `runId`, that row's detail is open in place. */
+export function openWork(actions: { openPanel(tab: 'info'): void }, chat: string, runId?: string): void {
+  useWorkOpen.getState().set(chat, runId ?? null);
+  useInfoTab.getState().set('work');
+  actions.openPanel('info');
 }
 
-/** Open one run in its own tab of the group. */
-export function showAgentRun(actions: { openPanel(tab: 'agents'): void }, chat: string, runId: string): void {
-  useAgentsMemory.getState().open(chat, runId);
-  actions.openPanel('agents');
+/** Open the work list ("Open all": the block, Details, the header, the status line, the sidebar). */
+export function showAllAgents(actions: { openPanel(tab: 'info'): void }, chat: string): void {
+  openWork(actions, chat);
+}
+
+/** Open one run: its row in the Work list, with its detail open in place. */
+export function showAgentRun(actions: { openPanel(tab: 'info'): void }, chat: string, runId: string): void {
+  openWork(actions, chat, runId);
 }

@@ -38,7 +38,8 @@ import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
-import { buildChatMenu } from '../chat/chatMenu';
+import { buildChatMenu, buildFullChatMenu } from '../chat/chatMenu';
+import { openChatPalette } from '../chat/paletteChat';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
@@ -80,7 +81,9 @@ export function sessionRowEntries(a: {
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
   // ticket 1264 (part 2): every chat menu can move the chat into a section the person made.
-  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
+  // IDX-1600: the row menu is the short one (same top rows as the header) plus All actions...; the old long list is the palette's chat actions.
+  const x = { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' as const };
+  return buildChatMenu(acts, { ...x, allActions: () => openChatPalette(a.actions, session.id, buildFullChatMenu(acts, x)) });
 }
 
 /**
