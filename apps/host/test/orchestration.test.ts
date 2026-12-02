@@ -89,6 +89,26 @@ describe('OrchestrationService', () => {
     expect(h.changed).toContain('main');
   });
 
+  // IDX-1574: the Agents panel reads more per worker: the model that answered, tokens in and out, steps, last activity, effort and the failed run.
+  it('IDX-1574: a worker row carries what its chat reported (model, tokens in and out, steps, last activity, effort, failed run) and nothing it did not', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    const quiet = h.svc.board('main').rows[0]!;
+    expect(quiet.tokensIn).toBeUndefined();
+    expect(quiet.steps).toBeUndefined();
+    expect(quiet.failedRun).toBeUndefined();
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'working', lastEventAt: 1_000_500, chatOptions: { effort: 'high' } });
+    h.rows.set('child1', [
+      { id: 'c-1', sessionId: 'child1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] },
+      { id: 'c-2', sessionId: 'child1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }] },
+      { id: 'c-3', sessionId: 'child1', role: 'assistant', ts: 3, parts: [{ type: 'usage', inputTokens: 1200, outputTokens: 300, durationMs: 10, costUsd: null, totalCostUsd: null, totalTokens: 1500, model: 'model-x' }] },
+      { id: 'c-4', sessionId: 'child1', role: 'assistant', ts: 4, parts: [{ type: 'tool_use', id: 't2', name: 'Bash', input: {} }, { type: 'tool_use', id: 't3', name: 'Bash', input: {} }] },
+      { id: 'c-5', sessionId: 'child1', role: 'tool', ts: 5, parts: [{ type: 'tool_result', id: 't2', output: 'x', isError: true }, { type: 'tool_result', id: 't3', output: 'y', isError: true }] },
+    ] as Message[]);
+    const row = h.svc.board('main').rows[0]!;
+    expect(row).toMatchObject({ tokensIn: 1200, tokensOut: 300, steps: 3, failedRun: 2, model: 'model-x', effort: 'high', lastActivityAt: 1_000_500 });
+  });
+
   // Ticket 1384: a lead asks for a worker on an agent that is not installed on this Mac: nothing is made, the lead hears why in one line.
   it('never starts a worker on an agent that is not installed here; other agents still start', async () => {
     const h = setup({ agentGone: (cli: string) => cli === 'codex', accounts: [{ id: 'acc1', label: 'Work', provider: 'claude', metered: false, windows: [] }, { id: 'cx', label: 'Codex', provider: 'codex', metered: false, windows: [] }] });

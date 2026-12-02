@@ -11778,6 +11778,9 @@ export const SUBAGENT_BOARD = {
  * IDX-1259: the agents a reply started, as one quiet block in the chat and as one group of panes (a list of every run, one tab per opened run).
  * Colour is for state only: amber = needs you, red = stopped or failed; working and done have none.
  */
+/** IDX-1574: the part of the roster line that waits on you (one function, so the line and its amber part cannot drift). */
+const PANEL_NEEDS = (n: number): string => `${n} needs you`;
+
 export const AGENT_RUNS = {
   name: 'Agents',
   /** A run's state word, as the row and the opened run say it. */
@@ -11809,7 +11812,6 @@ export const AGENT_RUNS = {
     filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', working: 'Working', done: 'Done' } as const,
     filterLabel: 'Show agents',
     stopAll: 'Stop all',
-    stopAllAsk: (n: number): string => (n === 1 ? 'Stop the 1 working agent? Work so far is kept.' : `Stop the ${n} working agents? Work so far is kept.`),
     listLabel: 'Agents in this chat',
     emptyTitle: 'No agents in this chat yet',
     emptyBody: 'When a reply starts agents of its own, they are listed here.',
@@ -11848,6 +11850,55 @@ export const AGENT_RUNS = {
   details: { title: 'Agents in this chat', openAll: 'Open all' },
   /** Part of a chat's sidebar fold: it opens the same group. */
   sidebarOpen: 'Open agents',
+  /**
+   * IDX-1574: the roster. ONE list (the reply's own agents and this chat's workers) and ONE count: the panel, its tab, the chat header button
+   * and the line under the chat all read `rosterCounts` in `agentruns/roster.ts`. An agent counts while it works, waits for you or is queued
+   * (Stuck and Failing are marks on a working agent, never a state of their own); finished ones go to one fold. Unknown reads "Not reported", never 0.
+   */
+  panel: {
+    /** The state word before the step ("Running \u00b7 Reading a.ts"). */
+    stateWord: { working: 'Running', needs: 'Needs you', queued: 'Queued', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
+    badge: (running: number): string => `${running} running`,
+    /** The one part of the line that is amber. */
+    needsPart: PANEL_NEEDS,
+    /** The panel's footer and the line under the chat: "4 agents \u00b7 2 working \u00b7 1 stuck \u00b7 1 failing". A zero part is left out. */
+    line: (c: { running: number; working: number; needs: number; queued: number; stuck: number; failing: number; finished: number }): string => {
+      const parts: string[] = [c.running === 0 ? 'No agents running' : c.running === 1 ? '1 agent' : `${c.running} agents`];
+      if (c.working > 0) parts.push(`${c.working} working`);
+      if (c.needs > 0) parts.push(PANEL_NEEDS(c.needs));
+      if (c.queued > 0) parts.push(`${c.queued} queued`);
+      if (c.stuck > 0) parts.push(`${c.stuck} stuck`);
+      if (c.failing > 0) parts.push(`${c.failing} failing`);
+      if (c.running === 0 && c.finished > 0) parts.push(`${c.finished} finished`);
+      return parts.join(' \u00b7 ');
+    },
+    tokensByModel: 'Tokens in / out: ',
+    tokensNone: 'Tokens not reported',
+    tokenPair: (inn: string, out: string): string => `${inn} / ${out}`,
+    tokenUnsplit: (n: string): string => `+ ${n} unsplit`,
+    tokenTotalOnly: (n: string): string => `${n} total`,
+    modelNotReported: 'Model not reported',
+    accountNotReported: 'Account not reported',
+    steps: (n: number): string => (n === 1 ? '1 step done' : `${n} steps done`),
+    stepsNone: 'Steps not reported',
+    /** Tokens in and out as the CLI reported them; a side it did not report says so (never 0). */
+    tokens: (inn: string | null, out: string | null): string => `${inn !== null ? `${inn} in` : 'Not reported in'} \u00b7 ${out !== null ? `${out} out` : 'Not reported out'}`,
+    tokensTotal: (n: string): string => `${n} tokens`,
+    running: (d: string): string => `Running ${d}`,
+    ran: (d: string): string => `Ran ${d}`,
+    timeNone: 'Time not reported',
+    lastActivity: (d: string): string => `Last activity ${d}`,
+    lastActivityNone: 'Last activity not reported',
+    stuck: 'Stuck',
+    failing: (n: number): string => (n === 1 ? '1 step failed' : `${n} steps failed`),
+    stuckLine: (min: number): string => `no output for ${min} min`,
+    prLabel: (n: number): string => `PR #${n}`,
+    prOpen: (n: number): string => `Open PR #${n}`,
+    /** A ticket key is capital letters, a dash and digits; these prefixes are something else (an encoding, a hash, a file type). */
+    notTickets: ['UTF', 'SHA', 'MD', 'ISO', 'ES', 'TLS', 'HTTP', 'RFC', 'CVE', 'GPT', 'PNG', 'JPEG', 'AES', 'RSA', 'ECMA', 'WCAG', 'ASCII', 'TS', 'JS'] as readonly string[],
+    finishedFold: (n: number, open: boolean): string => `${open ? 'Hide' : 'Show'} ${n} finished`,
+    stopAllAsk: (n: number): string => (n === 1 ? 'Stop the 1 running agent? Work so far is kept.' : `Stop the ${n} running agents? Work so far is kept.`),
+  },
 } as const;
 
 export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {

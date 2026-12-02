@@ -5,6 +5,7 @@ import { pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { LEAD, leadPath } from '@idx/protocol/config-lead';
 import { boardCounts, childState, ORCHESTRATION, quotaGate, type GateAccount } from '@idx/protocol/config-orchestration';
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
+import { failedRun } from '@idx/protocol/supervisor';
 import type { Message, OrchBoard, OrchBringIn, OrchDelegateParams, OrchDelegateResult, OrchLinks, OrchResult, OrchRow, OrchWaiting, PermissionMode, Session, SessionKind, SessionStatus } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
@@ -384,6 +385,19 @@ export class OrchestrationService {
     return m ? clip(oneLine(textOf(m)), ORCHESTRATION.lastLineChars) : '';
   }
 
+  /** IDX-1574: what the worker's own rows say about it: tokens in and out, the model that answered, steps taken and the failed run at the end of the turn. Reported or absent, never guessed. */
+  private factsOf(r: Row): { tokensIn?: number; tokensOut?: number; model?: string; steps?: number; failedRun?: number } {
+    if (!r.session_id) return {};
+    const rows = this.d.recent(r.session_id, ORCHESTRATION.scan.tokens);
+    let tin = 0; let tout = 0; let model: string | undefined; let steps = 0;
+    for (const m of rows) for (const p of m.parts) {
+      if (p.type === 'usage') { tin += p.inputTokens; tout += p.outputTokens; if (p.model) model = p.model; }
+      else if (p.type === 'tool_use') steps += 1;
+    }
+    const run = failedRun(rows).run;
+    return { ...(tin > 0 ? { tokensIn: tin } : {}), ...(tout > 0 ? { tokensOut: tout } : {}), ...(model ? { model } : {}), ...(steps > 0 ? { steps } : {}), ...(run > 0 ? { failedRun: run } : {}) };
+  }
+
   private tokensOf(r: Row): number | undefined {
     if (!r.session_id) return undefined;
     let sum = 0;
@@ -400,16 +414,20 @@ export class OrchestrationService {
       status: s?.status ?? null, lastEventAt: s?.lastEventAt ?? r.started_at ?? r.created_at, now,
     });
     const tokens = this.tokensOf(r);
+    const facts = this.factsOf(r);
     const folderLine = r.session_id && this.d.work?.inProjectFolder?.(r.session_id) ? WORKTREE_TASK.copy.inProjectFolder : '';
     const doing = (state === 'working' || state === 'needs_you' || state === 'stuck') && r.session_id
       ? (folderLine || s?.activity?.step || activityOf(this.d.recent(r.session_id, ORCHESTRATION.scan.lastLine)))
       : undefined;
     return {
-      childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: r.model,
+      childId: r.child_id, ...(r.session_id ? { sessionId: r.session_id } : {}), mainId: r.main_id, task: r.task, cli: r.cli as SessionKind, profileId: r.profile_id, model: facts.model ?? r.model,
       state, createdAt: r.created_at, startedAt: r.started_at, finishedAt: r.finished_at,
       lastLine: state === 'stuck' ? ORCHESTRATION.copy.stuckLine(Math.round((now - (s?.lastEventAt ?? now)) / ORCHESTRATION.minuteMs)) : this.lastLine(r) || (result?.error ?? ''),
       ...(ahead !== undefined ? { ahead } : {}), ...(tokens !== undefined ? { tokens } : {}), ...(r.note ? { note: r.note } : {}), ...(result ? { result } : {}),
       ...(doing ? { doing } : {}),
+      ...(facts.tokensIn !== undefined ? { tokensIn: facts.tokensIn } : {}), ...(facts.tokensOut !== undefined ? { tokensOut: facts.tokensOut } : {}),
+      ...(facts.steps !== undefined ? { steps: facts.steps } : {}), ...(facts.failedRun !== undefined && (state === 'working' || state === 'stuck') ? { failedRun: facts.failedRun } : {}),
+      ...(s ? { lastActivityAt: s.lastEventAt } : {}), ...(s?.chatOptions?.effort ? { effort: s.chatOptions.effort } : {}),
     };
   }
 
