@@ -1,7 +1,7 @@
 // IDX-1433: node-side wrappers around nav-dom.mjs. Each call acts through the Dev window's store, then waits until the screen shows it,
 // and fails with where the window actually is (view, Settings page, chat in front, panes) instead of a bare "timeout waiting for X".
 // `c` is a renderer Cdp client (lib.mjs rendererFor). Use these instead of clicking visible words to get somewhere.
-import { morePaneJs, until } from './lib.mjs';
+import { until } from './lib.mjs';
 import * as D from './nav-dom.mjs';
 
 const call = (c, fn, ...args) => c.eval(`(${fn})(${args.map((a) => JSON.stringify(a ?? null)).join(', ')})`);
@@ -47,17 +47,11 @@ export async function newChat(c, projectId = null, ms = 10000) {
 
 /** Opens one right-side pane ('files', 'diff', 'terminal', 'browser', 'info', 'agents'), the others closed, and waits for its toggle to read pressed. */
 export async function pane(c, name, ms = 5000) {
-  // IDX-1570: these three are rows of the More menu, not toggle buttons.
-  const more = { diff: 'Changes', agents: 'Agents', work: 'Work' }[name];
-  if (more) {
-    await call(c, D.closePanes);
-    if (!(await c.eval(morePaneJs(more, true)))) throw new Error(`nav.pane: no More row for ${name}`);
-    await waitFor(c, `pane ${name} open`, () => c.eval(`!!document.querySelector('[data-pane="${name}"]')`), ms);
-    return;
-  }
+  // IDX-1570: Changes, Agents and Work are rows of the More menu: D.openPane opens them by the store action, and their pane (not a toggle) is the proof.
+  const viaMore = ['diff', 'agents', 'work'].includes(name);
   const r = await call(c, D.openPane, name, true);
   if (!r?.ok) throw new Error(`nav.pane: ${r?.reason} ${JSON.stringify(r?.toggles ?? [])}`);
-  await waitFor(c, `pane ${name} open`, () => c.eval(`document.querySelector('[data-panel-toggle="${name}"]')?.getAttribute('aria-pressed') === 'true'`), ms);
+  await waitFor(c, `pane ${name} open`, () => c.eval(viaMore ? `!!document.querySelector('[data-pane="${name}"]')` : `document.querySelector('[data-panel-toggle="${name}"]')?.getAttribute('aria-pressed') === 'true'`), ms);
 }
 
 /** Closes every right-side pane. */
