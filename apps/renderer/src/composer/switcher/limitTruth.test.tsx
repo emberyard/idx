@@ -69,26 +69,24 @@ describe('C: a row never shows room the limit bar denies', () => {
     } as never;
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
-    const tray = await openModelTray(user);
-    // Ticket 1379: one column. The agent chip carries the limit dot in the one limit colour (red: reached); the account in use is the quiet heading over its models, with its limit.
-    const chip = tray.querySelector('[data-switch-agent="claude"]')!;
-    const dot = chip.querySelector('[data-limit-mark]')!;
-    expect(dot.getAttribute('data-limit-mark')).toBe('limited');
-    expect(dot.className).toContain('bg-danger');
-    expect(dot.className).not.toMatch(/attn/);
-    // Ticket 1402: the account row names each account with its own limit; the one in use is ticked and says Limit reached in amber.
-    const row = within(tray).getByRole('group', { name: C.accountRow('Claude') });
-    const mine = within(row).getByRole('button', { name: /^Personal/ });
+    // ticket 1573: the account control (left of the model chip) shows the limit state in the one limit colour; its menu marks the account in use.
+    const chip = await screen.findByRole('button', { name: /^Account: Personal/ });
+    expect(chip).toHaveAttribute('data-reached');
+    expect(chip.querySelector('[data-account-figure]')!.className).toContain('text-danger-text');
+    await user.click(chip);
+    const menu = await screen.findByRole('menu', { name: C.account.menuLabel });
+    const mine = within(menu).getByRole('menuitemradio', { name: /^Personal/ });
     expect(mine).toHaveAttribute('data-in-use');
-    const lim = mine.querySelector('[data-account-limit]')!;
-    expect(lim.textContent).toBe(C.short.limited);
-    expect(lim.className).toContain('text-danger-text');
-    expect(lim.className).not.toMatch(/attn/);
-    // Its bar is the one limit bar: an empty red track (nothing left).
+    const left = mine.querySelector('[data-account-left]')!;
+    expect(left.textContent).toBe(C.account.reached);
+    expect(left.className).toContain('text-danger-text');
+    expect(left.className).not.toMatch(/attn/);
+    // Its bar is the one limit bar: an empty red track (nothing left) that fills with what is USED.
     expect(mine.querySelector('[data-account-bar]')).toHaveAttribute('data-state', 'reached');
+    expect(within(menu).getByRole('menuitemradio', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
+    await user.keyboard('{Escape}');
+    const tray = await openModelTray(user);
     expect(within(tray).getByRole('option', { name: /^Opus/ }).querySelector(`[aria-label="${C.inUse}"], [aria-label="${C.current}"]`)).toBeTruthy();
-    // The other account is not at its limit.
-    expect(within(row).getByRole('button', { name: /^Work/ }).textContent).not.toMatch(/Limit reached/);
   });
 });
 
@@ -148,10 +146,10 @@ describe('D: Switch agent offers another account of the same agent first', () =>
     expect(btn.getAttribute('data-suggest')).toBe('work');
     await user.click(btn);
     const tray = await screen.findByRole('dialog', { name: C.label });
-    // Ticket 1379: the suggested account is the first heading in the list, and its first model is highlighted.
-    const first = within(within(tray).getByRole('listbox')).getAllByRole('group')[0]!;
-    expect(first.getAttribute('aria-label')).toContain('Claude \u00b7 Work \u00b7 61% left');
-    expect(within(first).getAllByRole('option')[0]!.getAttribute('aria-selected')).toBe('true');
+    // ticket 1573: the list opens on the suggested account's models, the first one highlighted.
+    const first = within(within(tray).getByRole('listbox')).getAllByRole('option')[0]!;
+    expect(first.id).toContain('-opt-work:');
+    expect(first.getAttribute('aria-selected')).toBe('true');
   });
 
   it('the Run without asking note says what to press, and keeps the rule', () => {
@@ -161,7 +159,7 @@ describe('D: Switch agent offers another account of the same agent first', () =>
   });
 });
 
-describe('E: the chip names the account when the agent has several', () => {
+describe('E: the account control names the account when the agent has several', () => {
   const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
   const client = () => createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never);
   const chat = (profiles: unknown[], profileId: string) => ({
@@ -170,9 +168,11 @@ describe('E: the chip names the account when the agent has several', () => {
   }) as never;
   it('"Opus · Work" with two Claude accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, work], 'work') });
-    const chip = await screen.findByRole('button', { name: 'Model: Opus · Work' });
-    expect(chip.querySelector('[data-picker-account]')!.textContent).toBe('· Work');
-    expect(chip.querySelector('[data-picker-account]')!.className).toContain('truncate');
+    const chip = await screen.findByRole('button', { name: 'Model: Opus' });
+    expect(chip.querySelector('[data-picker-account]')).toBeNull();
+    const account = await screen.findByRole('button', { name: /^Account: Work/ });
+    expect(account.querySelector('[data-picker-label]')!.textContent).toBe('Work');
+    expect(account.querySelector('[data-picker-label]')!.className).toContain('truncate');
   });
   it('no account on the chip with one Claude account, even beside a Gemini and two Antigravity accounts', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([personal, gem, agyA, agyB], 'personal') });

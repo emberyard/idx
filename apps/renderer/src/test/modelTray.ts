@@ -13,8 +13,8 @@ export async function openModelTray(user: UserEvent, chip: string | RegExp = /^M
     await user.click(await screen.findByRole('button', { name: wanted }));
   }
   const tray = await screen.findByRole('dialog', { name: MODEL_SWITCHER.copy.label });
-  const all = within(tray).queryByRole('button', { name: /^All .* models$/ });
-  if (all) await user.click(all);
+  // ticket 1573: every agent group with a long list has its own "All N models" in its heading.
+  for (const all of within(tray).queryAllByRole('button', { name: /^All .* models$/ })) await user.click(all);
   return tray;
 }
 
@@ -22,8 +22,10 @@ export async function openModelTray(user: UserEvent, chip: string | RegExp = /^M
 export const trayRows = (tray: HTMLElement): HTMLElement[] => within(tray).queryAllByRole('option');
 export const trayRow = (tray: HTMLElement, name: string | RegExp): HTMLElement => within(tray).getByRole('option', { name: typeof name === 'string' ? new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) : name });
 
-/** Opens the panel from the model chip and picks an agent's (or account's) row in the left column. */
+/** Opens the panel from the model chip and picks the first row (the agent's own default) of the group named like `name` (ticket 1573: agents are group headings). */
 export async function pickAgent(user: UserEvent, name: RegExp): Promise<void> {
   const tray = await openModelTray(user);
-  await user.click(within(tray).getByRole('button', { name }));
+  const group = within(tray).getAllByRole('group').find((g) => name.test(g.getAttribute('aria-label') ?? ''));
+  if (!group) throw new Error(`no group named ${name} in the model list`);
+  await user.click(within(group).getAllByRole('option')[0]!);
 }

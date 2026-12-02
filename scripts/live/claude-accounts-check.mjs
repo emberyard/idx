@@ -110,9 +110,13 @@ try {
     const mark = await M.eval(`(${agentMark})('claude')`);
     const st = rows.find((a) => a.id === studio.id);
     const wk = rows.find((a) => a.id === work.id);
+    // ticket 1573: the account control's menu is read first; the model list is read after it is closed and the tray is open again.
+    await M.eval(`document.querySelector('[data-account-menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 0`);
+    await until('account menu closed', () => M.eval(`!document.querySelector('[data-account-menu]')`), 5000);
+    await M.eval(`document.querySelector('[data-picker=model]')?.click(); 0`); await until('tray', trayOpen, 5000);
     const listed = (await groups()).flatMap((g) => g.accounts);
-    check(`${z.n}: the picker's account row lists Studio and Work, and the models once (Studio's only)`, !!st && !!wk && listed.every((id) => id === studio.id), { rows, listed });
-    check(`${z.n}: Studio says Limit reached in amber (never its old 61% left), is in use, and the Claude mark has the limit dot`, /Limit reached/.test(st?.limit ?? '') && st?.hot === true && !/61%/.test(st?.limit ?? '') && st?.inUse === true && mark?.limit === 'limited', { st, mark });
+    check(`${z.n}: the account control's menu lists Studio and Work, and the model list shows the models once (Studio's only)`, !!st && !!wk && listed.every((id) => id === studio.id), { rows, listed });
+    check(`${z.n}: Studio says Limit reached in amber (never its old 61% left), is in use, and the account control shows the limit state`, /Limit reached/.test(st?.limit ?? '') && st?.hot === true && !/61%/.test(st?.limit ?? '') && st?.inUse === true && mark?.limit === 'limited', { st, mark });
     check(`${z.n}: Work shows Work's own percent`, /80% left/.test(wk?.limit ?? '') && !/Limit reached/.test(wk?.limit ?? ''), wk);
     await shot(`after-picker-${z.n}.png`);
     await closeTray();
@@ -121,7 +125,7 @@ try {
     check(`${z.n}: Switch agent suggests Work`, suggest === work.id, suggest);
     await M.eval(`document.querySelector('[data-testid=limit-handoff]')?.click(); 0`); await until('tray from the bar', trayOpen, 5000);
     const fromBar = await groups();
-    check(`${z.n}: Work is the first heading, its first model pre-selected, "Claude · Work · 80% left"`, fromBar[0]?.label.includes('Claude · Work · 80% left') && fromBar[0]?.accounts.includes(work.id) && fromBar[0]?.firstSelected === true, fromBar.slice(0, 3).map((g) => ({ label: g.label, firstSelected: g.firstSelected })));
+    check(`${z.n}: the list opens on Work's models, the first one pre-selected`, fromBar[0]?.label === 'Claude' && fromBar[0]?.accounts.includes(work.id) && fromBar[0]?.firstSelected === true, fromBar.slice(0, 3).map((g) => ({ label: g.label, firstSelected: g.firstSelected })));
     await shot(`after-switch-agent-${z.n}.png`);
     await closeTray();
   }

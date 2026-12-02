@@ -11,7 +11,7 @@ import { LimitReached } from '../../accounts/LimitReached';
 import { Composer } from '../Composer';
 import { useSwitcher } from './ModelSwitcher';
 // The page functions the live suites pass to the real app (claude-accounts-check, account-ui-check, draft-check and others).
-import { accountRow, agentMark, closeTray, pickInTray, showAgent, trayGroups } from '../../../../../scripts/live/picker-dom.mjs';
+import { accountRow, agentMark, closeTray, effortRow, pickInTray, showAgent, trayGroups } from '../../../../../scripts/live/picker-dom.mjs';
 
 /**
  * Ticket 1385: the live suites read the compact picker (#1335) through scripts/live/picker-dom.mjs. This runs those same functions on the
@@ -43,56 +43,67 @@ function render(withBar: boolean, messages: Message[] = [user1, limitNotice]) {
   return renderWithIdx(withBar ? <><LimitReached sessionId="s1" /><Composer /></> : <Composer />, { client, state });
 }
 
-describe('live picker reads (scripts/live/picker-dom.mjs) on the real compact picker', () => {
-  it('ticket 1402: the Claude mark shows ONE model list (Studio, in use) under an account row with each account\'s own limit; the mark has the limit dot', async () => {
+describe('live picker reads (scripts/live/picker-dom.mjs) on the real picker', () => {
+  it('ticket 1573: the account control reads the limit state; its menu lists each account with its own limit; the model list is Studio\'s, once', async () => {
     const { user } = render(false);
-    await openModelTray(user);
+    await screen.findByRole('button', { name: /^Account: / });
     expect(agentMark('claude')).toMatchObject({ pressed: false, limit: 'limited' });
-    act(() => { expect(showAgent('claude')).toBe(true); });
-    expect(agentMark('claude')?.pressed).toBe(true);
+    await act(async () => { showAgent('claude'); });
+    await vi.waitFor(() => expect(accountRow().length).toBeGreaterThan(1));
     const row = accountRow();
     const st = row.find((a) => a.id === 'studio');
     const wk = row.find((a) => a.id === 'work');
-    expect(st).toMatchObject({ limit: C.short.limited, hot: true, pressed: true, inUse: true });
+    expect(st).toMatchObject({ limit: C.account.reached, hot: true, pressed: true, inUse: true });
     expect(st?.limit).not.toMatch(/61%/);
-    expect(wk).toMatchObject({ limit: '80% left', pressed: false, inUse: false });
-    expect(row.some((a) => a.id === 'gem')).toBe(false);
-    // One list: every model row is Studio's; none repeats for Work.
+    expect(wk).toMatchObject({ limit: expect.stringMatching(/^80% left/), pressed: false, inUse: false });
+    expect(row.some((a) => a.id === 'gem')).toBe(false); // a started chat: no other agent's account
+    await user.keyboard('{Escape}');
+    await openModelTray(user);
     const groups = trayGroups(C.current);
     expect([...new Set(groups.flatMap((g) => g.accounts))]).toEqual(['studio']);
     expect(groups.some((g) => g.inUse)).toBe(true);
   });
 
-  it('Switch agent opens with Work as the first heading, its first row highlighted; picking a Work row asks the account-move warning', async () => {
+  it('Switch agent opens the model list on Work, its first row highlighted; picking Work through the account control asks the account-move warning', async () => {
     const { user } = render(true);
     await user.click(screen.getByTestId('limit-handoff'));
     await screen.findByRole('dialog', { name: C.label });
     const first = trayGroups(C.current)[0];
-    expect(first?.label).toContain('Claude · Work · 80% left');
+    expect(first?.label).toBe('Claude');
     expect(first?.accounts).toEqual(['work']);
     expect(first?.firstSelected).toBe(true);
+    // Work's model row is in the list: the pick takes it (an account move of the started chat asks first).
     act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(true); });
     expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
   });
 
-  it('a pick by agent name narrows by its mark on the first poll and picks that agent\'s first row on the next', async () => {
+  it('a pick by agent name picks the first row of that agent\'s group', async () => {
     const { user } = render(false, [user1]);
     await openModelTray(user);
+    // A started chat lists only its own agent: the first poll types the name into the search, the next picks the agent's first row.
     act(() => { expect(pickInTray('^Gemini$')).toBe(false); });
-    expect(agentMark('gemini')?.pressed).toBe(true);
+    await screen.findByRole('option', { name: /Gemini 3 Pro/ });
     let picked = false;
     act(() => { picked = pickInTray('^Gemini$'); });
     expect(picked).toBe(true);
   });
 
-  it('a pick by account with no row on screen narrows to its agent, then picks that account\'s row', async () => {
+  it('a pick by account with no row in the list opens the account control, then picks that account\'s row', async () => {
     const { user } = render(false, [user1]);
     await openModelTray(user);
-    act(() => { expect(pickInTray(null, { id: 'gem', agent: 'gemini' })).toBe(false); });
-    await screen.findByRole('option', { name: /Gemini 3 Pro/ });
-    let picked = false;
-    act(() => { picked = pickInTray(null, { id: 'gem', agent: 'gemini' }); });
-    expect(picked).toBe(true);
+    // Work has no model row of its own in the list (the account in view stands for its agent): the tray closes, the account menu opens, the row is picked.
+    act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(false); });
+    await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: C.label })).toBeNull());
+    act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(false); });
+    await screen.findByRole('menu', { name: C.account.menuLabel });
+    act(() => { expect(pickInTray(null, { id: 'work', agent: 'claude' })).toBe(true); });
+    expect(await screen.findByTestId('switch-warning')).toBeInTheDocument();
+  });
+
+  it('the effort panel reads for the model in use and none for a model that takes no effort', async () => {
+    const { user } = render(false, [user1]);
+    await openModelTray(user);
+    expect(effortRow()).toMatchObject({ none: true, levels: [] });
   });
 
   it('ticket 1388: a pick keeps the menu open and pickInTray closes it with Esc, as the live suites expect', async () => {

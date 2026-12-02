@@ -506,7 +506,8 @@ try {
     const folded = await until('tray says Grok is not set up', () => {
     // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Hover the mark and read its
     // tooltip, where ticket 1379 put the state: "<name>: Not set up".
-      return M.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-switch-agent=grok]'); if (!m) return null; if (window.__idxHoverMark !== m) { window.__idxHoverMark = m; m.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); } const tip = [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()).find((x) => x.includes(${JSON.stringify(NOT_READY('grok'))})); return tip ? 'grok: ' + tip : null; })()`);
+      // ticket 1573: the state is a line under the model list ("Grok: Not set up"), no longer a hover on an agent mark.
+      return M.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-not-ready-agent=grok]'); if (!m) return null; const tip = m.innerText.trim(); return tip.includes(${JSON.stringify(NOT_READY('grok'))}) ? 'grok: ' + tip : null; })()`);
     }, 8000).catch(() => '');
     const trayText = await M.eval(`(document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 300)`).catch(() => null);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);

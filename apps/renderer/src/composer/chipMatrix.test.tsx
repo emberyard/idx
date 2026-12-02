@@ -1,5 +1,5 @@
 import { MODEL_SWITCHER, MODELS, permissionModeInfo } from '#config';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
@@ -66,11 +66,12 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
     await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
     await pickAgent(user, /^Gem/);
     expect(store.getState().draft.profileId).toBe('gem');
-    expect(store.getState().draft.model).toBeNull(); // no Claude alias reaches Gemini
+    expect(store.getState().draft.model).toBe('auto'); // the agent's own Default row; no Claude alias reaches Gemini
     await user.keyboard('{Escape}');
-    const rows = trayRows(await openModelTray(user)).map((e) => e.textContent ?? '');
-    expect(rows.some((r) => r.includes('Fam'))).toBe(false);
-    expect(rows.some((r) => r.includes('Gemini 3.8 Flash'))).toBe(true);
+    const tray = await openModelTray(user);
+    const gemRows = within(within(tray).getByRole('group', { name: 'Gemini' })).getAllByRole('option').map((e) => e.textContent ?? '');
+    expect(gemRows.some((r) => r.includes('Fam'))).toBe(false); // ticket 1573: a new chat lists every agent, each under its own heading
+    expect(gemRows.some((r) => r.includes('Gemini 3.8 Flash'))).toBe(true);
   });
 });
 

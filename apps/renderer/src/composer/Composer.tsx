@@ -44,6 +44,7 @@ import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
 import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
+import { AccountChip } from './switcher/AccountChip';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -133,6 +134,7 @@ const SpendBannerMemo = memo(SpendBanner);
 const ContextRingMemo = memo(ContextRing);
 const ModePickerMemo = memo(ModePicker);
 const SwitchChipMemo = memo(SwitchChip);
+const AccountChipMemo = memo(AccountChip);
 const SwitchTrayMemo = memo(SwitchTray);
 const ContextStripMemo = memo(ContextStrip);
 const ComposerPlusMemo = memo(ComposerPlus);
@@ -1091,6 +1093,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
+            {shell ? null : <AccountChipMemo scope={switcherScope(sessionId, projectId)} />}
             {shell ? null : <SwitchChipMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} />}
             {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
