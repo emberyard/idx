@@ -38,8 +38,9 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Show terminal', 'Archive', 'More']; // IDX-1476: Show terminal is a top row
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Archive', 'Show terminal', 'Pop out to new window⌘⌥N', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'This Mac', 'Phone', 'All actions…Search every action for this chat']; // ticket 1600: This chat, View, Work, Panels, All actions…
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
+// ticket 1600: the groups below are rows of the palette now.
 const MORE = ['More', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
 describe('header title is the chat name, and the about-line settings stay in the sidebar', () => {
@@ -203,7 +204,7 @@ describe('SessionHeader', () => {
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').some((m) => (m.textContent ?? '').startsWith('Show terminal'))).toBe(true); // IDX-1476: a top row
     await user.keyboard('{Escape}');
     await openMenu(user);
-    await user.click(await openGroup(user, 'More', 'Copy').then((m) => within(m).getByRole('menuitem', { name: /Copy resume command/ })));
+    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: /Copy resume command/ }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
 
@@ -261,9 +262,8 @@ describe('SessionHeader', () => {
     await user.keyboard('{Escape}');
     await openMenu(user);
     const more = await openGroup(user, 'More');
-    expect(within(more).getByRole('menuitem', { name: 'Copy' })).toBeInTheDocument();
-    expect(within(more).queryByRole('menuitem', { name: /^Show terminal/ })).toBeNull(); // IDX-1476: a top row now
-    expect(names(more).length).toBeGreaterThan(3);
+    expect(more.getByRole('option', { name: /^Copy transcript/ })).toBeInTheDocument();
+    expect(more.getAllByRole('option').length).toBeGreaterThan(3);
   });
   it('ticket 632: opens on its first row (Rename), never scrolled to a checked setting further down', async () => {
     const { user } = setup();
@@ -286,13 +286,13 @@ describe('SessionHeader', () => {
     (r.client.handlers as Record<string, Handler>)['rules.forChat'] = () => ({ channel: 'system-prompt', enabled: true, sent: { at: 1, text: 'SENT PACK', ruleIds: ['a'] }, pending: '' });
     expect(screen.queryByTestId('running-badge')).toBeNull(); // finished only: no chip
     let menu = await openMenu(r.user);
-    await r.user.click(within(await openGroup(r.user, 'More')).getByRole('menuitem', { name: /^Background jobs/ })); // ticket 632: under More ▸
+    await r.user.click((await openGroup(r.user, 'More')).getByRole('option', { name: /^Background jobs/ })); // ticket 632: under More ▸
     expect(screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' })).toHaveTextContent('npm test');
     await r.user.keyboard('{Escape}');
     r.unmount();
     const r2 = renderWithIdx(<SessionHeader />, { state, client: r.client });
     menu = await openMenu(r2.user);
-    await r2.user.click(await within(await openGroup(r2.user, 'More')).findByRole('menuitem', { name: /^Working rules sent to this chat/ }));
+    await r2.user.click(await (await openGroup(r2.user, 'More')).findByRole('option', { name: /^Working rules sent to this chat/ }));
     expect(await screen.findByText('SENT PACK')).toBeInTheDocument();
   });
   it('ticket 113: the chat menu is the same in a folder, a sandbox and a quick chat (no strip-only items)', async () => {
@@ -309,11 +309,10 @@ describe('SessionHeader', () => {
     on('session.fork', () => ({ ...s1, id: 's2', title: 'Add farewell (fork)' }));
     on('session.archive', () => ({ ...s1, archived: true }));
     await openMenu(user);
-    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: /Copy transcript/ }));
+    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: /Copy transcript/ }));
     expect(await navigator.clipboard.readText()).toBe('# Add farewell\n\n## You\n\nhi\n\n## Claude\n\nHello.\n');
     await openMenu(user);
-    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place (ticket 632: under More ▸)
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Finder/ }));
+    await user.click((await openGroup(user, 'More')).getByRole('option', { name: /^Open in: Finder/ })); // ticket 1600: the targets are rows of the palette's chat actions
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await openMenu(user);
     await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Show terminal/ })); // IDX-1476: a top row
@@ -385,9 +384,9 @@ describe('ticket 231: chat width control', () => {
     reset();
     const { user } = setup();
     const menu = await openMenu(user);
-    await openGroup(user, 'More'); // ticket 632: Chat width ▸ is at the top of More ▸
-    await user.click(within(menu).getByRole('menuitem', { name: /^Chat width/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Wide/ })).toBeInTheDocument();
+    void menu;
+    const all = await openGroup(user, 'More'); // ticket 1600: Chat width is one of the palette's chat actions; its choices are rows "Chat width: Wide"
+    expect(await all.findByRole('option', { name: /^Chat width: Wide/ })).toBeInTheDocument();
     reset();
   });
 });
@@ -414,8 +413,8 @@ describe('IDX-293: how new chats open (ticket 639: the project menu, Project set
   it('the chat menu no longer has it (one place: the project menu)', async () => {
     const { user } = setup();
     await openMenu(user);
-    const menu = await openGroup(user, 'More');
-    expect(within(menu).queryByRole('menuitem', { name: /^New chats here/ })).toBeNull();
+    const all = await openGroup(user, 'More');
+    expect(all.queryByRole('option', { name: /^New chats here/ })).toBeNull();
   });
 });
 

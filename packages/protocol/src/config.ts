@@ -3239,6 +3239,8 @@ export const CHAT_MENU = {
   phone: 'Phone',
   allActions: 'All actions\u2026',
   allActionsHint: 'Search every action for this chat',
+  /** A switch row of the palette's chat actions that is on (Allow phone access). */
+  on: 'On',
   paletteChat: 'Actions for this chat',
 } as const;
 /** Native menu commands of the keyless chat actions (Chat menu). */

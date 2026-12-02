@@ -38,7 +38,7 @@ export const useAgentsMemory = create<Store>((set, get) => {
 export const useAgentsView = (chat: string | null): AgentsView => useAgentsMemory((s) => (chat ? s.byChat[chat] ?? EMPTY : EMPTY));
 
 /**
- * IDX-1600: which row of a chat's Work list shows its detail in place (one at a time). The Agents panel no longer lists the same helpers a
+ * ticket 1600: which row of a chat's Work list shows its detail in place (one at a time). The Agents panel no longer lists the same helpers a
  * second time: every way to "open the Agents" opens the Work tab of Details instead, with that row's detail open when one was asked for.
  */
 export const useWorkOpen = create<{ byChat: Record<string, string | null>; set(chat: string, key: string | null): void }>((set) => ({

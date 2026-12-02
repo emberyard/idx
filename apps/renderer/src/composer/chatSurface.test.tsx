@@ -74,8 +74,8 @@ describe('the chat surface', () => {
     expect(line.className).toContain('w-full');
     expect(line.className).not.toMatch(/\bmx-|w-screen/);
     expect(strip().className).toContain('mx-5');
-    await user.click(within(line).getByRole('button', { name: 'Open the Agents panel' }));
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'agents' });
+    await user.click(within(line).getByRole('button', { name: 'Open the Work list' }));
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'info' });
     await user.click(within(form()).getByRole('button', { name: COMPOSER.plusMenu }));
     await user.click(await screen.findByRole('menuitem', { name: CHAT_SURFACE.hand }));
     expect(await screen.findByRole('dialog', { name: ORCHESTRATION.copy.delegateTitle })).toBeInTheDocument();

@@ -76,9 +76,8 @@ describe('chat groups', () => {
     expect(within(a).getByRole('region', { name: 'Files' })).toHaveTextContent('files of the chat');
     expect(within(b).getByRole('region', { name: 'Changes' })).toHaveTextContent('diff of the chat');
     expect(within(a).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'true');
-    // IDX-1570: Changes is a row of More; the More button is lit only in the column whose group holds it.
-    expect(within(a).getByTestId('panel-more')).not.toHaveAttribute('data-lit');
-    expect(within(b).getByTestId('panel-more')).toHaveAttribute('data-lit');
+    // ticket 1600: Changes is a row of the chat menu's Panels group; there is no More button (the column's own panes light its named buttons only).
+    expect(within(a).queryByTestId('panel-more')).toBeNull();
     expect(within(b).getByRole('button', { name: 'Files' })).toHaveAttribute('aria-pressed', 'false');
     // ids stay unique on the page: only the focused group carries the window panel's ids.
     expect(document.querySelectorAll('[data-panel-toggle="files"]')).toHaveLength(1);

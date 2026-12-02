@@ -39,10 +39,10 @@ function useHeaderWidth(ref: React.RefObject<HTMLElement | null>): number | null
 }
 
 /**
- * IDX-1600: the panels the four named buttons do not cover (Changes, Work, the coordinator's work list in a narrow window, This Mac), as rows of
+ * ticket 1600: the panels the four named buttons do not cover (Changes, Work, the coordinator's work list in a narrow window, This Mac), as rows of
  * the chat's ... menu under its Panels group. The separate More button is gone; this is the one place those panels are opened from the header.
  */
-export function usePanelMenu(): { entries(): MenuEntry[]; lit: boolean } {
+export function usePanelMenu(): { entries(): MenuEntry[] } {
   const panes = usePaneCommands();
   const actions = useActions();
   const scope = useChatScope();
@@ -71,12 +71,12 @@ export function usePanelMenu(): { entries(): MenuEntry[]; lit: boolean } {
     if (!passive) list.push({ kind: 'item', id: 'more-host', label: hostLabel, description: TOP_BAR.panelMore.hostLine, icon: Server, onSelect: () => setHostOpen(true) });
     return list;
   };
-  return { entries, lit: on('diff') || workOpen || on('work') };
+  return { entries };
 }
 
 /**
  * ticket 1259 / ticket 1570: what you can open beside the chat, named. Four buttons (`TOP_BAR.panelToggles`) with a word each while the header is wide
- * (an icon with the name on hover when it is narrow), each opens its pane or closes it when it is open. IDX-1600: the rest (Changes, Work, This Mac)
+ * (an icon with the name on hover when it is narrow), each opens its pane or closes it when it is open. ticket 1600: the rest (Changes, Work, This Mac)
  * are the Panels group of the chat's ... menu (`usePanelMenu`); there is no second menu here. Needs you is the only count: an amber dot before the word and the count in normal text on Details. The
  * Agents running count is not shown in the header.
  */

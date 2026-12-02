@@ -12,7 +12,6 @@ import { usePrefs } from '../theme/prefs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { AgentsPane } from '../agentruns/AgentsPane';
 import { StatusLine } from '../composer/StatusLine';
 import { ChatInfo } from './ChatInfoView';
 import { isDefaultInfoTabs, resetInfoTab, resetInfoTabs, useInfoTab } from './infoTab';
@@ -121,13 +120,13 @@ describe('ticket 1600: Work', () => {
     const items = agentItemsOf(buildTimeline(messages.map((m) => ({ ...m, sessionId: 's1' })), true));
     const session = makeSession({ id: 's1', projectId: 'p1', status: 'working', providerSessionId: 'prov', profileId: 'acc1' });
     const entries = rosterOf(runsOf(items, NOW), rows, { session, profiles: [makeProfile({ id: 'acc1', label: 'Main', provider: 'claude', kind: 'claude-subscription' })], now: NOW });
-    const { user } = renderWithIdx(<><StatusLine sessionId="s1" /><ChatInfo sessionId="s1" /><AgentsPane projectId="p1" /></>, { client: host(rows), state: base() });
+    const { user } = renderWithIdx(<><StatusLine sessionId="s1" /><ChatInfo sessionId="s1" /></>, { client: host(rows), state: base() });
     await waitFor(() => expect(document.querySelector('[data-roster-row="w"]')).not.toBeNull());
     await waitFor(() => expect(document.querySelector(`[data-roster-row="${U(1)}"]`)).not.toBeNull());
     // One count for one thing: the Work tab header, the line above the message box and the Agents panel's header say the same words.
     const header = document.querySelector('[data-info-background] [data-roster-line]')!.textContent!;
     expect(header).toBe(document.querySelector('[data-testid="status-line"] [data-roster-line]')!.textContent);
-    expect(header).toBe(document.querySelector('[data-roster-line-head]')!.textContent);
+    expect(document.querySelectorAll('[data-info-background]')).toHaveLength(1); // ticket 1600: ONE list, no second roster
     expect(header).toMatch(/helpers? working/);
     expect(header).toContain('1 background job');
     expect(entries.length).toBeGreaterThan(0);

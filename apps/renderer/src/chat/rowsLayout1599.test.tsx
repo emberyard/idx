@@ -15,11 +15,11 @@ describe('IDX-1599 the "Latest" pill has its own space', () => {
   });
 });
 
-describe('IDX-1599 a helper line opens the Agents panel', () => {
+describe('IDX-1599 a helper line opens the Work tab', () => {
   it('says how many commands the helper ran and opens the panel', async () => {
     const { user, store } = renderWithIdx(<HelperJobsLine title="Helper B ran 14 commands" sessionId="s1" />);
     expect(screen.getByText('Helper B ran 14 commands')).toBeInTheDocument();
     await user.click(screen.getByRole('button'));
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'agents' });
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'info' });
   });
 });

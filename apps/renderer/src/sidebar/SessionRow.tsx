@@ -81,7 +81,7 @@ export function sessionRowEntries(a: {
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
   // ticket 1264 (part 2): every chat menu can move the chat into a section the person made.
-  // IDX-1600: the row menu is the short one (same top rows as the header) plus All actions...; the old long list is the palette's chat actions.
+  // ticket 1600: the row menu is the short one (same top rows as the header) plus All actions...; the old long list is the palette's chat actions.
   const x = { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' as const };
   return buildChatMenu(acts, { ...x, allActions: () => openChatPalette(a.actions, session.id, buildFullChatMenu(acts, x)) });
 }

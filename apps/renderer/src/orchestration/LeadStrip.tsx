@@ -68,7 +68,7 @@ export function WorkerActions({ row, w }: { row: OrchRow; w: Pick<ReturnType<typ
 }
 
 /**
- * ticket 1600 (IDX-1600): the "Let this chat start workers" switch, now a row of the Work tab's own ... menu. `visible` is false where the chat
+ * ticket 1600 (ticket 1600): the "Let this chat start workers" switch, now a row of the Work tab's own ... menu. `visible` is false where the chat
  * has no lead state to show (orchestration off, a Worker chat, nothing read yet); `cannot` is the sentence for an agent that cannot take the tools.
  */
 export function useLeadSwitch(sessionId: string): { visible: boolean; on: boolean; cannot: string | null; set(on: boolean): void } {

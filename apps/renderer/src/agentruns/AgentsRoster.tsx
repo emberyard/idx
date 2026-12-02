@@ -69,7 +69,7 @@ export function Keys({ e, projectId, chat }: { e: RosterEntry; projectId: string
  * One roster row. `compact` (ticket 1600, the chat column's Work tab) keeps the Agents panel's own row but trims it for a narrow column: the agent and
  * model move to a second line with the time, the facts and keys lines are left out, and `end` (Stop) and `below` (the helper's jobs) are placed by the caller.
  */
-export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, end, below, expanded, detail }: { e: RosterEntry; chat: string; projectId: string; w: ReturnType<typeof useWorkers>; at: number; onOpen(id: string): void; compact?: boolean; end?: ReactNode; below?: ReactNode; /** IDX-1600: this row's detail is open in place (one row at a time); `detail` is drawn under the row's lines. */ expanded?: boolean; detail?: ReactNode }) {
+export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, end, below, expanded, detail }: { e: RosterEntry; chat: string; projectId: string; w: ReturnType<typeof useWorkers>; at: number; onOpen(id: string): void; compact?: boolean; end?: ReactNode; below?: ReactNode; /** ticket 1600: this row's detail is open in place (one row at a time); `detail` is drawn under the row's lines. */ expanded?: boolean; detail?: ReactNode }) {
   const actions = useActions();
   const identity = useIdentity()(e);
   const titleBtn = useRef<HTMLButtonElement>(null);
@@ -79,7 +79,7 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
   return (
     <div role="listitem" data-testid={e.kind === 'worker' ? 'worker-row' : undefined} data-roster-row={e.key} data-roster-state={e.state} data-roster-flag={e.flag ?? undefined}
       {...(e.worker ? { 'data-worker-row': e.worker.childId, 'data-worker-state': e.worker.state } : {})}
-      // IDX-1600: Esc closes the row's detail in place and puts focus back on the row.
+      // ticket 1600: Esc closes the row's detail in place and puts focus back on the row.
       onKeyDown={(ev) => { if (ev.key === 'Escape' && expanded) { ev.stopPropagation(); onOpen(e.key); titleBtn.current?.focus(); } }}
       className="flex min-w-0 flex-col gap-1.5 border-b border-border px-3 py-3">
       <div className="flex min-w-0 items-center gap-2">
@@ -88,7 +88,7 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
         {e.run
           ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-row={e.key} data-run-state={e.run.state} data-run-title className={cn('min-w-0 justify-start text-foreground', compact && 'flex-1 shrink')} aria-label={AGENT_RUNS.openRun(e.title)} aria-expanded={expanded ?? false} onClick={() => onOpen(e.key)}><Truncate text={e.title} /></Button>
           : e.worker?.sessionId
-            // IDX-1600: a Worker's row opens its chat (the Worker chat), like the Open button under it.
+            // ticket 1600: a Worker's row opens its chat (the Worker chat), like the Open button under it.
             ? <Button ref={titleBtn} look="text" variant="quiet" size="sm" data-run-title data-worker-title className={cn('min-w-0 justify-start text-foreground', compact && 'flex-1 shrink')} aria-label={AGENT_RUNS.openRun(e.title)} onClick={() => { void actions.openChat(projectId, e.worker!.sessionId!); }}><Truncate text={e.title} /></Button>
             : <Truncate text={e.title} data-run-title className="min-w-0 text-foreground" />}
         {compact ? null : <span className="shrink-0 type-meta text-muted-foreground" data-roster-identity>{identity.text}</span>}
@@ -110,7 +110,7 @@ export function RosterRow({ e, chat, projectId, w, at, onOpen, compact = false, 
             <Keys e={e} projectId={projectId} chat={chat} />
           </>
         )}
-        {/* IDX-1600: a Worker row (it has no in-place detail: its title opens its chat) keeps the panel's facts and keys on the row. */}
+        {/* ticket 1600: a Worker row (it has no in-place detail: its title opens its chat) keeps the panel's facts and keys on the row. */}
         {compact && e.worker ? <><Facts e={e} at={at} inline /><Keys e={e} projectId={projectId} chat={chat} /></> : null}
         {e.worker ? <WorkerActions row={e.worker} w={w} /> : null}
         {below}

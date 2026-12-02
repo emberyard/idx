@@ -70,7 +70,7 @@ const legAgent = (name: string): AgentChoice | null => (Object.entries(AGENT_CHO
   ?? Object.entries(CLI_MARK.names).find(([, n]) => n === name)?.[0] ?? null) as AgentChoice | null;
 
 /**
- * IDX-1600: the top of the column is ONE compact line: the state, the model and the branch, as quiet chips. The sentence under it shows only
+ * ticket 1600: the top of the column is ONE compact line: the state, the model and the branch, as quiet chips. The sentence under it shows only
  * for a state that needs you, a limit or a failure. "Runs on" and the phone switch are not here: the phone is the chat menu's Phone entry. An
  * earlier agent of a chat that went on in other agents (ticket 1266) is still listed under the line, each openable.
  */

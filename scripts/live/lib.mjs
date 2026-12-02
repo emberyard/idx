@@ -18,11 +18,11 @@ const DIST = process.env.IDX_LIVE_RENDERER_DIST ? resolve(process.env.IDX_LIVE_R
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * IDX-1570: Changes, Agents and Work are rows of the panel group's More menu (`[data-testid=panel-more]`), not buttons. In-page async snippet for
- * `eval` (awaitPromise): opens More, waits for the row, then clicks it when its state differs from `want` (true / false; null = always toggle) and closes
- * the menu otherwise. Returns false when there is no More button or no such row. `label` is the panel's name ('Changes', 'Agents', 'Work').
+ * IDX-1600: Changes and Work are rows of the Panels group of the chat's ... menu (`button[aria-label="More chat actions"]`); there is no More button. In-page
+ * async snippet for `eval` (awaitPromise): opens that menu, waits for the row, then clicks it when its state differs from `want` (true / false; null = always
+ * toggle) and closes the menu otherwise. Returns false when there is no such button or row. `label` is the panel's name ('Changes', 'Work').
  */
-export const morePaneJs = (label, want = null) => `(async () => { const more = document.querySelector('[data-testid=panel-more]'); if (!more) return false; more.click(); let row = null; for (let i = 0; i < 40 && !row; i++) { row = [...document.querySelectorAll('[role=menuitemcheckbox]')].find((r) => r.textContent.trim().startsWith(${JSON.stringify(label)})); if (!row) await new Promise((r) => setTimeout(r, 50)); } if (!row) return false; const on = row.getAttribute('aria-checked') === 'true'; if (${JSON.stringify(want)} === null || on !== ${JSON.stringify(want)}) row.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`;
+export const morePaneJs = (label, want = null) => `(async () => { const more = document.querySelector('button[aria-label="More chat actions"]'); if (!more) return false; more.click(); let row = null; for (let i = 0; i < 40 && !row; i++) { row = [...document.querySelectorAll('[role=menuitemcheckbox]')].find((r) => r.textContent.trim().startsWith(${JSON.stringify(label)})); if (!row) await new Promise((r) => setTimeout(r, 50)); } if (!row) return false; const on = row.getAttribute('aria-checked') === 'true'; if (${JSON.stringify(want)} === null || on !== ${JSON.stringify(want)}) row.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`;
 
 /** Ticket 779: live runs the dev-flavor app, which prefixes the native title with "DEV · ". Assertions read the product title. */
 export function productWindowTitle(title) {

@@ -24,7 +24,7 @@ import { threadMessages } from './threadFixture';
 import { ACROSS_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, LOCAL_SCENES, MISSING_SCENES, missingProfiles, replyModelMessages, switchModels, switchProfiles, switchUsage } from './switchFixture';
 import { CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY } from '@idx/protocol/config-default-on';
 import { usePaneStore } from '../src/panes/paneStore';
-import { useAgentsMemory } from '../src/agentruns/agentsMemory';
+import { useWorkOpen } from '../src/agentruns/agentsMemory';
 import { useInfoTab } from '../src/info/infoTab';
 import { useDigest } from '../src/master/digestStore';
 import type { PaneLayout } from '../src/panes/paneLayout';
@@ -130,6 +130,7 @@ export type LabScene =
   | 'panes-agents'
   | 'panes-agents-run'
   | 'panes-info-work'
+  | 'panes-info-work-detail'
   | 'panes-info-outputs'
   | 'panes-info-usage'
   | 'panes-info-context'
@@ -665,7 +666,7 @@ const READY_MS: Partial<Record<LabScene, number>> = {
   'master-chat': 1000, 'master-find': 1200, 'master-digest': 1200,
   inbox: 700, 'home-master': 900, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
-  'panes-details': 900, 'panes-details-total': 900, 'panes-info-work': 1400, 'panes-info-outputs': 1400, 'panes-info-usage': 1400, 'panes-info-context': 1400, 'panes-info-tools': 1400, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
+  'panes-details': 900, 'panes-details-total': 900, 'panes-info-work': 1400, 'panes-info-work-detail': 1400, 'panes-info-outputs': 1400, 'panes-info-usage': 1400, 'panes-info-context': 1400, 'panes-info-tools': 1400, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
   labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
@@ -908,6 +909,7 @@ function seedPanes(scene: LabScene, now: number): void {
     'panes-details': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-details-total': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-info-work': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
+    'panes-info-work-detail': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-info-outputs': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-info-usage': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
     'panes-info-context': { columns: [{ id: 'c1', size: 1, stacks: [stack('s1', ['info'])] }] },
@@ -930,7 +932,8 @@ function seedPanes(scene: LabScene, now: number): void {
     'panes-tabs-narrow': { columns: [{ id: 'c1', size: 0.4, stacks: [stack('s1', ['info'])] }, { id: 'c2', size: 0.6, stacks: [{ id: 's2', tabs: ['diff', 'files', 'browser', 'reports', 'terminal'], active: 'files', size: 1 }] }] },
   };
   if (isInfoScene(scene)) useInfoTab.getState().set(INFO_SCENE_TAB[scene]);
-  useAgentsMemory.setState({ byChat: scene === 'panes-agents-run' ? { s1: { tabs: ['ag-s'], active: 'ag-s', filter: 'all', follow: false } } : {} });
+  // IDX-1600: a row's detail opens in place in the Work list (one at a time); these scenes open the stopped helper's.
+  useWorkOpen.setState({ byChat: scene === 'panes-agents-run' || scene === 'panes-info-work-detail' ? { s1: 'ag-s' } : {} });
   usePaneStore.setState({ byChat: scene.startsWith('panes-groups-') ? groupLayouts(scene) : { 'chat:s1': layouts[scene]! }, hidden: {} });
   useAccountMeta.setState({
     loaded: true,
@@ -975,7 +978,7 @@ function groupLayouts(scene: LabScene): Record<string, PaneLayout> {
 }
 
 /** ticket 1600: the chat column's five tabs, one scene each (the helpers, their jobs and files, the context and the tool servers of the Agents scenes). */
-const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-outputs': 'outputs', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'tools' } as const;
+const INFO_SCENE_TAB = { 'panes-info-work': 'work', 'panes-info-work-detail': 'work', 'panes-info-outputs': 'outputs', 'panes-info-usage': 'usage', 'panes-info-context': 'context', 'panes-info-tools': 'tools' } as const;
 const isInfoScene = (scene: LabScene): scene is keyof typeof INFO_SCENE_TAB => scene in INFO_SCENE_TAB;
 const isAgentsScene = (scene: LabScene): boolean => scene === 'panes-agents' || scene === 'panes-agents-run' || isInfoScene(scene);
 

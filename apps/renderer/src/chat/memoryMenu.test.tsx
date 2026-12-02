@@ -29,8 +29,8 @@ describe('chat menu: the memory record', () => {
     useSubagentBoard.getState().set(true);
     const { user, store } = render();
     await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^More/ }));
-    await user.click(await screen.findByRole('menuitem', { name: new RegExp(`^${CHAT_MEMORY.copy.open}`) }));
+    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^All actions/ }));
+    await user.click(await screen.findByRole('option', { name: new RegExp(`^${CHAT_MEMORY.copy.open}`) }));
     await waitFor(() => expect(store.getState().rightPanel).toEqual({ open: true, tab: 'details' }));
     expect(useMemoryShown.getState().chat).toBe('s1');
     expect(useSubagentBoard.getState().open).toBe(false);
@@ -40,8 +40,8 @@ describe('chat menu: the memory record', () => {
     useLabsStore.setState({ snapshot: lab([]), load: 'ready' });
     const { user } = render();
     await user.click(await screen.findByRole('button', { name: 'More chat actions' }));
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^More/ }));
-    await screen.findByRole('menuitem', { name: /^Chat width/ });
-    expect(screen.queryByRole('menuitem', { name: new RegExp(`^${CHAT_MEMORY.copy.open}`) })).toBeNull();
+    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^All actions/ }));
+    await screen.findAllByRole('option', { name: /^Chat width/ });
+    expect(screen.queryByRole('option', { name: new RegExp(`^${CHAT_MEMORY.copy.open}`) })).toBeNull();
   });
 });

@@ -7,7 +7,7 @@ import { EmptyState, Tabs } from '../ui';
 import { useChatRoster } from './useRoster';
 
 /**
- * IDX-1600: the Agents group is no second list. Every way to open "the Agents" opens the Work tab of Details (`openWork`); this view stays only for a
+ * ticket 1600: the Agents group is no second list. Every way to open "the Agents" opens the Work tab of Details (`openWork`); this view stays only for a
  * window that has no Details column (a layout saved with an Agents pane, a pop-out) and draws the SAME list component, `WorkTab`.
  */
 export function AgentsPane({ projectId }: { projectId: string }) {

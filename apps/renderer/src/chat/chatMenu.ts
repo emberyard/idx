@@ -22,9 +22,9 @@ export interface ChatMenuExtras {
   extra?: MenuEntry[];
   /** Ticket 1183 (R3-28 header, R3-29 row): a short top. Everything else sits under More. */
   surface?: 'header' | 'sidebar';
-  /** IDX-1600: the header's Panels group (Changes, Work, This Mac, Phone ...). */
+  /** ticket 1600: the header's Panels group (Changes, Work, This Mac, Phone ...). */
   panels?: MenuEntry[];
-  /** IDX-1600: the "All actions..." row opens the command palette on this chat's actions (the full list `buildFullChatMenu` makes). */
+  /** ticket 1600: the "All actions..." row opens the command palette on this chat's actions (the full list `buildFullChatMenu` makes). */
   allActions?: () => void;
 }
 
@@ -44,7 +44,7 @@ export function buildChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras): M
 }
 
 /**
- * IDX-1600: the header ... menu and the sidebar row menu. At most `CHAT_MENU.topRows` rows in three groups (This chat: Rename, Pin, Fork,
+ * ticket 1600: the header ... menu and the sidebar row menu. At most `CHAT_MENU.topRows` rows in three groups (This chat: Rename, Pin, Fork,
  * Archive; View: Show terminal / Show chat, Pop out / Dock back; Work: Stop, Rewind), the header's Panels group, then ONE row, All actions...,
  * that opens the command palette on this chat's actions. Rows that cannot work now are left out (`tidyChatMenu`), as before.
  */

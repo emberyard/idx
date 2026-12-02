@@ -247,7 +247,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }
   };
   const [menuOpen, setMenuOpen] = useState(false);
-  const panelMenu = usePanelMenu(); // IDX-1600: the Panels group of the one ... menu
+  const panelMenu = usePanelMenu(); // ticket 1600: the Panels group of the one ... menu
   // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
   const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
@@ -417,7 +417,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
       ],
     };
-    // IDX-1600: the menu is the short one (This chat, View, Work), then Panels (Changes, Work, This Mac, Phone), then All actions..., which opens
+    // ticket 1600: the menu is the short one (This chat, View, Work), then Panels (Changes, Work, This Mac, Phone), then All actions..., which opens
     // the palette on everything the long menu held (`x`: Copy, More, Commit...), with the same words and keys.
     const phoneRows = (x.more ?? []).filter((e) => e.kind === 'item' && ['phone', 'phone-open', 'phone-terminal'].includes(e.id));
     const panels: MenuEntry[] = [

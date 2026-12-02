@@ -9,7 +9,7 @@ import { RosterLine } from '../agentruns/AgentsRoster';
 
 /**
  * ticket 1599: THE one status line above the message box: "3 helpers working · 1 needs you · 6 background jobs" and one Open control that opens
- * the Work tab of Details (IDX-1600: the Agents panel is the same list). It replaces five stacked lines (Waiting for N agents, the background strip, the limit warning, N agents · N working).
+ * the Work tab of Details (ticket 1600: the Agents panel is the same list). It replaces five stacked lines (Waiting for N agents, the background strip, the limit warning, N agents · N working).
  * The numbers come from `useChatRoster` (`rosterCounts`), the same function the panel header and the sidebar badge read. Hidden when nothing
  * runs and nothing needs the person. The plan-limit warning is the account chip's own amber text, not a line here.
  */

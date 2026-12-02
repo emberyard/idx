@@ -75,8 +75,8 @@ describe('whose turn it is: sidebar (IDX-502)', () => {
       expect(screen.queryByRole('menuitem', { name: gone }), gone).toBeNull();
     }
     expect(screen.getByRole('menuitem', { name: /^Archive/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: 'Put away' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    expect(screen.queryByRole('option', { name: 'Put away' })).toBeNull();
   });
 });
 

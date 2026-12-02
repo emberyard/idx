@@ -84,7 +84,7 @@ export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
   const scope = useIdx((s) => s.paletteScope);
   const recentOnly = scope === 'recent' || scope === 'switch' || scope === 'projects';
-  // IDX-1600: "All actions..." of a chat menu: only that chat's actions, every one listed, no other group.
+  // ticket 1600: "All actions..." of a chat menu: only that chat's actions, every one listed, no other group.
   const chatScope = scope === 'chat';
   const chatRows = useChatPalette((s) => s.rows);
   const openByWindow = useIdx((s) => s.openByWindow);
@@ -323,7 +323,7 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
-    if (scope === 'chat') return chatRows.map((r): PaletteItem => ({ id: `cmd:chat-row.${r.id}`, group: 'Commands', label: r.label, recency: 0, running: false, run: r.run, ...(r.keys ? { keys: r.keys } : {}), ...(r.hint ? { hint: r.hint } : {}) }));
+    if (scope === 'chat') return chatRows.map((r): PaletteItem => ({ id: `cmd:chat-row.${r.id}`, group: 'Commands', label: r.label, recency: 0, running: false, run: r.run, ...(r.keys ? { keys: r.keys } : {}), ...(r.hint ? { hint: r.hint } : {}), ...(r.on ? { tag: CHAT_MENU.on } : {}) }));
     // ticket 415 Go to project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
     if (scope === 'projects') return projectItems.filter((i) => !isQuickChat(projects[i.id.slice('project:'.length)]));
     if (scope === 'switch') {

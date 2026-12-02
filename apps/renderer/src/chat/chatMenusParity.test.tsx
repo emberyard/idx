@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, type ChatActionId, keysFor } from '#config';
+import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CHAT_MENU, type ChatActionId, keysFor } from '#config';
 import { act, fireEvent, screen, within } from '@testing-library/react';
 import { usePrefs } from '../theme/prefs';
 import { describe, expect, it } from 'vitest';
@@ -7,6 +7,7 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { DEFAULT_NAV } from '../store/nav';
 import { Sidebar } from '../sidebar/Sidebar';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
+import { openAll } from '../test/chatMenu';
 import { renderWithIdx } from '../test/render';
 import { SessionHeader } from './SessionHeader';
 
@@ -56,16 +57,15 @@ function seen(texts: string[]): Array<{ id: ChatActionId; label: string; keys: s
   return out;
 }
 const itemTexts = (menu: HTMLElement) => within(menu).getAllByRole('menuitem').map((i) => i.textContent ?? '');
-/** ticket 632: Copy ▸ and More ▸ open in place; this lists the top rows plus what each group holds (the Back row left out). */
-const deepTexts = (menu: HTMLElement) => {
+/**
+ * ticket 1600: the menu shows This chat, View, Work (and Panels); every other action is a row of "All actions...", the command palette on this chat.
+ * This lists the menu's rows plus the palette's rows, then closes the palette again.
+ */
+const deepTexts = async (user: ReturnType<typeof renderWithIdx>['user'], menu: HTMLElement) => {
   const all = itemTexts(menu);
-  for (const g of ['Copy', 'More']) {
-    const row = within(menu).getAllByRole('menuitem').find((i) => i.textContent === g);
-    if (!row) continue;
-    fireEvent.click(row);
-    all.push(...itemTexts(menu).slice(1));
-    fireEvent.click(within(menu).getAllByRole('menuitem')[0]!);
-  }
+  const palette = await openAll(user);
+  all.push(...palette.getAllByRole('option').map((o) => o.textContent ?? ''));
+  fireEvent.keyDown(screen.getByRole('textbox', { name: CHAT_MENU.paletteChat }), { key: 'Escape' });
   return all;
 };
 /** The key a menu really prints for an action that has a shortcut. */
@@ -78,20 +78,18 @@ describe('chat menus agree (ticket 529)', () => {
   it('the header menu, the sidebar row (⋯ and right-click) and a chat with no project spell and key every chat action from CHAT_ACTIONS', async () => {
     const header = renderWithIdx(<SessionHeader />, { state });
     await header.user.click(screen.getByRole('button', { name: 'More chat actions' }));
-    const headerTexts = deepTexts(screen.getByRole('menu', { name: 'Chat' }));
+    const headerTexts = await deepTexts(header.user, screen.getByRole('menu', { name: 'Chat' }));
     header.unmount();
 
     const side = renderWithIdx(<Sidebar />, { state });
     const row = screen.getByRole('button', { name: /Add farewell/ });
     fireEvent.contextMenu(row);
-    const sideTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
-    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    const sideTexts = await deepTexts(side.user, screen.getByRole('menu', { name: 'Chat actions' }));
     const other = screen.getByRole('button', { name: /Other chat/ });
     fireEvent.contextMenu(other);
-    const otherTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
-    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    const otherTexts = await deepTexts(side.user, screen.getByRole('menu', { name: 'Chat actions' }));
     fireEvent.contextMenu(screen.getByRole('button', { name: /Quick one/ }));
-    const quickTexts = deepTexts(screen.getByRole('menu', { name: 'Chat actions' }));
+    const quickTexts = await deepTexts(side.user, screen.getByRole('menu', { name: 'Chat actions' }));
     side.unmount();
 
     const surfaces = { header: headerTexts, sidebar: sideTexts, 'chat with no project': quickTexts, 'row of another chat': otherTexts };

@@ -28,7 +28,7 @@ function Part({ label, action, children, ...rest }: { label: string; action?: Re
 }
 
 /**
- * IDX-1600: the detail of ONE row of the Work list, open in place under the row (never another panel). In order: why it did not finish, what it was
+ * ticket 1600: the detail of ONE row of the Work list, open in place under the row (never another panel). In order: why it did not finish, what it was
  * asked, what it did (the row's facts and keys, its last lines, and every step on one click), its result (copyable), and its jobs. A Worker row's detail
  * is its last line and result; its actions sit in the row. `jobs` are drawn by the list (they are its own rows).
  */

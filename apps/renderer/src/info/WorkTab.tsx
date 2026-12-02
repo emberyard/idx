@@ -83,7 +83,7 @@ function WorkMenu({ sessionId, stoppable, onStopAll, list }: { sessionId: string
 }
 
 /**
- * Work: THE list of who works for this chat (IDX-1600; the Agents panel is the same list and is no longer a second copy). One header line (the
+ * Work: THE list of who works for this chat (ticket 1600; the Agents panel is the same list and is no longer a second copy). One header line (the
  * roster's own counts, then the background jobs), then a ladder: the helpers (name, what it does now, agent and model as reported, time, Stop), under
  * a helper its jobs as a count, and for a coordinator chat its Workers as rows that open the Worker chat. A click on a row opens its detail IN PLACE
  * under it (one at a time; Enter opens, Esc closes). ONE flat "Finished (N)" list closes it. The tab's own ... menu holds Let this chat start workers,

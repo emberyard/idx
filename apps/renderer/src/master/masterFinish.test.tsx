@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ToolCall } from '../chat/timeline';
 import type { WorkRow, WorkUpdate } from '../host/rpc';
+import { SessionHeader } from '../chat/SessionHeader';
 import { PanelToggles } from '../shell/PanelToggles';
 import { pinnedChatIds } from '../sidebar/pinned';
 import { sessionLabel } from '../store/selectors';
@@ -421,30 +422,30 @@ describe('IDX-1587 finish: narrow windows reach the work list as a tab of the ri
   const toggles = () => [...screen.getByTestId('panel-toggles').querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
   it('below the Work column\'s minimum window width a master chat gets Work in the More menu (IDX-1570); it opens the Work pane', async () => {
     setWidth(MASTER_CHAT.master.panel.minWindow - 1);
-    const { store, user } = renderWithIdx(<PanelToggles />, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
-    await user.click(screen.getByTestId('panel-more'));
+    const { store, user } = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     await user.click(screen.getByRole('menuitemcheckbox', { name: /Work/ }));
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'work' });
-    await user.click(screen.getByTestId('panel-more'));
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     expect(screen.getByRole('menuitemcheckbox', { name: /Work/ })).toHaveAttribute('aria-checked', 'true');
   });
   it('wide enough for the column, or in an ordinary chat, there is no Work row', async () => {
     setWidth(MASTER_CHAT.master.panel.minWindow);
-    const wide = renderWithIdx(<PanelToggles />, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
+    const wide = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
     expect(toggles()).not.toContain('Work');
-    await wide.user.click(screen.getByTestId('panel-more'));
+    await wide.user.click(screen.getByRole('button', { name: 'More chat actions' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Work/ })).toBeNull();
     wide.unmount();
     setWidth(MASTER_CHAT.master.panel.minWindow - 1);
-    const ordinary = renderWithIdx(<PanelToggles />, { state: { ...full(), activeSessionByProject: { [P]: 'c1' } } });
-    await ordinary.user.click(screen.getByTestId('panel-more'));
+    const ordinary = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'c1' } } });
+    await ordinary.user.click(screen.getByRole('button', { name: 'More chat actions' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Work/ })).toBeNull();
   });
   it('with the switch off there is no Work row', async () => {
     useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
     setWidth(MASTER_CHAT.master.panel.minWindow - 1);
-    const r = renderWithIdx(<PanelToggles />, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
-    await r.user.click(screen.getByTestId('panel-more'));
+    const r = renderWithIdx(<><PanelToggles /><SessionHeader /></>, { state: { ...full(), activeSessionByProject: { [P]: 'm1' } } });
+    await r.user.click(screen.getByRole('button', { name: 'More chat actions' }));
     expect(screen.queryByRole('menuitemcheckbox', { name: /Work/ })).toBeNull();
   });
 });
