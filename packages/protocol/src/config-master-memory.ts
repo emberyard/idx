@@ -134,7 +134,7 @@ export const MASTER_DECISIONS = {
     menu: 'Decisions the coordinator noted',
     menuNone: 'No decisions noted yet.',
     scopeProject: 'This project',
-    scopeAll: 'All projects',
+    scopeAll: 'Every project',
     personSaid: 'You said',
     inferred: 'Inferred, not a rule',
     remove: 'Remove',
