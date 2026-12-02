@@ -74,8 +74,36 @@ export function openTurnStartedAt(messages: readonly { role: string; ts: number;
   return start;
 }
 
+/**
+ * IDX-1519: stored replies written before the driver fix booked the chat's whole running total (`totalCostUsd`) as the first reply's
+ * cost after every resume. A reply's cost is the change in the running total since the previous reply that carried one (the total
+ * itself when it went down: it started over). The first usage part in the list keeps its stored cost (the list may be a window, the
+ * earlier total is unknown). A part with no total, a total of 0 or a non-positive change keeps its stored figure; tokens are never
+ * touched. Same rule as the host's `usage-cost-fixed.ts` for the ledger. Returns the same array when nothing changes.
+ */
+export function withCorrectedCosts<T extends { parts: readonly Part[] }>(messages: readonly T[]): readonly T[] {
+  let prev: number | null = null;
+  let out: T[] | null = null;
+  messages.forEach((m, i) => {
+    let parts: Part[] | null = null;
+    m.parts.forEach((p, k) => {
+      if (p.type !== 'usage' || p.totalCostUsd === null || !Number.isFinite(p.totalCostUsd) || p.totalCostUsd <= 0) return;
+      const total = p.totalCostUsd;
+      const before = prev;
+      prev = total;
+      if (before === null || p.costUsd === null) return;
+      const delta = Math.round((total >= before ? total - before : total) * 1e6) / 1e6;
+      if (delta <= 0 || delta === p.costUsd) return;
+      parts ??= [...m.parts];
+      parts[k] = { ...p, costUsd: delta };
+    });
+    if (parts) { out ??= [...messages]; out[i] = { ...m, parts }; }
+  });
+  return out ?? messages;
+}
+
 export function chatMeasure(messages: readonly MessageLike[]): ChatMeasure {
-  const turns = messages.map(turnMeasure).filter((t): t is TurnMeasure => t !== null);
+  const turns = withCorrectedCosts(messages).map(turnMeasure).filter((t): t is TurnMeasure => t !== null);
   return sumMeasures(turns);
 }
 
