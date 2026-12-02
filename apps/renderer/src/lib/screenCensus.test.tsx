@@ -20,7 +20,7 @@ type Counts = Record<keyof typeof LIMIT, number>;
 const BASELINE: Record<string, Counts> = {
   'chat-long': { hues: 2, sizes: 5, weights: 4, radii: 5, chipsPerRow: 1, filled: 2, animations: 1 },
   inbox: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
-  'settings-general': { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
+  'settings-general': { hues: 2, sizes: 6, /* ticket 1617: the fold toggles use the caption size (12), the one the sidebar section toggles already use */  weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
   activity: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },
   projects: { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 2, filled: 1, animations: 1 },
   'commit-sheet': { hues: 2, sizes: 5, weights: 3, radii: 5, chipsPerRow: 1, filled: 1, animations: 1 },

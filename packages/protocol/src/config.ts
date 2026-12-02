@@ -2598,7 +2598,7 @@ export const TOP_BAR = {
     needsYou: (n: number): string => `${NEEDS_YOU.label}, ${n}`,
   },
   /** IDX-1259: Settings has no entry: it is a dialog over the page behind it, and the bar keeps that page's own title. */
-  viewTitle: { chats: 'All chats', archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
+  viewTitle: { archive: 'Archive', tiles: 'Tiles' } as Readonly<Record<string, string>>,
   copy: {
     moreMenu: 'More: search, project tabs, window',
     toggleSidebar: 'Toggle sidebar',
@@ -2724,7 +2724,7 @@ export const PANEL_MENU = {
    */
   /** IDX-1403: the drag handle on the Details column's left edge. */
   resizeDetails: 'Resize Details',
-  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Terminal', details: 'Opened', agents: 'Agents', work: 'Work' },
+  tabLabel: { info: 'Details', diff: 'Changes', files: 'Files', browser: 'Browser', reports: 'Reports', terminal: 'Shell', details: 'Opened', agents: 'Agents', work: 'Work' },
   tabOrder: ['info', 'diff', 'files', 'browser', 'reports', 'terminal', 'details', 'agents', 'work'] as const,
   /** Tabs always in the row while the panel is narrow; the rest go under More (the tab in front always shows). */
   tabsFirst: ['diff', 'files', 'browser'] as const,
@@ -4547,7 +4547,8 @@ export const PROJECTS_PAGE = {
   needsShort: (n: number) => `${n} ${n === 1 ? 'needs' : 'need'} you`,
   newChat: 'New chat',
   /** The line under the page title: how many projects, and what waits or runs across them. */
-  summary: (projects: number, needs: number, working: number) => [`${projects} ${projects === 1 ? 'project' : 'projects'}`, ...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
+  /** IDX-1617: the line carries only what the Active tab's count does not (who needs you, who works); it never repeats the project count. Empty = no line. */
+  summary: (needs: number, working: number) => [...(needs > 0 ? [`${needs} ${needs === 1 ? 'needs' : 'need'} you`] : []), ...(working > 0 ? [`${working} working`] : [])].join(' \u00b7 '),
   rowActions: 'Actions',
   removeFromList: 'Remove from list\u2026',
   deleteSandbox: 'Delete sandbox\u2026',
@@ -9397,7 +9398,7 @@ export const SHORTCUTS = [
   { id: 'panel.files', keys: ['ctrl+mod+1'], label: 'Show Files', scope: 'app', menu: 'view', menuLabel: 'Files', command: 'panel-files' },
   { id: 'panel.browser', keys: ['ctrl+mod+2'], label: 'Show Browser', scope: 'app', menu: 'view', menuLabel: 'Browser', command: 'panel-browser' },
   { id: 'panel.diff', keys: ['ctrl+mod+3'], label: 'Show Changes', scope: 'app', menu: 'view', menuLabel: 'Changes', command: 'panel-diff' },
-  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Terminal', scope: 'app', menu: 'view', menuLabel: 'Terminal', command: 'panel-terminal' },
+  { id: 'panel.terminal', keys: ['ctrl+mod+4'], label: 'Show Shell', scope: 'app', menu: 'view', menuLabel: 'Shell', command: 'panel-terminal' },
   { id: 'panel.details', keys: ['ctrl+mod+5'], label: 'Show Opened', scope: 'app', menu: 'view', menuLabel: 'Opened', command: 'panel-details' },
   // IDX-1265: the chat's Details (environment, context, limits, what it used, tool servers, outputs). ⌃⌘6 was free.
   { id: 'panel.info', keys: ['ctrl+mod+6'], label: 'Show Details', scope: 'app', menu: 'view', menuLabel: 'Details', command: 'panel-info' },

@@ -22,9 +22,26 @@ describe('ticket 1563: the pinned app master row', () => {
     renderWithIdx(<Sidebar />, { client, state: { ...ready, projects: { p1: project }, sessions: {}, windowProjectIds: ['p1'], activeProjectId: null } });
     const row = await screen.findByRole('button', { name: new RegExp(MASTER_CHAT.appMaster.row.label) });
     expect(row).toHaveAttribute('data-app-master-row');
-    await waitFor(() => expect(within(row).getByText('4 open')).toBeTruthy());
+    await waitFor(() => expect(within(row).getByLabelText('4 open across all projects')).toHaveTextContent('4 open'));
     const search = screen.getByRole('button', { name: /^Search/ });
     expect(search.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('IDX-1611: the figure names its scope, and a slow old answer never overwrites a newer one', async () => {
+    let n = 0;
+    const slow: Array<(v: { open: number; needsYou: number; done: number }) => void> = [];
+    const client = createFakeHost({ 'work.counts': () => { n += 1; return n === 1 ? new Promise((r) => { slow.push(r as never); }) : { open: 9, needsYou: 0, done: 0 }; } });
+    renderWithIdx(<AppMasterRow />, { client, state: ready });
+    // first read is still in flight; an event read answers first
+    await waitFor(() => expect(n).toBe(1));
+    act(() => { client.emit('work.changed', { itemIds: [], at: 0 }); });
+    const row = await screen.findByRole('button', { name: new RegExp(MASTER_CHAT.appMaster.row.label) });
+    await waitFor(() => expect(within(row).getByLabelText('9 open across all projects')).toBeTruthy());
+    await act(async () => { slow[0]!({ open: 297, needsYou: 0, done: 0 }); await Promise.resolve(); });
+    expect(within(row).getByLabelText('9 open across all projects')).toBeTruthy();
+    expect(within(row).queryByLabelText(/297/)).toBeNull();
+    // narrow sidebar: the word is a separate part the container query hides, the number stays
+    expect(row.querySelector('[data-master-open]')?.textContent).toBe('9 open');
+    expect(row.querySelector('[data-open-word]')?.className).toContain('@max-sidebar-narrow:hidden');
   });
   it('is not drawn while the switch is off, and no work call is made', async () => {
     useLabsStore.setState({ snapshot: lab(false), load: 'ready' });

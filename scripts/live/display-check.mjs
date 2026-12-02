@@ -428,12 +428,15 @@ try {
   step('repeat audit self-test');
   // IDX-230 self-test: the repeat audit must see a repeat. Two copies of one phrase are put into the top bar and the composer of the
   // real chat view; REPEATS has to name it (and name nothing before). Otherwise a quietly broken audit would pass every screen.
-  await reset(); await openChat('chat-claude');
-  const before = await M.eval(REPEATS);
-  await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
-  const probed = await M.eval(REPEATS);
-  await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
-  check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
+  // IDX-1609 (QA-19): a failing (or throwing) self-test is ONE failed check; the matrix and the drag sweep still run and report their own results.
+  try {
+    await reset(); await openChat('chat-claude');
+    const before = await M.eval(REPEATS);
+    await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
+    const probed = await M.eval(REPEATS);
+    await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
+    check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
+  } catch (e) { check('repeat audit self-test: ran to the end', false, String(e?.stack ?? e).slice(0, 400)); }
   const all = {};
   const focusAll = {};
   const agg = (globalThis.__agg = {});

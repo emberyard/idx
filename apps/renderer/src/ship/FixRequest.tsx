@@ -15,7 +15,7 @@ export function FixRequestText({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   return (
     <div data-testid="fix-request" data-open={open || undefined}>
-      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="type-meta text-foreground">
+      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="text-foreground">
         <span>Fix request sent</span>
         <span className="text-muted-foreground">{`· ${pr}${of ? `, ${of[1]} of ${of[2]} checks` : ''}`}</span>
       </FoldToggle>

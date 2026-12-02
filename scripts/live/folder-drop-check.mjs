@@ -174,7 +174,7 @@ try {
 
   // ---- 6. terminal keeps typing the path ----
   // The rail's Terminal button only shows the panel. A session (and its .xterm) starts from New terminal, which openTerminal does.
-  const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!(b || window.__idxTest?.actions?.openTerminal); })()`);
+  const termOpen = await M.eval(`(() => { const b = [...document.querySelectorAll('button')].find((x) => /^(Shell|Terminal|New terminal)$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!(b || window.__idxTest?.actions?.openTerminal); })()`);
   check('terminal: the Terminal button is on screen', termOpen === true, { termOpen });
   await M.eval(`if (!document.querySelector('.xterm') && window.__idxTest?.actions?.openTerminal) window.__idxTest.actions.openTerminal()`);
   await until('terminal surface', () => M.eval(`!!document.querySelector('.xterm')`), 8000);

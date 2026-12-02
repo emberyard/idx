@@ -39,7 +39,8 @@ export function useWorkCountsAll(enabled = true): WorkCounts | null {
   useEffect(() => {
     if (!client || !enabled) { setCounts(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.counts', { withChats: true }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    const read = (): void => { const mine = ++seq; void client.call('work.counts', { withChats: true }).then((c) => { if (alive && mine === seq) setCounts(c); }, () => { if (alive && mine === seq) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
     const offChats = onChatChange(client, read);
@@ -56,7 +57,8 @@ export function useWorkCountsByProject(enabled = true): WorkCountsRow[] | null {
   useEffect(() => {
     if (!client || !enabled) { setRows(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.countsByProject', {}).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows(null); }); };
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    const read = (): void => { const mine = ++seq; void client.call('work.countsByProject', {}).then((r) => { if (alive && mine === seq) setRows(r); }, () => { if (alive && mine === seq) setRows(null); }); };
     read();
     const off = client.on('work.changed', read);
     const offChats = onChatChange(client, read);
@@ -90,7 +92,8 @@ export function useWorkCounts(projectId: string | null, enabled = true, withChat
   useEffect(() => {
     if (!client || !enabled || !projectId) { setCounts(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.counts', { projectId, ...(withChats ? { withChats: true } : {}) }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    const read = (): void => { const mine = ++seq; void client.call('work.counts', { projectId, ...(withChats ? { withChats: true } : {}) }).then((c) => { if (alive && mine === seq) setCounts(c); }, () => { if (alive && mine === seq) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
     // Chats on no work item change without a work event: read again now and then (bounded, never per event).
@@ -108,7 +111,8 @@ export function useWorkRows(projectId: string | null, enabled = true, withChats 
   useEffect(() => {
     if (!client || !enabled || !projectId) { setRows(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.list', { ...(projectId === MASTER_CHAT.appMaster.key ? { all: true as const } : { projectId }), includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
+    let seq = 0; // ticket 1611: only the newest answer counts (the 20 s read and the event read overlap; a slow old answer must not overwrite a newer one)
+    const read = (): void => { const mine = ++seq; void client.call('work.list', { ...(projectId === MASTER_CHAT.appMaster.key ? { all: true as const } : { projectId }), includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive && mine === seq) setRows(r); }, () => { if (alive && mine === seq) setRows('failed'); }); };
     read();
     const off = client.on('work.changed', read);
     const offChats = withChats ? onChatChange(client, read) : null;
@@ -145,9 +149,11 @@ export function useReadyForReview(since: number, enabled = true): WorkUpdate[] {
   useEffect(() => {
     if (!client || !enabled) { setRows([]); return undefined; }
     let alive = true;
+    let seq = 0;
     const read = (): void => {
+      const mine = ++seq;
       void client.call('work.updates', { since }).then((r) => {
-        if (!alive) return;
+        if (!alive || mine !== seq) return;
         const seen = new Set<string>();
         const out: WorkUpdate[] = [];
         for (const u of r.groups.flatMap((g) => g.updates).sort((a, b) => b.at - a.at)) {

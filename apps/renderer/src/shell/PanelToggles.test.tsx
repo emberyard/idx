@@ -26,7 +26,7 @@ describe('IDX-1570 header panel group', () => {
     const { store } = renderWithIdx(<PanelToggles />, { state: { ...base, rightPanel: { open: true, tab: 'files' } } });
     act(() => usePaneStore.getState().set('project:p1', openPane(EMPTY_LAYOUT, 'files', { cols: 3, rows: 2 })));
     const names = TOP_BAR.panelToggles.map((t) => PANEL_MENU.tabLabel[t]);
-    expect(names).toEqual(['Details', 'Files', 'Browser', 'Terminal']);
+    expect(names).toEqual(['Details', 'Files', 'Browser', 'Shell']);
     expect([...screen.getByTestId('panel-toggles').querySelectorAll('button[data-panel-toggle]')].map((b) => b.getAttribute('aria-label'))).toEqual(names);
     const files = screen.getByRole('button', { name: 'Files' });
     expect(files).toHaveAttribute('aria-pressed', 'true');
@@ -43,7 +43,7 @@ describe('IDX-1570 header panel group', () => {
     setWidth(2560);
     renderWithIdx(<PanelToggles />, { state: base });
     expect(screen.getByTestId('panel-toggles')).toHaveAttribute('data-labelled');
-    expect(screen.getByRole('button', { name: 'Terminal' }).textContent).toBe('Terminal');
+    expect(screen.getByRole('button', { name: 'Shell' }).textContent).toBe('Shell');
     expect(screen.queryByTestId('panel-more')).toBeNull(); // ticket 1600: no More button
   });
   it('a narrow chat header (the toolbar-fit width) gets icons, so the title keeps its room', () => {
@@ -81,9 +81,9 @@ describe('IDX-1570 header panel group', () => {
     const perm = { id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 };
     const { unmount } = renderWithIdx(<PanelToggles />, { state: { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: waiting }, permissions: { s1: [perm] } } });
     const details = screen.getByRole('button', { name: 'Details' });
-    expect(details.querySelector('[data-needs-dot]')).not.toBeNull();
+    expect(details.querySelector('[data-needs-dot]')).toBeNull();
     expect(details.querySelector('[data-needs-count]')?.textContent).toBe('1');
-    expect(details.querySelector('[data-needs-dot]')?.className).toContain('bg-attn-text');
+    expect(details.querySelector('[data-needs-count]')?.className).toContain('text-attn-text');
     expect(details.querySelector('[data-needs-count]')?.className).not.toMatch(/\bbg-/);
     expect(details.getAttribute('aria-description')).toBe(TOP_BAR.panelMore.needsYou(1));
     unmount();

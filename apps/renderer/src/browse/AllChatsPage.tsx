@@ -55,7 +55,7 @@ function useOutsideChats(path: string | null, on: boolean): { items: AllChatItem
   return { items, more: fresh && hits.more, loadMore: () => read(false), loading: !fresh || hits.loading };
 }
 
-/** ticket 1587: the Priority pill of a chat that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
+/** ticket 1587: the Priority word of a chat (ticket 1617: one quiet style for every priority; High is the stronger ink) that is on the work list; a click opens High / Normal / Low and the choice is the person's. */
 function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
   const client = useClient();
   const [open, setOpen] = useState(false);
@@ -68,7 +68,7 @@ function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
     <DropdownMenu label={W.priorityMenu} align="start" open={open} onOpenChange={setOpen} entries={entries}
       trigger={(p) => (
         <Tooltip label={W.priorityHint(title, word)}>
-          <Button {...p} size="sm" variant={item.priority === 'high' ? 'secondary' : 'quiet'} data-testid="work-priority" data-priority={item.priority} aria-label={W.priorityHint(title, word)}>{word}</Button>
+          <Button {...p} size="sm" variant="quiet" className={item.priority === 'high' ? 'text-foreground' : 'text-muted-foreground'} data-testid="work-priority" data-priority={item.priority} aria-label={W.priorityHint(title, word)}>{word}</Button>
         </Tooltip>
       )} />
   );
@@ -117,10 +117,10 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
       {workOn ? (
         <>
           <span data-col="priority" className="hidden w-24 shrink-0 items-center @2xl/list:flex" onClick={(e: MouseEvent) => e.stopPropagation()}>
-            {link ? <PriorityCell item={link} title={c.title} /> : null}
+            {link ? <PriorityCell item={link} title={c.title} /> : <span data-empty-mark className="type-meta text-muted-foreground">{W.noTicket}</span>}
           </span>
           <span data-col="ticket" className="hidden w-24 shrink-0 truncate type-meta tabular-nums text-muted-foreground @3xl/list:block">
-            {link?.ticket ? <Truncate text={link.ticket} /> : link ? W.noTicket : null}
+            {link?.ticket ? <Truncate text={link.ticket} /> : <span data-empty-mark>{W.noTicket}</span>}
           </span>
         </>
       ) : null}

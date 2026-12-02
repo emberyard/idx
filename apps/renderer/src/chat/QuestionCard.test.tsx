@@ -23,6 +23,16 @@ const count = () => screen.getByTestId('question-count');
 const next = (user: { click: (e: Element) => Promise<void> }) => user.click(screen.getByTestId('question-next'));
 
 describe('question card steps (ticket 1582)', () => {
+  it('IDX-1612: the key-hint line is one unit (words and keys) that the card style hides together until the card has focus', async () => {
+    const { readFileSync } = await import('node:fs'); const { join } = await import('node:path');
+    renderWithIdx(<PermissionCard permission={card('s1k')} active />);
+    const hint = screen.getByTestId('question-keys');
+    expect(hint).toHaveAttribute('data-key-hint');
+    expect(hint.textContent).toMatch(/choose/);
+    const css = readFileSync(join(process.cwd(), 'src/styles.css'), 'utf8');
+    expect(css).toContain('[data-permission-card] :is(kbd, [data-key-hint]) { opacity: 0 !important; }');
+    expect(css).toContain('[data-permission-card]:focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }');
+  });
   it('shows one question at a time with the count and dots; Next is the only way on and the review is reachable', async () => {
     const { user, client } = renderWithIdx(<PermissionCard permission={card('s1a')} active />);
     expect(count()).toHaveTextContent('Question 1 of 4');

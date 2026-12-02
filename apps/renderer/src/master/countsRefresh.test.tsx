@@ -16,12 +16,12 @@ describe('IDX-1587: the "N open" count follows chat changes, not only the 20 s t
     const client = createFakeHost({ 'work.counts': () => ({ open, needsYou: 0, done: 0 }) });
     renderWithIdx(<AppMasterRow />, { client, state: { recentLoad: { status: 'ready', error: null } } });
     const row = await screen.findByRole('button', { name: new RegExp(MASTER_CHAT.appMaster.row.label) });
-    await waitFor(() => expect(within(row).getByText('1 open')).toBeTruthy());
+    await waitFor(() => expect(within(row).getByLabelText('1 open across all projects')).toBeTruthy());
     const reads = (): number => client.calls.filter((c) => c.method === 'work.counts').length;
     const before = reads();
     open = 3;
     act(() => { client.emit('session.event', { sessionId: 's1', type: 'status', status: 'working' }); client.emit('session.event', { sessionId: 's2', type: 'status', status: 'idle' }); });
-    await waitFor(() => expect(within(row).getByText('3 open')).toBeTruthy(), { timeout: MASTER_CHAT.refreshMs / 4 });
+    await waitFor(() => expect(within(row).getByLabelText('3 open across all projects')).toBeTruthy(), { timeout: MASTER_CHAT.refreshMs / 4 });
     expect(reads() - before).toBe(1); // the two events were folded into one read
     expect(MASTER_CHAT.chatChangeDebounceMs).toBeLessThan(MASTER_CHAT.refreshMs);
   });

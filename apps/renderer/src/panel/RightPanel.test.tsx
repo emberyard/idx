@@ -27,7 +27,7 @@ it('every kind is its own group with its own header; Details is not a group', ()
   expect(groupsIn()).toEqual(['browser', 'terminal', 'diff', 'files']);
   // Tabs of different kinds are never mixed in one strip: no tablist holds a kind's name as a tab.
   expect(screen.queryAllByRole('tab')).toEqual([]);
-  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Terminal', 'Changes', 'Files']));
+  expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(expect.arrayContaining(['Browser', 'Shell', 'Changes', 'Files']));
   expect(screen.queryByRole('region', { name: 'Details' })).toBeNull();
   expect(screen.queryByText('details view')).toBeNull();
 });
@@ -72,7 +72,7 @@ it('close: × on a group closes it, the other groups stay, and the last one clos
   await user.click(screen.getByRole('button', { name: 'Close Browser' }));
   expect(groupsIn()).toEqual(['terminal', 'files']);
   expect(usePaneStore.getState().get('project:p1').columns.flatMap((c) => c.stacks.flatMap((s) => s.tabs)).sort()).toEqual(['files', 'info', 'terminal']);
-  await user.click(screen.getByRole('button', { name: 'Close Terminal' }));
+  await user.click(screen.getByRole('button', { name: 'Close Shell' }));
   expect(groupsIn()).toEqual(['files']);
   // Details is still there, so the panel stays open on it; closing the last group leaves only Details.
   await user.click(screen.getByRole('button', { name: 'Close Files' }));
@@ -116,7 +116,7 @@ it('a view draws its tabs in its group header, and the header has expand and clo
   const header = document.querySelector<HTMLElement>('[data-group-header="terminal"]')!;
   expect(within(header).getByRole('tab', { name: 'dev server' })).toBeInTheDocument();
   expect(within(header).getByRole('button', { name: 'Expand' })).toBeInTheDocument();
-  expect(within(header).getByRole('button', { name: 'Close Terminal' })).toBeInTheDocument();
+  expect(within(header).getByRole('button', { name: 'Close Shell' })).toBeInTheDocument();
   expect(header.className).toContain('h-group-header');
   expect(header.className).not.toContain('border-b');
 });
@@ -191,7 +191,7 @@ it('a divider has an 8 px grab area around its 1 px line, a name, and arrow keys
   renderWithIdx(<RightPanel views={views} />, { state: { ...inProject, rightPanel: { open: true, tab: 'browser' } } });
   const dividers = screen.getAllByRole('separator');
   expect(dividers.map((d) => d.getAttribute('aria-orientation')).sort()).toEqual(['horizontal', 'vertical']);
-  expect(dividers.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['Resize Browser and Terminal', 'Resize Terminal and Changes']);
+  expect(dividers.map((d) => d.getAttribute('aria-label')).sort()).toEqual(['Resize Browser and Shell', 'Resize Shell and Changes']);
   for (const d of dividers) { expect(d.className).toMatch(/\b(w-px|h-px)\b/); expect(d.className).toMatch(/hover:bg-ring/); expect(d.firstElementChild?.className).toMatch(/-inset-[xy]-1/); }
 });
 
