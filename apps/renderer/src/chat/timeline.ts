@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -591,6 +591,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   });
   foldCompactions(out);
   foldAgentReplies(out);
+  foldHelperJobs(out, chatTasks(stored));
   foldHookNotices(out);
   foldTaskEnds(out);
   foldRepeatedBlocks(out);
@@ -640,6 +641,42 @@ function foldAgentReplies(out: TimelineItem[]): void {
     out[at] = next;
     out.splice(i, 1);
     i -= 1;
+  }
+}
+
+/** ticket 1599: the row id of a helper's folded commands (the row opens the Agents panel). */
+export const HELPER_JOBS_PREFIX = 'helper-jobs:';
+const helperJobsCache = new WeakMap<NoticePart, { n: number; name: string; item: TimelineItem }>();
+/**
+ * ticket 1599: the end notices of a HELPER'S own shell jobs (tasks whose `parentTaskId` is a helper agent's task) are not rows of the lead chat.
+ * They fold into ONE quiet line per helper ("Helper A ran 14 commands · see them in the Agents panel"), at the place of its first one.
+ * A job whose task the chat does not hold, or with no parent, is the lead's own and stays a row.
+ */
+function foldHelperJobs(out: TimelineItem[], tasks: readonly TaskPart[]): void {
+  const byId = new Map(tasks.map((t) => [t.taskId, t]));
+  const helperOf = (t: TaskPart | undefined): TaskPart | undefined => {
+    const parent = t?.parentTaskId ? byId.get(t.parentTaskId) : undefined;
+    return parent?.taskType === 'local_agent' ? parent : undefined;
+  };
+  const counts = new Map<string, number>();
+  for (const t of tasks) { const h = t.taskType !== 'local_agent' ? helperOf(t) : undefined; if (h) counts.set(h.taskId, (counts.get(h.taskId) ?? 0) + 1); }
+  if (counts.size === 0) return;
+  const placed = new Set<string>();
+  for (let i = 0; i < out.length; i++) {
+    const it = out[i]!;
+    if (it.kind !== 'notice' || it.part.kind !== 'task_done' || !it.part.taskId) continue;
+    const t = byId.get(it.part.taskId);
+    const h = t && t.taskType !== 'local_agent' ? helperOf(t) : undefined;
+    if (!h) continue;
+    if (placed.has(h.taskId)) { out.splice(i, 1); i -= 1; continue; }
+    placed.add(h.taskId);
+    const n = counts.get(h.taskId) ?? 1;
+    const name = (h.purpose ?? h.description ?? '').split('\n')[0]!.trim() || h.subagentType || STEP_ROWS.helperName;
+    const hit = helperJobsCache.get(it.part);
+    if (hit && hit.n === n && hit.name === name) { out[i] = hit.item; continue; }
+    const item: TimelineItem = { kind: 'notice', id: `${HELPER_JOBS_PREFIX}${h.taskId}`, part: { type: 'notice', kind: 'info', title: STEP_ROWS.helperRan(name, n), taskId: h.taskId } };
+    helperJobsCache.set(it.part, { n, name, item });
+    out[i] = item;
   }
 }
 

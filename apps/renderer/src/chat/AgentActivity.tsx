@@ -19,6 +19,8 @@ import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { ReplyBody } from './LongReplyFoldView';
 import { replySummary } from './replySummary';
 import { groupNames, groupTitle, isReplyText, noteRest, taskEnd } from './taskEnds';
+import { JobEndRow, isJobTask } from './JobEndRow';
+import { BACKGROUND_JOBS } from '@idx/protocol/config';
 
 type AgentItem = Extract<TimelineItem, { kind: 'agent' }>;
 
@@ -218,6 +220,11 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
 
 /** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */
 export const isBackgroundReply = (p: NoticePart): boolean => isReplyText(p.kind === 'task_done' ? noticeDetail(p) : undefined);
+/** ticket 1599: the task part a notice belongs to, when the chat still holds it. */
+function taskOfId(messages: readonly { parts: readonly { type: string }[] }[] | undefined, taskId: string): TaskPart | null {
+  for (let i = (messages?.length ?? 0) - 1; i >= 0; i--) for (const p of messages![i]!.parts) if (p.type === 'task' && (p as TaskPart).taskId === taskId) return p as TaskPart;
+  return null;
+}
 /** The name of a background task from its own task part (the description the agent gave it), when the chat has it. */
 function taskDescription(messages: readonly { parts: readonly { type: string }[] }[] | undefined, taskId: string): string | null {
   // ticket 1404: the agent's own words for the job (kept on the task) before its raw command.
@@ -243,8 +250,13 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const end = part.kind === 'task_done' && taskEnd(part).generic ? taskEnd(part) : null;
   const storedName = useIdxOr((s) => (end && sessionId && part.taskId ? taskDescription(s.messages[sessionId], part.taskId) : null), null);
   const taskName = end ? storedName ?? end.name : null;
+  // ticket 1599: a shell job's end (host "Background job ended", the CLI's finished or stopped command) is a step row, never prose or markdown.
+  const jobTask = useIdxOr((s) => (part.kind === 'task_done' && sessionId && part.taskId ? taskOfId(s.messages[sessionId], part.taskId) : null), null);
+  const hostEnd = part.kind === 'task_done' && (part.detail ?? '').startsWith(BACKGROUND_JOBS.copy.endedDetail);
+  const asJob = part.kind === 'task_done' && !(group && group.length > 1) && (isJobTask(jobTask) || (!jobTask && hostEnd));
   const fold = useFold(id ?? null, useFoldDefault('notice') || (reply && openReplies), { disabled: !detail });
   const open = fold.open;
+  if (asJob) return <JobEndRow part={part} task={jobTask} id={id} />;
   if (group && group.length > 1 && part.kind === 'task_done') return <TaskEndGroup parts={group} id={id ?? `task-ends-${group.length}`} sessionId={sessionId} />;
   if (group && group.length > 1) return <HookGroup parts={group} id={id ?? `hooks-${group.length}`} />;
   if (part.kind === 'rewind') return <RewindNotice part={part} />;
