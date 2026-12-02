@@ -1,6 +1,6 @@
 import { CHAT_ACTIONS, CHAT_ACTION_SURFACES, CHAT_STOP, CLI_FEATURES, MENU_DANGER, PUT_AWAY, keysFor } from '#config';
 import { describe, expect, it, vi } from 'vitest';
-import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries } from './chatActions';
+import { buildChatActions, type ChatActionOps, type ChatFacts, chatMenuEntries, coordinatorDraftFacts } from './chatActions';
 
 const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
   sessionId: 's1', cli: 'claude', started: true, live: true, pinned: false, working: false, inFront: true, inViewWindow: false, poppedViewId: null,
@@ -143,5 +143,32 @@ describe('chat actions builder (ticket 529)', () => {
     const o2 = ops();
     get('header', facts({ hasShellBlock: false }), o2)('runShell')?.run();
     expect(o2.runShell).not.toHaveBeenCalled();
+  });
+
+  it('IDX-1587 a CEO or Team Lead chat: no Pin, Archive dimmed with the reason, Pop out, Open beside, Rename and Stop on', () => {
+    const a = get('sidebar', facts({ coordinator: true }));
+    expect(a('pin')).toBeUndefined();
+    expect(a('unpin')).toBeUndefined();
+    expect(a('archive')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.coordinatorArchive });
+    for (const id of ['popOut', 'openColumn', 'rename', 'stop']) expect(a(id), id).toMatchObject({ disabled: false });
+    expect(get('header', facts({ coordinator: true }))('pin')).toBeUndefined();
+    expect(get('sidebar', facts())('pin')).toBeDefined();
+  });
+  it('IDX-1587 a coordinator with no chat yet can leave for its own window; the rest is dimmed with its reason', () => {
+    const o = ops();
+    const a = get('sidebar', coordinatorDraftFacts({ inFront: false, poppedViewId: null, inViewWindow: false }), o);
+    expect(a('popOut')).toMatchObject({ disabled: false });
+    a('popOut')!.run();
+    expect(o.popOut).toHaveBeenCalledTimes(1);
+    expect(a('rename')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.draftRename });
+    expect(a('openColumn')).toMatchObject({ disabled: true, reason: CHAT_ACTIONS.reasons.draftBeside });
+    expect(a('archive')).toMatchObject({ disabled: true });
+    expect(a('stop')).toMatchObject({ disabled: true });
+    expect(a('pin')).toBeUndefined();
+    // already in a window: the same row reads Go to its window / Dock back
+    const b = get('sidebar', coordinatorDraftFacts({ inFront: false, poppedViewId: 'v1', inViewWindow: false }), ops());
+    expect(b('popOut')).toBeUndefined();
+    expect(b('dockBack')).toBeDefined();
+    expect(b('goToWindow')).toBeDefined();
   });
 });

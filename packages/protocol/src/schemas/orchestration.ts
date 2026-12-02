@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, ProjectId, SessionKind } from './entities.js';
+import { EffortId, Id, ProjectId, SessionKind } from './entities.js';
 
 /** IDX-729: orchestration. Children are ordinary chats; this adds the link, the queue and the board. */
 export const OrchChildState = z.enum(['queued', 'working', 'needs_you', 'done', 'failed', 'stuck', 'stopped']);
@@ -92,6 +92,11 @@ export const OrchDelegateParams = z.object({
   allowMetered: z.boolean().optional(),
   /** IDX-1587: a work item the worker joins as owner when its chat starts (a master chat's workers; absent = the app adds one). */
   itemId: Id.optional(),
+  /** IDX-1587 (hand-off): what the lead chose for the worker. The host clamps `mode` (never above the lead's own and the person's default). `images` / `files` are stored files the host already took from the lead chat's own attachments. */
+  effort: EffortId.optional(),
+  mode: z.string().min(1).max(40).optional(),
+  images: z.array(z.string().min(1).max(4096)).max(20).optional(),
+  files: z.array(z.string().min(1).max(4096)).max(20).optional(),
 }).strict();
 export type OrchDelegateParams = z.infer<typeof OrchDelegateParams>;
 

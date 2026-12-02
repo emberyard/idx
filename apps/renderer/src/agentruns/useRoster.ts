@@ -4,8 +4,13 @@ import type { OrchBoard, OrchRow } from '../host/rpc';
 import { useNow } from '../lib/useNow';
 import { useOrchBoard, useOrchestrationOn } from '../orchestration/useBoard';
 import { useIdx } from '../store/context';
-import { useBackgroundCount } from '../chat/backgroundCount';
-import { type RosterCounts, type RosterEntry, jobsOf, rosterCounts, rosterOf } from './roster';
+import { type RosterCounts, type RosterEntry, drawnCounts, rosterCounts, rosterOf } from './roster';
+import { workModel } from '../chat/backgroundGroups';
+import { lastUserAt, plainJobName } from '../chat/backgroundCount';
+import { jobTitle } from '../chat/jobs';
+import { chatTasks } from '../chat/timeline';
+import { useChatAgents } from '../chat/chatAgents';
+import { EMPTY_MESSAGES } from '../store/store';
 import { useChatRuns } from './useRuns';
 import type { AgentRun } from './runs';
 
@@ -28,9 +33,11 @@ export function useChatRoster(chat: string | null): ChatRoster {
   const tick = useNow(live ? RENDERER.clockTickMs : AGENT_ACTIVITY.idleTickMs);
   const now = Math.max(runNow, tick);
   const entries = useMemo(() => rosterOf(runs, rows, { session, profiles, now }), [runs, rows, session, profiles, now]);
-  const bg = useBackgroundCount(chat ?? '');
-  const jobs = jobsOf(bg);
-  const counts = useMemo(() => rosterCounts(entries, jobs), [entries, jobs]);
+  // ticket 1605: the count reads what is DRAWN: the same work model the Work tab draws its extra helper rows and job lists from.
+  const messages = useIdx((s) => (chat ? s.messages[chat] : undefined)) ?? EMPTY_MESSAGES;
+  const procs = useChatAgents(chat ?? '');
+  const model = useMemo(() => workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs]);
+  const counts = useMemo(() => { const d = drawnCounts(entries, model); return rosterCounts(entries, d.jobs, d.extraHelpers); }, [entries, model]);
   return { entries, counts, runs, board, now };
 }
 
