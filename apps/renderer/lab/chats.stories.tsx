@@ -134,7 +134,7 @@ function ChatsScreen({ scene }: { scene: Scene }): ReactNode {
         // ticket 1264 (part 2): two sections of your own, one with chats, one empty (cleared when the story leaves).
         usePrefs.getState().update({ chatSections: [{ id: 'sec1', name: 'Launch week', open: true, chatIds: ['s3', 's8', 's13'] }, { id: 'sec2', name: 'Ideas', open: true, chatIds: [] }] });
       }
-      boot.store.setState(scene === 'sidebar' || scene === 'sections' ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: scene === 'archived' ? 'archived' : null });
+      boot.store.setState(scene === 'sidebar' || scene === 'sections' ? { view: 'chat', activeProjectId: 'p0' } : { view: 'chats', chatsFor: null, chatsOpened: 1, chatsStartFilter: null });
       window.setTimeout(() => {
         if (scene === 'selected') {
           const boxes = [...document.querySelectorAll<HTMLInputElement>('[data-all-chat] input[type="checkbox"]')];

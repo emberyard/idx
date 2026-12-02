@@ -40,21 +40,24 @@ describe('the model panel floats', () => {
     });
   }
 
-  it('ticket 1379: a menu, not a panel: 440 to 640 px wide, at most 440 px tall and half the window, one column with agent chips', async () => {
+  it('ticket 1379: a menu, not a panel: 440 to 640 px wide, at most 440 px tall and half the window, one column; agents are group headings with their mark, no row of agent marks', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
     const box = tray.querySelector('[data-model-tray]') as HTMLElement;
     const w = Number(box.getAttribute('data-menu-width'));
     expect(w).toBeGreaterThanOrEqual(MODEL_SWITCHER.menuMinPx);
     expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
-    expect(box.getAttribute('style')).toContain(`${w}px`);
+    // ticket 1573: the effort panel sits beside the list in a wide window, so the box is the menu plus that panel.
+    expect(box.getAttribute('style')).toContain(`${w + MODEL_SWITCHER.effortPanelPx}px`);
     expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 50]);
     expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
     // One column: no account rail; the agents are a row of marks under the search.
     expect(within(tray).queryByRole('navigation')).toBeNull();
-    const chips = within(tray).getByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel });
-    expect(Array.from(chips.querySelectorAll('[data-switch-agent]')).map((b) => b.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini']);
-    expect(chips.querySelectorAll('svg').length).toBeGreaterThanOrEqual(2);
+    expect(tray.querySelector('[data-switch-agent]')).toBeNull();
+    expect(within(tray).queryByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel })).toBeNull();
+    const heads = Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'));
+    expect(heads).toEqual(['Claude', 'Gemini']);
+    for (const g of Array.from(tray.querySelectorAll('[role="group"][aria-label]'))) expect(g.querySelector('svg, [data-cli-mark]')).not.toBeNull();
     // The same family as the other menus: radius, border and shadow tokens.
     const pop = tray.closest('[data-kit="popover"]') as HTMLElement;
     for (const cls of ['rounded-lg', 'border-popover-border', 'bg-popover', 'shadow-menu']) expect(pop.className).toContain(cls);
@@ -77,18 +80,38 @@ describe('the model panel floats', () => {
     expect(within(tray).getByRole('option', { name: /^Fam A 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull();
   });
 
-  it('ticket 1388: the effort row is the model in use\'s, never the hovered one; a model with none shows the dimmed row', async () => {
+  it('ticket 1573: the effort panel is beside the list, for the highlighted model; a model with none shows only the note', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
-    const effort = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
+    const panel = tray.querySelector('[data-effort-panel]') as HTMLElement;
+    expect(panel.tagName).toBe('ASIDE');
+    expect(panel.parentElement!.firstElementChild!.contains(tray.querySelector('[data-model-scroll]'))).toBe(true); // the list is the first column
+    const effort = within(panel).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
     expect(within(effort).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
     expect(within(effort).getByRole('radio', { name: 'Medium' })).toHaveAttribute('aria-checked', 'true');
+    expect(panel.querySelector('[data-effort-model]')!.textContent).toBe('Fam A 5.5');
     await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
-    expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument(); // unchanged by the hover
-    expect(tray.querySelector('[data-effort-none]')).toBeNull();
+    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull(); // follows the highlighted model; this one takes no effort
+    expect(tray.querySelector('[data-effort-panel]')!.textContent).toContain(MODEL_SWITCHER.copy.effortPanel.note);
   });
 
-  it('ticket 1388: picking another model keeps the menu open and moves the tick and the effort row; a model with no effort shows the dimmed line', async () => {
+  it('ticket 1573: in a window too narrow for both, the effort levels sit under the list and only for a model that takes effort', async () => {
+    const was = window.innerWidth;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+    try {
+      const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
+      const tray = await openModelTray(user);
+      const under = tray.querySelector('[data-switch-options]') as HTMLElement;
+      expect(under.tagName).toBe('DIV');
+      expect(tray.querySelector('aside')).toBeNull();
+      expect(within(under).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument();
+      expect(under.compareDocumentPosition(tray.querySelector('[data-model-scroll]') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // the list comes first
+      await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
+      expect(tray.querySelector('[data-switch-options]')).toBeNull();
+    } finally { Object.defineProperty(window, 'innerWidth', { configurable: true, value: was }); }
+  });
+
+  it('ticket 1388: picking another model keeps the menu open and moves the tick; a click on the model in use closes', async () => {
     const client = host();
     const { user } = renderWithIdx(<Composer />, { client, state: draft() });
     const tray = await openModelTray(user);
@@ -96,32 +119,21 @@ describe('the model panel floats', () => {
     expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).not.toBeNull(); // still open
     await vi.waitFor(() => expect(within(tray).getByRole('option', { name: /Fam H 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull());
     expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
-    const none = tray.querySelector('[data-effort-none]') as HTMLElement;
-    expect(none.textContent).toBe(MODEL_SWITCHER.copy.effortNone);
-    // The row is the same height with and without levels.
-    expect(none.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuEffortPx}px`);
-    // A click on the model already in use closes.
     await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
     expect(screen.queryByRole('dialog', { name: MODEL_SWITCHER.copy.label })).toBeNull();
   });
 
-  it('ticket 1388: the menu keeps one width and one height across agent chips and picks; the list scrolls inside and ends with room above the footer', async () => {
+  it('ticket 1388: the menu keeps one width and one height across picks; the list scrolls inside', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
     const tray = await openModelTray(user);
     const box = tray.querySelector('[data-model-tray]') as HTMLElement;
     const size = () => [box.getAttribute('data-menu-width'), box.getAttribute('data-menu-height'), box.getAttribute('style')];
     const before = size();
-    await user.click(within(tray).getByRole('button', { name: 'Gemini' }));
-    expect(size()).toEqual(before);
-    await user.click(within(tray).getByRole('button', { name: 'Claude' }));
-    expect(size()).toEqual(before);
     await user.click(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
     expect(size()).toEqual(before);
     const scroller = box.querySelector('[data-model-scroll]') as HTMLElement;
-    const footer = box.querySelector('[data-switch-options]') as HTMLElement;
-    expect(scroller.className).toMatch(/\bpb-3\b/); // the last row (Add an agent) clears the footer
+    expect(scroller.className).toMatch(/\bpb-3\b/); // the last row clears the bottom edge
     expect(scroller.className).toMatch(/\bflex-1\b/);
-    expect(scroller.nextElementSibling).toBe(footer);
   });
 
   it('ticket 1388: the agent\'s own name is not repeated on its rows under its heading', () => {

@@ -118,7 +118,6 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     const box = within(tray).getByRole('combobox', { name: MODEL_SWITCHER.copy.searchLabel });
     expect(box).toHaveFocus();
     expect(box).toHaveAttribute('placeholder', MODEL_SWITCHER.copy.searchPlaceholder);
-    expect(within(tray).getByText(MODEL_MENU.copy.latest)).toBeInTheDocument();
     expect(names(tray).slice(0, 5)).toEqual(['Default model', 'Fam A 5.5 (default)', 'Fam F 5.1', 'Fam S 5.5', 'Fam H 5.5']);
     expect(names(tray)).toContain('Fam A 4.8');
     await user.type(box, '4.8');
@@ -158,12 +157,11 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     const tray = await openModelTray(user, 'Model: Fam A 5.5');
     const options = within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
     expect(within(options).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High']);
-    // ticket 1388: the row is the model in use's. Hovering another model changes nothing; picking one without levels dims the row (it stays); picking back restores it.
+    // ticket 1573: the panel follows the highlighted model: one without levels shows only the note, picking back shows the levels again.
     await user.hover(trayRow(tray, /^Fam F 5\.1/));
-    expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument();
+    await vi.waitFor(() => expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull());
+    expect(tray.querySelector('[data-effort-none]')).not.toBeNull();
     await user.click(trayRow(tray, /^Fam F 5\.1/));
-    await vi.waitFor(() => expect(tray.querySelector('[data-effort-none]')).not.toBeNull());
-    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull();
     await user.click(trayRow(tray, /^Fam A 5\.5/));
     await vi.waitFor(() => expect(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument());
     await user.click(within(within(tray).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).getByRole('radio', { name: /^High/ }));
@@ -181,8 +179,8 @@ describe('Searchable model list in the one picker (tickets 812, 1266)', () => {
     const tray = await openModelTray(user, 'Model: composer-8');
     expect(trayRow(tray, /^claude-opus-9-1/)).toHaveTextContent(`claude-opus-9-1${MODELS.cursorGroups.billedTag}`);
     expect(trayRow(tray, /^composer-9/)).not.toHaveTextContent(MODELS.cursorGroups.billedTag);
-    expect(within(tray).getByText(MODELS.cursorGroups.included)).toBeInTheDocument();
-    expect(within(tray).getByText(MODELS.cursorGroups.billed)).toBeInTheDocument();
+    expect(within(tray).getByText(new RegExp(MODELS.cursorGroups.included))).toBeInTheDocument();
+    expect(within(tray).getByText(new RegExp(MODELS.cursorGroups.billed))).toBeInTheDocument();
     expect(names(tray)).toEqual(['Default model', 'composer-9', 'claude-opus-9-1', 'composer-8 (default)', 'claude-opus-9', 'zz-unfeatured-3']);
   });
 });

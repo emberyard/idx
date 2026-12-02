@@ -38,6 +38,7 @@ export const LAB_HOMES = {
   'chats.auto-park': 'data',
   'chats.gemini-terminal': 'profiles',
   'chats.started-elsewhere': 'data',
+  'app.signals': 'data',
   'chats.started-agents': 'general',
   'master.chat': 'general',
   'chats.context-changes': 'general',
@@ -57,7 +58,7 @@ export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
 
 /** Drawn by their own card, so the placed list does not draw a second switch. */
-export const LAB_ALREADY_DRAWN = ['settings.cli-bridge'] as const;
+export const LAB_ALREADY_DRAWN = ['settings.cli-bridge', 'app.signals'] as const;
 
 export const labHome = (id: string): LabHome | 'labs' => (id in LAB_HOMES ? LAB_HOMES[id as LabHomeId] : 'labs');
 /**
@@ -135,6 +136,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'started-agents', name: 'Agents a chat started', line: 'Lanes a chat ran on its own, under that chat, with their last status.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-agents' }, defaultOn: true, show: show('general') },
   { id: 'work-list', name: 'Work list', line: 'A list of pieces of work kept outside any chat, with what needs you.', group: 'chats', control: { kind: 'lab', labId: 'master.chat' }, defaultOn: true, show: show('general') },
   { id: 'elsewhere', name: 'Chats started elsewhere', line: 'Lists chats each agent saved outside the app.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-elsewhere' }, defaultOn: true, show: show('data') },
+  { id: 'signals', name: 'Anonymous usage counts', line: 'Daily counts of which features are used. Never chats, files or names.', group: 'chats', control: { kind: 'lab', labId: 'app.signals' }, defaultOn: true, show: show('data', 'usageSignals', 'Anonymous usage counts') },
   { id: 'snapshots', name: 'Reply snapshots', line: 'Saves the project folder before and after each reply, so a reply can be undone.', group: 'chats', control: { kind: 'lab', labId: 'files.turn-snapshots' }, defaultOn: true, show: show('data') },
   { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'needs', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: false, reason: 'Moving chats out of your lists needs your yes.', show: show('data') },
   // Ticket 1382: on by default. Limits keep it safe without a prompt (a day-old chat, a crash loop, a chat stopped by you stay put).

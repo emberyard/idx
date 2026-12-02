@@ -211,7 +211,7 @@ try {
 
     // Under 1100px the sidebar is an icon rail; the full list opens over the page.
     if (!(await M.eval(`(() => { const e = document.querySelector('[data-project-row]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })()`))) {
-      await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open sidebar')?.click()`);
+      await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Toggle sidebar')?.click()`);
       await until('sidebar over the page', () => M.eval(`(() => { const e = document.querySelector('[data-project-row]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })()`), 8000);
     }
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));

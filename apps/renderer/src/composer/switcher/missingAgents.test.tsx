@@ -62,10 +62,9 @@ describe('pickerProfiles (pure)', () => {
 });
 
 describe('model picker on a Mac with only Claude and Gemini', () => {
-  it('shows chips for Claude and Gemini only, never asks the missing agents for models, and offers one quiet Add an agent', async () => {
+  it('lists models of Claude and Gemini only, never asks the missing agents for models, and offers one quiet Add an agent', async () => {
     const { tray, client } = await open();
-    const chips = within(tray).getByRole('group', { name: C.scopeLabel });
-    await waitFor(() => expect(within(chips).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([C.scopeAll, 'Claude', 'Gemini']));
+    await waitFor(() => expect(Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini']));
     const asked = client.calls.filter((c) => c.method === 'account.models').map((c) => (c.params as { id: string }).id);
     expect(asked).not.toEqual(expect.arrayContaining(['cx']));
     expect(asked.some((id) => ['cx', 'gk', 'cur', 'kimi', 'oc'].includes(id))).toBe(false);

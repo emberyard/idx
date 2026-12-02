@@ -82,6 +82,8 @@
     "./context-intel": { "@idx/source": "./src/context-intel.ts", "types": "./dist/context-intel.d.ts", "default": "./dist/context-intel.js" },
     "./config-jira": { "@idx/source": "./src/config-jira.ts", "types": "./dist/config-jira.d.ts", "default": "./dist/config-jira.js" },
     "./jira-links": { "@idx/source": "./src/jira-links.ts", "types": "./dist/jira-links.d.ts", "default": "./dist/jira-links.js" },
+    "./config-signals": { "@idx/source": "./src/config-signals.ts", "types": "./dist/config-signals.d.ts", "default": "./dist/config-signals.js" },
+    "./signals": { "@idx/source": "./src/signals.ts", "types": "./dist/signals.d.ts", "default": "./dist/signals.js" },
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
     "./config-usage-timeline": { "@idx/source": "./src/config-usage-timeline.ts", "types": "./dist/config-usage-timeline.d.ts", "default": "./dist/config-usage-timeline.js" },
     "./usage-timeline": { "@idx/source": "./src/usage-timeline.ts", "types": "./dist/usage-timeline.d.ts", "default": "./dist/usage-timeline.js" },

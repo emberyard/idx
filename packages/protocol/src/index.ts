@@ -52,6 +52,8 @@ export * from './jira-links.js';
 export * from './config-phone-v2.js';
 export * from './config-allow-all-safe.js';
 export * from './config-time-ledger.js';
+export * from './config-signals.js';
+export * from './signals.js';
 export * from './config-usage-timeline.js';
 export * from './config-acp-agents.js';
 export * from './config-remote-host.js';

@@ -9,9 +9,6 @@ import { pinnedChatIds } from './pinned';
 import { isSettled, SETTLE_RULE, type SettleFacts } from './settled';
 import { Sidebar } from './Sidebar';
 
-// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
-
 const now = Date.now();
 const DAY = 24 * 60 * 60_000;
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
@@ -84,6 +81,7 @@ describe('ticket 1264 Settled', () => {
     expect(document.querySelector('[data-sidebar-section="other-projects"] [data-chat-row="e"]')).not.toBeNull();
   });
   it('the list ends with the All chats row, which opens the All chats page', async () => {
+    usePrefs.getState().update({ sidebarSide: 'chats' });
     const user = userEvent.setup();
     const { store } = renderWithIdx(<Sidebar />, { state });
     await user.click(screen.getByTestId('sidebar-view-all-chats'));

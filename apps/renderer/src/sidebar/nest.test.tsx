@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { LEAD } from '@idx/protocol/config-lead';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
 import { TryRows, laneNames } from '../compare/TryRows';
@@ -10,9 +10,6 @@ import { renderWithIdx } from '../test/render';
 import { parseNestFolds, usePrefs } from '../theme/prefs';
 import { childStatus, nestDefaultOpen, nestDot, nestedUnder, nestOpen, setNestFold, setWorkerLinks, workersUnder } from './nest';
 import { Sidebar } from './Sidebar';
-
-// ticket 1571: these fixtures hold chats idle for days; the tuck-away rule has its own tests (store/tuckAway.test.ts, sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 // IDX-1329: a lead chat's workers and a try's runs are listed under their parent, one level in, with a fold, a count and a rolled-up dot.
 const ready = { recentLoad: { status: 'ready' as const, error: null } };

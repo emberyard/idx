@@ -1,6 +1,5 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { usePrefs } from '../theme/prefs';
+import { describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
@@ -8,9 +7,6 @@ import { Sidebar } from '../sidebar/Sidebar';
 import { DEFAULT_NAV } from '../store/nav';
 import { buildTimeline, imageNames } from './timeline';
 import { Transcript } from './Transcript';
-
-// ticket 1571: this fixture holds chats idle for a long time; the tuck-away rule has its own tests (sidebar/tuckAway.test.tsx).
-beforeEach(() => { usePrefs.getState().update({ tuckAwayDays: 0 }); });
 
 /**
  * Rahul's v0.1.16 sandbox chat as v0.1.16 stored it (ids, roles, part shapes and order kept; words redacted): two

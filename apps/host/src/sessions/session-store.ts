@@ -171,6 +171,8 @@ export class SessionStore {
   readonly search: ChatSearchIndex;
   /** A stored user or assistant line with text: the past-chats index can read the new bytes. */
   onChatText: ((sessionId: string) => void) | undefined;
+  /** Ticket 1583: a chat row was just stored (for the anonymous daily counts; the session's id and kind only are read). */
+  onCreated: ((s: Session) => void) | undefined;
   constructor(private readonly db: Db) { this.search = new ChatSearchIndex(db); }
 
   insertSession(s: Session): void {
@@ -181,6 +183,7 @@ export class SessionStore {
       s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.lastActivityAt ?? null, s.pinned ? 1 : 0, s.archived ? 1 : 0,
       s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null,
     );
+    try { this.onCreated?.(s); } catch { /* a count must never break a chat */ }
   }
 
   getSession(id: string): Session | undefined {

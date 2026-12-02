@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { makeProfile, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Composer } from './Composer';
-import { fittedLabelMin, groupRoom, hintFits, type PickerBox, shrinkWeights, type ToolbarBox } from './toolbarFit';
+import { fittedLabelMin, groupRoom, hintFits, measureToolbar, type PickerBox, shrinkWeights, type ToolbarBox } from './toolbarFit';
 
 const state = {
   activeProjectId: 'p1',
@@ -103,6 +103,57 @@ describe('measureToolbar (responsive matrix regression)', () => {
     // Room beside the chips: 650 - (36 + 84); the chips need 315. Counted twice (old) they did not fit and the model lost its name.
     expect((model as HTMLElement).dataset.iconOnly).toBeUndefined();
     bar.remove();
+  });
+});
+
+describe('ticket 1573: the account chip gives way to its mark and percent, then to its mark', () => {
+  /** A toolbar of the account chip (mark 20, name 60, " left · 4d" 50, "74%" 30, chevron 16) and the model chip (mark 20, name 90). Widths follow what is displayed. */
+  const build = (content: number) => {
+    const bar = document.createElement('div');
+    bar.innerHTML = '<div data-trail><button data-picker="account"><i></i><span data-picker-label></span><span data-account-figure>74%<span data-picker-extra></span></span><b></b></button>'
+      + '<button data-picker="model"><i></i><span data-picker-label></span><b></b></button><div data-actions></div></div>';
+    document.body.append(bar);
+    const shown = (el: Element | null) => (el && (el as HTMLElement).style.display !== 'none' ? 1 : 0);
+    const account = bar.querySelector<HTMLElement>('[data-picker=account]')!;
+    const model = bar.querySelector<HTMLElement>('[data-picker=model]')!;
+    const wAccount = () => 20 + 16 + shown(account.querySelector('[data-picker-label]')) * 60 + shown(account.querySelector('[data-account-figure]')) * (30 + shown(account.querySelector('[data-picker-extra]')) * 50);
+    account.getBoundingClientRect = () => ({ width: wAccount() }) as DOMRect;
+    account.querySelector<HTMLElement>('[data-picker-label]')!.getBoundingClientRect = () => ({ width: shown(account.querySelector('[data-picker-label]')) * 60 }) as DOMRect;
+    Object.defineProperty(account.querySelector('[data-picker-label]')!, 'scrollWidth', { value: 60 });
+    model.getBoundingClientRect = () => ({ width: 126 }) as DOMRect;
+    model.querySelector<HTMLElement>('[data-picker-label]')!.getBoundingClientRect = () => ({ width: 90 }) as DOMRect;
+    Object.defineProperty(model.querySelector('[data-picker-label]')!, 'scrollWidth', { value: 90 });
+    bar.querySelector<HTMLElement>('[data-actions]')!.getBoundingClientRect = () => ({ width: 40 }) as DOMRect;
+    const trail = bar.querySelector<HTMLElement>('[data-trail]')!;
+    trail.getBoundingClientRect = () => ({ width: wAccount() + 126 + 40 }) as DOMRect;
+    Object.defineProperty(bar, 'clientWidth', { value: content });
+    Object.defineProperty(bar, 'scrollWidth', { get: () => wAccount() + 126 + 40 + 8 });
+    Object.defineProperty(trail, 'clientWidth', { value: content });
+    Object.defineProperty(trail, 'scrollWidth', { get: () => wAccount() + 126 + 40 + 8 });
+    measureToolbar(bar);
+    const out = { account, label: account.querySelector<HTMLElement>('[data-picker-label]')!, extra: account.querySelector<HTMLElement>('[data-picker-extra]')!, figure: account.querySelector<HTMLElement>('[data-account-figure]')!, model };
+    return { ...out, done: () => bar.remove() };
+  };
+  it('roomy: name, percent and time all show', () => {
+    const t = build(500);
+    expect(t.account.dataset.iconOnly).toBeUndefined();
+    expect(t.extra.style.display).toBe('');
+    t.done();
+  });
+  it('short on room: the name and the words give way first (mark and percent stay)', () => {
+    const t = build(300); // full is 20+16+60+80 + 126 + 40 + 8 = 350; without name and words 20+16+30 + 126 + 48 = 240
+    expect(t.account.dataset.iconOnly).toBe('true');
+    expect(t.label.style.display).toBe('none');
+    expect(t.extra.style.display).toBe('none');
+    expect(t.figure.style.display).toBe('');
+    expect(t.model.dataset.iconOnly).toBeUndefined(); // the account gives way before the model chip loses its name
+    t.done();
+  });
+  it('shorter still: only the mark is left', () => {
+    const t = build(200);
+    expect(t.account.dataset.iconOnly).toBe('mark');
+    expect(t.figure.style.display).toBe('none');
+    t.done();
   });
 });
 

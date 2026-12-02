@@ -74,14 +74,13 @@ async function seed() {
   // IDX-474: a Grok and a Cursor chat beside the Claude and Gemini ones, so the CLI identity mark shows in a mixed list.
   sess('00000000-0000-4000-8000-000000000010', alpha, 'Port the parser to Grok', 4 * H, 0, 'idle', { kind: 'grok' });
   sess('00000000-0000-4000-8000-000000000011', alpha, 'Cursor: tidy the settings page copy', 6 * H, 0, 'idle', { kind: 'cursor' });
-  // ticket 1571: kept under 24 h so the default tuck-away rule leaves these rows listed.
-  sess('00000000-0000-4000-8000-000000000004', alpha, 'Why is the build slow when nothing changed since yesterday afternoon', 22 * H);
+  sess('00000000-0000-4000-8000-000000000004', alpha, 'Why is the build slow when nothing changed since yesterday afternoon', 26 * H);
   sess('00000000-0000-4000-8000-000000000005', beta, 'Hero copy', 40 * 60_000, 0, 'needs_you');
   sess('00000000-0000-4000-8000-000000000006', beta, 'Pricing page', 5 * H, 0, 'idle', { kind: 'gemini', mode: 'auto', preview: 'Compare the three tiers and suggest a name for the middle one' });
   for (let i = 0; i < EXTRA.length; i++) for (let k = 0; k < 4; k++) sess(u(100 + i * 4 + k), ids[NAMES.length + i], ['Plan the week', 'Fix the flaky test', 'Draft the email', 'What changed here?'][k], (i * 4 + k + 1) * 0.7 * H);
-  sess('00000000-0000-4000-8000-000000000007', gamma, 'Meeting summary', 23 * H);
+  sess('00000000-0000-4000-8000-000000000007', gamma, 'Meeting summary', 30 * H);
   sess('00000000-0000-4000-8000-000000000008', delta, 'Invoice export', 3 * H);
-  sess('00000000-0000-4000-8000-000000000009', eps, 'Changelog', 23.5 * H);
+  sess('00000000-0000-4000-8000-000000000009', eps, 'Changelog', 50 * H);
   db.prepare('UPDATE projects SET last_opened_at = ? WHERE id = ?').run(now - 60_000, alpha);
   for (const [i, q] of [[u(21), 'Name a theme'], [u(22), 'Quick regex question']]) {
     const path = join(DIR, 'sandboxes', i);
@@ -193,7 +192,13 @@ try {
   } else {
     // 1. sections
     // IDX-1433: design v5 has no Needs you section and no "This project" section in a main window: a pinned chat is listed once in Pinned (all projects), then Projects (every open project, the one in front included), then Chats.
-    check('sections in order: Pinned, Projects, Chats (no Needs you or This project section)', JSON.stringify(await sections(C)) === JSON.stringify(['pinned', 'other-projects', 'quick-chats']), await sections(C));
+    // ticket 1563: one side at a time (the Chats | Projects switch); Needs you shows only while a chat waits.
+    const side = async (name) => { await C.eval(`document.querySelector('[data-testid=sidebar-switch-${name}]')?.click()`); await until(`side ${name}`, () => C.eval(`document.querySelector('[data-testid=sidebar-switch-${name}]')?.getAttribute('aria-selected') === 'true'`), 4000).catch(() => null); };
+    await side('projects');
+    check('Projects side: Pinned, then Projects (no This project section)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['pinned', 'other-projects']), await sections(C));
+    await side('chats');
+    check('Chats side: the chats with no project in one list', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you' && x !== 'pinned')) === JSON.stringify(['quick-chats']), await sections(C));
+    await side('projects');
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
     await until('alpha chats listed', () => C.eval(`!!document.querySelector('[data-project-row="${ids.alpha}"] [data-chat-row]')`), 5000).catch(() => undefined);
     const pinnedRows = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=pinned] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
@@ -418,7 +423,9 @@ try {
     // IDX-1433: a drag that ends outside the window pops the project out into its own window (main reads the real cursor, which is wherever the machine's pointer is during a run), so that project is in another window after the relaunch; the order of the projects that stay in this window is what must be remembered.
     const keptBefore = orderBefore.side.filter((id) => orderAfter.side.includes(id));
     check('4c after a relaunch the project order in the sidebar is still there', keptBefore.length >= 4 && JSON.stringify(orderAfter.side) === JSON.stringify(keptBefore), { orderBefore, orderAfter });
-    check('after a relaunch Recents still lists the chats with no project', await C.eval(`document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 2`));
+    await C.eval(`document.querySelector('[data-testid=sidebar-switch-chats]')?.click()`);
+    check('after a relaunch the Chats side still lists the chats with no project', await until('chats side', () => C.eval(`document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 2`), 4000).then(() => true, () => false));
+    await C.eval(`document.querySelector('[data-testid=sidebar-switch-projects]')?.click()`);
     // IDX-1433: the fold-of-the-whole-Projects-section save and relaunch checks are retired with the fold itself (see section 3).
 
     // 7. closing a project tab stops its idle chats (ticket 299); the thread stays

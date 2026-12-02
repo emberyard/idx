@@ -515,6 +515,8 @@ export class SessionService {
   pastChatsOn: (() => boolean) | undefined;
   /** A stored user or assistant line: the past-chats index reads new bytes. */
   whenChatText: ((sessionId: string) => void) | undefined;
+  /** Ticket 1583: a chat was stored (the anonymous daily counts). */
+  set whenCreated(fn: ((s: Session) => void) | undefined) { this.store.onCreated = fn; }
   /** Files a turn wrote: copy the ones that count as outputs. */
   keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
   private readonly store: SessionStore;

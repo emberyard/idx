@@ -4686,8 +4686,9 @@ export const TAB_CLOSE = {
 export const CHAT_LIST = {
   /** The line under the Chats group when it is empty. */
   noProjectHelp: 'Chats that are not in a project. Start one with New chat.',
-  perProject: 10,
-  /** How many more rows one "See more" adds. */
+  /** ticket 1580: rows under a project and in the Chats list: the ones that need you, work or are pinned or in front, filled up with the newest to this many (at least 4 show when the project has them). */
+  perProject: 4,
+  /** How many more rows one "See more" adds (the settled group). */
   pageSize: 10,
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
   limits: { perProject: { min: 3, max: 100 } },
@@ -4733,33 +4734,11 @@ export const CHAT_LIST = {
     sortManual: 'Chats: Manual (your order)',
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
-    perProjectHelp: 'How many chats a project lists in the sidebar before Show more. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    perProjectHelp: 'How many chats a project lists in the sidebar before the All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
     reset: 'Reset to default',
   },
 } as const;
-
-/**
- * IDX-1571 (owner, 2 Dec 2026): a chat idle for longer than `defaultDays`, with nothing working in it, is listed inside one closed "N older" fold at the end
- * of its list; a project whose every chat is tucked away shows closed. A display rule from the chat's last activity: no flag is written, nothing is stopped,
- * archived or deleted, and a chat with new activity is back in its list by itself. Never tucked: working, waiting on you, an unread reply, flagged,
- * pinned, snoozed, in front, or listed earlier in this window's life. Settings > Appearance > Chat list > "Tuck away chats idle for"; 0 = Never.
- */
-export const TUCK_AWAY = {
-  defaultDays: 1,
-  /** The choices Settings offers, in order. 0 = Never. */
-  choices: [0, 1, 3, 7] as readonly number[],
-  copy: {
-    label: 'Tuck away chats idle for',
-    help: 'Chats with no activity for this long, and nothing working in them, move into one closed older fold at the end of their list. A project whose chats are all tucked away shows closed. Nothing is stopped, archived or deleted, and a chat comes back by itself on its next activity.',
-    never: 'Never',
-    days: (d: number) => (d === 1 ? '1 day' : `${d} days`),
-    row: (n: number) => `${n} older`,
-    rowHint: 'Chats with no activity for a while. Click to list them.',
-  },
-} as const;
-/** The days in effect: a stored choice, else the default. 0 = Never. */
-export const resolveTuckAwayDays = (raw: number | null | undefined): number => (typeof raw === 'number' && TUCK_AWAY.choices.includes(raw) ? raw : TUCK_AWAY.defaultDays);
 
 /**
  * IDX-1264: the All chats page (main window, never a dialog) and the sidebar's Pinned group. One list of every chat in every project: search,
@@ -4767,7 +4746,8 @@ export const resolveTuckAwayDays = (raw: number | null | undefined): number => (
  */
 export const ALL_CHATS = {
   /** The filters across the top, in order. `active` = working or waiting on you. */
-  filters: ['all', 'active', 'needsYou', 'pinned', 'settled', 'archived'] as const,
+  /** ticket 1580: the page's filters, as the approved mock has them. */
+  filters: ['all', 'app', 'outside', 'needsYou', 'pinned'] as const,
   /**
    * IDX-1264 Settled: a chat settles by itself when it is finished and quiet: nothing running, nothing waiting on you, no reply you have not read, not
    * pinned, flagged, snoozed or in front, and idle for `settleIdleMs` (or its own pull request merged and it stayed quiet `settleMergedQuietMs`). It leaves
@@ -4792,12 +4772,26 @@ export const ALL_CHATS = {
   copy: {
     title: 'All chats',
     summary: (n: number, waiting: number, working: number): string => [n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`, waiting > 0 ? `${waiting} need you` : '', working > 0 ? `${working} working` : ''].filter(Boolean).join(' \u00b7 '),
-    filters: { all: 'All', active: 'Active', needsYou: 'Needs you', pinned: 'Pinned', settled: 'Settled', archived: 'Archived' } as Readonly<Record<'all' | 'active' | 'needsYou' | 'pinned' | 'settled' | 'archived', string>>,
+    filters: { all: 'All', app: 'In the app', outside: 'Outside', needsYou: 'Needs you', pinned: 'Pinned' } as Readonly<Record<'all' | 'app' | 'outside' | 'needsYou' | 'pinned', string>>,
+    /** ticket 1580: the table's columns, the two places a chat can start, and the row actions. */
+    columns: { chat: 'Chat', where: 'Where it started', state: 'State', last: 'Last activity' },
+    where: { app: 'In the app', outside: 'Outside' },
+    outsideHint: 'Started directly in an agent\u2019s own tool',
+    pinToSidebar: 'Pin to sidebar',
+    unpinFromSidebar: 'Unpin from sidebar',
+    scopeLine: (scope: string, n: number): string => `${scope} \u00b7 ${n === 1 ? '1 chat' : `${n.toLocaleString('en-US')} chats`}`,
+    allScope: 'Every project',
+    showing: (shown: number, total: number): string => `Showing ${shown.toLocaleString('en-US')} of ${total.toLocaleString('en-US')} \u00b7 newest first`,
+    moreOutside: 'Show older chats from outside the app',
+    outsideLoading: 'Reading the chats saved outside the app\u2026',
+    /** Shown when the whole-Mac list is off: the page then lists the app\u2019s own chats. */
+    outsideOff: 'Chats started outside the app are not listed. Turn on past-chat search in Settings > Data and privacy to include them.',
+    filterEmpty: (what: string): string => `No ${what.toLowerCase()} chats`,
     filterLabel: 'Show',
     sorts: { recent: 'Recent', name: 'Name', project: 'Project' } as Readonly<Record<'recent' | 'name' | 'project', string>>,
     sortLabel: 'Sort chats',
     sortBy: 'Sort',
-    search: 'Search chats, projects and messages',
+    search: 'Search titles and what they did',
     anyProject: 'Every project',
     projectLabel: 'Project',
     anyCli: 'Every agent',
@@ -4853,7 +4847,7 @@ export const ALL_CHATS = {
     newChatIn: (project: string): string => `New chat in ${project}`,
     pinnedGroup: 'Pinned',
     /** The sidebar's list of chats that belong to no project. */
-    recentsGroup: 'Recents',
+    recentsGroup: 'Chats',
     /** The last row of the sidebar's chat list: how many chats there are, and the door to all of them. */
     allChatsRow: (n: number): string => `All chats \u00b7 ${n}`,
     settledGroup: 'Earlier',
@@ -4885,6 +4879,24 @@ export const CHAT_SECTIONS = {
     undo: 'Undo',
   },
 } as const;
+
+/**
+ * ticket 1563: the Chats | Projects switch at the right end of the sidebar's top row. Chats = the chats with no project, one plain list; Projects = the project
+ * lists. The side used last is remembered. Needs you stays at the top on both sides. A dot on the hidden side only when something there needs the person
+ * (never a finished reply). With less room than `minRoomPx` beside the window buttons, the switch drops to its own row under the top row.
+ */
+export const SIDEBAR_SWITCH = {
+  sides: ['chats', 'projects'] as const,
+  defaultSide: 'projects',
+  label: 'Sidebar side',
+  chats: 'Chats',
+  projects: 'Projects',
+  dotHint: (side: string): string => `${side}: something there needs you`,
+  needsYou: (n: number): string => `Needs you \u00b7 ${n}`,
+  /** Width (px) the switch needs in the top row, after the window buttons and the sidebar button. */
+  minRoomPx: 140,
+} as const;
+export type SidebarSide = (typeof SIDEBAR_SWITCH.sides)[number];
 
 export type AllChatsFilter = (typeof ALL_CHATS.filters)[number];
 export type AllChatsSort = (typeof ALL_CHATS.sorts)[number];
@@ -15395,6 +15407,10 @@ export const MODEL_SWITCHER = {
   rowChromePx: 112,
   /** Starred models shown above the current agent's models when the search is empty. */
   starredAcross: 3,
+  /** Ticket 1573: the effort panel beside the list (wide windows); under the list when the window is narrower than the menu plus this panel. */
+  effortPanelPx: 176,
+  /** Ticket 1573: the account menu's width. */
+  accountMenuPx: 360,
   /** A row the keyboard is on opens to two lines when its name is at least this long (it may be cut on one line). */
   openRowChars: 44,
   /** Rows drawn per agent before "Show all" (search always looks through every row). */
@@ -15475,6 +15491,26 @@ export const MODEL_SWITCHER = {
     accountTip: (label: string, limit: string, act: 'inUse' | 'use' | 'move' | 'show'): string =>
       [label, limit || null, { inUse: 'This chat uses it', use: 'Click to use it', move: 'Click to move this chat to it (asks first)', show: 'Click to see its models' }[act]].filter(Boolean).join(' \u00b7 '),
     accountName: (name: string, limit: string, inUse: boolean): string => [name, limit || null, inUse ? 'in use' : null].filter(Boolean).join(', '),
+    /** Ticket 1573: the account control (its own chip left of the model chip) and its menu. */
+    account: {
+      /** The chip's and the menu's name. */
+      label: 'Account',
+      menuLabel: 'Choose account',
+      /** The chip: "Main \u00b7 74% left" (the name, then what is left; the time to the reset follows when there is room). */
+      chipAria: (name: string, figure: string | null): string => (figure ? `Account: ${name}, ${figure}` : `Account: ${name}`),
+      /** The group of accounts that run on this Mac, and the line on one that has no plan window. */
+      localGroup: 'On this Mac',
+      localMeta: 'local \u00b7 no limit',
+      /** A row: what is left and when the window resets ("35% left \u00b7 resets in 1d 13h"). */
+      left: (leftPercent: number, when: string | undefined): string => (when ? `${leftPercent}% left \u00b7 resets in ${when}` : `${leftPercent}% left`),
+      reached: 'Limit reached',
+      inUse: 'In use',
+      note: 'Higher plans first. Switching an account on a started chat asks first.',
+      rowAria: (name: string, plan: string | null, figure: string, inUse: boolean): string => [name, plan, figure, inUse ? 'in use' : null].filter(Boolean).join(', '),
+    },
+    /** Ticket 1573: the group of local models in the model list, the effort panel's title and its note. */
+    localGroup: 'On this Mac',
+    effortPanel: { title: 'Effort', note: 'Shown only for models that take effort.', for: (model: string): string => model },
     settingsTitle: 'Model picker',
     settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
     settingsShow: 'Show in model picker',
@@ -15952,7 +15988,6 @@ export const SETTINGS_RESET = {
       { keys: ['showLongAnswersInFull'], label: LONG_REPLY.setting.label, show: resetOnOff('showLongAnswersInFull') },
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
-      { keys: ['tuckAwayDays'], label: TUCK_AWAY.copy.label, show: (v) => { const d = resolveTuckAwayDays(v.tuckAwayDays as number | null | undefined); return d === 0 ? TUCK_AWAY.copy.never : TUCK_AWAY.copy.days(d); } },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
       { keys: ['theme'], label: 'Colour scheme', show: (v) => String(v.theme) },
@@ -15971,7 +16006,7 @@ export const SETTINGS_RESET = {
    * a unit test checks that no entry names one. Said here so a new entry is not added by mistake.
    */
   excluded: {
-    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit', 'tuckOpened'] as readonly string[],
+    prefs: ['trustByProject', 'bypassConfirmed', 'alwaysBypassIntroduced', 'modeByProject', 'defaultAccountByProject', 'profileByProject', 'defaultProfileId', 'geminiSignIn', 'newChatCliByProject', 'chatSurfaceByProject', 'chatWidthByProject', 'chatWidthByWindow', 'grokStartByProject', 'accentByProject', 'linkSites', 'turnMarks', 'observerSnooze', 'observerExpect', 'permissionsIntroSeen', 'permissionsSeenGranted', 'permissionsDriftHidden', 'autoParkStamps', 'autoParkConfirmed', 'usageCredit'] as readonly string[],
     /** Sections with no Reset, and why. */
     sections: {
       profiles: 'Accounts: sign-in, folders and credentials are never reset here.',
@@ -15982,7 +16017,7 @@ export const SETTINGS_RESET = {
       about: 'About: nothing to reset.',
     } as Readonly<Record<string, string>>,
     /** Settings that live in the host (not in the preferences this Reset reads) and keep their own controls. */
-    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
+    host: ['sandboxCleanupDays', 'agentProgressSummaries', 'claudeChrome', 'shellMode', 'composerVim', 'notifyAttention', 'notifySound', 'notifyFinished', 'autoContinueInterrupted', 'autoContinueByProject', 'limitAutoContinue', 'tidyEmptyChats', 'phoneAccessDefault', 'workingRules', 'intelFilesEnabled', 'intelFiles', 'usageTracking', 'usageSignals', 'usageSignalsNoticeSeen', 'trackerBaseUrl', 'keepAwake', 'agent paths'] as readonly string[],
   },
   copy: {
     button: (_section: string) => 'Reset this page',
@@ -16521,6 +16556,13 @@ export const LABS = {
       id: 'master.chat', name: 'Work list',
       what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
+      since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+    },
+{
+      // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
+      id: 'app.signals', name: 'Anonymous usage counts',
+      what: 'Sends one small document of anonymous usage counts a day to the IDX website. Never content.',
+      writes: 'Writes signals.json in the IDX data folder (a random install id and the day\'s counts). Sends one HTTPS request a day. Off by DO_NOT_TRACK=1 or IDX_SIGNALS=0.',
       since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
     },
 {

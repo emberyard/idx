@@ -42,6 +42,7 @@ import type { UsageSamples } from './usage/usage-samples.js';
 import type { UsageMonitor } from './usage/usage-monitor.js';
 import type { SupervisorService } from './supervisor/supervisor-service.js';
 import type { TimeLedger } from './time/time-ledger.js';
+import type { SignalsService } from './signals/signals-service.js';
 import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import type { MacPresence } from './phone/mac-presence.js';
@@ -138,6 +139,8 @@ export interface HostServices {
   smoke?: { store: { read(): import('@idx/protocol/observability').SmokeRun[] } } | undefined;
   /** IDX-732 (optional so older test wiring keeps compiling; startHost always passes it). */
   time?: TimeLedger | undefined;
+  /** Ticket 1583: the daily anonymous counts (optional so older test wiring keeps compiling). */
+  signals?: SignalsService | undefined;
   /** ticket 540 (optional so older test wiring keeps compiling; startHost always passes it). */
   usageTimeline?: UsageTimelineService | undefined;
   /** IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then); fed by the same presence samples. */
@@ -263,7 +266,9 @@ export function registerCoreHandlers(
       throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
     }
     if (!s.labs.row(p.id) && !finishedLab(p.id)) throw new RpcError(RpcErrorCode.InvalidParams, `Unknown Labs feature: ${p.id}`);
-    return s.labs.set(p);
+    const next = s.labs.set(p);
+    s.signals?.settingsChanged(); // ticket 1583: switching the counts off in Labs clears what is held at once
+    return next;
   });
   // IDX-460: the chat memory record (IDX-625 interface context.read / context.append). Without the service the RPC is a Conflict.
   const memory = (): ContextLedger => { if (!s.memory) throw new RpcError(RpcErrorCode.Conflict, 'The chat memory record is not available'); return s.memory; };
@@ -355,6 +360,7 @@ export function registerCoreHandlers(
   server.handle('usage.daily', (p) => s.usage?.daily(p.days) ?? []);
   // ticket 540: a registry event (panel, page, menu, shortcut) is counted only while Labs > Usage timeline is on; other ids (frecency) are as before.
   server.handle('usage.event', (p) => {
+    s.signals?.usageEvent(p.featureId); // ticket 1583: a fixed list only; counted before the Labs gate below, which belongs to the local timeline
     if (UsageTimelineService.isRegistered(p.featureId) && !s.labs?.allows(USAGE_TIMELINE.labId)) return ok;
     s.usage?.recordEvent(p.kind, p.featureId, { sessionId: p.sessionId, projectId: p.projectId });
     return ok;
@@ -395,9 +401,12 @@ export function registerCoreHandlers(
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
     return s.time.insights(p.from, p.to);
   });
-  server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); return ok; });
+  server.handle('release.event', (p) => { s.time?.releaseEvent(p.kind, p.version, p.detail); if (p.kind === 'failed') s.signals?.error('update-failed'); return ok; });
+  // Ticket 1583: the daily anonymous counts. Ids from fixed lists only; nothing here takes text.
+  server.handle('signals.feature', (p) => { s.signals?.feature(p.id); return ok; });
+  server.handle('signals.pending', () => s.signals?.pending() ?? { on: false, doc: null });
   server.handle('time.session', (p) => s.time?.session(p.sessionId) ?? { focus: 0, review: 0, agent: 0, wait: 0, waits: 0, since: null });
-  server.handle('time.presence', (p) => { s.time?.presence(p); s.presence?.report(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
+  server.handle('time.presence', (p) => { s.time?.presence(p); try { s.signals?.presence(p); } catch { /* a count */ } s.presence?.report(p); try { s.onPresence?.(p); } catch { /* a convenience */ } return ok; });
   server.handle('time.reset', () => ({ deleted: s.time?.reset() ?? 0 }));
   server.handle('time.export', (p) => {
     if (!s.time) throw new RpcError(RpcErrorCode.Conflict, 'The time ledger is not available');
@@ -574,7 +583,7 @@ export function registerCoreHandlers(
   // IDX-1247: voice notes. `voice.status` / `voice.transcribe` are phone methods; config and the key stay on the Mac.
   const voice = (): VoiceService => { if (!s.voice) throw new RpcError(RpcErrorCode.Conflict, VOICE_NOTES.copy.errors.noEngine); return s.voice; };
   server.handle('voice.status', () => voice().status());
-  server.handle('voice.transcribe', (p) => voice().transcribe(p));
+  server.handle('voice.transcribe', (p) => { s.signals?.feature('voice'); return voice().transcribe(p); });
   server.handle('voice.config', () => voice().config());
   server.handle('voice.save', (p) => voice().save(p));
   server.handle('voice.clearKey', () => voice().clearKey());
@@ -678,10 +687,10 @@ export function registerCoreHandlers(
     ...(s.sessions.lifecycleSettings().view ? { view: () => s.sessions.lifecycleSettings().view!() } : {}),
   }));
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
-  server.handle('session.rewindPlan', (p) => s.sessions.rewindPlan(p.id, p.messageId));
+  server.handle('session.rewindPlan', (p) => { s.signals?.feature('rewind'); return s.sessions.rewindPlan(p.id, p.messageId); }); // ticket 1583: counted when the panel opens
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
   // IDX-625 P1: turn snapshots (Settings ▸ Labs ▸ Turn snapshots).
-  server.handle('session.snapshotPlan', (p) => s.sessions.snapshotPlan(p.id, p.messageId));
+  server.handle('session.snapshotPlan', (p) => { s.signals?.feature('snapshots'); return s.sessions.snapshotPlan(p.id, p.messageId); });
   server.handle('session.snapshotRestore', (p) => s.sessions.snapshotRestore(p.id, p.messageId, p.paths));
   server.handle('session.snapshotFileDiff', (p) => s.sessions.snapshotFileDiff(p.id, p.messageId, p.path));
   server.handle('session.lineWhy', (p) => s.sessions.lineWhy(p.id, p.messageId, p.path, p.side, p.line));
@@ -891,6 +900,7 @@ export function registerCoreHandlers(
   server.handle('settings.set', (p) => {
     const next = s.settings.set(p);
     settingsApplied(Object.keys(p).filter((k) => (p as Record<string, unknown>)[k] !== undefined));
+    s.signals?.settingsChanged(); // ticket 1583: turning the counts off deletes what is held at once
     return next;
   });
   // IDX-932: Reset to default (the CLI server's settings tools and Settings > Connections' Reset).
