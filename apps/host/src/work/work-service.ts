@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT as M, WORK_PRIORITIES, WORK_STATES, type WorkPriority, type WorkState, type WorkUpdateKind } from '@idx/protocol/config-master';
+import { NO_RUNNING, controlChatState, fullRunning, type ChatRunning } from '@idx/protocol/config-control';
 import { childState } from '@idx/protocol/config-orchestration';
 import type { MethodParams, Session, SessionSearchHit, WorkBy, WorkChatRef, WorkCounts, WorkCountsRow, WorkFindRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -25,7 +26,7 @@ export interface WorkDeps {
   /** The chats of a project (every project when undefined), archived ones left out: the source of the rows for chats that are on no work item. */
   chats?: ((projectId: string | null | undefined) => WorkSession[]) | undefined;
   /** What runs inside a chat right now: helpers (sub-agents, workers, detached agents) and background jobs, from the host's own counts. */
-  busy?: ((sessionId: string) => { helpers: number; jobs: number }) | undefined;
+  busy?: ((sessionId: string) => ChatRunning) | undefined;
   /** One line of what a chat last did (`ChatResultReader`, rules only), or null. */
   did: (sessionId: string) => string | null;
   /** The chat full-text index (`ChatSearchIndex`, or its fallback scan). Hits of chats that are not IDX chats are dropped here. */
@@ -43,7 +44,7 @@ interface ItemRow {
 interface LinkRow { work_item_id: string; session_id: string; role: 'owner' | 'helper'; added_at: number }
 interface UpdateRow { id: string; item_id: string; kind: WorkUpdateKind; at: number; project_id: string | null; session_id: string | null; title: string }
 
-type ChatState = 'needs_you' | 'stuck' | 'working' | 'idle';
+type ChatState = 'needs_you' | 'stuck' | 'working' | 'stopped' | 'idle';
 const clip = (s: string, n: number): string => (s.length <= n ? s : `${s.slice(0, Math.max(0, n - 1)).trimEnd()}…`);
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const norm = (s: string | undefined | null): string | null => { const t = (s ?? '').trim(); return t === '' ? null : t; };
@@ -115,16 +116,19 @@ export class WorkService {
 
   private chatState(s: WorkSession, need: WorkNeed | undefined, now: number): ChatState {
     if (s.archived) return 'idle';
-    if (need) return 'needs_you';
-    if (s.status === 'needs_you') return 'needs_you';
-    if (s.status === 'working') return childState({ queued: false, stopped: false, finished: null, status: 'working', lastEventAt: s.lastEventAt, now }) === 'stuck' ? 'stuck' : 'working';
-    // Helpers or background jobs running inside the chat: it is working, never idle (the count the Agents panel and the sidebar badge read).
+    // IDX-1587: the one rule every tool uses (`controlChatState`): the chat's own turn, or a helper, Worker or job verifiably alive now.
+    // Leftover and stale records never count. Only a working turn gone quiet reads Stuck (a work list word).
     const b = this.busyOf(s.id);
-    return b.helpers + b.jobs > 0 ? 'working' : 'idle';
+    const base = controlChatState(s.status, need !== undefined, b.helpers + b.jobs);
+    if (base === 'working' && s.status === 'working' && childState({ queued: false, stopped: false, finished: null, status: 'working', lastEventAt: s.lastEventAt, now }) === 'stuck') return 'stuck';
+    return base;
   }
 
-  private busyOf(id: string): { helpers: number; jobs: number } {
-    try { return this.d.busy?.(id) ?? { helpers: 0, jobs: 0 }; } catch { return { helpers: 0, jobs: 0 }; }
+  /** IDX-1587: the one count of what runs inside a chat (the CLI server reads it too, so every tool gives one state word). */
+  runningOf(id: string): ChatRunning { return this.busyOf(id); }
+
+  private busyOf(id: string): ChatRunning {
+    try { return this.d.busy?.(id) ?? { ...NO_RUNNING }; } catch { return { ...NO_RUNNING }; }
   }
 
   private links(itemId: string): LinkRow[] {
@@ -146,15 +150,15 @@ export class WorkService {
     let last: number | null = null;
     let did: string | null = null;
     let ownerRef: NonNullable<WorkRow['owner']> | null = null;
-    const running = { helpers: 0, jobs: 0 };
+    const running = { ...NO_RUNNING };
     for (const l of links) {
       const s = this.d.session(l.session_id);
       const st = s ? this.chatState(s, needs.get(l.session_id), now) : null;
       chats.push({ sessionId: l.session_id, role: l.role, addedAt: l.added_at, missing: !s, title: s ? s.title : null, state: st });
       if (l.role === 'owner') ownerRef = this.ownerOf(s, l.session_id);
       if (!s) continue;
-      const busy = this.busyOf(l.session_id);
-      running.helpers += busy.helpers; running.jobs += busy.jobs;
+      const busy = fullRunning(this.busyOf(l.session_id));
+      running.helpers += busy.helpers; running.jobs += busy.jobs; running.leftover += busy.leftover; running.stale += busy.stale;
       const a = this.activityOf(s);
       if (last === null || a > last) last = a;
       if (st === 'needs_you' && best !== 'needs_you') { best = 'needs_you'; why = needs.get(l.session_id) ?? 'answer'; }
@@ -232,14 +236,14 @@ export class WorkService {
       const fresh = fin.has(s.id) && st === 'idle';
       if (st === 'idle' && !fresh && this.activityOf(s) < since) continue;
       const busy = this.busyOf(s.id);
-      const state: WorkState = st === 'idle' ? 'open' : st;
+      const state: WorkState = st === 'idle' || st === 'stopped' ? 'open' : st;
       const last = this.activityOf(s);
       out.push({
         id: `chat:${s.id}`, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null,
         createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
         chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
         lastActivityAt: last, did: null, needs: state === 'needs_you' ? (needs.get(s.id) ?? 'answer') : null,
-        onList: false, running: busy, newReply: fresh,
+        onList: false, running: fullRunning(busy), newReply: fresh,
       });
     }
     return out;
@@ -340,13 +344,13 @@ export class WorkService {
     const st = this.chatState(s, need, now);
     const ex = this.excerpt(hit);
     const last = this.activityOf(s);
-    const state: WorkState = st === 'idle' ? 'open' : st;
+    const state: WorkState = st === 'idle' || st === 'stopped' ? 'open' : st;
     return {
       kind: 'chat', id: null, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null,
       createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
       chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
       lastActivityAt: last, did: this.didOf(s.id), needs: state === 'needs_you' ? (need ?? 'answer') : null,
-      onList: false, running: this.busyOf(s.id), newReply: false,
+      onList: false, running: fullRunning(this.busyOf(s.id)), newReply: false,
       matchedOn: 'text', excerpt: ex.text, excerptAt: hit.ts, excerptSessionId: s.id, excerptMessageId: hit.messageId, matches: ex.matches,
     };
   }
