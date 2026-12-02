@@ -571,7 +571,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
   const correctLab = useLab(CORRECT_COURSE.labId);
   const correctPlan = correctionPlan(kind);
-  // IDX-1579: Send now and Correct course live in a menu on the Send button (right-click, press and hold, context-menu key), not as buttons.
+  // ticket 1579: Send now and Correct course live in a menu on the Send button (right-click, press and hold, context-menu key), not as buttons.
   const sendMenuOn = midTurn && !shell && hasContent && !(startBlocks || blocked);
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const holdTimer = useRef<number | null>(null);
