@@ -149,7 +149,7 @@ export function RecoveryScreen({ report }: { report: RecoveryReport }) {
 
   return (
     <div ref={rootRef} tabIndex={-1} data-testid="recovery" data-kind={report.kind} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col bg-background outline-none">
-      <div className="app-drag h-topbar shrink-0 border-b border-border" />
+      <div className="app-drag traffic-row shrink-0 border-b border-border" />
       <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)]">
         <aside className="flex w-sidebar flex-col gap-4 border-r border-border bg-card px-8 py-10">
           <p data-testid="recovery-title" className="section-title">{titleOf(report)}</p>

@@ -52,7 +52,7 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
   if (detail) detailRef.current = detail;
   return (
     <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
-      <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
+      <div className="app-drag traffic-row flex shrink-0 items-center border-b border-border">
         <TrafficInset />
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6">

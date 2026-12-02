@@ -1053,6 +1053,8 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  * keep the plain page.
  */
 :root { --sheet-gap: calc(var(--idx-size-spacing) * 2); }
+/* Ticket 1576: a row that holds the native window buttons: the header's height under the sheet gap, so its centre line is the sheet header's (TRAFFIC_LIGHTS in config-desktop). */
+.traffic-row { box-sizing: border-box; height: calc(var(--idx-size-chat-header) + var(--sheet-gap)); padding-top: var(--sheet-gap); }
 [data-desk] [data-sidebar-edge] { border-right-color: transparent; }
 [data-desk] [data-sheet] {
   margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);

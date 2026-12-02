@@ -50,7 +50,7 @@ export function SidebarToggle() {
 /** ticket 1176 (W2): the docked sidebar's top band: the window buttons' inset, then the sidebar toggle and Back / Forward (28 px buttons, 4 px apart). What waits on you is the Inbox row in the sidebar. */
 export function SidebarBand({ exiting = false }: { exiting?: boolean }) {
   return (
-    <div data-testid="sidebar-band" className="app-drag flex h-topbar shrink-0 items-center gap-1 pr-2">
+    <div data-testid="sidebar-band" className="app-drag traffic-row flex shrink-0 items-center gap-1 pr-2">
       <TrafficInset />
       <SidebarToggle />
       {/* A band that is sliding out must not own the Back / Forward slot: the header's own slot has taken it. */}

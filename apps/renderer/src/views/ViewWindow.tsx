@@ -107,7 +107,7 @@ export function ViewWindow() {
   const g = status ? glyphFor(status, true, lastError) : null;
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
-      <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border pr-3">
+      <header role="banner" className="app-drag traffic-row flex shrink-0 items-center gap-2 border-b border-border pr-3">
         <TrafficInset />
         {chatLoaded ? (
           // ticket 58: a chat's bar IS its session row (title, rename, model/mode, menu): the title shows once.

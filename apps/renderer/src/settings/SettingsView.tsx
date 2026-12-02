@@ -229,7 +229,7 @@ export function SettingsShell() {
     <Dialog open onOpenChange={(o) => { if (!o) actions.closeSettings(); }} title={SETTINGS_NAV.copy.title} hideTitle size="window" initialFocusRef={body}>
       {/* Focus starts on the page body, so opening Settings shows no focus ring and no tooltip on the way back; Tab goes to search. */}
       <div ref={body} tabIndex={-1} data-settings-page data-settings-pane="window" className="flex min-h-0 flex-1 flex-col outline-none">
-        <div data-settings-header className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border bg-sidebar pr-3 pl-2">
+        <div data-settings-header className="app-drag traffic-row flex shrink-0 items-center gap-2 border-b border-border bg-sidebar pr-3 pl-0">
           <TrafficInset />
           <Tooltip label={back} keys="esc" side="bottom">
             <Button look="text" variant="quiet" size="sm" data-testid="settings-back" aria-label={back} className="app-no-drag min-w-0 shrink" onClick={() => actions.closeSettings()}>
