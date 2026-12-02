@@ -374,6 +374,9 @@ export const QUIT_GUARD = {
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
   detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
+  /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, listed under the chats that will stop. */
+  keepsRunningHeader: 'These keep running (IDX does not stop them):',
+  keepsRunningMore: (n: number): string => `and ${n} more`,
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',

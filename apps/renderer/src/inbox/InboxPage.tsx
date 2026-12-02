@@ -25,6 +25,7 @@ import { isLimitText } from '../accounts/limitText';
 import { useAnswered } from './answered';
 import { DoneRow } from './DoneRow';
 import { InboxLimitsLine } from '../activity/InboxLimitsLine';
+import { RunWatchLine } from '../runwatch/RunWatchLine';
 import { HomeMaster } from '../home/HomeMaster';
 import { HomeLinks } from './HomeLinks';
 import { ExtraLine, FinishedLine, GroupHead, NeedsLine, QuietLine, ReadyLine, WorkingLine } from './HomeRows';
@@ -440,6 +441,7 @@ function Body() {
         <header className="flex flex-col gap-1">
           <h1 className="page-title">{C.title}</h1>
           <InboxLimitsLine />
+          <RunWatchLine />
         </header>
         <HomeMaster />
         <CalmEmpty />
@@ -454,6 +456,7 @@ function Body() {
           <header className="flex flex-col gap-1 pt-5 pb-1">
             <h1 className="page-title">{C.title}</h1>
             <InboxLimitsLine />
+          <RunWatchLine />
           </header>
           <HomeMaster />
           <div data-testid="home-list" className="flex min-w-0 flex-col gap-6">

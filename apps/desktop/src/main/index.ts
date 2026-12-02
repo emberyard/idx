@@ -824,6 +824,7 @@ async function main(): Promise<void> {
   // IDX-41/48: one running-chats guard for ⌘Q and for "Restart to Update" (both stop the host mid-turn).
   const confirmStopChats = (confirmButton: string, detail?: string): Promise<boolean> => mayQuit({
     working: () => host.activeChatLabels(),
+    keeps: () => host.keepsRunningLabels(),
     hostDown: () => host.hostDown,
     ...(detail === undefined ? {} : { detail }),
     ask: async (message, text) => {

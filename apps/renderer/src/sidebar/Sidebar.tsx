@@ -34,6 +34,7 @@ import { FrecencyEngine } from './FrecencyEngine';
 import { NestEngine } from './NestRows';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
+import { RunWatchEngine } from '../runwatch/RunWatchEngine';
 import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
@@ -129,6 +130,7 @@ export function Sidebar() {
         {showFilter ? <TurnFilter /> : <TurnReminders />}
         <ObserverEngine />
         <SupervisorEngine />
+        <RunWatchEngine />
         <FrecencyEngine />
         <NestEngine />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}

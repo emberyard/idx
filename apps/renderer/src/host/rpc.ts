@@ -12,7 +12,9 @@ export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
+import type { RunFlag, RunList, RunItem } from '@idx/protocol/run-watch';
 export type { SupervisorFlag, SupervisorList };
+export type { RunFlag, RunList, RunItem };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
 import type { SignalFeature } from '@idx/protocol/config-signals';
 import type { SignalsDoc } from '@idx/protocol/signals';
@@ -432,6 +434,10 @@ export interface RpcMap {
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
   /** ticket 506 */
   'supervisor.list': { params: Record<string, never>; result: SupervisorList };
+  /** ticket 1604 */
+  'running.list': { params: Record<string, never>; result: RunList };
+  'running.stop': { params: { id: string }; result: { stopped: boolean } };
+  'running.clear': { params: { id: string }; result: { cleared: boolean } };
   'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
@@ -771,6 +777,8 @@ export interface EventMap {
   'labs.changed': LabsSnapshot;
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
+  'running.changed': { at: number };
+  'running.flag': { id: string; name: string; sessionId: string | null; projectId: string | null; flag: RunFlag };
   'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;
