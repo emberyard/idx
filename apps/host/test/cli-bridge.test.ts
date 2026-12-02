@@ -101,7 +101,7 @@ class FakeApp {
         if (owner && this.works.some((w) => !w.closed && w.owner?.sessionId === owner.id)) throw new RpcError(RpcErrorCode.Conflict, MASTER_CHAT.copy.ownerHasItem);
         const w: WorkRow = {
           id: `w${this.nextId++}`, title: p.title as string, projectId: (p.projectId as string | undefined) ?? owner?.projectId ?? null, state: 'open', closed: false,
-          priority: (p.priority as 'high' | undefined) ?? 'normal', priorityBy: p.priority ? (p.by as 'master') : 'person', ticket: (p.ticket as string | undefined) ?? null, group: (p.group as string | undefined) ?? null,
+          priority: (p.priority as 'high' | undefined) ?? 'normal', priorityBy: p.priority ? (p.by as 'master') : 'person', ticket: (p.ticket as string | undefined) ?? null, group: (p.group as string | undefined) ?? null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false,
           createdAt: 1, updatedAt: 1, closedAt: null, createdBy: (p.by as 'master') ?? 'person',
           owner: owner ? { sessionId: owner.id, missing: false, title: owner.title, kind: owner.kind, model: owner.model ?? null } : null,
           chats: owner ? [{ sessionId: owner.id, role: 'owner', addedAt: 1, missing: false, title: owner.title, state: 'idle' }] : [], lastActivityAt: null, did: null, needs: null,
@@ -719,7 +719,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
   });
 
   const item = (o: Partial<WorkRow> & { id: string }): WorkRow => ({
-    title: o.id, projectId: 'p1', state: 'open', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'person',
+    title: o.id, projectId: 'p1', state: 'open', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'person',
     owner: null, chats: [], lastActivityAt: null, did: null, needs: null, ...o,
   });
 

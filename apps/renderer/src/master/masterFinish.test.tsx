@@ -29,7 +29,7 @@ const lab = (on: boolean) => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work 
 const project = makeProject({ id: P, name: 'site', kind: 'repo', path: '/code/site' });
 const state = (sessions: Record<string, ReturnType<typeof makeSession>> = {}) => ({ activeProjectId: P, windowProjectIds: [P], projects: { [P]: project }, sessions, sessionsLoad: { [P]: { status: 'ready' as const, error: null } }, recentLoad: { status: 'ready' as const, error: null } });
 const row = (o: Partial<WorkRow> & Pick<WorkRow, 'id' | 'title' | 'state'>): WorkRow => ({
-  projectId: P, closed: o.state === 'done', priority: 'normal', priorityBy: 'person', ticket: null, group: null, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'master',
+  projectId: P, closed: o.state === 'done', priority: 'normal', priorityBy: 'person', ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false, createdAt: 1, updatedAt: 1, closedAt: null, createdBy: 'master',
   owner: { sessionId: `w-${o.id}`, missing: false, title: o.title, kind: 'claude', model: null }, chats: [], lastActivityAt: 1, did: null, needs: null, ...o,
 });
 const NOW = Date.now();
@@ -347,6 +347,29 @@ describe('IDX-1587 finish: the Work column groups by thread name when any item h
     const aside = document.querySelector<HTMLElement>('[data-master-work]')!;
     expect(aside.getAttribute('data-fill')).toBe('true');
     expect(aside.style.width).toBe('');
+  });
+});
+
+describe('IDX-1587 finish: the Work column is not opt-in', () => {
+  it('asks for the chats on no work item too (withChats) for the list and the one count; shows helpers and jobs; a chat row has no priority pill; a new reply reads as New reply, not Needs you', async () => {
+    const rows = [
+      row({ id: 'i1', title: 'On the list', state: 'working' }),
+      row({ id: 'chat:c1', title: 'Active Work - IDX backlog', state: 'working', onList: false, running: { helpers: 3, jobs: 1 }, owner: { sessionId: 'c1', missing: false, title: 'Active Work', kind: 'claude', model: null } }),
+      row({ id: 'chat:c2', title: 'Finished chat', state: 'open', onList: false, newReply: true, owner: { sessionId: 'c2', missing: false, title: 'Finished chat', kind: 'claude', model: null } }),
+    ];
+    const client = createFakeHost({ 'work.list': () => rows, 'work.counts': () => ({ open: 3, needsYou: 0, done: 0 }) });
+    renderWithIdx(<MasterWorkPanel projectId={P} />, { client, state: state() });
+    await screen.findByText('Active Work - IDX backlog');
+    expect(client.calls.find((c) => c.method === 'work.list')?.params).toMatchObject({ projectId: P, withChats: true });
+    expect(client.calls.find((c) => c.method === 'work.counts')?.params).toMatchObject({ projectId: P, withChats: true });
+    expect(document.querySelector('[data-work-head]')?.textContent).toBe('3 open');
+    const chatRow = document.querySelector('[data-work-item="chat:c1"]')!;
+    expect(chatRow.textContent).toContain('3 helpers \u00b7 1 job');
+    expect(chatRow.querySelector('[data-work-priority]')).toBeNull();
+    expect(document.querySelector('[data-work-item="i1"]')!.querySelector('[data-work-priority]')).not.toBeNull();
+    const reply = document.querySelector('[data-work-item="chat:c2"]')!;
+    expect(reply.querySelector('[aria-label="New reply"]')).not.toBeNull();
+    expect(reply.querySelector('[aria-label="Needs you"]')).toBeNull();
   });
 });
 

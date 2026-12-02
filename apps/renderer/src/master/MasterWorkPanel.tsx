@@ -23,7 +23,12 @@ function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
     <li>
       <Row variant="list" size="lg" title={row.title} description={row.did ?? C.noDid}
         leading={<ChatMark kind={look.glyph} label={word || C.groupLabel[row.state]} />}
-        meta={<span data-work-priority={row.priority} className={cn('text-xs', row.priority === 'high' ? 'text-foreground' : 'text-muted-foreground')}>{C.priority[row.priority]}</span>}
+        meta={(
+          <span className="flex items-center gap-2">
+            {row.running.helpers + row.running.jobs > 0 ? <span data-work-running className="text-xs text-muted-foreground">{C.running(row.running.helpers, row.running.jobs)}</span> : null}
+            {row.onList ? <span data-work-priority={row.priority} className={cn('text-xs', row.priority === 'high' ? 'text-foreground' : 'text-muted-foreground')}>{C.priority[row.priority]}</span> : null}
+          </span>
+        )}
         {...(owner ? { onClick: () => void actions.openChat(row.projectId ?? projectId, owner) } : { disabled: true })}
         controlProps={{ 'data-work-item': row.id, 'data-work-state': row.state }} />
     </li>
@@ -37,8 +42,9 @@ function WorkItem({ row, projectId }: { row: WorkRow; projectId: string }) {
  */
 export function MasterWorkPanel({ projectId, fill = false }: { projectId: string; /** In the right panel's Work tab (a narrow window): fills the pane instead of a fixed column. */ fill?: boolean }) {
   const on = useMasterOn();
-  const counts = useWorkCounts(projectId, on);
-  const rows = useWorkRows(projectId, on);
+  // Every chat of the project that works, waits or was active lately counts, whether or not it is on the work list (withChats): the one counts function.
+  const counts = useWorkCounts(projectId, on, true);
+  const rows = useWorkRows(projectId, on, true);
   const groups = useMemo(() => (Array.isArray(rows) ? workGroups(rows, P.doneShown) : []), [rows]);
   if (!on) return null;
   return (

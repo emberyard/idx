@@ -74,12 +74,13 @@ describe('WorkService', () => {
     const needs = new Map<string, WorkNeed>();
     const dids = new Map<string, string>();
     const finished = new Set<string>();
+    const busy = new Map<string, { helpers: number; jobs: number }>();
     const state = { allowed: true };
     const changed: Array<{ itemIds: string[]; at: number }> = [];
     const idx = new ChatSearchIndex(db);
     const svc = new WorkService({
       db, now: env.deps.now, log: () => undefined, allowed: () => state.allowed,
-      session: (id) => sessions.get(id), needs: () => needs, finished: () => finished, did: (id) => dids.get(id) ?? null,
+      session: (id) => sessions.get(id), needs: () => needs, finished: () => finished, chats: (pid) => [...sessions.values()].filter((x) => pid === undefined || x.projectId === pid), busy: (id) => busy.get(id) ?? { helpers: 0, jobs: 0 }, did: (id) => dids.get(id) ?? null,
       searchChats: (q, projectId, limit) => idx.search(q, { limit, ...(projectId ? { projectId } : {}) }),
       changed: (e) => changed.push(e),
     });
@@ -92,7 +93,7 @@ describe('WorkService', () => {
     const say = (id: string, sessionId: string, role: string, t: string, ts = 10): void => {
       db.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run(id, sessionId, role, text(t), ts);
     };
-    return { svc, chat, say, sessions, needs, dids, finished, state, changed, db };
+    return { svc, chat, say, sessions, needs, dids, finished, busy, state, changed, db };
   };
 
   describe('state derivation (never stored)', () => {
@@ -592,6 +593,72 @@ describe('WorkService', () => {
       expect(svc.adoptWorker({ sessionId: 'w', projectId: 'p1', task: 'x' })).toBeNull();
       state.allowed = true;
       expect(svc.list({ all: true })).toEqual([]);
+    });
+  });
+
+  describe('IDX-1587 finish: the list is not opt-in (chats on no work item)', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    it('the owner\'s case: a project of existing chats, none on the work list, one running helpers and jobs: the list shows real work at once', () => {
+      const { svc, chat, busy, needs, finished } = make();
+      const now = env.deps.now();
+      chat('busy', { status: 'idle', lastEventAt: now - 10 * DAY });          // idle, old, but helpers and a job run inside it
+      chat('working', { status: 'working', lastEventAt: now });
+      chat('asks', { lastEventAt: now - 5 * DAY });                           // waits on the person
+      chat('reply', { lastEventAt: now - 9 * DAY });                          // a finished reply nobody looked at
+      chat('recent', { lastEventAt: now - 3_600_000 });
+      chat('old', { lastEventAt: now - 30 * DAY });                           // nothing going on
+      chat('elsewhere', { projectId: 'p2', status: 'working' });
+      busy.set('busy', { helpers: 3, jobs: 1 });
+      needs.set('asks', 'answer');
+      finished.add('reply');
+      expect(svc.list({ projectId: 'p1' })).toEqual([]);                        // the old behaviour (items only) is the default
+      const rows = svc.list({ projectId: 'p1', withChats: true });
+      expect(rows.map((r) => r.id).sort()).toEqual(['chat:asks', 'chat:busy', 'chat:recent', 'chat:reply', 'chat:working']);
+      const by = (id: string) => rows.find((r) => r.id === `chat:${id}`)!;
+      expect(rows.every((r) => r.onList === false && !r.closed)).toBe(true);
+      expect(by('busy')).toMatchObject({ state: 'working', running: { helpers: 3, jobs: 1 }, owner: { sessionId: 'busy' } }); // never idle while helpers run
+      expect(by('asks')).toMatchObject({ state: 'needs_you', needs: 'answer' });
+      expect(by('reply')).toMatchObject({ state: 'open', newReply: true });      // "New reply", not Needs you
+      expect(by('working').state).toBe('working');
+      expect(rows[0]!.state).toBe('needs_you');                                  // the same order as items: what needs the person first
+      // the header counts come from the one counts function and include these rows
+      expect(svc.counts({ projectId: 'p1' })).toEqual({ open: 0, needsYou: 0, done: 0 });
+      expect(svc.counts({ projectId: 'p1', withChats: true })).toEqual({ open: 5, needsYou: 1, done: 0 });
+    });
+
+    it('never the asking chat, a master chat, a shell, an archived chat, or a chat of another project; a chat on an open item is its item\'s row, not a second one', () => {
+      const { svc, chat } = make();
+      chat('self', { role: 'master' as const, status: 'working' });
+      chat('asker', { status: 'working' });
+      chat('sh', { kind: 'shell' as never, status: 'working' });
+      chat('gone', { archived: true, status: 'working' });
+      chat('owned', { status: 'working' });
+      chat('after', { status: 'working' });
+      const item = svc.create({ title: 'Thread', ownerChatId: 'owned' });
+      const ids = svc.list({ projectId: 'p1', withChats: true, exceptChatId: 'asker' }).map((r) => r.id);
+      expect(ids.sort()).toEqual([item.id, 'chat:after'].sort());
+      svc.update({ id: item.id, closed: true });
+      expect(svc.list({ projectId: 'p1', withChats: true, exceptChatId: 'asker' }).map((r) => r.id)).toContain('chat:owned'); // a closed item no longer stands for its chat
+      expect(svc.counts({ projectId: 'p1', withChats: true, exceptChatId: 'asker' }).open).toBe(2);
+    });
+
+    it('an item whose chat has helpers or jobs running is working, not open; its row counts them; a finished unread reply is New reply on the item row too', () => {
+      const { svc, chat, busy, finished } = make();
+      chat('a');
+      const row = svc.create({ title: 'Export', ownerChatId: 'a' });
+      expect(svc.get(row.id)).toMatchObject({ state: 'open', running: { helpers: 0, jobs: 0 }, newReply: false });
+      busy.set('a', { helpers: 0, jobs: 2 });
+      expect(svc.get(row.id)).toMatchObject({ state: 'working', running: { helpers: 0, jobs: 2 } });
+      busy.delete('a');
+      finished.add('a');
+      expect(svc.get(row.id)).toMatchObject({ state: 'open', newReply: true });
+    });
+
+    it('a failing busy lookup never breaks the list (the count reads as none)', () => {
+      const { svc, chat } = make();
+      chat('a', { status: 'working' });
+      (svc as unknown as { d: { busy: () => never } }).d.busy = () => { throw new Error('not ready'); };
+      expect(svc.list({ projectId: 'p1', withChats: true })).toHaveLength(1);
     });
   });
 });

@@ -6,7 +6,7 @@ import type { MethodParams, Session, SessionSearchHit, WorkBy, WorkChatRef, Work
 import type { Db } from '../db/database.js';
 
 /** The part of a chat the work list reads. */
-export type WorkSession = Pick<Session, 'id' | 'projectId' | 'title' | 'kind' | 'status' | 'archived' | 'createdAt' | 'lastEventAt'> & Partial<Pick<Session, 'model' | 'lastActivityAt'>>;
+export type WorkSession = Pick<Session, 'id' | 'projectId' | 'title' | 'kind' | 'status' | 'archived' | 'createdAt' | 'lastEventAt'> & Partial<Pick<Session, 'model' | 'lastActivityAt' | 'role'>>;
 /** Why a chat waits on the person: approve (a permission), answer (a question) or error (it ended in error). */
 export type WorkNeed = 'approve' | 'answer' | 'error';
 
@@ -22,6 +22,10 @@ export interface WorkDeps {
   needs: () => ReadonlyMap<string, WorkNeed>;
   /** Chats whose last turn ended with nothing pending and not yet looked at: the host's `done` attention item (the one behind the New reply mark and the phone's finished alert). */
   finished?: (() => ReadonlySet<string>) | undefined;
+  /** The chats of a project (every project when undefined), archived ones left out: the source of the rows for chats that are on no work item. */
+  chats?: ((projectId: string | null | undefined) => WorkSession[]) | undefined;
+  /** What runs inside a chat right now: helpers (sub-agents, workers, detached agents) and background jobs, from the host's own counts. */
+  busy?: ((sessionId: string) => { helpers: number; jobs: number }) | undefined;
   /** One line of what a chat last did (`ChatResultReader`, rules only), or null. */
   did: (sessionId: string) => string | null;
   /** The chat full-text index (`ChatSearchIndex`, or its fallback scan). Hits of chats that are not IDX chats are dropped here. */
@@ -107,7 +111,12 @@ export class WorkService {
     if (need) return 'needs_you';
     if (s.status === 'needs_you') return 'needs_you';
     if (s.status === 'working') return childState({ queued: false, stopped: false, finished: null, status: 'working', lastEventAt: s.lastEventAt, now }) === 'stuck' ? 'stuck' : 'working';
-    return 'idle';
+    // Helpers or background jobs running inside the chat: it is working, never idle (the count the Agents panel and the sidebar badge read).
+    return this.busyOf(s.id).helpers + this.busyOf(s.id).jobs > 0 ? 'working' : 'idle';
+  }
+
+  private busyOf(id: string): { helpers: number; jobs: number } {
+    try { return this.d.busy?.(id) ?? { helpers: 0, jobs: 0 }; } catch { return { helpers: 0, jobs: 0 }; }
   }
 
   private links(itemId: string): LinkRow[] {
@@ -121,7 +130,7 @@ export class WorkService {
   }
 
   /** One row, state derived now. `needs` is the host's needs-you map taken once for the whole pass. */
-  private row(item: ItemRow, needs: ReadonlyMap<string, WorkNeed>, now: number, withDid = true): WorkRow {
+  private row(item: ItemRow, needs: ReadonlyMap<string, WorkNeed>, now: number, withDid = true, fin: ReadonlySet<string> = new Set()): WorkRow {
     const links = this.links(item.id);
     const chats: WorkChatRef[] = [];
     let best: ChatState = 'idle';
@@ -129,12 +138,15 @@ export class WorkService {
     let last: number | null = null;
     let did: string | null = null;
     let ownerRef: NonNullable<WorkRow['owner']> | null = null;
+    const running = { helpers: 0, jobs: 0 };
     for (const l of links) {
       const s = this.d.session(l.session_id);
       const st = s ? this.chatState(s, needs.get(l.session_id), now) : null;
       chats.push({ sessionId: l.session_id, role: l.role, addedAt: l.added_at, missing: !s, title: s ? s.title : null, state: st });
       if (l.role === 'owner') ownerRef = this.ownerOf(s, l.session_id);
       if (!s) continue;
+      const busy = this.busyOf(l.session_id);
+      running.helpers += busy.helpers; running.jobs += busy.jobs;
       const a = this.activityOf(s);
       if (last === null || a > last) last = a;
       if (st === 'needs_you' && best !== 'needs_you') { best = 'needs_you'; why = needs.get(l.session_id) ?? 'answer'; }
@@ -148,6 +160,7 @@ export class WorkService {
       id: item.id, title: item.title, projectId: item.project_id, state, closed: item.closed === 1, priority: item.priority, priorityBy: item.priority_by,
       ticket: item.ticket, group: item.grp, createdAt: item.created_at, updatedAt: item.updated_at, closedAt: item.closed_at, createdBy: item.created_by,
       owner: ownerRef, chats, lastActivityAt: last, did, needs: state === 'needs_you' ? why : null,
+      onList: true, running, newReply: ownerRef !== null && !ownerRef.missing && fin.has(ownerRef.sessionId) && state !== 'needs_you' && state !== 'working' && state !== 'stuck',
     };
   }
 
@@ -183,9 +196,44 @@ export class WorkService {
     if (!this.on()) return [];
     const now = this.d.now();
     const needs = this.d.needs();
+    const fin = this.fin();
     const scope = p.all === true ? undefined : p.projectId;
-    const rows = this.items(scope, p.includeDone !== false).map((i) => this.row(i, needs, now));
+    const rows = this.items(scope, p.includeDone !== false).map((i) => this.row(i, needs, now, true, fin));
+    if (p.withChats === true) rows.push(...this.activityRows(scope, needs, fin, now, p.exceptChatId));
     return this.sorted(rows).slice(0, p.limit ?? M.limits.listDefault);
+  }
+
+  private fin(): ReadonlySet<string> {
+    try { return this.d.finished?.() ?? new Set<string>(); } catch { return new Set<string>(); }
+  }
+
+  /**
+   * The chats of a project that are on NO open work item but are working (or have helpers or jobs running), wait on the person, hold a reply nobody
+   * looked at, or were active within `activeDays`: the master sees real work from the first second, whether or not anyone added an item. Never a
+   * master chat (the asking one included), never a shell, never an archived chat.
+   */
+  private activityRows(scope: string | null | undefined, needs: ReadonlyMap<string, WorkNeed>, fin: ReadonlySet<string>, now: number, except?: string): WorkRow[] {
+    if (!this.d.chats || scope === null) return [];
+    const onList = new Set((this.d.db.prepare('SELECT DISTINCT c.session_id AS id FROM work_item_chats c JOIN work_items i ON i.id = c.work_item_id WHERE i.closed = 0').all() as Array<{ id: string }>).map((r) => r.id));
+    const since = now - M.activeDays * 24 * 60 * 60 * 1000;
+    const out: WorkRow[] = [];
+    for (const s of this.d.chats(scope)) {
+      if (s.archived || s.kind === 'shell' || s.role === 'master' || s.id === except || onList.has(s.id)) continue;
+      const st = this.chatState(s, needs.get(s.id), now);
+      const fresh = fin.has(s.id) && st === 'idle';
+      if (st === 'idle' && !fresh && this.activityOf(s) < since) continue;
+      const busy = this.busyOf(s.id);
+      const state: WorkState = st === 'idle' ? 'open' : st;
+      const last = this.activityOf(s);
+      out.push({
+        id: `chat:${s.id}`, title: s.title, projectId: s.projectId, state, closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null,
+        createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
+        chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
+        lastActivityAt: last, did: this.didOf(s.id), needs: state === 'needs_you' ? (needs.get(s.id) ?? 'answer') : null,
+        onList: false, running: busy, newReply: fresh,
+      });
+    }
+    return out;
   }
 
   /** The ONE count every surface calls. `open` = not closed (the ones that need you are inside it), `needsYou` = state needs_you, `done` = closed. */
@@ -193,7 +241,9 @@ export class WorkService {
     if (!this.on()) return { open: 0, needsYou: 0, done: 0 };
     const now = this.d.now();
     const needs = this.d.needs();
-    const rows = this.items(p.projectId).map((i) => this.row(i, needs, now));
+    const fin = this.fin();
+    const rows = this.items(p.projectId).map((i) => this.row(i, needs, now, false, fin));
+    if (p.withChats === true) rows.push(...this.activityRows(p.projectId, needs, fin, now, p.exceptChatId));
     return { open: rows.filter((r) => !r.closed).length, needsYou: rows.filter((r) => r.state === 'needs_you').length, done: rows.filter((r) => r.closed).length };
   }
 
@@ -224,7 +274,8 @@ export class WorkService {
       const hay = `${i.title} ${i.ticket ?? ''}`.toLowerCase();
       if (words.every((w) => hay.includes(w))) titleHits.add(i.id);
     }
-    const itemRows = new Map(itemsInScope.map((i) => [i.id, this.row(i, needs, now)] as const));
+    const fin = this.fin();
+    const itemRows = new Map(itemsInScope.map((i) => [i.id, this.row(i, needs, now, true, fin)] as const));
     // Title hits (items), carrying the best chat excerpt among their own chats.
     const titleRows = [...titleHits].map((id) => itemRows.get(id)!);
     for (const r of this.sorted(titleRows)) {
@@ -264,6 +315,7 @@ export class WorkService {
       createdAt: s.createdAt, updatedAt: last, closedAt: null, createdBy: 'person', owner: this.ownerOf(s, s.id),
       chats: [{ sessionId: s.id, role: 'owner', addedAt: s.createdAt, missing: false, title: s.title, state: st }],
       lastActivityAt: last, did: this.didOf(s.id), needs: state === 'needs_you' ? (need ?? 'answer') : null,
+      onList: false, running: this.busyOf(s.id), newReply: false,
       matchedOn: 'text', excerpt: ex.text, excerptAt: hit.ts, excerptSessionId: s.id, excerptMessageId: hit.messageId, matches: ex.matches,
     };
   }
@@ -351,7 +403,7 @@ export class WorkService {
   /** One item as a row (a tool reads it to decide what it may change). */
   get(id: string): WorkRow {
     this.need();
-    return this.row(this.itemOf(id), this.d.needs(), this.d.now());
+    return this.row(this.itemOf(id), this.d.needs(), this.d.now(), true, this.fin());
   }
 
   /**
@@ -452,7 +504,7 @@ export class WorkService {
     try { this.sync(opts.silent ? { silent: new Set([id]) } : {}); } catch (err) { this.d.log('work list sync failed', err); }
     this.schedule();
     const r = this.d.db.prepare('SELECT * FROM work_items WHERE id = ?').get(id) as ItemRow;
-    return this.row(r, this.d.needs(), this.d.now());
+    return this.row(r, this.d.needs(), this.d.now(), true, this.fin());
   }
 
   /** At most one `work.changed` per debounce window. */

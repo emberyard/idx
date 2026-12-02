@@ -34,32 +34,32 @@ export function useMasterHere(): { master: boolean; draft: boolean; kind: string
 }
 
 /** The open and needs-you counts of a project, from the host, refreshed on `work.changed`. Null until read, and while the switch is Off. */
-export function useWorkCounts(projectId: string | null, enabled = true): WorkCounts | null {
+export function useWorkCounts(projectId: string | null, enabled = true, withChats = false): WorkCounts | null {
   const client = useClientOr();
   const [counts, setCounts] = useState<WorkCounts | null>(null);
   useEffect(() => {
     if (!client || !enabled || !projectId) { setCounts(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.counts', { projectId }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
+    const read = (): void => { void client.call('work.counts', { projectId, ...(withChats ? { withChats: true } : {}) }).then((c) => { if (alive) setCounts(c); }, () => { if (alive) setCounts(null); }); };
     read();
     const off = client.on('work.changed', read);
     return () => { alive = false; off(); };
-  }, [client, projectId, enabled]);
+  }, [client, projectId, enabled, withChats]);
   return counts;
 }
 
 /** The project's work rows (closed ones too), from the host, refreshed on `work.changed`. `null` = not read; `'failed'` = the host did not answer. */
-export function useWorkRows(projectId: string | null, enabled = true): WorkRow[] | 'failed' | null {
+export function useWorkRows(projectId: string | null, enabled = true, withChats = false): WorkRow[] | 'failed' | null {
   const client = useClientOr();
   const [rows, setRows] = useState<WorkRow[] | 'failed' | null>(null);
   useEffect(() => {
     if (!client || !enabled || !projectId) { setRows(null); return undefined; }
     let alive = true;
-    const read = (): void => { void client.call('work.list', { projectId, includeDone: true }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
+    const read = (): void => { void client.call('work.list', { projectId, includeDone: true, ...(withChats ? { withChats: true } : {}) }).then((r) => { if (alive) setRows(r); }, () => { if (alive) setRows('failed'); }); };
     read();
     const off = client.on('work.changed', read);
     return () => { alive = false; off(); };
-  }, [client, projectId, enabled]);
+  }, [client, projectId, enabled, withChats]);
   return rows;
 }
 

@@ -97,7 +97,7 @@ describe('ticket 1580 All chats page', () => {
 const labRow = (st: 'on' | 'off') => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.86', ships: 'on' as const, limited: { kind: 'projects' as const }, state: st, projects: [], cap: null }] });
 const ref = (sessionId: string, role: 'owner' | 'helper' = 'owner') => ({ sessionId, role, addedAt: now, missing: false, title: null, state: 'idle' as const });
 const item = (id: string, title: string, chats: ReturnType<typeof ref>[], over: Partial<WorkRow> = {}): WorkRow => ({
-  id, title, projectId: 'p1', state: 'working', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, createdAt: now, updatedAt: now, closedAt: null,
+  id, title, projectId: 'p1', state: 'working', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false, createdAt: now, updatedAt: now, closedAt: null,
   createdBy: 'person', owner: null, chats, lastActivityAt: now, did: null, needs: null, ...over,
 });
 const rows = (): WorkRow[] => [

@@ -187,6 +187,14 @@ export class BackgroundJobs {
     return n;
   }
 
+  /** Background jobs running now per chat (the same two sources as `runningCount`). */
+  runningBySession(): Map<string, number> {
+    const out = new Map<string, number>();
+    for (const w of this.watched.values()) out.set(w.sessionId, (out.get(w.sessionId) ?? 0) + 1);
+    for (const sid of this.sdkRunning.values()) if (this.d.isLive?.(sid) ?? true) out.set(sid, (out.get(sid) ?? 0) + 1);
+    return out;
+  }
+
   /** A detached job's row from its shell call. */
   private async started(call: Pending, toolUseId: string, output: string): Promise<void> {
     const jobs = detectDetached(call.command, output);

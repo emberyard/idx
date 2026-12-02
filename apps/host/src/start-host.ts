@@ -1243,6 +1243,12 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return m;
     },
     finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
+    chats: (projectId) => snoozeStore.listSessions({ projectId: projectId ?? undefined }),
+    // What runs inside a chat now, from the same counts the Agents panel and the sidebar badge read: detached agents and jobs (the chat-agents scan), the chat's own background jobs, and the workers it leads.
+    busy: (id) => {
+      const a = chatAgents.runningBySession().get(id);
+      return { helpers: (a?.agents ?? 0) + (orchestrationRef ? orchestrationRef.runningWorkers(id) : 0), jobs: (a?.jobs ?? 0) + (sessions.jobs.runningBySession().get(id) ?? 0) };
+    },
     did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },
     searchChats: (q, projectId, limit) => {
       const idx = sessions.searchIndex();
@@ -1468,6 +1474,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
+    masterOf: (id) => master.restrictionFor(id) !== null,
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.

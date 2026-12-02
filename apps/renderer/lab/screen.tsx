@@ -436,7 +436,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     ...MASTER_WORKERS.map((w, i) => makeSession({ id: w.id, projectId: 'p1', title: w.title, status: w.status, ...(masterDigest && w.id === 'w4' ? { lastError: 'The file could not be saved' } : {}), createdAt: ago0(now, 100_000 - i * 5_000), updatedAt: now - 60_000 * (i + 1), lastEventAt: now - 60_000 * (i + 1), lastActivityAt: now - 60_000 * (i + 1) })),
   ] : [];
   const masterRows = MASTER_WORKERS.map((w) => ({
-    id: `i-${w.id}`, projectId: 'p1', title: w.title, state: w.state, closed: w.state === 'done', priority: w.prio, priorityBy: 'person' as const, ticket: null, group: null, createdAt: now - 100_000, updatedAt: now - 60_000, closedAt: null,
+    id: `i-${w.id}`, projectId: 'p1', title: w.title, state: w.state, closed: w.state === 'done', priority: w.prio, priorityBy: 'person' as const, ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false, createdAt: now - 100_000, updatedAt: now - 60_000, closedAt: null,
     createdBy: 'master' as const, owner: { sessionId: w.id, missing: false, title: w.title, kind: 'claude', model: null }, chats: [], lastActivityAt: now - 60_000, did: w.did, needs: w.state === 'needs_you' ? ('answer' as const) : null,
   }));
   const FIND_OUT = JSON.stringify({ rows: [

@@ -93,6 +93,8 @@ export class OrchestrationService {
   }
   private byId(childId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE child_id = ?').get(childId) as Row | undefined; }
   private bySession(sessionId: string): Row | undefined { return this.d.db.prepare('SELECT * FROM orch_children WHERE session_id = ?').get(sessionId) as Row | undefined; }
+  /** Workers of one lead chat that run now (the count the work list adds to the chat's helpers). */
+  runningWorkers(mainId: string): number { return this.running(mainId); }
   private running(mainId?: string): number {
     // A child occupies a slot from the moment it is claimed (started_at), not only after its chat id is written.
     // Otherwise a second delegate in the same moment also sees zero running and both start.
