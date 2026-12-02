@@ -4,8 +4,8 @@ import { buildTimeline, HELPER_JOBS_PREFIX } from './timeline';
 
 // IDX-1599 point 8: a helper's own background-command rows do not appear in the lead chat's thread; one quiet line stands for them.
 const m = (id: string, role: Message['role'], parts: Message['parts'], ts: number): Message => ({ id, sessionId: 's1', role, parts, ts } as Message);
-const task = (taskId: string, taskType: string, extra: Record<string, unknown> = {}) => ({ type: 'task', taskId, taskType, description: taskId, status: 'completed', background: true, startedAt: 1, ...extra });
-const end = (taskId: string) => ({ type: 'notice', kind: 'task_done', taskId, title: 'Background task finished', tone: 'info', detail: 'Background command "x" completed (exit code 0)' });
+const task = (taskId: string, taskType: string, extra: Record<string, unknown> = {}) => ({ type: 'task', taskId, taskType, description: taskId, status: 'completed', background: true, startedAt: 1, ...extra }) as never;
+const end = (taskId: string) => ({ type: 'notice', kind: 'task_done', taskId, title: 'Background task finished', tone: 'info', detail: 'Background command "x" completed (exit code 0)' }) as never;
 
 const thread = (): Message[] => [
   m('u1', 'user', [{ type: 'text', text: 'go' }], 1),
