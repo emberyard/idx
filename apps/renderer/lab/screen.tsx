@@ -664,7 +664,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
 const READY_MS: Partial<Record<LabScene, number>> = {
   'master-chat': 1000, 'master-find': 1200, 'master-digest': 1200,
   inbox: 700, 'home-master': 900, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
-  'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
+  'activity-limits': 900, 'activity-time': 900, 'activity-all': 900, 'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   'panes-details': 900, 'panes-details-total': 900, 'panes-info-work': 1400, 'panes-info-outputs': 1400, 'panes-info-usage': 1400, 'panes-info-context': 1400, 'panes-info-tools': 1400, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
   labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
@@ -707,7 +707,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       if (scene === 'search') return;
       window.setTimeout(() => {
         // The heavy list sits below the week header. The region is a test id, not an element id.
-        if (scene === 'activity-heavy') document.querySelector<HTMLElement>('[data-testid="activity-cost"]')?.scrollIntoView({ block: 'start' });
+        if (scene === 'activity-heavy') document.querySelector<HTMLElement>('[data-testid="activity-breakdown-table"]')?.scrollIntoView({ block: 'start' });
         setReady(true);
       }, READY_MS[scene] ?? 500);
     };

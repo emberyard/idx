@@ -4,14 +4,15 @@ import { type TimeDay, type TimeGapKey, type TimeGroupRow } from '@idx/protocol/
 import type { TimeSummary } from '../host/rpc';
 import { formatDuration } from '../lib/format';
 import { productName } from '../lib/productName';
-import { useAsync } from '../lib/useAsync';
+import { useLive } from './useLive';
+import { RefreshLine } from './RefreshLine';
 import { useIdx, useClient } from '../store/context';
 import { useLab } from '../store/labs';
-import { AsyncBoundary, EmptyState, Fold, SkeletonList, Tooltip, Truncate } from '../ui';
+import { EmptyState, Fold, SkeletonList, Tooltip, Truncate } from '../ui';
 import { Clock } from 'lucide-react';
 import { HowIUse } from './HowIUse';
 import { HistoryCards } from './DiagnosticsHistory';
-import { Card, DataTable, Region, sortBy, type Column, type TableSort } from './parts';
+import { Card, DataTable, sortBy, type Column, type TableSort } from './parts';
 import { activityDay, activityDayRange, activityLaneDay, axisLabels, rangeCrossesYear } from './dates';
 import { agentWorkingMs, splitBeforeRecording, timeTiles } from './timeModel';
 import { gapClass, TIME_SERIES_CLASS } from './timeSeries';
@@ -44,16 +45,15 @@ export function TimeRegion({ from, to, nonce, regionRef }: { from: number; to: n
     return () => clearInterval(t);
   }, []);
   const timelineOn = useLab(USAGE_TIMELINE.labId).state !== 'off';
-  const data = useAsync(() => client.call('time.summary', { from, to }), [client, from, to, tick, nonce]);
+  // ticket 1602: the last figures stay while the next answer loads, and a failed refresh keeps them with one line (never an empty page).
+  const data = useLive(() => client.call('time.summary', { from, to }), [client, from, to, tick, nonce]);
   const days = Math.max(1, Math.round((to - from) / (USAGE_TIMELINE.dayMs)));
   return (
-    <Region id="activity-time" title={T.title} className="scroll-mt-16">
+    <div data-testid="activity-time" className="flex min-w-0 flex-col gap-4 scroll-mt-16">
       <span ref={regionRef as React.Ref<HTMLSpanElement>} aria-hidden className="hidden" />
-      <AsyncBoundary status={data.status === 'loading' && data.data ? 'ready' : data.status} error={data.error} onRetry={data.retry} isEmpty={false} empty={null}
-        skeleton={<SkeletonList rows={4} label={T.title} />} errorTitle={T.loadFailed}>
-        {data.data ? <Body s={data.data} days={days} from={from} to={to} timelineOn={timelineOn} /> : null}
-      </AsyncBoundary>
-    </Region>
+      <RefreshLine testId="activity-time-status" updating={data.updating} failed={data.failed} onRetry={data.retry} />
+      {data.data ? <Body s={data.data} days={days} from={from} to={to} timelineOn={timelineOn} /> : data.failed === null ? <SkeletonList rows={4} label={T.title} /> : null}
+    </div>
   );
 }
 

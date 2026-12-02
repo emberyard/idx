@@ -13,7 +13,7 @@ describe('activity model (ticket 1165)', () => {
   it('ranges are whole local days: Today from midnight, 7 days is today and the six before, 30 days the 29 before', () => {
     const f = defaultFilters(NOW);
     expect(f.range).toBe('week');
-    expect(f.group).toBe('chat');
+    expect(f.group).toBe('account');
     expect(periodOf({ ...f, range: 'today' }, NOW)).toEqual({ sinceMs: day(2026, 10, 5), untilMs: null });
     expect(periodOf(f, NOW)).toEqual({ sinceMs: day(2026, 10, -1), untilMs: null });
     expect(periodOf({ ...f, range: 'month' }, NOW).sinceMs).toBe(day(2026, 9, 7));

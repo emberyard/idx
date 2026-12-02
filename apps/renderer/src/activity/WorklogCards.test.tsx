@@ -41,6 +41,9 @@ const openDetails = async (): Promise<void> => { const d = await screen.findAllB
 const openFold = async (): Promise<void> => { await openDetails(); await userEvent.click(await screen.findByRole('button', { name: USAGE_ACTIVITY.page.copy.time.worklog })); };
 const card = async (key: string) => waitFor(() => { const el = document.querySelector(`[data-worklog-card="${key}"]`); if (!el) throw new Error(`no card ${key}`); return el as HTMLElement; });
 
+import { beforeEach as beforeEachTab } from 'vitest';
+beforeEachTab(() => window.localStorage.setItem('idx.activity.tab', 'time'));
+
 describe('Worklog suggestions (ticket 732 P3)', () => {
   it('one card per ticket and day: your time and agent time apart, one-line comment; a few seconds gets no card; no ticket key = no card', async () => {
     renderWithIdx(ui, { ...timeState, client: host() });
