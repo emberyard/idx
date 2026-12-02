@@ -55,45 +55,63 @@ function run(cmd, args, opts) {
 }
 
 let failed = 0;
+// IDX-1618: the cases are independent (own data folder, OS-chosen ports, own output folder), and each one is mostly a cold vitest start
+// plus a jest start. Run them a few at a time instead of one after the other: 10 cases took 7 to 8 minutes on a busy Mac, past the
+// 600 s limit of `pnpm check:pr`. The report is still printed in the order of the file.
+const CONCURRENCY = Math.max(1, Number(process.env.IDX_SHIPPED_PHONES_JOBS) || 4);
+const dirs = new Map();
+const jobs = [];
 for (const c of spec.clients) {
   if (only && c.id !== only) continue;
-  let dir;
-  try { dir = checkout(c.commit); } catch (e) { console.log(`FAIL ${c.id}: could not prepare a checkout of ${c.commit}: ${e.message}`); failed += 1; continue; }
-  copyFileSync(join(root, 'scripts/compat/shipped-phone-client.test.ts'), join(dir, 'apps/mobile/test/zz-shipped-phone-client.test.ts'));
-  for (const k of c.cases) {
-    const out = mkdtempSync(join(tmpdir(), 'idx-shipped-'));
-    const env = { ...process.env, IDX_COMPAT_OUT: out, IDX_COMPAT_WS: ws, IDX_COMPAT_KEY: c.deviceKey ? 'on' : 'off', IDX_COMPAT_CHANNEL: c.channel, IDX_COMPAT_PLAIN: k.plain, IDX_COMPAT_VIA: k.via ?? 'qr' };
-    const [mac, phone] = await Promise.all([
-      run(join(root, 'apps/host/node_modules/.bin/vitest'), ['run', 'test/phone-shipped-compat.harness.test.ts'], { cwd: join(root, 'apps/host'), env }),
-      run(join(dir, 'apps/mobile/node_modules/.bin/jest'), ['--ci', 'zz-shipped-phone-client'], { cwd: join(dir, 'apps/mobile'), env }),
-    ]);
-    const read = (f) => { try { return JSON.parse(readFileSync(join(out, f), 'utf8')); } catch { return null; } };
-    const m = read('mac.json');
-    const p = read('client.json');
-    const problems = [];
-    if (!m) problems.push(`the Mac side did not finish:\n${mac.out.slice(-1500)}`);
-    if (!p) problems.push(`the phone side did not finish:\n${phone.out.slice(-1500)}`);
-    if (m && p) {
-      if (!p.parsed) problems.push('the app did not read the QR');
-      if (k.expect === 'pairs') {
-        if (p.pair !== 'ok') problems.push(`pairing: ${p.pair}`);
-        if (!/^ok:[1-9]/.test(p.connect)) problems.push(`first connect: ${p.connect}`);
-        if (m.devices.length !== 1 || m.devices[0].pending) problems.push(`the Mac recorded ${JSON.stringify(m.devices)}`);
-      } else {
-        if (p.pair === 'ok') problems.push('paired, expected a refusal');
-        if (m.devices.length !== 0) problems.push(`a refused pairing left ${JSON.stringify(m.devices)} on the Mac`);
-        if (k.refusal && m.refusal !== k.refusal) problems.push(`the Mac's reason: ${m.refusal}, expected ${k.refusal}`);
-        // IDX-1369 (review 3, F-1): a code that travelled in the clear must be ended on the Mac.
-        if (k.codeEnded && m.codeEnded !== true) problems.push('the code sent in the clear is still live on the Mac');
-      }
-    }
-    const ok = problems.length === 0;
-    if (!ok) failed += 1;
-    console.log(`${ok ? 'PASS' : 'FAIL'} ${c.id} (unencrypted home Wi-Fi ${k.plain}${k.via === 'typed' ? ', typed address' : ''}): expected ${k.expect}; phone pair=${p?.pair ?? '?'} connect=${p?.connect ?? '?'}; Mac devices=${m?.devices.length ?? '?'} refusal=${m?.refusal ?? '-'}`);
-    for (const line of [...(m?.log ?? []), ...(p?.log ?? [])]) console.log(`    ${line}`);
-    for (const pr of problems) console.log(`    problem: ${pr}`);
-    rmSync(out, { recursive: true, force: true });
-  }
+  try { dirs.set(c.id, checkout(c.commit)); } catch (e) { console.log(`FAIL ${c.id}: could not prepare a checkout of ${c.commit}: ${e.message}`); failed += 1; continue; }
+  copyFileSync(join(root, 'scripts/compat/shipped-phone-client.test.ts'), join(dirs.get(c.id), 'apps/mobile/test/zz-shipped-phone-client.test.ts'));
+  for (const k of c.cases) jobs.push({ c, k, dir: dirs.get(c.id) });
 }
+
+async function runCase({ c, k, dir }, slot, attempt = 1) {
+  const lines = [];
+  const out = mkdtempSync(join(tmpdir(), 'idx-shipped-'));
+  const env = { ...process.env, IDX_COMPAT_OUT: out, IDX_COMPAT_WS: ws, IDX_COMPAT_KEY: c.deviceKey ? 'on' : 'off', IDX_COMPAT_CHANNEL: c.channel, IDX_COMPAT_PLAIN: k.plain, IDX_COMPAT_VIA: k.via ?? 'qr', IDX_COMPAT_PORT_BAND: String(CONCURRENCY > 1 ? 41000 + slot * 1000 : 0) };
+  const [mac, phone] = await Promise.all([
+    run(join(root, 'apps/host/node_modules/.bin/vitest'), ['run', 'test/phone-shipped-compat.harness.test.ts'], { cwd: join(root, 'apps/host'), env }),
+    run(join(dir, 'apps/mobile/node_modules/.bin/jest'), ['--ci', 'zz-shipped-phone-client'], { cwd: join(dir, 'apps/mobile'), env }),
+  ]);
+  const read = (f) => { try { return JSON.parse(readFileSync(join(out, f), 'utf8')); } catch { return null; } };
+  const m = read('mac.json');
+  const p = read('client.json');
+  // Cases run side by side and each picks its ports from the OS a moment before it listens: if two picked the same one, only the loser
+  // reports "Not listening" (the sealed port is the main one plus an offset, so a clash is likelier than it looks) and nothing about pairing was tried. That is a clash between runs, not a verdict: run that case again.
+  if (!m && attempt < 5 && /Not listening/.test(mac.out)) { rmSync(out, { recursive: true, force: true }); return runCase({ c, k, dir }, slot, attempt + 1); }
+  const problems = [];
+  if (!m) problems.push(`the Mac side did not finish:\n${mac.out.slice(-1500)}`);
+  if (!p) problems.push(`the phone side did not finish:\n${phone.out.slice(-1500)}`);
+  if (m && p) {
+    if (!p.parsed) problems.push('the app did not read the QR');
+    if (k.expect === 'pairs') {
+      if (p.pair !== 'ok') problems.push(`pairing: ${p.pair}`);
+      if (!/^ok:[1-9]/.test(p.connect)) problems.push(`first connect: ${p.connect}`);
+      if (m.devices.length !== 1 || m.devices[0].pending) problems.push(`the Mac recorded ${JSON.stringify(m.devices)}`);
+    } else {
+      if (p.pair === 'ok') problems.push('paired, expected a refusal');
+      if (m.devices.length !== 0) problems.push(`a refused pairing left ${JSON.stringify(m.devices)} on the Mac`);
+      if (k.refusal && m.refusal !== k.refusal) problems.push(`the Mac's reason: ${m.refusal}, expected ${k.refusal}`);
+      // IDX-1369 (review 3, F-1): a code that travelled in the clear must be ended on the Mac.
+      if (k.codeEnded && m.codeEnded !== true) problems.push('the code sent in the clear is still live on the Mac');
+    }
+  }
+  const ok = problems.length === 0;
+  lines.push(`${ok ? 'PASS' : 'FAIL'} ${c.id} (unencrypted home Wi-Fi ${k.plain}${k.via === 'typed' ? ', typed address' : ''}): expected ${k.expect}; phone pair=${p?.pair ?? '?'} connect=${p?.connect ?? '?'}; Mac devices=${m?.devices.length ?? '?'} refusal=${m?.refusal ?? '-'}`);
+  for (const line of [...(m?.log ?? []), ...(p?.log ?? [])]) lines.push(`    ${line}`);
+  for (const pr of problems) lines.push(`    problem: ${pr}`);
+  rmSync(out, { recursive: true, force: true });
+  return { ok, lines };
+}
+
+const results = new Array(jobs.length);
+let next = 0;
+await Promise.all(Array.from({ length: Math.min(CONCURRENCY, jobs.length) }, async (_, slot) => {
+  while (next < jobs.length) { const i = next; next += 1; results[i] = await runCase(jobs[i], slot); }
+}));
+for (const r of results) { if (!r.ok) failed += 1; for (const l of r.lines) console.log(l); }
 console.log(failed ? `shipped phones: ${failed} case(s) FAILED` : 'shipped phones: every shipped iPhone app pairs as expected');
 process.exit(failed ? 1 : 0);
