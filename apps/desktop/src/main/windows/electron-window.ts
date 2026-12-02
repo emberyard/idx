@@ -5,7 +5,7 @@ import type { RendererEntry } from '../paths';
 import type { WindowFactory, WindowHandle } from './window-manager';
 import { buildWindowOptions } from './window-options';
 import { IPC } from '../../shared/ipc';
-import { windowButtonsShown } from './window-buttons';
+import { placeWindowButtons, windowButtonsShown } from './window-buttons';
 import { finalTitles } from './window-title';
 import { installMediaPermission } from './media-permission';
 
@@ -36,7 +36,9 @@ export function createElectronWindowFactory(o: {
       // IDX-1259: the page learns when the native window buttons come and go (native full screen only; zoomed and tiled windows keep them).
       const buttonsChanged = (full: boolean): void => { if (!win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(IPC.windowButtonsChanged, windowButtonsShown(process.platform, full)); };
       win.on('enter-full-screen', () => buttonsChanged(true));
-      win.on('leave-full-screen', () => buttonsChanged(false));
+      // Ticket 1576: leaving full screen gives the buttons back at the system spot; put them on the row's centre line again.
+      win.on('leave-full-screen', () => { buttonsChanged(false); placeWindowButtons(process.platform, win); });
+      win.once('ready-to-show', () => placeWindowButtons(process.platform, win));
       win.on('closed', () => { wins.delete(windowId); pageTitles.delete(windowId); retitle(); });
       const wc = win.webContents;
       // IDX-1268: the microphone for dictation, audio only, for the app's own page.

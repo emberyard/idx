@@ -47,7 +47,38 @@ export const ENV_HIDE_WINDOWS = 'IDX_HIDE_WINDOWS';
 /** IDX-49: after wake main checks its own host socket with one ping this long; no answer = reconnect it (quietly). */
 export const HOST_RESUME_SOCKET_CHECK_MS = 5_000;
 export const TOP_BAR_HEIGHT_PX = 44;
-export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 15 } as const;
+/**
+ * Ticket 1576: the native window buttons (red, yellow, green) in window points. They are drawn by macOS and never scale with the page's
+ * Display size zoom, so everything about them is computed from here, by main (where they go) and by the page (what it leaves clear).
+ * `x` is the left edge of the red button; `width` runs to the right edge of the green one; `height` is the button; `gapAfter` is the clear
+ * space the first control keeps after the green button; `rowCssPx` is the header row every window kind draws them in (the `chat-header`
+ * size token, a test ties the two); `rowTopCssPx` is the gap above it (the sheet gap, `--sheet-gap`: the work sheet floats that far below the
+ * window top, so every row that holds the buttons starts there, the sidebar band and the full-window views included).
+ */
+export const TRAFFIC_LIGHTS = { x: 16, width: 54, height: 14, gapAfter: 12, rowCssPx: 46, rowTopCssPx: 8 } as const;
+
+export interface TrafficGeometry {
+  /** Width in CSS px the page leaves at the left of the row; 0 where there are no buttons (native full screen). */
+  insetCss: number;
+  /** Where main puts the buttons (window points, top-left of the group): the row's centre line minus half a button. */
+  position: { x: number; y: number };
+  /** The row's centre line in window points (top gap plus half the row, times the zoom). */
+  centerPt: number;
+}
+
+/** The one geometry: for a page zoom (Display size) and whether the buttons are on screen. Pure. */
+export function trafficGeometry(zoom: number, fullScreen = false): TrafficGeometry {
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const centerPt = ((TRAFFIC_LIGHTS.rowTopCssPx + TRAFFIC_LIGHTS.rowCssPx / 2) * z);
+  return {
+    insetCss: fullScreen ? 0 : Math.ceil((TRAFFIC_LIGHTS.x + TRAFFIC_LIGHTS.width + TRAFFIC_LIGHTS.gapAfter) / z),
+    position: { x: TRAFFIC_LIGHTS.x, y: Math.round(centerPt - TRAFFIC_LIGHTS.height / 2) },
+    centerPt,
+  };
+}
+
+/** Where a new window's buttons start (page zoom 1; main moves them as soon as the page reports its Display size). */
+export const TRAFFIC_LIGHT_POSITION = trafficGeometry(1).position;
 /** Work area assumed when no display is known; a new window is `LAYOUT.window.defaultFraction` of the real work area. */
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
 export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;
