@@ -221,12 +221,20 @@ export const ORCH_MCP = {
 
 /** One state per chat, the same four words everywhere (phone, sidebar filter, tools): needs you > working > stopped (ended with an error) > idle. */
 export type ControlChatState = 'needs_you' | 'working' | 'stopped' | 'idle';
-export function controlChatState(status: string, waiting: boolean): ControlChatState {
+export function controlChatState(status: string, waiting: boolean, running = 0): ControlChatState {
   if (waiting || status === 'needs_you') return 'needs_you';
-  if (status === 'working') return 'working';
+  // IDX-1587: `running` = helpers, Workers and background jobs that are verifiably alive now. Leftovers and stale records are never counted in it.
+  if (status === 'working' || ((status === 'idle' || status === 'done') && running > 0)) return 'working';
   if (status === 'error') return 'stopped';
   return 'idle';
 }
+
+/** IDX-1587: what runs inside one chat. `live` counts toward Working; `leftover` (a record nothing confirms) and `stale` (old, no process) never do. */
+export interface ChatRunning { helpers: number; jobs: number; leftover?: number | undefined; stale?: number | undefined }
+export interface ChatRunningFull { helpers: number; jobs: number; leftover: number; stale: number }
+export const NO_RUNNING: ChatRunningFull = { helpers: 0, jobs: 0, leftover: 0, stale: 0 };
+/** A count with every field present (a test or an older wiring may leave the leftover and stale counts out). */
+export const fullRunning = (b: ChatRunning): ChatRunningFull => ({ helpers: b.helpers, jobs: b.jobs, leftover: b.leftover ?? 0, stale: b.stale ?? 0 });
 
 /**
  * Every host setting, and what a CLI may do with it. `change` = the settings switch; `dangerous` = the settings switch AND "Act for me";
