@@ -57,6 +57,7 @@ import type { ContextIntelService } from './sync/context-intel-service.js';
 import type { FrecencyService } from './frecency/frecency-service.js';
 import type { SnoozeService } from './snooze/snooze-service.js';
 import type { WorkService } from './work/work-service.js';
+import type { MasterService } from './work/master-service.js';
 import type { ChatAgentsService } from './chat-agents/chat-agents-service.js';
 import type { ResumeAtReset } from './sessions/resume-at-reset.js';
 import type { AnnotationService } from './annotations/annotation-service.js';
@@ -153,6 +154,8 @@ export interface HostServices {
   snooze?: SnoozeService | undefined;
   /** IDX-1587: the work list (optional so older test wiring keeps compiling; startHost always passes it). */
   work?: WorkService | undefined;
+  /** IDX-1587 slice 2: the project's master chat. */
+  master?: MasterService | undefined;
   /** IDX-1399: programs the chats started on their own. */
   chatAgents?: ChatAgentsService | undefined;
   /** Ticket 800, IDX-897: one Continue at a limit reset, kept in the host database. */
@@ -340,6 +343,11 @@ export function registerCoreHandlers(
   server.handle('work.unlink', (p) => work().unlink(p));
   server.handle('work.find', (p) => work().find(p));
   server.handle('work.updates', (p) => work().updates(p));
+  // IDX-1587 slice 2: the project's master chat. `get` and `list` never create anything; `ensure` is the first send.
+  const master = (): MasterService => { if (!s.master) throw new RpcError(RpcErrorCode.Conflict, 'The master chat is not available'); return s.master; };
+  server.handle('master.get', (p) => ({ sessionId: master().get(p.projectId) }));
+  server.handle('master.list', () => master().list());
+  server.handle('master.ensure', async (p) => { const r = await master().ensure(p); return { ...r, session: s.sessions.get(r.sessionId) }; });
   // IDX-1399: without the service (old test wiring) the list is empty and nothing stops.
   server.handle('chatAgents.list', () => s.chatAgents?.list() ?? []);
   server.handle('chatAgents.stop', async (p) => ({ stopped: (await s.chatAgents?.stop(p.sessionId, p.pid)) ?? false }));

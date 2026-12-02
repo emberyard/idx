@@ -51,6 +51,54 @@ export const MASTER_CHAT = {
     /** The words of an item title are searched in the same pass as chat text; chat hits asked from the index. */
     chatHitsPerFind: 200,
   },
+  /**
+   * IDX-1587 slice 2: the project's master chat. One per project, an ordinary agent chat that only delegates and tracks. The app adds no
+   * model call: this text and the tool list are all the app contributes.
+   */
+  master: {
+    /**
+     * Claude tools removed from a master chat (`disallowedTools`: removed from the model's context, cannot be used). Names checked against the
+     * SDK's `BUILTIN_TOOL_NAMES` (0.3.314); `MultiEdit` is a legacy name the SDK still accepts. `Agent` and `Workflow` are out because a
+     * sub-agent could edit and run commands for the master; the master hands work to IDX workers (`idx_worker_start`) instead.
+     */
+    disallowedTools: ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell', 'Monitor', 'Agent', 'Workflow'] as readonly string[],
+    /** The standing instructions, handed like the Working rules pack (Claude: system prompt append; other agents: once, with the first message). */
+    instructions: [
+      'You are this project\'s master chat. You only delegate and keep track. The work happens in ordinary worker chats the person can open and type into.',
+      'Never edit files and never run commands.',
+      'For each message from the person, pick one route.',
+      '1. New work: start a worker chat with idx_worker_start and give it a brief that says what done looks like. Add a work item with idx_work_add, with chatId set to the worker chat. Reply with one line and the chat link.',
+      '2. A follow-up on work that already exists: find the owning chat with idx_work_find, send the note with idx_chat_send, and reply "Already running in <link>. Sent your note."',
+      '3. A question about state ("where are we", "what is open", "what needs me"): answer from idx_work_list in a short table. Start nothing.',
+      'Before you start any work, call idx_work_find first, so no two chats do the same work. Only do the same work twice when the person asks for a comparison.',
+      'Keep answers short. Give chat links exactly as the tools return them.',
+    ].join('\n'),
+    copy: {
+      rowLabel: 'Master',
+      headerTitle: 'Master',
+      placeholder: 'Ask or hand out work',
+      openCount: (n: number): string => `${n} open`,
+      rowHover: (project: string): string => `Master chat for ${project}. It hands out work and tracks it.`,
+      /** Shown under the box of a master chat on an agent whose tools cannot be removed. */
+      notEnforced: (agent: string): string => `${agent} cannot be limited to reading. The master is asked not to edit files or run commands, but that is not enforced.`,
+      panelTitle: 'Work',
+      panelHead: (open: number, needsYou: number): string => (needsYou > 0 ? `${open} open · ${needsYou} need you` : `${open} open`),
+      doneOf: (done: number, total: number): string => `Done ${done} of ${total}`,
+      panelEmpty: 'Nothing on the list yet. Ask the master to start work.',
+      panelOff: 'The work list is switched off in Settings > Labs.',
+      panelLoadFailed: 'The work list could not be read. Try again.',
+      priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
+      noDid: 'Nothing done yet',
+      openChat: 'Open chat',
+      chipOpen: (title: string): string => `Open chat: ${title}`,
+      crumb: (title: string): string => `Master › ${title}`,
+      crumbNoItem: 'Master',
+      backToMaster: 'Back to master',
+      groupLabel: { needs_you: 'Needs you', stuck: 'Stuck', working: 'Working', open: 'Open', done: 'Done' } as Readonly<Record<WorkState, string>>,
+    },
+    /** The Work column beside a master chat: shown only in a window at least this wide (CSS px). */
+    panel: { widthPx: 360, minWindowPx: 1180 },
+  },
   copy: {
     notEnabled: 'The work list is switched off in Settings > Labs. Switch it on to use it.',
     notFound: 'That item is not in the work list.',

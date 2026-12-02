@@ -11,12 +11,15 @@ import { AppMemoryService } from '../src/memory/app-memory-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { LimitContinueService } from '../src/sessions/limit-continue.js';
 import { LimitResumeService } from '../src/sessions/resume-at-reset.js';
+import { MasterService } from '../src/work/master-service.js';
 import { SessionService, type SessionServiceDeps } from '../src/sessions/session-service.js';
 import { makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 import type { SecretStore } from '../src/secrets/secret-store.js';
 
 export interface SessionEnv extends TestEnv {
   rules?: RulesService;
+  /** IDX-1587: set when the env was made with `master: true`. */
+  master?: MasterService;
   appMemory?: AppMemoryService;
   made: FakeDriver[];
   profiles: ProfileService;
@@ -58,6 +61,8 @@ export function makeSessionEnv(opts: {
   lifecycle?: SessionServiceDeps['lifecycle'];
   /** IDX-234 */
   approvals?: SessionServiceDeps['approvals'];
+  /** IDX-1587: wires a real MasterService (Labs switch on) so `env.master.ensure` makes a master chat. */
+  master?: boolean;
   /** IDX-547: wires a real RulesService over these (mutable) host settings; also registers fake cursor drivers. */
   rulesSettings?: HostSettings;
   /** Notes the app keeps. The home folder is inside the test root, never the developer's. */
@@ -147,8 +152,9 @@ export function makeSessionEnv(opts: {
     root: env.deps.paths.root, home: join(env.root, 'home'), now: env.deps.now, log: () => undefined,
     projectPath: (id) => { try { return projects.get(id).path; } catch { return undefined; } },
   }) : undefined;
+  const master = opts.master ? new MasterService({ db: env.deps.db, now: env.deps.now, allowed: () => true, session: (id) => sessions.get(id), create: (p) => sessions.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]) }) : undefined;
   sessions = new SessionService({
-    ...env.deps, drivers, ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
+    ...env.deps, drivers, ...(master ? { master } : {}), ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), projects, profiles, attention, ...(opts.claudeCli ? { claudeCli: opts.claudeCli } : {}),
     ...(opts.claudeDefaults ? { claudeDefaults: opts.claudeDefaults } : {}), ...(opts.settings ? { settings: opts.settings } : {}), ...(opts.checkTranscripts ? { checkTranscripts: true } : {}),
     ...(opts.claudeSessions ? { claudeSessions: opts.claudeSessions } : {}),
     ...(opts.metrics ? { metrics: opts.metrics } : {}),
@@ -173,7 +179,7 @@ export function makeSessionEnv(opts: {
   });
   const project = projects.create({ path: env.root });
   return {
-    ...env, ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), made, profiles, secrets, projects, attention, sessions, projectId: project.id,
+    ...env, ...(master ? { master } : {}), ...(rules ? { rules } : {}), ...(appMemory ? { appMemory } : {}), made, profiles, secrets, projects, attention, sessions, projectId: project.id,
     ...(limitContinue ? { limitContinue } : {}), ...(limitResume ? { limitResume } : {}),
     lastDriver: () => {
       const d = made.at(-1);

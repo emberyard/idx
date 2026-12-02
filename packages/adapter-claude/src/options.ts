@@ -69,6 +69,8 @@ export interface BuildOptionsInput {
   chatOptions?: ChatOptions | undefined;
   /** IDX-547: Working rules pack, appended to the system prompt. */
   rulesAppend?: string | undefined;
+  /** IDX-1587: built-in tools taken away from this chat (SDK `disallowedTools`: removed from the model's context, cannot be used). */
+  disallowedTools?: readonly string[] | undefined;
   sessionId?: string | undefined;
   resume?: string | undefined;
   fork?: boolean | undefined;
@@ -229,6 +231,7 @@ export function buildQueryOptions(i: BuildOptionsInput): Options {
       ...(i.thinkingDisplay === undefined ? {} : { [CLAUDE_PARITY.thinkingDisplayArg]: i.thinkingDisplay }),
     },
     permissionMode: toSdkMode(i.mode),
+    ...(i.disallowedTools !== undefined && i.disallowedTools.length > 0 ? { disallowedTools: [...i.disallowedTools] } : {}),
     // SDK: "Must be set to `true` when using permissionMode: 'bypassPermissions'". It only makes bypass
     // selectable (CLI: "Enable bypassing all permission checks as an option, without it being enabled by
     // default"), so a live setMode('bypass') works; the session still starts in `permissionMode`.
