@@ -73,10 +73,11 @@ export function median(xs) {
 }
 
 /** Expected wall seconds for a purpose: median of the last N successful runs of it, else the measured default. */
-export function expectedSeconds(cfg, purpose, history = []) {
-  const recent = history.filter((e) => e.type === 'run' && e.purpose === purpose && e.result === 'pass' && Number.isFinite(e.wallSeconds)).slice(-cfg.medianWindow);
+export function expectedSeconds(cfg, purpose, history = [], provider = 'daytona') {
+  const table = provider === 'ovh' ? cfg.ovh.expectedSeconds : cfg.expectedSeconds;
+  const recent = history.filter((e) => e.type === 'run' && (e.provider ?? 'daytona') === provider && e.purpose === purpose && e.result === 'pass' && Number.isFinite(e.wallSeconds)).slice(-cfg.medianWindow);
   const m = median(recent.map((e) => e.wallSeconds));
-  return { seconds: m ?? cfg.expectedSeconds[purpose] ?? cfg.expectedSeconds.experiment, from: m ? `median of last ${recent.length}` : 'measured default' };
+  return { seconds: m ?? table[purpose] ?? table.experiment, from: m ? `median of last ${recent.length}` : 'measured default' };
 }
 
 /** Hard TTL in whole minutes: expected x factor, never below the floor. */
@@ -87,9 +88,9 @@ export function ttlMinutesFor(cfg, expectedSecs) {
 const dayOf = (iso) => String(iso ?? '').slice(0, 10);
 
 /** Spend so far today (UTC day) from the ledger run lines. */
-export function spentToday(history, now = new Date()) {
+export function spentToday(history, now = new Date(), provider = 'daytona') {
   const today = now.toISOString().slice(0, 10);
-  return history.filter((e) => e.type === 'run' && dayOf(e.start) === today).reduce((s, e) => s + (e.cost?.usd ?? 0), 0);
+  return history.filter((e) => e.type === 'run' && dayOf(e.start) === today && (e.provider ?? 'daytona') === provider).reduce((s, e) => s + (e.cost?.usd ?? 0), 0);
 }
 
 /**
@@ -178,3 +179,40 @@ export function summaryLine(name, ok, ms, where) {
 /** The key shape Daytona uses (dtn_ + 64 hex). Used by the leak test and as a last-line scrub. */
 export const KEY_SHAPE = /dtn_[0-9a-f]{64}/;
 export const scrubKeyShapes = (text) => String(text).replace(new RegExp(KEY_SHAPE.source, 'g'), 'dtn_[redacted]');
+
+/** IDX-1623: the guards for one provider (OVH has its own caps; its credit is a separate pot). */
+export function limitsFor(cfg, provider) {
+  if (provider !== 'ovh') return cfg;
+  return { ...cfg, runCostCapUsd: cfg.ovh.runCostCapUsd, dailySoftUsd: cfg.ovh.dailySoftUsd, dailyHardUsd: cfg.ovh.dailyHardUsd, maxConcurrentBoxes: cfg.ovh.maxConcurrentBoxes, queueWaitMaxMin: cfg.ovh.queueWaitMaxMin };
+}
+
+/** Hourly price a projection uses: the box rate from the config for Daytona; for OVH the worst case until the live catalog price is read. */
+export function projectedHourlyUsd(cfg, provider, livePriceUsd = null) {
+  if (provider === 'ovh') return Number.isFinite(livePriceUsd) && livePriceUsd > 0 ? livePriceUsd : cfg.ovh.worstCaseHourlyUsd;
+  return boxHourlyUsd(cfg, cfg.box);
+}
+
+const unk = (v) => (v === undefined || v === null || (typeof v === 'number' && Number.isNaN(v)) ? 'unknown' : v);
+
+/**
+ * The always-on usage row (IDX-1623): one per run, appended to the ledger inside the run line as `usage`. Anything not known is the
+ * string "unknown", never 0, so a missing number cannot look like a free run.
+ */
+export function usageRow({ provider, boxes = [], purpose, ticket, agent, setupSeconds, computeSeconds, cost, result, exitCode, teardown, start }) {
+  const b = boxes[0] ?? {};
+  const billed = boxes.length ? boxes.reduce((s, x) => {
+    const a = Date.parse(x.start); const e = Date.parse(x.end ?? '');
+    return Number.isNaN(a) || Number.isNaN(e) ? Number.NaN : s + (e - a) / 1000;
+  }, 0) : Number.NaN;
+  const priced = boxes.filter((x) => x.hourlyUsd !== undefined);
+  return {
+    time: start, provider, region: unk(b.region), flavor: unk(b.flavor), vcpu: unk(boxes.length ? boxes.reduce((s, x) => s + (x.cpu || 0), 0) : undefined), boxes: boxes.length,
+    purpose: unk(purpose), ticket: unk(ticket), agent: unk(agent),
+    setupSeconds: unk(setupSeconds), testSeconds: unk(computeSeconds), billedBoxSeconds: unk(Number.isNaN(billed) ? undefined : Math.round(billed)),
+    priceUsedUsdPerBoxHour: unk(priced.length ? Math.round((priced.reduce((s, x) => s + x.hourlyUsd, 0) / priced.length) * 10000) / 10000 : undefined),
+    priceSource: unk(b.priceSource ?? (provider === 'daytona' ? 'daytona list price in config (scripts/remote/config.mjs rates)' : undefined)),
+    estCostUsd: unk(cost?.usd), costUnverified: !!cost?.unverified, exitCode: unk(exitCode),
+    deleted: teardown ? (teardown.failed?.length === 0 && Array.isArray(teardown.leftover) && teardown.leftover.length === 0 ? 'yes' : 'NO') : 'unknown',
+    result: unk(result),
+  };
+}
