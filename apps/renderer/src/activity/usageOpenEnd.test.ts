@@ -4,7 +4,7 @@ import { ledgerParams, openEnd } from './usageModel';
 
 // IDX-1621: the Usage tab asked for "up to the moment the page opened", so a reply made after that moment showed "0 replies" beside "1 reply recorded".
 const at = (d: number, h = 12, m = 0, s = 0): number => new Date(2026, 11, d, h, m, s).getTime();
-const q = (o: Partial<ActivityQuery>): ActivityQuery => ({ sinceMs: at(1, 0), untilMs: null, groupBy: 'cli', scope: 'app', limit: 100, ...o });
+const q = (o: Partial<ActivityQuery>): ActivityQuery => ({ sinceMs: at(1, 0), groupBy: 'cli', scope: 'app', limit: 100, ...o });
 
 describe('the end of a range that reaches today', () => {
   it('is the end of today, so a reply made after the page opened is inside it', () => {

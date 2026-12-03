@@ -43,12 +43,12 @@ export function tableOf(res: Pick<ActivityResult, 'rows' | 'rowCount'>, all: boo
 export const noThreads = (res: Pick<ActivityResult, 'rows'>): boolean => res.rows.every((r) => r.key === '');
 
 /**
- * IDX-1621: the end of a range that reaches today is the end of today, never the moment the page was opened (`now` is that moment, kept until the next
+ * ticket 1621: the end of a range that reaches today is the end of today, never the moment the page was opened (`now` is that moment, kept until the next
  * refresh). A reply made after it, while the page was still loading or open, was left out of the card but counted in the record line under it ("0 replies"
  * against "1 reply recorded"). A past range keeps its own exclusive end.
  */
-export function openEnd(untilMs: number | null, now: number): number {
-  if (untilMs !== null && untilMs <= now) return untilMs;
+export function openEnd(untilMs: number | null | undefined, now: number): number {
+  if (untilMs != null && untilMs <= now) return untilMs;
   const d = new Date(now);
   d.setHours(24, 0, 0, 0);
   return d.getTime();
