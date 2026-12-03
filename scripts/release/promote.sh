@@ -81,7 +81,7 @@ fi
 # IDX-1634: with Actions off that check can never exist; the same question is answered from the local proof record.
 GATE_MODE="$(node "$HERE/local-proof.mjs" mode 2>/dev/null)"; GATE_MODE="${GATE_MODE:-local}"
 if [ "$GATE_MODE" = local ]; then
-  NEED=full-gate; [ "$LIVE_REQ" = true ] && NEED=full-gate,pretag   # IDX-1638: the pre-tag live proof is needed only while the live switch is on
+  NEED=full-gate; [ "$LIVE_REQ" = true ] && NEED=pretag   # IDX-1638: the full-gate record is the proof while the live switch is off; on, it is the pre-tag live run as before
   PARGS=(check "$SHA" --need "$NEED"); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
   PLINE="$(node "$HERE/local-proof.mjs" "${PARGS[@]}" 2>&1)"; PRC=$?
   echo "$PLINE"

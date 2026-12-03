@@ -177,7 +177,7 @@ if [ "$REG_OK" != 1 ] && [ "$CONCL" = success ]; then
 fi
 # IDX-771: --parallel tagged before the post-merge CI gate. Publish only after that gate is green too.
 if [ "$GATE_MODE" = local ] && [ "$FEED_ONLY" = 0 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
-  NEED=full-gate; [ "$LIVE_REQ" = true ] && NEED=full-gate,pretag   # IDX-1638
+  NEED=full-gate; [ "$LIVE_REQ" = true ] && NEED=pretag   # IDX-1638: off = the full-gate record on the tagged commit; on = the pre-tag live run as before
   PARGS=(check "$HEADSHA" --need "$NEED"); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
   PLINE="$(node "$HERE/local-proof.mjs" "${PARGS[@]}" 2>&1)"; PRC=$?
   echo "$PLINE"

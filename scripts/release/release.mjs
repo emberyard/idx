@@ -465,6 +465,17 @@ export async function main(argv) {
     if (!liveSuitesRequired()) {
       // IDX-1638: switched off (scripts/live-switch.mjs). The tag needs the full-gate proof only; say what is skipped.
       say(`${LIVE_OFF_LINE}: skipped the pre-tag live check; the tag needs the full-gate proof only`);
+      if (local) {
+        say(`git checkout --detach ${sha}   then   node scripts/release/local-proof.mjs gate   (typecheck, test, build on the merge commit itself, unless its record exists)`);
+        if (!o.dry) {
+          git('checkout', '--detach', sha);
+          const have = spawnSync('node', ['scripts/release/local-proof.mjs', 'check', sha, '--need', 'full-gate'], { cwd: root, stdio: 'inherit' });
+          if (have.status !== 0) {
+            const g = spawnSync('node', ['scripts/release/local-proof.mjs', 'gate'], { cwd: root, stdio: 'inherit' });
+            if (g.status !== 0) throw new Error(`the full gate is red on ${sha}; merged but NOT tagged. Fix forward.`);
+          }
+        }
+      }
     } else if (o.pretag) {
       const head = o.dry ? 'origin/main' : sha;
       // The squash merge lives on origin. A checkout that has not fetched it makes `git tag --merged <sha>` fail and the pre-tag step dies.
