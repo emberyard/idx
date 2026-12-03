@@ -19,6 +19,7 @@ import { seedHeavy, HEAVY, chatIdOf } from './heavy-seed.mjs';
 const args = process.argv.slice(2);
 const REPS = Number(args.find((a) => a.startsWith('--reps='))?.slice(7) ?? 7);
 const QUICK = args.includes('--quick');
+const HOST_ONLY = args.includes('--only=host'); // the host calls only (after the starts); about 2 minutes
 const OUT = args.find((a) => !a.startsWith('--')) ?? mkdtempSync(join(tmpdir(), 'idx-heavy-timing-'));
 mkdirSync(OUT, { recursive: true });
 const DIR = realpathSync(mkdtempSync(join(tmpdir(), 'idx-heavy-scratch-')));
@@ -192,6 +193,9 @@ try {
   const endOfToday = (() => { const d = new Date(); d.setHours(24, 0, 0, 0); return d.getTime(); })();
   const lifeFrom = Date.now() - 366 * 86_400_000;
   await hostStep('host work.countsByProject', 'host', () => host.call('work.countsByProject', {}));
+  await hostStep('host work.counts (withChats, what the Work tab asks)', 'host', () => host.call('work.counts', { withChats: true }));
+  await hostStep('host work.list (all, includeDone, withChats, what the Work tab asks)', 'host', () => host.call('work.list', { all: true, includeDone: true, withChats: true }));
+  await hostStep('host work.updates', 'host', () => host.call('work.updates', { since: Date.now() - 86_400_000 }));
   await hostStep('host running.list', 'host', () => host.call('running.list', {}));
   await hostStep('host asks.list (one chat)', 'host', () => host.call('asks.list', { sessionId: seeded.leadId }));
   await hostStep('host usage.messages.activity Lifetime (cold: a new end each time)', 'host', (i) => host.call('usage.messages.activity', { from: lifeFrom, to: endOfToday + i, groupBy: 'cli', scope: 'app', limit: 1000 }));
@@ -207,6 +211,7 @@ try {
   await hostStep('host work.list', 'host', () => host.call('work.list', {}));
   await hostStep('host project.list', 'host', () => host.call('project.list', {}));
 
+  if (HOST_ONLY) throw Object.assign(new Error('host-only run done'), { hostOnly: true });
   // --- screens (a reset goes somewhere else first so each rep is a real navigation)
   const away = () => M.eval(`window.__idxTest.actions.openMemory()`);
   const homeUp = `const s = window.__idxTest.getState(); return s.view === 'home' && !!document.querySelector('[data-home-page]') && !document.querySelector('[data-home-page] [aria-busy=true]');`;
@@ -300,8 +305,8 @@ try {
   } catch { facts.hostLogLines = ['host log not found at data/logs/host.jsonl']; }
   facts.probePings = probeState.n;
 } catch (err) {
-  console.error('heavy timing ended early:', String(err?.stack ?? err).slice(0, 900));
-  facts.endedEarly = String(err?.message ?? err).slice(0, 400);
+  if (!err?.hostOnly) console.error('heavy timing ended early:', String(err?.stack ?? err).slice(0, 900));
+  if (!err?.hostOnly) facts.endedEarly = String(err?.message ?? err).slice(0, 400);
   if (run) log('app output tail:', run.output().slice(-1000));
 } finally {
   stopProbe();
