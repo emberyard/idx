@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # IDX-535: one script instead of 5-9 minute sleep loops. Watches a release from the tag push to a verified feed and prints ONE PASS/FAIL table.
-#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel] [--skip-regression]
+#   scripts/release/release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel] [--skip-regression] [--feed-only] [--override-proof "<reason>"]
 #   e.g.  scripts/release/release-watch.sh 0.1.42            (right after `git push origin v0.1.42`)
 #         scripts/release/release-watch.sh 0.1.42 --pr 320   (also waits for the bump PR to merge and its CI `gate` to go green first)
 # Read-only: it never pushes, tags, edits a release or touches the workflow. Polls GitHub every 15 s (a heartbeat line each time, so a stuck
@@ -9,9 +9,15 @@
 #   same time as the build) · release promoted to latest with all 5 assets (promote.yml, after both) · public feed latest-mac.yml version ·
 #   DMG and ZIP sha512 + size against the feed · DMG stapled, Gatekeeper-accepted as Notarized Developer ID, signature intact (the DMG is downloaded
 #   to a temp dir and deleted; it is never mounted or installed).
+# IDX-1634: GitHub Actions is off, so there is no `gate` check and no Release run. The mode is read once (scripts/release/local-proof.mjs `mode`, IDX_RELEASE_GATE=local|github forces it):
+#   local mode  the Release-run rows are left out (the build is local-release.sh), the commit is the tag's commit, regression is waited for as before, and the promote step needs the
+#               LOCAL proof record (the pre-tag live run on exactly that sha, clean tree) instead of a GitHub gate. Not proven = nothing is published, one plain line says how to prove it.
+#   --feed-only verify what is already published, read-only, no waiting and no promotion: feed version and notes, DMG and ZIP sha512 and size, staple, Gatekeeper, signature.
+#               Needs no GitHub run at all. Use it after promote.sh, or on any version.
+#   --override-proof "<reason>" is passed to the proof check: loud banner, written into the record.
 # Exit 0 only when every row is PASS (WARN is not a failure); 1 on any FAIL or on timeout; 2 on bad usage.
 set -uo pipefail
-VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1; WAIT_GATE=0; SKIP_REG=0
+VERSION=""; PR=""; INTERVAL=15; MAX_MIN=60; DOWNLOAD=1; WAIT_GATE=0; SKIP_REG=0; FEED_ONLY=0; OVERRIDE=""
 REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"; TEAM="83QS27FD9B"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -21,15 +27,20 @@ while [ $# -gt 0 ]; do
     --no-download) DOWNLOAD=0; shift ;;
     --parallel) WAIT_GATE=1; shift ;;
     --skip-regression) SKIP_REG=1; shift ;;
-    -h|--help) sed -n 2,14p "$0"; exit 0 ;;
+    --feed-only) FEED_ONLY=1; shift ;;
+    --override-proof) OVERRIDE="${2:-}"; [ -n "$OVERRIDE" ] || { echo "--override-proof needs a reason" >&2; exit 2; }; shift 2 ;;
+    -h|--help) sed -n 2,22p "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) VERSION="${1#v}"; shift ;;
   esac
 done
-[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel] [--skip-regression]" >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "usage: release-watch.sh <version> [--pr N] [--interval 15] [--max-min 60] [--no-download] [--parallel] [--skip-regression] [--feed-only] [--override-proof \"<reason>\"]" >&2; exit 2; }
 TAG="v$VERSION"; DMG="IDX-$VERSION-arm64.dmg"; ZIP="IDX-$VERSION-arm64-mac.zip"
 FEED_URL="https://github.com/$FEED_REPO/releases/latest/download/latest-mac.yml"
 ASSET_BASE="https://github.com/$FEED_REPO/releases/download/$TAG"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+GATE_MODE=github
+if [ "$FEED_ONLY" = 0 ]; then GATE_MODE="$(node "$HERE/local-proof.mjs" mode 2>/dev/null)"; GATE_MODE="${GATE_MODE:-local}"; fi
 T0=$(date +%s); DEADLINE=$((T0 + MAX_MIN * 60))
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/idx-release-watch.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -58,17 +69,19 @@ if [ -n "$PR" ]; then
     sleep "$INTERVAL"
   done
   row PASS "bump PR #$PR merged" "${SHA:0:8}"
-  while :; do
+  while [ "$GATE_MODE" = github ]; do
     g="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "gate")] | sort_by(.started_at) | last | "\(.status) \(.conclusion)"' 2>/dev/null)"
     hb "gate on ${SHA:0:8}: ${g:-none yet}"
     case "$g" in "completed success") row PASS "CI gate on merge commit" "success"; break ;; "completed "*) row FAIL "CI gate on merge commit" "$g"; finish ;; esac
     timeout_hit && { row FAIL "CI gate on merge commit" "still ${g:-missing} at timeout"; finish; }
     sleep "$INTERVAL"
   done
+  [ "$GATE_MODE" = local ] && row WARN "CI gate on merge commit" "no GitHub gate (Actions off); the local proof is checked before promote"
 fi
 
-# 2. the Release run for the tag.
+# 2. the Release run for the tag. IDX-1634: not in local mode (the build is local-release.sh) and not with --feed-only.
 RUN=""
+if [ "$GATE_MODE" = local ] || [ "$FEED_ONLY" = 1 ]; then RUN=skip; fi
 while [ -z "$RUN" ]; do
   RUN="$(gh run list --repo "$REPO" --workflow Release --branch "$TAG" --limit 1 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null)"
   [ -n "$RUN" ] && break
@@ -76,11 +89,11 @@ while [ -z "$RUN" ]; do
   timeout_hit && { row FAIL "Release run started" "no run for $TAG after ${MAX_MIN} min"; finish; }
   sleep "$INTERVAL"
 done
-hb "Release run $RUN: https://github.com/$REPO/actions/runs/$RUN"
+if [ "$RUN" != skip ]; then hb "Release run $RUN: https://github.com/$REPO/actions/runs/$RUN"; fi
 
 # 3. poll it to a terminal state; one heartbeat line per tick naming the current step.
 LAST_STEP=""; STEP_SINCE=$(date +%s)
-while :; do
+while [ "$RUN" != skip ]; do
   line="$(gh run view "$RUN" --repo "$REPO" --json status,conclusion,jobs --jq '"\(.status) \(.conclusion) | " + ([.jobs[].steps[] | select(.status == "in_progress") | .name] | first // "-")' 2>/dev/null)"
   status="${line%% *}"; step="${line#*| }"
   [ "$step" != "$LAST_STEP" ] && { LAST_STEP="$step"; STEP_SINCE=$(date +%s); }
@@ -89,16 +102,23 @@ while :; do
   timeout_hit && { row FAIL "Release run finished" "still ${status:-unknown} at step '$step' after ${MAX_MIN} min"; finish; }
   sleep "$INTERVAL"
 done
+if [ "$RUN" = skip ]; then
+  CONCL=success; line=""; HEADSHA="$(gh api "repos/$REPO/commits/$TAG" --jq .sha 2>/dev/null)"
+  if [ "$FEED_ONLY" = 1 ]; then row WARN "Release run" "not read (--feed-only)"; else row WARN "Release run" "none: Actions is off, the build is local-release.sh; commit ${HEADSHA:0:8} from tag $TAG"; fi
+else
 CONCL="$(echo "$line" | awk '{print $2}')"
 HEADSHA="$(gh run view "$RUN" --repo "$REPO" --json headSha --jq .headSha 2>/dev/null)"
-if [ "$CONCL" = success ]; then row PASS "Release run" "success, ${HEADSHA:0:8}, run $RUN"; else
+fi
+if [ "$RUN" = skip ]; then :; elif [ "$CONCL" = success ]; then row PASS "Release run" "success, ${HEADSHA:0:8}, run $RUN"; else
   failed="$(gh run view "$RUN" --repo "$REPO" --json jobs --jq '[.jobs[].steps[] | select(.conclusion == "failure") | .name] | join("; ")' 2>/dev/null)"
   row FAIL "Release run" "$CONCL (failed step: ${failed:-unknown}); gh run view $RUN --log-failed"
 fi
 
 # 4. the steps that matter, with Apple's wait.
-STEPS="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[0].steps[] | "\(.conclusion // "none")|\(.name)|\(if .completed_at and .started_at then ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) else 0 end)"' 2>/dev/null)"
+STEPS=""
+[ "$RUN" != skip ] && STEPS="$(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[0].steps[] | "\(.conclusion // "none")|\(.name)|\(if .completed_at and .started_at then ((.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)) else 0 end)"' 2>/dev/null)"
 for want in "Package, sign and notarize the app" "Notarize + staple the DMG" "Upload assets"; do
+  [ "$RUN" = skip ] && break
   s="$(echo "$STEPS" | grep -F "|$want" | head -n1)"   # "Upload assets (draft only ...)" since IDX-542, "Upload assets and publish ..." before
   if [ -z "$s" ]; then row FAIL "step: $want" "not found in the run"; continue; fi
   c="${s%%|*}"; d="${s##*|}"
@@ -112,9 +132,13 @@ done
 CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
 BUILD_END=$(date +%s); REG_ST=""; REG_DESC=""
 PARALLEL=0; echo "$STEPS" | grep -q '|Ask promote.yml' && PARALLEL=1
-HERE="$(cd "$(dirname "$0")" && pwd)"
+# IDX-1634: local mode publishes with promote.sh (the local proof is its gate); --feed-only never publishes.
+if [ "$GATE_MODE" = local ] && [ "$FEED_ONLY" = 0 ]; then PARALLEL=1; WAIT_GATE=1; fi
 REG_OK=0
-if [ "$SKIP_REG" = 1 ]; then
+if [ "$FEED_ONLY" = 1 ]; then
+  row WARN "regression gate ($CONTEXT)" "not waited for (--feed-only: read-only verification of what is published)"
+  REG_OK=1
+elif [ "$SKIP_REG" = 1 ]; then
   echo "WAIVED: --skip-regression was typed. The watch will not wait for $CONTEXT. The coordinator never uses this flag."
   row WARN "regression gate ($CONTEXT)" "WAIVED by --skip-regression"
   REG_OK=1
@@ -146,7 +170,20 @@ if [ "$REG_OK" != 1 ] && [ "$CONCL" = success ]; then
   finish
 fi
 # IDX-771: --parallel tagged before the post-merge CI gate. Publish only after that gate is green too.
-if [ "$WAIT_GATE" = 1 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
+if [ "$GATE_MODE" = local ] && [ "$FEED_ONLY" = 0 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
+  PARGS=(check "$HEADSHA" --need pretag); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
+  PLINE="$(node "$HERE/local-proof.mjs" "${PARGS[@]}" 2>&1)"; PRC=$?
+  echo "$PLINE"
+  if [ "$PRC" -ne 0 ]; then
+    row FAIL "local proof before promote" "NOT PUBLISHED. $(echo "$PLINE" | tail -n1)"
+    FV="$(curl -fsSL "$FEED_URL" 2>/dev/null | awk '/^version:/ {print $2; exit}')"
+    if [ "$FV" = "$VERSION" ]; then row FAIL "live feed untouched" "feed already serves $VERSION"; else row PASS "live feed untouched" "feed serves '${FV:-nothing}'"; fi
+    finish
+  fi
+  row PASS "local proof before promote" "$(echo "$PLINE" | tail -n1 | cut -c1-120)"
+  hb "local proof ok and release/regression success: running promote.sh"
+  bash "$HERE/promote.sh" "$TAG" ${OVERRIDE:+--override-proof "$OVERRIDE"} || true
+elif [ "$GATE_MODE" = github ] && [ "$FEED_ONLY" = 0 ] && [ "$WAIT_GATE" = 1 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
   hb "waiting for CI gate on ${HEADSHA:0:8} before any publish"
   DEADLINE=$(( $(date +%s) + MAX_MIN * 60 ))
   GATE_V=pending; GATE_LINE=""

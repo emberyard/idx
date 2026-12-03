@@ -5,13 +5,15 @@
 # 2. A build:                                         pnpm build
 # 3. The live suites below (scratch IDX Dev, fake CLIs), one at a time behind the live lock:  pnpm live:affected --full
 # 4. The release script and its own checks:           node scripts/release/release.mjs <version> --ticket IDX-n (docs/DEVELOPING.md "Release")
+#    IDX-1634: with GitHub Actions off the release scripts read a LOCAL proof record (scripts/release/local-proof.mjs), written only by the real full gate
+#    (`node scripts/release/local-proof.mjs gate`) and the pre-tag run (`node scripts/release/pretag-check.mjs`) on a clean checkout of the exact commit.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 echo "Before a stable release:"
 echo "  1. scripts/dev/daily.sh <report> --sweep        (must be GREEN on the release commit)"
 echo "  2. pnpm build"
 echo "  3. pnpm live:affected --full                     (the live suites listed below)"
-echo "  4. node scripts/release/release.mjs <version> --ticket IDX-n"
+echo "  4. node scripts/release/release.mjs <version> --ticket IDX-n   (Actions off: it proves the PR head with node scripts/release/local-proof.mjs gate)"
 echo ""
 echo "Live suites (scripts/live/select-suites.mjs --full):"
 node "$ROOT/scripts/live/select-suites.mjs" --full --no-worktree 2>/dev/null | sed 's/^/  live:/'
