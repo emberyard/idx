@@ -1,4 +1,4 @@
-import { URGENT_ATTENTION_KINDS } from '#config';
+import { RESTART_RESUME, URGENT_ATTENTION_KINDS } from '#config';
 import { isTryLane, tryHideRev } from '../compare/tryHide';
 import type { AttentionItem, Permission, Session } from '../host/rpc';
 import type { IdxState } from './store';
@@ -59,7 +59,12 @@ function waitOf(session: Session, items: readonly AttentionItem[], requestsIn: r
   // ticket 1159: a chat whose own status is needs_you is waiting for a go-ahead even when its attention item is gone (dismissed, not yet synced)
   // and no request card is held: it must never be drawn idle. Cause 'question' ("Needs you", answer glyph) is the honest fallback.
   const statusOnly = session.status === 'needs_you' && urgent.length === 0 && requests.length === 0;
-  if (urgent.length === 0 && requests.length === 0 && !statusOnly) return null;
+  // A chat a restart cut off that was not carried on by itself waits for you (the plain reason is the mark's own line; Continue is its action).
+  // Switched off, stopped by you and waiting for a limit reset are not here (`RESTART_RESUME.needsYouSkip`). A working chat never waits.
+  const held = session.restartInterrupt?.held;
+  const restartHold = held !== undefined && !RESTART_RESUME.needsYouSkip.includes(held) && session.status !== 'working' && urgent.length === 0 && requests.length === 0 && !statusOnly;
+  if (urgent.length === 0 && requests.length === 0 && !statusOnly && !restartHold) return null;
+  if (restartHold) return { cause: 'error', since: session.restartInterrupt?.at ?? session.lastEventAt, requests: [], attention: undefined };
   const newest = [...urgent].sort((a, b) => b.since - a.since)[0];
   const since = statusOnly ? session.lastEventAt : Math.min(...urgent.map((a) => a.since), ...requests.map((p) => p.ts));
   const cause: WaitCause = statusOnly ? 'question' : newest && URGENT_ATTENTION_KINDS.includes(newest.kind as WaitCause) ? (newest.kind as WaitCause) : requests[0] ? causeOf(requests[0]) : 'permission';

@@ -111,3 +111,11 @@ describe('every surface agrees (sidebar badge, tab, Projects page, rail, window 
     expect(title(['p1'])).toMatch(/^\(2\) alpha/);
   });
 });
+
+describe('IDX-1644: a chat a restart cut off and did not carry on waits for you', () => {
+  const held = (id: string, h: string, status = 'idle') => makeSession({ id, projectId: 'p1', status, restartInterrupt: { at: 9, was: 'working', held: h } } as never);
+  it('counts for every reason except off, stopped by you and a limit wait; never while working', () => {
+    const sessions = { ...base.sessions, l: held('l', 'app-loop'), f: held('f', 'failed'), o: held('o', 'off'), s: held('s', 'stopped'), m: held('m', 'limit'), w: held('w', 'app-loop', 'working') };
+    expect(waitingChats({ ...base, sessions, attention: [] }).map((w) => [w.sessionId, w.cause]).sort()).toEqual([['f', 'error'], ['l', 'error']]);
+  });
+});
