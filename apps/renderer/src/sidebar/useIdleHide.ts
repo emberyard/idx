@@ -15,7 +15,7 @@ import { keptIn } from './listKeep';
 import { SidebarHold } from './stableOrder';
 
 /**
- * IDX-1571: the one place the sidebar learns which chats have a live helper or background job. The host's running list (one read, kept fresh by its own
+ * ticket 1571: the one place the sidebar learns which chats have a live helper or background job. The host's running list (one read, kept fresh by its own
  * events) plus the window's own tracked background shells. Mounted once by the Sidebar; until it has an answer nothing is judged idle.
  */
 export function IdleRunsFeeder(): null {

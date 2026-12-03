@@ -5,7 +5,7 @@ import type { Session } from '../host/rpc';
 import { activityAt } from './selectors';
 
 /**
- * IDX-1571: two display rules, pure and never stored.
+ * ticket 1571: two display rules, pure and never stored.
  * 1. An idle chat (no activity for `CHAT_LIST.idleHideHours`) is not listed in the sidebar; it stays in All chats and search.
  * 2. A quiet project (no chat activity for `CHAT_LIST.projectQuietDays`) folds into one closed group at the bottom of the projects list.
  * Nothing is archived, parked, snoozed or deleted and no flag is written: the rule is recomputed from the last activity every time, so a chat
@@ -14,7 +14,7 @@ import { activityAt } from './selectors';
  * pinned; in front; listed earlier in this window's life; an unsent draft.
  */
 
-/** Tests of other features use fixed old fixture times; they turn the rule off (test/setup.ts) and the IDX-1571 tests turn it on. */
+/** Tests of other features use fixed old fixture times; they turn the rule off (test/setup.ts) and the ticket 1571 tests turn it on. */
 export const IDLE_RULE = { on: true };
 
 /**

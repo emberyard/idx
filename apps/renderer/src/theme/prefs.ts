@@ -233,7 +233,7 @@ export interface Prefs {
   chatListPerProject: number | null;
   /** ticket 1563: Settings ▸ Chat list ▸ Chats shown under Chats (with Projects open beside it). null = the CHAT_LIST default. */
   chatsSectionShown: number | null;
-  /** IDX-1571: Settings ▸ Appearance ▸ Chat list: hours of no activity before a chat leaves the sidebar, and days before a project folds into Quiet projects. null = the CHAT_LIST default. */
+  /** ticket 1571: Settings ▸ Appearance ▸ Chat list: hours of no activity before a chat leaves the sidebar, and days before a project folds into Quiet projects. null = the CHAT_LIST default. */
   chatIdleHideHours: number | null;
   projectQuietDays: number | null;
   /** ticket 1563: the order of the sidebar's two sections once the person moved one; empty = SIDEBAR_COLUMN.sections. Only a difference is stored. */

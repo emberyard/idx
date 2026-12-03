@@ -30,7 +30,7 @@ export function useChatListLimits(): { cap: number; chatsShown: number } {
  * ticket 1580: "All chats · N", the last line of a project's list and of the Chats list. N is every chat of the scope, the ones started outside the
  * app included when the host knows them. It opens the All chats page in the main area (the sidebar stays).
  */
-export function AllChatsLine({ projectId, nested = false, noProject = false, idle = 0 }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean; /** IDX-1571: how many idle chats the list above leaves out; the hover text says so. */ idle?: number }) {
+export function AllChatsLine({ projectId, nested = false, noProject = false, idle = 0 }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean; /** ticket 1571: how many idle chats the list above leaves out; the hover text says so. */ idle?: number }) {
   const actions = useActions();
   const n = useAllChatsCount(projectId, noProject);
   if (n === 0) return null;
@@ -57,7 +57,7 @@ export function useProjectChatList(projectId: string, chats: readonly Session[],
   const [olderOpen, setOlderOpen] = useState(false);
   const fallback = usePrefs((p) => p.chatOrder);
   const sort = useIdx((s) => effectiveChatSort(s.nav, projectId, fallback));
-  // IDX-1571: an idle chat (no activity for the idle window, nothing exempting it) is left out of the list; it is only in All chats and search.
+  // ticket 1571: an idle chat (no activity for the idle window, nothing exempting it) is left out of the list; it is only in All chats and search.
   const idleSystem = useIdleSystem(now);
   // ticket 617: a chat listed from past the cap stays listed (listKeep); parked chats fold into one row.
   const sections = useMemo(() => {
@@ -90,7 +90,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
   extra: number; setExtra(n: number): void; olderOpen: boolean; setOlderOpen(v: boolean): void; cap: number; nested?: boolean; renderRow(x: T): ReactNode;
   /** ticket 698: the snoozed chats, one quiet "N snoozed" row (click to list them, each with Wake now). `snoozedId` reads a chat id off an item. */
   snoozed?: readonly T[]; snoozedId?(x: T): string;
-  /** IDX-1571: how many idle chats this list leaves out (said in the All chats line's hover text). */
+  /** ticket 1571: how many idle chats this list leaves out (said in the All chats line's hover text). */
   idle?: number;
 }) {
   const C = CHAT_LIST.copy;

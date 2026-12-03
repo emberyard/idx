@@ -61,7 +61,7 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
   const closed = useClosedRunning(here, labelled ? null : currentId);
-  // IDX-1571: a project with no chat activity for a while (and nothing running, waiting or open in it) folds into one closed group at the bottom of the list.
+  // ticket 1571: a project with no chat activity for a while (and nothing running, waiting or open in it) folds into one closed group at the bottom of the list.
   const idleSystem = useIdleSystem(now);
   const quietIds = idleSystem.quiet(active);
   const loud = active.filter((p) => !quietIds.has(p.id));

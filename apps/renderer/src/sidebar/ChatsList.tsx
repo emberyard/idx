@@ -172,7 +172,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const hideRev = useTryHideRev();
-  // IDX-1571: an idle chat (nothing exempting it) is left out of the short lists; the scrolling Chats column (`fill`) lists them all, that is where you browse.
+  // ticket 1571: an idle chat (nothing exempting it) is left out of the short lists; the scrolling Chats column (`fill`) lists them all, that is where you browse.
   const idleSystem = useIdleSystem(now);
   const rows = useMemo(() => {
     const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
@@ -197,7 +197,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
     const isIdle = (r: ChatRow) => !fill && r.session !== undefined && !r.project.pinned && !must(r) && idleSystem.isIdle(r.session, 'quick');
-    // IDX-1571: a chat with a live helper or background job, or an unsent draft, is listed even past the number.
+    // ticket 1571: a chat with a live helper or background job, or an unsent draft, is listed even past the number.
     const isLive = (r: ChatRow) => r.session !== undefined && idleSystem.isLive(r.session, 'quick');
     const idleRows = rows.filter((r) => !isParked(r) && !isSnoozed(r) && isIdle(r));
     const idleIds = new Set(idleRows.map((r) => r.project.id));
