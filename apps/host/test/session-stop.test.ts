@@ -103,7 +103,7 @@ describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one messa
   });
 
   for (const kind of ['claude', 'gemini', 'grok'] as const) {
-    it(`${kind}: 3 queued + takeQueued(redirect) = ONE combined message, in order, no "Stopped by you"`, async () => {
+    it(`${kind}: 3 queued + takeQueued(redirect) keeps three messages, in order, no "Stopped by you" (IDX-1626)`, async () => {
       env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
       const s = await env.sessions.create({ projectId: env.projectId, kind });
       await env.sessions.send(s.id, { text: '!hold one' });
@@ -112,11 +112,54 @@ describe('IDX-665: no phantom "Stopped by you"; Esc sends the queue as one messa
       const r = await env.sessions.takeQueued(s.id, 'redirect');
       expect(r.count).toBe(3);
       expect(queued(s.id)).toHaveLength(0);
-      const sent = users(s.id).map(text);
-      expect(sent.at(-1)).toBe(['a', 'b', 'c'].join('\n\n---\n\n'));
-      expect(sent.filter((t) => t === 'a' || t === 'b' || t === 'c')).toEqual([]);
+      // One row each in the thread, never one row with the three texts.
+      expect(users(s.id).map(text).slice(-3)).toEqual(['a', 'b', 'c']);
       expect(stoppedRows(s.id)).toHaveLength(0);
     });
+    it(`${kind}: the agent is never given a joined text (IDX-1626)`, async () => {
+      env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
+      const s = await env.sessions.create({ projectId: env.projectId, kind });
+      await env.sessions.send(s.id, { text: '!hold one' });
+      for (const t of ['a', 'b', 'c']) await env.sessions.send(s.id, { text: t });
+      await env.sessions.takeQueued(s.id, 'redirect');
+      const sends = env.lastDriver().calls.filter((c) => c.method === 'send').map((c) => c.args[0] as { text: string; bundle?: Array<{ text: string }> });
+      expect(sends.some((x) => x.text.includes('---'))).toBe(false);
+      if (kind === 'gemini') {
+        // One input per turn: one send carrying the three messages, each its own.
+        expect(sends.at(-1)!.bundle?.map((m) => m.text)).toEqual(['a', 'b', 'c']);
+      } else {
+        expect(sends.slice(-3).map((x) => x.text)).toEqual(['a', 'b', 'c']);
+        expect(sends.slice(-3).some((x) => x.bundle !== undefined)).toBe(false);
+      }
+    });
+  }
+  it('claude: two queued messages with different pictures stay two messages, each with only its own pictures (IDX-1626)', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold' });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    await env.sessions.send(s.id, { text: 'text A', images: ['/p/a1.png', '/p/a2.png', '/p/a3.png'] });
+    await env.sessions.send(s.id, { text: 'text B', images: ['/p/b1.png', '/p/b2.png'] });
+    await env.sessions.takeQueued(s.id, 'redirect');
+    const rows = users(s.id).slice(-2);
+    expect(rows.map(text)).toEqual(['text A', 'text B']);
+    expect(rows.map((m) => m.parts.filter((p) => p.type === 'image').length)).toEqual([3, 2]);
+    const sends = env.lastDriver().calls.filter((c) => c.method === 'send').map((c) => c.args[0] as { text: string; imagePaths?: string[] }).slice(-2);
+    expect(sends.map((x) => [x.text, x.imagePaths])).toEqual([['text A', ['/p/a1.png', '/p/a2.png', '/p/a3.png']], ['text B', ['/p/b1.png', '/p/b2.png']]]);
+  });
+  it('gemini: two queued messages with different pictures: two rows, one bundled input with pictures per message (IDX-1626)', async () => {
+    env = makeSessionEnv({ holdPrefix: '!hold', gemini: true });
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'gemini' });
+    await env.sessions.send(s.id, { text: '!hold one' });
+    await env.sessions.send(s.id, { text: 'text A', images: ['/p/a1.png'] });
+    await env.sessions.send(s.id, { text: 'text B', images: ['/p/b1.png', '/p/b2.png'] });
+    await env.sessions.takeQueued(s.id, 'redirect');
+    const rows = users(s.id).slice(-2);
+    expect(rows.map(text)).toEqual(['text A', 'text B']);
+    expect(rows.map((m) => m.parts.filter((p) => p.type === 'image').length)).toEqual([1, 2]);
+    const last = env.lastDriver().calls.filter((c) => c.method === 'send').at(-1)!.args[0] as { bundle?: Array<{ text: string; imagePaths?: string[] }> };
+    expect(last.bundle?.map((m) => [m.text, m.imagePaths])).toEqual([['text A', ['/p/a1.png']], ['text B', ['/p/b1.png', '/p/b2.png']]]);
+  });
+  for (const kind of ['claude', 'gemini', 'grok'] as const) {
     it(`${kind}: takeQueued(stop) stops for real and hands the queued messages back; nothing runs after the Stop`, async () => {
       env = makeSessionEnv({ holdPrefix: '!hold', gemini: true, grok: true });
       const s = await env.sessions.create({ projectId: env.projectId, kind });
@@ -172,13 +215,13 @@ describe('IDX-689: a message waiting behind a long step can go now without stopp
     await env.sessions.takeQueued(s.id, 'redirect');
     const driver = env.lastDriver();
     const sends = driver.calls.filter((c) => c.method === 'send').map((c) => String((c.args[0] as { text?: string } | undefined)?.text ?? ''));
-    const combined = ['a', 'b'].join('\n\n---\n\n');
-    expect(sends.filter((t) => t === 'a')).toEqual(['a']);
-    expect(sends.filter((t) => t === 'b')).toEqual(['b']);
-    expect(sends.filter((t) => t === combined)).toEqual([combined]);
+    // Each was queued once, withdrawn, and sent again by itself: two sends each, never a joined text.
+    expect(sends.filter((t) => t === 'a')).toEqual(['a', 'a']);
+    expect(sends.filter((t) => t === 'b')).toEqual(['b', 'b']);
+    expect(sends.some((t) => t.includes('---'))).toBe(false);
     const live = env.sessions.messages(s.id).messages.filter((m) => m.role === 'user' && !m.queued);
     const texts = live.map((m) => m.parts.map((p) => (p.type === 'text' ? p.text ?? '' : '')).join(''));
-    expect(texts.filter((t) => t === 'a' || t === 'b' || t === combined)).toEqual([combined]);
+    expect(texts.filter((t) => t === 'a' || t === 'b')).toEqual(['a', 'b']);
     expect(driver.calls.filter((c) => c.method === 'cancelQueued').length).toBeGreaterThan(0);
   });
   it('claude: Esc with messages queued sends them as Send now (the running step is not killed)', async () => {

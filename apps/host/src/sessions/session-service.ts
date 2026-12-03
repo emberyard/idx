@@ -439,8 +439,11 @@ const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(er
   : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${redactCliOutput(errorMessage(err))}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
-const toSendInput = (input: UserInput): SendInput => ({
+/** IDX-1626: inside the host a send may carry the person's separate messages for an agent that takes one input per turn (never from an RPC). */
+type HostSendInput = UserInput & { bundle?: SendInput['bundle'] };
+const toSendInput = (input: HostSendInput): SendInput => ({
   text: input.text,
+  ...(input.bundle !== undefined ? { bundle: input.bundle } : {}),
   ...(input.images === undefined || input.images.length === 0 ? {} : { imagePaths: input.images }),
   ...(input.delivery === 'redirect' ? { redirect: true } : {}),
   ...(input.delivery === 'now' ? { now: true } : {}),
@@ -1301,7 +1304,7 @@ export class SessionService {
     return resolved;
   }
 
-  async send(id: string, input: UserInput): Promise<{ messageId: string }> {
+  async send(id: string, input: HostSendInput): Promise<{ messageId: string }> {
     const session = this.get(id);
     const byPerson = this.personNext.delete(id);
     // IDX-1587: the turn is the person's only while every message in it is the person's. A message from a window starts (or joins) a person turn;
@@ -1735,18 +1738,31 @@ export class SessionService {
       }
     }
     const returned = taken.map((e) => ({ text: e.text, images: [...e.images] }));
+    const sentAt = taken.map((e) => e.createdAt);
     if (then === 'stop') {
       await this.interrupt(id);
       return { count: taken.length, returned };
     }
     if (taken.length === 0) return { count: 0, returned: [] };
-    const text = returned.map((r) => r.text).filter((t) => t.trim().length > 0).join(INTERRUPT.combineSeparator);
-    const images = returned.flatMap((r) => r.images);
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
-    // IDX-689: an agent that steers (Claude) takes them as Send now: a running shell command or sub-agent moves to the background instead of
-    // being killed by a redirect (an 8-minute install was lost that way). One that cannot steer still redirects.
-    const delivery = this.usableDriver(id)?.midTurnInput === true ? 'now' as const : 'redirect' as const;
-    await this.send(id, { text, ...(images.length > 0 ? { images } : {}), ...(busy ? { delivery } : {}) });
+    const live = this.usableDriver(id);
+    const asInput = (r: { text: string; images: string[] }, delivery: 'now' | 'redirect' | undefined): UserInput => ({ text: r.text, ...(r.images.length > 0 ? { images: r.images } : {}), ...(delivery !== undefined ? { delivery } : {}) });
+    // IDX-1626: the person's messages are never joined. What each agent gets:
+    // - takes several messages (Claude, Codex: `midTurnInput`): one `send` each, in order, as Send now (IDX-689: a running shell command or
+    //   sub-agent moves to the background instead of being killed by a redirect), each with its own pictures;
+    // - queues prompts itself (Grok): the first replaces the running turn, the rest wait in Grok's own queue, one prompt each;
+    // - takes one input per turn (Gemini, Cursor over ACP): ONE input with every message bounded and numbered and its pictures inside its own
+    //   section (`bundle`), while the thread still gets one row per message.
+    if (live?.midTurnInput === true) {
+      for (const r of returned) await this.send(id, asInput(r, busy ? 'now' : undefined));
+    } else if (live?.queuesMidTurn === true) {
+      for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy && i === 0 ? 'redirect' : undefined));
+    } else if (returned.length === 1) {
+      await this.send(id, asInput(returned[0]!, busy ? 'redirect' : undefined));
+    } else {
+      const bundle = returned.map((r, i) => ({ text: r.text, imagePaths: r.images, ts: sentAt[i] }));
+      await this.send(id, { ...asInput(returned[0]!, busy ? 'redirect' : undefined), bundle });
+    }
     return { count: taken.length, returned: [] };
   }
 

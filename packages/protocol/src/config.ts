@@ -11367,8 +11367,19 @@ export const INTERRUPT = {
    * presses must not escalate into a stop).
    */
   escRepeatIgnoreMs: 1500,
-  /** IDX-665: queued messages sent together by Esc go as ONE message, in order, with this line between them. */
-  combineSeparator: '\n\n---\n\n',
+  /**
+   * IDX-1626: messages sent together by Esc / Ctrl+Enter stay separate messages (own row, own bubble, own pictures). Only an agent that takes one
+   * input per turn (Gemini, Cursor over ACP) gets ONE combined input, and then every message is bounded and numbered with its own pictures
+   * inside its own section, never a bare separator. The one builder is `bundleItems` in `@idx/protocol/send-bundle`.
+   */
+  bundle: {
+    /** Said once at the top of a combined input. */
+    intro: (n: number): string => `The person sent ${n} separate messages in a row. Read each one as its own message, with its own pictures.`,
+    /** The line that opens message `i` of `n` (1-based); `time` is the local time it was sent, when known. */
+    header: (i: number, n: number, time: string | null): string => `Message ${i} of ${n}${time === null ? '' : ` (sent ${time})`}:`,
+    /** Names the pictures that belong to the message above them, numbered across the whole input. */
+    pictures: (from: number, to: number): string => (from === to ? `[Picture ${from} follows, part of the message above.]` : `[Pictures ${from}-${to} follow, part of the message above.]`),
+  },
   /** The Settings ▸ Chats row. */
   setting: {
     label: 'Stop with a single Esc',

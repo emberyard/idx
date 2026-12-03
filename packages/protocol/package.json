@@ -137,6 +137,7 @@
     "./log-health": { "@idx/source": "./src/log-health.ts", "types": "./dist/log-health.d.ts", "default": "./dist/log-health.js" },
     "./log-file": { "@idx/source": "./src/log-file.ts", "types": "./dist/log-file.d.ts", "default": "./dist/log-file.js" },
     "./log-view": { "@idx/source": "./src/log-view.ts", "types": "./dist/log-view.d.ts", "default": "./dist/log-view.js" },
+    "./send-bundle": { "@idx/source": "./src/send-bundle.ts", "types": "./dist/send-bundle.d.ts", "default": "./dist/send-bundle.js" },
     "./safe-path": { "@idx/source": "./src/safe-path.ts", "types": "./dist/safe-path.d.ts", "default": "./dist/safe-path.js" },
     "./cli-markup": { "@idx/source": "./src/cli-markup.ts", "types": "./dist/cli-markup.d.ts", "default": "./dist/cli-markup.js" },
     "./model-names": { "@idx/source": "./src/model-names.ts", "types": "./dist/model-names.d.ts", "default": "./dist/model-names.js" },
