@@ -16,7 +16,7 @@ import type { AgentRun } from './runs';
 
 const NO_ROWS: readonly OrchRow[] = [];
 
-export interface ChatRoster { entries: RosterEntry[]; counts: RosterCounts; runs: AgentRun[]; board: OrchBoard | null; now: number }
+export interface ChatRoster { entries: RosterEntry[]; counts: RosterCounts; /** ticket 1643: the name of the first drawn helper the roster does not list (its call is not in the loaded thread). */ extraHelper: string | null; runs: AgentRun[]; board: OrchBoard | null; now: number }
 
 /**
  * ticket 1574: THE list of what works for a chat, and THE count over it. The Agents panel (rows, tab, footer), the chat header's Agents button and
@@ -38,6 +38,10 @@ export function useChatRoster(chat: string | null): ChatRoster {
   const procs = useChatAgents(chat ?? '');
   const model = useMemo(() => workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs]);
   const counts = useMemo(() => { const d = drawnCounts(entries, model); return rosterCounts(entries, d.jobs, d.extraHelpers); }, [entries, model]);
-  return { entries, counts, runs, board, now };
+  const extraHelper = useMemo(() => {
+    const listed = new Set(entries.map((e) => e.run?.item.task?.taskId).filter((x): x is string => x !== undefined));
+    return model.groups.find((g) => !listed.has(g.worker.id))?.worker.name ?? null;
+  }, [entries, model]);
+  return { entries, counts, extraHelper, runs, board, now };
 }
 

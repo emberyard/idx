@@ -11247,6 +11247,11 @@ export const STEP_ROWS = {
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
     open: 'Open',
     openLabel: 'Open the Work list',
+    /** IDX-1643: the reply has ended but helpers or background jobs of this chat still run. Calm words, never amber; the first helper is named by its current step. */
+    behindHelper: (step: string): string => `Helper: ${step}`,
+    behindHelperMore: (n: number): string => `+${n} more`,
+    behindHelpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} still working`,
+    behindJobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'} still running`,
   },
 } as const;
 
