@@ -14,6 +14,7 @@
     "remote:box": "node scripts/remote/box.mjs",
     "remote:sweep": "node scripts/remote/sweep.mjs",
     "remote:snapshot": "node scripts/remote/snapshot-cli.mjs",
+    "remote:usage": "node scripts/remote/usage.mjs",
     "remote:report": "node scripts/remote/report.mjs",
     "remote:config": "node scripts/remote/config-cli.mjs",
     "test:docs": "node --test scripts/ci/product-docs.test.mjs",
