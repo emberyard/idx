@@ -11325,6 +11325,8 @@ export const LIMIT_REACHED = {
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
+    /** ticket 1648: shown when Enter is pressed on a held message; a second Enter sends it anyway. */
+    sendAgain: 'Press Enter again to send it now',
     switchAccount: 'Switch account',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
@@ -12774,6 +12776,8 @@ export const ACCOUNTS = {
      */
     /** A rejection that carried no reset time expires after this (the CLI re-reports on the next send). */
     rejectionNoResetMs: 30 * 60 * 1000,
+    /** ticket 1648: a limit notice's reset time and a window of the account's own reading are the same window when they differ by less than this. */
+    resetMatchMs: 10 * 60 * 1000,
     /**
      * IDX-370: Claude's own wording of a plan-limit reply ("You've hit your limit", "5-hour limit reached", "out of extra usage"). Shared by the host
      * and the renderer: a reply that is NOT this proves the account answered, which ends any older `rejected` verdict (the CLI sends no event for that).
@@ -12800,7 +12804,7 @@ export const ACCOUNTS = {
       { id: 'seven_day', label: 'This week', short: 'Weekly' },
       { id: 'seven_day_opus', label: 'This week · Opus', short: 'Weekly Opus' },
       { id: 'seven_day_sonnet', label: 'This week · Sonnet', short: 'Weekly Sonnet' },
-      { id: 'seven_day_overage_included', label: 'This week', short: 'Weekly' },
+      { id: 'seven_day_overage_included', label: 'This week, extra usage', short: 'Weekly, extra usage' }, // ticket 1648: its own name (it sat beside seven_day under the same words)
       { id: 'overage', label: 'Extra usage', short: 'Extra usage' },
     ] as ReadonlyArray<{ id: string; label: string; short: string }>,
     /** Where IDX keeps the last known plan + usage per account (`<data>/accounts/<file>`, 0600; no secrets). */

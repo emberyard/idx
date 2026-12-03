@@ -114,7 +114,7 @@ export function pausedChats(accountId: string, usage: AccountUsage | undefined, 
     if (s.profileId !== accountId || s.archived) return false;
     if (P.pausedStatuses.includes(s.status)) return true;
     const loaded = messages[s.id];
-    return loaded !== undefined && loaded.length > 0 && chatReach(usage, loaded, now) !== null;
+    return loaded !== undefined && loaded.length > 0 && chatReach(usage, loaded, now, null, accountId) !== null;
   }).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 

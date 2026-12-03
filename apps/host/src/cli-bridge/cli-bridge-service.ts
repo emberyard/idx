@@ -1105,7 +1105,7 @@ export class CliBridge {
       // The newest rows tell what it is doing and whether a usage limit stopped it (read only for chats that could be either).
       const recent = working || x.status === 'error' || x.status === 'idle' || x.status === 'done'
         ? (await rpc('session.messages', { id: x.id, limit: L.swarmScanRows }).catch(() => ({ messages: [] }))).messages : [];
-      const limitAt = x.status !== 'working' ? limitOf(recent, now) : null;
+      const limitAt = x.status !== 'working' ? limitOf(recent, now, x.profileId) : null;
       const state = need ? 'needs_you' : working ? 'working' : limitAt !== null ? 'limit' : x.status === 'error' ? 'failed' : 'idle';
       if (typeof a.state === 'string' && a.state !== state) continue;
       const A = ORCH_MCP.activity;

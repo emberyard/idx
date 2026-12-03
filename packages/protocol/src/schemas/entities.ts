@@ -955,6 +955,8 @@ export const NoticePart = z.object({
   postTokens: z.number().int().nonnegative().optional(),
   /** limit: allowed | allowed_warning | rejected, and when the window resets (epoch ms). */
   limitStatus: z.string().optional(),
+  /** ticket 1648: on a limit notice, the account the CLI that reported it was started with (absent on older notices). */
+  accountId: z.string().max(200).optional(),
   resetsAt: Timestamp.optional(),
   /** ticket 1380: on a "Model changed to …" notice, the model id the chat changed to, so replies after it can be named. Absent on older notices. */
   switchedModel: z.string().min(1).optional(),

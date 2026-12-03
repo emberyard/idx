@@ -479,7 +479,7 @@ export class AccountService {
   #record(id: string, info: unknown, source: UsageSampleSource): AccountUsage | undefined {
     const now = this.d.now();
     const prev = this.d.meta?.get(id).usage;
-    const merged = mergeRateLimit(prev, id, info, now);
+    const merged = mergeRateLimit(prev, id, info, now, { reading: source === 'sdk-usage' });
     // A reading that says nothing usable (a poll with no windows) still proves the account was asked: its check moves, its figures stay.
     const base = merged ?? (source === 'sdk-usage' ? prev : undefined);
     if (!base) return undefined;

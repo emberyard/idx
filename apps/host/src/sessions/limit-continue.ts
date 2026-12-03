@@ -173,6 +173,8 @@ export class LimitContinueService {
     const notice = [...messages].reverse().find((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && !/extra usage|overage/i.test(p.title)));
     const part = notice?.parts.find((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
     if (!notice || !part || part.type !== 'notice') return;
+    // ticket 1648: a notice written for another account than the chat's own is not this chat's limit.
+    if (part.accountId !== undefined && part.accountId !== session.profileId) return;
     if (this.seen.has(notice.id)) return;
     this.seen.add(notice.id);
     const settings = this.d.settings();

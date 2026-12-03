@@ -737,7 +737,7 @@ export class SessionService {
           if (!carried.has(id) && st !== 'working' && st !== 'needs_you') this.returnQueued(id, SENDING.returned.restart);
         }
       },
-      atLimit: (s) => this.recentRejectedLimit(s.id) || this.deps.accountAtLimit?.(s.profileId) === true,
+      atLimit: (s) => this.recentRejectedLimit(s.id, s.profileId) || this.deps.accountAtLimit?.(s.profileId) === true,
       checkAgentQueue: (sessionId) => this.checkAgentQueue(sessionId),
       carriedOn: (sessionIds) => { this.carried = { sessionIds: [...sessionIds], at: deps.now() }; this.deps.restartCarriedOn?.(sessionIds); },
       terminals: () => {
@@ -2093,8 +2093,19 @@ export class SessionService {
   }
 
   /** A rejected limit notice already in the last few rows: a second one in the same turn would run the policy twice. */
-  private recentRejectedLimit(sessionId: string): boolean {
-    return this.store.listMessages(sessionId, { limit: 3 }).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected'));
+  private recentRejectedLimit(sessionId: string, forAccount?: string): boolean {
+    // ticket 1648: with an account named, only a notice written for THAT account counts (an older notice has none: it is the account's own reading that speaks then).
+    return this.store.listMessages(sessionId, { limit: 3 }).some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && (forAccount === undefined || p.accountId === forAccount)));
+  }
+
+  private limitAccountPart(sessionId: string): { accountId?: string } {
+    const accountId = this.limitAccountOf(sessionId);
+    return accountId ? { accountId } : {};
+  }
+
+  /** ticket 1648: the account a chat's CLI was started with: the one a limit it reports belongs to. */
+  private limitAccountOf(sessionId: string): string | undefined {
+    return this.live.get(sessionId)?.launchedAs ?? this.store.getSession(sessionId)?.profileId;
   }
 
   /**
@@ -2112,7 +2123,7 @@ export class SessionService {
       const notice: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
-          type: 'notice', kind: 'limit', title, detail: (hit.excerpt || text).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          type: 'notice', kind: 'limit', title, detail: (hit.excerpt || text).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected', ...this.limitAccountPart(sessionId),
           ...(hit.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
@@ -2136,7 +2147,7 @@ export class SessionService {
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
-          type: 'notice', kind: 'limit', title, detail: redactCliOutput(f.message).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected',
+          type: 'notice', kind: 'limit', title, detail: redactCliOutput(f.message).slice(0, LIMIT_CARD.detailChars), tone: 'warning', limitStatus: 'rejected', ...this.limitAccountPart(sessionId),
           ...(hit?.kind === 'plan' && typeof hit.resetsAt === 'number' ? { resetsAt: hit.resetsAt } : {}),
         }],
       };
@@ -4037,7 +4048,7 @@ export class SessionService {
       return () => { ev.off(name, listener as never); };
     };
     const offs = [
-      on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m); }),
+      on('message', (m) => { this.touch(sessionId); this.notePromptStarted(sessionId, m); this.onMessage(sessionId, m, entry.launchedAs); }),
       on('delta', (d) => { this.firstToken(sessionId); this.turnSnaps.activity(sessionId); deltas.push(d); }),
       on('permission', (p) => this.onPermission(sessionId, p)),
       on('permissionResolved', (r) => this.onPermissionResolved(sessionId, r.id, r.resolvedAs)),
@@ -4133,11 +4144,14 @@ export class SessionService {
   }
 
   /** `message` events are upserts by id; partial (still streaming) ones are broadcast only. */
-  private onMessage(sessionId: string, m: DriverMessage): void {
+  private onMessage(sessionId: string, m: DriverMessage, launchedAs?: string): void {
     // ticket 823: the prompt this send created says it came from the phone.
     const fromPhone = m.role === 'user' && !m.partial && this.phonePrompt.delete(sessionId);
+    // ticket 1648: a limit notice the CLI wrote (Claude's rate_limit_event) belongs to the account that CLI was started with.
+    const limitOwner = launchedAs ?? this.limitAccountOf(sessionId);
+    const owned = limitOwner ? m.parts.map((p) => (p.type === 'notice' && p.kind === 'limit' ? { ...p, accountId: (p as { accountId?: string }).accountId ?? limitOwner } : p)) : m.parts;
     const message: Message = {
-      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone ? m.parts.map((p) => (p.type === 'text' ? { ...p, via: 'phone' as const } : p)) : m.parts), ts: m.ts,
+      id: m.id, sessionId, role: m.role, parts: this.stampUsage(sessionId, fromPhone ? owned.map((p) => (p.type === 'text' ? { ...p, via: 'phone' as const } : p)) : owned), ts: m.ts,
       ...(m.queued ? { queued: true } : {}),
       ...(m.parentToolUseId ? { parentToolUseId: m.parentToolUseId } : {}),
     };
@@ -5322,6 +5336,8 @@ export class SessionService {
     try {
       const n = message.parts.find((p): p is Extract<Message['parts'][number], { type: 'notice' }> => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
       if (!n || /extra usage|overage/i.test(n.title)) return;
+      // ticket 1648: a limit of another account than the chat's own now arms nothing (the chat can send).
+      if (n.accountId !== undefined && n.accountId !== this.store.getSession(sessionId)?.profileId) return;
       if (this.deps.limitContinue) { this.deps.limitContinue.onNotice(sessionId); return; }
       const kind = this.store.getSession(sessionId)?.kind;
       let text: string | undefined;

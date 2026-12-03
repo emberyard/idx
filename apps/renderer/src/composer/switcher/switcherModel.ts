@@ -445,7 +445,7 @@ export function accountReaches(
     let reach: LimitReach | null = reachFromUsage(u, now);
     for (const c of mine) {
       if (reach) break;
-      reach = c.id === front ? chatReach(u, c.messages, now, c.model ?? null) : reachFromMessages(c.messages, now, u, c.model ?? null);
+      reach = c.id === front ? chatReach(u, c.messages, now, c.model ?? null, p.id) : reachFromMessages(c.messages, now, u, c.model ?? null, p.id);
     }
     out[p.id] = reach;
   }
