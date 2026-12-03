@@ -173,7 +173,7 @@ function runActivity(run: AgentRun): number | null {
 }
 
 export function entryOfRun(run: AgentRun, ctx: Context): RosterEntry {
-  const state: EntryState = run.state === 'needs' ? 'needs' : run.state === 'working' ? 'working' : run.state === 'done' ? 'done' : run.word === AGENT_RUNS.states.failed ? 'failed' : 'stopped';
+  const state: EntryState = run.state === 'needs' ? 'needs' : run.state === 'working' ? 'working' : run.state === 'done' || run.state === 'paused' ? 'done' : run.word === AGENT_RUNS.states.failed ? 'failed' : 'stopped';
   const failedSteps = run.state === 'working' ? agentFailedCount(run.item) : 0;
   const lastActivityAt = state === 'working' ? runActivity(run) : null;
   const flag = flagOf(state === 'working', failedSteps, lastActivityAt, ctx.now);
@@ -184,7 +184,7 @@ export function entryOfRun(run: AgentRun, ctx: Context): RosterEntry {
     key: run.id, kind: 'run', state, flag, failedSteps, title: run.title,
     cli: ctx.session?.kind ?? 'claude', profileId: ctx.session?.profileId ?? '',
     model: modelAlias(run.item.call.input), effort: null, account: accountOf(ctx.profiles, ctx.session?.profileId),
-    word: AGENT_RUNS.panel.stateWord[state], line: run.line,
+    word: run.state === 'paused' ? run.word : AGENT_RUNS.panel.stateWord[state], line: run.line,
     steps: run.steps, tokensIn: null, tokensOut: null, tokensTotal: total,
     startedAt: run.item.task?.startedAt ?? null, ranMs: run.ms, lastActivityAt,
     ticket: keys.ticket, pr: keys.pr, run,
