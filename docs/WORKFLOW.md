@@ -6,8 +6,8 @@
 
 - Start a lane from `dev`: `feat/<KEY>-<name>`.
 - Open the pull request into `dev`.
-- Promote `dev` into `main` with a squash (the repo allows squash merges only; the last four promotions were squashes). Title: `<KEY> Promote dev to main`. Head branch `dev` is enough even with another title.
-- Official releases run only from `main`, the same way they do today (`scripts/release/release.mjs`, tag `v*`, `release.yml`, `promote.yml`).
+- Promote `dev` into `main` with a hand-built branch and a squash (the repo allows squash merges only; a plain merge gives 355 conflicts). Title: `<KEY> Promote dev to main`. The steps are under "Promotion" below.
+- Official releases run only from `main` (`scripts/release/release.mjs`, tag `v*`). While GitHub Actions is off, nothing waits for a GitHub `gate`: the proof is the local record under "Local proof" below.
 
 ## The dev gate
 
@@ -24,6 +24,30 @@ Required check names stay `gate` and `ticket-key` on both branches.
 | Promotion (`dev` into `main`) | Full lane, then `promotion-regression`: changelog, README version, personal strings. It prints the live regression command and does not run it. The live regression stays on the tag, where it already runs. |
 
 The rules are `scripts/ci/classify-changes.mjs`. Tests: `packages/protocol/test/ci-classify.test.ts`.
+
+## Promotion
+
+**Promotion `dev` into `main` (the real procedure, one place; checked 3 Dec 2026).** The repo allows squash merges only (`allow_merge_commit` false), and a plain merge of `dev` into `main` gives 355 conflicts because every earlier promotion was a squash. So the promotion is a hand-built branch, squash-merged:
+1. `git switch -c chore/<KEY>-promote-v<next> origin/dev`, then `git merge -s ours origin/main` (main's history becomes a parent; the tree stays `dev`'s).
+2. Put back what only `main` has and `dev` lacks: the host fixtures and `ROLLBACK.knownSchemas` rows of the shipped versions, their changelog entries, the `version` fields and README header line of the last release, and delete the `packages/protocol/changelog.d/` fragments that already shipped. Recipe and an example: pull request 1379.
+3. Run the checks that name those files: `node scripts/release-notes.ts --check`, `node scripts/check-readme-version.mjs`, `node scripts/check-rollback-schemas.mjs`, `node scripts/compat/snapshot.mjs --check`, then the full gate: `node scripts/release/local-proof.mjs gate`.
+4. Pull request into `main` titled `<KEY> Promote dev to main`, squash-merged (the extra parent is dropped by the squash; the tree is what counts). `main` has no required checks while Actions is off; the local gate record is the proof. Rollback = revert the squash commit.
+
+## Local proof (IDX-1634)
+
+GitHub Actions is off, so no check named `gate` can appear on a commit. `scripts/release/local-proof.mjs` answers "is this commit proven?" from a record in the user's cache folder (`IDX_PROOF_DIR`, else `~/Library/Caches/idx-release-proof/<sha>.json`; never in the repo, never committed).
+
+- The record is written only by a real check that ran on exactly that commit with a clean tree before and after: `node scripts/release/local-proof.mjs gate` (typecheck, test, build; check name `full-gate`) and `node scripts/release/pretag-check.mjs` (the affected live suites; `pretag`). It holds the sha, tree, check, exit code, start and end time, counts and the two clean-tree flags.
+- A record for another sha, a dirty tree, a non-zero exit or no record is NOT proven. The tool prints one line and the command that proves it.
+- One override: `--override-proof "<reason>"` (`release.mjs`, `promote.sh`, `release-watch.sh`, or `local-proof.mjs check <sha> --override`). It prints a loud banner and writes an override record with the reason. There is no silent skip.
+- Mode is read once: `node scripts/release/local-proof.mjs mode` prints `local` when Actions is off or unreadable and `github` when it is on; `IDX_RELEASE_GATE=local|github` forces it. With `github`, the three scripts behave as before.
+
+| Step | Needs | Where |
+| --- | --- | --- |
+| Merge the bump pull request | `full-gate` on the PR head | `release.mjs` step 6 runs the gate itself when there is no record |
+| Tag (`--serial`) and publish (`promote.sh`, `release-watch.sh`) | `pretag` on the tagged commit | `release.mjs` step 7c checks out the merge commit, then runs `pretag-check.mjs` there |
+
+`release/regression` is a commit status, not an Action, and is still required before promotion. After promotion, `scripts/release/release-watch.sh <version> --feed-only` verifies the published feed, the DMG and ZIP hashes, staple, Gatekeeper and signature without any GitHub run.
 
 ## IDX Nightly
 
@@ -86,7 +110,7 @@ pnpm comes from `corepack` (version from `package.json` `packageManager`); there
 
 Fork approval, the allow-list and enabling Actions are repo settings: only the owner changes them.
 
-**What `promote.sh` needs.** `scripts/release/promote.sh` reads the check runs of the tagged commit and takes the newest one named exactly `gate` (`completed success` = green). The hosted job is named `gate`, has no `name:` override and runs on every push to `main` (never cancelled there), so it satisfies the script as it is. The tagged `main` commit needs a finished `gate` before promotion; until step 5 is done and Actions is on, `promote.sh` finds none and waits (`not_ready`). It also needs the `release/regression` commit status, which the local regression script sets and which has nothing to do with Actions.
+**What `promote.sh` needs.** With Actions off (today) it needs the local `pretag` record for the tagged commit ("Local proof" above) and the `release/regression` commit status, which the local regression script sets and which has nothing to do with Actions. Once Actions is on and step 5 is done, it reads the check runs of the tagged commit instead and takes the newest one named exactly `gate` (`completed success` = green); the hosted job is named `gate`, has no `name:` override and runs on every push to `main`, so it satisfies the script as it is.
 
 **Unproven.** `checks.yml` has not run on GitHub. It passed `actionlint`, a YAML parse and the guard tests. A probe of the test step on a throwaway Linux box (1 Dec 2026, per package, uncommitted tree) passed 17 of 20 packages including renderer (10,363 tests), phone, mobile and all adapters; the failures are the five files named above plus `@idx/tokens` `meaning.test.ts`, which failed only because that box lacked `docs/` (a full checkout has it). The git-identity fix for `host-git-guard` was not the cause proven, so it is excluded, not fixed. Only the first hosted run proves the rest. If a package fails there for a Mac-only reason, exclude it in `checks.yml` and list it here; do not make `gate` required until step 4 is green.
 
@@ -126,7 +150,7 @@ Promotion pull requests still need `gate`, and `gate` is green on a promotion on
 
 ## What was rejected
 
-- A merge commit for the promotion. The repo setting allows squash only, so the promotion is a squash.
+- A merge commit for the promotion. The repo setting allows squash only, and a plain merge of `dev` into `main` gives 355 conflicts, so the promotion is a hand-built branch that is squashed.
 - Publishing the nightly onto the `latest` feed, or reusing the stable app id. Either one can replace `/Applications/IDX.app` or open the real database.
 - Running the nightly migration against the stable database and "just not writing". A newer schema on that file locks the stable app out. Separate folders are the fix.
 - Making the light lane the default for `main`. Official releases need the full gate on the commit they tag.

@@ -10,6 +10,7 @@ import { readlinkSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SUITE_NAME, buildRecord, defaultResultPath, writeRecord } from './pretag-reuse.mjs';
+import { recordCheck } from './local-proof.mjs';
 
 export const PRETAG = {
   feedRepo: 'emberyard/idx-releases',
@@ -101,6 +102,17 @@ export async function main(argv) {
   try { o = parsePretagArgs(argv); } catch (e) { console.error(`pretag: ${e.message}`); return 2; }
   if (o.help) { console.log('usage: pretag-check.mjs [--base vX.Y.Z] [--head origin/main] [--list] [--dry-run]'); return 0; }
   const sh = (cmd, args) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const startedAt = new Date().toISOString();
+  let cleanBefore = false;
+  try { cleanBefore = sh('git', ['status', '--porcelain']) === ''; } catch { /* not a checkout: the proof record says unclean */ }
+  /** IDX-1634: a green run writes the local proof record, but only when this checkout IS the head that was checked and was clean. */
+  const prove = (exitCode, suites) => {
+    try {
+      const commit = sh('git', ['rev-parse', '--verify', `${o.head}^{commit}`]);
+      const res = recordCheck({ check: 'pretag', exitCode, startedAt, endedAt: new Date().toISOString(), counts: { suites }, cleanBefore, sha: commit });
+      console.log(res.written ? `pretag: local proof record written for ${commit.slice(0, 8)} (exit ${exitCode})` : `pretag: no local proof record: ${res.why}. Check out ${commit.slice(0, 8)} with a clean tree and run again.`);
+    } catch (e) { console.error(`pretag: no local proof record (${e instanceof Error ? e.message : e})`); }
+  };
   let base = o.base;
   if (!base) {
     let feedTag = '';
@@ -113,7 +125,8 @@ export async function main(argv) {
   const ls = selectorSpawn({ base, list: true });
   const listed = sh(ls.cmd, ls.args).split('\n').filter(Boolean);
   console.log(`pretag: ${listed.length} live suite(s) affected since ${base} on ${o.head}: ${listed.join(', ') || 'none'}`);
-  if (o.list || o.dry || listed.length === 0) return 0;
+  if (o.list || o.dry) return 0;
+  if (listed.length === 0) { prove(0, 0); return 0; }
   const run = selectorSpawn({ base, list: false });
   const env = pretagEnv(process.env);
   console.log(`pretag: live slots ${env.IDX_LIVE_SLOTS}`);
@@ -130,6 +143,7 @@ export async function main(argv) {
   } catch (e) {
     console.error(`pretag: could not record the result (${e instanceof Error ? e.message : e}). The regression will run the suites.`);
   }
+  prove(r.status ?? 1, listed.length);
   if (r.status === 0) { console.log('pretag: all affected suites green'); return 0; }
   const red = redSuites(`${r.stdout}\n${r.stderr}`);
   console.error(`pretag: RED ${red.length ? red.join(', ') : `(exit ${r.status}, no suite named)`}. Nothing is tagged.`);
