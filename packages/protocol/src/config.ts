@@ -11216,6 +11216,8 @@ export const QUIET_WORK = {
 export const STEP_ROWS = {
   /** A shell step with no better name (the agent's own description is used when there is one). */
   ranCommand: 'Ran a command',
+  /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. */
+  ranLine: (hint: string, kinds: string): string => `Ran: ${hint || 'a command'} \u00b7 ${kinds}`,
   ranBackgroundJob: 'Ran a background job',
   stoppedBackgroundJob: 'Stopped a background job',
   /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
@@ -12119,7 +12121,7 @@ export const SUBAGENT_BOARD = {
 
 /**
  * IDX-1259: the agents a reply started, as one quiet block in the chat and as one group of panes (a list of every run, one tab per opened run).
- * Colour is for state only: amber = needs you, red = stopped or failed; working and done have none.
+ * Colour is for state only: amber = needs you, red = stopped or failed; working, paused (the person's own rule) and done have none.
  */
 /** IDX-1574: the part of the roster line that waits on you (one function, so the line and its amber part cannot drift). */
 const PANEL_NEEDS = (n: number): string => `${n} needs you`;
@@ -12128,16 +12130,18 @@ export const AGENT_RUNS = {
   name: 'Agents',
   /** A run's state word, as the row and the opened run say it. */
   states: { working: 'Working', needs: 'Needs you', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
-  stoppedByRule: 'Stopped by your rule',
+  /** IDX-1643: the person's own hook blocked a helper. It is a note, not a failure. */
+  pausedByRule: 'Paused by your own rule',
   /** IDX-1605: a run cut by an app restart is never Done: it reads this until it is resumed. `restartReason` is the error the host writes on every task it stops at start-up. */
   stoppedByRestart: 'Stopped by restart',
   restartReason: 'IDX restarted',
   /** The block's header, in two parts: "6 agents" and "2 working \u00b7 1 needs you \u00b7 1 stopped \u00b7 2 done" (a zero part is left out). */
-  header: (c: { total: number; working: number; needs: number; stopped: number; done: number }): { lead: string; rest: string } => {
+  header: (c: { total: number; working: number; needs: number; stopped: number; paused?: number; done: number }): { lead: string; rest: string } => {
     const parts: string[] = [];
     if (c.working > 0) parts.push(`${c.working} working`);
     if (c.needs > 0) parts.push(`${c.needs} needs you`);
     if (c.stopped > 0) parts.push(`${c.stopped} stopped`);
+    if ((c.paused ?? 0) > 0) parts.push(`${c.paused} paused`);
     if (c.done > 0) parts.push(`${c.done} done`);
     return { lead: c.total === 1 ? '1 agent' : `${c.total} agents`, rest: parts.join(' \u00b7 ') };
   },
@@ -12149,13 +12153,13 @@ export const AGENT_RUNS = {
   openRun: (title: string): string => `Open ${title}`,
   /** The one line under a run's title. */
   asks: (what: string): string => `Asks: ${what}`,
-  ruleLine: (message: string): string => `Stopped by your rule: ${message}`,
+  ruleLine: (message: string): string => `Paused by your own rule: ${message}`,
   startingLine: 'Starting',
   /** The chat header's button. */
   button: { label: 'Agents', count: (label: string, n: number): string => `${label}, ${n}` },
   pane: {
     all: (n: number): string => `All \u00b7 ${n}`,
-    filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', working: 'Working', done: 'Done' } as const,
+    filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', paused: 'Paused', working: 'Working', done: 'Done' } as const,
     filterLabel: 'Show agents',
     stopAll: 'Stop all',
     listLabel: 'Agents in this chat',
@@ -15345,13 +15349,14 @@ export const WORKING_RULES = {
       // IDX-739: the shape of a reply (short, result first). Question ordering stays with 'answer-every-question'; time and cost lines with 'expected-vs-actual'.
       id: 'short-answer-first',
       title: 'Short and answer-first',
-      summary: 'Result in the first lines, no recap, tables over prose, at most 3 questions each with your default.',
+      summary: 'Result in the first lines, no recap, tables over prose, no questions at the end of a reply.',
       defaultOn: true,
       text: [
         'Lead with the result or the decision in the first lines, then only the evidence that changes a decision.',
         '- No recap, no restating the request, no warm-up or closing summary.',
         '- Prefer a table or a short list to prose. Bold at most 3 key points.',
-        '- Ask at most 3 questions, each with your default, and recommend one option. A question you must have answered before you can go on uses the question tool (see "Ask with the question tool").',
+        '- Do not end a reply with questions. If something truly blocks you, see "Do not interrupt with questions".',
+        '- When you write without being asked (a background result arrived), start with which task it is about; a late result from an older task is one line with where to find it.',
       ].join('\n'),
     },
     {
@@ -15359,15 +15364,15 @@ export const WORKING_RULES = {
       // away never sees it and the chat sits for hours. A question tool call is a card, and Needs you, the Dock badge, banners, the phone and
       // Answer for me all count a card, in every mode (Run without asking never answers a question).
       id: 'ask-with-question-tool',
-      title: 'Ask with the question tool',
-      summary: 'A question that blocks you goes through the question tool, so it shows as Needs you; otherwise state your default and carry on.',
+      title: 'Do not interrupt with questions',
+      summary: 'Take the sensible default for anything you can undo; ask once, with the question tool, only before an irreversible step they asked for.',
       defaultOn: true,
       text: [
-        'The user often steps away. A question written at the end of a reply looks like a finished reply: nobody sees it, and the chat waits for hours.',
-        '- When you need the user\'s answer before you can go on, ask with your question tool (in Claude: AskUserQuestion). Give options and mark the one you recommend.',
-        '- When a safe, reversible default exists, do not stop: say the default in one line, take it, and carry on.',
-        '- Stop and ask only for what you cannot undo or must not decide alone: spend, deleting, publishing, secrets.',
-        '- If your CLI has no question tool, put the question in the first line of your reply.',
+        'Do not interrupt the user with questions.',
+        '- Never ask whether to start something they did not ask for. When they are discussing or asking, answer and stop.',
+        '- For anything you can undo: take the sensible default, say it in one line, and carry on.',
+        '- Ask only before a step they asked for that cannot be undone: spending money, deleting, publishing or sending to other people, secrets. One question. Never ask again after they answered or declined.',
+        '- For that one question use your question tool (in Claude: AskUserQuestion) so it shows as Needs you. If your CLI has no question tool, put the question in the first line of your reply.',
       ].join('\n'),
     },
     {

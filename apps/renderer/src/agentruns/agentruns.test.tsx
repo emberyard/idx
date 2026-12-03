@@ -74,8 +74,8 @@ describe('IDX-1515 a worker\'s final report', () => {
 describe('IDX-1259 the agents block', () => {
   it('counts by state in its header, lists every agent that is not done, and shows a few done ones open with their result line', () => {
     const { container } = renderWithIdx(<AgentsBlock items={items()} sessionId="s1" />, { state: stateWith(reply()) });
-    expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 agents · 1 working · 1 needs you · 2 stopped');
-    expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'stopped', 'stopped', 'done']);
+    expect(container.querySelector('[data-agents-header]')!.textContent).toBe('5 agents · 1 working · 1 needs you · 1 stopped · 1 paused');
+    expect([...container.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-state'))).toEqual(['working', 'needs', 'paused', 'stopped', 'done']);
     expect(container.querySelector('[data-agents-done-fold]')).toHaveTextContent('1 done');
     // A finished helper says what it came back with, without a click (up to AGENT_RUNS.doneShownUpTo); the fold still hides it.
     expect(container.querySelector('[data-run-row="d"] [data-run-line]')).toHaveTextContent('12 open, 3 overdue');
@@ -87,14 +87,17 @@ describe('IDX-1259 the agents block', () => {
     const line = (id: string) => container.querySelector(`[data-run-row="${id}"] [data-run-line]`) as HTMLElement;
     expect(line('n')).toHaveTextContent('Asks: Run the Unipile check?');
     expect(line('n')).toHaveClass('text-attn-text');
-    expect(line('s')).toHaveTextContent(`Stopped by your rule: ${RULE}`);
-    expect(line('s')).toHaveClass('text-danger-text');
+    expect(line('s')).toHaveTextContent(`Paused by your own rule: ${RULE}`);
+    expect(line('s')).toHaveClass('text-muted-foreground');
+    expect(line('s')).not.toHaveClass('text-danger-text');
     expect(line('f')).toHaveTextContent('out of context');
     expect(line('f')).toHaveClass('text-danger-text');
     expect(line('w')).toHaveClass('text-muted-foreground');
     const dot = (id: string) => container.querySelector(`[data-run-frame="${id}"] [data-run-dot] span`) as HTMLElement | null;
     expect(dot('n')).toHaveClass('bg-attn');
-    expect(dot('s')).toHaveClass('bg-danger');
+    expect(dot('s')).not.toHaveClass('bg-danger');
+    expect(dot('s')).not.toHaveClass('bg-attn');
+    expect(dot('f')).toHaveClass('bg-danger');
     expect(container.querySelector('[data-run-frame="w"] [data-run-dot] svg')).not.toBeNull(); // working: the quiet loader
     const block = container.querySelector('[data-agents-block]') as HTMLElement;
     expect(block.className).not.toMatch(/border|ring|outline|blue|accent/);
@@ -116,11 +119,11 @@ describe('IDX-1259 the agents block', () => {
     fireEvent.click(head);
     expect(container.querySelector('[data-run-row="d"]')).toBeNull();
   });
-  it('counts come from the runs: failed and stopped are both stopped', () => {
+  it('counts come from the runs: failed is stopped; a run paused by the person\'s own rule is counted apart, never as an error', () => {
     const runs = runsOf(items(), 10_000, asks);
-    expect(runCounts(runs)).toEqual({ total: 5, working: 1, needs: 1, stopped: 2, done: 1 });
+    expect(runCounts(runs)).toEqual({ total: 5, working: 1, needs: 1, stopped: 1, paused: 1, done: 1 });
     expect(runs.find((r) => r.id === 'f')?.word).toBe('Failed');
-    expect(runs.find((r) => r.id === 's')?.word).toBe(AGENT_RUNS.stoppedByRule);
+    expect(runs.find((r) => r.id === 's')?.word).toBe(AGENT_RUNS.pausedByRule);
   });
 });
 

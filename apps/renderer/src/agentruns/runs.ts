@@ -7,8 +7,8 @@ import type { ItemRef } from '../details/itemRef';
 import { isHookDenied, type HookBlock } from '../chat/hookBlock';
 import { replySummary } from '../chat/replySummary';
 
-/** The four states a person tells apart. A failed run counts as stopped (red); only the word differs. */
-export type RunState = 'working' | 'needs' | 'stopped' | 'done';
+/** The states a person tells apart. A failed run counts as stopped (red); only the word differs. IDX-1643: a run the person's own rule blocked is `paused`: a quiet note, never red, never an error. */
+export type RunState = 'working' | 'needs' | 'stopped' | 'paused' | 'done';
 
 /** Why a run did not finish, from what the chat already holds. */
 export type RunReason =
@@ -25,7 +25,7 @@ export interface AgentRun {
   /** What it was asked, in a few words; the agent's type when it had no description. */
   title: string;
   state: RunState;
-  /** The state word in the row's own words ("Stopped by your rule", "Failed", "Working"). */
+  /** The state word in the row's own words ("Paused by your own rule", "Failed", "Working"). */
   word: string;
   reason: RunReason | null;
   /** One line: what it does now, why it stopped, or what it asks. */
@@ -35,7 +35,7 @@ export interface AgentRun {
   steps: number;
 }
 
-export interface RunCounts { total: number; working: number; needs: number; stopped: number; done: number }
+export interface RunCounts { total: number; working: number; needs: number; stopped: number; paused: number; done: number }
 
 /** The pending request, if any, that one of this run's own steps is waiting on. */
 function askOf(item: AgentItem, asks: readonly Permission[]): Permission | null {
@@ -64,11 +64,11 @@ export function runOf(item: AgentItem, now: number, asks: readonly Permission[] 
   } else if (state.glyph === 'working') {
     runState = 'working'; word = AGENT_RUNS.states.working; line = agentResultLine(item) ?? AGENT_RUNS.startingLine;
   } else if (denial || (item.call.isError && isHookDenied(item.call))) {
-    runState = 'stopped'; word = AGENT_RUNS.stoppedByRule;
+    runState = 'paused'; word = AGENT_RUNS.pausedByRule;
     const block = denial ?? { event: 'hook', tool: null, file: null, message: '' };
     reason = { kind: 'rule', block };
     const msg = firstLine(block.message);
-    line = msg ? AGENT_RUNS.ruleLine(msg) : AGENT_RUNS.stoppedByRule;
+    line = msg ? AGENT_RUNS.ruleLine(msg) : AGENT_RUNS.pausedByRule;
   } else if (limitStop) {
     runState = 'stopped'; word = AGENT_RUNS.states.stopped; reason = { kind: 'limit', name: limitStop }; line = LIMIT_REACHED.copy.stopped(limitStop);
   } else if (state.glyph === 'error') {
@@ -91,7 +91,7 @@ export function runOf(item: AgentItem, now: number, asks: readonly Permission[] 
 export const runsOf = (items: readonly AgentItem[], now: number, asks: readonly Permission[] = []): AgentRun[] => items.map((i) => runOf(i, now, asks));
 
 export function runCounts(runs: readonly AgentRun[]): RunCounts {
-  const c: RunCounts = { total: runs.length, working: 0, needs: 0, stopped: 0, done: 0 };
+  const c: RunCounts = { total: runs.length, working: 0, needs: 0, stopped: 0, paused: 0, done: 0 };
   for (const r of runs) c[r.state] += 1;
   return c;
 }
@@ -101,6 +101,6 @@ export const runResult = (r: AgentRun): string | null => (r.state !== 'done' ? n
 
 export const agentItemsIn = (items: readonly TimelineItem[]): AgentItem[] => items.filter((i): i is AgentItem => i.kind === 'agent');
 
-export type RunFilter = 'all' | 'needs' | 'stopped' | 'working' | 'done';
-export const RUN_FILTERS: readonly RunFilter[] = ['all', 'needs', 'stopped', 'working', 'done'];
+export type RunFilter = 'all' | 'needs' | 'stopped' | 'paused' | 'working' | 'done';
+export const RUN_FILTERS: readonly RunFilter[] = ['all', 'needs', 'stopped', 'paused', 'working', 'done'];
 export const filterRuns = (runs: readonly AgentRun[], f: RunFilter): AgentRun[] => (f === 'all' ? [...runs] : runs.filter((r) => r.state === f));

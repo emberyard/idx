@@ -81,13 +81,14 @@ describe('ticket 313: a hook that blocked a call', () => {
     expect(taskState(null, false, true)).toEqual({ glyph: 'error', label: 'Failed' });
     const call: ToolCall = { id: 'toolu_A', name: 'Agent', input: { description: 'Insights sweep across studies', subagent_type: 'Explore' }, output: DENIAL, isError: true };
     const { container } = renderWithIdx(<AgentsBlock sessionId="s1" items={[{ kind: 'agent', id: 'agent:toolu_A', call, task: null, steps: [], live: false } as never]} />);
-    // One quiet block: the run is stopped by the person's own rule (red dot, the rule's message on its line), never "Failed".
-    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 stopped');
+    // One quiet block: the run is paused by the person's own rule (a neutral note with the rule's message, no red), never "Failed".
+    expect(container.querySelector('[data-agents-header]')).toHaveTextContent('1 agent · 1 paused');
     const row = container.querySelector('[data-run-row="toolu_A"]');
-    expect(row).toHaveAttribute('data-run-state', 'stopped');
-    expect(row?.closest('[data-run-frame]')?.querySelector('[data-run-dot]')).toHaveAttribute('aria-label', 'Stopped by your rule');
-    expect(container.querySelector('[data-run-line]')).toHaveTextContent(`Stopped by your rule: ${MSG}`);
-    expect(container.querySelector('[data-run-line]')).toHaveClass('text-danger-text');
+    expect(row).toHaveAttribute('data-run-state', 'paused');
+    expect(row?.closest('[data-run-frame]')?.querySelector('[data-run-dot]')).toHaveAttribute('aria-label', 'Paused by your own rule');
+    expect(container.querySelector('[data-run-line]')).toHaveTextContent(`Paused by your own rule: ${MSG}`);
+    expect(container.querySelector('[data-run-line]')).not.toHaveClass('text-danger-text');
+    expect(container.querySelector('[data-run-dot] span')).not.toHaveClass('bg-danger');
     expect(container.textContent).not.toContain('Failed');
   });
 
