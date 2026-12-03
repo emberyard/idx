@@ -10,7 +10,7 @@ import type { AgentRun } from './runs';
 export function ReasonBox({ run, sessionId }: { run: AgentRun; sessionId: string }) {
   const r = run.reason;
   if (!r) return null;
-  const tone = r.kind === 'asks' ? 'bg-attn-surface' : 'bg-danger-surface';
+  const tone = r.kind === 'asks' ? 'bg-attn-surface' : r.kind === 'rule' ? 'bg-well' : 'bg-danger-surface';
   return (
     <div data-run-reason={r.kind} className={cn('flex flex-col gap-2 rounded-xl px-3.5 py-3 type-ui text-foreground', tone)}>
       {r.kind === 'rule' ? (

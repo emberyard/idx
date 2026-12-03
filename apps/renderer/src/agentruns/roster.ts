@@ -110,6 +110,22 @@ export const rosterLine = (c: RosterCounts): string => {
   return AGENT_RUNS.panel.line(c); // nothing runs: "No agents running" (and how many finished)
 };
 
+/**
+ * ticket 1643: the line above the box once the reply has ended but helpers or background jobs of the chat still run. It names the first helper by
+ * its current step ("Helper: Reading the logs · 2 background jobs still running"). Null when nothing runs behind the chat.
+ */
+export function idleBehindLine(entries: readonly Pick<RosterEntry, 'state' | 'line' | 'title'>[], c: Pick<RosterCounts, 'helpers' | 'jobs'>, extraHelper: string | null = null): string | null {
+  const S = STEP_ROWS.status;
+  const parts: string[] = [];
+  if (c.helpers > 0) {
+    const first = entries.find((e) => e.state === 'working' || e.state === 'queued');
+    const step = (first ? (first.line ?? first.title) : extraHelper ?? '').trim();
+    parts.push(step ? `${S.behindHelper(step)}${c.helpers > 1 ? ` ${S.behindHelperMore(c.helpers - 1)}` : ''}` : S.behindHelpers(c.helpers));
+  }
+  if (c.jobs > 0) parts.push(S.behindJobs(c.jobs));
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
 const MIN = 60_000;
 const stuckMs = (): number => SUPERVISOR.rules.stuck.defaultValue * MIN;
 const failingAt = (): number => SUPERVISOR.rules.failing.defaultValue;
@@ -157,7 +173,7 @@ function runActivity(run: AgentRun): number | null {
 }
 
 export function entryOfRun(run: AgentRun, ctx: Context): RosterEntry {
-  const state: EntryState = run.state === 'needs' ? 'needs' : run.state === 'working' ? 'working' : run.state === 'done' ? 'done' : run.word === AGENT_RUNS.states.failed ? 'failed' : 'stopped';
+  const state: EntryState = run.state === 'needs' ? 'needs' : run.state === 'working' ? 'working' : run.state === 'done' || run.state === 'paused' ? 'done' : run.word === AGENT_RUNS.states.failed ? 'failed' : 'stopped';
   const failedSteps = run.state === 'working' ? agentFailedCount(run.item) : 0;
   const lastActivityAt = state === 'working' ? runActivity(run) : null;
   const flag = flagOf(state === 'working', failedSteps, lastActivityAt, ctx.now);
@@ -168,7 +184,7 @@ export function entryOfRun(run: AgentRun, ctx: Context): RosterEntry {
     key: run.id, kind: 'run', state, flag, failedSteps, title: run.title,
     cli: ctx.session?.kind ?? 'claude', profileId: ctx.session?.profileId ?? '',
     model: modelAlias(run.item.call.input), effort: null, account: accountOf(ctx.profiles, ctx.session?.profileId),
-    word: AGENT_RUNS.panel.stateWord[state], line: run.line,
+    word: run.state === 'paused' ? run.word : AGENT_RUNS.panel.stateWord[state], line: run.line,
     steps: run.steps, tokensIn: null, tokensOut: null, tokensTotal: total,
     startedAt: run.item.task?.startedAt ?? null, ranMs: run.ms, lastActivityAt,
     ticket: keys.ticket, pr: keys.pr, run,

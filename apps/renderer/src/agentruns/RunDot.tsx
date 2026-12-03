@@ -3,7 +3,7 @@ import { cn } from '../lib/cn';
 import type { RunState } from './runs';
 
 /**
- * A run's state, in the one place colour is allowed to speak: amber waits on you, red stopped or failed. Working is the quiet loader (still, in a list);
+ * A run's state, in the one place colour is allowed to speak: amber waits on you, red stopped or failed (a run paused by the person's own rule is quiet grey). Working is the quiet loader (still, in a list);
  * done is a grey dot. The word beside it always says the same, so colour is never the only cue.
  */
 export function RunDot({ state, label }: { state: RunState; label: string }) {

@@ -128,7 +128,9 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   const whole: Judgement = { level: 'caution', ruleId: 'bash.unknown', reason: 'A command' };
   if (depth > C.maxDepth) return allowed(whole);
   // IDX-916: `rm${IFS}-rf${IFS}~/x` is `rm -rf ~/x` to the shell.
-  const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ');
+  const command = raw.replace(/\$\{IFS\}|\$IFS(?![A-Za-z0-9_])/g, ' ')
+    // IDX-1643: `D=$(mktemp -d)` is a fresh folder in the temp folder (no path argument): deleting it later is not "a path IDX can't resolve".
+    .replace(/(^|[;&|\n]\s*)([A-Za-z_][A-Za-z0-9_]*)=(?:\$\(\s*mktemp((?:\s+-[a-zA-Z]+)*)\s*\)|`\s*mktemp((?:\s+-[a-zA-Z]+)*)\s*`)/g, '$1$2=/tmp/idx-mktemp');
   let ctx: WalkContext = { ...outer, line: command };
   // IDX-1334 / IDX-1406: a line that acts on IDX's own data (a substitution or quoted path included; never here-doc text, echo words or
   // comments) is the app-data kind: held only when the person chose it, otherwise it runs and is reported like any risky kind.
@@ -148,10 +150,24 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   const vars = new Map<string, string>([['HOME', ctx.home], ['PWD', ctx.cwd], ['TMPDIR', '/tmp']]);
   let worst: Judgement | null = null;
   const downloads = new Set<string>(); // files curl / wget wrote earlier in this line (IDX-741)
-  for (const raw of segments) {
+  for (const seg0 of segments) {
+    // IDX-1643: `do rm -rf x`, `then npm publish`: the loop / branch keyword is not the command, the words after it are.
+    let lead0 = 0;
+    while (lead0 < seg0.words.length - 1 && /^(do|then|else|elif|if|while|until)$/.test(seg0.words[lead0]!)) lead0++;
+    const raw: Segment = lead0 > 0 ? { ...seg0, words: seg0.words.slice(lead0) } : seg0;
     const assigns = raw.words.every((w) => /^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
     if (assigns && raw.redirects.length === 0) {
       for (const w of raw.words) { const i = w.indexOf('='); const v = subst(w.slice(i + 1), vars); if (!/[$`]/.test(v)) vars.set(w.slice(0, i), v); }
+      continue;
+    }
+    // IDX-1643: `for D in a b; do … "$D" …; done`: the loop variable is one of the listed words, so a step that uses it is judged on a real
+    // path (the riskiest listed word) instead of "a path IDX can't resolve". A list with a glob, `$VAR` or back-tick stays unresolved.
+    if (raw.words[0] === 'for' && raw.words[2] === 'in' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(raw.words[1] ?? '') && !raw.words.includes('do')) {
+      const items = raw.words.slice(3).map((w) => subst(w, vars).replace(/^(["'])(.*)\1$/, '$2'));
+      if (items.length > 0 && items.every((w) => !/[$`*?{}]/.test(w))) {
+        const risky = items.find((w) => !['project', 'scratch', 'cli-scratch'].includes(zoneOf(w, ctx)));
+        vars.set(raw.words[1]!, risky ?? items[0]!);
+      }
       continue;
     }
     const seg: Segment = { words: ungroup(raw.words.map((w) => subst(w, vars))), redirects: raw.redirects.map((w) => subst(w, vars)) };

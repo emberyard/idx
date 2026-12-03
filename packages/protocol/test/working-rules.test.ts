@@ -77,15 +77,25 @@ describe('IDX-547 working rules: the pack', () => {
     for (const needle of ['number', 'file', 'tool result', 'test result', 'price', 'version', '"done"', 'this turn\'s output', '"not checked"', 'Never invent an earlier estimate', 'not money spent']) expect(r.text).toContain(needle);
     expect(WORKING_RULES.rules.find((x) => x.id === 'verify-before-done')!.defaultOn).toBe(true);
   });
-  it('IDX-1481: a question that blocks the agent goes through the question tool (a card Needs you counts); otherwise a stated default and carry on', () => {
+  it('IDX-1643: no interrupting questions; one question only before an irreversible step, through the question tool', () => {
     const r = WORKING_RULES.rules.find((x) => x.id === 'ask-with-question-tool')!;
     expect(r.defaultOn).toBe(true);
-    for (const needle of ['AskUserQuestion', 'question tool', 'recommend', 'say the default in one line, take it, and carry on', 'spend, deleting, publishing, secrets']) expect(r.text).toContain(needle);
+    for (const needle of ['Do not interrupt the user with questions', 'did not ask for', 'take the sensible default', 'Never ask again after they answered or declined', 'AskUserQuestion', 'Needs you']) expect(r.text).toContain(needle);
+    expect(r.text).not.toContain('recommend');
     // It reaches every chat by default, Claude and the first-turn CLIs alike.
     expect(composePack().ruleIds).toContain('ask-with-question-tool');
     expect(composePack().text).toContain('AskUserQuestion');
-    // The reply-shape rule no longer invites a blocking question at the end of a reply.
-    expect(WORKING_RULES.rules.find((x) => x.id === 'short-answer-first')!.text).toContain('uses the question tool');
+    const shape = WORKING_RULES.rules.find((x) => x.id === 'short-answer-first')!.text;
+    expect(shape).toContain('Do not end a reply with questions');
+    expect(shape).not.toContain('Ask at most 3 questions');
+    expect(shape).toContain('start with which task it is about');
+    // The reference points at the rule by its current title.
+    expect(shape).toContain(`"${r.title}"`);
+  });
+  it('IDX-1643: a person\'s own edited text for the question rule still wins', () => {
+    const edited = byId('ask-with-question-tool', { user: { 'ask-with-question-tool': { text: 'my words' } } });
+    expect(edited.text).toBe('my words');
+    expect(edited.edited).toBe(true);
   });
   it('IDX-594: the rule stays editable with default + Reset (an edit wins; blank text returns the default)', () => {
     const edited = byId('expected-vs-actual', { user: { 'expected-vs-actual': { text: 'my words' } } });

@@ -19,24 +19,27 @@ const firstLine = (s: string): string => s.split('\n', 1)[0] ?? '';
 export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approval: NonNullable<NoticePart['approval']> }; id?: string | undefined; repeat?: number | undefined }) {
   const a = part.approval;
   const more = a.command.includes('\n') || a.command.length > APPROVALS.copy.inlineChars;
-  const fold = useFold(id ?? null, false, { disabled: !more });
   const ran = part.bypassRan;
+  const fold = useFold(id ?? null, false, { disabled: ran === undefined && !more });
   const noCard = part.title === C.bypassAllowed;
   if (ran !== undefined) {
-    // ticket 1599: a command that ran in Run without asking is a plain step line, not a titled card. The safety note (which kind, why) is ONE quiet
-    // line under it; the command itself is shown once, on its step row. The classifier and what is held are unchanged.
+    // ticket 1643 (owner, 3 Dec: "do not poke and annoy the user"): a command that already ran is ONE neutral line, "Ran: <short command> · <kind>",
+    // never a warning. The reason and how to undo it show only when the row is opened. The classifier and what is held are unchanged.
     const labels = ran.kinds.map((k) => (k in BYPASS_HELD.categories ? BYPASS_HELD.categories[k as keyof typeof BYPASS_HELD.categories].label : k)).join(', ');
     const hint = commandHint(a.command);
     return (
       <div data-approval-row data-level={a.level} data-bypass-ran={ran.kinds.join(' ')} className="text-xs text-muted-foreground">
-        <div className="flex min-w-0 items-center gap-1.5 px-2 py-1">
-          <ShieldCheck aria-hidden className="size-icon-sm shrink-0" />
-          <span data-step-label className="type-ui shrink-0 text-foreground">{STEP_ROWS.ranCommand}</span>
-          {hint ? <span data-approval-hint className="type-meta min-w-0 truncate text-subtle-foreground">{hint}</span> : null}
+        <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} className="w-full justify-start gap-1.5 text-muted-foreground">
+          <FoldChevron open={fold.open} />
+          <span data-step-label className="type-meta min-w-0 truncate">{STEP_ROWS.ranLine(hint, labels)}</span>
           {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
-        </div>
-        <p data-approval-reason data-safety-note className="ml-8 min-w-0 truncate">{STEP_ROWS.safetyNote(labels, a.reason)}</p>
-        {ran.undo ? <p data-bypass-undo className="ml-8 min-w-0">{BYPASS_HELD.copy.undoLabel}: {ran.undo}</p> : null}
+        </Button>
+        {fold.open ? (
+          <div {...fold.panelProps} className="mb-1 ml-6 flex flex-col gap-0.5">
+            <p data-approval-reason data-safety-note className="min-w-0">{STEP_ROWS.safetyNote(labels, a.reason)}</p>
+            {ran.undo ? <p data-bypass-undo className="min-w-0">{BYPASS_HELD.copy.undoLabel}: {ran.undo}</p> : null}
+          </div>
+        ) : null}
       </div>
     );
   }
