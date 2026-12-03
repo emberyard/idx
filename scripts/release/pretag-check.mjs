@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { SUITE_NAME, buildRecord, defaultResultPath, writeRecord } from './pretag-reuse.mjs';
 import { recordCheck } from './local-proof.mjs';
+import { liveSuitesRequired, LIVE_OFF_LINE } from '../live-switch.mjs';
 
 export const PRETAG = {
   feedRepo: 'emberyard/idx-releases',
@@ -101,6 +102,8 @@ export async function main(argv) {
   let o;
   try { o = parsePretagArgs(argv); } catch (e) { console.error(`pretag: ${e.message}`); return 2; }
   if (o.help) { console.log('usage: pretag-check.mjs [--base vX.Y.Z] [--head origin/main] [--list] [--dry-run]'); return 0; }
+  // IDX-1638: switched off. No suite runs and no pretag proof record is written (the release no longer asks for one).
+  if (!liveSuitesRequired()) { console.log(LIVE_OFF_LINE); return 0; }
   const sh = (cmd, args) => execFileSync(cmd, args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   const startedAt = new Date().toISOString();
   let cleanBefore = false;

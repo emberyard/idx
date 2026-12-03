@@ -37,6 +37,7 @@ import { formatTimelines, localCheckCommands, regressionStartDecision, resolvePa
 import { currentGateMode, requireProof } from './local-proof.mjs';
 import { phoneBuildDecision } from './phone-policy.mjs';
 import { pretagFetchCommands } from './pretag-reuse.mjs';
+import { liveSuitesRequired, LIVE_OFF_LINE } from '../live-switch.mjs';
 import { register } from 'node:module';
 import { entryFromFragments, foldNextEntry } from '../../packages/protocol/src/changelog.ts';
 
@@ -461,7 +462,10 @@ export async function main(argv) {
 
     step('7c', 'pre-tag live check on main (IDX-1136)');
     timer.start('pretag');
-    if (o.pretag) {
+    if (!liveSuitesRequired()) {
+      // IDX-1638: switched off (scripts/live-switch.mjs). The tag needs the full-gate proof only; say what is skipped.
+      say(`${LIVE_OFF_LINE}: skipped the pre-tag live check; the tag needs the full-gate proof only`);
+    } else if (o.pretag) {
       const head = o.dry ? 'origin/main' : sha;
       // The squash merge lives on origin. A checkout that has not fetched it makes `git tag --merged <sha>` fail and the pre-tag step dies.
       for (const args of pretagFetchCommands(head)) say(`git ${args.join(' ')}`);
@@ -487,10 +491,10 @@ export async function main(argv) {
       say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}   (parallel: tag immediately, do not wait for the post-merge gate; the build stays a draft)`);
       if (!o.dry) { git('tag', nm.tag, sha); git('push', 'origin', nm.tag); }
     } else {
-      say(local ? `node scripts/release/local-proof.mjs check ${sha} --need pretag   (must be proven)` : `git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
+      say(local ? `node scripts/release/local-proof.mjs check ${sha} --need ${liveSuitesRequired() ? 'pretag' : 'full-gate'}   (must be proven)` : `git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
       say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
       if (local && !o.dry) {
-        if (!requireProof({ sha, need: ['pretag'], override: o.override }).proven) throw new Error(`${sha} is not proven; merged but NOT tagged. Prove it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
+        if (!requireProof({ sha, need: [liveSuitesRequired() ? 'pretag' : 'full-gate'], override: o.override }).proven) throw new Error(`${sha} is not proven; merged but NOT tagged. Prove it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
         git('tag', nm.tag, sha); git('push', 'origin', nm.tag);
       } else if (!o.dry) {
         git('fetch', 'origin', 'main');

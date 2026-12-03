@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { liveSuitesRequired, LIVE_OFF_LINE } from '../live-switch.mjs';
 import { liveBase, reapStaleRunner, pidAlive } from '../live/runner-lock.mjs';
 
 export const KNOWN_LOAD_FLAKES = ['switch', 'modelmenu', 'sidebar'];
@@ -452,7 +453,10 @@ export async function land(options) {
   }
 
   const liveReport = [];
-  if (!failed && options.live) {
+  // IDX-1638: with the live switch off a --live request is skipped, with one plain note.
+  const liveOn = options.live && (options.liveRequired ?? liveSuitesRequired());
+  if (options.live && !liveOn) { console.log(`[${stamp()}] ${LIVE_OFF_LINE}: skipped step 5 (--live)`); notes.push(LIVE_OFF_LINE); }
+  if (!failed && liveOn) {
     try {
     await run('5 pnpm live:affected --full, then rerun failures alone', async () => {
       const busy = reapStaleRunner(liveBase(env), pidAlive);
@@ -500,7 +504,7 @@ export async function land(options) {
   const summaryPath = `/tmp/land-${branch}.md`;
   const flakes = liveReport.filter((r) => r.kind === 'load flake');
   const reals = liveReport.filter((r) => r.kind === 'real');
-  const countsLine = notes.find((n) => n.startsWith('suites ')) ?? (options.live ? 'suites 0/0' : 'suites not run');
+  const countsLine = notes.find((n) => n.startsWith('suites ')) ?? (liveOn ? 'suites 0/0' : 'suites not run');
   const lines = [
     `# Land ${branch}`,
     '',

@@ -8,6 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { CHANGELOG, changelogProblems, entryFromFragments, nextPatchVersion, presentChangelog } from '../src/changelog.js';
 import { CHANGELOG_LIMITS } from '../src/config.js';
 
+// IDX-1638: these tests check the live requirement itself, so the live switch is ON here; the off state is in live-switch.test.ts.
+process.env.IDX_LIVE_SUITES_REQUIRED = '1';
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const lib = (await import(new URL('../../../scripts/release/release.mjs', import.meta.url).href)) as any;
 const policy = (await import(new URL('../../../scripts/release/parallel-policy.mjs', import.meta.url).href)) as any;

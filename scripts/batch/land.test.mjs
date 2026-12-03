@@ -7,6 +7,8 @@ import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { land, classifySuite, findPinnedDocTests, KNOWN_LOAD_FLAKES } from './land.mjs';
 
+// IDX-1638: these tests check the live requirement itself, so the live switch is ON here; the off state is in packages/protocol/test/live-switch.test.ts.
+process.env.IDX_LIVE_SUITES_REQUIRED = '1';
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const scratch = mkdtempSync(join(tmpdir(), 'idx-land-'));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -203,6 +205,25 @@ describe('IDX-768 batch land', () => {
     assert.deepEqual(KNOWN_LOAD_FLAKES, ['switch', 'modelmenu', 'sidebar']);
     assert.equal(classifySuite('modelmenu', 0).kind, 'load flake');
     assert.equal(classifySuite('search', 1).kind, 'real');
+  });
+
+  it('skips the live step with one plain line when the live switch is off (IDX-1638)', async () => {
+    const { repo, wtRoot } = fixture();
+    branch(repo, 'fb', { 'g.txt': 'G\n' }, 'IDX-9 g');
+    const calls = [];
+    const exec = async (cmd, args) => {
+      calls.push([cmd, ...args].join(' '));
+      if (cmd === 'git') return realGit(repo, args);
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    const result = await land({
+      repo, prs: ['9'], localRefs: { 9: 'fb' }, worktreeRoot: wtRoot, branch: 'integ-liveoff',
+      checks: false, live: true, liveRequired: false, exec, sessionText: 'https://claude.ai/code/session_test',
+      env: { ...process.env },
+    });
+    assert.equal(result.failed, false);
+    assert.ok(!calls.some((c) => c.includes('live:')));
+    assert.ok(result.notes.includes('live suites are switched off (IDX-1638)'));
   });
 
   it('lists checked-in docs that a test compares to a generator', () => {

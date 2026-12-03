@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, readdirSync, existsSync, statSync, readlinkSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { liveSuitesRequired, LIVE_OFF_LINE } from '../live-switch.mjs';
 import { SMOKE, RELEASE_POST_PUBLISH, META, MEASUREMENT, releaseSmokeFirst, rowFor } from './suite-map.mjs';
 import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
 import { runSuitePool, spawnLockedSuite } from './suite-runner.mjs';
@@ -336,6 +337,8 @@ async function main(argv) {
     else if (a === '--files') { opt.files = []; while (argv[i + 1] && !argv[i + 1].startsWith('--')) opt.files.push(argv[++i]); }
     else { console.error(`select-suites: unknown argument ${a}`); return 2; }
   }
+  // IDX-1638: one switch (scripts/live-switch.mjs). Off = no suite is started, from any caller (live:affected, the release gate, nightly, batch).
+  if (opt.run && !liveSuitesRequired()) { console.log(LIVE_OFF_LINE); return 0; }
   let suites;
   if (opt.full) {
     suites = loadSuites().map((s) => s.name).filter((n) => !MEASUREMENT.includes(n));

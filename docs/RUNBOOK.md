@@ -2,6 +2,8 @@
 
 What a release does today. The header of `scripts/release/release.mjs` and `scripts/release/parallel-policy.mjs` are the source for the coordinator. `.github/workflows-mac/release.yml` is the source for what the tagged build uploads. `docs/DEVELOPING.md` keeps the longer history and the measured speed table. When an older sentence there disagrees with this page, follow this page and the scripts.
 
+**Live suites are switched off (IDX-1638, 3 Dec 2026).** While `LIVE_SUITES_REQUIRED` in `scripts/live-switch.mjs` is `false`, steps 7c (pre-tag live check) and 8b (regression) are skipped and the publish needs the draft's 5 assets and the `full-gate` record only. The text below describes the switch-on order.
+
 Run it only when the owner says release. Needs git, `gh` (authenticated), pnpm, and Node 22.
 
 ## Command
