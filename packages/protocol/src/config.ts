@@ -5888,6 +5888,60 @@ export const BACKGROUND_WORK = {
 } as const;
 
 /**
+ * IDX-1627: when a failed background job asks for the person. Only when nobody else will handle it: the chat is idle (no turn, no helper)
+ * AND the agent did not pick the result up. Otherwise the row carries a quiet "Failed" mark and nothing is counted. A job the app's own
+ * restart ended reads "Stopped by restart", never Failed. Words and limits only; `judgeJobFailure` (@idx/protocol/job-failure) decides.
+ */
+export const JOB_FAILURE = {
+  /** How long an idle chat gets to read the result by itself (its CLI wakes it when a background task ends) before the person is asked. */
+  deliveryWaitMs: 20_000,
+  /** Tell the agent puts at most this many of the job's last lines in the message box. */
+  tellLines: 8,
+  /** The calm line on Home, in the Needs you list and in the notification. */
+  line: (name: string): string => `${name} failed and the agent is not working on it.`,
+  copy: {
+    tellAgent: 'Tell the agent',
+    viewLog: 'View log',
+    dismiss: 'Dismiss',
+    /** The quiet mark on a failed job nobody needs to act on. */
+    quiet: 'Failed',
+    quietHover: 'The agent has the result or is still working. Nothing needs you.',
+    stoppedByRestart: 'Stopped by restart',
+    /** Put in the message box by Tell the agent (sends nothing). */
+    tell: (name: string, lines: readonly string[]): string => `The background job "${name}" failed.${lines.length > 0 ? ` Its last lines:\n${lines.join('\n')}` : ''}\nPlease look at it.`,
+  },
+} as const;
+
+/**
+ * IDX-1627: a tool step in plain words, for a row that is not the chat's own step list (Home's Working list, the chat browser's second line,
+ * the status line). The app's own tools have a line each; any other tool of an MCP server reads "Using <server> tool". The chat id and the
+ * arguments are never shown, and a `mcp__` name never reaches a row.
+ */
+export const PLAIN_TOOLS = {
+  idx: {
+    idx_about: 'Reading about the app', idx_status: 'Checking the app status', idx_settings_list: 'Listing settings', idx_settings_get: 'Reading a setting',
+    idx_projects_list: 'Listing projects', idx_overview: 'Looking over the projects', idx_chats_list: 'Listing chats', idx_chat_status: 'Checking a chat',
+    idx_chat_wait: 'Waiting for a chat to finish', idx_jobs_list: 'Listing background jobs', idx_running_list: 'Checking what is still running',
+    idx_approvals_list: 'Listing approvals', idx_alerts_get: 'Reading alert settings', idx_accounts_list: 'Listing accounts',
+    idx_my_attachments: 'Reading attachments', idx_changes_list: 'Listing changes', idx_search: 'Searching the project', idx_list_chats: 'Listing chats',
+    idx_read_chat: 'Reading a chat', idx_project_summary: 'Summarising the project', idx_swarm: 'Looking at every chat and worker',
+    idx_memory_search: 'Searching memory', idx_memory_propose: 'Suggesting a memory', idx_work_list: 'Reading the work list', idx_work_find: 'Finding work items',
+    idx_work_add: 'Adding to the work list', idx_work_update: 'Updating a work item', idx_ask_note: 'Noting what was asked', idx_ask_update: 'Updating an ask',
+    idx_asks_list: 'Listing asks', idx_decision_note: 'Noting a decision', idx_worker_review: 'Reviewing a worker', idx_brief: 'Briefing on the project',
+    idx_worker_start: 'Starting a worker', idx_workers: 'Listing workers', idx_worker_stop: 'Stopping a worker', idx_worker_note: 'Steering a worker',
+    idx_worker_set: 'Changing a worker', idx_worker_bring_in: 'Bringing a worker in', idx_settings_set: 'Changing a setting', idx_settings_reset: 'Resetting a setting',
+    idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
+    idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat',
+    idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_approval_answer: 'Answering an approval',
+    idx_browser: 'Using the browser', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
+  } as Readonly<Record<string, string>>,
+  /** The server of the app's own tools (`mcp__idx__idx_chat_wait`). */
+  ownServer: 'idx',
+  other: (server: string): string => `Using ${server} tool`,
+  unknownServer: 'Using a tool',
+} as const;
+
+/**
  * IDX-1552: a calm Background work. The thread says ONE line (never a list, whatever the number of jobs); the list lives in Details, in a region
  * of bounded height that scrolls on its own: failed first (they need you), then the running work newest first with the jobs a worker started
  * folded under it, identical jobs folded with a count, finished work in one row, notes in one row. Words and limits only; the renderer decides.
@@ -6037,8 +6091,6 @@ export const BACKGROUND_JOBS = {
     /** IDX-398: the quiet row when a detached job's process is gone. Its exit code cannot be known (it is not IDX's child). */
     ended: (name: string): string => `Background job ended: ${name}`,
     endedDetail: 'Its exit code is not known: it ran in the background, so only its end can be seen.',
-    /** IDX-403: the Needs you line and the notification when a background job fails. */
-    failed: (name: string): string => `Background job failed: ${name}`,
     /** IDX-398: Stop on a detached job ends its process (SIGTERM), like Stop on any other job. */
     stoppedByYou: 'Stopped by you',
     /** IDX-566: Stop is refused when the job's process cannot be checked (process list unreadable); nothing is signalled. */

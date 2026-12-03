@@ -5,7 +5,7 @@ import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
-import { detectDetached, jobCpuPercent, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
+import { detectDetached, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
 
@@ -375,6 +375,28 @@ export class BackgroundJobs {
     } finally {
       this.sampling = false;
     }
+  }
+
+  /**
+   * IDX-1627: change one task row (its status, error or `needsYou` mark) in the chat it belongs to. Nothing when the row is not among the
+   * newest messages (only a job that just ended is ever changed here).
+   */
+  stamp(sessionId: string, taskId: string, patch: Partial<TaskPart>): boolean {
+    for (const m of this.d.recentMessages(sessionId)) {
+      if (!m.parts.some((p) => p.type === 'task' && p.taskId === taskId)) continue;
+      this.d.put(sessionId, { ...m, parts: m.parts.map((p) => (p.type === 'task' && p.taskId === taskId ? { ...p, ...patch } : p)) });
+      return true;
+    }
+    return false;
+  }
+
+  /** IDX-1627: the plain name of a job, from the call that started it (never a word of its output). */
+  nameOf(sessionId: string, task: TaskPart): string {
+    const messages = this.d.recentMessages(sessionId);
+    return jobTitleFrom(task, (toolUseId) => {
+      for (let i = messages.length - 1; i >= 0; i--) for (const p of messages[i]!.parts) if (p.type === 'tool_use' && p.id === toolUseId) return p.input;
+      return undefined;
+    });
   }
 
   /** The quiet row that says a detached job ended (its exit code is not known), and the attention report. */

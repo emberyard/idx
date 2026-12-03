@@ -65,14 +65,19 @@ describe('calm Background work', () => {
     expect(region).toHaveAttribute('tabindex', '0'); // reachable and scrollable by keyboard
   });
 
-  it('failed jobs come first and are marked as Needs you from the attention map', () => {
+  it('IDX-1627: failed jobs come first; only the one the host marked needsYou is Needs you, a quiet one is a muted Failed mark', () => {
     useDismissedJobs.setState({ ids: [] });
-    const { container } = renderWithIdx(<BackgroundList sessionId="s1" />, { state: stateOf([task({ taskId: 'w' }), task({ taskId: 'bad', taskType: 'local_bash', description: 'node broken.mjs', status: 'failed', endedAt: NOW - 5000, error: 'exit code 1' })]) as never });
-    const first = container.querySelector('[data-bg-list] > li') as HTMLElement;
-    expect(first).toHaveAttribute('data-bg-failed');
-    expect(first).toHaveAttribute('data-attention', 'needs_you');
-    expect(first.querySelector('[data-bg-needs-you]')).toHaveTextContent('Needs you');
-    expect(first.querySelector('[data-bg-state]')?.className).toContain('text-danger-text');
+    const { container } = renderWithIdx(<BackgroundList sessionId="s1" />, { state: stateOf([task({ taskId: 'w' }),
+      task({ taskId: 'quiet', taskType: 'local_bash', description: 'node quiet.mjs', status: 'failed', endedAt: NOW - 1000, error: 'exit code 1' }),
+      task({ taskId: 'bad', taskType: 'local_bash', description: 'node broken.mjs', status: 'failed', needsYou: true, endedAt: NOW - 5000, error: 'exit code 1' })]) as never });
+    const rows = [...container.querySelectorAll('[data-bg-list] > li')] as HTMLElement[];
+    expect(rows[0]).toHaveAttribute('data-bg-job', 'bad');
+    expect(rows[0]).toHaveAttribute('data-attention', 'needs_you');
+    expect(rows[0]!.querySelector('[data-bg-needs-you]')).toHaveTextContent('Needs you');
+    expect(rows[0]!.querySelector('[data-bg-state]')?.className).toContain('text-danger-text');
+    expect(rows[1]).toHaveAttribute('data-bg-job', 'quiet');
+    expect(rows[1]).not.toHaveAttribute('data-attention');
+    expect(rows[1]!.querySelector('[data-bg-needs-you]')).toBeNull();
   });
 
   it('running work is newest first', () => {

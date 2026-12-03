@@ -95,7 +95,7 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
-import { plainCommand } from '@idx/protocol/jobs';
+import { endedByRestartText, judgeJobFailure } from '@idx/protocol/job-failure';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
 import { buildDecision, decisionKind, type DecisionWho } from '@idx/protocol/decision-record';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
@@ -112,7 +112,7 @@ import type { LiveRecorder } from '../usage/live-record.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { AGENT_RUNS, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -628,6 +628,12 @@ export class SessionService {
   private lifecycleInFlight = false;
   /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
   private readonly workingSince = new Map<string, number>();
+  /** IDX-1627: when each chat's latest turn began (any turn, the agent's own wake turns too): the proof that the agent took a job's result. */
+  private readonly turnBeganAt = new Map<string, number>();
+  /** IDX-1627: failed jobs on an idle chat waiting to see whether the agent takes the result (task id -> timer). */
+  private readonly failureTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** IDX-1627: the host is going down (quit, restart): a job that ends now ended because of that, never because it failed. */
+  private stopping = false;
   /** The running turn's latest tool step in plain present tense, for the phone's Working rows. Memory only, like `workingSince`. */
   private readonly stepNow = new Map<string, { step: string; since: number }>();
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
@@ -747,8 +753,8 @@ export class SessionService {
       onEnded: (sessionId, task, outcome) => {
         const s = this.store.getSession(sessionId);
         if (!s || s.archived) return;
-        // IDX-403: a failed job needs the person (error); a finished one is only the quiet New reply mark.
-        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(task.purpose ?? (plainCommand(task.description.split('\n')[0] ?? '') || task.taskType)));
+        // IDX-403: a finished job is only the quiet New reply mark. IDX-1627: a failed one asks for the person only when nobody else will handle it.
+        if (outcome === 'failed') this.jobFailed(sessionId, task);
         else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
       },
       log: (msg) => deps.log(msg),
@@ -757,6 +763,8 @@ export class SessionService {
       history: deps.jobHistory,
       ledger: this.jobLedger,
     });
+    // IDX-1627: a failed job's Needs you item ended (dismissed, or a later turn ended well): its row stops saying it needs the person.
+    deps.attention.onJobCleared = (sessionId, jobId) => { this.jobs.stamp(sessionId, jobId, { needsYou: false }); };
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
     this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log, deps.now);
@@ -3434,6 +3442,7 @@ export class SessionService {
   }
 
   async stopAll(): Promise<void> {
+    this.stopping = true; // IDX-1627: from here a background job that ends was ended by the shutdown, not by failing
     // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
     try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
     this.stopLifecycle();
@@ -3479,6 +3488,8 @@ export class SessionService {
     if (this.lifecycleTimer) clearInterval(this.lifecycleTimer);
     this.lifecycleTimer = null;
     this.jobs.dispose();
+    for (const t of this.failureTimers.values()) clearTimeout(t);
+    this.failureTimers.clear();
     this.labeler.dispose();
     this.smartTitles.dispose();
   }
@@ -4138,6 +4149,40 @@ export class SessionService {
     if (!m.partial && !m.queued && out.parts.some((p) => p.type === 'notice' && p.kind === 'compact')) {
       try { this.deps.contextChanges?.schedule(sessionId, 'compaction'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
     }
+  }
+
+  /**
+   * IDX-1627: a background job failed. `judgeJobFailure` decides (one place): a restart ends it quietly ("Stopped by restart"); a chat that is
+   * working, or has a helper running, or whose agent wakes to read the result handles it itself (quiet "Failed" mark, nothing counted); only an
+   * idle chat whose agent did not take the result asks for the person, after `deliveryWaitMs` to let its CLI wake it.
+   */
+  private jobFailed(sessionId: string, task: Extract<Message['parts'][number], { type: 'task' }>): void {
+    const s = this.store.getSession(sessionId);
+    if (!s) return;
+    const endedAt = task.endedAt ?? this.deps.now();
+    const facts = (cur: Session, waited: boolean): Parameters<typeof judgeJobFailure>[0] => ({
+      endedByRestart: this.stopping || cur.restartInterrupt !== undefined || !this.isLive(sessionId) || endedByRestartText(task.error, [AGENT_RUNS.restartReason, TASK_ENDS.cliEnded, 'Claude Code restarted']),
+      chatWorking: cur.status === 'working' || cur.status === 'needs_you',
+      helperRunning: (this.jobs.runningBySession().get(sessionId)?.helpers ?? 0) > 0,
+      agentTookIt: waited && (this.turnBeganAt.get(sessionId) ?? 0) >= endedAt,
+      exitKnown: task.detached !== true,
+    });
+    const first = judgeJobFailure(facts(s, false));
+    if (first === 'stopped_by_restart') { this.jobs.stamp(sessionId, task.taskId, { status: 'stopped', error: JOB_FAILURE.copy.stoppedByRestart }); return; }
+    if (first !== 'needs_you') return;
+    const wait = Number(process.env['IDX_JOB_FAILURE_WAIT_MS']);
+    const timer = setTimeout(() => {
+      this.failureTimers.delete(task.taskId);
+      const cur = this.store.getSession(sessionId);
+      if (!cur || cur.archived) return;
+      const verdict = judgeJobFailure(facts(cur, true));
+      if (verdict === 'stopped_by_restart') { this.jobs.stamp(sessionId, task.taskId, { status: 'stopped', error: JOB_FAILURE.copy.stoppedByRestart }); return; }
+      if (verdict !== 'needs_you') return;
+      const name = this.jobs.nameOf(sessionId, task);
+      if (this.deps.attention.raise(cur, 'error', JOB_FAILURE.line(name), task.taskId, name)) this.jobs.stamp(sessionId, task.taskId, { needsYou: true });
+    }, Number.isFinite(wait) && wait >= 0 ? wait : JOB_FAILURE.deliveryWaitMs);
+    timer.unref?.();
+    this.failureTimers.set(task.taskId, timer);
   }
 
   /** The newest tool step of a running turn, in words, so a phone's Working row can say what is happening. Sent to phones as the chat's own update, only when the step changed. */
@@ -5206,6 +5251,7 @@ export class SessionService {
     // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
     if (status === 'working' && before.status !== 'working') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (status === 'working' && before.status !== 'working') this.turnRanWith.set(id, { model: before.model, chatOptions: before.chatOptions });
+    if (status === 'working' && before.status !== 'working') this.turnBeganAt.set(id, now);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else { this.workingSince.delete(id); this.stepNow.delete(id); }
     // IDX-1587: a turn that ends leaves no "started by the person" mark behind for the next one.
     if ((before.status === 'working' || before.status === 'needs_you') && status !== 'working' && status !== 'needs_you') this.turnOrigins.delete(id);

@@ -10,6 +10,9 @@ import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
 import { Transcript } from './Transcript';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
+import { plainMcpStep } from '@idx/protocol/job-failure';
+import { liveStepText } from './ToolStep';
+import type { ToolCall } from './timeline';
 import { FollowContext } from './follow';
 import { buildTimeline, type TaskPart } from './timeline';
 
@@ -358,5 +361,23 @@ describe('IDX-1605 a live turn always shows what it is doing, with a running clo
   });
   it('a chat that is not working (a turn cut by a restart) shows no working line: the restart row says so instead', () => {
     expect(liveStatus(input([prompt, thought], { status: 'idle' }))).toBeNull();
+  });
+});
+
+const toolCall = (name: string): ToolCall => ({ id: 'm1', name, input: { chatId: '13ee0000-aaaa', timeoutSec: 120 }, output: null, isError: false } as unknown as ToolCall);
+
+describe('IDX-1627 no raw tool name reaches a row', () => {
+  const names = ['mcp__idx__idx_chat_wait', 'mcp__idx__idx_chat_send', 'mcp__yantra__task_create', 'mcp__some-server__do_the_thing'];
+  it.each(names)('the working line, the step title and the folded step say %s in words', (name) => {
+    const msgs = [prompt, use('m1', name, { chatId: '13ee0000-aaaa', timeoutSec: 120 }, T + 1000)];
+    const s = liveStatus(input(msgs))!;
+    for (const text of [liveStatusText(s, 'normal', T + 43_000), liveStatusText(s, 'summary', T + 43_000), s.step ?? '', s.stepShort ?? '', liveStepText(toolCall(name))]) {
+      expect(text).not.toMatch(/mcp__|idx_chat|chatId|13ee|timeoutSec/);
+    }
+    expect(s.step).toBe(plainMcpStep(name));
+  });
+  it('the wait tool reads "Waiting for a chat to finish" on the working line', () => {
+    const s = liveStatus(input([prompt, use('m1', 'mcp__idx__idx_chat_wait', { chatId: '13ee', timeoutSec: 120 }, T + 1000)]))!;
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Waiting for a chat to finish · 42s');
   });
 });

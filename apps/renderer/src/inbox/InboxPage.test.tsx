@@ -287,6 +287,25 @@ describe('the Inbox page (IDX-1163)', () => {
     expect(answered).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a', permissionId: 'pq', decision: 'allow', answers: { 'Which port?': '8080' } }));
   });
 
+  it('IDX-1627: a failed background job that needs you says it in one calm line with Tell the agent, View log and Dismiss (not only Open chat)', async () => {
+    const { user, store, client } = seed({
+      sessions: [waiting('a', 9, { status: 'idle' })],
+      attention: [makeAttention({ sessionId: 'a', projectId: 'p1', kind: 'error', since: NOW - 9 * MIN, summary: 'pull2 failed and the agent is not working on it.', jobId: 'job-1', jobName: 'pull2' })],
+      handlers: { 'session.jobTail': (() => ({ lines: ['FAIL src/a.test.ts'], cpu: null })) as never, 'attention.dismiss': (() => undefined) as never },
+    });
+    const row = screen.getAllByTestId('inbox-row').find((r) => r.getAttribute('data-kind') === 'error')!;
+    expect(within(row).getByTestId('row-ask')).toHaveTextContent('pull2 failed and the agent is not working on it.');
+    expect(within(row).getByTestId('job-tell')).toHaveTextContent('Tell the agent');
+    expect(within(row).getByTestId('job-log')).toHaveTextContent('View log');
+    expect(within(row).getByTestId('job-dismiss')).toHaveTextContent('Dismiss');
+    expect(within(row).queryByTestId('inbox-open')).toBeNull();
+    await user.click(within(row).getByTestId('job-tell'));
+    await waitFor(() => expect(store.getState().composerInsert?.text).toMatch(/pull2[\s\S]*FAIL src\/a\.test\.ts/));
+    expect(client.calls.find((c) => c.method === 'session.send')).toBeUndefined();
+    await user.click(within(row).getByTestId('job-dismiss'));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'attention.dismiss')?.params).toEqual({ sessionId: 'a' }));
+  });
+
   it('an error wait says Failed with Open chat; a terminal prompt says Needs you with Open chat; a plan opens the chat', async () => {
     const plan = makePermission({ id: 'pp', sessionId: 'c', tool: 'ExitPlanMode', ts: NOW - MIN, input: { plan: 'Step one\nStep two' } });
     const { user, store, client } = seed({

@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, ATTENTION_STATE, BACKGROUND_CALM, BACKGROUND_JOBS, BACKGROUND_WORK, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
+import { AGENT_ACTIVITY, ATTENTION_STATE, BACKGROUND_CALM, BACKGROUND_JOBS, BACKGROUND_WORK, JOB_FAILURE, RENDERER, STUCK_JOBS, UNITS, resolveStuckMinutes } from '#config';
 import { Bot, ChevronRight, Eye, Layers, SquareTerminal, TriangleAlert, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Message } from '../host/rpc';
@@ -154,42 +154,93 @@ export const useDismissedJobs = create<{ ids: string[]; dismiss(id: string): voi
   }),
 }));
 
-/** ticket 644: a job that failed, in the chat that started it: the failed mark, its name, when it ended, its last line (or its error), output and Dismiss. */
-export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
-  // ticket 1410: View log opens the log in Details (a `.output` file has no app on macOS; it is never handed to one).
+/**
+ * the three choices a failed job that needs the person has, the same on Home and in the Work list: Tell the agent (the job's name
+ * and its last lines go in the message box, nothing is sent), View log (opens it in Details), Dismiss (this window forgets it and the item
+ * that asked for the person ends). Each one opens the chat first, so the box and the panel are that chat's.
+ */
+export function useJobFailureActions(sessionId: string, taskId: string, name: string) {
+  const actions = useActions();
   const details = useDetails(sessionId);
-  const dismiss = useDismissedJobs((s) => s.dismiss);
-  const title = jobTitle(task, messages);
+  const projectId = useIdx((s) => s.sessions[sessionId]?.projectId ?? null);
+  const dismissLocal = useDismissedJobs((s) => s.dismiss);
+  const front = async (): Promise<void> => { if (projectId) await actions.openChat(projectId, sessionId); };
+  return {
+    tellAgent: async (): Promise<void> => {
+      const lines = await actions.jobTail(sessionId, taskId).then((r) => r.lines.slice(-JOB_FAILURE.tellLines), () => [] as string[]);
+      await front();
+      actions.mentionInComposer(JOB_FAILURE.copy.tell(name, lines));
+    },
+    viewLog: async (): Promise<void> => { await front(); details.open({ kind: 'job', id: taskId }); },
+    dismiss: (): void => { dismissLocal(taskId); void actions.dismissAttention(sessionId); },
+  };
+}
+
+/**
+ * ticket 644 / a job that failed, in the chat that started it. Quiet by default (a muted "Failed" mark, its name, when it ended, its last
+ * line, View log and Dismiss): the agent has the result or is still working, nothing needs the person. Only a job the host marked `needsYou`
+ * (idle chat, result not taken) is the amber Needs you row, with one calm line and three choices.
+ */
+export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; sessionId: string; messages: readonly Message[]; now: number }) {
+  const details = useDetails(sessionId);
+  const dismissLocal = useDismissedJobs((s) => s.dismiss);
+  const title = plainJobName(jobTitle(task, messages));
   const nameHover = BACKGROUND_WORK.commandHover(task.description);
   const file = outputFileOf(task, messages);
   const { lines: tail } = useJobTail(sessionId, task);
+  const acts = useJobFailureActions(sessionId, task.taskId, title);
+  const needs = task.needsYou === true;
   const fallback = [task.error, task.summary].filter((l): l is string => !!l && l.trim() !== '');
   const lastLine = tail.length > 0 ? tail[tail.length - 1] : fallback[0];
+  const ago = task.endedAt !== undefined ? <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.failedAgo(formatAge(Math.max(0, now - task.endedAt)))}</span> : null;
+  if (!needs) {
+    return (
+      <li data-bg-job={task.taskId} data-bg-failed="" data-bg-quiet="" className="flex min-w-0 items-start gap-2 px-2 py-1.5">
+        <XCircle aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span data-bg-state aria-description={JOB_FAILURE.copy.quietHover} className="shrink-0 text-muted-foreground">{JOB_FAILURE.copy.quiet}</span>
+            <Truncate text={title} full={nameHover !== title ? nameHover : undefined} data-bg-name className="text-foreground" />
+            {ago}
+          </span>
+          {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="font-mono text-muted-foreground" /> : null}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
+          <IconButton label={`${JOB_FAILURE.copy.dismiss}: ${title}`} size="xs" variant="quiet" data-bg-dismiss onClick={() => dismissLocal(task.taskId)}><X /></IconButton>
+        </div>
+      </li>
+    );
+  }
   return (
-    <li data-bg-job={task.taskId} data-bg-failed="" data-attention="needs_you" data-attention-reason="error" className="flex min-w-0 items-start gap-2 px-2 py-1.5">
-      <XCircle aria-hidden className={cn('mt-0.5 size-icon shrink-0', ATTENTION_VISUAL.reason.error.text)} />
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <span data-bg-state className={cn('shrink-0 font-medium', ATTENTION_VISUAL.reason.error.text)}>{BACKGROUND_WORK.failed}</span>
-          <span data-bg-needs-you className="shrink-0 text-muted-foreground">{ATTENTION_STATE.states.needs_you.word}</span>
-          <Truncate text={title} full={nameHover !== title ? nameHover : undefined} data-bg-name className="text-foreground" />
-          {task.endedAt !== undefined ? <span data-bg-meta className="shrink-0 tabular-nums text-muted-foreground">{BACKGROUND_WORK.failedAgo(formatAge(Math.max(0, now - task.endedAt)))}</span> : null}
-        </span>
-        {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="font-mono text-muted-foreground" /> : null}
+    <li data-bg-job={task.taskId} data-bg-failed="" data-attention="needs_you" data-attention-reason="error" className="flex min-w-0 flex-col gap-1 px-2 py-1.5">
+      <div className="flex min-w-0 items-start gap-2">
+        <XCircle aria-hidden className={cn('mt-0.5 size-icon shrink-0', ATTENTION_VISUAL.reason.error.text)} />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span data-bg-state className={cn('shrink-0 font-medium', ATTENTION_VISUAL.reason.error.text)}>{BACKGROUND_WORK.failed}</span>
+            <span data-bg-needs-you className="shrink-0 text-muted-foreground">{ATTENTION_STATE.states.needs_you.word}</span>
+            <Truncate text={title} full={nameHover !== title ? nameHover : undefined} data-bg-name className="text-foreground" />
+            {ago}
+          </span>
+          <span data-bg-calm className="min-w-0 text-muted-foreground">{JOB_FAILURE.line(title)}</span>
+          {lastLine ? <Truncate text={lastLine} data-bg-line data-bg-tail={tail.length > 0 ? '' : undefined} className="font-mono text-muted-foreground" /> : null}
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5">
-        {file ? <Button size="sm" variant="quiet" data-bg-view-log onClick={() => details.open({ kind: 'job', id: task.taskId })}>{BACKGROUND_WORK.viewLog}</Button> : null}
-        <IconButton label={`${BACKGROUND_WORK.dismiss}: ${title}`} size="xs" variant="quiet" data-bg-dismiss onClick={() => dismiss(task.taskId)}><X /></IconButton>
+      <div className="flex items-center justify-end gap-1">
+        <Button size="sm" variant="secondary" data-bg-tell onClick={() => void acts.tellAgent()}>{JOB_FAILURE.copy.tellAgent}</Button>
+        <Button size="sm" variant="quiet" data-bg-view-log onClick={() => void acts.viewLog()}>{JOB_FAILURE.copy.viewLog}</Button>
+        <Button size="sm" variant="quiet" data-bg-dismiss onClick={acts.dismiss}>{JOB_FAILURE.copy.dismiss}</Button>
       </div>
     </li>
   );
 }
 
-/** The failed jobs of a chat that were not dismissed, newest first: the same list the thread line and Details count. */
+/** the failed jobs of a chat that need the person and were not dismissed. A quiet failed job is counted nowhere. */
 export function useBackgroundFailed(sessionId: string): number {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const dismissed = useDismissedJobs((s) => s.ids);
-  return useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).length; }, [messages, dismissed]);
+  return useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => t.needsYou === true && !gone.has(t.taskId)).length; }, [messages, dismissed]);
 }
 
 /** ticket 1552: the line asked to open Details at the list; the list scrolls to itself and takes focus once per ask, and remembers who opened the panel. */

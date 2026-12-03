@@ -513,3 +513,38 @@ export function detectStuck(i: StuckInput, ageText: (ms: number) => string = (ms
   if (i.capMinutes > 0 && idleMs >= i.capMinutes * 60_000 && cpuQuiet) return { kind: 'idle', reason: STUCK_JOBS.copy.reasonIdle(ageText(idleMs)) };
   return null;
 }
+
+const clipName = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const firstLineOf = (s: string): string => s.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
+/** IDX-1627: words a job's OUTPUT says ("done", "FAIL"), never a name for the job. */
+const OUTPUT_WORDS = /^(done|finished|complete|completed|ok|okay|pass|passed|fail|failed|failure|error|exit|exited|success|ready|stopped)\b[\s.!:]*$/i;
+interface JobNameFacts { toolUseId?: string | undefined; purpose?: string | undefined; description: string; summary?: string | undefined; error?: string | undefined }
+
+/**
+ * The job's name in words: the plain description the agent wrote on the call that started it, else the task's own description cut to its
+ * first line. IDX-1627: a description that is only a word of the job's output ("done", or the very summary line) is never a name; the row
+ * then says the untitled name. `inputOf` finds the starting call's input (undefined when that call is not loaded).
+ */
+export function jobTitleFrom(task: JobNameFacts, inputOf: (toolUseId: string) => unknown): string {
+  if (task.toolUseId) {
+    const input = inputOf(task.toolUseId) as { description?: unknown; command?: unknown } | null | undefined;
+    const d = input?.description;
+    const cmd = typeof input?.command === 'string' ? input.command : undefined;
+    if (typeof d === 'string' && d.trim() !== '') return clipName(shortJobName(d, cmd), BACKGROUND_WORK.titleMaxChars);
+    // The starting call is not loaded (only the newest page is): the sentence kept on the task names it.
+    if (input === undefined && task.purpose) return clipName(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
+    // No sentence from the agent: a server or watcher still reads as what it is.
+    const e = endlessJob(cmd ?? task.description);
+    if (e) return e.name;
+    if (cmd) { const n = readableJobName(firstLineOf(cmd)); if (n && !isFragmentName(n)) return clipName(n, BACKGROUND_WORK.titleMaxChars); }
+  } else if (task.purpose) {
+    return clipName(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
+  } else {
+    const e = endlessJob(task.description);
+    if (e) return e.name;
+  }
+  const line = firstLineOf(task.description);
+  const fromOutput = OUTPUT_WORDS.test(line) || (line !== '' && (line === firstLineOf(task.summary ?? '') || line === firstLineOf(task.error ?? '')));
+  const name = fromOutput ? '' : readableJobName(line);
+  return clipName(name && !isFragmentName(name) ? name : BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
+}

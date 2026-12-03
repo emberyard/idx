@@ -1,6 +1,7 @@
 import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
 import type { Activity, LiveUsage, Message, Permission, SessionStatus } from '../host/rpc';
 import { formatDuration, formatTokens } from '../lib/format';
+import { plainMcpStep } from '@idx/protocol/job-failure';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
 import { agentFailedCount, agentResultLine } from '../details/agentFacts';
@@ -156,7 +157,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
       const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
       if (description) return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
       const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
-      return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: detail ? `${call.name} ${detail}` : call.name, stepShort: call.name, since: call.startedAt ?? null };
+      return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: plainMcpStep(call.name) ?? (detail ? `${call.name} ${detail}` : call.name), stepShort: plainMcpStep(call.name) ?? call.name, since: call.startedAt ?? null };
     }
     const agents = liveAgents(i.items);
     if (agents.length > 0) {
@@ -232,7 +233,7 @@ export function queueWait(items: readonly TimelineItem[], messages: readonly Mes
     const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
     const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
     const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
-    return { ...base, step: description || (detail ? `${call.name} ${detail}` : call.name), since: call.startedAt ?? null };
+    return { ...base, step: description || plainMcpStep(call.name) || (detail ? `${call.name} ${detail}` : call.name), since: call.startedAt ?? null };
   }
   const fg = liveAgents(items).filter((a) => a.call.output === null);
   if (fg.length > 0) {

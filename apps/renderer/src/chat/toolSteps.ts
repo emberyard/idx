@@ -1,4 +1,5 @@
-import { CLI_BRIDGE, QUIET_WORK, RECALL, RENDERER, UNITS, isRecallTool } from '#config';
+import { CLI_BRIDGE, PLAIN_TOOLS, QUIET_WORK, RECALL, RENDERER, UNITS, isRecallTool } from '#config';
+import { plainMcpStep } from '@idx/protocol/job-failure';
 import { formatDuration, plural } from '../lib/format';
 import type { ToolCall } from './timeline';
 
@@ -33,7 +34,8 @@ export function toolTitle(name: string, input?: unknown): string {
   // ticket 920: a chat looking up past chats reads as one plain line, not as a server and a tool id.
   if (isPastChatTool(name)) return RECALL.copy.stepTitle;
   const mcp = mcpName(name);
-  if (mcp) return `${mcp.server} · ${mcp.tool}`;
+  // the app's own tools read in plain words (never `idx · idx_chat_wait`).
+  if (mcp) return mcp.server === PLAIN_TOOLS.ownServer ? (plainMcpStep(name) ?? `${mcp.server} · ${mcp.tool}`) : `${mcp.server} · ${mcp.tool}`;
   if (name === 'Agent' || name === 'Task') {
     const type = str(input, 'subagent_type');
     return type ? `${name} · ${type}` : name;
@@ -56,6 +58,8 @@ const questions = (input: unknown): Obj[] => {
 /** One line after the title. Paths are shown relative to `root` when inside it. */
 export function toolSummary(name: string, input: unknown, rel: (p: string) => string = (p) => p): string {
   if (isPastChatTool(name)) return pastChatLine(name, input, null);
+  // the app's own tools say it all in their title; their arguments are chat ids and seconds.
+  if (mcpName(name)?.server === PLAIN_TOOLS.ownServer) return '';
   const path = str(input, 'file_path') ?? str(input, 'notebook_path');
   switch (name) {
     case 'Bash': return str(input, 'command') ?? '';

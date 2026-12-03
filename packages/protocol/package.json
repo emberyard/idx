@@ -148,6 +148,7 @@
     "./intel-manifest": { "@idx/source": "./src/intel-manifest.ts", "types": "./dist/intel-manifest.d.ts", "default": "./dist/intel-manifest.js" },
     "./intel-render": { "@idx/source": "./src/intel-render.ts", "types": "./dist/intel-render.d.ts", "default": "./dist/intel-render.js" },
     "./zip": { "@idx/source": "./src/zip.ts", "types": "./dist/zip.d.ts", "default": "./dist/zip.js" },
+    "./job-failure": { "@idx/source": "./src/job-failure.ts", "types": "./dist/job-failure.d.ts", "default": "./dist/job-failure.js" },
     "./jobs": { "@idx/source": "./src/jobs.ts", "types": "./dist/jobs.d.ts", "default": "./dist/jobs.js" },
     "./labs": { "@idx/source": "./src/labs.ts", "types": "./dist/labs.d.ts", "default": "./dist/labs.js" },
     "./lessons-rank": { "@idx/source": "./src/lessons-rank.ts", "types": "./dist/lessons-rank.d.ts", "default": "./dist/lessons-rank.js" },

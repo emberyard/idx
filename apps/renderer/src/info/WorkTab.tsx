@@ -102,7 +102,7 @@ export function WorkTab({ sessionId, projectId }: { sessionId: string; projectId
   const procs = useChatAgents(sessionId);
   const dismissed = useDismissedJobs((s) => s.ids);
   const model = useMemo(() => workModel(chatTasks(messages), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs]);
-  const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)); }, [messages, dismissed]);
+  const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).sort((a, b) => Number(b.needsYou === true) - Number(a.needsYou === true) || (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)); }, [messages, dismissed]);
   const running = entries.filter((e) => isActive(e.state));
   const done = entries.filter((e) => !isActive(e.state));
   const taskIdOf = (e: RosterEntry): string | undefined => e.run?.item.task?.taskId;

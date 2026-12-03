@@ -1,5 +1,5 @@
 import { BACKGROUND_WORK, STUCK_JOBS } from '#config';
-import { detectStuck, endlessJob, isFragmentName, parseProgress, plainCommand, progressBarPercent, readableJobName, shortJobName, type StuckVerdict } from '@idx/protocol/jobs';
+import { jobTitleFrom, detectStuck, endlessJob, isFragmentName, parseProgress, plainCommand, progressBarPercent, readableJobName, shortJobName, type StuckVerdict } from '@idx/protocol/jobs';
 import type { Message } from '../host/rpc';
 import { chatTasks, type TaskPart } from './timeline';
 import { isRunningWork } from './runningWork';
@@ -75,27 +75,8 @@ export function jobTitle(task: TaskPart, messages: readonly Message[]): string {
   });
 }
 
-/** `jobTitle` for a caller that already holds the starting call's input (the end-of-turn card reads it from the turn's own steps). */
-export function jobTitleFrom(task: TaskPart, inputOf: (toolUseId: string) => unknown): string {
-  if (task.toolUseId) {
-    const input = inputOf(task.toolUseId) as { description?: unknown; command?: unknown } | null | undefined;
-    const d = input?.description;
-    const cmd = typeof input?.command === 'string' ? input.command : undefined;
-    if (typeof d === 'string' && d.trim() !== '') return clip(shortJobName(d, cmd), BACKGROUND_WORK.titleMaxChars);
-    // ticket 1404: the starting call is not loaded (only the newest page is): the sentence kept on the task names it.
-    if (input === undefined && task.purpose) return clip(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
-    // ticket 884: no sentence from the agent: a server or watcher still reads as what it is.
-    const e = endlessJob(cmd ?? task.description);
-    if (e) return e.name;
-  } else if (task.purpose) {
-    return clip(shortJobName(task.purpose, task.description), BACKGROUND_WORK.titleMaxChars);
-  } else {
-    const e = endlessJob(task.description);
-    if (e) return e.name;
-  }
-  const name = readableJobName(firstLine(task.description));
-  return clip(name && !isFragmentName(name) ? name : BACKGROUND_WORK.untitled, BACKGROUND_WORK.titleMaxChars);
-}
+/** `jobTitle` for a caller that already holds the starting call's input (the end-of-turn card reads it from the turn's own steps). one function in the protocol, shared with the host. */
+export { jobTitleFrom };
 
 /** ticket 884: the sentence the agent wrote for a job, when the row shows a shorter name instead (it goes in the hover); else null. */
 export function jobSentence(task: TaskPart, messages: readonly Message[]): string | null {
