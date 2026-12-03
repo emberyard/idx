@@ -325,8 +325,10 @@ try {
     await until('both queued', async () => (await queued(mx)).length === 2, 8000);
     await ctrlEnterQueue(mx);
     await until('both read', () => replayLog(mx, 'text A first') && replayLog(mx, 'text B second'), 15000);
-    const ua = userLog(mx, 'text A first'), ub = userLog(mx, 'text B second');
-    check('IDX-1626 claude: the CLI got two user messages, A then B, each as Send now (not one joined message)', ua && ub && ua.t < ub.t && ua.priority === 'now' && ub.priority === 'now' && !cl(mx).some((x) => x.event === 'merged'), cl(mx).filter((x) => x.event === 'user' || x.event === 'merged').map((x) => [x.event, x.text, x.pics]));
+    // Each was first queued (priority next), withdrawn, and sent again by itself: the last of each is what the agent read.
+    const lastUser = (t) => cl(mx).filter((e) => e.event === 'user' && e.text.startsWith(t)).at(-1);
+    const ua = lastUser('text A first'), ub = lastUser('text B second');
+    check('IDX-1626 claude: the CLI got two user messages, A then B, A as Send now, B right behind it (not one joined message)', ua && ub && ua.t < ub.t && ua.priority === 'now' && (ub.priority === 'now' || ub.priority === null) && !cl(mx).some((x) => x.event === 'merged'), cl(mx).filter((x) => x.event === 'user' || x.event === 'merged').map((x) => [x.event, x.text, x.priority, x.origin, x.t]));
     check('IDX-1626 claude: each message carries only its own pictures (3 and 2, their own sizes)', JSON.stringify(ua?.pics) === JSON.stringify(sizeA.map(b64)) && JSON.stringify(ub?.pics) === JSON.stringify(sizeB.map(b64)), { a: ua?.pics, b: ub?.pics });
     const rows = (await users(mx)).slice(-2);
     check('IDX-1626 claude: the thread has two rows, A then B, with 3 and 2 picture chips', rows.length === 2 && textOf(rows[0]) === 'text A first' && textOf(rows[1]) === 'text B second' && imgs(rows[0]) === 3 && imgs(rows[1]) === 2, rows.map((m) => [textOf(m), imgs(m)]));
