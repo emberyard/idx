@@ -327,7 +327,7 @@ test('ovh: names carry the labels and round-trip; foreign names are never ours',
   const n = nameFor(labels, 1796000000);
   assert.match(n, /^idx--IDX-1623--ovh-remote--gate--20261203-0843-ab12--shard1--1796000000$/);
   assert.deepEqual(parseName(n), { project: 'idx', ...labels, ttl: new Date(1796000000 * 1000).toISOString().replace(/\.000Z$/, 'Z') });
-  assert.equal(parseName('steno-burn-ovh'), null);
+  assert.equal(parseName('other-project-box'), null);
   assert.equal(parseName('idx--too--few'), null);
   assert.equal(parseName(nameFor({ ...labels, agent: 'a--b' }, 1)).agent, 'a-b', 'a separator inside a value cannot break the parse');
 });
@@ -370,7 +370,7 @@ test('ovh: credentials are checked by length; env first; command JSON; clear mes
 });
 
 test('ovh: create sends the documented shape, list returns only our names, delete refuses foreign instances', async () => {
-  const api = fakeOvh({ instances: [{ id: 'other', name: 'steno-burn-ovh', status: 'ACTIVE', region: 'BHS5' }] });
+  const api = fakeOvh({ instances: [{ id: 'other', name: 'other-project-box', status: 'ACTIVE', region: 'BHS5' }] });
   const client = mkClient(api);
   const labels = { project: 'idx', ticket: 'IDX-1623', agent: 'ovh-remote', purpose: 'only', run: 'r1', role: 'only', ttl: new Date(Date.now() + 600_000).toISOString() };
   const sb = await client.createSandbox({ name: 'x', labels, ttlMinutes: 10 });
@@ -443,6 +443,6 @@ test('providers: daytona is the default; ovh has its own caps and the shipped co
   assert.equal(limitsFor(cfg, 'ovh').dailyHardUsd, cfg.ovh.dailyHardUsd);
   assert.equal(limitsFor(cfg, 'daytona'), cfg);
   const src = readFileSync(join(HERE, 'config.mjs'), 'utf8') + readFileSync(join(HERE, 'ovh.mjs'), 'utf8');
-  assert.doesNotMatch(src, /a618bb89|es319759|@only4values|\/Users\//);
+  assert.doesNotMatch(src, /\b[0-9a-f]{32}\b|\b[a-z]{2}\d{5,}-ovh\b|@[\w-]+\.[a-z]{2,}|\/Users\/|\/home\//);
   assert.equal(loadConfig({ file: noFile, env: { IDX_REMOTE_PROVIDER: 'ovh' } }).provider, 'ovh');
 });
