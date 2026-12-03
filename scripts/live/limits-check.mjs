@@ -184,8 +184,8 @@ try {
     await until('Diagnostics open in place', () => M.eval(`document.querySelector('[data-also-toggle="diagnostics"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-settings-section="Health"]')`), 10000);
     await M.eval(`localStorage.setItem('idx.activity.tab', 'limits')`);
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    const d = await until('activity shows the 5-hour window (10% used)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; const t = root.innerText ?? ''; return /10% used/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
-    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /10% used/.test(d ?? ''), d);
+    const d = await until('activity shows the 5-hour window (10% used)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; const t = (root.innerText ?? '') + ' ' + [...root.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' '); const m = t.replace(/\\s+/g, ' ').match(/5-hour[^%]*10% used/); return m ? m[0] : null; })()`), 10000).catch(() => null);
+    check('364: the Limits tab shows the last rate-limit event: the 5-hour window at 10% used (the weekly one is the headline, the 5-hour one a small bar)', /5-hour[^%]*10% used/.test(d ?? ''), d);
   });
 
   await section('364 account + reset', async () => {
