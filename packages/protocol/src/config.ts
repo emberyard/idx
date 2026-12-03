@@ -11519,9 +11519,32 @@ export const RESTART_RESUME = {
    * Each of those keeps the "Interrupted by restart" line with Continue and says why in one line.
    */
   autoContinueWindowMs: 24 * 60 * 60 * 1000,
-  loop: { launchWindowMs: 10 * 60 * 1000, maxLaunches: 3, maxAutoWithoutStep: 2 },
+  loop: {
+    launchWindowMs: 10 * 60 * 1000, maxLaunches: 3, maxAutoWithoutStep: 2,
+    /** IDX-1644: a chat held only because the app restarted too often is carried on once the host has stayed up this long (a real crash loop never gets there). */
+    stableAfterMs: 90_000,
+  },
   /** Rows of the settings table (plain key/value) that keep the launch times and each chat's run of auto-continues. */
-  ledger: { launches: 'restart.launches', autoPrefix: 'restart.auto.', stopPrefix: 'restart.stop.' },
+  ledger: {
+    launches: 'restart.launches', autoPrefix: 'restart.auto.', stopPrefix: 'restart.stop.',
+    /** IDX-1644: helpers and background jobs of a chat that run now (liveTasksPrefix) and the ones a restart cut off (cutTasksPrefix). */
+    liveTasksPrefix: 'restart.live.', cutTasksPrefix: 'restart.cut.',
+  },
+  /**
+   * IDX-1644: a chat that was cut off and is NOT carried on by itself asks for the person (Needs you, with Continue), except for the reasons here:
+   * the person switched it off or stopped it, or the usage-limit flow carries it on at the reset.
+   */
+  needsYouSkip: ['off', 'stopped', 'limit'] as readonly string[],
+  /**
+   * IDX-1644: the helpers and background jobs that died with the old agent process are named in the restart note. At most `maxNames` are
+   * listed (each cut to `nameChars`); the rest are counted.
+   */
+  cutTasks: {
+    maxNames: 6,
+    nameChars: 80,
+    block: (names: readonly string[], more: number): string =>
+      `These helpers and background jobs were running when the app restarted and are no longer running: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Check whether each finished; start again the ones that did not; do not repeat steps that already completed.`,
+  },
   /** Ticket 1382 (review K-6): the outbox reason of a message the agent itself held when the app stopped; checked against its own transcript before it is sent again. */
   agentQueueMark: 'restart:agent-queue',
   /** The Settings ▸ Chats row and the per-project choice. */

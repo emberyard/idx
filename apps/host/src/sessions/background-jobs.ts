@@ -32,6 +32,8 @@ export interface BackgroundJobsDeps {
   log(msg: string): void;
   /** IDX-699: the set of running background jobs changed (the keep-awake count). */
   changed?: (() => void) | undefined;
+  /** IDX-1644: the SDK tasks (helpers and background shells) of one chat changed. */
+  sdkChanged?: ((sessionId: string) => void) | undefined;
   /** IDX-699: whether the chat's CLI process is running (a job reported by a CLI that has gone is not counted). */
   isLive?: ((sessionId: string) => boolean) | undefined;
   /** IDX-732 P5: the job history (started / ended / watched again), kept across restarts. Optional so older wiring and tests compile. */
@@ -171,11 +173,11 @@ export class BackgroundJobs {
           this.sdkSeenAt.set(p.taskId, this.d.now());
           this.sdkInfo.set(p.taskId, { name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null });
           if (!this.sdkRunning.has(p.taskId)) {
-            this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.();
+            this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.(); this.d.sdkChanged?.(sessionId);
             if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });
           }
         }
-        else if (this.sdkRunning.delete(p.taskId)) { this.sdkSeenAt.delete(p.taskId); this.sdkInfo.delete(p.taskId); this.d.changed?.(); }
+        else if (this.sdkRunning.delete(p.taskId)) { this.sdkSeenAt.delete(p.taskId); this.sdkInfo.delete(p.taskId); this.d.changed?.(); this.d.sdkChanged?.(sessionId); }
         const prev = this.lastStatus.get(p.taskId);
         this.lastStatus.set(p.taskId, p.status);
         if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') {

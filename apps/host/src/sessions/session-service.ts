@@ -745,6 +745,8 @@ export class SessionService {
       meteredQuiet: (s) => this.meteredQuiet(s),
       agentGone: (s) => this.agentGoneFor(s),
       ...(deps.agentsKnown ? { agentsKnown: deps.agentsKnown } : {}),
+      raiseNeedsYou: (s, line) => { this.deps.attention.raiseRestart(s, line); },
+      clearNeedsYou: (sessionId) => { this.deps.attention.clearRestart(sessionId); },
       isGeminiTerminal: (s) => hooklessKind(s.kind) && s.handoff !== undefined && !this.isAntigravity(s), // IDX-468: Grok and Cursor terminals have no Claude hooks either
     });
     this.jobs = new BackgroundJobs({
@@ -762,6 +764,12 @@ export class SessionService {
       },
       log: (msg) => deps.log(msg),
       changed: () => { deps.workChanged?.(); },
+      // IDX-1644: the helpers and background jobs the agent process owns are kept per chat, so a restart can name what it cut off.
+      sdkChanged: (sessionId) => {
+        this.restart.noteLive(sessionId, this.jobs.snapshot()
+          .filter((j) => j.sessionId === sessionId && j.kind === 'sdk' && j.proven)
+          .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt })));
+      },
       isLive: (id) => this.isLive(id),
       history: deps.jobHistory,
       ledger: this.jobLedger,
@@ -3449,6 +3457,7 @@ export class SessionService {
     this.stopping = true; // IDX-1627: from here a background job that ends was ended by the shutdown, not by failing
     // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
     try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
+    this.restart.dispose(); // IDX-1644
     this.stopLifecycle();
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     this.watchdogTimer = null;
