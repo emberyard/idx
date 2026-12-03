@@ -119,7 +119,7 @@ export function pausedChats(accountId: string, usage: AccountUsage | undefined, 
 }
 
 const listNames = (names: readonly string[]): string => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-/** The one sentence that says why some agents have no meter : never a bare list of names. */
+/** The one sentence that says why some agents have no meter: never a bare list of names. */
 export function noLimitSentence(names: readonly string[]): string {
   const L = USAGE_ACTIVITY.page.copy.limits;
   return names.length === 1 ? L.noLimitOne(names[0]!) : L.noLimitClis(listNames(names));
