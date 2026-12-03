@@ -474,9 +474,17 @@ export const NIGHTLY_CHANNEL = {
   /** The phone bundle namespace on the Nightly host (reserved; IDX-1113 phone half). */
   hostRoutePrefix: '/nightly/',
   maxChanges: 40,
+  /** IDX-1630: how a Nightly build is named for a person ("Nightly 3 Dec · build 4"); the pure builder is `@idx/protocol/nightly-label`. The commit id is detail only. */
+  label: {
+    name: 'Nightly',
+    months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    sep: ' \u00b7 ',
+    build: (n: number): string => `build ${n}`,
+    changes: (n: number): string => (n === 1 ? '1 change' : `${n} changes`),
+  },
   words: {
     section: 'Nightly',
-    line: (short: string, built: string) => `Nightly · ${short} · built ${built}`,
+    line: (label: string, built: string) => `${label} · built ${built}`,
     what: 'The newest dev build. It updates many times a day and may break. Stable releases are tested and signed.',
     flow: 'Data flows one way: from the stable app into Nightly. Nightly never writes to the stable app’s folder.',
     changesLabel: 'Changed since the previous Nightly',
@@ -489,7 +497,7 @@ export const NIGHTLY_CHANNEL = {
     checkNow: 'Check for updates',
     checking: 'Checking. Nightly reopens if a newer build installs.',
     rollBack: 'Roll back to the previous Nightly',
-    rollBackHelp: (short: string) => `Goes back to ${short} and reopens Nightly.`,
+    rollBackHelp: (label: string) => `Goes back to ${label} and reopens Nightly.`,
     noPrevious: 'No previous Nightly kept yet.',
     bringData: 'Bring my data over again',
     bringDataHelp: 'Copies projects, chats and settings from the stable app again, then reopens Nightly.',
@@ -503,11 +511,14 @@ export const NIGHTLY_CHANNEL = {
   },
 } as const;
 /** `signing`: 'adhoc' or 'developer-id:<team>'. macOS keeps permission grants per signing identity, so the drift memory follows it. */
-export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+/** IDX-1630: `buildOfDay` (the count of Nightly builds that local day, 1 first) and `baseVersion` are additive; a record without them reads as an old build. */
+export interface NightlyBuildInfo { sha: string; short: string; builtAt: string; buildOfDay?: number; baseVersion?: string; protocolVersion: number; prs: Array<{ number: number; title: string }>; repo: string; previous: { sha: string; builtAt: string } | null; signing?: string }
+/** A build the manifest names (staged or previous): enough to label it. */
+export interface NightlyBuildRef { sha: string; builtAt: string; buildOfDay?: number; baseVersion?: string; prs?: Array<{ number: number; title: string }> }
 export interface NightlySeedRecord { at: number; source: 'backup' | 'live'; name: string; files: string[] }
 /** IDX-1363: the last apply of the staged build failed or was refused (`why` is plain words from the update script). */
 export interface NightlyApplyFailure { sha: string; at: number; why: string }
-export interface NightlyInfo { build: NightlyBuildInfo | null; staged: { sha: string; builtAt: string } | null; previous: { sha: string; builtAt: string } | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
+export interface NightlyInfo { build: NightlyBuildInfo | null; staged: NightlyBuildRef | null; previous: NightlyBuildRef | null; seed: NightlySeedRecord | null; applyFailed?: NightlyApplyFailure | null }
 export type NightlyAction = 'update' | 'apply' | 'rollback' | 'reseed';
 
 export const DEV_MARKER = {

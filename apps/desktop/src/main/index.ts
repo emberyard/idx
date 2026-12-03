@@ -73,6 +73,7 @@ import { PresenceReporter } from './power/presence';
 import { KeepAwakeController } from './power/keep-awake';
 import { createHostsController } from './hosts/controller';
 import { createShutdown, startApp } from './startup';
+import { nightlyLabel, type NightlyLabel } from '@idx/protocol/nightly-label';
 import { nightlyBuildFile, readNightlyInfo, startNightlyScript, writeActivity } from './nightly/channel';
 import { CopyStableError, seedFromStable } from './nightly/copy-stable';
 import { electronUpdaterLike, resetNetwork } from './updater/electron';
@@ -429,6 +430,8 @@ async function main(): Promise<void> {
   if (FLAVOR === 'dev' && process.env[C.ENV_TEST_WINDOWS_HOOK] === '1') {
     (globalThis as { __idxWindows?: unknown }).__idxWindows = {
       list: () => windows.describe(),
+      // IDX-1630 live check: push an update status to every window, as the Nightly updater does when a build is staged.
+      broadcastUpdate: (status: unknown) => { windows.broadcast(IPC.updateStatus, status); },
       // IDX-416: pretend a window is focused (null = none, undefined = the real focus).
       focusAs: (id: string | null | undefined) => { windows.testFocus = id; },
       // Ticket 165 placement checks: the one open rule, moves, the lock, and each window's projects.
@@ -913,14 +916,15 @@ async function main(): Promise<void> {
   // --apply (it asks before stopping a running chat, quits and reopens Nightly). "Check for updates" runs the script.
   let nightlyStaged: string | null = null;
   let nightlyLaunchError: { why: string; at: number } | null = null; // IDX-1636
-  const stagedNow = (): { sha: string; prs: string[]; applyError?: string; failedAt?: number } | null => {
+  const stagedNow = (): { sha: string; label: NightlyLabel; applyError?: string; failedAt?: number } | null => {
     if (!NIGHTLY_LOCAL) return null;
     const i = readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData });
     // IDX-1363: a Restart that did not install shows why (from the update script), with "Try again".
-    return i.staged ? { sha: i.staged.sha.slice(0, 9), prs: [], ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
+    // IDX-1630: the build is named by date and build of the day; the commit id is detail only.
+    return i.staged ? { sha: i.staged.sha.slice(0, 9), label: nightlyLabel({ builtAt: i.staged.builtAt, buildOfDay: i.staged.buildOfDay, baseVersion: i.staged.baseVersion, sha: i.staged.sha, prCount: i.staged.prs?.length }), ...(i.applyFailed ? { applyError: i.applyFailed.why, failedAt: i.applyFailed.at } : {}) } : null;
   };
   const nightlyAwareUpdater: Pick<UpdaterController, 'check' | 'install' | 'skip' | 'getStatus'> = !NIGHTLY_LOCAL ? updater : {
-    getStatus: () => { const st = stagedNow(); const err = st?.applyError ?? nightlyLaunchError?.why; return st ? { phase: 'ready', version: `Nightly ${st.sha}`, ...(err ? { applyError: err, failedAt: st.failedAt ?? nightlyLaunchError?.at ?? 0 } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
+    getStatus: () => { const st = stagedNow(); const err = st?.applyError ?? nightlyLaunchError?.why; return st ? { phase: 'ready', version: st.label.title, notes: [st.label.changes, st.label.detail].filter((x): x is string => !!x), ...(err ? { applyError: err, failedAt: st.failedAt ?? nightlyLaunchError?.at ?? 0 } : {}) } : { phase: 'current', version: app.getVersion(), checkedAt: Date.now() }; },
     check: () => { startNightlyScript({ info: readNightlyInfo({ resourcesPath: process.resourcesPath, appPath: app.getAppPath(), home: homedir(), userData }).build, action: 'update', execPath: process.execPath, home: homedir() }); },
     // IDX-1636: the click is logged; `confirmed` = the window's own guard already asked (no native box); a script that cannot start is shown on the card, never silent.
     install: async (opts) => {

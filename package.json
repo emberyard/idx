@@ -181,6 +181,7 @@
     "live:loaders": "node --no-warnings scripts/live/loader-check.mjs",
     "live:motion": "node --no-warnings scripts/live/motion-check.mjs",
     "live:chatworking": "node --no-warnings scripts/live/chat-working-audit.mjs",
+    "live:nightlylabel": "node --no-warnings scripts/live/nightly-label-shots.mjs",
     "live:chatstream": "node --no-warnings scripts/live/chat-stream-dogfood.mjs",
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
     "live:display4": "node --no-warnings scripts/live/display-shards.mjs",

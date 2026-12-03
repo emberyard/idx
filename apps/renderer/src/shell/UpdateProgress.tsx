@@ -27,7 +27,7 @@ export function UpdateProgress() {
   const stage = useRestartSheet().stage;
   // ticket 1597: the app's own update is one card from the first second: ready, why it waits, what the buttons do. Agents updating, a download and a failure keep their lines.
   const waiting = armed || p?.kind === 'waiting';
-  if (appReady(app) && stage !== 'installing' && (waiting || p === null)) return <ReadyCard version={app.version} waiting={waiting} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
+  if (appReady(app) && stage !== 'installing' && (waiting || p === null)) return <ReadyCard version={app.version} notes={app.notes} waiting={waiting} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -72,7 +72,7 @@ export function reasonOf(f: RestartFacts, run?: RunCuts | null): string {
  * when work runs) and When they finish (the restart happens by itself once no chat is working or waiting). While it is already waiting the second
  * button is Cancel. The version is shown whole (it wraps, it is never cut in the middle).
  */
-export function ReadyCard({ version, waiting, onCancel }: { version: string; waiting: boolean; onCancel: () => void }) {
+export function ReadyCard({ version, notes, waiting, onCancel }: { version: string; notes?: string[] | undefined; waiting: boolean; onCancel: () => void }) {
   const facts = useIdx(useShallow((st) => restartFacts(st)));
   const { list } = useRunList();
   const run = runCuts(list);
@@ -81,7 +81,7 @@ export function ReadyCard({ version, waiting, onCancel }: { version: string; wai
     <section aria-label="Update" role="status" data-testid="update-progress" data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
       <div className="flex min-w-0 items-start gap-2">
         <Download aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
-        <p data-testid="update-ready-title" className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{UPDATE_READY.title(version)}</p>
+        <p data-testid="update-ready-title" title={notes && notes.length > 0 ? notes.join('\n') : undefined} className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{UPDATE_READY.title(version)}</p>
       </div>
       <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts, run)}</p>
       <div className="flex flex-wrap items-center gap-2">

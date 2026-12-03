@@ -19,6 +19,7 @@
 // - Banner text is plain words; raw errors and paths go to the log only.
 import { existsSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildRef } from './build-number.mjs';
 
 export const APPLY = {
   quitCapMs: 30_000,
@@ -116,8 +117,8 @@ export function repairHalfSwap({ installed, staged, previous, scratch, moveAway 
  */
 export function manifestAfterCrash(m, installedInfo) {
   if (!m || !installedInfo?.sha || installedInfo.sha === m.sha || installedInfo.sha !== m.staged?.sha) return null;
-  const previous = m.sha ? { sha: m.sha, builtAt: m.builtAt, prs: m.prs ?? [] } : (m.previous ?? null);
-  return { schema: 1, sha: installedInfo.sha, short: installedInfo.sha.slice(0, 9), builtAt: installedInfo.builtAt, protocolVersion: installedInfo.protocolVersion, prs: installedInfo.prs ?? [], previous, staged: null, phone: m.phone ?? null };
+  const previous = m.sha ? buildRef({ ...m, prs: m.prs ?? [] }) : (m.previous ?? null);
+  return { schema: 1, sha: installedInfo.sha, short: installedInfo.sha.slice(0, 9), builtAt: installedInfo.builtAt, ...buildRef({ sha: installedInfo.sha, builtAt: installedInfo.builtAt, buildOfDay: installedInfo.buildOfDay, baseVersion: installedInfo.baseVersion }), protocolVersion: installedInfo.protocolVersion, prs: installedInfo.prs ?? [], previous, staged: null, phone: m.phone ?? null };
 }
 
 /**

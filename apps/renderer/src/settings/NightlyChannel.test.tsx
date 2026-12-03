@@ -7,7 +7,7 @@ import { NightlyChannel, nightlyLine } from './NightlyChannel';
 
 const W = NIGHTLY_CHANNEL.words;
 const info = (over: Partial<NightlyInfo> = {}): NightlyInfo => ({
-  build: { sha: '2399a5eaf0000000000000000000000000000000', short: '2399a5eaf', builtAt: '2026-11-21T00:10:00.000Z', protocolVersion: 1, prs: [{ number: 1161, title: 'IDX-1247 iPhone v2 foundation' }, { number: 1035, title: 'IDX-1196 Stop live checks passing' }], repo: '/r', previous: null },
+  build: { sha: '2399a5eaf0000000000000000000000000000000', short: '2399a5eaf', builtAt: '2026-11-21T08:10:00.000Z', buildOfDay: 2, baseVersion: '0.1.90', protocolVersion: 1, prs: [{ number: 1161, title: 'IDX-1247 iPhone v2 foundation' }, { number: 1035, title: 'IDX-1196 Stop live checks passing' }], repo: '/r', previous: null },
   staged: null, previous: { sha: 'dbf97191c000', builtAt: '2026-11-20T20:00:00.000Z' }, seed: { at: Date.UTC(2026, 10, 20, 8, 28), source: 'backup', name: 'idx-x.db', files: ['idx.db'] }, ...over,
 });
 
@@ -15,10 +15,12 @@ describe('Settings ▸ About ▸ Nightly (IDX-1113)', () => {
   it('says what it is, the build, the changes since the previous Nightly, and that data flows one way', async () => {
     vi.mocked(pm().nightly.info).mockResolvedValue(info());
     renderWithIdx(<NightlyChannel />);
-    expect(await screen.findByText(/^Nightly · 2399a5eaf · built /)).toBeInTheDocument();
+    expect(await screen.findByText(/^Nightly 21 Nov · build 2 · built /)).toBeInTheDocument();
     expect(screen.getByTestId('nightly-changes')).toHaveTextContent('#1161 IDX-1247 iPhone v2 foundation');
     expect(screen.getByText(W.what)).toBeInTheDocument();
     expect(W.flow).toContain('one way');
+    expect(screen.getByTestId('nightly-detail')).toHaveTextContent('2 changes · 0.1.90 · 2399a5eaf');
+    expect(screen.queryByText(/^Nightly · 2399a5eaf/)).toBeNull();
     expect(screen.getByTestId('nightly-rollback')).toBeEnabled();
   });
 
@@ -38,6 +40,15 @@ describe('Settings ▸ About ▸ Nightly (IDX-1113)', () => {
     await user.click(await screen.findByTestId('nightly-reseed'));
     expect(pm().nightly.run).toHaveBeenCalledWith('reseed');
     await waitFor(() => expect(screen.getByTestId('nightly-reseed')).toBeEnabled());
+  });
+
+  it('an old build file (no build number) still reads: date and time, never the commit id', () => {
+    const old = info();
+    delete old.build!.buildOfDay;
+    delete old.build!.baseVersion;
+    const line = nightlyLine(old, Date.now());
+    expect(line).toMatch(/^Nightly 21 Nov · \d\d:\d\d · built /);
+    expect(line).not.toContain('2399a5eaf');
   });
 
   it('has no line without a build file', () => {

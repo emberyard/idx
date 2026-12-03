@@ -46,7 +46,7 @@ export const RUN_AS = { display: 'display4' };
 export const MEASUREMENT = ['termmem', 'termperf', 'firstopen', 'explore', 'heavytiming', 'firstopensteps'];
 
 /** Run only in the full set (release agent): audits and dogfood captures, no row selects them. */
-export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking'];
+export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking', 'nightlylabel'];
 
 /** Suite names the map lists (a row, smoke, or release-only). META scripts are not suites. */
 export function registeredSuiteNames() {

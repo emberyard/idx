@@ -27,6 +27,21 @@ function setup(state: Record<string, unknown>, list: Session[] = [], settings: R
   return { p, ui };
 }
 
+describe('IDX-1630: a Nightly update card is named by date and build, with the rest in the hover text', () => {
+  beforeEach(() => resetRestartSheet());
+  afterEach(() => resetRestartSheet());
+  it('shows "Nightly 3 Dec · build 4" and keeps the commit id out of the visible text', async () => {
+    const p = preloadMock();
+    vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: 'Nightly 3 Dec · build 4', notes: ['2 changes', '0.1.90 · bf84164c0'] });
+    vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
+    renderWithIdx(<UpdateProgress />, { client: createFakeHost({ 'session.list': () => [] }), state: {} as never });
+    const title = await screen.findByTestId('update-ready-title');
+    expect(title).toHaveTextContent('Update ready · Nightly 3 Dec · build 4');
+    expect(title.textContent).not.toContain('bf84164');
+    expect(title).toHaveAttribute('title', '2 changes\n0.1.90 · bf84164c0');
+  });
+});
+
 describe('IDX-1597: the update card says what is ready and why it waits', () => {
   beforeEach(() => resetRestartSheet());
   afterEach(() => resetRestartSheet());
