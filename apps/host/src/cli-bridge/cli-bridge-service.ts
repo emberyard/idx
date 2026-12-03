@@ -72,6 +72,8 @@ export interface CliBridgeDeps {
   stat?: StatFn | undefined;
   /** IDX-1587: true for a project's master chat. Its work tools default to its own project and leave its own chat out. */
   masterOf?: ((sessionId: string) => 'project' | 'all' | null) | undefined;
+  /** ticket 1628: Labs `master.chat` is On. Off = the coordinator and work-list tools are not offered and refuse a call. Absent = On. */
+  masterOn?: (() => boolean) | undefined;
   /** IDX-1271: the orchestration queue (Labs), so a lead's workers get its caps, quota check and mode ceiling. */
   orchestration?: {
     on(): boolean;
@@ -170,7 +172,7 @@ export class CliBridge {
         isDefault: stored[CONTROL_GROUPS[g].setting] === undefined || stored[CONTROL_GROUPS[g].setting] === CONTROL_GROUPS[g].default,
       })),
       tools: [
-        ...CONTROL_TOOLS.map((t) => ({ name: t.name, kind: t.effect === 'read' ? 'read' as const : 'write' as const, help: t.help, group: t.group, title: t.title })),
+        ...CONTROL_TOOLS.filter((t) => this.d.masterOn?.() !== false || !MASTER_CHAT.offTools.includes(t.name)).map((t) => ({ name: t.name, kind: t.effect === 'read' ? 'read' as const : 'write' as const, help: t.help, group: t.group, title: t.title })),
         ...CLI_BRIDGE.tools.filter((t) => !controlTool(t.name)).map((t) => ({ name: t.name, kind: t.kind, help: t.help })),
       ],
       later: [...CLI_BRIDGE.later],
@@ -242,6 +244,7 @@ export class CliBridge {
     const def = controlTool(tool);
     const legacy = def ? undefined : CLI_BRIDGE.tools.find((t) => t.name === tool);
     if (!def && !legacy) return fail(CLI_BRIDGE.copy.unknownTool(tool.slice(0, CLI_BRIDGE.idMaxChars)), 'not_found');
+    if (this.d.masterOn?.() === false && MASTER_CHAT.offTools.includes(tool)) return fail(MASTER_CHAT.copy.notEnabled, 'not_allowed');
     // Lead tools follow the per-chat switch (checked in lead()), not the connection switches.
     const leadGate = def ? isLeadGate(def.name) : false;
     if (!leadGate && !this.d.allowed()) return fail(CLI_BRIDGE.copy.off, 'off');

@@ -1,8 +1,8 @@
 import { MASTER_CHAT } from '@idx/protocol/config-master';
 import type { LabRow } from '@idx/protocol/schemas';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BETA_MARK, CHAT_PROCESSES, LABS, labStage, type LabFeature } from '#config';
+import { BETA_MARK, LABS, labStage, type LabFeature } from '#config';
 import { SessionHeader } from '../chat/SessionHeader';
 import { HomeMaster } from '../home/HomeMaster';
 import { SettingsNav } from '../settings/SettingsNav';
@@ -15,9 +15,10 @@ import { renderWithIdx } from '../test/render';
 import { BetaMark } from '../ui';
 import { AppMasterRow } from './AppMasterRow';
 import { MasterRow } from './MasterRow';
+import { MasterWorkPanel } from './MasterWorkPanel';
 
 // IDX-1628: the Beta mark reads ONE field, `stage: 'beta'` on the feature's LABS.features row, on every surface a beta feature is entered from.
-const BETA_IDS = ['master.chat', 'master.fresh', 'run.watch'];
+const BETA_IDS = ['master.chat', 'master.fresh'];
 const features = LABS.features as unknown as LabFeature[];
 const stageOf = (id: string) => features.find((f) => f.id === id) as { stage?: 'beta' };
 const rowOf = (f: LabFeature): LabRow => ({
@@ -46,12 +47,12 @@ const makeStable = () => { delete stageOf(MASTER_CHAT.labId).stage; };
 const marks = (root: ParentNode = document) => [...root.querySelectorAll('[data-beta-mark]')];
 
 describe('IDX-1628: the Beta mark', () => {
-  it('the config marks exactly master.chat, master.fresh and run.watch, and nothing else', () => {
+  it('the config marks exactly master.chat and master.fresh, and nothing else (run.watch is not beta)', () => {
     expect(features.filter((f) => f.stage === 'beta').map((f) => f.id).sort()).toEqual([...BETA_IDS].sort());
     expect(labStage('app.signals')).toBeUndefined();
   });
   it('is one small neutral tag with its words and hover text from config, and draws nothing for a non-beta feature', () => {
-    render(<><BetaMark labId="run.watch" /><BetaMark labId="app.signals" /></>);
+    render(<><BetaMark labId="master.chat" /><BetaMark labId="run.watch" /></>);
     const [m, ...rest] = marks();
     expect(rest).toHaveLength(0);
     expect(m).toHaveTextContent(BETA_MARK.word);
@@ -93,15 +94,11 @@ describe('IDX-1628: the Beta mark', () => {
     await screen.findByTestId('composer');
     expect(marks()).toHaveLength(0);
   });
-  it('Settings > Diagnostics > Running now carries the run.watch mark, and Labs shows it on exactly the beta rows', async () => {
+  it('Labs shows the Beta mark on exactly the beta rows, and the row is named CEO and Team Lead', async () => {
     const all = features.filter((f) => !f.retired).map(rowOf);
     const client = createFakeHost({ 'labs.get': () => ({ features: all }) });
     const stop = startLabsFeed(client);
-    const ui = <><SettingsNav /><SettingsView /></>;
-    const diag = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'diagnostics' } });
-    await waitFor(() => expect(document.querySelector(`[data-settings-section="${CHAT_PROCESSES.section}"] [data-beta-mark="run.watch"]`)).not.toBeNull());
-    diag.unmount();
-    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings', settingsSection: 'labs' } });
     await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
     const labs = [...document.querySelectorAll('[data-lab]')];
     expect(labs.length).toBeGreaterThan(3);
@@ -109,6 +106,41 @@ describe('IDX-1628: the Beta mark', () => {
       const id = li.getAttribute('data-lab')!;
       expect(li.querySelectorAll('[data-beta-mark]').length, id).toBe(BETA_IDS.includes(id) ? 1 : 0);
     }
+    expect(document.querySelector('[data-lab="master.chat"]')).toHaveTextContent('CEO and Team Lead');
     stop();
+  });
+});
+
+describe('ticket 1628: Off hides the whole CEO and Team Lead feature at once, On brings it back with its chats', () => {
+  const offOn = (on: boolean) => { const f = features.find((x) => x.id === MASTER_CHAT.labId)!; useLabsStore.setState({ snapshot: { features: [{ ...rowOf(f), state: on ? 'on' : 'off' }] }, load: 'ready' }); };
+  const sel = ['[data-app-master-row]', '[data-master-row]', '[data-home-master]', '[data-master-work]', '[data-beta-mark]'];
+  const shown = () => sel.filter((q) => document.querySelector(q) !== null);
+  const surfaces = <><AppMasterRow /><MasterRow projectId={P} nested /><HomeMaster /><MasterWorkPanel projectId={P} /></>;
+  const homeState = { ...base, view: 'home' as const, profiles: [makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' })], draft: { model: null, mode: 'ask' as const, profileId: 'personal' } };
+  it('with the switch Off nothing of it is drawn, and no coordinator call is made', async () => {
+    offOn(false);
+    const client = createFakeHost({ 'work.counts': () => ({ open: 1, needsYou: 0, done: 0 }), 'work.countsByProject': () => [], 'work.list': () => [], 'asks.list': () => ({ rows: [], answeredCount: 0, droppedCount: 0 }) });
+    renderWithIdx(surfaces, { client, state: homeState });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(shown()).toEqual([]);
+    expect(client.calls.filter((c) => /^(work|master)\./.test(c.method))).toEqual([]);
+  });
+  it('flipping Off then On in the same window hides then restores every surface; the chat row is untouched', async () => {
+    offOn(true);
+    const client = createFakeHost({ 'work.counts': () => ({ open: 1, needsYou: 0, done: 0 }), 'work.countsByProject': () => [], 'work.list': () => [], 'asks.list': () => ({ rows: [], answeredCount: 0, droppedCount: 0 }) });
+    const { store } = renderWithIdx(surfaces, { client, state: homeState });
+    await waitFor(() => expect(shown()).toEqual(expect.arrayContaining(['[data-app-master-row]', '[data-master-row]', '[data-home-master]', '[data-master-work]', '[data-beta-mark]'])));
+    act(() => offOn(false));
+    await waitFor(() => expect(shown()).toEqual([]));
+    expect(store.getState().sessions.m1?.role).toBe('master'); // the chat and its row are kept
+    act(() => offOn(true));
+    await waitFor(() => expect(shown()).toContain('[data-master-row]'));
+  });
+  it('with Off the coordinator header falls back to an ordinary chat header', async () => {
+    offOn(false);
+    mockMatchMedia((q) => q.includes('min-width'));
+    renderWithIdx(<SessionHeader />, { client: createFakeHost({}), state: { ...base, activeSessionByProject: { [P]: 'm1' }, sidebarOpen: true, messagesLoad: { m1: { status: 'ready' as const, error: null } } } });
+    await waitFor(() => expect(document.querySelector('header')).not.toBeNull());
+    expect(document.querySelector('[data-master-title], [data-beta-mark]')).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ export function OpenCount({ n, scope }: { n: number; scope: 'all' | 'project' })
   return (
     <Tooltip bare label={words}>
       <span data-master-open={n} data-open-scope={scope} aria-label={words} className="shrink-0 whitespace-nowrap text-xs tabular-nums text-sidebar-subtle-foreground">
-        {n}<span data-open-word className="@max-sidebar-narrow:hidden">{` ${C.openWord}`}</span>
+        {n}<span data-open-word className="@max-[22rem]:hidden">{` ${C.openWord}`}</span>
       </span>
     </Tooltip>
   );

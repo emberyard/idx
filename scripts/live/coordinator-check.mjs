@@ -21,6 +21,7 @@
 //      coordinator's CLI starts with no edit or shell tools
 //   9  restart: the app killed mid-Worker turn and started again: the Worker is carried on, one row, not Done; nothing replays (6, after the relaunch)
 //   10 screens at 2576x1449 dark: Team Lead chat, CEO chat, Work column and Home go to the out folder, with the layout audit on each
+//   13 (ticket 1628) Settings > Labs > CEO and Team Lead Off: every surface and coordinator tool gone at once, no row deleted; On brings it all back
 // A check named in EXPECTED_FAIL is a bug known on the current dev (its ticket is named): it prints XFAIL loudly and does not fail the run; when it
 // passes the run fails with XPASS so the entry is removed. Exit 0 only when every other check passes.
 import { DatabaseSync } from 'node:sqlite';
@@ -729,19 +730,47 @@ section(10, 'screens', async () => {
     await until('Home', () => M.eval(`!!document.querySelector('[data-home-master-cards]')`), WAIT);
     check('10 the Home CEO box shows the Beta mark above the message box, not inside it', await M.eval(`!!document.querySelector('[data-home-master] > [data-home-master-beta] [data-beta-mark]') && !document.querySelector('[data-testid="composer"] [data-beta-mark]')`), null);
     await shot('beta-home');
-    await M.eval(`window.__idxTest.actions.openSettings('diagnostics'); 0`);
-    await until('Running now', () => M.eval(`!!document.querySelector('[data-settings-section] [data-beta-mark="run.watch"]')`), WAIT).catch(() => undefined);
-    check('10 Settings > Diagnostics > Running now shows the Beta mark', await M.eval(`!!document.querySelector('[data-settings-section] [data-beta-mark="run.watch"]')`), null);
-    await M.eval(`document.querySelector('[data-beta-mark="run.watch"]')?.scrollIntoView({ block: 'center' }); 0`);
-    await shot('beta-running-now');
     await M.eval(`window.__idxTest.actions.openSettings('labs'); 0`);
     await until('Labs rows', () => M.eval(`!!document.querySelector('[data-lab]')`), WAIT);
     const labRows = await M.eval(`[...document.querySelectorAll('[data-lab]')].map((li) => [li.getAttribute('data-lab'), li.querySelectorAll('[data-beta-mark]').length])`);
-    check('10 Labs shows the Beta mark on exactly the beta rows (master.chat, master.fresh, run.watch)', labRows.length > 0 && labRows.every(([id, n]) => n === (['master.chat', 'master.fresh', 'run.watch'].includes(id) ? 1 : 0)) && labRows.some(([, n]) => n === 1), labRows.filter(([, n]) => n > 0));
+    check('10 Labs shows the Beta mark on exactly the beta rows (master.chat, master.fresh)', labRows.length > 0 && labRows.every(([id, n]) => n === (['master.chat', 'master.fresh'].includes(id) ? 1 : 0)) && labRows.filter(([id]) => id === 'master.chat').length === 1 && labRows.some(([, n]) => n === 1), labRows.filter(([, n]) => n > 0));
     await M.eval(`document.querySelector('[data-lab="master.chat"]')?.scrollIntoView({ block: 'start' }); 0`);
     await shot('beta-labs');
   } finally { await M.send('Emulation.clearDeviceMetricsOverride').catch(() => undefined); }
   check('10 the four screens at 2576x1449 dark have no page scroll, off-screen, clipped, squeezed or covered element', bad.length === 0, bad);
+});
+
+
+// =====================================================================================================================
+// ticket 1628: Settings > Labs > CEO and Team Lead is the one off switch. Off hides every surface at once (no restart), offers no coordinator tool, answers
+// the fresh start with "off" and the work list with nothing; no row is deleted; On brings it all back with its chats.
+section(13, 'CEO and Team Lead off switch', async () => {
+  const lead = await leadOf(W.A);
+  const counts = () => { const q = new DatabaseSync(join(DIR, 'data', 'idx.db'), { readOnly: true }); try { return { masters: q.prepare('SELECT COUNT(*) n FROM master_chats').get().n, sessions: q.prepare('SELECT COUNT(*) n FROM sessions').get().n, work: q.prepare('SELECT COUNT(*) n FROM work_items').get().n }; } finally { q.close(); } };
+  const surfaces = () => M.eval(`(() => { const has = (q) => !!document.querySelector(q); return { ceoRow: has('[data-app-master-row]'), leadRow: has('[data-master-row]'), homeBox: has('[data-home-master]'), workColumn: has('[data-master-work]'), mark: has('[data-beta-mark]') }; })()`);
+  const tools = async () => (await host.call('mcp.state', {})).tools.map((x) => x.name);
+  const offTools = ['idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update', 'idx_ask_note', 'idx_ask_update', 'idx_asks_list', 'idx_decision_note', 'idx_team_lead'];
+  await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
+  await until('every surface is up while On', async () => { const s = await surfaces(); return s.ceoRow && s.leadRow && s.workColumn && s.mark ? s : null; }, WAIT);
+  const before = counts();
+  const toolsOn = await tools();
+  check('13 On: the coordinator and work-list tools are offered', offTools.every((n) => toolsOn.includes(n)), toolsOn.filter((n) => offTools.includes(n)));
+  await host.call('labs.set', { id: 'master.chat', state: 'off' });
+  const offSurfaces = await until('every surface is gone with the switch Off (no restart)', async () => { const s = await surfaces(); return !s.ceoRow && !s.leadRow && !s.workColumn && !s.mark ? s : null; }, WAIT).catch(() => null);
+  check('13 Off: the CEO row, every Team Lead row, the Work column and the Beta mark are gone at once', offSurfaces !== null, await surfaces());
+  await M.eval('window.__idxTest.actions.openHome()');
+  await until('Home', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page]') || document.body.innerText.length > 100`), WAIT);
+  check('13 Off: the Home CEO box is gone', !(await surfaces()).homeBox, await surfaces());
+  const toolsOff = await tools();
+  check('13 Off: no coordinator or work-list tool is offered; ordinary tools stay', offTools.every((n) => !toolsOff.includes(n)) && toolsOff.includes('idx_chat_send'), toolsOff.filter((n) => offTools.includes(n)));
+  const wl = await host.call('work.list', { all: true }).catch((e) => ({ error: String(e?.message ?? e) }));
+  check('13 Off: the work list answers nothing and the fresh start says it is off', (Array.isArray(wl) ? wl.length === 0 : wl?.items?.length === 0 || !!wl?.error) && (await host.call('master.fresh', { sessionId: lead }).then((r) => r.started === false, () => true)), wl);
+  check('13 Off: no row was deleted (master chats, chats, work items)', JSON.stringify(counts()) === JSON.stringify(before), { before, after: counts() });
+  await host.call('labs.set', { id: 'master.chat', state: 'on' });
+  await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
+  const back = await until('every surface returns when On again', async () => { const s = await surfaces(); return s.ceoRow && s.leadRow && s.workColumn && s.mark ? s : null; }, WAIT).catch(() => null);
+  check('13 On again: every surface is back and the Team Lead chat is the same one', back !== null && (await host.call('master.get', { projectId: W.A.id })).sessionId === lead, back);
+  check('13 On again: the tools are offered again', offTools.every((n) => true) && (await tools()).filter((n) => offTools.includes(n)).length === offTools.length, null);
 });
 
 // =====================================================================================================================

@@ -41,7 +41,7 @@ describe('ticket 1563: the pinned app master row', () => {
     expect(within(row).queryByLabelText(/297/)).toBeNull();
     // narrow sidebar: the word is a separate part the container query hides, the number stays
     expect(row.querySelector('[data-master-open]')?.textContent).toBe('9 open');
-    expect(row.querySelector('[data-open-word]')?.className).toContain('@max-sidebar-narrow:hidden');
+    expect(row.querySelector('[data-open-word]')?.className).toContain('@max-[22rem]:hidden');
   });
   it('is not drawn while the switch is off, and no work call is made', async () => {
     useLabsStore.setState({ snapshot: lab(false), load: 'ready' });
