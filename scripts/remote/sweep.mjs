@@ -6,8 +6,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig } from './config.mjs';
-import { NoKeyError, resolveCredentials } from './credentials.mjs';
-import { createClient } from './daytona.mjs';
+import { NoKeyError } from './credentials.mjs';
+import { chooseProvider, openProvider } from './provider.mjs';
 import { appendLedger } from './ledger.mjs';
 import { boxHourlyUsd, scrubKeyShapes } from './lib.mjs';
 
@@ -46,10 +46,14 @@ async function main() {
   const onlyId = argv.includes('--id') ? argv[argv.indexOf('--id') + 1] : null;
   const onlyRun = argv.includes('--run') ? argv[argv.indexOf('--run') + 1] : null;
   const cfg = loadConfig();
-  let creds;
-  try { creds = resolveCredentials(cfg); } catch (e) { if (e instanceof NoKeyError) { out(e.message); process.exit(3); } throw e; }
-  const client = createClient({ ...creds, target: cfg.target });
-  const boxes = await client.listSandboxes({ project: 'idx' });
+  const provider = chooseProvider(argv.includes('--provider') ? argv[argv.indexOf('--provider') + 1] : null, cfg);
+  let prov;
+  try { prov = openProvider(cfg, provider); } catch (e) { if (e instanceof NoKeyError) { out(e.message); process.exit(3); } throw e; }
+  const client = prov.client;
+  // OVH: only instances named idx--... are listed at all (the project may hold other work). Price: live catalog, else the worst case.
+  const ovhPrice = provider === 'ovh' ? await client.price() : null;
+  const ovhRate = provider === 'ovh' ? (ovhPrice.known ? ovhPrice.hourlyUsd : cfg.ovh.worstCaseHourlyUsd) : null;
+  const boxes = await client.listSandboxes(provider === 'ovh' ? undefined : { project: 'idx' });
   const live = liveRunChecker(cfg.runsDir);
   let burn = 0;
   let unknownSize = 0;
@@ -59,7 +63,7 @@ async function main() {
     if (onlyRun && !(b.labels?.run ?? '').startsWith(onlyRun)) continue;
     const sizeKnown = Number(b.cpu) > 0 && Number(b.memory) > 0;
     if (!sizeKnown) unknownSize++;
-    const rate = boxHourlyUsd(cfg, sizeKnown ? { cpu: b.cpu, memoryGiB: b.memory, diskGiB: b.disk } : {});
+    const rate = ovhRate ?? boxHourlyUsd(cfg, sizeKnown ? { cpu: b.cpu, memoryGiB: b.memory, diskGiB: b.disk } : {});
     if (String(b.state) === 'started') burn += rate;
     const why = onlyId ? 'named with --id' : sweepReason(b, { liveRun: live });
     out(`${why ? 'DELETE' : 'keep  '}  ${b.id}  ${String(b.state).padEnd(9)} ${b.labels?.purpose ?? '?'}/${b.labels?.role ?? '?'}  run=${b.labels?.run ?? '?'}  ticket=${b.labels?.ticket ?? '?'}  agent=${b.labels?.agent ?? '?'}  ttl=${b.labels?.ttl ?? 'none'}  $${rate.toFixed(3)}/h${sizeKnown ? '' : ' (size not reported: priced at the maximum, unverified)'}${why ? `  <- ${why}` : ''}`);
@@ -77,7 +81,7 @@ async function main() {
     results.push({ ...d, status });
     out(`  ${status === 'FAILED' ? 'FAILED ' : 'deleted'} ${d.id}`);
   }
-  appendLedger(cfg.ledgerPath, { type: 'sweep', deleted: results.filter((r) => r.status !== 'FAILED').map((r) => r.id), failed: results.filter((r) => r.status === 'FAILED').map((r) => r.id), reasons: results.map((r) => r.why) }, client.secrets);
+  appendLedger(cfg.ledgerPath, { type: 'sweep', provider, deleted: results.filter((r) => r.status !== 'FAILED').map((r) => r.id), failed: results.filter((r) => r.status === 'FAILED').map((r) => r.id), reasons: results.map((r) => r.why) }, client.secrets);
   if (results.some((r) => r.status === 'FAILED')) process.exitCode = 1;
 }
 

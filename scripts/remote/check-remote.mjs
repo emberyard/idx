@@ -17,12 +17,13 @@ import { fileURLToPath } from 'node:url';
 import { PACKAGE_DIRS } from '../dev/check-pr-lib.mjs';
 import { Fleet, makeRunDir } from './boxes.mjs';
 import { loadConfig } from './config.mjs';
-import { NoKeyError, resolveCredentials } from './credentials.mjs';
-import { createClient } from './daytona.mjs';
+import { NoKeyError } from './credentials.mjs';
+import { chooseProvider, openProvider } from './provider.mjs';
+import { ovhCapacity } from './ovh.mjs';
 import { appendLedger, readLedger } from './ledger.mjs';
 import {
-  boxHourlyUsd, budgetCheck, capacity, estimateCost, expectedSeconds, gatePlan, newRunId, onlyPlan, scrubKeyShapes,
-  spentToday, summaryLine, ticketFromBranch, ttlMinutesFor, whoAmI,
+  budgetCheck, capacity, estimateCost, expectedSeconds, gatePlan, limitsFor, newRunId, onlyPlan, projectedHourlyUsd, scrubKeyShapes,
+  spentToday, summaryLine, ticketFromBranch, ttlMinutesFor, usageRow, whoAmI,
 } from './lib.mjs';
 import { buildPatch, buildUpload, repoInfo, stageTree } from './payload.mjs';
 import { buildSnapshot, chooseSnapshot, lockHash, worktreeLockHash } from './snapshot.mjs';
@@ -32,11 +33,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function parseArgs(argv) {
-  const a = { sets: [], only: null, transport: null, refresh: false, noRefresh: false, purpose: null, overrideRun: false, overrideDaily: false, dryRun: false, queue: true, root: process.cwd() };
+  const a = { provider: null, noFallback: false, sets: [], only: null, transport: null, refresh: false, noRefresh: false, purpose: null, overrideRun: false, overrideDaily: false, dryRun: false, queue: true, root: process.cwd() };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     const val = () => { const v = argv[++i]; if (v === undefined) throw new Error(`${k} needs a value`); return v; };
     if (k === '--only') a.only = val();
+    else if (k === '--provider') a.provider = val();
+    else if (k === '--no-fallback') a.noFallback = true;
     else if (k === '--transport') a.transport = val();
     else if (k === '--refresh-snapshot') a.refresh = true;
     else if (k === '--no-refresh') a.noRefresh = true;
@@ -56,10 +59,25 @@ const out = (s) => process.stdout.write(`${scrubKeyShapes(s)}\n`);
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  const cfg0 = loadConfig({ sets: args.sets });
+  const provider = chooseProvider(args.provider, cfg0);
+  const r = await runOnce(args, provider);
+  // OVH could not even start the work (no key, no room after the queue wait, boxes would not come up): run it on Daytona instead.
+  if (r?.fallback && provider === 'ovh' && !args.noFallback) {
+    out(`check:remote  OVH unavailable (${r.fallback}); falling back to Daytona.`);
+    process.exitCode = 0;
+    await runOnce({ ...args, provider: 'daytona' }, 'daytona');
+  } else if (r?.fallback) process.exitCode = r.exitCode ?? 2;
+}
+
+async function runOnce(args, provider) {
   const root = repoRoot(args.root);
   const cfg = loadConfig({ sets: args.sets });
   cfg.pnpmVersion = pnpmVersion(root);
-  const transport = args.transport ?? cfg.transport;
+  const ovh = provider === 'ovh';
+  const lim = limitsFor(cfg, provider);
+  let transport = args.transport ?? cfg.transport;
+  if (ovh) transport = 'upload'; // OVH boxes start from the stock image + bootstrap; a warm Daytona snapshot does not exist there
   if (!['snapshot', 'upload'].includes(transport)) throw new Error(`--transport must be snapshot or upload, got ${transport}`);
   const repo = repoInfo(root);
   const who = whoAmI();
@@ -67,34 +85,42 @@ async function main() {
   const plan = args.only ? onlyPlan(args.only, PACKAGE_DIRS) : gatePlan(cfg, { versionBump: versionBumped(root) });
   const purpose = args.purpose ?? (args.only ? 'only' : 'gate');
   const history = readLedger(cfg.ledgerPath);
-  const expected = expectedSeconds(cfg, purpose, history);
+  const expected = expectedSeconds(cfg, purpose, history, provider);
   const ttl = ttlMinutesFor(cfg, expected.seconds);
   const nBoxes = plan.boxes.length;
-  const hourly = boxHourlyUsd(cfg, cfg.box);
-  // Projection uses the expected wall time plus a minute of create/teardown per box.
-  const projectedUsd = nBoxes * ((expected.seconds + 60) / 3600) * hourly;
+  let hourly = projectedHourlyUsd(cfg, provider);
+  let projectedUsd = 0;
+  const project = () => { projectedUsd = nBoxes * ((expected.seconds + 60) / 3600) * hourly; };
+  project(); // Projection uses the expected wall time plus a minute of create/teardown per box.
   const run = { id: newRunId(), ticket, agent: who.agent, purpose };
 
   out(`check:remote  run=${run.id}  branch=${repo.branch}  ticket=${ticket ?? '(none: name the branch feat/<KEY>-...)'}  transport=${transport}`);
-  out(`check:remote  ${nBoxes} box(es) x ${cfg.box.cpu} vCPU/${cfg.box.memoryGiB} GiB  expected ${Math.round(expected.seconds)}s (${expected.from})  ttl ${ttl} min  est $${projectedUsd.toFixed(3)} (list prices of ${cfg.ratesCheckedAt})`);
+  out(`check:remote  provider=${provider}${ovh ? ` flavor=${cfg.ovh.flavor}` : ''}`);
+  out(`check:remote  ${nBoxes} box(es) x ${cfg.box.cpu} vCPU/${cfg.box.memoryGiB} GiB  expected ${Math.round(expected.seconds)}s (${expected.from})  ttl ${ttl} min  ${ovh ? 'est (before the live price is read) worst case' : ''} $${projectedUsd.toFixed(3)}${ovh ? '' : ` (list prices of ${cfg.ratesCheckedAt})`}`);
   if (!ticket) out('check:remote  WARNING: no ticket key in the branch name; the run is logged with ticket=none.');
 
   const base = { type: 'run', runId: run.id, who, ticket: ticket ?? null, repo: repo.repo, branch: repo.branch, commit: repo.commit, originMain: repo.originMain, purpose, mode: args.only ? `only ${args.only}` : 'gate', transport };
 
-  let creds;
-  try { creds = resolveCredentials(cfg); } catch (e) {
+  let prov;
+  try { prov = openProvider(cfg, provider, { log: out }); } catch (e) {
     if (!(e instanceof NoKeyError)) throw e;
     out(`\n${e.message}`);
-    try { appendLedger(cfg.ledgerPath, { ...base, start: new Date().toISOString(), end: new Date().toISOString(), result: 'not-configured', boxes: [], cost: { usd: 0, boxSeconds: 0, unverified: false, label: 'nothing created' } }); } catch {}
+    if (ovh && !args.noFallback) return { fallback: 'no OVH credentials', exitCode: 3 };
+    try { appendLedger(cfg.ledgerPath, { ...base, provider, start: new Date().toISOString(), end: new Date().toISOString(), result: 'not-configured', boxes: [], cost: { usd: 0, boxSeconds: 0, unverified: false, label: 'nothing created' } }); } catch {}
     process.exit(3);
   }
+  if (ovh) {
+    const price = await prov.client.price();
+    if (price.known) { hourly = price.hourlyUsd; project(); out(`check:remote  OVH price ${price.nativeHourly} ${price.currency}/h per box (+${price.taxRate}% tax) = $${hourly.toFixed(4)}/h; billed per ${price.billing}; run est $${projectedUsd.toFixed(3)}`); }
+    else out(`check:remote  OVH price UNKNOWN (${price.reason}); the guards use the worst case $${hourly}/h, not zero`);
+  }
 
-  const spent = spentToday(history);
-  const budget = budgetCheck(cfg, { spent, projected: projectedUsd, override: args.overrideDaily || args.overrideRun });
+  const spent = spentToday(history, new Date(), provider);
+  const budget = budgetCheck(lim, { spent, projected: projectedUsd, override: args.overrideDaily || args.overrideRun });
   if (budget.message) out(`check:remote  ${budget.message}`);
-  if (budget.level === 'daily-soft') appendLedger(cfg.ledgerPath, { type: 'notice', level: 'daily-soft', runId: run.id, spentToday: spent, projectedUsd, message: budget.message });
+  if (budget.level === 'daily-soft') appendLedger(cfg.ledgerPath, { type: 'notice', provider, level: 'daily-soft', runId: run.id, spentToday: spent, projectedUsd, message: budget.message });
   if (!budget.ok) {
-    appendLedger(cfg.ledgerPath, { ...base, start: new Date().toISOString(), end: new Date().toISOString(), result: `blocked-${budget.level}`, boxes: [], cost: { usd: 0, boxSeconds: 0, unverified: false, label: 'nothing created' } });
+    appendLedger(cfg.ledgerPath, { ...base, provider, start: new Date().toISOString(), end: new Date().toISOString(), result: `blocked-${budget.level}`, boxes: [], cost: { usd: 0, boxSeconds: 0, unverified: false, label: 'nothing created' } });
     process.exit(4);
   }
   if (args.dryRun) {
@@ -104,12 +130,12 @@ async function main() {
   }
 
   run.dir = makeRunDir(cfg, run.id);
-  const client = createClient({ ...creds, target: cfg.target });
+  const client = prov.client;
   const fleet = new Fleet({ client, cfg, run, log: out });
   const secrets = client.secrets;
   const t0 = Date.now();
   const startIso = new Date().toISOString();
-  const entry = { ...base, start: startIso, estimate: { seconds: Math.round(expected.seconds), from: expected.from, usd: Math.round(projectedUsd * 10000) / 10000, ttlMinutes: ttl } };
+  const entry = { ...base, provider, start: startIso, estimate: { seconds: Math.round(expected.seconds), from: expected.from, usd: Math.round(projectedUsd * 10000) / 10000, ttlMinutes: ttl } };
   const results = new Map(); // step name -> {ok, ms, where}
   const setup = {};
   const notes = [];
@@ -135,8 +161,9 @@ async function main() {
     const computeS = Math.max(0, ...Object.values(setup).map((s) => (s.computeMs ?? 0) / 1000));
     out(`\ncheck:remote ${result === 'pass' ? 'PASSED' : result === 'fail' ? `FAILED (${ordered.filter((r) => r.ok === false).length})` : result.startsWith('aborted') ? `ABORTED (${result.slice(8)})` : 'ERROR'}  wall ${wall.toFixed(1)}s (setup ${setupS.toFixed(1)}s + compute ${computeS.toFixed(1)}s)  ${boxes.length} box(es)  est $${cost.usd.toFixed(4)}${cost.unverified ? ' (UNVERIFIED: a box end time is unknown, charged to now)' : ''}  teardown ${td.failed.length ? 'FAILED' : 'ok'}`);
     out(`check:remote  logs: ${run.dir}`);
+    const failedSteps = ordered.filter((r) => r.ok === false);
     const line = {
-      ...entry, end: new Date(end).toISOString(), wallSeconds: Math.round(wall * 10) / 10, setupSeconds: Math.round(setupS * 10) / 10, computeSeconds: Math.round(computeS * 10) / 10,
+      ...entry, provider, usage: usageRow({ provider, boxes, purpose, ticket: ticket ?? null, agent: who.agent, setupSeconds: Math.round(setupS * 10) / 10, computeSeconds: Math.round(computeS * 10) / 10, cost, result, exitCode: result === 'pass' ? 0 : 1, teardown: td, start: startIso }), end: new Date(end).toISOString(), wallSeconds: Math.round(wall * 10) / 10, setupSeconds: Math.round(setupS * 10) / 10, computeSeconds: Math.round(computeS * 10) / 10,
       setup, steps: ordered.map((r) => ({ name: r.name, box: r.where, ok: r.ok, seconds: Math.round(r.ms / 100) / 10 })),
       boxes, cost, result, error: errorMsg, notes, teardown: td,
       actualVsEstimate: { seconds: Math.round(wall), estimateSeconds: entry.estimate.seconds, ratio: Math.round((wall / entry.estimate.seconds) * 100) / 100 },
@@ -176,7 +203,7 @@ async function main() {
     out(`check:remote  payload ${tpt === 'snapshot' ? `patch ${(payload.bytes.length / 1024).toFixed(1)} KB (${payload.changed.length} file(s) vs base)` : `${(payload.bytes.length / 1e6).toFixed(1)} MB packed`}  tree ${payload.tree.slice(0, 12)}  in ${(payload.packMs / 1000).toFixed(1)}s`);
 
     // 2. Capacity: our limit and the live org quota; queue instead of failing.
-    const cap = await waitForCapacity({ client, cfg, need: nBoxes, queue: args.queue, out, runId: run.id });
+    const cap = await waitForCapacity({ client, cfg: lim, provider, need: nBoxes, queue: args.queue, out, runId: run.id });
     entry.queuedSeconds = cap.queuedSeconds;
 
     // 3. Watchdog: never outlive the TTL even if something here hangs.
@@ -186,7 +213,7 @@ async function main() {
     const localDone = runLocal(plan.local, { root, repo, ticket }).then((rs) => rs.forEach((r) => { results.set(r.name, r); out(summaryLine(r.name, r.ok, r.ms, 'local')); }));
 
     // 5. Boxes in parallel; steps in order on each box. Upload fan-out: the first box is the seed, the rest fetch from it.
-    const fanout = tpt === 'upload' && cfg.uploadFanout && nBoxes > 1;
+    const fanout = !ovh && tpt === 'upload' && cfg.uploadFanout && nBoxes > 1;
     let resolveUrl;
     let rejectUrl;
     const seedUrl = new Promise((res, rej) => { resolveUrl = res; rejectUrl = rej; });
@@ -202,12 +229,14 @@ async function main() {
       try {
         rec = await fleet.create({ role: b.role, purpose, snapshot: tpt === 'snapshot' ? snapshotName : undefined, ttlMinutes: ttl });
         s.createMs = rec.createMs;
+        if (rec.timings) { s.instanceActiveMs = rec.timings.bootMs; s.bootstrapMs = rec.timings.bootstrapMs; }
         const opts = !fanout ? {} : i === 0 ? { seed: seedFn } : { fetchFrom: seedUrl };
         Object.assign(s, tpt === 'snapshot' ? await prepareSnapshot(fleet, rec, payload) : await prepareUpload(fleet, rec, payload, opts));
         s.setupMs = Date.now() - Date.parse(rec.createdAt);
       } catch (e) {
         if (fanout && i === 0) rejectUrl(e);
         s.error = scrubKeyShapes(fleet.scrub(e.message));
+        if (rec) s.setupMs = Date.now() - Date.parse(rec.createdAt);
         for (const st of b.steps) { results.set(st.name, { name: st.name, ok: false, ms: 0, where: b.role, tail: `box setup failed: ${s.error}` }); out(summaryLine(st.name, false, 0, `${b.role}: setup failed`)); }
         return;
       }
@@ -233,6 +262,10 @@ async function main() {
     await finish();
     process.exitCode = result === 'pass' ? 0 : 1;
   }
+  // Nothing ran on the boxes (no room after the short OVH queue, bootstrap failed, create refused): the caller may use Daytona instead.
+  const anyRan = [...results.values()].some((r) => r.where !== 'local' && !String(r.tail ?? '').startsWith('box setup failed') && r.tail !== 'did not run');
+  if (ovh && result !== 'pass' && !anyRan) return { fallback: errorMsg ?? Object.values(setup).find((x) => x.error)?.error ?? 'boxes did not come up', exitCode: 2 };
+  return {};
 }
 
 async function pickSnapshot({ fleet, cfg, root, repo, args, out }) {
@@ -262,15 +295,16 @@ async function pickSnapshot({ fleet, cfg, root, repo, args, out }) {
   return { name: sel.snap.name, commit, fresh: sel.fresh };
 }
 
-async function waitForCapacity({ client, cfg, need, queue, out, runId }) {
+async function waitForCapacity({ client, cfg, provider = 'daytona', need, queue, out, runId }) {
   const t0 = Date.now();
   let lastSay = 0;
   for (;;) {
     let usage = null;
     let ourRunning = 0;
-    try { usage = await client.usage(); } catch {}
-    try { ourRunning = (await client.listSandboxes({ project: 'idx' })).filter((s) => !['destroyed', 'destroying', 'stopped', 'archived'].includes(String(s.state))).length; } catch {}
-    const cap = capacity(cfg, { usage, region: cfg.target, ourRunning, need });
+    let ovhQuota = null;
+    try { usage = await client.usage(); ovhQuota = usage?.ovhQuota ?? null; } catch {}
+    try { ourRunning = (await client.listSandboxes(provider === 'ovh' ? undefined : { project: 'idx' })).filter((s) => !['destroyed', 'destroying', 'stopped', 'archived'].includes(String(s.state))).length; } catch {}
+    const cap = provider === 'ovh' ? ovhCapacity(cfg, { quota: ovhQuota, ourRunning, need }) : capacity(cfg, { usage, region: cfg.target, ourRunning, need });
     if (cap.canStart >= need) {
       if (lastSay) out(`check:remote  capacity free after ${Math.round((Date.now() - t0) / 1000)}s in the queue`);
       return { ...cap, queuedSeconds: lastSay ? Math.round((Date.now() - t0) / 1000) : 0 };

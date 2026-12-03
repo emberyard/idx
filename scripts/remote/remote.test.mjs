@@ -266,3 +266,183 @@ test('parity: the gate runs the same commands as the CI workflow', () => {
   assert.ok(ci.includes('pnpm --filter @idx/renderer exec vitest run')); // ticket 1386: one runner, so the whole renderer suite in one step
   assert.ok(cmds.includes('pnpm --filter @idx/renderer exec vitest run --shard=1/4'));
 });
+
+// ---- IDX-1623: OVH provider ----
+import { createOvhClient, nameFor, ovhCapacity, parseName, priceFromCatalog, userData } from './ovh.mjs';
+import { resolveOvhCredentials } from './credentials.mjs';
+import { limitsFor, usageRow } from './lib.mjs';
+import { chooseProvider } from './provider.mjs';
+import { formatRows, funding, summarize } from './usage.mjs';
+
+const OVH_SECRETS = { appKey: 'AK'.repeat(8), appSecret: 'AS'.repeat(16), consumerKey: 'CK'.repeat(16), projectId: 'p'.repeat(32) };
+const CATALOG = { locale: { currencyCode: 'INR', subsidiary: 'XX', taxRate: 18 }, addons: [{ planCode: 'c3-8.consumption', consumptionConfiguration: { prorataUnit: 'second' }, pricings: [{ capacities: ['consumption'], price: 926000000 }] }] };
+
+/** A fake OVH API that refuses wrong shapes: every route checks the signature header shape and the body fields. */
+function fakeOvh({ instances = [], quota = null } = {}) {
+  const calls = [];
+  const live = new Map(instances.map((i) => [i.id, i]));
+  const fetchImpl = async (url, init = {}) => {
+    const u = new URL(url);
+    const path = u.pathname.replace('/1.0', '');
+    const method = init.method ?? 'GET';
+    calls.push(`${method} ${path}`);
+    const ok = (data, status = 200) => ({ ok: status < 400, status, text: async () => (typeof data === 'string' ? data : JSON.stringify(data)) });
+    if (path === '/auth/time') return ok(String(Math.floor(Date.now() / 1000)));
+    const h = init.headers ?? {};
+    if (!/^\$1\$[0-9a-f]{40}$/.test(h['X-Ovh-Signature'] ?? '') || !h['X-Ovh-Application'] || !h['X-Ovh-Consumer'] || !h['X-Ovh-Timestamp']) return ok({ message: 'bad signature headers' }, 403);
+    const P = `/cloud/project/${OVH_SECRETS.projectId}`;
+    if (path === '/me') return ok({ ovhSubsidiary: 'XX' });
+    if (path === '/order/catalog/public/cloud') return ok(CATALOG);
+    if (path === `${P}/quota`) return ok(quota ?? [{ region: 'GRA11', instance: { maxInstances: 100, usedInstances: live.size, maxCores: 128, usedCores: live.size * 4, maxRam: 1015808, usedRAM: 0 } }]);
+    if (path === `${P}/flavor`) return ok([{ id: 'fl1', name: 'c3-8', vcpus: 4, ram: 8192, disk: 100, available: true, osType: 'linux' }]);
+    if (path === `${P}/image`) return ok([{ id: 'im1', name: 'Ubuntu 24.04', status: 'active', visibility: 'public', user: 'ubuntu' }]);
+    if (path === `${P}/network/public`) return ok([{ id: 'net1', regions: [{ region: 'GRA11', status: 'ACTIVE' }] }]);
+    if (path === `${P}/instance` && method === 'POST') {
+      const b = JSON.parse(init.body);
+      for (const k of ['name', 'region', 'flavorId', 'imageId', 'userData']) if (typeof b[k] !== 'string' || !b[k]) return ok({ message: `missing ${k}` }, 400);
+      if (!Array.isArray(b.networks) || typeof b.networks[0]?.networkId !== 'string') return ok({ message: 'networks must be [{networkId}]' }, 400);
+      if ('sshKey' in b || 'labels' in b || 'tags' in b) return ok({ message: 'unknown field' }, 400);
+      const inst = { id: `i${live.size + 1}`, name: b.name, region: b.region, status: 'ACTIVE', created: new Date().toISOString(), ipAddresses: [{ ip: '192.0.2.10', type: 'public', version: 4 }], flavor: { vcpus: 4, ram: 8192, disk: 100, name: 'c3-8' } };
+      live.set(inst.id, inst);
+      return ok(inst);
+    }
+    if (path === `${P}/instance` && method === 'GET') return ok([...live.values()]);
+    const m = path.match(new RegExp(`^${P}/instance/([^/]+)$`));
+    if (m) {
+      const i = live.get(m[1]);
+      if (!i) return ok({ message: 'not found' }, 404);
+      if (method === 'DELETE') { live.delete(m[1]); return ok('', 200); }
+      return ok(i);
+    }
+    return ok({ message: `unexpected ${method} ${path}` }, 404);
+  };
+  return { fetchImpl, calls, live };
+}
+const ovhCfg = () => loadConfig({ file: noFile, env: {} });
+const sshOk = async (_rec, remote) => ({ code: 0, out: Buffer.from(remote.join(' ').includes('idx-ready') ? 'ready\n' : ''), err: Buffer.alloc(0) });
+const mkClient = (api, extra = {}) => createOvhClient({ ...OVH_SECRETS, apiBase: 'https://ovh.invalid/1.0', cfg: ovhCfg(), fetchImpl: api.fetchImpl, sshRun: sshOk, ...extra });
+
+test('ovh: names carry the labels and round-trip; foreign names are never ours', () => {
+  const labels = { ticket: 'IDX-1623', agent: 'ovh-remote', purpose: 'gate', run: '20261203-0843-ab12', role: 'shard1' };
+  const n = nameFor(labels, 1796000000);
+  assert.match(n, /^idx--IDX-1623--ovh-remote--gate--20261203-0843-ab12--shard1--1796000000$/);
+  assert.deepEqual(parseName(n), { project: 'idx', ...labels, ttl: new Date(1796000000 * 1000).toISOString().replace(/\.000Z$/, 'Z') });
+  assert.equal(parseName('other-project-box'), null);
+  assert.equal(parseName('idx--too--few'), null);
+  assert.equal(parseName(nameFor({ ...labels, agent: 'a--b' }, 1)).agent, 'a-b', 'a separator inside a value cannot break the parse');
+});
+
+test('ovh: price from the live catalog, tax included; a missing price or rate is unknown, never zero', () => {
+  const fx = { perUsd: { INR: 100 }, checkedAt: '2026-12-03' };
+  const p = priceFromCatalog(CATALOG, 'c3-8.consumption', fx);
+  assert.equal(p.known, true);
+  assert.equal(p.nativeHourly, 9.26);
+  assert.ok(Math.abs(p.hourlyUsd - (9.26 * 1.18) / 100) < 1e-9);
+  assert.equal(p.billing, 'second');
+  assert.equal(priceFromCatalog(CATALOG, 'nope.consumption', fx).known, false);
+  assert.equal(priceFromCatalog(CATALOG, 'c3-8.consumption', { perUsd: {}, checkedAt: 'x' }).known, false);
+  assert.equal(priceFromCatalog(null, 'c3-8.consumption', fx).known, false);
+});
+
+test('ovh: capacity from the live per-region quota; 30 boxes of 4 vCPU fit one region at 128 cores; unknown quota is not "plenty"', () => {
+  const cfg = ovhCfg();
+  const q = (used) => [{ region: 'GRA11', instance: { maxInstances: 100, usedInstances: used / 4, maxCores: 128, usedCores: used, maxRam: 1015808, usedRAM: 0 } }];
+  assert.equal(ovhCapacity(cfg, { quota: q(0), need: 30 }).canStart, 30);
+  assert.equal(ovhCapacity(cfg, { quota: q(0), need: 40 }).canStart, 30, 'our own 30-box limit');
+  assert.equal(ovhCapacity({ ...cfg, ovh: { ...cfg.ovh, maxConcurrentBoxes: 100 } }, { quota: q(0), need: 40 }).canStart, 32, '128 cores / 4 vCPU in GRA11');
+  assert.equal(ovhCapacity(cfg, { quota: q(124), need: 6 }).canStart, 1);
+  const two = [...q(0), { region: 'DE1', instance: { maxInstances: 100, usedInstances: 0, maxCores: 128, usedCores: 0, maxRam: 1015808, usedRAM: 0 } }];
+  assert.equal(ovhCapacity({ ...cfg, ovh: { ...cfg.ovh, maxConcurrentBoxes: 100 } }, { quota: two, need: 60 }).canStart, 60, 'spread over two regions');
+  const unk = ovhCapacity(cfg, { quota: null, ourRunning: 25, need: 30 });
+  assert.equal(unk.quotaKnown, false);
+  assert.equal(unk.canStart, 5);
+});
+
+test('ovh: credentials are checked by length; env first; command JSON; clear message', () => {
+  const cfg = ovhCfg();
+  assert.throws(() => resolveOvhCredentials(cfg, { env: {} }), (e) => e instanceof NoKeyError && /OVH is not set up/.test(e.message));
+  assert.throws(() => resolveOvhCredentials(cfg, { env: { OVH_APPLICATION_KEY: 'x' } }), /missing or too short/);
+  const env = { OVH_APPLICATION_KEY: OVH_SECRETS.appKey, OVH_APPLICATION_SECRET: OVH_SECRETS.appSecret, OVH_CONSUMER_KEY: OVH_SECRETS.consumerKey, OVH_PROJECT_ID: OVH_SECRETS.projectId };
+  assert.equal(resolveOvhCredentials(cfg, { env }).apiBase, cfg.ovh.apiBase);
+  const viaCmd = resolveOvhCredentials({ ...cfg, ovhKeyCommand: ['x'] }, { env: {}, run: () => JSON.stringify({ application_key: OVH_SECRETS.appKey, application_secret: OVH_SECRETS.appSecret, consumer_key: OVH_SECRETS.consumerKey, project_id: OVH_SECRETS.projectId, api_base: 'https://x.invalid/1.0' }) });
+  assert.equal(viaCmd.apiBase, 'https://x.invalid/1.0');
+  assert.throws(() => resolveOvhCredentials({ ...cfg, ovhKeyCommand: ['x'] }, { env: {}, run: () => '' }), NoKeyError, 'empty output is not "found"');
+});
+
+test('ovh: create sends the documented shape, list returns only our names, delete refuses foreign instances', async () => {
+  const api = fakeOvh({ instances: [{ id: 'other', name: 'other-project-box', status: 'ACTIVE', region: 'BHS5' }] });
+  const client = mkClient(api);
+  const labels = { project: 'idx', ticket: 'IDX-1623', agent: 'ovh-remote', purpose: 'only', run: 'r1', role: 'only', ttl: new Date(Date.now() + 600_000).toISOString() };
+  const sb = await client.createSandbox({ name: 'x', labels, ttlMinutes: 10 });
+  assert.equal(sb.state, 'started');
+  assert.equal(sb.cpu, 4);
+  assert.equal(sb.region, 'GRA11');
+  assert.ok(sb.hourlyUsd > 0 && sb.priceInfo.known);
+  const mine = await client.listSandboxes({ run: 'r1' });
+  assert.deepEqual(mine.map((x) => x.id), [sb.id]);
+  assert.equal(mine[0].labels.ticket, 'IDX-1623');
+  assert.deepEqual((await client.listSandboxes()).map((x) => x.id), [sb.id], 'the foreign instance is invisible');
+  await assert.rejects(() => client.deleteSandbox('other'), /refusing to delete/);
+  assert.ok(api.live.has('other'), 'the foreign instance is untouched');
+  assert.equal(await client.deleteSandbox(sb.id), 'deleted');
+  assert.equal(await client.deleteSandbox(sb.id), 'gone');
+  assert.ok(!api.calls.some((c) => c === 'DELETE /cloud/project/' + OVH_SECRETS.projectId + '/instance/other'));
+  assert.ok(api.calls.every((c) => !/sshkey/.test(c)), 'no ssh key object is created in the account');
+});
+
+test('ovh: a rejected create and a no-secret-in-errors guarantee', async () => {
+  const api = fakeOvh();
+  const bad = async (url, init) => { const r = await api.fetchImpl(url, init); return String(url).endsWith('/instance') && init?.method === 'POST' ? { ok: false, status: 400, text: async () => `bad ${OVH_SECRETS.consumerKey}` } : r; };
+  const client = mkClient(api, { fetchImpl: bad });
+  await assert.rejects(() => client.createSandbox({ name: 'x', labels: { ticket: 't', agent: 'a', purpose: 'p', run: 'r', role: 'o', ttl: new Date(Date.now() + 1e5).toISOString() }, ttlMinutes: 5 }), (e) => /400/.test(e.message) && !e.message.includes(OVH_SECRETS.consumerKey));
+});
+
+test('ovh: the cloud-init holds the throw-away public key only; no token, no secret', () => {
+  const ud = userData({ publicKey: 'ssh-ed25519 AAAA throwaway', user: 'ubuntu', nodeMajor: 22, pnpmVersion: '10.0.0' });
+  assert.match(ud, /^#cloud-config/);
+  assert.match(ud, /ssh-ed25519 AAAA throwaway/);
+  assert.match(ud, /idx-ready/);
+  assert.doesNotMatch(ud, /OVH_|token|secret|CONSUMER|PRIVATE/i);
+});
+
+test('usage row: missing data is "unknown", never 0; deleted reflects the teardown', () => {
+  const r = usageRow({ provider: 'ovh', boxes: [], purpose: 'gate', ticket: 'IDX-1', agent: 'a', cost: undefined, result: 'error', start: '2026-12-03T00:00:00Z' });
+  assert.equal(r.estCostUsd, 'unknown');
+  assert.equal(r.billedBoxSeconds, 'unknown');
+  assert.equal(r.region, 'unknown');
+  assert.equal(r.deleted, 'unknown');
+  const b = [{ start: '2026-12-03T00:00:00Z', end: '2026-12-03T00:05:00Z', cpu: 4, hourlyUsd: 0.12, region: 'GRA11', flavor: 'c3-8', priceSource: 'catalog' }];
+  const ok = usageRow({ provider: 'ovh', boxes: b, purpose: 'only', ticket: 'IDX-1', agent: 'a', setupSeconds: 40, computeSeconds: 90, cost: { usd: 0.01 }, result: 'pass', exitCode: 0, teardown: { failed: [], leftover: [] }, start: '2026-12-03T00:00:00Z' });
+  assert.equal(ok.billedBoxSeconds, 300);
+  assert.equal(ok.vcpu, 4);
+  assert.equal(ok.deleted, 'yes');
+  assert.equal(usageRow({ provider: 'ovh', boxes: b, teardown: { failed: ['x'], leftover: [] } }).deleted, 'NO');
+});
+
+test('usage report: per day and provider, unknowns kept visible, balance funding is a plain division', () => {
+  const now = new Date('2026-12-03T12:00:00Z');
+  const entries = [
+    { type: 'run', provider: 'ovh', start: '2026-12-03T01:00:00Z', result: 'pass', cost: { usd: 0.05, boxSeconds: 600 }, usage: { billedBoxSeconds: 600, estCostUsd: 0.05, deleted: 'yes' } },
+    { type: 'run', provider: 'ovh', start: '2026-12-03T02:00:00Z', result: 'fail', cost: { usd: 0.02, boxSeconds: 60 }, usage: { billedBoxSeconds: 'unknown', estCostUsd: 0.02, deleted: 'NO' }, teardown: { failed: ['i1'] } },
+    { type: 'run', start: '2026-12-03T03:00:00Z', result: 'pass', cost: { usd: 0.2, boxSeconds: 1200 } },
+    { type: 'run', start: '2026-10-01T03:00:00Z', result: 'pass', cost: { usd: 9, boxSeconds: 1 } },
+    { type: 'notice' },
+  ];
+  const rows = summarize(entries, { days: 14, now });
+  assert.deepEqual(rows.map((r) => `${r.day} ${r.provider} ${r.runs} ${r.failures} ${r.left}`), ['2026-12-03 daytona 1 0 0', '2026-12-03 ovh 2 1 1']);
+  assert.match(formatRows(rows), /unknown/);
+  assert.deepEqual(funding({ balanceUsd: 1000, expires: '2027-03-06T00:00:00Z', medianRunUsd: 0.1, now }), { runs: 10000, daysLeft: 92, perDay: 108 });
+  assert.equal(funding({ balanceUsd: 1000, expires: '2027-03-06T00:00:00Z', medianRunUsd: 0, now }), null);
+});
+
+test('providers: daytona is the default; ovh has its own caps and the shipped config holds no account detail', () => {
+  const cfg = ovhCfg();
+  assert.equal(chooseProvider(null, cfg), 'daytona');
+  assert.equal(chooseProvider('ovh', cfg), 'ovh');
+  assert.throws(() => chooseProvider('aws', cfg), /--provider/);
+  assert.equal(limitsFor(cfg, 'ovh').dailyHardUsd, cfg.ovh.dailyHardUsd);
+  assert.equal(limitsFor(cfg, 'daytona'), cfg);
+  const src = readFileSync(join(HERE, 'config.mjs'), 'utf8') + readFileSync(join(HERE, 'ovh.mjs'), 'utf8');
+  assert.doesNotMatch(src, /\b[0-9a-f]{32}\b|\b[a-z]{2}\d{5,}-ovh\b|@[\w-]+\.[a-z]{2,}|\/Users\/|\/home\//);
+  assert.equal(loadConfig({ file: noFile, env: { IDX_REMOTE_PROVIDER: 'ovh' } }).provider, 'ovh');
+});
