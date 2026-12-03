@@ -62,6 +62,8 @@ async function startProbe() {
   void (async () => { while (probeState.on) { const t = performance.now(); try { await probe.call('host.ping'); } catch { break; } const d = performance.now() - t; probeState.n++; if (d > probeState.max) probeState.max = d; await sleep(4); } })();
 }
 const stopProbe = () => { probeState.on = false; try { probe?.close(); } catch { /* gone */ } };
+/** Waits until the host answers pings quickly twice in a row (its start-up work has settled), at most 20 s. */
+const quiet = async () => { let calm = 0; for (let i = 0; i < 40 && calm < 2; i++) { takePause(); await sleep(500); calm = takePause() < 30 ? calm + 1 : 0; } };
 const takePause = () => { const m = probeState.max; probeState.max = 0; return m; };
 
 const PAGE_LIB = `(() => {
@@ -170,7 +172,7 @@ try {
       host.close(); host = undefined;
       log('after first start', JSON.stringify(facts.afterFirstStart)); writeOut();
     }
-    if (i < startReps - 1) { await run.close(); run = undefined; await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000); await sleep(1500); }
+    if (i < startReps - 1) { await run.close(); run = undefined; await until('debug port free', async () => { try { await fetch(`http://127.0.0.1:${PORTS.cdp}/json/version`); return false; } catch { return true; } }, 15000); await sleep(900); }
   }
   addRow('App start to first paint of Home', 'start', 'page', starts.map((s) => ({ ms: s.ms, hostPauseMs: 0 })), `window hook up at median ${Math.round(median(starts.map((s) => s.hookMs)))} ms`);
 
@@ -184,8 +186,8 @@ try {
   host = await hostRpc(DIR);
   await startProbe();
   // let the background index and first passes settle, and say what they were (a step measured while the host is still busy is not a step)
-  for (let i = 0; i < 40; i++) { const s = await host.call('search.status', {}).catch(() => null); if (!s || s.state !== 'building') { facts.searchIndex = s; break; } await sleep(1500); }
-  await sleep(3000); takePause(); await memory('after start');
+  for (let i = 0; i < 40; i++) { const s = await host.call('search.status', {}).catch(() => null); if (!s || s.state !== 'building') { facts.searchIndex = s; break; } await sleep(900); }
+  await quiet(); takePause(); await memory('after start');
   const bigId = seeded.bigId; const hugeId = seeded.hugeId; const bigProject = (await host.call('session.list', {})).find((s) => s.id === bigId)?.projectId; const hugeProject = (await host.call('session.list', {})).find((s) => s.id === hugeId)?.projectId;
   const sid = (i) => chatIdOf(i);
 
@@ -220,7 +222,7 @@ try {
   await step('All chats page', 'page', 'page', { reset: away, act: `window.__idxTest.actions.openAllChats()`, ready: `return window.__idxTest.getState().view === 'chats' && !!document.querySelector('[data-all-chats-agent]');` });
   // all chats: scrolling (longest gap between frames over 90 frames) and how much it keeps in the page
   {
-    await M.eval(`window.__idxTest.actions.openAllChats()`); await sleep(1500);
+    await M.eval(`window.__idxTest.actions.openAllChats()`); await until('all chats rows', () => M.eval(`!!document.querySelector('[data-all-chats-agent]')`), 15000); await sleep(400);
     const reps = [];
     for (let i = 0; i < REPS; i++) {
       takePause();
@@ -276,7 +278,7 @@ try {
   await step('Chat menu opens (5,000-message chat)', 'click', 'click', { reset: () => M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`), act: `document.querySelector('button[aria-label="More chat actions"]')?.click()`, ready: `return !!document.querySelector('[role=menu]');` });
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(400);
   // Details > Work (500-message chat has work items linked? the owner chats of the first items do; open one)
-  await M.eval(openChat(bigProject, bigId)); await sleep(1200);
+  await M.eval(openChat(bigProject, bigId)); await until('chat shown', () => M.eval(`!!document.querySelector('form[aria-label=Composer]')`), 15000);
   await nav.pane(M, 'info').catch(() => undefined);
   await step('Details > Work tab', 'click', 'click', {
     reset: () => M.eval(`[...document.querySelectorAll('[role=tab]')].find((b) => /^Outputs/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()))?.click()`),
