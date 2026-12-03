@@ -170,7 +170,7 @@ try {
     await until('job row', () => row(id), 10000);
     check('B2: the chat is working while the job runs', (await status(w)) === 'working', await status(w));
     await calm(w);
-    await sleep(2500); // longer than the host\'s wait for the agent: nothing may come after it
+    for (let i = 0; i < 10; i++) await sleep(250); // longer than the host\'s wait for the agent: nothing may come after it
     const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), quiet: r.hasAttribute('data-bg-quiet'), attn: r.getAttribute('data-attention'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, needs: !!r.querySelector('[data-bg-needs-you]'), count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
     check('B2: IDX-1627 a failed job whose agent was working is a quiet Failed mark: not amber, not Needs you, not counted', !!failedRow && failedRow.failed && failedRow.quiet && failedRow.attn === null && failedRow.state === 'Failed' && !failedRow.needs && failedRow.count === null, failedRow);
     check('B2: no error attention item, no failed or Needs you mark in the sidebar', (await attn(w))?.kind !== 'error' && (await needsRow(w)) === null, await attn(w));
