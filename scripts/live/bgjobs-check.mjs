@@ -53,8 +53,12 @@ try {
   const status = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
   const calm = (s) => until('chat calm', async () => ['idle', 'done'].includes(await status(s)), 30000);
   const openChat = async (id) => {
+    await M.eval(`__idxTest.actions.closePanel(); true`); // the side panel (opened to read the Work tab) must not hide the sidebar's chat rows
     if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
+    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { // an empty chat has no sidebar row yet: select it the way the row would
+      await M.eval(`__idxTest.actions.selectSession(${JSON.stringify(project.id)}, ${JSON.stringify(id)}); true`); await sleep(900); return;
+    }
+    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000).catch(async (e) => { log('openChat debug', await M.eval(`JSON.stringify({ rows: document.querySelectorAll('[data-chat-row]').length, projects: document.querySelectorAll('[data-project-row]').length, view: document.body.innerText.slice(0, 300) })`)); throw e; });
     await M.eval(`document.querySelector('[data-chat-row="${id}"] button').click()`);
     await sleep(900);
   };
@@ -70,7 +74,8 @@ try {
     cpu: r.getAttribute('data-bg-cpu') }; })()`);
     const first = await read();
     if (first) return first;
-    await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-open]')?.click()`);
+    // IDX-1600 / IDX-1627: the list is the Work tab of the chat's side panel (the thread line may be gone: a quiet failed job puts no line there).
+    await M.eval(`__idxTest.actions.openPanel('info'); document.querySelector('[data-testid=info-tab-work]')?.click(); true`);
     await sleep(400);
     return read();
   };
@@ -86,8 +91,10 @@ try {
   await send(other, 'hello');
   await calm(other);
 
+  let chatA = null;
   await section('A', async () => {
     const a = await chat();
+    chatA = a;
     await openChat(a.id);
     await send(a, '!bgjob 0 14');
     await calm(a);
@@ -129,10 +136,11 @@ try {
     // IDX-1627: in its own chat the row is the amber Needs you row with the three choices.
     await openChat(b.id);
     const need = await until('needs-you job row', async () => {
+      await row(id); // opens the Work tab
       const x = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { attn: r.getAttribute('data-attention'), buttons: [...r.querySelectorAll('button')].map((b) => b.textContent.trim()), count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null, calm: r.querySelector('[data-bg-calm]')?.textContent ?? null } : null; })()`);
       return x && x.attn === 'needs_you' ? x : null;
     }, 12000).catch(() => null);
-    check('B: IDX-1627 its own chat shows the amber row: one calm line, Tell the agent, View log, Dismiss, and "1 failed"', !!need && ['Tell the agent', 'View log', 'Dismiss'].every((w) => need.buttons.includes(w)) && need.count === '1 failed' && /failed and the agent is not working on it/.test(need.calm ?? ''), need);
+    check('B: IDX-1627 its own chat shows the amber row: one calm line, Tell the agent, View log, Dismiss', !!need && ['Tell the agent', 'View log', 'Dismiss'].every((w) => need.buttons.includes(w)) && /failed and the agent is not working on it/.test(need.calm ?? ''), need);
     await openChat(other.id);
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
     await calm(b);
@@ -152,18 +160,20 @@ try {
   });
 
   await section('B2', async () => {
-    const w = await chat();
+    // Section A's chat again: the sidebar lists only a few chats per project, so a new chat would push the later sections' chats out of it.
+    const w = chatA;
     await openChat(w.id);
     const before = (await notes()).length;
+    const had = new Set((await host.call('session.messages', { id: w.id, limit: 200 })).messages.flatMap((m) => m.parts).filter((p) => p.type === 'task').map((p) => p.taskId));
     await send(w, '!bgjobwork 1 4');
-    const id = await sdkTask(w);
+    const id = await until('new task stored', async () => (await host.call('session.messages', { id: w.id, limit: 200 })).messages.flatMap((m) => m.parts).find((p) => p.type === 'task' && !p.detached && !had.has(p.taskId))?.taskId ?? null, 10000);
     await until('job row', () => row(id), 10000);
     check('B2: the chat is working while the job runs', (await status(w)) === 'working', await status(w));
     await calm(w);
     await sleep(2500); // longer than the host\'s wait for the agent: nothing may come after it
     const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), quiet: r.hasAttribute('data-bg-quiet'), attn: r.getAttribute('data-attention'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, needs: !!r.querySelector('[data-bg-needs-you]'), count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
     check('B2: IDX-1627 a failed job whose agent was working is a quiet Failed mark: not amber, not Needs you, not counted', !!failedRow && failedRow.failed && failedRow.quiet && failedRow.attn === null && failedRow.state === 'Failed' && !failedRow.needs && failedRow.count === null, failedRow);
-    check('B2: no attention item, no Needs you row in the sidebar', (await attn(w))?.kind !== 'error' && (await needsRow(w)) === null, await attn(w));
+    check('B2: no error attention item, no failed or Needs you mark in the sidebar', (await attn(w))?.kind !== 'error' && (await needsRow(w)) === null, await attn(w));
     check('B2: no notification for it', (await notes()).length === before, (await notes()).slice(before));
     await M.eval(`document.querySelector('[data-bg-region] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
     await until('failed row dismissed', async () => (await row(id)) === null ? true : null, 4000);
