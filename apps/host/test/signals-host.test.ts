@@ -24,7 +24,7 @@ const sender = async (doc: unknown): Promise<boolean> => { sentDocs.push(doc); r
 
 describe('ticket 1583: the host wiring of the anonymous counts', () => {
   it('a test host is off by default (fake driver / unpackaged): nothing is pending and no file is written', async () => {
-    const client = await start({ send: sender, timers: false });
+    const client = await start({ send: sender, timers: false, env: {} });
     await client.call('signals.feature', { id: 'files' });
     expect(await client.call('signals.pending', {})).toEqual({ on: false, doc: null });
     expect(existsSync(join(dir, SIGNALS.file))).toBe(false);

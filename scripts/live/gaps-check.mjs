@@ -105,7 +105,9 @@ try {
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
   // IDX-1259: the readout is the Limits region of the Activity page (the sidebar footer keeps only the usage icon). It shows the 5-hour window at 14% left (86% used), the fullest; no strip, no composer chip.
-  const card754 = await openActivityPage();
+  await openActivityPage();
+  // ticket 1602: the table lists every account (higher plans first), so the first row is not necessarily this chat's. Read the Claude account's own row, with its small-bar words.
+  const card754 = await M.eval(`(() => { const r = document.querySelector('${LIMIT_CARD}[data-account=personal]') ?? [...document.querySelectorAll('${LIMIT_CARD}')].find((x) => /5-hour|Weekly/i.test(x.innerText + (x.querySelector('[data-usage-window]')?.getAttribute('aria-label') ?? ''))); if (!r) return null; return (r.innerText + ' ' + [...r.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ')).replace(/\\s+/g, ' '); })()`);
   check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /86% used/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
   await openChat(a.id);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);

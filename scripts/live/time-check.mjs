@@ -167,7 +167,7 @@ try {
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
   await M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => (b.innerText || b.getAttribute('aria-label') || '').trim() === '7 days')?.click()`);
-  await until('week', () => M.eval(`document.querySelector('[role=radio][aria-checked=true], [role=radio][data-state=checked]')?.textContent?.includes('7 days') && document.querySelectorAll('[data-time-day]').length >= 1`), 10000);
+  await until('week', () => M.eval(`[...document.querySelectorAll('[role=radio]')].some((b) => (b.innerText || '').trim() === '7 days' && b.getAttribute('aria-checked') === 'true') && document.querySelectorAll('[data-time-day]').length >= 1`), 10000);
   await M.shot(join(OUT, 'time-view-week-3840.png'));
   check('5 the 7-day range shows the measured day (days before recording began are not drawn as empty rows)', (await M.eval(`document.querySelectorAll('[data-time-day]').length`)) >= 1);
   await auditAt(1440, 900);
@@ -193,10 +193,12 @@ try {
   check('7 the day holds a ticket row for IDX-732 with a minute or more of your time and agent time', td && td.focus >= 60_000 && td.agent > 0 && td.chats >= 1, td);
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('time view', () => M.eval(`!!document.querySelector('[data-testid="activity-time"]')`), 8000);
+  // The Time tab re-reads on a minute heartbeat; a card needs a minute of your time on the ticket, which can cross the line just after the page read. Change the range and come back to read now.
+  const refetch = async () => { const click = (t) => M.eval(`[...document.querySelectorAll('[role=radio]')].find((b) => (b.innerText || '').trim() === '${t}')?.click()`); await click('Today'); await sleep(300); await click('7 days'); await sleep(700); };
   const openFold = (id) => M.eval(`(() => { const f = document.querySelector('[data-fold="${id}"]'); const b = f?.querySelector(':scope > [data-fold-head] button[aria-expanded]'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); return !!b; })()`);
   await openFold('activity-time-details');
   await openFold('activity-time-worklog');
-  const cardTxt = await until('worklog card', () => M.eval(`document.querySelector('[data-worklog-card="IDX-732"]')?.innerText ?? ''`), 20000).catch(() => '');
+  const cardTxt = await until('worklog card', async () => { await openFold('activity-time-details'); await openFold('activity-time-worklog'); const t = await M.eval(`document.querySelector('[data-worklog-card="IDX-732"]')?.innerText ?? ''`); if (!t) await refetch(); return t; }, 30000).catch(() => '');
   check('7 a worklog card for IDX-732 shows your time and agent time apart (a dash when agents did not work a minute) and a one-line comment', /Your time/.test(cardTxt) && /Agent time/.test(cardTxt) && /IDX-732: .* of my time/.test(cardTxt), cardTxt);
   await auditAt(1440, 900);
   await auditAt(3840, 2160);
@@ -204,7 +206,7 @@ try {
   // IDX-1433: the layout audits above leave the Time view re-drawn with its folds closed (and no cards while it reloads); open the view and the two folds again, then press the card's button.
   await M.eval(`window.__idxTest.actions.openSettings('time')`);
   await until('time view again', () => M.eval(`!!document.querySelector('[data-testid="activity-time"]')`), 8000);
-  await until('worklog card again', async () => { await openFold('activity-time-details'); await openFold('activity-time-worklog'); return M.eval(`!![...document.querySelectorAll('[data-worklog-card="IDX-732"] button')].find((b) => b.innerText.trim() === 'Open ticket')`); }, 20000);
+  await until('worklog card again', async () => { await openFold('activity-time-details'); await openFold('activity-time-worklog'); const ok = await M.eval(`!![...document.querySelectorAll('[data-worklog-card="IDX-732"] button')].find((b) => b.innerText.trim() === 'Open ticket')`); if (!ok) await refetch(); return ok; }, 30000);
   await M.eval(`[...document.querySelectorAll('[data-worklog-card="IDX-732"] button')].find((b) => b.innerText.trim() === 'Open ticket')?.click()`);
   const prompted = await until('ticket address prompt', () => M.eval(`!!document.querySelector('[data-worklog-prompt]')`), 5000).catch(() => false);
   check('7 Open ticket with no address saved asks where tickets live (and opens nothing)', prompted === true);

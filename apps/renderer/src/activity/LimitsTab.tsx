@@ -15,7 +15,7 @@ import { stripAccounts, type StripWindow } from '../usage/stripModel';
 import { useRecheck } from '../usage/UsageBar';
 import { spendOf } from '../usage/usagePageModel';
 import { limitUsed } from '@idx/protocol/limit-view';
-import { leftText, pausedChats, windowBar } from './limitsModel';
+import { leftText, noLimitSentence, pausedChats, windowBar } from './limitsModel';
 import { groupByAgent, limitsRows, visibleRows, type LimitsRow, type StateWord } from './limitsTable';
 import { ResetHistory } from './ResetHistory';
 import { useLive } from './useLive';
@@ -198,7 +198,7 @@ export function LimitsTab({ nonce }: { nonce: number }) {
             <Button size="sm" variant="ghost" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>{showAll ? L.hideUnused : L.showAll}</Button>
           </p>
         ) : null}
-        {noLimit.length > 0 ? <p data-testid="limits-no-plan" className="type-meta text-muted-foreground">{noLimit.map((a) => a.label).join(', ')}</p> : null}
+        {noLimit.length > 0 ? <p data-testid="limits-no-plan" className="type-meta text-muted-foreground">{noLimitSentence(noLimit.map((a) => a.label))}</p> : null}
         <RefreshLine testId="limits-status" updating={false} failed={daily.failed} onRetry={daily.retry} />
       </section>
       <ResetHistory nonce={nonce} accounts={accounts.map((a) => ({ id: a.id, label: a.label }))} now={now} />
