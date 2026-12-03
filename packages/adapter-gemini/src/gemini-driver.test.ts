@@ -170,6 +170,21 @@ describe('GeminiDriver (shared SessionDriver contract)', () => {
     await d.stop()
   })
 
+  it('IDX-1626: messages sent together are one paste with each message bounded and its own pictures inside it, and two thread rows', async () => {
+    const t = new FakeTerminals()
+    const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, tickMs: 5 })
+    const r = record(d)
+    await d.start(start)
+    await d.send({ text: 'text A', bundle: [{ text: 'text A', imagePaths: ['/tmp/a1.png'] }, { text: 'text B', imagePaths: ['/tmp/b1.png', '/tmp/b2.png'] }] })
+    const body = t.written[0]!
+    expect(body).toMatch(/Message 1 of 2[^]*text A\n\[Picture 1 follows[^\]]*\] @\/tmp\/a1\.png\nMessage 2 of 2[^]*text B\n\[Pictures 2-3 follow[^\]]*\] @\/tmp\/b1\.png @\/tmp\/b2\.png/)
+    expect(body).not.toMatch(/(^|\n)---(\n|$)/)
+    const users = r.messages.filter((m) => m.role === 'user')
+    expect(users.map((m) => m.parts.filter((p) => p.type === 'image').length)).toEqual([1, 2])
+    expect(users.map((m) => (m.parts[0] as { text: string }).text)).toEqual(['text A', 'text B'])
+    await d.stop()
+  })
+
   it('setModel applies on the next launch (StartOptions.mode is authoritative for the mode)', async () => {
     const t = new FakeTerminals()
     const d = new GeminiDriver('s1', { terminals: t, which: which('gemini'), newId: () => U, tickMs: 5 })
