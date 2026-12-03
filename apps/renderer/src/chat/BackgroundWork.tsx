@@ -199,7 +199,7 @@ export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; 
         <XCircle aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
-            <span data-bg-state title={JOB_FAILURE.copy.quietHover} className="shrink-0 text-muted-foreground">{JOB_FAILURE.copy.quiet}</span>
+            <span data-bg-state aria-description={JOB_FAILURE.copy.quietHover} className="shrink-0 text-muted-foreground">{JOB_FAILURE.copy.quiet}</span>
             <Truncate text={title} full={nameHover !== title ? nameHover : undefined} data-bg-name className="text-foreground" />
             {ago}
           </span>

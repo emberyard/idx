@@ -152,7 +152,7 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const label = sessionLabel(session);
   const cardTitle = session.titleFull && /(…|\.\.\.)$/.test(label) ? session.titleFull : label;
   const stated = waiting.attention?.summary ?? plainStop(session.lastError);
-  // IDX-1627: a failed background job that needs the person has its own three choices (the item carries the job it is about).
+  // A failed background job that needs the person has its own three choices (the item carries the job it is about).
   const failedJob = kind === 'error' ? waiting.attention?.jobId : undefined;
   const jobActs = useJobFailureActions(sessionId, failedJob ?? '', waiting.attention?.jobName ?? stated);
   // ticket 1328: a chat stopped at a usage limit is not a failure: amber, "Limit reached", the reset time, and Switch agent on the card.
