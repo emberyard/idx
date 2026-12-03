@@ -335,10 +335,11 @@ section(11, 'one working count', async () => {
   const surfaceOf = async (id) => {
     await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(id)})`);
     await until('the chat is in front', () => M.eval(`window.__idxTest.getState().activeSessionByProject[${JSON.stringify(W.A.id)}] === ${JSON.stringify(id)}`), WAIT);
-    await sleep(1500);
+    await until('the chat view settles', () => M.eval(`!!document.querySelector('[data-testid=composer-slot]')`), 8000);
+    await sleep(600);
     const strip = await M.eval(`document.querySelector('[data-testid=status-line]')?.getAttribute('aria-label') ?? null`);
     await M.eval(`document.querySelector('[data-status-open]')?.click()`);
-    await sleep(1200);
+    await until('the Work tab', () => M.eval(`!!document.querySelector('[data-info-background], [data-work-empty]')`), 8000).catch(() => undefined);
     const tab = await M.eval(`(() => { const e = document.querySelector('[data-info-background]'); return { helpers: e ? Number(e.dataset.helpers) : null, jobs: e ? Number(e.dataset.running) : null, empty: !!document.querySelector('[data-work-empty]') }; })()`);
     const row = await M.eval(`document.querySelector('[data-chat-row="${id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
     return { strip, tab, row };
@@ -352,7 +353,8 @@ section(11, 'one working count', async () => {
   const homeNow = async () => {
     await M.eval('window.__idxTest.actions.openHome()');
     await until('Home working group', () => M.eval(`!!document.querySelector('[data-testid=inbox-col-working]')`), WAIT);
-    await sleep(1200);
+    await until('the Home card', () => M.eval(`!!document.querySelector('[data-home-master-card="${W.A.id}"]')`), 8000).catch(() => undefined);
+    await sleep(600);
     const rows = await M.eval(`[...document.querySelectorAll('[data-testid=inbox-col-working] [data-session], [data-testid=inbox-col-working] [data-testid=inbox-working-row]')].map((e) => e.getAttribute('data-session'))`);
     const head = await q('[data-testid=inbox-col-working]');
     const card = await q(`[data-home-master-card="${W.A.id}"]`);
@@ -375,7 +377,6 @@ section(11, 'one working count', async () => {
     check(`11 ${name}: the Work column row counts what the host counts`, col !== null && num(col, /(\d+) helpers?/) === hostHelpers && (hostJobs === 0 || num(col, /(\d+) jobs?/) === hostJobs), detail);
     check(`11 ${name}: Home lists the chat under Working, as the project card's "N working" does`, home.rows.includes(chat.id) && cardN >= 1 && cardN === (byProject?.working ?? -1), detail);
   }
-  check('11 the project card, the host count and Home\'s Working group give the same number for project A', true, null);
   void settleHelpers;
 });
 
