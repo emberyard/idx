@@ -354,7 +354,10 @@ export async function main(argv) {
     say('git fetch origin main --tags');
     if (!o.dry) git('fetch', 'origin', 'main', '--tags');
     if (git('tag', '--list', nm.tag) !== '') throw new Error(`tag ${nm.tag} already exists`);
-    if (git('tag', '--list', `v${previous}`) === '') throw new Error(`tag v${previous} is not here: git fetch --tags (its migration count goes into ROLLBACK.knownSchemas)`);
+    // IDX-1634: the release commit is proven (and its tests run this dry run) BEFORE its own tag exists, so a dry run notes a missing tag and goes on.
+    const previousTagged = git('tag', '--list', `v${previous}`) !== '';
+    if (!previousTagged && !o.dry) throw new Error(`tag v${previous} is not here: git fetch --tags (its migration count goes into ROLLBACK.knownSchemas)`);
+    if (!previousTagged) say(`tag v${previous} is not here (a real run stops here: git fetch --tags); the dry run skips the ROLLBACK.knownSchemas row`);
     const base = o.dry ? 'HEAD' : 'origin/main';
     const show = (f, ref = base) => git('show', `${ref}:${f}`);
 
@@ -373,15 +376,17 @@ export async function main(argv) {
     say(`changelog ${built[1]} (${built[2]}) ${hadNext ? 'from the NEXT entry' : 'built from fragments'} (${fragments.length} fragment${fragments.length === 1 ? '' : 's'})`);
     wr(RELEASE.changelog, folded.text);
     for (const f of folded.delete) { say(`delete ${f}`); if (!o.dry) rmSync(join(root, f)); }
-    const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));
     let schema;
-    try {
-      const file = join(tmp, `migrations-${previous}.ts`);
-      writeFileSync(file, git('show', `v${previous}:${RELEASE.migrations}`));
-      schema = (await import(pathToFileURL(file).href)).migrations.length;
-    } finally { rmSync(tmp, { recursive: true, force: true }); }
-    say(`ROLLBACK.knownSchemas gains '${previous}': ${schema} (read from the v${previous} tag)`);
-    wr(RELEASE.config, addKnownSchema(o.dry ? show(RELEASE.config) : rd(RELEASE.config), previous, schema));
+    if (previousTagged) {
+      const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));
+      try {
+        const file = join(tmp, `migrations-${previous}.ts`);
+        writeFileSync(file, git('show', `v${previous}:${RELEASE.migrations}`));
+        schema = (await import(pathToFileURL(file).href)).migrations.length;
+      } finally { rmSync(tmp, { recursive: true, force: true }); }
+      say(`ROLLBACK.knownSchemas gains '${previous}': ${schema} (read from the v${previous} tag)`);
+      wr(RELEASE.config, addKnownSchema(o.dry ? show(RELEASE.config) : rd(RELEASE.config), previous, schema));
+    }
     // IDX-746 P2: the phone-facing protocol of the release that just shipped becomes the baseline the next releases are checked against.
     say(`phone protocol snapshot for v${previous}: packages/protocol/fixtures/host/${previous}.json (read from the v${previous} tag)`);
     if (!o.dry) {
