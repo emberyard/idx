@@ -133,6 +133,18 @@ export function attentionByProject(f: {
 
 const unreadIds = (attention: IdxState['attention']): Set<string> => new Set(attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
 
+/**
+ * IDX-1622: the map is worked out once per change for the whole window. Every project row, tab and section asks for it, and each used to build its own
+ * (60 rows x 3,000 chats = 180,000 states per change). The same slices (the very same objects) give the same map.
+ */
+let kept: { key: readonly unknown[]; map: Map<string, ChatAttention[]> } | null = null;
+function attentionByProjectOnce(sessions: IdxState['sessions'], pendingArchive: IdxState['pendingArchive'], attention: IdxState['attention'], waiting: ReadonlyMap<string, WaitingChat>, parked: ReturnType<typeof usePrefs.getState>['parked'], snoozed: IdxState['snoozes'], hideRev: number): Map<string, ChatAttention[]> {
+  const key = [sessions, pendingArchive, attention, waiting, parked, snoozed, hideRev];
+  if (kept && kept.key.every((k, i) => k === key[i])) return kept.map;
+  kept = { key, map: attentionByProject({ sessions, pendingArchive, waiting, unread: unreadIds(attention), parked, snoozed }) };
+  return kept.map;
+}
+
 /** ticket 652: one memo per change: projectId -> its chats' attention states. */
 export function useAttentionByProject(): Map<string, ChatAttention[]> {
   const sessions = useIdx((s) => s.sessions);
@@ -142,7 +154,7 @@ export function useAttentionByProject(): Map<string, ChatAttention[]> {
   const parked = usePrefs((p) => p.parked);
   const snoozed = useIdx((s) => s.snoozes);
   const hideRev = useTryHideRev();
-  return useMemo(() => attentionByProject({ sessions, pendingArchive, waiting, unread: unreadIds(attention), parked, snoozed }), [sessions, pendingArchive, attention, waiting, parked, snoozed, hideRev]);
+  return useMemo(() => attentionByProjectOnce(sessions, pendingArchive, attention, waiting, parked, snoozed, hideRev), [sessions, pendingArchive, attention, waiting, parked, snoozed, hideRev]);
 }
 
 /** ticket 652: the roll-up of the given projects' chats (one project for a tab or a row, several for a folded section). */
