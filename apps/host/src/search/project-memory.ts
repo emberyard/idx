@@ -75,13 +75,15 @@ export class ProjectMemory {
     return { projectId: project.id, name: project.name, chats: rows.map(chatRow) };
   }
 
-  readChat(caller: string | undefined, settings: { projectMemory?: boolean | undefined }, a: Record<string, unknown>): Data {
+  /** IDX-1587: `anyProject` (the CEO, from the one scope table) reads a chat of any project; `otherProject` is the refusal words a coordinator sees. */
+  readChat(caller: string | undefined, settings: { projectMemory?: boolean | undefined }, a: Record<string, unknown>, scope: { anyProject?: boolean; otherProject?: string } = {}): Data {
     this.needOn(settings);
-    const project = this.projectOf(caller);
+    if (scope.anyProject && !caller) throw new ControlError('not_allowed', M.copy.noCaller);
+    const project = scope.anyProject ? undefined : this.projectOf(caller);
     const chatId = String(a.chatId);
     const row = this.d.db.prepare('SELECT id, project_id, kind, title, title_source, status, last_event_at, archived, smart FROM sessions WHERE id = ?').get(chatId) as SessionRow | undefined;
     if (!row) throw new ControlError('not_found', `No chat with id "${chatId.slice(0, M.snippetChars)}".`);
-    if (row.project_id !== project.id) throw new ControlError('not_allowed', M.copy.otherProject);
+    if (project && row.project_id !== project.id) throw new ControlError('not_allowed', scope.otherProject ?? M.copy.otherProject);
     const from = typeof a.from === 'number' ? a.from : 0;
     const count = typeof a.count === 'number' ? a.count : M.readTurns;
     const maxChars = typeof a.maxChars === 'number' ? a.maxChars : M.readMaxChars;
