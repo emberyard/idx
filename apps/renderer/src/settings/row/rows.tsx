@@ -48,7 +48,7 @@ export interface SettingRowProps {
   /** The home key: rendered as `data-setting-key`, found by search and by the reachability test. A row not yet converted (`parts.Row`) has none and is found by its label. */
   k?: string | undefined;
   label?: string;
-  /** IDX-1628: a mark after the label (the Beta tag). */
+  /** ticket 1628: a mark after the label (the Beta tag). */
   mark?: ReactNode;
   /** One line, at most 80 characters, ending in a full stop. */
   help?: string | undefined;
@@ -349,7 +349,7 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * right edge holds the section's resets. `name` is what a deep link and a search result scroll to. `bare` keeps a gap
  * for blocks that are already their own cards.
  */
-export function Section({ name, title, mark, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; /** IDX-1628: a mark beside the heading (the Beta tag). */ mark?: ReactNode; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
+export function Section({ name, title, mark, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; /** ticket 1628: a mark beside the heading (the Beta tag). */ mark?: ReactNode; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
   const filter = useContext(SettingsFilterContext);
   const pageTitle = useContext(PageTitleContext);
   if (filter?.only && !filter.only.includes(name)) return null;
