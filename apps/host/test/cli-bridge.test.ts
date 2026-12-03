@@ -845,6 +845,18 @@ describe('IDX-1271 orchestration over the agent server', () => {
       expect(await err(asM('s2', 'idx_chat_send', { chatId: 's1', text: 'x' }), 'switch_off')).toContain('Run chats');
     });
 
+    it('ticket 1628: with CEO and Team Lead Off the coordinator and work-list tools are not offered and refuse a call; ordinary tools stay; On brings them back', async () => {
+      let on = false;
+      const bo = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: (c) => role[c] ?? null, masterOn: () => on });
+      const names = () => bo.state().tools.map((t) => t.name);
+      for (const n of ['idx_work_list', 'idx_work_add', 'idx_ask_note', 'idx_decision_note', 'idx_team_lead']) expect(names()).not.toContain(n);
+      expect(names()).toContain('idx_chat_send');
+      const refused = await bo.call('idx_work_list', {}, 's1', id.token('s1'));
+      expect(refused.ok).toBe(false);
+      on = true;
+      for (const n of ['idx_work_list', 'idx_work_add', 'idx_ask_note', 'idx_decision_note', 'idx_team_lead']) expect(names()).toContain(n);
+    });
+
     it('a switch the person set to Off still wins, and the titles switch is not overridden', async () => {
       r.settings.set({ mcpControlChats: false });
       expect(await err(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'switch_off')).toContain('Run chats');

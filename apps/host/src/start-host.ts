@@ -630,7 +630,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     settings.set({ autonomousStart: true, autonomousOffer: 'yes' });
     log('new install: new chats start in Autonomous');
   }
-  const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
+  const labsEnv = options.signals?.env ?? process.env;
+  const labs = new LabsService({ db, log, channel: options.signals?.channel ?? (labsEnv[SIGNALS.env.channel] === 'stable' ? 'stable' : labsEnv[SIGNALS.env.channel] === 'nightly' ? 'nightly' : 'dev'), changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
   // IDX-460: the chat memory record ("What IDX knows"), behind Labs ▸ Chat memory record. Its own store handle (read-only use).
   const memoryStore = new SessionStore(db);
   const memory = new ContextLedger({
@@ -1627,6 +1628,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     memory: projectMemory,
     running: (id) => work.runningOf(id),
     turnByPerson: (id) => sessions.turnByPerson(id), askPerson: (id, spec) => sessions.askPerson(id, spec), addRow: (id, m) => { sessions.addRow(id, m); },
+    masterOn: () => labs.allows(MASTER_CHAT.labId),
     masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,

@@ -3,7 +3,7 @@ import { Network, PictureInPicture2 } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { selectActiveSessionId, projectLabel } from '../store/selectors';
-import { Row, Tooltip } from '../ui';
+import { BetaMark, isBeta, Row, Tooltip } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { RowActions } from '../sidebar/RowActions';
 import { preload } from '../host/preload';
@@ -38,8 +38,9 @@ export function MasterRow({ projectId, nested }: { projectId: string; nested: bo
   }
   return (
     <Row variant="list" size="sm" title={leadName} leading={<Network aria-hidden />} selected={active} accent={active}
-      {...(c.poppedViewId || (counts !== null && counts.open > 0) ? { meta: (
+      {...(c.poppedViewId || (counts !== null && counts.open > 0) || isBeta(MASTER_CHAT.labId) ? { meta: (
         <span className="inline-flex items-center gap-1.5">
+          <BetaMark labId={MASTER_CHAT.labId} narrow />
           {c.poppedViewId ? <Tooltip bare label="Open in its own window"><PictureInPicture2 aria-label="Open in its own window" data-popped-mark className="size-icon-status shrink-0 text-sidebar-subtle-foreground" /></Tooltip> : null}
           {counts !== null && counts.open > 0 ? <OpenCount n={counts.open} scope="project" /> : null}
         </span>

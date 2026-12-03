@@ -2,7 +2,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { Network, PictureInPicture2 } from 'lucide-react';
 import { useActions, useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
-import { Row, Tooltip } from '../ui';
+import { BetaMark, Row, Tooltip } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
 import { RowActions } from '../sidebar/RowActions';
 import { preload } from '../host/preload';
@@ -38,7 +38,7 @@ export function AppMasterRow() {
     <Row variant="list" size="md" title={label} leading={<Network aria-hidden />} selected={active} accent={active}
       rootProps={{ 'data-menu-open': c.menuOpen || undefined } as never}
       trailing={<RowActions inRow label="Chat actions" menuOpen={c.menuOpen} onMenuOpenChange={c.setMenuOpen} dotsRef={c.dots} entries={() => c.entries(active)} />}
-      meta={<span className="inline-flex items-center gap-1.5 text-xs text-sidebar-subtle-foreground">{c.poppedViewId ? <Tooltip bare label="Open in its own window"><PictureInPicture2 aria-label="Open in its own window" data-popped-mark className="size-icon-status shrink-0" /></Tooltip> : null}{n > 0 ? <OpenCount n={n} scope="all" /> : C.scope}</span>}
+      meta={<span className="inline-flex items-center gap-1.5 text-xs text-sidebar-subtle-foreground"><BetaMark labId={MASTER_CHAT.labId} narrow />{c.poppedViewId ? <Tooltip bare label="Open in its own window"><PictureInPicture2 aria-label="Open in its own window" data-popped-mark className="size-icon-status shrink-0" /></Tooltip> : null}{n > 0 ? <OpenCount n={n} scope="all" /> : C.scope}</span>}
       onClick={() => { if (c.poppedViewId) void preload().views.focus(c.poppedViewId); else void actions.openAppMaster(); }}
       controlProps={{ 'data-app-master-row': '', 'data-roving': 'nav', 'aria-description': C.hover, ...(c.poppedViewId ? { 'data-popped': '' } : {}), ...c.rowProps, ...(ceoId !== null ? { onDoubleClick: () => c.setRenaming(true) } : {}) }} />
   );
