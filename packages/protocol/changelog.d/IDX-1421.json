@@ -1,6 +1,0 @@
-{
-  "fixed": [
-    "In Run without asking, the quiet line a command leaves after it ran without a card is now neutral: no \"Serious\" and no red shield, since nothing waited for you. Risk words stay on cards that wait.",
-    "Open log on an agent a chat started shows its STATUS.log inside the app, under its row, instead of opening the Mac's Console. Refresh, Copy, or Show in Finder."
-  ]
-}

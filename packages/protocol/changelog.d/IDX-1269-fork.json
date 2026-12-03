@@ -1,7 +1,0 @@
-{
-  "headline": "Fork and go back work whatever agent runs the chat",
-  "new": [
-    "Fork is now in the chat menu for every agent. Where the agent cannot copy a chat itself (Gemini, Grok, Cursor, Kimi, OpenCode, DeepSeek Harness, Antigravity), it opens a new chat on the same agent with a summary of this one in the message box; nothing is sent until you press Enter.",
-    "Rewind on an agent that cannot go back in a conversation now offers Start a new chat from here: a new chat on the same agent with everything before that message and the message itself in the box. Files can be put back with the reply snapshot below it."
-  ]
-}

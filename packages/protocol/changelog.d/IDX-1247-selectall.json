@@ -1,9 +1,0 @@
-{
-  "headline": "⌘A selects the text you are typing",
-  "fixed": [
-    "⌘A in the message box, and in any other text field, selects all of its text again."
-  ],
-  "behind": [
-    "Edit ▸ Select All is the system's own item; a terminal still selects its whole scrollback with ⌘A."
-  ]
-}

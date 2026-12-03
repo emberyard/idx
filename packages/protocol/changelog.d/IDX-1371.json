@@ -1,7 +1,0 @@
-{
-  "headline": "Ollama running on this Mac shows up in the model picker with no setup",
-  "improved": [
-    "When Ollama is running on this Mac and you have no Ollama account yet, the model picker shows an \"Ollama (local)\" group with its installed chat models. Picking one adds the account for you and starts using that model. IDX only asks the local server for its list when the picker opens; nothing is downloaded. Turn it off in Settings › Agents and accounts › Show local models when Ollama is running.",
-    "A custom endpoint account set to Local on this Mac (the Ollama preset) shows every model the local server lists, with its size, parameters, quantisation and context, without typing their names. Models saved on the account still show; models that only make embeddings are left out. If the server is not running, the saved models show with a line saying so. Nothing is downloaded."
-  ]
-}

@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "A live suite that fails in a busy parallel run is rerun alone and must pass twice in a row, and that rescue is printed and saved next to the run log."
-  ]
-}

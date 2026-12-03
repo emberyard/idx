@@ -1,7 +1,0 @@
-{
-  "headline": "What's new heads each version with its date and a short written summary.",
-  "fixed": [
-    "Each version in What's new starts with its date and one summary line, written by hand.",
-    "Diagnostics says when the background service last stopped and why, on one line."
-  ]
-}

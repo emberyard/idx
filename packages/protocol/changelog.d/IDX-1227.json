@@ -1,5 +1,0 @@
-{
-  "fixed": [
-    "On a phone, code in a diff stays monospaced, unchanged line numbers stay quiet, and a failing pull request keeps send and re-run on the card."
-  ]
-}

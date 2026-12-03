@@ -1,9 +1,0 @@
-{
-  "headline": "The usage-limit card shows for every agent",
-  "new": [
-    "When Kimi, OpenCode, DeepSeek Harness or Antigravity in the chat view stops at a usage or rate limit, the chat shows the limit card with Switch agent, like Claude, Codex, Gemini, Grok and Cursor."
-  ],
-  "behind": [
-    "DeepSeek's documented 402 (no balance left) and 429 (rate limit) errors now count as a limit."
-  ]
-}

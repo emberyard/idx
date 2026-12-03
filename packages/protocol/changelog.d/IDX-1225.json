@@ -1,9 +1,0 @@
-{
-  "headline": "Settings opens below the window controls and keeps one readable column on wide screens.",
-  "improved": [
-    "The usage line in the sidebar reads \"88% used\" and the full sentence is on hover.",
-    "Removing a project shows its whole folder on one line.",
-    "A chat with no new output sits under \"Stuck\" with its Stop button showing.",
-    "The Projects page has its heading back, and the first tab is called Active."
-  ]
-}

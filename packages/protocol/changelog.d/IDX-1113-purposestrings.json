@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "The iPhone app's TestFlight upload was refused because the microphone and photo-library purpose strings were missing; both are now set for the stable and Nightly apps, with a test that checks them."
-  ]
-}

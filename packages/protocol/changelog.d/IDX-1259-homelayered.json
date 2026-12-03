@@ -1,7 +1,0 @@
-{
-  "headline": "New chat lines up as one block on a big window",
-  "fixed": [
-    "The greeting is left-aligned with the message box, and the block starts near the top instead of the middle.",
-    "On a big window the box is about 1,180 px wide and Needs you, Working now and Recent results sit in three columns exactly under it, without lines between them."
-  ]
-}

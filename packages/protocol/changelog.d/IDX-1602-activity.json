@@ -1,8 +1,0 @@
-{
-  "headline": "Activity is three tabs: Usage, Limits, Time",
-  "fixed": [
-    "Usage: four numbers (output tokens first, cost last and said to be a list-price estimate on a plan), one table you can switch between account, agent, model, project, thread of work and chat, and replies per day.",
-    "Limits: one table of accounts grouped by agent, with how much is used, when it resets, the other windows and the state in words; under it, how much was used before each of the last eight resets.",
-    "A new range control: Today, 7 days, 30 days, This month, All time and one calendar for a custom range with Apply and Cancel. Figures stay on screen while they refresh, and a failed refresh says so in one line."
-  ]
-}

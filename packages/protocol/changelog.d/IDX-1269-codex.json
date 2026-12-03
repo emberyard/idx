@@ -1,7 +1,0 @@
-{
-  "headline": "Codex checked against a real Codex; the daily agent check proves Ask first",
-  "behind": [
-    "The Codex chat was run for the first time against a real Codex (0.171.0): reply, read, a write behind an approval card, stop, resume and fork all worked.",
-    "The daily real-agent check now includes Codex in a read-only sandbox, and an Ask-first check on Grok: a file made for the test must not be deleted without an approval request."
-  ]
-}

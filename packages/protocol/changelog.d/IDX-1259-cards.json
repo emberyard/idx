@@ -1,8 +1,0 @@
-{
-  "headline": "Approval, question and form cards stand apart from the chat",
-  "improved": [
-    "Approval, question and form cards are raised cards with a coloured stripe on the left and the risk in words at the top, so they never read like a message.",
-    "The command sits in a code box that wraps and scrolls, so a long command is never cut off; Copy is a small icon inside it.",
-    "Each card has one main button on the right, with Deny or the other choices beside it."
-  ]
-}

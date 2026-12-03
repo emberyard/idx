@@ -1,9 +1,0 @@
-{
-  "headline": "Activity says which chats it covers",
-  "new": [
-    "Activity now says it covers chats run in this app, and how many chats the agents saved on this Mac. One click opens them under Projects, Saved on this Mac."
-  ],
-  "fixed": [
-    "The tools that search a project's chats now say they cover chats run in this app, and name the tools for chats other agents saved on this Mac. Every list of supported agents now names all eight."
-  ]
-}

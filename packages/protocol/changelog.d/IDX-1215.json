@@ -1,8 +1,0 @@
-{
-  "headline": "The chat header keeps the chat's name and holds its controls in fixed places.",
-  "behind": [
-    "A file card shows the reply's line count once, in its header. An edit step shows its own count only when you point at it.",
-    "A chat that needs an answer stays in its project list, with the mark only in Needs you.",
-    "While a chat waits on you, the terminal button stays in its place, visibly dimmed, and says why on hover."
-  ]
-}

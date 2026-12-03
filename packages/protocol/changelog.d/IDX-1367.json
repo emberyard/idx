@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "Live scripts wait on a condition instead of a fixed pause in 11 places, and the fixed-pause scan now runs on every change, not only in the daily run."
-  ]
-}

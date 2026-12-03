@@ -1,8 +1,0 @@
-{
-  "headline": "A quieter thread",
-  "fixed": [
-    "A shortened chat is one divider in the thread, in plain words, instead of a floating line above the message box.",
-    "The bright rule above the message box is gone.",
-    "New chat no longer shows the Run without asking sentence on its own; it appears once when you choose that mode there."
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "fixed": [
-    "The sidebar list of a chat's sub-agents now lists every running agent, including ones resumed after a restart, so its rows agree with its running count.",
-    "Sub-agent and background job rows carry plain names: a general agent is named by its task, not 'Agent', and a job is never named by a status echo or a time limit.",
-    "A running row says 'under 1m' instead of a frozen 'Running · 0s'.",
-    "The agents card says how many are done once."
-  ]
-}
