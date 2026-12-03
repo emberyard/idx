@@ -247,7 +247,7 @@ export interface RpcMap {
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
   'session.promoteQueued': { params: { sessionId: string; messageId: string }; result: { state: 'now' | 'read'; messageId: string } };
-  /** ticket 665: take back every queued message; `redirect` sends them again at once, each as its own message (IDX-1626), `stop` stops the turn and returns them. */
+  /** ticket 665: take back every queued message; `redirect` sends them again at once, each as its own message (ticket 1626), `stop` stops the turn and returns them. */
   'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
   /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
