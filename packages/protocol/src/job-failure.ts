@@ -49,7 +49,7 @@ export function endedByRestartText(error: string | undefined, restartWords: read
  * another server's tool reads "Using <server> tool". Returns null for a tool that is not an MCP tool (its own title applies).
  */
 export function plainMcpStep(name: string): string | null {
-  const m = /^mcp__(.+?)__(.+)$/.exec(name.trim()) ?? /^mcp_([a-z0-9-]+?)_(.+)$/i.exec(name.trim());
+  const m = /^mcp__(.+?)__(.*)$/.exec(name.trim()) ?? /^mcp_([a-z0-9-]+?)_(.+)$/i.exec(name.trim());
   if (!m) return null;
   const server = m[1]!;
   const tool = m[2]!;

@@ -226,7 +226,7 @@ describe('ticket 393: Background work', () => {
     renderWithIdx(<Both />, { state: state([task({ status: 'completed' })]) });
     expect(screen.queryByTestId('background-work')).toBeNull();
   });
-  it('IDX-644: a failed job stays in its own chat as a failed row with its last line, next to the running count, until dismissed', async () => {
+  it('IDX-1627: a failed job nobody must act on is a quiet "Failed" mark: counted nowhere, no amber, no Needs you, dismissable', async () => {
     useDismissedJobs.setState({ ids: [] });
     const s = state([task({ status: 'failed', endedAt: Date.now() - 120_000, error: 'exit code 1' }), task({ taskId: 'b', toolUseId: 'toolu_B', description: 'Encode 720p proxies' })]);
     expect(failedJobs(s.messages.s1).map((t) => t.taskId)).toEqual(['a']);
@@ -237,25 +237,50 @@ describe('ticket 393: Background work', () => {
     const strip = screen.getByTestId('bgboth');
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 running');
     await openJobs(user);
-    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
+    expect(strip.querySelector('[data-bg-failed-count]')).toBeNull(); // not counted
     const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(row).toHaveAttribute('data-bg-failed');
+    expect(row).toHaveAttribute('data-bg-quiet');
+    expect(row).not.toHaveAttribute('data-attention');
+    expect(row.querySelector('[data-bg-needs-you]')).toBeNull();
     expect(row.querySelector('[data-bg-state]')).toHaveTextContent('Failed');
+    expect(row.querySelector('[data-bg-state]')?.className).not.toContain('danger');
+    expect(row.querySelector('[data-bg-tell]')).toBeNull();
     expect(row).toHaveTextContent('Upload the raw files');
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('ended 2m ago');
     await waitFor(() => expect([...row.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent)).toEqual(['KeyError: channel_id']));
     expect(asked.filter((p) => (p as { taskId: string }).taskId === 'a')).toHaveLength(1); // read once: a failed job's output does not change
     await user.click(within(row).getByRole('button', { name: 'Dismiss: Upload the raw files' }));
     expect(strip.querySelector('[data-bg-job="a"]')).toBeNull();
-    expect(screen.getByTestId('bgboth').querySelector('[data-bg-failed-count]')).toBeNull();
     expect(useDismissedJobs.getState().ids).toEqual(['a']);
   });
-  it('IDX-644: with nothing running, a failed job alone still shows the card; its error line stands in when there is no output file', async () => {
+  it('IDX-1627: a failed job that needs the person shows one calm line and three choices; Tell the agent puts the name and last lines in the box and sends nothing', async () => {
+    useDismissedJobs.setState({ ids: [] });
+    const s = state([task({ status: 'failed', needsYou: true, endedAt: Date.now() - 120_000, error: 'exit code 1' })]);
+    const client = createFakeHost();
+    client.handlers['session.jobTail'] = () => ({ lines: ['Traceback (most recent call last):', 'KeyError: channel_id'] });
+    client.handlers['attention.dismiss'] = () => undefined;
+    const { user, store } = renderWithIdx(<Both />, { state: { ...s, projects: { p1: { id: 'p1', name: 'P' } }, sessions: { s1: { id: 's1', projectId: 'p1' } } } as never, client });
+    const strip = screen.getByTestId('bgboth');
+    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
+    await openJobs(user);
+    const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
+    expect(row).toHaveAttribute('data-attention', 'needs_you');
+    expect(row.querySelector('[data-bg-calm]')).toHaveTextContent(/failed and the agent is not working on it/);
+    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Tell the agent', 'View log', 'Dismiss']));
+    await user.click(within(row).getByRole('button', { name: 'Tell the agent' }));
+    await waitFor(() => expect(store.getState().composerInsert?.text).toMatch(/Upload the raw files[\s\S]*KeyError: channel_id/));
+    expect(client.calls.find((c) => c.method === 'session.send')).toBeUndefined(); // sends nothing
+    await user.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'attention.dismiss')).toBeDefined());
+    expect(useDismissedJobs.getState().ids).toEqual(['a']);
+  });
+  it('IDX-644: with nothing running, a quiet failed job alone still shows its row (not counted); its error line stands in when there is no output file', async () => {
     useDismissedJobs.setState({ ids: [] });
     const { user } = renderWithIdx(<Both />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
     const strip = screen.getByTestId('bgboth');
-    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
-    expect(strip.querySelector('[data-bg-summary]')).not.toHaveTextContent('running');
+    expect(strip.querySelector('[data-bg-failed-count]')).toBeNull();
+    expect(strip.querySelector('[data-bg-summary]')).toBeNull(); // a quiet failure alone never puts a line in the thread
     await openJobs(user);
     expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');
     expect(strip.querySelector('[data-bg-job="z"]')).toBeNull();

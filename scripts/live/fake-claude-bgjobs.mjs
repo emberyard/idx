@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // A fake `claude` for the background-jobs live check (IDX-398 / IDX-399 / IDX-403). Speaks the Agent SDK's stream-json protocol well
 // enough for IDX's real Claude driver (initialize, replayed user message, tool call, result); never signs in, never calls a model.
+//  - `!bgjobwork <exit> <steps>`: the same job, but the turn keeps working until it ends (IDX-1627: the agent reads the result, nothing needs the person).
 //  - `!bgjob <exit> <steps>`: a Bash call with run_in_background (the SDK's own task: task_started, then task_notification when it ends).
 //    A real child process writes "step i/N, P%, ETA Ns" lines to the SDK-style output file, then exits with <exit>.
 //  - `!detach <steps>`: a Bash call `cd <cwd> && nohup node upload.mjs > upload.log 2>&1 & echo $!` that the fake really runs detached
@@ -64,9 +65,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     send({ type: 'result', subtype: 'success', is_error: false, duration_ms: 5, duration_api_ms: 5, num_turns: 1, result: reply, session_id: sessionId, total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }, modelUsage: {}, permission_denials: [], uuid: randomUUID() });
     state('idle');
   };
-  const bg = /^!bgjob\s+(\d+)\s+(\d+)/.exec(prompt);
+  const bg = /^!bgjob(work)?\s+(\d+)\s+(\d+)/.exec(prompt); // `!bgjobwork`: the turn keeps working until the job ends (the agent is there to read the result)
   if (bg) {
-    const code = Number(bg[1]); const steps = Number(bg[2]);
+    const code = Number(bg[2]); const steps = Number(bg[3]); const holdTurn = bg[1] === 'work';
     const taskId = `bg${++n}${randomUUID().slice(0, 6)}`; const toolId = `toolu_${taskId}`;
     const out = join(tasksDir, `${taskId}.output`);
     writeFileSync(out, '');
@@ -79,8 +80,9 @@ createInterface({ input: process.stdin }).on('line', (line) => {
     child.on('exit', (c) => {
       send({ type: 'system', subtype: 'task_notification', task_id: taskId, tool_use_id: toolId, status: c === 0 ? 'completed' : 'failed', output_file: out, summary: c === 0 ? 'pull2.py finished' : `pull2.py exited with code ${c}`, uuid: randomUUID(), session_id: sessionId });
       log({ event: 'bgjob-exit', taskId, code: c });
+      if (holdTurn) finish('the pull ended; I read its result');
     });
-    finish('started the pull in the background');
+    if (!holdTurn) finish('started the pull in the background');
     return;
   }
   const det = /^!detach\s+(\d+)/.exec(prompt);

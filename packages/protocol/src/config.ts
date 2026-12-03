@@ -5933,7 +5933,7 @@ export const PLAIN_TOOLS = {
     idx_alerts_set: 'Changing alerts', idx_undo: 'Undoing a change', idx_team_lead: 'Finding the team lead', idx_chat_open: 'Showing a chat',
     idx_chat_create: 'Starting a chat', idx_chat_send: 'Sending a message to a chat', idx_chat_interrupt: 'Stopping a chat', idx_chat_archive: 'Archiving a chat',
     idx_chat_rename: 'Renaming a chat', idx_chat_set: 'Changing a chat', idx_job_stop: 'Stopping a background job', idx_approval_answer: 'Answering an approval',
-    idx_browser: 'Using the browser',
+    idx_browser: 'Using the browser', idx_chats_search: 'Searching chats', idx_chats_read: 'Reading a chat',
   } as Readonly<Record<string, string>>,
   /** The server of the app's own tools (`mcp__idx__idx_chat_wait`). */
   ownServer: 'idx',

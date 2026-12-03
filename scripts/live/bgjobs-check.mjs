@@ -8,9 +8,11 @@
 //   A  an SDK background shell (run_in_background) that exits 0: the Background work row has the plain name ("pull2 · all"),
 //      the raw command only on hover, the last line of its output, a bar, "n of m" and ETA. When it ends while another chat is
 //      in front: the quiet New reply mark (host `done`), NOT Needs you, and no notification ("Notify when a chat finishes" is off).
-//   B  the same job exiting 1: Needs you (error) with "Background job failed: python3 pull2.py --all" in the rail, and one notification
-//      saying that line.
-//      IDX-686: a later send that finishes a normal turn clears that item.
+//   B  the same job exiting 1 on an IDLE chat nobody wakes (IDX-1627): Needs you (error) with "pull2 · all failed and the agent is not working on
+//      it." in the rail, one notification saying that line, and in the chat the amber row with Tell the agent / View log / Dismiss.
+//      IDX-686: a later send that finishes a normal turn clears that item (the row stays as a quiet Failed mark).
+//   B2 (IDX-1627) the same job exiting 1 while the chat is WORKING (the agent reads the result): a quiet "Failed" mark on the job row, no Needs you,
+//      no failed count, no notification.
 //   C  "Notify when a chat finishes" on: a job that finishes notifies once ("Finished"), still not Needs you.
 //   D  a detached job (`nohup node upload.mjs > upload.log 2>&1 & echo $!`, no SDK task at all): listed in Background work, its log tailed,
 //      the "Started with &" note on hover; when its process is gone it reads "Background job ended … its exit code is not known", quiet mark.
@@ -30,7 +32,7 @@ mkdirSync(BIN, { recursive: true });
 mkdirSync(join(DIR, 'home'), { recursive: true });
 writeFileSync(join(BIN, 'claude'), `#!${process.execPath}\n${readFileSync(join(ROOT, 'scripts/live/fake-claude-bgjobs.mjs'), 'utf8').replace(/^#!.*\n/, '')}`);
 chmodSync(join(BIN, 'claude'), 0o755);
-const ENV = { IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
+const ENV = { IDX_JOB_FAILURE_WAIT_MS: '1500', IDX_FAKE_DRIVER: '0', IDX_CLAUDE_PATH: join(BIN, 'claude'), FAKE_CLAUDE_LOG: join(DIR, 'fake-claude.jsonl'), PATH: `${BIN}:/usr/bin:/bin:/usr/sbin:/sbin` };
 
 let run;
 let host;
@@ -118,12 +120,20 @@ try {
     const before = (await notes()).length;
     await openChat(other.id);
     const err = await until('job failure', async () => { const x = await attn(b); return x?.kind === 'error' ? x : null; }, 20000).catch(() => null);
-    check('B: a failed job is Needs you (error) with its line', err?.summary === 'Background job failed: python3 pull2.py --all', err);
+    check('B: a failed job on an idle chat nobody wakes is Needs you (error) with its calm line', err?.summary === 'pull2 · all failed and the agent is not working on it.' && err?.jobId === id, err);
     const nr = await until('needs row', () => needsRow(b), 8000).catch(() => null);
     // The failure is one mark on its own chat row and the attention record; the sidebar has no second Needs you inbox (IDX-1221).
-    check('B: the failure is the attention record, not a second sidebar inbox', nr?.reason === 'error' && err?.kind === 'error' && /Background job failed: python3 pull2\.py --all/.test(err?.summary ?? ''), { nr, err });
+    check('B: the failure is the attention record, not a second sidebar inbox', nr?.reason === 'error' && err?.kind === 'error' && /pull2 · all failed and the agent is not working on it\./.test(err?.summary ?? ''), { nr, err });
     const n = await until('notification', async () => { const all = await notes(); return all.length > before ? all.slice(before) : null; }, 8000).catch(() => []);
-    check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /Background job failed: python3 pull2\.py --all/.test(n[0]?.body ?? ''), n);
+    check('B: one notification, with the failure line (not "Stopped with an error")', n.length === 1 && /pull2 · all failed and the agent is not working on it\./.test(n[0]?.body ?? ''), n);
+    // IDX-1627: in its own chat the row is the amber Needs you row with the three choices.
+    await openChat(b.id);
+    const need = await until('needs-you job row', async () => {
+      const x = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { attn: r.getAttribute('data-attention'), buttons: [...r.querySelectorAll('button')].map((b) => b.textContent.trim()), count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null, calm: r.querySelector('[data-bg-calm]')?.textContent ?? null } : null; })()`);
+      return x && x.attn === 'needs_you' ? x : null;
+    }, 12000).catch(() => null);
+    check('B: IDX-1627 its own chat shows the amber row: one calm line, Tell the agent, View log, Dismiss, and "1 failed"', !!need && ['Tell the agent', 'View log', 'Dismiss'].every((w) => need.buttons.includes(w)) && need.count === '1 failed' && /failed and the agent is not working on it/.test(need.calm ?? ''), need);
+    await openChat(other.id);
     await host.call('session.send', { id: b.id, input: { text: 'ok, carry on' } });
     await calm(b);
     const afterTurn = await until('error cleared', async () => { const x = await attn(b); return x?.kind === 'error' ? null : (x ?? { kind: null }); }, 8000).catch(() => null);
@@ -134,11 +144,29 @@ try {
     await openChat(b.id);
     const fr = await until('failed row in its own chat', async () => { const r = await row(id); return r && r.tail.length > 0 ? r : null; }, 12000).catch(() => null);
     const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
-    check('B: IDX-644 its own chat shows the job row as Failed, with its last line and "1 failed"', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === '1 failed' && fr.name === 'pull2 · all' && fr.tail.length === 1, { fr, failedRow });
+    check('B: IDX-644 / IDX-1627 once handled, the job row stays as a quiet Failed mark with its last line, and is no longer counted', !!fr && failedRow?.failed === true && failedRow.state === 'Failed' && failedRow.count === null && fr.name === 'pull2 · all' && fr.tail.length === 1, { fr, failedRow });
     await M.eval(`document.querySelector('[data-bg-region] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
     await until('failed row dismissed', async () => (await row(id)) === null ? true : null, 4000);
     check('B: IDX-644 Dismiss removes the failed row', (await row(id)) === null);
     await host.call('attention.dismiss', { sessionId: b.id });
+  });
+
+  await section('B2', async () => {
+    const w = await chat();
+    await openChat(w.id);
+    const before = (await notes()).length;
+    await send(w, '!bgjobwork 1 4');
+    const id = await sdkTask(w);
+    await until('job row', () => row(id), 10000);
+    check('B2: the chat is working while the job runs', (await status(w)) === 'working', await status(w));
+    await calm(w);
+    await sleep(2500); // longer than the host\'s wait for the agent: nothing may come after it
+    const failedRow = await M.eval(`(() => { const r = document.querySelector('[data-bg-region] [data-bg-job="${id}"]'); return r ? { failed: r.hasAttribute('data-bg-failed'), quiet: r.hasAttribute('data-bg-quiet'), attn: r.getAttribute('data-attention'), state: r.querySelector('[data-bg-state]')?.textContent ?? null, needs: !!r.querySelector('[data-bg-needs-you]'), count: document.querySelector('[data-testid=background-work] [data-bg-failed-count]')?.textContent ?? null } : null; })()`);
+    check('B2: IDX-1627 a failed job whose agent was working is a quiet Failed mark: not amber, not Needs you, not counted', !!failedRow && failedRow.failed && failedRow.quiet && failedRow.attn === null && failedRow.state === 'Failed' && !failedRow.needs && failedRow.count === null, failedRow);
+    check('B2: no attention item, no Needs you row in the sidebar', (await attn(w))?.kind !== 'error' && (await needsRow(w)) === null, await attn(w));
+    check('B2: no notification for it', (await notes()).length === before, (await notes()).slice(before));
+    await M.eval(`document.querySelector('[data-bg-region] [data-bg-job="${id}"] [data-bg-dismiss]')?.click()`);
+    await until('failed row dismissed', async () => (await row(id)) === null ? true : null, 4000);
   });
 
   await section('C', async () => {
