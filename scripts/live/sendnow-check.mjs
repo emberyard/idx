@@ -302,7 +302,7 @@ try {
   await calm(rg);
 
   // ---------- 3c. IDX-1626: two messages with different pictures, sent together, stay two messages ----------
-  // Rahul's report: message A (text + 6 pictures) and B (text + 2) were queued, then sent now: the agent got ONE message "A --- B" with all 8 pictures.
+  // The report: message A (text + 6 pictures) and B (text + 2) were queued, then sent now: the agent got ONE message "A --- B" with all 8 pictures.
   {
     const png = (n) => { const b = Buffer.alloc(n, 7); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); return b; };
     const pic = (name, n) => { const f = join(DIR, `${name}.png`); writeFileSync(f, png(n)); return f; };
