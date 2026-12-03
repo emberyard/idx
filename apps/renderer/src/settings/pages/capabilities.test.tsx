@@ -47,7 +47,7 @@ describe('What IDX can do', () => {
     expect(row('subagents')).toHaveAttribute('data-capability-state', 'always');
     expect(row('lan')).toHaveAttribute('data-capability-state', 'off');
     expect(row('away-address')).toHaveAttribute('data-capability-state', 'off');
-    expect(row('run-chats')).toHaveAttribute('data-capability-state', 'off');
+    expect(row('run-chats')).toHaveAttribute('data-capability-state', 'on');
     // Ticket 1383: on when nothing is stored.
     for (const id of ['codex', 'smart-titles', 'rules-extra', 'limit-continue', 'shortcut-hints']) expect(row(id), id).toHaveAttribute('data-capability-state', 'on');
     // IDX-1334: "Act for me" and "Change settings" do nothing for an agent, so they are not listed as switches.

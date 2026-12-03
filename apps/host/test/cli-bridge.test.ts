@@ -688,7 +688,7 @@ describe('IDX-932 CLI control surface (host side)', () => {
 
   it('Settings state: every group with its switch and default; the command registers the server once, for the user, pinned to this data folder', () => {
     const st = r.bridge.state();
-    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', true, true], ['settings', true, true], ['chats', false, true], ['dangerous', false, true], ['memory', true, true], ['orchestrate', true, true]]);
+    expect(st.groups?.map((g) => [g.id, g.on, g.isDefault])).toEqual([['read', true, true], ['chatText', true, true], ['settings', true, true], ['chats', true, true], ['dangerous', false, true], ['memory', true, true], ['orchestrate', true, true]]);
     expect(st.tools.map((t) => t.name)).toEqual(CONTROL_TOOLS.map((t) => t.name));
     expect(st.command).toBe("claude mcp add idx --scope user -e ELECTRON_RUN_AS_NODE=1 -- '/App/IDX' '/App/mcp/bin.js' --data-dir '/data'");
     expect(cliBridgeCommand({ dataDir: "/d'x", execPath: '/usr/bin/node', binPath: '/b.js', embedded: false })).toBe("claude mcp add idx --scope user -- '/usr/bin/node' '/b.js' --data-dir '/d'\\''x'");
@@ -842,19 +842,44 @@ describe('IDX-1271 orchestration over the agent server', () => {
       expect(r.settings.get().mcpControlChats).toBeUndefined();
       expect(await ok(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'status?' }))).toMatchObject({ chatId: 's2' });
       expect(await ok(asM('s1', 'idx_worker_start', { cli: 'claude', task: 'Check', accountId: 'personal' }))).toMatchObject({ status: 'started' });
+      // IDX-1646: Run chats ships On, so an ordinary chat may send too; an explicit Off from the person is refused for both.
+      expect(await ok(asM('s2', 'idx_chat_send', { chatId: 's1', text: 'x' }))).toMatchObject({ chatId: 's1' });
+      r.settings.set({ mcpControlChats: false });
       expect(await err(asM('s2', 'idx_chat_send', { chatId: 's1', text: 'x' }), 'switch_off')).toContain('Run chats');
+      expect(await err(asM('s1', 'idx_chat_send', { chatId: 's2', text: 'x' }), 'switch_off')).toContain('Run chats');
     });
 
-    it('ticket 1628: with CEO and Team Lead Off the coordinator and work-list tools are not offered and refuse a call; ordinary tools stay; On brings them back', async () => {
+    it('ticket 1628, IDX-1646: with CEO and Team Lead Off only the Team Lead tool is not offered and it refuses a call; every other tool stays; On brings it back', async () => {
       let on = false;
       const bo = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: (c) => role[c] ?? null, masterOn: () => on });
       const names = () => bo.state().tools.map((t) => t.name);
-      for (const n of ['idx_work_list', 'idx_work_add', 'idx_ask_note', 'idx_decision_note', 'idx_team_lead']) expect(names()).not.toContain(n);
-      expect(names()).toContain('idx_chat_send');
-      const refused = await bo.call('idx_work_list', {}, 's1', id.token('s1'));
+      expect(names()).not.toContain('idx_team_lead');
+      for (const n of ['idx_work_list', 'idx_work_add', 'idx_ask_note', 'idx_decision_note', 'idx_chat_send']) expect(names()).toContain(n);
+      const refused = await bo.call('idx_team_lead', { projectId: P1 }, 's1', id.token('s1'));
       expect(refused.ok).toBe(false);
       on = true;
-      for (const n of ['idx_work_list', 'idx_work_add', 'idx_ask_note', 'idx_decision_note', 'idx_team_lead']) expect(names()).toContain(n);
+      expect(names()).toContain('idx_team_lead');
+    });
+
+    it('IDX-1646: with CEO and Team Lead Off an ordinary chat keeps every chat, worker and overview tool by default; only the Team Lead tool is not offered', async () => {
+      const bo = new CliBridge({ ...(b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d, masterOf: () => null, masterOn: () => false });
+      const names = bo.state().tools.map((t) => t.name);
+      const only = new Set(MASTER_CHAT.offTools);
+      for (const t of CONTROL_TOOLS) expect(names.includes(t.name), t.name).toBe(!only.has(t.name));
+      for (const n of ['idx_chat_create', 'idx_chat_send', 'idx_chat_status', 'idx_chat_wait', 'idx_chats_list', 'idx_brief', 'idx_overview', 'idx_swarm', 'idx_worker_start', 'idx_worker_stop', 'idx_worker_note', 'idx_worker_review', 'idx_workers']) expect(names, n).toContain(n);
+      expect(bo.state().groups?.find((g) => g.id === 'chats')).toMatchObject({ on: true, isDefault: true });
+      expect(await ok(bo.call('idx_chat_send', { chatId: 's1', text: 'hi' }, 's2', id.token('s2')))).toMatchObject({ chatId: 's1' });
+      expect((await bo.call('idx_chat_status', { chatId: 's1' }, 's2', id.token('s2'))).ok).toBe(true);
+      expect(await ok(bo.call('idx_worker_start', { cli: 'claude', task: 'Check', accountId: 'personal' }, 's2', id.token('s2')))).toMatchObject({ status: 'started' });
+      // IDX-1646: the work list and the asks work for an ordinary chat; only the tool that makes a Team Lead chat says so in plain words
+      expect((await bo.call('idx_work_list', {}, 's2', id.token('s2'))).ok).toBe(true);
+      expect(await ok(bo.call('idx_work_add', { title: 'A thing to track' }, 's2', id.token('s2')))).toMatchObject({ title: 'A thing to track', changed: true });
+      expect((await bo.call('idx_work_update', { id: 'w-test', title: 'Renamed' }, 's2', id.token('s2'))).ok).toBeDefined();
+      expect(await err(bo.call('idx_team_lead', { projectId: P1 }, 's2', id.token('s2')), 'not_allowed')).toBe(MASTER_CHAT.copy.notEnabled);
+      // the person's stored Off wins over the new default
+      r.settings.set({ mcpControlChats: false });
+      expect(bo.state().groups?.find((g) => g.id === 'chats')).toMatchObject({ on: false, isDefault: false });
+      expect(await err(bo.call('idx_chat_send', { chatId: 's1', text: 'hi' }, 's2', id.token('s2')), 'switch_off')).toContain('Run chats');
     });
 
     it('a switch the person set to Off still wins, and the titles switch is not overridden', async () => {
@@ -886,6 +911,7 @@ describe('IDX-1271 orchestration over the agent server', () => {
       beforeEach(() => {
         r.app.asksSvc = new AsksService({
           db: env.deps.db, now: env.deps.now, allowed: () => true, scopeOf: (c) => (role[c] === 'project' ? P1 : role[c] === 'all' ? '*' : null), projectName: () => 'Alpha project',
+          ordinaryScopeOf: (c) => r.app.sessions.find((x) => x.id === c)?.projectId ?? null,
           messages: (c) => r.app.msgs[c] ?? [], item: () => undefined, chatExists: (c) => r.app.sessions.some((x) => x.id === c), changed: () => undefined,
         });
         r.app.msgs.s1 = [
@@ -937,10 +963,12 @@ describe('IDX-1271 orchestration over the agent server', () => {
         expect(((await ok(asM('s1', 'idx_asks_list', {}))).decisions as { project: unknown[] }).project).toHaveLength(0);
       });
 
-      it('only a coordinator chat keeps asks: an ordinary chat is refused, and one coordinator never reads or changes another\'s ask', async () => {
-        for (const [tool, a] of [['idx_ask_note', { text: 'x' }], ['idx_asks_list', {}], ['idx_decision_note', { text: 'x', who: 'inferred' }], ['idx_ask_update', { id: 'x', state: 'dropped' }]] as Array<[string, Record<string, unknown>]>) {
-          expect(await err(asM('s2', tool, a), 'not_allowed'), tool).toBe(MASTER_CHAT.asks.copy.notCoordinator);
-        }
+      it('IDX-1646: any verified chat keeps asks (an ordinary chat under its own project), an unknown caller is refused, and one chat never reads or changes another\'s ask', async () => {
+        r.app.msgs.s2 = [{ id: 'um2', sessionId: 's2', role: 'user', ts: 5, parts: [{ type: 'text', text: 'Please check the logs' }] }];
+        const mine = await ok(asM('s2', 'idx_ask_note', {}));
+        expect(mine).toMatchObject({ text: 'Please check the logs', state: 'open' });
+        expect((await ok(asM('s2', 'idx_asks_list', {}))).asks).toHaveLength(1);
+        expect(await err(bm.call('idx_asks_list', {}), 'not_verified')).toBe(ORCH_MCP.notVerified);
         const ask = await ok(asM('s1', 'idx_ask_note', { text: 'Mine' }));
         role = { s1: 'project', s3: 'all' };
         expect((await ok(asM('s3', 'idx_asks_list', {}))).asks).toEqual([]);
@@ -952,7 +980,8 @@ describe('IDX-1271 orchestration over the agent server', () => {
       });
     });
 
-    it('a tool outside the list (archive, rename, interrupt, open, set) is refused for a coordinator at default switches, as for an ordinary chat', async () => {
+    it('a tool outside the list (archive, rename, interrupt, open, set) is refused for a coordinator and an ordinary chat when the person set Run chats Off', async () => {
+      r.settings.set({ mcpControlChats: false });
       for (const [tool, args] of [['idx_chat_archive', { chatId: 's2' }], ['idx_chat_rename', { chatId: 's2', title: 'x' }], ['idx_chat_interrupt', { chatId: 's2' }], ['idx_chat_open', { chatId: 's2' }], ['idx_chat_set', { chatId: 's2', mode: 'ask' }]] as Array<[string, Record<string, unknown>]>) {
         expect(await err(asM('s1', tool, args), 'switch_off'), tool).toContain('Run chats');
         expect(await err(asM('s2', tool, args), 'switch_off'), tool).toContain('Run chats');
@@ -1408,6 +1437,7 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
     });
 
     it('only the Workers it started; the same validation; the account and the mode are not offered', async () => {
+      r.settings.set({ mcpControlChats: false });
       workers.push(row({ childId: 'w2', sessionId: 's2', mainId: 's3' }));
       expect(await err(as('s1', 'idx_worker_set', { workerId: 'w2', model: 'm-big' }), 'not_allowed')).toBe(ORCH_MCP.notYourWorker);
       expect(await err(as('s1', 'idx_worker_set', { workerId: 'w1', model: 'made-up' }), 'bad_input')).toContain('not a model');

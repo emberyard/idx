@@ -15,7 +15,7 @@ export interface WorkDeps {
   db: Db;
   now: () => number;
   log: (m: string, e?: unknown) => void;
-  /** The Labs switch `master.chat`. Off = every method answers empty or NotEnabled, nothing is written, the rows stay. */
+  /** The Labs switch `master.chat`. Off = nothing runs by itself (no check loop, no updates, no Home counts); the tool methods still answer (IDX-1646). Rows are never deleted. */
   allowed: () => boolean;
   /** The chat, or undefined when it is gone. */
   session: (id: string) => WorkSession | undefined;
@@ -119,7 +119,6 @@ export class WorkService {
   }
 
   private on(): boolean { return this.d.allowed(); }
-  private need(): void { if (!this.on()) throw new RpcError(RpcErrorCode.Conflict, M.copy.notEnabled, { code: 'not_enabled' }); }
 
   // ── derivation ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -216,8 +215,9 @@ export class WorkService {
 
   // ── reads ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+  // IDX-1646: the tool-facing methods (list, counts, find, get, create, update, link, unlink) answer whatever the Labs switch says; the switch only
+  // gates what runs by itself (the check loop, updates, the Home counts, adopting a Worker).
   list(p: MethodParams<'work.list'> = {}): WorkRow[] {
-    if (!this.on()) return [];
     const now = this.d.now();
     const needs = this.d.needs();
     const fin = this.fin();
@@ -276,7 +276,6 @@ export class WorkService {
 
   /** The ONE count every surface calls. `open` = not closed (the ones that need you are inside it), `needsYou` = state needs_you, `done` = closed. */
   counts(p: MethodParams<'work.counts'> = {}): WorkCounts {
-    if (!this.on()) return { open: 0, needsYou: 0, done: 0 };
     const now = this.d.now();
     const needs = this.d.needs();
     const fin = this.fin();
@@ -309,7 +308,6 @@ export class WorkService {
 
   /** Chats and items by words: item titles and tickets, plus the chat text index. Read-only. Chats with no item are included. */
   find(p: MethodParams<'work.find'>): WorkFindRow[] {
-    if (!this.on()) return [];
     const q = p.query.trim();
     if (q.length < M.limits.queryMinChars) return [];
     const limit = p.limit ?? M.limits.findDefault;
@@ -395,7 +393,6 @@ export class WorkService {
   // ── writes ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
   create(p: MethodParams<'work.create'>): WorkRow {
-    this.need();
     const title = p.title.trim();
     if (!title) throw new RpcError(RpcErrorCode.InvalidParams, M.copy.titleBlank);
     const open = (this.d.db.prepare('SELECT COUNT(*) AS n FROM work_items WHERE closed = 0').get() as { n: number }).n;
@@ -421,7 +418,6 @@ export class WorkService {
   }
 
   update(p: MethodParams<'work.update'>): WorkRow {
-    this.need();
     const item = this.itemOf(p.id);
     const by: WorkBy = p.by ?? 'person';
     const sets: string[] = [];
@@ -447,7 +443,6 @@ export class WorkService {
   }
 
   link(p: MethodParams<'work.link'>): WorkRow {
-    this.need();
     const item = this.itemOf(p.id);
     if (!this.d.session(p.sessionId)) throw new RpcError(RpcErrorCode.NotFound, M.copy.chatNotFound);
     const role = p.role ?? 'helper';
@@ -465,7 +460,6 @@ export class WorkService {
   }
 
   unlink(p: MethodParams<'work.unlink'>): WorkRow {
-    this.need();
     const item = this.itemOf(p.id);
     this.d.db.prepare('DELETE FROM work_item_chats WHERE work_item_id = ? AND session_id = ?').run(item.id, p.sessionId);
     this.d.db.prepare('UPDATE work_items SET updated_at = ? WHERE id = ?').run(this.d.now(), item.id);
@@ -474,7 +468,6 @@ export class WorkService {
 
   /** One item as a row (a tool reads it to decide what it may change). */
   get(id: string): WorkRow {
-    this.need();
     return this.row(this.itemOf(id), this.d.needs(), this.d.now(), true, this.fin());
   }
 

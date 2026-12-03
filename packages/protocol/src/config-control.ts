@@ -16,7 +16,7 @@ export const CONTROL_GROUPS = {
   read: { setting: 'mcpReadTools', default: true, label: 'Read', help: `Status, settings, projects, chats (no titles), jobs, approvals waiting, alerts and accounts (never keys).` },
   chatText: { setting: 'mcpReadChats', default: true, label: 'Chat titles and text', help: 'Adds chat titles, the last answer and what an approval asks for to what an agent reads.' },
   settings: { setting: 'mcpWriteSettings', default: true, label: 'Change settings', help: 'Change, reset and undo ordinary settings and alert choices. Every change shows below, with Undo.' },
-  chats: { setting: 'mcpControlChats', default: false, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
+  chats: { setting: 'mcpControlChats', default: true, label: 'Run chats', help: 'Start, message, stop, rename and archive chats, change their model or mode, stop jobs. Never deletes a chat.' },
   dangerous: { setting: 'mcpDangerous', default: false, label: 'Act for me', help: 'Answer approvals and questions, use Run without asking, and change approval, trust and program-path settings.' },
   // IDX-1271: suggestions only; nothing is remembered until the person keeps it, so it can ship on.
   memory: { setting: 'mcpProposeMemory', default: true, label: 'Suggest memories', help: 'An agent may suggest something for the app to remember. Nothing is kept until you keep it below.' },

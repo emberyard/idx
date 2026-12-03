@@ -406,25 +406,27 @@ describe('WorkService', () => {
   });
 
   describe('the switch (Labs master.chat)', () => {
-    it('Off: reads answer empty, writes are NotEnabled, nothing is written, rows stay; On again keeps them and records nothing for what happened meanwhile', () => {
+    it('IDX-1646 Off: the tools still list, find, add, update and link; nothing runs by itself (no updates, no Home counts), rows stay; On again records nothing for what happened meanwhile', () => {
       const { svc, chat, needs, state, db } = make();
       chat('a');
       const row = svc.create({ title: 'Kept', ownerChatId: 'a' });
       state.allowed = false;
       const count = (t: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
-      expect(svc.list({})).toEqual([]);
-      expect(svc.counts({})).toEqual({ open: 0, needsYou: 0, done: 0 });
-      expect(svc.find({ query: 'anything' })).toEqual([]);
+      expect(svc.list({}).map((r) => r.title)).toEqual(['Kept']);
+      expect(svc.counts({})).toMatchObject({ open: 1 });
+      expect(svc.get(row.id)).toMatchObject({ title: 'Kept' });
+      const added = svc.create({ title: 'Added while off' });
+      expect(svc.update({ id: added.id, title: 'Renamed', closed: false })).toMatchObject({ title: 'Renamed' });
+      expect(svc.link({ id: added.id, sessionId: 'a' }).chats.map((c) => c.sessionId)).toContain('a');
+      expect(svc.find({ query: 'Renamed' }).length).toBeGreaterThan(0);
+      // by itself: nothing
       expect(svc.updates({ since: 0 })).toEqual({ asOf: env.deps.now(), groups: [] });
-      for (const call of [() => svc.create({ title: 'x' }), () => svc.update({ id: row.id, closed: true }), () => svc.link({ id: row.id, sessionId: 'a' }), () => svc.unlink({ id: row.id, sessionId: 'a' }), () => svc.get(row.id)]) {
-        try { call(); expect.unreachable(); } catch (e) { expect(e).toMatchObject({ code: RpcErrorCode.Conflict, message: M.copy.notEnabled, data: { code: 'not_enabled' } }); }
-      }
+      expect(svc.countsByProject()).toEqual([{ projectId: null, open: 0, needsYou: 0, done: 0, working: 0, workingChats: [] }]);
       needs.set('a', 'approve');
       svc.tick();
       svc.observe('attention.changed', { items: [] });
-      expect(count('work_items')).toBe(1);
+      expect(count('work_items')).toBe(2);
       expect(count('work_updates')).toBe(0);
-      expect(db.prepare('SELECT closed FROM work_items').get()).toEqual({ closed: 0 });
       state.allowed = true;
       svc.tick();
       expect(svc.get(row.id)).toMatchObject({ title: 'Kept', state: 'needs_you' });

@@ -65,13 +65,16 @@ async function rig(callerChat?: string) {
 const switches = (on: Array<keyof typeof CONTROL_GROUPS>) => Object.fromEntries(on.map((g) => [CONTROL_GROUPS[g].setting, true]));
 
 describe('IDX-932 CLI control surface on a real host', { timeout: 30_000 }, () => {
-  it('on when unset; an explicit off refuses everything; run chats stays refused', async () => {
+  it('on when unset; an explicit off refuses everything; run chats is on by default and an explicit off is refused', async () => {
     const r = await rig();
     expect(await r.data('idx_status')).toMatchObject({ projects: 0, chats: 0 });
     expect(await r.code('idx_settings_set', { key: 'composerVim', value: true })).toBe('not_allowed');
     expect((await r.app.call('settings.get', {})).composerVim).toBeUndefined();
     await r.fdata('idx_settings_set', { key: 'composerVim', value: true });
     expect((await r.app.call('settings.get', {})).composerVim).toBe(true);
+    // IDX-1646: Run chats is on when unset (the switch lets the call through; the made-up project is what fails), and a stored Off is refused.
+    expect(await r.code('idx_chat_create', { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' })).toBe('not_found');
+    await r.app.call('settings.set', { mcpControlChats: false });
     expect(await r.code('idx_chat_create', { projectId: '11111111-1111-4111-8111-111111111111', cli: 'claude' })).toBe('switch_off');
     await r.app.call('labs.set', { id: CLI_BRIDGE.labId, state: 'off' });
     expect(await r.code('idx_status')).toBe('off');
