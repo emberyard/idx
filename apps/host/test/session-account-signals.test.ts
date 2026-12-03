@@ -70,4 +70,18 @@ describe('IDX-78: a chat\'s CLI signals go to ITS account', () => {
     expect(dirOf(env.lastDriver())).toContain(b.id);
     expect(dirOf(env.lastDriver())).not.toContain(a.id);
   });
+
+  it('ticket 1649: a turn the CLI fails with "can\'t use your subscription" marks the account it was launched with as refused, with the CLI\'s words', async () => {
+    const got: Array<[string, string]> = [];
+    env = makeSessionEnv({ accountSignals: { usage: () => undefined, account: () => undefined, models: () => undefined, refused: (id, reason) => got.push([id, reason]) } });
+    const a = await env.profiles.create('claude-subscription', 'Account A');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', profileId: a.id });
+    await env.sessions.send(s.id, { text: 'hi' });
+    env.lastDriver().setStatus({ status: 'error', attention: 'error', detail: 'Other failure' });
+    expect(got).toEqual([]);
+    env.lastDriver().setStatus({ status: 'working' });
+    const words = "Claude Code can't use your Claude subscription, usually because a payment is past due";
+    env.lastDriver().setStatus({ status: 'error', attention: 'error', detail: words });
+    expect(got).toEqual([[a.id, words]]);
+  });
 });

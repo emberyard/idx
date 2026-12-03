@@ -1,4 +1,4 @@
-import { ACCOUNTS, LIMIT_VIEW, usageLimitLabel } from '#config';
+import { ACCOUNT_REFUSED, ACCOUNTS, LIMIT_VIEW, usageLimitLabel } from '#config';
 import { limitApplies, limitClockText, limitReached, limitResetText, limitUsed, limitWindowIdentity } from '@idx/protocol/limit-view';
 import { useEffect } from 'react';
 import { create } from 'zustand';
@@ -51,6 +51,12 @@ export function useAccountMetaFeed(client: Pick<HostClient, 'call' | 'on'>): voi
     if (subscribed.has(client)) return;
     startAccountMetaFeed(client);
   }, [client]);
+}
+
+/** Ticket 1649: the CLI's own words when it refused this account (its last check failed as `cli_refused`); undefined once it answered or was read again. */
+export function accountRefusal(u: AccountUsage | undefined): string | undefined {
+  const f = u?.check?.ok === false ? u.check.failure : undefined;
+  return f?.kind === ACCOUNT_REFUSED.kind ? f.message : undefined;
 }
 
 /** Short email for labels: "rah…@only4values.com". */

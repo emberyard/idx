@@ -158,6 +158,13 @@ export class ClaudeDriver implements ClaudeSessionDriver {
    * sessions (e.g. only resume ids that have produced at least one `checkpoint` event).
    */
   async resume(opts: ResumeOptions): Promise<void> {
+    // Ticket 1649: a turn that ended in an error (a refused subscription, "Prompt is too long") leaves the status `error` while the CLI is
+    // still running. The host reads `error` as "needs a launch" and calls this on every send; throwing "Cannot resume: the chat is running"
+    // lost the person's messages. The process is fine: clear the error, keep the process.
+    if (this.#state === 'running' && this.#live !== undefined && opts.fork !== true) {
+      if (this.#status.status === 'error') this.#setStatus({ status: 'idle' });
+      return;
+    }
     this.#assertState(['new', 'paused', 'dead'], 'resume');
     const info = await this.#sessions.getSessionInfo(opts.providerSessionId);
     if (info === undefined) {

@@ -2,6 +2,7 @@ import { ACCOUNT_CAPABILITIES, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABEL
 import { usageWhy } from '@idx/protocol/config-acp-agents';
 import { useState, type ReactNode } from 'react';
 import type { Profile } from '../host/rpc';
+import { formatTokens } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { accountKind } from './parts';
@@ -58,6 +59,15 @@ export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 
   // History is shared between the default setup and every folder the app made; a folder the person brought (adopted) keeps its own.
   lines.push(from.folderOrigin === 'adopted' || to.folderOrigin === 'adopted' ? S.historyAdopted(from.label, to.label) : S.history, S.slower);
   return lines;
+}
+
+/**
+ * Ticket 1649: the one extra line of the switch confirm when the chat already holds more context than the target's window. Both figures
+ * must be readings the app holds (the chat's context meter, the target's model list); either unknown = no line, never a guess.
+ */
+export function switchContextLine(usedTokens: number | undefined, windowTokens: number | undefined, to: string): string | null {
+  if (usedTokens === undefined || windowTokens === undefined || !(usedTokens > 0) || !(windowTokens > 0) || usedTokens <= windowTokens) return null;
+  return CAPABILITY_COPY.switch.contextTooBig(formatTokens(usedTokens), formatTokens(windowTokens), to);
 }
 
 /** The usage area adapts to the account (design 6): plan meters, or a tokens-and-cost line, or "not reported". */
