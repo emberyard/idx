@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { StripAccount, StripWindow } from '../usage/stripModel';
 import { USAGE_SAMPLES } from '#config';
-import { accountState, clockText, leftText, limitCards, orderCards, windowState, worstHeadline, type LimitCard } from './limitsModel';
+import { accountState, clockText, leftText, limitCards, noLimitSentence, orderCards, windowState, worstHeadline, type LimitCard } from './limitsModel';
 
 const HOUR = 3_600_000;
 const NOW = new Date(2026, 10, 5, 12, 0).getTime(); // Thursday 5 Nov 2026, noon
@@ -55,5 +55,12 @@ describe('a failed check explains itself in plain words', () => {
   it('an unknown kind or none falls back to the general sentence', () => {
     expect(limitCards([failing({ kind: 'weird', message: 'x' })], []).cards[0]!.failure).toBe(USAGE_SAMPLES.copy.failure.failed);
     expect(limitCards([failing(undefined)], []).cards[0]!.failure).toBe(USAGE_SAMPLES.copy.failure.failed);
+  });
+});
+
+describe('IDX-1593: the agents with no plan window are named in one sentence', () => {
+  it('one name and several names each read as a sentence, never a bare list', () => {
+    expect(noLimitSentence(['Gemini'])).toBe('Gemini does not report plan limits.');
+    expect(noLimitSentence(['Gemini', 'OpenCode', 'Grok'])).toBe('Gemini, OpenCode and Grok do not report plan limits.');
   });
 });
