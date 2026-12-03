@@ -236,6 +236,8 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   browserAttachErrors: adv('general', 'Browser', 'Console errors to attach', 'How many a chat gets with a page.'),
   chatListPerProject: set('appearance', 'Chat list', 'Chats shown per project', 'The most chat rows under a project; the rest are under All chats.'),
   chatsSectionShown: set('appearance', 'Chat list', 'Chats shown under Chats', 'The most chats under Chats while Projects is open.'),
+  chatIdleHideHours: set('appearance', 'Chat list', 'Hide idle chats after', 'Hours without activity before a chat leaves the sidebar (it stays in All chats).'),
+  projectQuietDays: set('appearance', 'Chat list', 'Quiet projects after', 'Days without chat activity before a project moves into the Quiet projects group.'),
   sidebarSectionOrder: state('The order of the Chats and Projects sections of the sidebar, when you moved one.'),
   chatOrder: set('appearance', 'Chat list', 'Chat order', 'Latest activity, or when each was created.'),
   chatAboutLine: retired(`The Line under each chat replaced it. ${VALUE_KEPT}`),

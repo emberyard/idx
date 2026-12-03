@@ -16,7 +16,7 @@ import { resetKept } from './listKeep';
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
-// ticket 1580: the default is 4 rows; these cases are about longer lists, so they ask for 10.
+// ticket 1580 / IDX-1571: the default is 5 rows; these cases are about longer lists, so they ask for 10.
 const TEN = 10;
 const opts = { cap: TEN };
 const chat = (i: number, ago: number, extra: object = {}) => makeSession({ id: `c${i}`, projectId: 'p1', title: `Chat ${i}`, lastEventAt: now - ago, createdAt: now - ago - 1000, ...extra });

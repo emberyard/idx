@@ -455,6 +455,8 @@ export interface ChatSections {
   parked: Session[];
   /** ticket 698: the chats the person snoozed (and that do not wait on them), newest-created first: one "N snoozed" row. */
   snoozed: Session[];
+  /** ticket 1571: idle chats (no activity for the idle window, nothing exempting them): not listed, only in All chats and search. Nothing is stored for them. */
+  idle: Session[];
   total: number;
 }
 /** Creation time, newest first. A tie uses the stored title in natural order (01, 02, … 10), then the id the same way. */
@@ -470,7 +472,7 @@ export const byActivity = (a: Pick<Session, 'lastActivityAt' | 'createdAt' | 'id
  * `more`; the parked ones are `parked` (a parked chat that works or waits on you is not parked: it is in `active`; the one in front stays in
  * `parked`, so a click there never moves it). Every chat is in exactly one group, so nothing is ever left without a row. Age plays no part.
  */
-export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; /** ticket 698: snoozed chats by id (a chat that waits on you is never snoozed here). */ snoozed?: Readonly<Record<string, unknown>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string }): ChatSections {
+export function chatSections(chats: readonly Session[], s: WaitFacts, current: string | null, opts: { cap: number; extra?: number; parked?: Readonly<Record<string, number>>; /** ticket 698: snoozed chats by id (a chat that waits on you is never snoozed here). */ snoozed?: Readonly<Record<string, unknown>>; keep?: ReadonlySet<string>; /** ticket 653: Activity picks the listed rows by activity too, so a busy old chat is never past the cap. */ sort?: string; /** ticket 1571: true = this chat is idle and leaves the list (it never uses up a row of the cap). The caller decides what is exempt. */ idle?: (x: Session) => boolean; /** ticket 1571: true = something is happening in or around this chat (a live helper or background job, an unsent draft): listed even past the cap. */ live?: (x: Session) => boolean }): ChatSections {
   const sorted = [...chats].sort(opts.sort === 'recent' ? byActivity : byCreated);
   const waitingIds = new Set(waitingChats(s).map((w) => w.sessionId));
   const calls = (x: Session) => waitingIds.has(x.id) || x.status === 'working';
@@ -490,11 +492,13 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
   let room = Math.max(0, opts.cap + (opts.extra ?? 0) - listed.filter(must).length);
   const active: Session[] = [];
   const more: Session[] = [];
+  const idle: Session[] = [];
   for (const x of listed) {
     if (must(x)) active.push(x);
-    else if (room > 0) { room--; active.push(x); } else more.push(x);
+    else if (opts.idle?.(x) === true) idle.push(x);
+    else if (room > 0) { room--; active.push(x); } else if (opts.live?.(x) === true) active.push(x); else more.push(x);
   }
-  return { pinned, active, more, parked, snoozed, total: chats.length };
+  return { pinned, active, more, parked, snoozed, idle, total: chats.length };
 }
 
 export type BrowserSort = 'recent' | 'name' | 'status';

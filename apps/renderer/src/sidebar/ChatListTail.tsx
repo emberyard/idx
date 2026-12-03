@@ -9,6 +9,7 @@ import { effectiveChatSort } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
 import { useAllChatsCount } from '../browse/outside';
 import { useChatOrder } from './useChatOrder';
+import { useIdleSystem } from './useIdleHide';
 import { keepListed } from './listKeep';
 import { LABEL_PAD, LABEL_PAD_NESTED, ROW_NESTED } from './geometry';
 import { Button, Row } from '../ui';
@@ -29,14 +30,14 @@ export function useChatListLimits(): { cap: number; chatsShown: number } {
  * ticket 1580: "All chats · N", the last line of a project's list and of the Chats list. N is every chat of the scope, the ones started outside the
  * app included when the host knows them. It opens the All chats page in the main area (the sidebar stays).
  */
-export function AllChatsLine({ projectId, nested = false, noProject = false }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean }) {
+export function AllChatsLine({ projectId, nested = false, noProject = false, idle = 0 }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean; /** ticket 1571: how many idle chats the list above leaves out; the hover text says so. */ idle?: number }) {
   const actions = useActions();
   const n = useAllChatsCount(projectId, noProject);
   if (n === 0) return null;
   return (
     <Row variant="list" size="sm" title={ALL_CHATS.copy.allChatsRow(n)} leading={<span aria-hidden />}
       onClick={() => actions.openAllChats(projectId, undefined, { noProject })}
-      controlProps={{ className: cn(nested && ROW_NESTED, '[&_[data-row-title]]:text-sidebar-subtle-foreground'), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-roving': 'chat' }} />
+      controlProps={{ className: cn(nested && ROW_NESTED, '[&_[data-row-title]]:text-sidebar-subtle-foreground'), ...(idle > 0 ? { 'aria-description': CHAT_LIST.copy.idleCount(idle) } : {}), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-roving': 'chat' }} />
   );
 }
 
@@ -56,12 +57,13 @@ export function useProjectChatList(projectId: string, chats: readonly Session[],
   const [olderOpen, setOlderOpen] = useState(false);
   const fallback = usePrefs((p) => p.chatOrder);
   const sort = useIdx((s) => effectiveChatSort(s.nav, projectId, fallback));
-  // ticket 617: newest-created first; a chat listed from past the cap stays listed (listKeep); parked chats fold into one row. `now` is unused on purpose.
+  // ticket 1571: an idle chat (no activity for the idle window, nothing exempting it) is left out of the list; it is only in All chats and search.
+  const idleSystem = useIdleSystem(now);
+  // ticket 617: a chat listed from past the cap stays listed (listKeep); parked chats fold into one row.
   const sections = useMemo(() => {
     const facts = { sessions, attention, permissions, pendingArchive };
-    return chatSections(chats, facts, activeSession, { cap, extra, parked, snoozed, keep: keepListed(projectId, chats, facts, activeSession), sort });
-  }, [chats, sessions, attention, permissions, pendingArchive, activeSession, cap, extra, parked, snoozed, projectId, sort]);
-  void now;
+    return chatSections(chats, facts, activeSession, { cap, extra, parked, snoozed, keep: keepListed(projectId, chats, facts, activeSession), sort, idle: (x) => idleSystem.isIdle(x, projectId), live: (x) => idleSystem.isLive(x, projectId) });
+  }, [chats, sessions, attention, permissions, pendingArchive, activeSession, cap, extra, parked, snoozed, projectId, sort, idleSystem]);
   const order = useChatOrder(projectId, sections, sort);
   return { sections, order, cap, extra, setExtra, olderOpen, setOlderOpen };
 }
@@ -83,11 +85,13 @@ function SnoozeLine({ sessionId, pad }: { sessionId: string; pad: string }) {
   );
 }
 
-export function ChatListTail<T>({ projectId, listed, total, moreCount, older, extra, setExtra, olderOpen, setOlderOpen, cap, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id }: {
+export function ChatListTail<T>({ projectId, listed, total, moreCount, older, extra, setExtra, olderOpen, setOlderOpen, cap, nested = false, renderRow, snoozed = [], snoozedId = (x) => (x as unknown as Session).id, idle = 0 }: {
   projectId: string | null; /** rows listed above (pinned + recent). */ listed: number; total: number; moreCount: number; /** ticket 617: the parked chats, newest-created first. */ older: readonly T[];
   extra: number; setExtra(n: number): void; olderOpen: boolean; setOlderOpen(v: boolean): void; cap: number; nested?: boolean; renderRow(x: T): ReactNode;
   /** ticket 698: the snoozed chats, one quiet "N snoozed" row (click to list them, each with Wake now). `snoozedId` reads a chat id off an item. */
   snoozed?: readonly T[]; snoozedId?(x: T): string;
+  /** ticket 1571: how many idle chats this list leaves out (said in the All chats line's hover text). */
+  idle?: number;
 }) {
   const C = CHAT_LIST.copy;
   const pad = nested ? LABEL_PAD_NESTED : LABEL_PAD;
@@ -108,7 +112,7 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
           </>
         ) : null}
         {/* ticket 1580: the one plain line after a short list; no fold, no "See more". */}
-        <AllChatsLine projectId={projectId} nested={nested} />
+        <AllChatsLine projectId={projectId} nested={nested} idle={idle} />
       </>
     );
   }

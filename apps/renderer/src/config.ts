@@ -79,7 +79,7 @@ export { projectSlotKeys } from '@idx/protocol/config';
 export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protocol/config';
 export { OBSERVER, observerRuleOn, resolveObserverLimit } from '@idx/protocol/config';
-export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatsSectionShown } from '@idx/protocol/config';
+export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatsSectionShown, resolveChatIdleHideHours, resolveProjectQuietDays } from '@idx/protocol/config';
 export { ALL_CHATS, CHAT_SECTIONS, SIDEBAR_COLUMN, type SidebarSection } from '@idx/protocol/config';
 export type { AllChatsFilter, AllChatsSort } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
