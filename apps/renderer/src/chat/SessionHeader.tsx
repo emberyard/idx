@@ -36,7 +36,7 @@ import { shipMenuEntries } from '../ship/shipMenu';
 import { useBranchBadge, useConflictPrompt, usePutConflictPrompt } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { BetaMark, Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { detailsMemory } from '../details/detailsMemory';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -478,6 +478,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ) : isMaster ? (
           <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
             {session?.masterName ?? (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle)}
+            <BetaMark labId={MASTER_CHAT.labId} />
             {project && !place && !inBar && session?.masterScope !== 'all' && session?.masterName === undefined ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
           </span>
         ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (

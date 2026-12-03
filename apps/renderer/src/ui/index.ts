@@ -5,6 +5,7 @@ export * from './Check';
 export * from './Radio';
 export * from './Switch';
 export * from './Badge';
+export * from './BetaMark';
 export * from './Skeleton';
 export * from './LazyFallback';
 export * from './Loader';

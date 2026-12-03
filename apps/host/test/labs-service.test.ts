@@ -47,7 +47,8 @@ describe('LABS registry (IDX-708)', () => {
       // Project memory vectors only reorders search and stays off. Browser chat opens a page on this Mac, so it stays off until the person turns it on.
       // Auto-archive moves chats out of the lists on its own (22 Nov 2026: it archived 114 chats at the first start after it shipped on).
       // IDX-1185: Keep the Mac awake for the phone holds a power assertion while nothing works, so it stays off until the person turns it on.
-      const stayOff = new Set(['desktop.browser', 'chats.auto-park', 'phone.keep-awake', 'claude.code-mode']); // ticket 1383: Codex ships on after its real run
+      // ticket 1628: CEO and Team Lead is beta and unstable: Off in a stable build, On in Nightly and dev (`shipsOn`), whatever the person chose stays.
+      const stayOff = new Set(['master.chat', 'master.fresh', 'desktop.browser', 'chats.auto-park', 'phone.keep-awake', 'claude.code-mode']); // ticket 1383: Codex ships on after its real run
       if (!f.retired && !stayOff.has(f.id)) expect(f.ships).toBe('on');
       if (stayOff.has(f.id) || f.retired) expect(f.ships).toBe('off');
       expect(f.id.startsWith('test.')).toBe(false);
@@ -204,5 +205,34 @@ describe('labs.* RPC (IDX-708)', () => {
     expect(existsSync(join(dir, ROLLBACK.versionSchemasFile))).toBe(true);
     expect(Object.values(readVersionSchemas(dir)).length).toBe(1);
     c.close?.();
+  });
+});
+
+describe('ticket 1628: CEO and Team Lead starts Off in a stable build and On in a Nightly or dev build', () => {
+  const ids = ['master.chat', 'master.fresh'];
+  const at = (channel: 'stable' | 'nightly' | 'dev', db = openDatabase(':memory:')) => ({ db, svc: new LabsService({ db, log: () => {}, channel }) });
+  it('stable: Off; nightly and dev: On; nothing else changes its default', () => {
+    for (const id of ids) {
+      expect(at('stable').svc.state(id), id).toBe('off');
+      expect(at('nightly').svc.state(id), id).toBe('on');
+      expect(at('dev').svc.state(id), id).toBe('on');
+    }
+    const stable = at('stable').svc.get().features, nightly = at('nightly').svc.get().features;
+    const diff = stable.filter((f, i) => f.state !== nightly[i]!.state).map((f) => f.id).sort();
+    expect(diff).toEqual([...ids].sort());
+  });
+  it("a person's own choice wins over the default, in both directions, and is kept when the same data opens in the other build", () => {
+    const db = openDatabase(':memory:');
+    at('nightly', db).svc.set({ id: 'master.chat', state: 'off' });
+    expect(at('nightly', db).svc.state('master.chat')).toBe('off'); // Off chosen on Nightly stays Off
+    expect(at('stable', db).svc.state('master.chat')).toBe('off');
+    at('stable', db).svc.set({ id: 'master.fresh', state: 'on' });
+    expect(at('stable', db).svc.state('master.fresh')).toBe('on'); // On chosen on stable stays On
+    expect(at('nightly', db).svc.state('master.fresh')).toBe('on');
+  });
+  it('a stable build with the feature Off lists nothing for it: the switch row reads Off and the host gate refuses', () => {
+    const { svc } = at('stable');
+    expect(svc.allows('master.chat')).toBe(false);
+    expect(svc.allows('master.fresh')).toBe(false);
   });
 });

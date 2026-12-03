@@ -6,7 +6,7 @@ import type { WorkCountsRow } from '../host/rpc';
 import { type ChatScope, ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
-import { Card, Row } from '../ui';
+import { BetaMark, Card, isBeta, Row } from '../ui';
 
 const C = MASTER_CHAT.home.copy;
 /** The pickers of this box are the draft's (no chat is in front of them), whatever chat the window last showed. */
@@ -32,6 +32,7 @@ export function HomeMaster({ rows: given }: { rows?: WorkCountsRow[] | null } = 
   });
   return (
     <section data-home-master aria-label={C.boxLabel} className="flex min-w-0 flex-col gap-3">
+      {isBeta(MASTER_CHAT.labId) ? <div data-home-master-beta className="flex min-w-0 items-center"><BetaMark labId={MASTER_CHAT.labId} /></div> : null}
       {/* ticket 1602: the SAME message box as New chat (the real Composer in draft mode); its target is the all-projects coordinator. */}
       <ChatScopeProvider value={HOME_SCOPE}>
         <div data-home-master-box className="min-w-0"><Composer /></div>

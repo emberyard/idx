@@ -16634,6 +16634,13 @@ export interface LabFeature {
   readonly ships: LabState;
   readonly limited: LabLimit;
   readonly retired?: true;
+  /** IDX-1628: `'beta'` = still changing; every place the feature is entered shows the one Beta mark (`BETA_MARK`, `labStage`). Absent = no mark. */
+  readonly stage?: 'beta';
+  /**
+   * ticket 1628: builds where the feature starts On although `ships` is Off. A stable build (the production app) is none of these, so it starts Off there; a
+   * person's own switch always wins and is kept across updates in both directions. The host knows its build by the channel the app passes it (`SIGNALS.env.channel`).
+   */
+  readonly shipsOn?: readonly ('nightly' | 'dev')[];
 }
 
 /** IDX-746 P6: the Labs id of the phone's Chat v2 screen (shared by the LABS row and PHONE_CHAT_V2). */
@@ -16883,17 +16890,17 @@ export const LABS = {
     },
 {
       // IDX-1587: IDX's own rows only (the work list); rules only, no model. Off answers empty and keeps every row.
-      id: 'master.chat', name: 'Work list',
+      id: 'master.chat', name: 'CEO and Team Lead',
       what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends. Also the CEO chat above all projects and a Team Lead chat for each project, which hand work to Workers.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
-      since: '0.1.86', ships: 'on', limited: { kind: 'projects' },
+      since: '0.1.86', ships: 'off', shipsOn: ['nightly', 'dev'], limited: { kind: 'projects' }, stage: 'beta',
     },
 {
       // IDX-1608: a coordinator chat starts a new provider conversation by rule, handed a brief built from stored rows. Rules only, no model. Off = today's behaviour; no row is deleted.
       id: 'master.fresh', name: 'Fresh starts for the CEO and Team Lead',
       what: 'When a CEO or Team Lead chat gets long, or you come back after a long break, the next message starts a new conversation inside the same chat. It is handed a short brief built from the work list, your asks, the decisions you gave and your last messages word for word. The chat, its name and its history stay; a quiet line marks the switch and shows exactly what was handed over.',
       writes: 'Writes only its own rows in the IDX database (the asks list, the decisions note and the record of each fresh start). Starts the chat\'s agent anew only on the next message. Switching it off keeps every row and the chat carries on as it does today.',
-      since: '0.1.94', ships: 'on', limited: { kind: 'projects' },
+      since: '0.1.94', ships: 'off', shipsOn: ['nightly', 'dev'], limited: { kind: 'projects' }, stage: 'beta',
     },
 {
       // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
@@ -17018,6 +17025,7 @@ export const LABS = {
     lineMax: 80,
     /** ticket 1165: the one line under each row's name (80 characters at most); the long words sit behind More. */
     lines: {
+      'master.chat': 'Off hides the CEO, the Team Leads and their work list. Nothing is deleted.',
       'chats.auto-park': 'Archives a chat on its own after 7 idle days.',
       'agents.codex': 'Chat with Codex here. You approve each change.',
       'chats.gemini-terminal': 'Lets the app run the shell commands Gemini asks for.',
@@ -17058,6 +17066,20 @@ export const LABS = {
     { phrase: 'Settings > Toolbox', section: 'connections' },
   ] as const,
 } as const;
+
+/**
+ * IDX-1628: the Beta mark, a small neutral text tag beside the name of a feature that is still changing. It is drawn from ONE field: `stage: 'beta'` on the
+ * feature's `LABS.features` row (`labStage`); never place it by hand. All words are here.
+ */
+export const BETA_MARK = {
+  word: 'Beta · unstable',
+  /** The short form for a narrow sidebar row; the hover text still says it all. */
+  short: 'Beta',
+  /** Hover text and accessible name. */
+  hover: 'Beta and unstable: still changing, so things here may be wrong or move. You can switch it off in Settings > Labs.',
+} as const;
+/** The stage of a Labs feature, or undefined when it has none. */
+export const labStage = (id: string): 'beta' | undefined => LABS.features.find((f) => f.id === id)?.stage;
 
 /**
  * IDX-737 S0 "Simplify, no new features" (Labs ▸ Simpler IDX, ships On). Everything it removes stays stored and readable: with the switch Off
