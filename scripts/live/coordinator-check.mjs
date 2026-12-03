@@ -699,6 +699,39 @@ section(10, 'screens', async () => {
     await M.eval('window.__idxTest.actions.openHome()');
     await until('Home', () => M.eval(`!!document.querySelector('[data-home-master-cards]')`), WAIT);
     await shot('home');
+    // IDX-1628: the Beta mark is on every place a beta feature is entered (one field, `stage: 'beta'`), neutral, and never overflows a row at sidebar widths 200 to 420.
+    await M.eval('window.__idxTest.actions.openChat(' + JSON.stringify(W.A.id) + ', ' + JSON.stringify(lead) + ')');
+    await until('the Team Lead header', () => M.eval(`!!document.querySelector('[data-master-title]')`), WAIT);
+    const where = () => M.eval(`(() => { const has = (sel) => !!document.querySelector(sel + ' [data-beta-mark="master.chat"]'); return { ceoRow: has('[data-app-master-row]'), leadRow: has('[data-master-row]'), header: has('[data-master-title]') }; })()`);
+    const w = await where();
+    check('10 the Beta mark shows on the CEO row, the Team Lead row and the coordinator chat header', w.ceoRow && w.leadRow && w.header, w);
+    const fits = (sw) => M.eval(`(() => { const out = []; for (const sel of ['[data-app-master-row]', '[data-master-row]']) { const row = document.querySelector(sel); const m = row?.querySelector('[data-beta-mark]'); if (!row || !m) { out.push(sel + ': missing'); continue; } const rr = row.getBoundingClientRect(), mr = m.getBoundingClientRect(); if (mr.left < rr.left - 0.5 || mr.right > rr.right + 0.5 || mr.top < rr.top - 0.5 || mr.bottom > rr.bottom + 0.5) out.push(sel + ': mark outside row'); if (row.scrollWidth > row.clientWidth + 1) out.push(sel + ': row overflows'); } return out; })()`);
+    const heights = [];
+    for (const sw of [200, 260, 320, 420]) {
+      await M.eval(`(() => { const s = window.__idxTest; s.setState({ sizes: { ...s.getState().sizes, sidebar: ${sw} } }); return 1; })()`);
+      await sleep(300);
+      const f = await fits(sw);
+      const h = await M.eval(`['[data-app-master-row]', '[data-master-row]'].map((q) => document.querySelector(q)?.getBoundingClientRect().height ?? 0)`);
+      heights.push({ sw, h });
+      if (f.length) bad.push({ name: `beta mark at sidebar ${sw}`, found: f });
+      if (sw === 200 || sw === 420) await shot(`beta-sidebar-${sw}`);
+    }
+    check('10 the Beta mark stays inside its row at sidebar widths 200 to 420 and the rows keep one height', bad.every((b) => !String(b.name).startsWith('beta mark')) && heights.every((x) => x.h.every((v) => v > 0 && v < 40)), { heights, bad: bad.filter((b) => String(b.name).startsWith('beta mark')) });
+    await M.eval(`window.__idxTest.actions.openHome()`);
+    await until('Home', () => M.eval(`!!document.querySelector('[data-home-master-cards]')`), WAIT);
+    check('10 the Home CEO box shows the Beta mark above the message box, not inside it', await M.eval(`!!document.querySelector('[data-home-master] > [data-home-master-beta] [data-beta-mark]') && !document.querySelector('[data-testid="composer"] [data-beta-mark]')`), null);
+    await shot('beta-home');
+    await M.eval(`window.__idxTest.actions.openSettings('diagnostics'); 0`);
+    await until('Running now', () => M.eval(`!!document.querySelector('[data-settings-section] [data-beta-mark="run.watch"]')`), WAIT).catch(() => undefined);
+    check('10 Settings > Diagnostics > Running now shows the Beta mark', await M.eval(`!!document.querySelector('[data-settings-section] [data-beta-mark="run.watch"]')`), null);
+    await M.eval(`document.querySelector('[data-beta-mark="run.watch"]')?.scrollIntoView({ block: 'center' }); 0`);
+    await shot('beta-running-now');
+    await M.eval(`window.__idxTest.actions.openSettings('labs'); 0`);
+    await until('Labs rows', () => M.eval(`!!document.querySelector('[data-lab]')`), WAIT);
+    const labRows = await M.eval(`[...document.querySelectorAll('[data-lab]')].map((li) => [li.getAttribute('data-lab'), li.querySelectorAll('[data-beta-mark]').length])`);
+    check('10 Labs shows the Beta mark on exactly the beta rows (master.chat, master.fresh, run.watch)', labRows.length > 0 && labRows.every(([id, n]) => n === (['master.chat', 'master.fresh', 'run.watch'].includes(id) ? 1 : 0)) && labRows.some(([, n]) => n === 1), labRows.filter(([, n]) => n > 0));
+    await M.eval(`document.querySelector('[data-lab="master.chat"]')?.scrollIntoView({ block: 'start' }); 0`);
+    await shot('beta-labs');
   } finally { await M.send('Emulation.clearDeviceMetricsOverride').catch(() => undefined); }
   check('10 the four screens at 2576x1449 dark have no page scroll, off-screen, clipped, squeezed or covered element', bad.length === 0, bad);
 });

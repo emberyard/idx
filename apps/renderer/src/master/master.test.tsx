@@ -245,7 +245,7 @@ describe('IDX-1587 rename: the role names', () => {
     row.unmount();
     mockMatchMedia((q) => q.includes('min-width'));
     renderWithIdx(<SessionHeader />, { client: createFakeHost({}), state: { ...state({ m1: named }), activeSessionByProject: { [P]: 'm1' }, sidebarOpen: true, messagesLoad: { m1: { status: 'ready' as const, error: null } } } });
-    await waitFor(() => expect(document.querySelector('[data-master-title]')?.textContent).toBe('Site boss'));
+    await waitFor(() => expect(document.querySelector('[data-master-title]')?.firstChild?.textContent).toBe('Site boss'));
   });
   it('renaming a coordinator calls master.rename (never session.rename); a blank name goes back to the default', async () => {
     const calls: Array<{ sessionId: string; name: string | null }> = [];

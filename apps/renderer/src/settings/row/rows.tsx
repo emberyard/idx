@@ -48,6 +48,8 @@ export interface SettingRowProps {
   /** The home key: rendered as `data-setting-key`, found by search and by the reachability test. A row not yet converted (`parts.Row`) has none and is found by its label. */
   k?: string | undefined;
   label?: string;
+  /** IDX-1628: a mark after the label (the Beta tag). */
+  mark?: ReactNode;
   /** One line, at most 80 characters, ending in a full stop. */
   help?: string | undefined;
   /** Longer words, behind "More" at the end of the help line. */
@@ -82,7 +84,7 @@ export interface SettingRowProps {
  */
 const marked = (k: string | undefined, danger: boolean | undefined): boolean => danger === true || (k !== undefined && (SETTINGS_LOOK.dangerKeys as readonly string[]).includes(k));
 
-export function SettingRow({ k, label, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, danger, children }: SettingRowProps) {
+export function SettingRow({ k, label, mark, help, more, changed = false, defaultLabel = '', onReset, error, onActivate, below, disabled, legacyHelp, stack: stackProp, attrs, danger, children }: SettingRowProps) {
   const w = wordsOf(k, label, help);
   const stack = useContext(StackContext) || Boolean(stackProp);
   const [open, setOpen] = useState(false);
@@ -96,6 +98,7 @@ export function SettingRow({ k, label, help, more, changed = false, defaultLabel
         stack ? 'grid-cols-[minmax(0,1fr)_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto]', onActivate && !disabled && 'cursor-pointer')}>
       <div className="min-w-0 type-ui text-foreground">
         <span>{w.label}</span>
+        {mark ? <span className="ml-2 inline-flex align-middle empty:hidden">{mark}</span> : null}
         {dangerOn ? <span data-danger-mark className="ml-2 type-meta text-danger-text">{SETTINGS_LOOK.copy.danger}</span> : null}
         {changed ? <ChangedDot def={defaultLabel} /> : null}
       </div>
@@ -346,7 +349,7 @@ export function ActionRow({ k, label, help, more, action, onClick, busy = false,
  * right edge holds the section's resets. `name` is what a deep link and a search result scroll to. `bare` keeps a gap
  * for blocks that are already their own cards.
  */
-export function Section({ name, title, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
+export function Section({ name, title, mark, menu, menuKey, more, bare = false, heading = true, children }: { name: string; title?: string; /** IDX-1628: a mark beside the heading (the Beta tag). */ mark?: ReactNode; menu?: MenuEntry[]; /** The home key of the action in the menu (an action that has no row of its own), so search and the reachability test find it. */ menuKey?: string; more?: ReactNode; /** The children are cards or blocks already (an unconverted page's own component): no extra group around them. */ bare?: boolean; /** False when the only row already names the setting, so the page does not say it twice. */ heading?: boolean; children: ReactNode }) {
   const filter = useContext(SettingsFilterContext);
   const pageTitle = useContext(PageTitleContext);
   if (filter?.only && !filter.only.includes(name)) return null;
@@ -356,7 +359,7 @@ export function Section({ name, title, menu, menuKey, more, bare = false, headin
   return (
     <section data-settings-section={name} aria-label={label} className="flex flex-col gap-2">
       <div className={cn('flex h-7 items-center justify-between gap-2', !showHeading && !menu?.length && 'hidden')}>
-        {showHeading ? <h2 data-settings-section-title className="group-label text-muted-foreground">{label}</h2> : <span />}
+        {showHeading ? <span className="flex min-w-0 items-center gap-2"><h2 data-settings-section-title className="group-label text-muted-foreground">{label}</h2>{mark}</span> : <span />}
         {menu && menu.length > 0 ? (
           <DropdownMenu label={`${title ?? name} menu`} align="end" entries={menu}
             trigger={(p) => <IconButton {...p} {...(menuKey ? { 'data-setting-key': menuKey } : {})} label={`${title ?? name}: more`} size="sm" variant="quiet"><Ellipsis aria-hidden /></IconButton>} />

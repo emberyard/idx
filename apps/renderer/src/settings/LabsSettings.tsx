@@ -9,7 +9,7 @@ import { LAB_EXTRAS, useAutoParkPreview } from './labExtras';
 import { useActions, useIdx } from '../store/context';
 import type { SettingsSection } from '../store/store';
 import { setLab, useLabsStore } from '../store/labs';
-import { Check, EmptyState, Switch, TextLink, Truncate } from '../ui';
+import { BetaMark, Check, EmptyState, Switch, TextLink, Truncate } from '../ui';
 import { Section, Sections, SettingRow } from './row';
 
 /**
@@ -96,7 +96,7 @@ function LabItem({ row }: { row: LabRow }) {
   ) : null;
   return (
     <li data-lab={row.id} data-lab-state={row.state} className="relative">
-      <SettingRow label={row.name} help={line} more={more} below={below}>
+      <SettingRow label={row.name} mark={<BetaMark labId={row.id} />} help={line} more={more} below={below}>
         <span className="grid grid-cols-[auto_minmax(4rem,auto)] items-center gap-2">
           <Switch aria-label={row.name} checked={row.state !== 'off'} onChange={(e) => move(e.target.checked ? 'on' : 'off')} />
           {limitedOn ? <TextLink onClick={() => move('limited')}>Limited to…</TextLink> : null}
