@@ -23,3 +23,6 @@ export function keepIds(list: string, ids: Iterable<string>): ReadonlySet<string
 
 /** Tests only. */
 export const resetKept = (): void => kept.clear();
+
+/** IDX-1571: the chats kept for one list (a project id, or 'quick'); undefined = none yet. */
+export const keptIn = (list: string): ReadonlySet<string> | undefined => kept.get(list);

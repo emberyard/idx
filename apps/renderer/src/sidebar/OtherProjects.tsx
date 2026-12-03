@@ -17,6 +17,7 @@ import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
 import { sectionOps } from './sections';
 import { sharedProjectOrder } from './projectOrder';
+import { useIdleSystem } from './useIdleHide';
 import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
 import { useNeedsYouList } from '../store/attention';
@@ -60,6 +61,11 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
   const closed = useClosedRunning(here, labelled ? null : currentId);
+  // IDX-1571: a project with no chat activity for a while (and nothing running, waiting or open in it) folds into one closed group at the bottom of the list.
+  const idleSystem = useIdleSystem(now);
+  const quietIds = idleSystem.quiet(active);
+  const loud = active.filter((p) => !quietIds.has(p.id));
+  const quiet = active.filter((p) => quietIds.has(p.id));
   // Design v5: the project holding the chat on screen is open (a deliberate fold of it holds until another chat comes to the front).
   const frontProject = useIdx((s) => (s.activeProjectId && ordered.includes(s.activeProjectId) ? s.activeProjectId : null));
   const frontChat = useIdx((s) => (frontProject ? selectActiveSessionId(s) : null));
@@ -78,10 +84,18 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
           {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
         </ul>
       ) : null}
-      {active.length > 0 ? (
+      {loud.length > 0 ? (
         <ul aria-label={label} className="flex flex-col gap-0">
-          {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
+          {loud.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
         </ul>
+      ) : null}
+      {quiet.length > 0 ? (
+        <Fold defaultOpen={false} data-testid="quiet-projects" title={CHAT_LIST.copy.quietHint} headerClassName={cn(LABEL_PAD, 'type-meta text-sidebar-subtle-foreground hover:text-sidebar-foreground')}
+          label={<span data-quiet-count={quiet.length}>{CHAT_LIST.copy.quietGroup(quiet.length)}</span>}>
+          <ul aria-label={CHAT_LIST.copy.quietGroup(quiet.length)} className="flex flex-col gap-0">
+            {quiet.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
+          </ul>
+        </Fold>
       ) : null}
       {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
       {/* ticket 1259: the empty note says what will appear and offers the way to make it appear (Projects), not only a how-to sentence. */}

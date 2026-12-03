@@ -4686,9 +4686,10 @@ export const PROJECTS_PAGE = {
 } as const;
 
 /**
- * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then (IDX-617) the
- * newest-created chat first (`created`, the default): nothing that happens to a chat after it exists (a click, a resumed CLI, a new message)
- * moves its row. Manual keeps the order you set by dragging or Move to top (IDX-298); Recent and Your turn first are opt-in sorts.
+ * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then (IDX-653) the chat
+ * with the newest real activity first (`recent`, the default; a click or a status change never moves a row). Newest created (IDX-617), Your turn first
+ * and Manual (the order you set by dragging or Move to top, IDX-298) are choices; an explicit choice is always kept. IDX-1571 adds the idle rule
+ * (`idleHideHours`) and the quiet-project fold (`projectQuietDays`).
  * `perProject` rows are shown (picked by creation time too, so membership is stable), then "See more" adds `pageSize` more, then
  * "View all N chats" opens the full list in the chat browser. A chat you parked ("Done with this", IDX-617) folds into one "N parked" row; it
  * comes back by itself when it needs you or starts working. A chat that works, waits on you, or is in front is always listed, and one listed
@@ -4857,8 +4858,21 @@ export const TAB_CLOSE = {
 export const CHAT_LIST = {
   /** The line under the Chats group when it is empty. */
   noProjectHelp: 'Chats that are not in a project. Start one with New chat.',
-  /** ticket 1580: rows under a project and in the Chats list: the ones that need you, work or are pinned or in front, filled up with the newest to this many (at least 4 show when the project has them). */
-  perProject: 4,
+  /** ticket 1580 / IDX-1571: rows under a project and in the Chats list: the ones that need you, work or are pinned or in front, filled up with the most recently active to this many. */
+  perProject: 5,
+  /**
+   * IDX-1571: a chat with no activity (message sent, reply, or going to work) for this many hours leaves the sidebar lists by itself: it is only in All chats and
+   * search. A display rule only: nothing is archived, parked, snoozed, stored or deleted, and the chat is back the moment it has activity or is opened. Never applied
+   * to a chat that works, waits on you, has a live helper or background job (or the host cannot say), is pinned, is in front, was listed earlier in this window, or has
+   * an unsent draft. Settings ▸ Appearance ▸ Chat list ▸ Hide idle chats after.
+   */
+  idleHideHours: 24,
+  /**
+   * IDX-1571: an open project whose newest chat activity is older than this many days, and none of whose chats is exempt from the rule above, folds into one
+   * closed "Quiet projects" group at the bottom of the projects list (each row still one click to open). It returns by itself on activity or when a chat in it is
+   * opened. Its tab and data are not touched. Settings ▸ Appearance ▸ Chat list ▸ Quiet projects after.
+   */
+  projectQuietDays: 3,
   /** How many more rows one "See more" adds (the settled group). */
   pageSize: 10,
   /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
@@ -4866,7 +4880,7 @@ export const CHAT_LIST = {
   /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
   chatsSection: { shown: 5 },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
-  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 } },
+  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 }, idleHideHours: { min: 1, max: 2160 }, projectQuietDays: { min: 1, max: 365 } },
   /**
    * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
    * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
@@ -4910,6 +4924,16 @@ export const CHAT_LIST = {
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
     perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    idleHideLabel: 'Hide idle chats after',
+    idleHideHelp: 'Chats with no activity for this long leave the sidebar and stay in All chats and search. They come back by themselves when something happens in them. Chats that work, wait on you, have a helper or background job running, are pinned, in front or have an unsent draft are never hidden. Nothing is archived or deleted.',
+    idleHideUnit: 'hours',
+    quietLabel: 'Quiet projects after',
+    quietHelp: 'A project with no chat activity for this long moves into one closed Quiet projects group at the bottom of the list. It comes back by itself when something happens in it or when you open a chat in it.',
+    quietUnit: 'days',
+    /** IDX-1571: the closed group at the bottom of the projects list, and the hover text of the All chats line when chats are idle. */
+    quietGroup: (n: number) => `Quiet projects \u00b7 ${n}`,
+    quietHint: 'Projects with no recent activity. Click to show them. Nothing is closed or deleted.',
+    idleCount: (n: number) => (n === 1 ? '1 idle chat is not listed here' : `${n} idle chats are not listed here`),
     chatsSectionLabel: 'Chats shown under Chats',
     chatsSectionHelp: 'How many chats the Chats section lists while Projects is open beside it. With Projects folded or hidden, Chats scrolls and loads more as you go. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
@@ -5094,6 +5118,8 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
 }
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
 export const resolveChatsSectionShown = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.chatsSection.shown, CHAT_LIST.limits.chatsSection);
+export const resolveChatIdleHideHours = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.idleHideHours, CHAT_LIST.limits.idleHideHours);
+export const resolveProjectQuietDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.projectQuietDays, CHAT_LIST.limits.projectQuietDays);
 
 /**
  * IDX-599 chat identity: with many chats open every row looked alike. A row says what the chat is about (the "about line": cut from the
@@ -16339,6 +16365,8 @@ export const SETTINGS_RESET = {
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['chatsSectionShown'], label: CHAT_LIST.copy.chatsSectionLabel, show: resetNumber('chatsSectionShown', CHAT_LIST.chatsSection.shown) },
+      { keys: ['chatIdleHideHours'], label: CHAT_LIST.copy.idleHideLabel, show: resetNumber('chatIdleHideHours', CHAT_LIST.idleHideHours) },
+      { keys: ['projectQuietDays'], label: CHAT_LIST.copy.quietLabel, show: resetNumber('projectQuietDays', CHAT_LIST.projectQuietDays) },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
       { keys: ['infoTabOrder', 'infoTabHidden'], label: INFO_TABS_LAYOUT.copy.settingsLabel,

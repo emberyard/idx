@@ -23,6 +23,7 @@ import { ChatsList } from './ChatsList';
 
 import { OtherProjects } from './OtherProjects';
 import { SidebarHold, useSidebarHold } from './stableOrder';
+import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
@@ -111,6 +112,7 @@ export function Sidebar() {
   useEffect(() => { if (store.getState().recentLoad.status === 'idle') void loadAllSessions(client, store); }, [client, store]);
   return (
     <SidebarHold.Provider value={hold}>
+      <IdleRunsFeeder />
       <nav ref={ref} aria-label="Sidebar" data-sidebar-edge data-new-chat={onNewChat || undefined} data-projects={onProjects || undefined} data-window-role={focused ? 'project' : 'main'}
         className={cn('@container surface-grain flex h-full w-full flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground ')}>
         {focused ? <ProjectSwitcher projectId={focused} /> : (

@@ -40,9 +40,14 @@ export function isSettled(x: Pick<Session, 'id' | 'status' | 'pinned' | 'archive
 export const useMergedPrs = create<{ merged: ReadonlyMap<string, number> }>(() => ({ merged: new Map() }));
 
 type St = Pick<IdxState, 'sessions' | 'attention' | 'permissions' | 'pendingArchive' | 'snoozes' | 'activeSessionByProject' | 'columns'>;
-export function settleFacts(st: St, marks: Readonly<Record<string, TurnMark>>, merged: ReadonlyMap<string, number>, now: number): SettleFacts {
+/** The chats in front of this window: the one open in each project and every chat in a column. */
+export function frontSessionIds(st: Pick<IdxState, 'activeSessionByProject' | 'columns'>): Set<string> {
   const front = new Set<string>(Object.values(st.activeSessionByProject).filter((v): v is string => typeof v === 'string'));
   for (const cols of Object.values(st.columns)) for (const c of cols.slots) if (typeof c === 'string') front.add(c);
+  return front;
+}
+export function settleFacts(st: St, marks: Readonly<Record<string, TurnMark>>, merged: ReadonlyMap<string, number>, now: number): SettleFacts {
+  const front = frontSessionIds(st);
   return {
     waiting: new Set(waitingChats(st).map((w) => w.sessionId)),
     unread: new Set(st.attention.filter((a) => a.kind === 'done').map((a) => a.sessionId)),

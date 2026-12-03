@@ -8,6 +8,7 @@ import { resetDetailsMemoryForTests } from '../details/detailsMemory';
 import { useAgentsMemory, useWorkOpen } from '../agentruns/agentsMemory';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { SETTLE_RULE } from '../sidebar/settled';
+import { IDLE_RULE, useIdleRuns } from '../store/idleHide';
 import { resetNest } from '../sidebar/nest';
 import { useInstalledEditors } from '../lib/editor';
 import { useClaudeDefaults } from '../store/claudeDefaults';
@@ -35,6 +36,9 @@ window.matchMedia ??= ((query: string) => ({
 beforeEach(() => {
   // ticket 1264: fixtures use one fixed old time, so every chat would be settled; the Settled tests switch the rule on themselves.
   SETTLE_RULE.on = false;
+  // IDX-1571: fixtures use one fixed old time, so every chat would be idle; the idle and quiet tests switch the rule on themselves.
+  IDLE_RULE.on = false;
+  useIdleRuns.setState({ busy: null });
   localStorage.clear();
   resetFrontMemoryForTests();
   resetRestoreMemoryForTests();
