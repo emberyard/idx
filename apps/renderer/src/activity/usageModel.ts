@@ -43,6 +43,18 @@ export function tableOf(res: Pick<ActivityResult, 'rows' | 'rowCount'>, all: boo
 export const noThreads = (res: Pick<ActivityResult, 'rows'>): boolean => res.rows.every((r) => r.key === '');
 
 /**
+ * IDX-1621: the end of a range that reaches today is the end of today, never the moment the page was opened (`now` is that moment, kept until the next
+ * refresh). A reply made after it, while the page was still loading or open, was left out of the card but counted in the record line under it ("0 replies"
+ * against "1 reply recorded"). A past range keeps its own exclusive end.
+ */
+export function openEnd(untilMs: number | null, now: number): number {
+  if (untilMs !== null && untilMs <= now) return untilMs;
+  const d = new Date(now);
+  d.setHours(24, 0, 0, 0);
+  return d.getTime();
+}
+
+/**
  * ticket 1595: the Usage tab's question for the per-reply record. The range and the narrowing filters carry over from the page's query; the filters only
  * the older source knew (billing, state, ticket, errors, Bypass, long turns, spend) have no meaning for a reply and are not sent. `to` is exclusive
  * (up to now when the range is open).
@@ -50,7 +62,7 @@ export const noThreads = (res: Pick<ActivityResult, 'rows'>): boolean => res.row
 export function ledgerParams(q: ActivityQuery, group: ActivityQuery['groupBy'], now: number, limit: number): UsageLedgerActivityParams {
   const by = group === 'day' ? 'cli' : group;
   return {
-    from: q.sinceMs, to: q.untilMs ?? now + 1, groupBy: by, scope: q.scope ?? 'app', limit,
+    from: q.sinceMs, to: openEnd(q.untilMs, now), groupBy: by, scope: q.scope ?? 'app', limit,
     ...(q.cli?.length ? { cli: q.cli } : {}), ...(q.projectId?.length ? { projectId: q.projectId } : {}),
     ...(q.model?.length ? { model: q.model } : {}), ...(q.accountId?.length ? { accountId: q.accountId } : {}),
   };
