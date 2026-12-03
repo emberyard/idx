@@ -3,6 +3,7 @@ import { appendFileSync, createWriteStream, existsSync, mkdtempSync, readFileSyn
 import { once } from 'node:events';
 import { cpus, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { openDatabase, type Db } from '../src/db/database.js';
 import { startLoopWatch } from '../src/health/loop-watch.js';
 import type { ChatFile } from '../src/recall/sources.js';
@@ -119,6 +120,24 @@ describe('budgets at 600,000 stored rows and 150,000 replies', () => {
         expect(wall[`${name}:${groupBy}`]).toBeLessThan(busyMac() ? 20_000 : 6_000);
       }
     }
+    // IDX-1622: Lifetime is answered from the rollup, and the same question over the replies themselves gives the same figures. Budget: USAGE_LEDGER_STORE.rollup.budget.
+    const life: Record<string, number> = {};
+    for (const groupBy of ['account', 'cli', 'model', 'project', 'chat', 'work'] as const) {
+      const p = { from: T0, to: T0 + 400 * 86_400_000, groupBy, scope: 'mac' as const };
+      const times: number[] = [];
+      let a: Awaited<ReturnType<typeof ledgerActivity>> | undefined;
+      gapStart();
+      for (let i = 0; i < 3; i++) { const t0 = performance.now(); a = await ledgerActivity({ db, now: () => T0 }, p); times.push(performance.now() - t0); }
+      const pause = await gapStop();
+      life[groupBy] = Math.round(times.sort((x, y) => x - y)[1]!);
+      expect(pause).toBeLessThan(limit());
+      const raw = await ledgerActivity({ db, now: () => T0, rollup: false }, p);
+      expect(a!.totals).toEqual(raw.totals);
+      expect(a!.days).toEqual(raw.days);
+      expect(a!.rowCount).toBe(raw.rowCount);
+      expect(life[groupBy]!).toBeLessThan(busyMac() ? USAGE_LEDGER_STORE.rollup.budget.lifetimeHostMs * 4 : USAGE_LEDGER_STORE.rollup.budget.lifetimeHostMs);
+    }
+    console.log(`usage activity Lifetime from the rollup, median of 3 (ms): ${JSON.stringify(life)}`);
     console.log(`usage activity wall time per question (ms, one call each, event loop given back between slices): ${JSON.stringify(wall)}`);
     const h = await best('health', () => ledger.health()) as Awaited<ReturnType<typeof ledger.health>>;
     expect(h.rows).toBe(total);

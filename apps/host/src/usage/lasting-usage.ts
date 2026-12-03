@@ -8,6 +8,7 @@ import type { FileArchive } from './file-archive.js';
 import type { FileScan } from './file-scan.js';
 import type { MessageLedger } from './message-ledger.js';
 import type { UsageResets } from './usage-resets.js';
+import type { UsageRollup } from './usage-rollup.js';
 
 /**
  * IDX-1595: the lasting usage record as the host's other services see it: totals, limit-reset history, health, export and reset. Wires the per-reply ledger,
@@ -18,6 +19,8 @@ export interface LastingUsageDeps {
   scan: FileScan;
   archive: FileArchive;
   resets: UsageResets;
+  /** IDX-1622: fills the usage rollup of a database that held replies before it existed (and again after a reset). */
+  rollup?: UsageRollup | undefined;
   now: () => number;
   /** The Labs row `usage.archive` and the switch. */
   archiveOn: () => boolean;
@@ -31,8 +34,8 @@ export class LastingUsage {
 
   constructor(private readonly d: LastingUsageDeps) {}
 
-  start(): void { this.d.scan.start(); this.d.archive.start(); }
-  stop(): void { this.d.scan.stop(); this.d.archive.stop(); }
+  start(): void { this.d.scan.start(); this.d.archive.start(); this.d.rollup?.start(); }
+  stop(): void { this.d.scan.stop(); this.d.archive.stop(); this.d.rollup?.stop(); }
 
   totals(p: UsageTotalsParams): Promise<UsageTotals> { return this.d.ledger.totals(p); }
 
@@ -83,5 +86,5 @@ export class LastingUsage {
   }
 
   /** Reset clears the per-reply ledger and the reset rows. The archive of chat files and the reader's place in each file stay (Reset never deletes the archive). */
-  async reset(): Promise<number> { return (await this.d.ledger.reset()) + this.d.resets.reset(); }
+  async reset(): Promise<number> { const n = (await this.d.ledger.reset()) + this.d.resets.reset(); this.d.rollup?.start(0); return n; }
 }
