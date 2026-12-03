@@ -18,9 +18,9 @@ const api = makeProject({ id: 'p2', name: 'api', kind: 'repo', path: '/code/api'
 const sandbox = makeProject({ id: 'q1', name: 'chat-q1', kind: 'sandbox', path: '/tmp/q1', quick: true });
 const state = { activeProjectId: null, view: 'home' as const, windowProjectIds: ['p1', 'p2', 'q1'], projects: { p1: site, p2: api, q1: sandbox }, sessions: {}, profiles: [makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' })], draft: { model: null, mode: 'ask' as const, profileId: 'personal' } };
 const counts = [
-  { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3 },
-  { projectId: 'p2', open: 0, needsYou: 0, working: 0, done: 2 },
-  { projectId: null, open: 1, needsYou: 0, working: 1, done: 0 },
+  { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3, workingChats: [] },
+  { projectId: 'p2', open: 0, needsYou: 0, working: 0, done: 2, workingChats: [] },
+  { projectId: null, open: 1, needsYou: 0, working: 1, done: 0, workingChats: [] },
 ];
 
 beforeEach(() => { useLabsStore.setState({ snapshot: lab(true), load: 'ready' }); });
@@ -46,6 +46,18 @@ describe('IDX-1587 slice 4: the app-level master on Home', () => {
     // one call, one function: the window never counts and never calls work.counts per project
     expect(client.calls.filter((c) => c.method === 'work.countsByProject')).toHaveLength(1);
     expect(client.calls.some((c) => c.method === 'work.counts')).toBe(false);
+  });
+
+  it('IDX-1619: the Home box is the draft message box: its Send sits in a composer-surface without data-in-chat (40 px like New chat) and no wrapper sizes it', async () => {
+    const client = createFakeHost({ 'work.countsByProject': () => counts });
+    renderWithIdx(<HomeMaster />, { client, state });
+    const send = await screen.findByTestId('composer-send');
+    const surface = send.closest('.composer-surface');
+    expect(surface).not.toBeNull();
+    expect(surface?.hasAttribute('data-in-chat')).toBe(false);
+    for (let p: Element | null = send.parentElement; p && p !== surface?.parentElement; p = p.parentElement) {
+      expect(p.className).not.toMatch(/(^|\s)(size|h|w)-\d|\[data-send\]/);
+    }
   });
 
   it('refreshes on work.changed', async () => {

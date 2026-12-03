@@ -324,6 +324,63 @@ section(3, 'Team Lead hands out work', async () => {
 });
 
 // =====================================================================================================================
+// IDX-1620: ONE count of "working". The same chats, at the same moment, read on every surface that says how many are working (real driver events, never seeded rows):
+// a chat with a live background job (W.aWork) and a chat that started sub-agents (the fake's !agents) while its own turn is over.
+section(11, 'one working count', async () => {
+  const sub = await mkChat(W.A.id, 'Agentskw sub-agent scan', { say: '!agents:3:300000 scan the areas', settle: true });
+  W.aAgents = sub;
+  const settleHelpers = await until('the host sees the three sub-agents', async () => { const r = (await wl(W.A.id)).find((x) => idOf(x) === sub.id); return (r?.running?.helpers ?? 0) >= 1 ? r : null; }, WAIT).catch(() => null);
+  const hostRow = async (id) => { const r = (await wl(W.A.id)).find((x) => idOf(x) === id); return r ? { state: r.state, helpers: r.running?.helpers ?? 0, jobs: r.running?.jobs ?? 0 } : null; };
+  const num = (txt, re) => Number(re.exec(txt ?? '')?.[1] ?? 0);
+  const surfaceOf = async (id) => {
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(id)})`);
+    await until('the chat is in front', () => M.eval(`window.__idxTest.getState().activeSessionByProject[${JSON.stringify(W.A.id)}] === ${JSON.stringify(id)}`), WAIT);
+    await until('the chat view settles', () => M.eval(`!!document.querySelector('[data-testid=composer-slot]')`), 8000);
+    await sleep(600);
+    const strip = await M.eval(`document.querySelector('[data-testid=status-line]')?.getAttribute('aria-label') ?? null`);
+    await M.eval(`document.querySelector('[data-status-open]')?.click()`);
+    await until('the Work tab', () => M.eval(`!!document.querySelector('[data-info-background], [data-work-empty]')`), 8000).catch(() => undefined);
+    const tab = await M.eval(`(() => { const e = document.querySelector('[data-info-background]'); return { helpers: e ? Number(e.dataset.helpers) : null, jobs: e ? Number(e.dataset.running) : null, empty: !!document.querySelector('[data-work-empty]') }; })()`);
+    const row = await M.eval(`document.querySelector('[data-chat-row="${id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+    return { strip, tab, row };
+  };
+  const columnRow = async (id) => {
+    await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(await leadOf(W.A))})`);
+    await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-head]')`), WAIT);
+    await sleep(800);
+    return M.eval(`document.querySelector('[data-master-work="${W.A.id}"] [data-work-item="chat:${id}"]')?.innerText.replace(/\\s+/g, ' ').trim() ?? null`);
+  };
+  const homeNow = async () => {
+    await M.eval('window.__idxTest.actions.openHome()');
+    await until('Home working group', () => M.eval(`!!document.querySelector('[data-testid=inbox-col-working]')`), WAIT);
+    await until('the Home card', () => M.eval(`!!document.querySelector('[data-home-master-card="${W.A.id}"]')`), 8000).catch(() => undefined);
+    await sleep(600);
+    const rows = await M.eval(`[...document.querySelectorAll('[data-testid=inbox-col-working] [data-session], [data-testid=inbox-col-working] [data-testid=inbox-working-row]')].map((e) => e.getAttribute('data-session'))`);
+    const head = await q('[data-testid=inbox-col-working]');
+    const card = await q(`[data-home-master-card="${W.A.id}"]`);
+    return { rows, head: head?.slice(0, 80) ?? null, card };
+  };
+  for (const [name, chat] of [['sub-agents', sub], ['background job', W.aWork]]) {
+    const h = await hostRow(chat.id);
+    const col = await columnRow(chat.id);
+    const s = await surfaceOf(chat.id);
+    const home = await homeNow();
+    const cnt = await counts(W.A.id);
+    const byProject = (await host.call('work.countsByProject', {})).find((r) => r.projectId === W.A.id);
+    const cardN = num(home.card, /(\d+) working/);
+    const hostHelpers = h?.helpers ?? 0; const hostJobs = h?.jobs ?? 0;
+    const detail = { host: h, column: col, strip: s.strip, tab: s.tab, sidebarRow: s.row, home, counts: cnt, byProject };
+    log(`11 ${name}: ${JSON.stringify(detail)}`);
+    check(`11 ${name}: the host calls the chat Working`, h?.state === 'working', detail);
+    check(`11 ${name}: the line under the chat counts what the host counts`, num(s.strip, /(\d+) helpers?/) === hostHelpers && (hostJobs === 0 || num(s.strip, /(\d+) (?:background )?jobs?/) === hostJobs), detail);
+    check(`11 ${name}: Details > Work counts what the host counts and never says "nothing is running"`, s.tab.empty === false && s.tab.helpers === hostHelpers && s.tab.jobs === hostJobs, detail);
+    check(`11 ${name}: the Work column row counts what the host counts`, col !== null && num(col, /(\d+) helpers?/) === hostHelpers && (hostJobs === 0 || num(col, /(\d+) jobs?/) === hostJobs), detail);
+    check(`11 ${name}: Home lists the chat under Working, as the project card's "N working" does`, home.rows.includes(chat.id) && cardN >= 1 && cardN === (byProject?.working ?? -1), detail);
+  }
+  void settleHelpers;
+});
+
+// =====================================================================================================================
 section(4, 'Team Lead follows up', async () => {
   W.tlA = await leadOf(W.A);
   const note = 'please also add a changelog line';
@@ -517,6 +574,61 @@ section(8, 'guards', async () => {
     const init = events().find((e) => e.event === 'init' && e.sessionId === st?.sessionId);
     check(`8 the ${who}'s CLI starts without edit or shell tools, and was told never to use them`, !!st && gone.every((n) => st.disallowedTools.includes(n) && !st.allowedTools.includes(n)) && init?.neverEdit === true, { disallowed: st?.disallowedTools, allowed: st?.allowedTools?.filter((x) => !/idx_|past-chats/.test(x)), neverEdit: init?.neverEdit });
   }
+});
+
+// =====================================================================================================================
+// IDX-1621: coverage for what the QA passes found uncovered: the "Your asks" group (asks.list), the fresh start with its divider (master.fresh, "Start fresh now"),
+// Settings > Diagnostics > Running now (running.list: a Leftover row, who started it, Clear) and the three Activity tabs opening with data.
+section(12, 'asks, fresh start, Running now, Activity', async () => {
+  const lead = await leadOf(W.A);
+  // ---- Your asks: the host's list and the group in the Work column are the same rows.
+  await host.call('asks.note', { sessionId: lead, text: 'Askkw ship the cache warmer' });
+  const again = await host.call('asks.note', { sessionId: lead, text: 'Askkw check the changelog' });
+  const rep = await host.call('asks.note', { sessionId: lead, sameAs: again.row.id });
+  check('12 asking the same thing again moves the repeat count and adds no row', rep.repeated === true && rep.row.id === again.row.id, { repeated: rep.repeated });
+  const list = await host.call('asks.list', { sessionId: lead });
+  const open = (list.rows ?? list.asks ?? []).filter((r) => r.state === 'open');
+  await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
+  const group = await until('the Your asks group', () => M.eval(`(() => { const g = document.querySelector('[data-asks-group]'); return g ? { count: Number(g.querySelector('[data-asks-count]')?.textContent ?? -1), rows: [...g.querySelectorAll('[data-ask]')].map((e) => e.getAttribute('data-ask')) } : null; })()`), WAIT).catch(() => null);
+  check('12 the Your asks group lists the host\'s open asks (asks.list), count and rows', !!group && open.length >= 2 && group.count === open.length && open.every((r) => group.rows.includes(r.id)), { group, host: open.map((r) => r.id), keys: Object.keys(list) });
+  // ---- Running now: a Worker whose process is gone but whose record says it runs is a Leftover row with Clear; the lead is named once.
+  const w = await handOut(lead, 'Leftoverkw scan the folder !hold:600000');
+  check('12 a Worker was handed out for the Running now check', !!w.chatId, w.start?.text?.slice(0, 200));
+  if (w.chatId) {
+    await until('the Worker shows in Running now', async () => (await host.call('running.list', {})).items.some((i) => i.sessionId === w.chatId), WAIT).catch(() => null);
+    await host.call('processes.stop', { sessionId: w.chatId }).catch(() => undefined);
+    const rec = await until('the Worker is a Leftover record', async () => (await host.call('running.list', {})).items.find((i) => i.sessionId === w.chatId && i.canClear) ?? null, WAIT).catch(() => null);
+    const all = (await host.call('running.list', {})).items.filter((i) => i.sessionId === w.chatId);
+    check('12 running.list holds the Worker as a record nothing confirms: flag Leftover, Clear offered', !!rec && rec.flags.some((f) => f.rule === 'leftover'), { found: all.map((i) => ({ id: i.id, kind: i.kind, alive: i.alive, canClear: i.canClear, flags: i.flags.map((f) => f.rule) })) });
+    await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
+    const row = rec ? await until('the Running now row', () => M.eval(`(() => { const e = document.querySelector('[data-run-item="${rec.id}"]'); return e ? { text: e.innerText.replace(/\\s+/g, ' ').trim() } : null; })()`), WAIT).catch(() => null) : null;
+    check('12 Running now shows the Leftover row, and the lead is named once ("Team Lead", never "Team Lead Team Lead")', !!row && /Leftover/i.test(row.text) && !/Team Lead Team Lead/.test(row.text) && /started by/i.test(row.text), row);
+    if (rec) {
+      await M.eval(`[...document.querySelectorAll('[data-run-item="${rec.id}"] button')].find((b) => /^Clear/.test(b.getAttribute('aria-label') || b.innerText))?.click()`);
+      const gone = await until('the row is cleared', async () => !(await host.call('running.list', {})).items.some((i) => i.id === rec.id) || null, WAIT).catch(() => false);
+      check('12 Clear removes the Leftover row', gone === true);
+    }
+  }
+  // ---- Fresh start: the menu entry, then the divider in the transcript.
+  await M.eval(`window.__idxTest.actions.openChat(${JSON.stringify(W.A.id)}, ${JSON.stringify(lead)})`);
+  await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-menu]')`), WAIT);
+  await M.eval(`document.querySelector('[data-master-work="${W.A.id}"] [data-work-menu]')?.click()`);
+  await sleep(500);
+  const picked = await M.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((e) => /Start fresh now/.test(e.innerText)); if (!i) return false; i.click(); return true; })()`);
+  check('12 the Work menu offers "Start fresh now"', picked === true);
+  const divider = await until('the fresh-start divider', () => M.eval(`(() => { const d = document.querySelector('[data-fresh-start]'); return d ? { reason: d.getAttribute('data-fresh-reason'), title: d.querySelector('[data-fresh-title]')?.innerText ?? null } : null; })()`), WAIT).catch(() => null);
+  check('12 "Start fresh now" puts one divider in the Team Lead chat (reason: you asked)', !!divider && divider.reason === 'manual', divider);
+  const blockedAgain = await host.call('master.fresh', { sessionId: lead });
+  check('12 master.fresh answers started or a plain reason, never a silent nothing', typeof blockedAgain.started === 'boolean' && (blockedAgain.started || typeof blockedAgain.why === 'string'), blockedAgain);
+  // ---- Activity: the three tabs open with their own content.
+  await M.eval(`window.__idxTest.actions.openActivity()`);
+  const tabs = {};
+  for (const id of ['usage', 'limits', 'time']) {
+    await M.eval(`document.querySelector('[data-testid=activity-tab-${id}]')?.click()`);
+    await sleep(900);
+    tabs[id] = await M.eval(`({ selected: document.querySelector('[data-testid=activity-tab-${id}]')?.getAttribute('aria-selected'), body: (document.querySelector('[role=tabpanel]')?.innerText ?? '').replace(/\\s+/g, ' ').trim().slice(0, 160) })`);
+  }
+  check('12 the three Activity tabs (Usage, Limits, Time) each open and show content', Object.values(tabs).every((t) => t.selected === 'true' && t.body.length > 10), tabs);
 });
 
 // =====================================================================================================================

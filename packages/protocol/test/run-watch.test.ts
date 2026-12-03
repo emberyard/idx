@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ACTIVITY_TABS } from '../src/config-activity-tabs.js';
 import { RUN_WATCH, resolveRunLimit } from '../src/config-run-watch.js';
 import { awakeMs, buildRunList, flagsFor, homeLine, inScope, keepsRunningLabels, noteSleep, orphanWhy, RunList, type RunFact, type RunRulesInput } from '../src/run-watch.js';
 
@@ -128,5 +129,22 @@ describe('IDX-1604 Run watch rules', () => {
       { kind: 'detached', name: 'npm run dev', alive: 'proven', project: 'Alpha' }, { kind: 'agent', name: 'Review', alive: 'proven', project: null },
       { kind: 'detached', name: 'gone', alive: 'record', project: null }, { kind: 'helper', name: 'h', alive: 'proven', project: null },
     ])).toEqual(['npm run dev (Alpha)', 'Review']);
+  });
+});
+
+describe('IDX-1620 who started it', () => {
+  it('names the lead once: "Team Lead api", "CEO", never "Team Lead Team Lead"', () => {
+    expect(RUN_WATCH.copy.leadBy('team_lead', 'Team Lead')).toBe('Team Lead');
+    expect(RUN_WATCH.copy.leadBy('team_lead', 'api')).toBe('Team Lead api');
+    expect(RUN_WATCH.copy.leadBy('ceo', 'CEO')).toBe('CEO');
+    expect(RUN_WATCH.copy.leadBy(null, 'ops')).toBe('lead ops');
+  });
+});
+
+describe('IDX-1620 the usage record line', () => {
+  it('says "1 reply", not "1 replies", and that it is the whole record', () => {
+    expect(ACTIVITY_TABS.ledger.line('1', 'a', 'b', 'c')).toBe('1 reply recorded in all · a · b · c');
+    expect(ACTIVITY_TABS.ledger.line('12,480', 'a', 'b', 'c')).toBe('12,480 replies recorded in all · a · b · c');
+    expect(ACTIVITY_TABS.ledger.line('0', 'a', 'b', 'c')).toContain('0 replies recorded');
   });
 });

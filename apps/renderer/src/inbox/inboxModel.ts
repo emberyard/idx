@@ -151,15 +151,16 @@ export interface WorkingRow {
  * ticket 1478: a chat whose turn ended while programs it started still run (a detached lane, a job with a STATUS.log; ticket 1399) is
  * working too, the same rule `chatAttention` uses, so a lead chat never drops out of Working while its lanes run.
  */
-export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>> }): WorkingRow[] {
+export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>>; /** ticket 1620: the chats the host calls Working (`work.countsByProject` workingChats: its own turn, or a helper, Worker or job alive in it): the same list the project cards count. */ hostWorking?: ReadonlySet<string> }): WorkingRow[] {
   const out: WorkingRow[] = [];
   for (const x of Object.values(f.sessions)) {
     if (f.waiting.has(x.id) || !listed(x, f)) continue;
     const agents = runningChatAgents(f.agents?.[x.id] ?? []).sort((a, b) => a.startedAt - b.startedAt);
     const own = inboxGroup(chatPhase({ status: x.status, queued: f.queued?.has(x.id) === true })) === 'working';
-    if (!own && agents.length === 0) continue;
+    const hosted = f.hostWorking?.has(x.id) === true;
+    if (!own && agents.length === 0 && !hosted) continue;
     if (own) { const t = turnStartedAt(x); out.push({ session: x, projectId: x.projectId, startedAt: t ?? activityAt(x), exact: t !== undefined, agents, agentsOnly: false }); }
-    else out.push({ session: x, projectId: x.projectId, startedAt: agents[0]!.startedAt, exact: true, agents, agentsOnly: true });
+    else out.push({ session: x, projectId: x.projectId, startedAt: agents[0]?.startedAt ?? activityAt(x), exact: agents.length > 0, agents, agentsOnly: true });
   }
   return out.sort((a, b) => a.startedAt - b.startedAt || a.session.id.localeCompare(b.session.id));
 }

@@ -105,6 +105,8 @@ export const WorkCountsRow = WorkCounts.extend({
   projectId: Id.nullable(),
   /** Items whose chats are running: state working or stuck (a subset of `open`). */
   working: z.number().int().nonnegative(),
+  /** IDX-1620: the chats behind `working` (their own turn, or a helper, Worker or job alive in them): THE list Home's Working group reads, so the card and the group cannot disagree. */
+  workingChats: z.array(Id),
 }).strict();
 export type WorkCountsRow = z.infer<typeof WorkCountsRow>;
 

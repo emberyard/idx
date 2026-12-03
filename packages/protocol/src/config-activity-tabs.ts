@@ -103,7 +103,8 @@ export const ACTIVITY_TABS = {
   /** One small line under the Usage tab: how healthy the lasting record is (from `usage.ledgerHealth`). */
   ledger: {
     label: 'Usage record',
-    line: (rows: string, live: string, scan: string, files: string) => `${rows} replies recorded · ${live} · ${scan} · ${files}`,
+    /** IDX-1620: the whole record (every period), so a card for one period may say fewer; one reply is "1 reply", never "1 replies". */
+    line: (rows: string, live: string, scan: string, files: string): string => `${rows} ${Number(rows.replace(/,/g, '')) === 1 ? 'reply' : 'replies'} recorded in all · ${live} · ${scan} · ${files}`,
     lastLive: (ago: string) => `last live reply ${ago}`,
     noLive: 'no live reply yet',
     lastScan: (ago: string) => `files scanned ${ago}`,

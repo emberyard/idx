@@ -23,6 +23,7 @@
 // Everyone (also a Worker or an ordinary chat):
 //   !call <tool> <json>        that exact tool call, as a model that tried it would make it; the answer goes to the log
 //   !question                  an AskUserQuestion that waits for the person (a Worker's question)
+//   !agents:<n>:<ms>           n background sub-agents (the SDK's task_started local_agent events) that run <ms>, then end; the turn ends at once (IDX-1620)
 //   !hold:<ms>                 one long step, then the reply (a working chat)     !bg:<ms>   a background job that runs on after the reply
 // Anything else: a plain reply "worker done: <first words>". Every step is appended to $FAKE_CLAUDE_LOG.
 import { spawn } from 'node:child_process';
@@ -241,6 +242,25 @@ async function runWorker(full, t) {
     toolResult(id, 'Command running in background');
     setTimeout(() => { send({ type: 'system', subtype: 'task_notification', task_id: taskId, tool_use_id: id, status: 'completed', summary: 'npm run dev finished', uuid: randomUUID(), session_id: sessionId }); log({ event: 'bg-done' }); }, Number(m[1] ?? 600000));
     return reply('It runs in the background.');
+  }
+  if ((m = /!agents:(\d+):(\d+)/.exec(p))) {
+    const n = Number(m[1]); const ms = Number(m[2]);
+    for (let k = 1; k <= n; k++) {
+      const taskId = `ag-${k}-${randomUUID().slice(0, 6)}`; const id = `toolu_${taskId}`; const description = `Check area ${k}`;
+      assistant([{ type: 'tool_use', id, name: 'Agent', input: { subagent_type: 'general-purpose', description, prompt: `Look at area ${k}`, run_in_background: true } }]);
+      toolResult(id, `Async agent launched successfully. agentId: ${taskId}`);
+      send({ type: 'system', subtype: 'task_started', task_id: taskId, tool_use_id: id, description, task_type: 'local_agent', subagent_type: 'general-purpose', is_backgrounded: true, uuid: randomUUID(), session_id: sessionId });
+      const t0 = Date.now(); let i = 0;
+      const tick = setInterval(() => {
+        if (Date.now() - t0 < ms) { send({ type: 'system', subtype: 'task_progress', task_id: taskId, tool_use_id: id, description, summary: `area ${k}: step ${++i}`, last_tool_name: 'Read', usage: { total_tokens: 100 * i, tool_uses: i, duration_ms: i * 1000 }, uuid: randomUUID(), session_id: sessionId }); return; }
+        clearInterval(tick);
+        send({ type: 'system', subtype: 'task_notification', task_id: taskId, tool_use_id: id, status: 'completed', summary: `area ${k} done`, usage: { total_tokens: 100 * i, tool_uses: i, duration_ms: i * 1000 }, uuid: randomUUID(), session_id: sessionId });
+        log({ event: 'agent-end', taskId });
+      }, 1000);
+      tick.unref?.();
+    }
+    log({ event: 'agents', n, ms });
+    return reply(`started ${n} sub-agents in the background`);
   }
   if ((m = /!hold(?::(\d+))?/.exec(p))) {
     const id = `toolu_${randomUUID()}`;

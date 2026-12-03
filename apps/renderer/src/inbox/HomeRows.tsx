@@ -129,7 +129,7 @@ export const WorkingLine = memo(function WorkingLine({ row, now, active }: { row
   const root = useRef<HTMLLIElement>(null);
   useEffect(() => { if (active) root.current?.scrollIntoView({ block: 'nearest' }); }, [active]);
   // A chat kept working only by programs it started has no turn: its row names those programs (the roster's helpers are counted apart).
-  const doing = row.agentsOnly ? row.agents.map((a) => a.name).join(' · ') : step ?? sessionLabel(session);
+  const doing = row.agentsOnly ? (row.agents.map((a) => a.name).join(' · ') || sessionLabel(session)) : step ?? sessionLabel(session);
   return (
     <li ref={root} data-testid="inbox-working-row" data-session={session.id} data-active={active || undefined} className={cn(active && 'row-current')}>
       <Line testId="home-working-line" session={session.id}>
@@ -141,7 +141,7 @@ export const WorkingLine = memo(function WorkingLine({ row, now, active }: { row
           <Tooltip bare label={row.exact ? '' : 'Since the last activity'}><span data-testid="row-elapsed">{formatElapsed(Math.max(0, now - row.startedAt))}</span></Tooltip>
         </Cell>
         <span className="flex items-center justify-end gap-3">
-          {row.agentsOnly ? <span data-testid="row-agents-count" className="shrink-0 type-meta text-muted-foreground">{CHAT_AGENTS.copy.count(row.agents.length)}</span> : <HelpersCount sessionId={session.id} />}
+          {row.agentsOnly ? row.agents.length > 0 ? <span data-testid="row-agents-count" className="shrink-0 type-meta text-muted-foreground">{CHAT_AGENTS.copy.count(row.agents.length)}</span> : null : <HelpersCount sessionId={session.id} />}
           <Button size="sm" variant="secondary" data-testid="home-open" onClick={() => void actions.openChat(row.projectId, session.id)}>{L.open}</Button>
         </span>
       </Line>

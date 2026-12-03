@@ -202,15 +202,21 @@ export class BackgroundJobs {
    * within `MASTER_CHAT.unconfirmedJobMs` on a chat whose CLI is up. `leftover`: a record nothing confirms (pid gone before the next pass, or an
    * SDK task not seen for a while). `stale`: no sign of life for `MASTER_CHAT.staleAfterMs`. Only `live` may make a chat Working.
    */
-  runningBySession(): Map<string, { live: number; leftover: number; stale: number }> {
-    const out = new Map<string, { live: number; leftover: number; stale: number }>();
-    const bump = (sid: string, k: 'live' | 'leftover' | 'stale'): void => { const c = out.get(sid) ?? { live: 0, leftover: 0, stale: 0 }; c[k] += 1; out.set(sid, c); };
+  runningBySession(): Map<string, { live: number; leftover: number; stale: number; helpers: number }> {
+    const out = new Map<string, { live: number; leftover: number; stale: number; helpers: number }>();
+    const bump = (sid: string, k: 'live' | 'leftover' | 'stale', helper = false): void => {
+      const c = out.get(sid) ?? { live: 0, leftover: 0, stale: 0, helpers: 0 };
+      c[k] += 1;
+      // IDX-1620: a live sub-agent (the SDK's local_agent task) is a HELPER, not a job: `live` still includes it, `helpers` says how many of them it is.
+      if (helper && k === 'live') c.helpers += 1;
+      out.set(sid, c);
+    };
     const now = this.d.now();
     for (const w of this.watched.values()) bump(w.sessionId, this.alive(w.pid) ? 'live' : 'leftover');
     for (const [taskId, sid] of this.sdkRunning) {
       if (!(this.d.isLive?.(sid) ?? true)) continue;
       const age = now - (this.sdkSeenAt.get(taskId) ?? now);
-      bump(sid, age > MASTER_CHAT.staleAfterMs ? 'stale' : age > MASTER_CHAT.unconfirmedJobMs ? 'leftover' : 'live');
+      bump(sid, age > MASTER_CHAT.staleAfterMs ? 'stale' : age > MASTER_CHAT.unconfirmedJobMs ? 'leftover' : 'live', this.sdkInfo.get(taskId)?.taskType === 'local_agent');
     }
     return out;
   }

@@ -83,7 +83,11 @@ export const RUN_WATCH = {
     off: 'Run watch is off.',
     kind: { chat: 'Chat', helper: 'Helper', worker: 'Worker', job: 'Background job', detached: 'Detached job', agent: 'Detached agent' } as Readonly<Record<'chat' | 'helper' | 'worker' | 'job' | 'detached' | 'agent', string>>,
     startedBy: (who: string): string => `started by ${who}`,
-    leadBy: (role: 'ceo' | 'team_lead' | null, who: string): string => `${role === 'ceo' ? 'CEO' : role === 'team_lead' ? 'Team Lead' : 'lead'} ${who}`,
+    /** IDX-1620: "Team Lead api", but never "Team Lead Team Lead": a chat whose own name already starts with the role word is named as it is. */
+    leadBy: (role: 'ceo' | 'team_lead' | null, who: string): string => {
+      const word = role === 'ceo' ? 'CEO' : role === 'team_lead' ? 'Team Lead' : 'lead';
+      return who.trim().toLowerCase().startsWith(word.toLowerCase()) ? who.trim() : `${word} ${who}`;
+    },
     since: (age: string): string => `running ${age}`,
     lastActive: (age: string): string => `last activity ${age} ago`,
     notObserved: 'activity not observed',

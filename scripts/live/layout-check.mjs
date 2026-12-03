@@ -160,6 +160,13 @@ try {
     return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, v.length]));
   })()`);
   check('self-test: the audit catches page scroll, spill, overlap, clipped text and scroll chaining', bad.page > 0 && bad.spill > 0 && bad.overlap > 0 && bad.clipped > 0 && bad.chain > 0, bad);
+  // IDX-1619: a toast is a transient layer (like a tooltip or a menu): a toast button drawn over a field is not a "covered" finding, a plain button over it still is.
+  const toastCover = await M.eval(`(() => {
+    const mk = (id, toast) => { const d = document.createElement('div'); d.id = id; d.style.cssText = 'position:fixed;left:20px;top:20px;width:300px;height:80px;z-index:99998;background:#fff';
+      d.innerHTML = '<textarea aria-label="Probe" style="width:300px;height:80px"></textarea><div ' + (toast ? 'data-toast-region="top"' : '') + ' style="position:absolute;left:0;top:0;width:300px;height:80px"><button style="width:200px;height:60px;background:#ccc">View</button></div>'; document.body.appendChild(d); const n = window.__la().covered.length; d.remove(); return n; };
+    return { toast: mk('__t1', true), plain: mk('__t2', false) };
+  })()`);
+  check('self-test: a toast button over a field is not "covered", a plain button over it is', toastCover.toast === 0 && toastCover.plain > 0, toastCover);
   // IDX-1433: open a chat through the store (nav.chat), not by clicking a sidebar row.
   const openChat = async (id) => {
     await nav.chat(M, id);

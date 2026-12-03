@@ -208,7 +208,7 @@ describe('ticket 1602: the Usage tab', () => {
     const health = { enabled: true, rows: 12480, bySource: [], byAgent: [], firstRowAt: NOW - 90 * 24 * HOUR, lastLiveRowAt: NOW - 5 * 60_000, lastFileScanAt: NOW - 2 * HOUR, fileScanRunning: false, backfillDone: true, filesRead: 900, linesTooLong: 0, resetRows: 4, archive: { on: true, files: 1204, bytes: 1, capBytes: 2, capReached: false, line: null, lastRunAt: null } };
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
     const line = await screen.findByTestId('ledger-health');
-    expect(line).toHaveTextContent('12,480 replies recorded');
+    expect(line).toHaveTextContent('12,480 replies recorded in all');
     expect(line).toHaveTextContent('last live reply');
     expect(line).toHaveTextContent('files scanned');
     expect(line).toHaveTextContent('1,204 files archived');
@@ -220,7 +220,7 @@ describe('ticket 1602: the Usage tab', () => {
     unmount();
     const health = { enabled: true, rows: 3, bySource: [], byAgent: [], firstRowAt: null, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: false, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 1, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } };
     renderWithIdx(<ActivityPage />, { client: host({ 'usage.ledgerHealth': () => health as never }), state });
-    expect(await screen.findByTestId('ledger-health')).toHaveTextContent('3 replies recorded · no live reply yet · no file scan yet · 1 file archived');
+    expect(await screen.findByTestId('ledger-health')).toHaveTextContent('3 replies recorded in all · no live reply yet · no file scan yet · 1 file archived');
   });
   it('a failed refresh keeps the last figures and says so in one line with Try again; the frame is never empty', async () => {
     let fail = false;

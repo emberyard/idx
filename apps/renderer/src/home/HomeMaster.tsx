@@ -2,6 +2,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { Folder, MessageSquare } from 'lucide-react';
 import { Composer } from '../composer/Composer';
 import { useMasterOn, useWorkCountsByProject } from '../master/useMaster';
+import type { WorkCountsRow } from '../host/rpc';
 import { type ChatScope, ChatScopeProvider } from '../store/chatScope';
 import { useActions, useIdx } from '../store/context';
 import { projectLabel } from '../store/selectors';
@@ -15,10 +16,12 @@ const HOME_SCOPE: ChatScope = { sessionId: null, focused: true, column: 0, colum
  * ticket 1587 slice 4: the app-level master on Home. A box that asks the one master above all projects (or hands it work), and one row of per-project
  * cards. The figures are the host's `work.countsByProject` (the one function; this file never counts). Rendered only while Labs `master.chat` is On.
  */
-export function HomeMaster() {
+export function HomeMaster({ rows: given }: { rows?: WorkCountsRow[] | null } = {}) {
   const on = useMasterOn();
   const actions = useActions();
-  const rows = useWorkCountsByProject(on);
+  // ticket 1620: the Home page reads the host's counts once and hands them down (the Working group reads the same rows); alone, the box reads them itself.
+  const own = useWorkCountsByProject(on && given === undefined);
+  const rows = given !== undefined ? given : own;
   const projects = useIdx((s) => s.projects);
   if (!on) return null;
   // Cards: projects that have work (the host sends one row each) and the "no project" row, which is always there. Names come from the store; a project the window has not loaded yet is left out.
