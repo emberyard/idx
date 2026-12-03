@@ -23,7 +23,7 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   const fold = useFold(id ?? null, false, { disabled: ran === undefined && !more });
   const noCard = part.title === C.bypassAllowed;
   if (ran !== undefined) {
-    // IDX-1643 (owner, 3 Dec: "do not poke and annoy the user"): a command that already ran is ONE neutral line, "Ran: <short command> · <kind>",
+    // ticket 1643 (owner, 3 Dec: "do not poke and annoy the user"): a command that already ran is ONE neutral line, "Ran: <short command> · <kind>",
     // never a warning. The reason and how to undo it show only when the row is opened. The classifier and what is held are unchanged.
     const labels = ran.kinds.map((k) => (k in BYPASS_HELD.categories ? BYPASS_HELD.categories[k as keyof typeof BYPASS_HELD.categories].label : k)).join(', ');
     const hint = commandHint(a.command);
