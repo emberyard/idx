@@ -113,7 +113,7 @@ import type { LiveRecorder } from '../usage/live-record.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { ACCOUNT_REFUSED, AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
@@ -253,6 +253,8 @@ export interface SessionServiceDeps extends HostDeps {
     usage(profileId: string, info: unknown): void;
     /** IDX-370: the account gave a real reply (not a limit message) at `at`: any older `rejected` verdict is over. */
     answered?(profileId: string, at: number): void;
+    /** Ticket 1649: the account's CLI refused it (its own words in `reason`); the account shows as not usable until it answers or is read again. */
+    refused?(profileId: string, reason: string): void;
     account(profileId: string, info: Record<string, unknown>): void;
     /** IDX-98: `modes` = the agent's own session mode ids (Gemini ACP), when known. */
     models(profileId: string, list: ModelInfo[], source: 'cli' | 'acp', modes?: readonly string[]): void;
@@ -4056,6 +4058,7 @@ export class SessionService {
         this.touch(sessionId);
         const was = this.store.getSession(sessionId)?.status;
         if (st.status === 'working' && was !== 'working') { this.stopRequested.delete(sessionId); this.store.ledgerSet(`${RESTART_RESUME.ledger.stopPrefix}${sessionId}`, undefined); }
+        if (st.status === 'error') this.noteAccountRefused(sessionId, entry, st.detail);
         this.setStatus(sessionId, st.status, { attention: st.attention, error: st.detail });
         // IDX-839: a working CLI's own words about a quiet turn ("Still waiting on Gemini. It retries quietly when it is rate-limited") used to
         // stop here (only an error keeps its detail). They reach the chat's live line now, until the CLI's next output.
@@ -4107,6 +4110,7 @@ export class SessionService {
         this.deps.metrics?.count('errors.session');
         this.deps.recordError?.(f.message, sessionId);
         this.noteCliLimit(sessionId, f);
+        this.noteAccountRefused(sessionId, entry, f.message);
         this.setStatus(sessionId, 'error', { attention: 'error', error: f.message });
         this.emitLive(sessionId);
         this.setPhone(sessionId, { status: 'off' }); // the CLI (and its Remote Control link) is gone
@@ -4229,6 +4233,13 @@ export class SessionService {
     if (this.stepNow.get(sessionId)?.step === step) return;
     this.stepNow.set(sessionId, { step, since: this.deps.now() });
     try { this.emit(sessionId, { type: 'session', session: this.get(sessionId) }); } catch { /* the chat is gone: nothing to tell */ }
+  }
+
+  /** Ticket 1649: a failed turn whose words say the CLI will not use this account's plan. Saved under the account the CLI was launched with. */
+  private noteAccountRefused(sessionId: string, entry: LiveDriver, message: string | undefined): void {
+    if (!message || !ACCOUNT_REFUSED.pattern.test(message)) return;
+    try { this.deps.accountSignals?.refused?.(entry.launchedAs ?? this.get(sessionId).profileId, redactCliOutput(message)); }
+    catch (err) { this.deps.log(`session ${sessionId}: account refusal note failed`, err); }
   }
 
   /** IDX-370: a finished assistant reply with real text proves the account works: the plan-limit verdict stored before it no longer stands. */

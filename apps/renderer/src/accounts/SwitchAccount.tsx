@@ -1,10 +1,12 @@
 import { CAPABILITY_COPY } from '#config';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { Profile } from '../host/rpc';
-import { useActions, useIdx } from '../store/context';
+import { latestContext } from '../chat/timeline';
+import { EMPTY_MESSAGES } from '../store/store';
+import { useActions, useClient, useIdx } from '../store/context';
 import { consentedIn, isMetered } from '../store/profiles';
 import { Button, Dialog } from '../ui';
-import { switchLines } from './capabilities';
+import { switchContextLine, switchLines } from './capabilities';
 import { MeteredConfirm } from './parts';
 
 /**
@@ -19,6 +21,23 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
   const [warning, setWarning] = useState<Profile | null>(null);
   const [confirming, setConfirming] = useState<Profile | null>(null);
   const from = profiles.find((p) => p.id === session?.profileId);
+  const client = useClient();
+  // Ticket 1649: the chat's own context reading and, once asked, the target account's window for the chat's model (only when its list states one).
+  const used = useIdx((s) => (sessionId ? latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES)?.usedTokens : undefined));
+  const [targetWindow, setTargetWindow] = useState<number | undefined>(undefined);
+  const model = session?.model;
+  useEffect(() => {
+    setTargetWindow(undefined);
+    if (!warning || !model) return;
+    let live = true;
+    void client.call('account.models', { id: warning.id }).then((r) => {
+      if (!live) return;
+      const row = r.models.find((m) => m.value === model || m.resolvedModel === model);
+      setTargetWindow(row?.facts?.contextTokens);
+    }, () => undefined);
+    return () => { live = false; };
+  }, [client, warning, model]);
+  const contextLine = warning ? switchContextLine(used, targetWindow, warning.label) : null;
   const proceed = (p: Profile) => {
     if (!session || !sessionId) return;
     if (isMetered(p) && !consentedIn(p, session.projectId)) { setConfirming(p); return; }
@@ -30,7 +49,7 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
         <Dialog open onOpenChange={(o) => { if (!o) setWarning(null); }} title={CAPABILITY_COPY.switch.title(from.label, warning.label)}>
           <div className="flex flex-col gap-3 p-4">
             <ul data-testid="switch-warning" className="flex list-disc flex-col gap-1 pl-4 text-sm">
-              {switchLines(from, warning).map((l) => <li key={l}>{l}</li>)}
+              {[...switchLines(from, warning), ...(contextLine ? [contextLine] : [])].map((l) => <li key={l}>{l}</li>)}
             </ul>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setWarning(null)}>{CAPABILITY_COPY.switch.cancel}</Button>

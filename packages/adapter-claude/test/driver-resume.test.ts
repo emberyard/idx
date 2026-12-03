@@ -1,8 +1,8 @@
 import type { SDKSessionInfo } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
 import { DriverStartError } from '../src/driver.js';
-import { FakeTransport } from './fake-transport.js';
-import { idleOnly } from './fixtures/scenarios.js';
+import { FakeTransport, until } from './fake-transport.js';
+import { failingTurn, idleOnly } from './fixtures/scenarios.js';
 import { fakeSessions, idN, makeDriver, startOpts } from './driver-harness.js';
 
 const existing = '33333333-3333-4333-8333-333333333333';
@@ -50,6 +50,17 @@ describe('ClaudeDriver resume/fork', () => {
     await driver.resume({ ...startOpts, providerSessionId: existing });
     expect(driver.status).toBe('idle');
     expect(t.queries).toHaveLength(2);
+    await driver.stop();
+  });
+  it('ticket 1649: resume on a running CLI whose last turn failed clears the error and keeps the process (never "Cannot resume: the chat is running")', async () => {
+    const t = new FakeTransport(failingTurn());
+    const { driver } = makeDriver(t, { sessions: fakeSessions(known) });
+    await driver.start(startOpts);
+    await driver.send({ text: 'x' });
+    await until(() => driver.status === 'error', 'error');
+    await expect(driver.resume({ ...startOpts, providerSessionId: existing })).resolves.toBeUndefined();
+    expect(driver.status).toBe('idle');
+    expect(t.queries).toHaveLength(1);
     await driver.stop();
   });
   it('unknown session marks the driver error/error (rail treats it as needs-you)', async () => {

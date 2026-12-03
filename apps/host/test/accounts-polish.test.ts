@@ -217,6 +217,25 @@ describe('IDX-78 AccountService: names, auto label, usage, per-account models, C
     expect(accounts.usage()[0]!.windows.find((w) => w.id === 'seven_day')?.status).toBe('rejected');
   });
 
+  it('ticket 1649: a refused account keeps the CLI\'s own words as a failed check until a later reply or reading', async () => {
+    const { accounts, profiles, tick } = setup();
+    const sub = await profiles.create('claude-subscription', 'Work');
+    accounts.recordUsage(sub.id, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0 });
+    const words = "Claude Code can't use your Claude subscription, usually because a payment is past due";
+    const refused = accounts.recordRefused(sub.id, words);
+    expect(refused.check).toMatchObject({ ok: false, failure: { kind: 'cli_refused', message: words } });
+    expect(refused.windows).toHaveLength(1); // the figures stay; only the check changes
+    expect(accounts.usage()[0]!.check?.failure?.kind).toBe('cli_refused');
+    // A reply older than the refusal does not end it.
+    expect(accounts.recordAnswered(sub.id, 500)).toBeUndefined();
+    tick(60_000);
+    expect(accounts.recordAnswered(sub.id, 1_000 + 60_000)?.check).toMatchObject({ ok: true });
+    expect(accounts.usage()[0]!.check?.failure).toBeUndefined();
+    // A later reading ends it too.
+    accounts.recordRefused(sub.id, words);
+    expect(accounts.recordReading(sub.id, { unifiedWindows: { five_hour: { utilization: 0.1, resetsAt: 9_999_999_999 } } })?.check).toMatchObject({ ok: true });
+  });
+
   it('IDX-370: on load, a stored rejection older than the account\'s newest good reply (any chat) is expired, so a relaunch never shows it', async () => {
     t = makeTestEnv();
     const profiles = new ProfileService(t.deps, unlockedSecrets(t.deps));

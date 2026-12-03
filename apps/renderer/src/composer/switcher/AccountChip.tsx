@@ -1,4 +1,4 @@
-import { LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { ACCOUNT_REFUSED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
@@ -6,7 +6,7 @@ import { ChevronDown, Laptop } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
 import { capabilitiesOf } from '../../accounts/capabilities';
-import { planOf, useAccountMeta } from '../../accounts/meta';
+import { accountRefusal, planOf, useAccountMeta } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
 import { MeteredConfirm } from '../../accounts/parts';
 import type { Profile } from '../../host/rpc';
@@ -53,6 +53,8 @@ interface Entry {
   note: string | undefined;
   low: boolean;
   reached: boolean;
+  /** Ticket 1649: the CLI's own words when it refused this account. */
+  refusal: string | undefined;
 }
 interface Group { key: string; name: string; local: boolean; mark: Profile; entries: Entry[] }
 
@@ -93,9 +95,11 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
       const row = limitsRow(p.label, view, now);
       const tight = view?.tightest;
       const useFirst = (view?.windows ?? []).some((w) => windowUseFirst(w, now));
+      const refusal = accountRefusal(usage[p.id]);
+      if (refusal !== undefined) return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: undefined, resetIn: undefined, bar: undefined, useFirst: false, note: undefined, low: false, reached: false, refusal };
       const reach = reaches[p.id] ?? null;
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
-      return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached };
+      return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -121,9 +125,10 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
 
   if (!profile || !show) return null;
   const name = accountTag(profile, profiles) ?? agentNameOf(profile);
-  const ownReach = reaches[profile.id] ?? null;
-  const tone = ownReach || limit?.reached ? 'reached' : limit?.low ? 'near' : null;
-  const aria = C.chipAria(name, ownReach ? C.reached : limit ? limit.text : null);
+  const ownRefusal = accountRefusal(usage[profile.id]);
+  const ownReach = ownRefusal === undefined ? reaches[profile.id] ?? null : null;
+  const tone = ownRefusal !== undefined || ownReach || limit?.reached ? 'reached' : limit?.low ? 'near' : null;
+  const aria = C.chipAria(name, ownRefusal !== undefined ? `${ACCOUNT_REFUSED.short}: ${ownRefusal}` : ownReach ? C.reached : limit ? limit.text : null);
   const asSwitch = (p: Profile): SwitchAccount => switchAccount(p, usage[p.id], now, () => '');
   const choose = (p: Profile) => {
     setOpen(false);
@@ -144,13 +149,13 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
   };
   return (
     <>
-      <Tooltip label={limit ? `${name} · ${limit.hover}` : name} className="min-w-0 shrink">
+      <Tooltip label={ownRefusal !== undefined ? ACCOUNT_REFUSED.hover(name, ownRefusal) : limit ? `${name} · ${limit.hover}` : name} className="min-w-0 shrink">
         <Button look="text" ref={ref} variant="ghost" size="sm" data-picker="account" data-account-chip data-low={tone === 'near' || undefined} data-reached={tone === 'reached' || undefined}
           aria-label={aria} aria-haspopup="menu" aria-expanded={open} data-scope={scope} onClick={() => setOpen((o) => !o)}
           className="min-w-0 shrink gap-2 border-0 text-muted-foreground shadow-none">
           <AccountMark profile={profile} />
           <span data-picker-label className="min-w-8 max-w-32 shrink truncate whitespace-nowrap font-medium text-foreground">{name}</span>
-          {ownReach ? <span data-account-figure className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{C.reached}</span> : limit ? (
+          {ownRefusal !== undefined ? <span data-account-figure data-account-refused className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{ACCOUNT_REFUSED.short}</span> : ownReach ? <span data-account-figure className={cn('shrink-0 whitespace-nowrap', limitTextTone('reached'))}>{C.reached}</span> : limit ? (
             <span data-account-figure className={cn('shrink-0 whitespace-nowrap tabular-nums', tone ? limitTextTone(tone) : 'text-muted-foreground')}>
               {`${limit.left}%`}<span data-picker-extra>{` left${limit.resetIn ? ` · ${limit.resetIn}` : ''}`}</span>
             </span>
@@ -168,8 +173,8 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
               </div>
               {g.entries.map((a) => {
                 const inUse = a.profile.id === profile.id;
-                const figure = a.reached ? C.reached : a.left !== undefined ? C.left(a.left, a.resetIn) : (a.note ?? '');
-                const toneText = a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
+                const figure = a.refusal !== undefined ? `${ACCOUNT_REFUSED.short} \u00b7 ${a.refusal}` : a.reached ? C.reached : a.left !== undefined ? C.left(a.left, a.resetIn) : (a.note ?? '');
+                const toneText = a.refusal !== undefined || a.reached ? limitTextTone('reached') : a.low ? limitTextTone('near') : 'text-muted-foreground';
                 return (
                   <Row key={a.profile.id} variant="selectable" size="lg" title={a.name} titleData={{ 'data-account-name': '' }} selected={inUse} onClick={() => choose(a.profile)}
                     leading={<span aria-hidden className={cn('flex size-3.5 items-center justify-center rounded-full border', inUse ? 'border-foreground' : 'border-border')}>{inUse ? <span className="size-1.5 rounded-full bg-foreground" /> : null}</span>}
