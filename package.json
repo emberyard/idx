@@ -182,6 +182,7 @@
     "live:display": "node --no-warnings scripts/live/display-check.mjs",
     "live:display4": "node --no-warnings scripts/live/display-shards.mjs",
     "live:explore": "node --no-warnings scripts/live/explore-sweep.mjs",
+    "live:heavytiming": "node --no-warnings scripts/live/heavy-timing.mjs",
     "live:restart": "node --no-warnings scripts/live/restart-check.mjs",
     "bench:chat": "node scripts/bench/chat-bench.mjs"
   },
