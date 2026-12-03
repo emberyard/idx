@@ -275,7 +275,7 @@ section(2, 'Team Lead state question', async () => {
   await until('the Work column', () => M.eval(`!!document.querySelector('[data-master-work="${W.A.id}"] [data-work-item]')`), WAIT);
   const c = await counts(W.A.id);
     // The sidebar's "N open" for chats that are on no work item is read again every MASTER_CHAT.refreshMs (20 s): that one wait is 25 s.
-  const sideNow = () => M.eval(`(() => { let e = document.querySelector('[data-master-row="${W.A.id}"]'); for (let i = 0; e && i < 5; i++, e = e.parentElement) { const m = e.querySelector('[data-master-open]'); if (m) return m.innerText.trim(); } return null; })()`);
+  const sideNow = () => M.eval(`(() => { let e = document.querySelector('[data-master-row="${W.A.id}"]'); for (let i = 0; e && i < 5; i++, e = e.parentElement) { const m = e.querySelector('[data-master-open]'); if (m) return m.textContent.trim(); } return null; })()`);
   const lag0 = Date.now();
   await until('the sidebar count', sideNow, 25_000).catch(() => null);
   const lag = Date.now() - lag0;
