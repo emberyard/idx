@@ -5,7 +5,7 @@ import { isProjectBusy, projectChats, projectSummary } from './selectors';
 import { waitingChats, waitingCount } from './needsYou';
 import { attentionByProject } from './attention';
 
-// IDX-1622: the sidebar asks the same questions once per project (60 projects open, 3,000 chats). They must read the chats once per change, give the answer a
+// the sidebar asks the same questions once per project (60 projects open, 3,000 chats). They must read the chats once per change, give the answer a
 // plain pass over every chat gives, and stay inside one short turn of the page.
 const PROJECTS = 60;
 const CHATS = 3_000;

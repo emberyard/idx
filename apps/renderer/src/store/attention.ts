@@ -134,7 +134,7 @@ export function attentionByProject(f: {
 const unreadIds = (attention: IdxState['attention']): Set<string> => new Set(attention.filter((a) => a.kind === 'done').map((a) => a.sessionId));
 
 /**
- * IDX-1622: the map is worked out once per change for the whole window. Every project row, tab and section asks for it, and each used to build its own
+ * the map is worked out once per change for the whole window. Every project row, tab and section asks for it, and each used to build its own
  * (60 rows x 3,000 chats = 180,000 states per change). The same slices (the very same objects) give the same map.
  */
 let kept: { key: readonly unknown[]; map: Map<string, ChatAttention[]> } | null = null;

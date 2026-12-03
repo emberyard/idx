@@ -74,7 +74,7 @@ export function waitCauseOf(s: OneChatFacts, session: Session): WaitCause | null
 }
 
 /**
- * IDX-1622: the whole list, worked out once for the same store slices. A page with 60 open projects and 3,000 chats asked for it hundreds of times per change
+ * the whole list, worked out once for the same store slices. A page with 60 open projects and 3,000 chats asked for it hundreds of times per change
  * (each project row, each section, each count), each time reading every chat. Same inputs (the very same objects, and the same hidden Try lanes) = the same answer.
  */
 let kept: { sessions: WaitFacts['sessions']; attention: WaitFacts['attention']; permissions: WaitFacts['permissions']; pendingArchive: WaitFacts['pendingArchive']; hide: number; list: readonly WaitingChat[] } | null = null;

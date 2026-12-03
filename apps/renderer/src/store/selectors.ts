@@ -27,7 +27,7 @@ export const selectActiveSessionId = (s: IdxState): string | null =>
   s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
 
 /**
- * IDX-1622: the chats of one project. The sidebar asks for each of its 60 open projects, and each ask read all 3,000 chats; the chats are grouped by project once
+ * the chats of one project. The sidebar asks for each of its 60 open projects, and each ask read all 3,000 chats; the chats are grouped by project once
  * per `sessions` object (the store replaces it on every change), so an ask reads only that project's chats.
  */
 const byProjectIndex = new WeakMap<object, Map<string, Session[]>>();
