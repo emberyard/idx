@@ -40,9 +40,11 @@ export function reachFromUsage(u: AccountUsage | undefined, now = Date.now(), mo
 }
 
 /** The chat's newest limit notice, when it says reached and its reset has not passed. */
-export function reachFromMessages(messages: readonly Message[], now = Date.now(), u?: AccountUsage, model?: string | null): LimitReach | null {
+export function reachFromMessages(messages: readonly Message[], now = Date.now(), u?: AccountUsage, model?: string | null, accountId?: string | null): LimitReach | null {
   const n = latestLimit(messages);
   if (!n || n.limitStatus !== 'rejected') return null;
+  // ticket 1648: a notice counts for the account the CLI that reported it was started with.
+  if (n.accountId !== undefined && accountId && n.accountId !== accountId) return null;
   // The same scope rule as the usage report: the extra-usage budget alone never blocks, an Opus / Sonnet window binds only that model.
   const name = nameFromText(n.title);
   if (name === LIMIT_REACHED.windowName.overage) return null;
@@ -53,6 +55,13 @@ export function reachFromMessages(messages: readonly Message[], now = Date.now()
   // is the account's own word); with no reset time it expires like a rejection in the usage report does.
   const at = latestLimitTs(messages);
   if (u && at !== undefined && u.updatedAt > at) return null;
+  // ticket 1648: the account's own reading wins. One that is newer than the notice and does not say reached (the caller reads usage first), or
+  // whose windows hold no reset near the notice's, overrides it. This also repairs a notice stored before it carried an account.
+  if (u && n.resetsAt !== undefined) {
+    if (u.check?.ok && at !== undefined && u.check.at > at) return null;
+    const resets = u.windows.flatMap((w) => (w.resetsAt !== undefined ? [w.resetsAt] : []));
+    if (resets.length > 0 && !resets.some((r) => Math.abs(r - n.resetsAt!) <= ACCOUNTS.usage.resetMatchMs)) return null;
+  }
   if (n.resetsAt === undefined && (at === undefined || now - at >= ACCOUNTS.usage.rejectionNoResetMs)) return null;
   // ticket 728: a real answer after the notice means sending worked (a CLI's limit failure has no reset time to expire on).
   if (at !== undefined && answeredAfter(messages, at)) return null;
@@ -87,9 +96,9 @@ export function settleUsage(u: AccountUsage | undefined, messages: readonly Mess
   return { ...u, windows: u.windows.map((w) => (w.status === 'rejected' && good > (w.statusAt ?? u.updatedAt) ? { ...w, status: 'allowed' as const } : w)) };
 }
 
-export const chatReach = (u: AccountUsage | undefined, messages: readonly Message[], now = Date.now(), model?: string | null): LimitReach | null => {
+export const chatReach = (u: AccountUsage | undefined, messages: readonly Message[], now = Date.now(), model?: string | null, accountId?: string | null): LimitReach | null => {
   const settled = settleUsage(u, messages);
-  return reachFromUsage(settled, now, model) ?? reachFromMessages(messages, now, settled, model);
+  return reachFromUsage(settled, now, model) ?? reachFromMessages(messages, now, settled, model, accountId);
 };
 
 const NONE: readonly Message[] = [];
@@ -128,7 +137,7 @@ export function useChatLimit(sessionId: string | null): { reach: LimitReach | nu
   const usage = useAccountMeta((s) => (profileId ? s.usage[profileId] : undefined));
   const model = useIdx((s) => (sessionId ? s.sessions[sessionId]?.model ?? null : null));
   const now = useNow(AGENT_ACTIVITY.limitTickMs);
-  return { reach: chatReach(usage, messages, now, model), account, now };
+  return { reach: chatReach(usage, messages, now, model, profileId), account, now };
 }
 
 /** The quiet sidebar tooltip for a chat's dot when its account has reached a limit; undefined otherwise. */

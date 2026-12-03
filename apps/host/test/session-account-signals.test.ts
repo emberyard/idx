@@ -70,4 +70,20 @@ describe('IDX-78: a chat\'s CLI signals go to ITS account', () => {
     expect(dirOf(env.lastDriver())).toContain(b.id);
     expect(dirOf(env.lastDriver())).not.toContain(a.id);
   });
+
+  it('ticket 1648: a limit notice from the CLI launched as B, written after the chat moved to A, is stored for B', async () => {
+    env = makeSessionEnv({
+      configure: (d) => {
+        const stop = d.stop.bind(d);
+        d.stop = async () => { d.events.emit('message', { id: 'limit:late', sessionId: 'x', role: 'system', ts: env.deps.now(), parts: [{ type: 'notice', kind: 'limit', title: 'Usage limit reached · weekly limit', limitStatus: 'rejected', resetsAt: env.deps.now() + 9_000_000 }] }); await stop(); };
+      },
+    });
+    const b = await env.profiles.create('claude-subscription', 'Account B');
+    const a = await env.profiles.create('claude-subscription', 'Account A');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', profileId: b.id });
+    await env.sessions.send(s.id, { text: 'hi' });
+    await env.sessions.setAccount(s.id, a.id);
+    const notice = env.sessions.messages(s.id).messages.flatMap((m) => m.parts).find((p) => p.type === 'notice' && p.kind === 'limit');
+    expect(notice).toMatchObject({ accountId: b.id });
+  });
 });
