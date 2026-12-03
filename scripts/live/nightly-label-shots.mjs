@@ -37,12 +37,12 @@ try {
   for (const [tag, staged] of [['new', newer], ['old', older]]) {
     await run.main.eval(`__idxWindows.broadcastUpdate(${JSON.stringify(statusOf(staged))})`);
     await until(`card ${tag}`, () => M.eval(`!!document.querySelector('[data-testid=update-ready-title]')`), 10000);
-    const read = await M.eval(`(() => { const e = document.querySelector('[data-testid=update-ready-title]'); return { text: e.innerText.trim(), hover: e.getAttribute('title') }; })()`);
+    const read = await M.eval(`(() => { const e = document.querySelector('[data-testid=update-ready-title]'); return { text: e.innerText.trim(), hover: e.getAttribute('aria-description') }; })()`);
     log(tag, JSON.stringify(read));
     if (tag === 'new') {
       check('the card names the build by date and build of the day', read.text === 'Update ready · Nightly 3 Dec · build 4', read);
       check('the commit id is not in the visible text', !/bf84164/.test(read.text), read);
-      check('the hover text carries changes, base version and short commit', read.hover === '2 changes\n0.1.90 · bf84164c0', read);
+      check('the hover text carries changes, base version and short commit', read.hover === '2 changes. 0.1.90 · bf84164c0', read);
     } else {
       check('an old manifest still gives a readable name (date and time)', read.text === 'Update ready · Nightly 3 Dec · 14:05', read);
     }

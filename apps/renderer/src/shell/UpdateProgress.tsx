@@ -3,7 +3,7 @@ import { Download, RotateCw } from 'lucide-react';
 import { cn } from '../lib/cn';
 import { useClient, useIdx } from '../store/context';
 import { useShallow } from 'zustand/react/shallow';
-import { Button, Loader, Meter } from '../ui';
+import { Button, Loader, Meter, Tooltip } from '../ui';
 import { armUpdate, disarmUpdate, requestRestart, useRestartSheet } from './restartSheetState';
 import { type RestartFacts, type RunCuts, restartFacts, runCuts } from './restartFacts';
 import { useRunList } from '../runwatch/useRunList';
@@ -81,7 +81,9 @@ export function ReadyCard({ version, notes, waiting, onCancel }: { version: stri
     <section aria-label="Update" role="status" data-testid="update-progress" data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
       <div className="flex min-w-0 items-start gap-2">
         <Download aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
-        <p data-testid="update-ready-title" title={notes && notes.length > 0 ? notes.join('\n') : undefined} className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{UPDATE_READY.title(version)}</p>
+        <Tooltip bare describe={false} label={notes && notes.length > 0 ? notes.join('\n') : ''}>
+          <p data-testid="update-ready-title" aria-description={notes && notes.length > 0 ? notes.join('. ') : undefined} className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{UPDATE_READY.title(version)}</p>
+        </Tooltip>
       </div>
       <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts, run)}</p>
       <div className="flex flex-wrap items-center gap-2">

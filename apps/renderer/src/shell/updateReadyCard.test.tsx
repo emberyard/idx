@@ -38,7 +38,7 @@ describe('IDX-1630: a Nightly update card is named by date and build, with the r
     const title = await screen.findByTestId('update-ready-title');
     expect(title).toHaveTextContent('Update ready · Nightly 3 Dec · build 4');
     expect(title.textContent).not.toContain('bf84164');
-    expect(title).toHaveAttribute('title', '2 changes\n0.1.90 · bf84164c0');
+    expect(title).toHaveAttribute('aria-description', '2 changes. 0.1.90 · bf84164c0');
   });
 });
 
