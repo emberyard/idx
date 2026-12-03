@@ -362,6 +362,12 @@ export interface SendInput {
    * system-reminder). Goes to the agent, never into the message the chat shows. Only drivers with `acceptsContext` take it.
    */
   context?: string | undefined;
+  /**
+   * IDX-1626: two or more messages the person sent separately (queued while a reply ran) that go to an agent taking ONE input per turn. Each keeps
+   * its own thread row and its own pictures; `text` / `imagePaths` stay the first message's. Only the drivers that take one input read this, through
+   * `buildBundle` (`@idx/protocol/send-bundle`); an agent that takes several messages gets them one `send` each.
+   */
+  bundle?: ReadonlyArray<{ text: string; imagePaths?: string[] | undefined; ts?: number | undefined }> | undefined;
 }
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }

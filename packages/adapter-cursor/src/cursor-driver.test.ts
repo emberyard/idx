@@ -77,6 +77,24 @@ describe('CursorAcpDriver against the fake cursor-agent', () => {
     expect(models.find((m) => m.value === 'gpt-5.2')!.description).toContain(CURSOR_CLI.copy.meteredBadge)
   })
 
+  it('IDX-1626: messages sent together are one prompt with each message bounded and its own pictures inside it, and two thread rows', async () => {
+    const s = setup()
+    const { d, ev } = s.make()
+    await start(d)
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+    const [a1, b1, b2] = ['a1.png', 'b1.png', 'b2.png'].map((n) => { const p = join(s.dir, n); writeFileSync(p, png); return p })
+    await d.send({ text: 'text A', bundle: [{ text: 'text A', imagePaths: [a1!] }, { text: 'text B', imagePaths: [b1!, b2!] }] })
+    await until('done', () => d.status === 'done')
+    const users = ev.messages.filter((m) => m.role === 'user')
+    expect(users.map((m) => (m.parts[0] as { text: string }).text)).toEqual(['text A', 'text B'])
+    expect(users.map((m) => m.parts.filter((p) => p.type === 'image').length)).toEqual([1, 2])
+    const prompts = s.log().filter((l) => l.event === 'prompt')
+    expect(prompts).toHaveLength(1)
+    const blocks = prompts[0]!.blocks as Array<{ type: string; text?: string }>
+    const shape = blocks.map((b) => (b.type === 'text' ? (/Message 1 of 2/.test(b.text!) ? 'm1' : /Message 2 of 2/.test(b.text!) ? 'm2' : 'text') : b.type))
+    expect(shape).toEqual(['m1', 'image', 'm2', 'image', 'image'])
+  })
+
   it('picking "Included model" (the router value) again lands on an included model, never on the router', async () => {
     const s = setup()
     const { d } = s.make()

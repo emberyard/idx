@@ -59,6 +59,9 @@ export const FAKE_DEV_MODELS: ModelOption[] = [
  * `IDX_FAKE_DRIVER=1` dev runs. Mirrors the real Claude driver's observable behaviour: `send` emits
  * the user message itself, status events are de-duplicated, failures use `failure` (never `error`).
  */
+/** IDX-1626: the old joined shape (text, a bare `---` line, text). */
+const MERGED_SHAPE = '\n\n---\n\n';
+
 export class FakeDriver implements SessionDriver {
   readonly kind: SessionDriver['kind'];
   readonly sessionId: string;
@@ -144,6 +147,8 @@ export class FakeDriver implements SessionDriver {
 
   async send(input: SendInput): Promise<{ messageId: string }> {
     this.record('send', input);
+    // IDX-1626: two messages of the person are never joined into one text with a bare separator (the shape IDX-665 sent).
+    if (input.text.includes(MERGED_SHAPE)) throw new Error('fake agent refuses merged messages: send them separately or as a bundle');
     const id = randomUUID();
     const parts: Part[] = [
       { type: 'text', text: input.text },
@@ -181,7 +186,14 @@ export class FakeDriver implements SessionDriver {
       this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now(), queued: true, queuedAs: 'next', ...(this.queuesMidTurn ? { queuePosition: this.heldQueue.length - 1 } : {}) });
       return { messageId: id };
     }
-    this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
+    const bundled = input.bundle !== undefined && input.bundle.length > 1 ? input.bundle : undefined;
+    if (bundled) {
+      // One input for the agent, one row per message in the thread (IDX-1626).
+      bundled.forEach((m, i) => this.events.emit('message', {
+        id: i === 0 ? id : randomUUID(), sessionId: this.sessionId, role: 'user', ts: this.now(),
+        parts: [{ type: 'text', text: m.text }, ...(m.imagePaths ?? []).map((path): Part => ({ type: 'image', path }))],
+      }));
+    } else this.events.emit('message', { id, sessionId: this.sessionId, role: 'user', parts, ts: this.now() });
     if (this.checkpointsOn) {
       this.cpOrder.push(id);
       this.snapshots.set(id, new Map());
