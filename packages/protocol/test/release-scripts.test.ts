@@ -37,7 +37,7 @@ exit 0
   return dir;
 }
 const run = (dir: string, args: string[], script = PROMOTE) => {
-  const r = spawnSync('bash', [script, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed' }, encoding: 'utf8' });
+  const r = spawnSync('bash', [script, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed', IDX_RELEASE_GATE: 'github' }, encoding: 'utf8' });
   const out = `${r.stdout}${r.stderr}`;
   return { code: r.status, out, result: /RESULT: (.*)/.exec(out)?.[1] ?? '', calls: existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '' };
 };
@@ -142,13 +142,16 @@ describe('promote.sh gates', { timeout: 20_000 }, () => {
     for (const f of ['promote.sh', 'regression.sh', 'release-watch.sh', 'publish-draft.sh']) expect(spawnSync('bash', ['-n', join(ROOT, 'scripts/release', f)]).status, f).toBe(0);
     const watch = readFileSync(join(ROOT, 'scripts/release/release-watch.sh'), 'utf8');
     const decide = watch.indexOf('parallel-policy.mjs" may-promote');
-    const promote = watch.indexOf('promote.sh');
-    const publish = watch.indexOf('publish-draft.sh');
+    const promote = watch.indexOf('bash "$HERE/promote.sh" "$TAG" || true');
+    const publish = watch.indexOf('bash "$HERE/publish-draft.sh"');
     expect(decide).toBeGreaterThan(-1);
     expect(decide).toBeLessThan(promote);
     expect(decide).toBeLessThan(publish);
     expect(watch).toContain('NOT PUBLISHED');
     expect(watch).not.toContain("regression is the agent's job");
+    // IDX-1634: the local-proof path also decides before it promotes.
+    expect(watch.indexOf('local-proof.mjs" "${PARGS[@]}"')).toBeGreaterThan(-1);
+    expect(watch.indexOf('local-proof.mjs" "${PARGS[@]}"')).toBeLessThan(watch.indexOf('bash "$HERE/promote.sh" "$TAG" ${OVERRIDE'));
   });
 });
 

@@ -27,7 +27,7 @@ Set `IDX_HEAVY_GATE` to a slot script (for example the night `slot.sh`) so insta
 | 10 | Verify the shipped zip and DMG: codesign, spctl, stapler, DMG mounts, app starts on a private data dir | `post-install-check.sh` after publish | yes |
 | 11 | Write `manifest.json` (commit, version, notarized, ready, step times) | (not done) | yes |
 | 12 | Create the draft release and upload five assets | `gh release create --draft` + `upload` | `local-publish.sh --yes-publish` (owner) |
-| 13 | CI `gate` check on the commit | `release-gate-status.sh` | replaced by step 5 and the local gate; promote.sh still reads `release/regression` |
+| 13 | CI `gate` check on the commit | `release-gate-status.sh` | replaced by step 5 and the local gate; IDX-1634: `release.mjs`, `promote.sh` and `release-watch.sh` read the local proof record (`scripts/release/local-proof.mjs`) when Actions is off; promote.sh still reads `release/regression` |
 | 14 | Regression on the tag, then draft to Latest | `regression.sh`, `promote.yml` | `regression.sh` and `promote.sh` are shell scripts, not Actions; they still need the tag on `emberyard/idx` |
 | 15 | Phone build (TestFlight) | release.mjs 7b | unchanged, separate |
 

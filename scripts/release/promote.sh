@@ -6,7 +6,10 @@
 #   2. commit status "release/regression" is success on the tagged commit (scripts/release/regression.sh posts it).
 # Idempotent and safe to call early or twice: whichever of the two finishes last calls it and it does the flip; an early call prints
 # NOT_READY and exits 0. Rollback = never promote (the draft stays invisible to users).
-#   scripts/release/promote.sh <tag|version> [--dry-run]      (CI: .github/workflows/promote.yml)
+#   scripts/release/promote.sh <tag|version> [--dry-run] [--override-proof "<reason>"]      (CI: .github/workflows-mac/promote.yml)
+# IDX-1634: with GitHub Actions off there is no `gate` check, so gate 3 is the LOCAL proof record for the tagged commit (scripts/release/local-proof.mjs: the pre-tag live
+#   run that passed on exactly that sha with a clean tree). Not proven = NOT_READY with one plain line and the command that proves it. --override-proof prints a loud
+#   banner and is written into the record. IDX_RELEASE_GATE=local|github forces the mode.
 # Result line (last line of output): RESULT: PROMOTED | ALREADY | NOT_READY (reason) | DRY_RUN | REFUSED (reason). Exit 0 except REFUSED (1).
 # Env: IDX_REPO (default emberyard/idx), IDX_FEED_REPO (default emberyard/idx-releases), GH_TOKEN (reads statuses on IDX_REPO),
 #      RELEASES_GH_TOKEN (write access to IDX_FEED_REPO; default: the same ambient gh auth).
@@ -14,11 +17,12 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="${IDX_REPO:-emberyard/idx}"; FEED_REPO="${IDX_FEED_REPO:-emberyard/idx-releases}"
 CONTEXT="${IDX_REGRESSION_CONTEXT:-release/regression}"
-TAG=""; DRY=0
+TAG=""; DRY=0; OVERRIDE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    --override-proof) OVERRIDE="${2:-}"; [ -n "$OVERRIDE" ] || { echo "--override-proof needs a reason" >&2; exit 2; }; shift 2 ;;
+    -h|--help) sed -n 2,17p "$0"; exit 0 ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
     *) TAG="$1"; shift ;;
   esac
@@ -67,6 +71,18 @@ case "$ST" in
 esac
 
 # IDX-771: the CI check named "gate" (post-merge tests) must be green before the feed moves. Pending retries; red refuses.
+# IDX-1634: with Actions off that check can never exist; the same question is answered from the local proof record.
+GATE_MODE="$(node "$HERE/local-proof.mjs" mode 2>/dev/null)"; GATE_MODE="${GATE_MODE:-local}"
+if [ "$GATE_MODE" = local ]; then
+  PARGS=(check "$SHA" --need pretag); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
+  PLINE="$(node "$HERE/local-proof.mjs" "${PARGS[@]}" 2>&1)"; PRC=$?
+  echo "$PLINE"
+  say "local proof on ${SHA:0:8}: exit $PRC"
+  if [ "$PRC" -ne 0 ]; then
+    case "$PLINE" in *FAILED*) refuse "local proof FAILED on ${SHA:0:8}: NOT promoting; the draft stays invisible to users" ;; esac
+    not_ready "not proven locally: $(echo "$PLINE" | tail -n1)"
+  fi
+else
 GROW="$(gh api "repos/$REPO/commits/$SHA/check-runs?per_page=100" --jq '[.check_runs[] | select(.name == "gate")] | sort_by(.started_at) | last | "\(.status) \(.conclusion)"' 2>/dev/null)"
 say "CI gate on ${SHA:0:8}: ${GROW:-none}"
 case "$GROW" in
@@ -77,6 +93,7 @@ esac
 if ! node "$HERE/parallel-policy.mjs" may-promote "$GATE_V" >/dev/null; then
   if [ "$GATE_V" = "red" ]; then refuse "CI gate is ${GROW} on ${SHA:0:8}: NOT promoting; the draft stays invisible to users"; fi
   not_ready "CI gate is ${GROW:-missing} (post-merge gate is not green yet)"
+fi
 fi
 
 # Never move Latest backwards (a stale re-run must not downgrade users).
