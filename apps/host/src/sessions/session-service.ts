@@ -88,6 +88,7 @@ import { procContext, type ChildKind } from '@idx/protocol/proc';
 import { pickStops, type ChatLifecycleSettings, type LiveChatState } from './chat-lifecycle.js';
 import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-index.js';
 import { ChatRecapReader } from '../recap/chat-recap.js';
+import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
 import { transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
@@ -542,6 +543,7 @@ export class SessionService {
   private readonly workerSessions = new Set<string>();
   private readonly jobLedger: JobLedger;
   private readonly recapReader: ChatRecapReader;
+  private readonly mergedShared: SharedResult<MergedChat[]>;
   private readonly resultReader: ChatResultReader;
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
@@ -667,6 +669,7 @@ export class SessionService {
     this.store.onChatText = (id) => { try { this.whenChatText?.(id); } catch (err) { this.deps.log('chat index note failed', err); } };
     this.jobLedger = new JobLedger(deps.db);
     this.recapReader = new ChatRecapReader(deps.db);
+    this.mergedShared = new SharedResult<MergedChat[]>((signal) => this.recapReader.mergedChatsYielding(signal), []);
     this.resultReader = new ChatResultReader(deps.db);
     this.labeler = new ChatLabeler({
       getSession: (id) => this.store.getSession(id),
@@ -1242,7 +1245,8 @@ export class SessionService {
   }
 
   /** IDX-705 O4: chats that merged their own pull request. */
-  mergedPrs(): MergedChat[] { return this.recapReader.mergedChats(); }
+  /** IDX-1642: stepwise, shared and time-limited (`recap/merged-cache.ts`); never blocks the host and never throws. */
+  mergedPrs(): Promise<MergedChat[]> { return this.mergedShared.get(); }
 
   /** IDX-700: the search index (Settings > Data, ⌘K's "still building" line). */
   searchIndex(): ChatSearchIndex { return this.store.search; }
