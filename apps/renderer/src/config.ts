@@ -148,6 +148,7 @@ export const DATE_TIME = {
 export { CHAT_AGENTS } from '@idx/protocol/config-chat-agents';
 export type { TaskEndVerb } from '@idx/protocol/config';
 export { BACKGROUND_CALM } from '@idx/protocol/config';
+export { JOB_FAILURE, PLAIN_TOOLS } from '@idx/protocol/config';
 export { SIGNALS } from '@idx/protocol/config-signals';
 export { MASTER_CHAT, type WorkPriority } from '@idx/protocol/config-master';
 export { INFO_TAB_ITEMS, INFO_TAB_IDS, INFO_TABS_LAYOUT } from '@idx/protocol/config';

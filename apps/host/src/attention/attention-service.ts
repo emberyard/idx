@@ -23,7 +23,7 @@ export function attentionKindFor(status: SessionStatus, hasPendingPermission: bo
  * without a request or an error, the failure is history (it stays in the transcript) and the item goes. `workingAtRaise` = the job
  * failed during a turn already running: that turn is not "later".
  */
-interface JobError { summary: string | undefined; turnSeen: boolean; workingAtRaise: boolean }
+interface JobError { summary: string | undefined; jobId: string | undefined; jobName: string | undefined; turnSeen: boolean; workingAtRaise: boolean }
 
 export class AttentionService {
   /**
@@ -38,8 +38,8 @@ export class AttentionService {
   list(): Attention[] {
     return (this.deps.db.prepare('SELECT * FROM attention ORDER BY since ASC, session_id ASC').all() as AttentionRow[]).map((r) => {
       const a = toAttention(r);
-      const summary = r.kind === 'error' ? this.jobErrors.get(r.session_id)?.summary : undefined;
-      return summary === undefined ? a : { ...a, summary };
+      const job = r.kind === 'error' ? this.jobErrors.get(r.session_id) : undefined;
+      return job?.summary === undefined ? a : { ...a, summary: job.summary, ...(job.jobId === undefined ? {} : { jobId: job.jobId }), ...(job.jobName === undefined ? {} : { jobName: job.jobName }) };
     });
   }
 
@@ -48,19 +48,20 @@ export class AttentionService {
    * finished-reply item and stays until dismissed. `done` (it finished) is only the quiet New reply mark: it never replaces anything,
    * and not while the chat is working (that turn's own end will mark it).
    */
-  raise(session: Pick<Session, 'id' | 'projectId' | 'status'>, kind: 'error' | 'done', summary?: string): void {
+  raise(session: Pick<Session, 'id' | 'projectId' | 'status'>, kind: 'error' | 'done', summary?: string, jobId?: string, jobName?: string): boolean {
     const current = this.deps.db.prepare('SELECT * FROM attention WHERE session_id = ?').get(session.id) as AttentionRow | undefined;
     if (kind === 'done') {
-      if (current || session.status === 'working') return;
+      if (current || session.status === 'working') return false;
     } else {
-      if (current && current.kind !== 'done' && current.kind !== 'error') return;
-      this.jobErrors.set(session.id, { summary, turnSeen: false, workingAtRaise: session.status === 'working' });
+      if (current && current.kind !== 'done' && current.kind !== 'error') return false;
+      this.jobErrors.set(session.id, { summary, jobId, jobName, turnSeen: false, workingAtRaise: session.status === 'working' });
     }
     this.deps.db
       .prepare(`INSERT INTO attention (session_id, project_id, kind, since) VALUES (?, ?, ?, ?)
         ON CONFLICT(session_id) DO UPDATE SET project_id = excluded.project_id, kind = excluded.kind, since = excluded.since`)
       .run(session.id, session.projectId, kind, this.deps.now());
     this.changed();
+    return true;
   }
 
   /**
@@ -88,7 +89,7 @@ export class AttentionService {
       job.workingAtRaise = false;
       const turnEndedWell = job.turnSeen && reported !== 'error' && (session.status === 'done' || session.status === 'idle');
       if (kind !== 'permission' && kind !== 'question' && !turnEndedWell) return;
-      this.jobErrors.delete(session.id);
+      this.forgetJob(session.id);
     }
     if (kind === null) {
       if (current) this.remove(session.id);
@@ -110,8 +111,17 @@ export class AttentionService {
     this.remove(sessionId);
   }
 
-  private remove(sessionId: string): void {
+  /** IDX-1627: told when a failed job's item ends (dismissed, answered by a later turn), so the job row stops saying it needs the person. */
+  onJobCleared: ((sessionId: string, jobId: string) => void) | null = null;
+
+  private forgetJob(sessionId: string): void {
+    const job = this.jobErrors.get(sessionId);
     this.jobErrors.delete(sessionId);
+    if (job?.jobId !== undefined) { try { this.onJobCleared?.(sessionId, job.jobId); } catch { /* a listener never blocks attention */ } }
+  }
+
+  private remove(sessionId: string): void {
+    this.forgetJob(sessionId);
     const res = this.deps.db.prepare('DELETE FROM attention WHERE session_id = ?').run(sessionId);
     if (res.changes > 0) this.changed();
   }

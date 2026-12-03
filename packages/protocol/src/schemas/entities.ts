@@ -870,6 +870,11 @@ export const TaskPart = z.object({
   pid: z.number().int().positive().optional(),
   /** IDX-398: it ended but its exit code cannot be known (not IDX's child process). */
   exitUnknown: z.boolean().optional(),
+  /**
+   * IDX-1627: set by the host when this failed job needs the person (its chat is idle, no helper runs and the agent did not pick the result up).
+   * Absent = nobody needs to act: the row shows a quiet "Failed" mark, counted nowhere.
+   */
+  needsYou: z.boolean().optional(),
 });
 export type TaskPart = z.infer<typeof TaskPart>;
 /**
@@ -1116,6 +1121,10 @@ export const Attention = z.object({
   since: Timestamp,
   /** Optional one-line summary for the needs-you rail (subsystem D). */
   summary: z.string().optional(),
+  /** IDX-1627: the failed background job this `error` item is about (so Tell the agent / View log act on that job). */
+  jobId: z.string().optional(),
+  /** IDX-1627: that job's plain name (for Tell the agent). */
+  jobName: z.string().optional(),
 });
 export type Attention = z.infer<typeof Attention>;
 

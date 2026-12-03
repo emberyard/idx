@@ -61,8 +61,8 @@ export function BackgroundList({ sessionId }: { sessionId: string }) {
     return ids;
   }, [messages]);
   const model = useMemo(() => workModel(chatTasks(messages).filter((t) => !(t.taskType === 'local_agent' && t.toolUseId !== undefined && inThread.has(t.toolUseId))), procs, (t) => plainJobName(jobTitle(t, messages)), lastUserAt(messages)), [messages, procs, inThread]);
-  // Failed jobs need the person, newest first (the one attention map marks them red).
-  const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).sort((a, b) => (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)); }, [messages, dismissed]);
+  // Failed jobs: the ones that need the person first (amber), then the quiet ones, newest first.
+  const failed = useMemo(() => { const gone = new Set(dismissed); return failedJobs(messages).filter((t) => !gone.has(t.taskId)).sort((a, b) => Number(b.needsYou === true) - Number(a.needsYou === true) || (b.endedAt ?? b.startedAt) - (a.endedAt ?? a.startedAt)); }, [messages, dismissed]);
   // The notes under the last answer (the same rows the thread used to fold in), with a plain title when a held category ran.
   const notes = useMemo(() => tailNotes(buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), working), [messages, working, endSeconds, endSteps, rawView]);
   const region = useRef<HTMLDivElement>(null);

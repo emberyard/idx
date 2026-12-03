@@ -1,4 +1,5 @@
 import { PHONE_REMOTE } from './config.js';
+import { plainMcpStep } from './job-failure.js';
 
 /** One tool step as one plain line, in the past ("Ran npm test") or the present ("Running npm test"). Shared by the phone and by the Mac, which sends the present line with a running chat. */
 export const stepField = (input: unknown, ...keys: string[]): string | undefined => {
@@ -32,10 +33,14 @@ const line = (verb: string | undefined, name: string, what: string | undefined):
 
 /** IDX-624: one plain line for a tool step ("Read app.ts", "Ran npm test"); the tool's own name when it is unknown. */
 export function stepTitle(name: string, input: unknown): string {
+  const mcp = plainMcpStep(name); // IDX-1627: an MCP tool is never shown by its id or its arguments
+  if (mcp) return mcp;
   return line(PHONE_REMOTE.app.steps[name], name, stepWhat(name, input));
 }
 
 /** The same step while it runs, in present tense ("Running npm test"): a step that has not finished must not read as done. */
 export function stepTitleNow(name: string, input: unknown): string {
+  const mcp = plainMcpStep(name);
+  if (mcp) return mcp;
   return line(PHONE_REMOTE.app.stepsNow[name] ?? PHONE_REMOTE.app.steps[name], name, stepWhat(name, input));
 }
