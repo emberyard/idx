@@ -303,10 +303,10 @@ describe('GrokDriver over the fake CLI', () => {
     await vi.waitFor(() => expect(t.log().filter((l) => l.event === 'queued')).toHaveLength(2))
     expect(t.d.takeQueued()).toEqual([second.messageId, third.messageId])
     const done = t.settle('done')
-    const r = await t.d.send({ text: 'second\n\n---\nthird', redirect: true })
+    const r = await t.d.send({ text: 'second and third', redirect: true })
     await done
     // Grok ran each taken prompt for an instant (it was in its queue) and IDX cancelled it at once; then the combined one ran.
-    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', '!slow second', '!slow third', 'second\n\n---\nthird'])
+    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', '!slow second', '!slow third', 'second and third'])
     const delivered = t.messages.filter((m) => m.role === 'user' && m.queued !== true).map((m) => m.id)
     expect(delivered).not.toContain(second.messageId)
     expect(delivered).not.toContain(third.messageId)

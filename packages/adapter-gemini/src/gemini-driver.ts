@@ -4,6 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ANTIGRAVITY, GEMINI, TERMINAL } from '@idx/protocol'
+import { bundleItems } from '@idx/protocol/send-bundle'
 import type {
   AttentionKind, DriverEvents, IdxPermissionMode, PermissionAnswer, ResumeOptions, SendInput,
   SessionDriver, SessionStatus, StartOptions,
@@ -99,16 +100,19 @@ export class GeminiDriver implements GeminiSessionDriver {
     // IDX-275: Google does not support wrapping agy in other apps on consumer plans: the user types to it, IDX never does.
     if (this.#backend?.id === 'agy') throw new Error(ANTIGRAVITY.copy.typeInTerminal)
     if (input.redirect === true && this.#status === 'working') h.write('\x1b')
-    const refs = this.#backend?.id === 'gemini' ? (input.imagePaths ?? []).map(atPath) : []
-    const text = [stripPasteBreak(input.text), ...refs].join(' ')
+    // IDX-1626: messages sent together are one paste (each bounded, its own pictures inside it) but keep their own thread rows.
+    const items = bundleItems(input)
+    const text = items.map((it) => [stripPasteBreak(it.promptText), ...(this.#backend?.id === 'gemini' ? it.imagePaths.map(atPath) : [])].join(' ')).join('\n')
     h.write(`\x1b[200~${text}\x1b[201~`) // bracketed paste keeps multi-line prompts intact
     h.write('\r')
-    const messageId = randomUUID()
-    this.events.emit('message', {
-      id: messageId, sessionId: this.sessionId, role: 'user', ts: (this.#d.now ?? Date.now)(),
-      parts: [{ type: 'text', text: input.text }, ...(input.imagePaths ?? []).map((path) => ({ type: 'image' as const, path }))],
+    const ids = items.map(() => randomUUID())
+    items.forEach((it, i) => {
+      this.events.emit('message', {
+        id: ids[i]!, sessionId: this.sessionId, role: 'user', ts: (this.#d.now ?? Date.now)(),
+        parts: [{ type: 'text', text: it.text }, ...it.imagePaths.map((path) => ({ type: 'image' as const, path }))],
+      })
     })
-    return { messageId }
+    return { messageId: ids[0]! }
   }
 
   async interrupt(): Promise<void> {

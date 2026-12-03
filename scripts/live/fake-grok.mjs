@@ -122,7 +122,9 @@ if (replayFile) {
     } else if (block) block.push(e.msg);
   }
 }
-const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
+const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string') || (b.type === 'text' && MERGED_SHAPE.test(b.text)));
+// IDX-1626: the person's messages are never joined with a bare `---` line (the old Esc shape): the agent refuses it.
+var MERGED_SHAPE = /(^|\n)---(\n|$)/;
 const blocksOf = (pr) => (pr ?? []).map((b) => (b?.type === 'text' ? { type: 'text', text: String(b.text).slice(0, 4000) } : { type: b?.type }));
 // IDX-505: Grok's own prompt queue per session (real capture 24 Oct 2026: a second session/prompt mid-turn is queued, the first ends end_turn).
 const pstates = new Map();
