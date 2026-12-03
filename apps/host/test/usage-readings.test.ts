@@ -138,6 +138,12 @@ describe('AccountService readings (IDX-747)', () => {
     expect(fresh.windows).toEqual([]);
     expect(r.samples.list()).toHaveLength(1); // a failure writes no sample
   });
+  it('ticket 1647: a reading whose reset time differs replaces a chat event\'s figure for that window (never kept beside it)', () => {
+    const event = mergeRateLimit(undefined, 'a', { unifiedWindows: { seven_day: { utilization: 0.98, resetsAt: (T0 + 3_600_000) / 1000 } } }, T0)!;
+    const reading = mergeRateLimit(event, 'a', { unifiedWindows: { seven_day: { utilization: 0.67, resetsAt: (T0 + 5 * 86_400_000) / 1000 } } }, T0 + 60_000)!;
+    expect(reading.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 67, resetsAt: T0 + 5 * 86_400_000 });
+  });
+
   it('mergeRateLimit carries the check across a later event merge', () => {
     const prev = { accountId: 'a1', windows: [], updatedAt: T0, check: { at: T0, source: 'sdk-usage' as const, basis: 'measured' as const, ok: true } };
     expect(mergeRateLimit(prev, 'a1', { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1 }, T0)?.check).toEqual(prev.check);

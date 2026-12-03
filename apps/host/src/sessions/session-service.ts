@@ -383,6 +383,8 @@ interface LiveDriver {
   paused: boolean;
   /** IDX-46: the `claude` this driver spawns; a driver built for another path is replaced on the next launch. */
   cliPath?: string | undefined;
+  /** Ticket 1647: the account this driver's CLI was LAUNCHED with (its sign-in and config folder). Its usage, plan and answer signals belong to it, whatever the chat's account is by the time they arrive. */
+  launchedAs?: string | undefined;
 }
 
 interface StatusDetail {
@@ -2414,7 +2416,7 @@ export class SessionService {
       }
       if (driver && isClaude(driver)) {
         const live = (await driver.supportedModels()).map(toModelInfo);
-        this.deps.accountSignals?.models(session.profileId, live, 'cli');
+        this.deps.accountSignals?.models(this.live.get(id)?.launchedAs ?? session.profileId, live, 'cli');
         // The shared cold-start cache is the default account's list; another account's would mislead it.
         if (session.profileId === this.deps.profiles.defaultFor('claude')) this.modelCache.write(live);
         if (live.length > 0) return live;
@@ -2732,8 +2734,12 @@ export class SessionService {
     }
     this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
     if (session.profileId === profileId) return session;
-    await this.stop(id);
+    // Ticket 1647: the account changes FIRST, so a start that begins from now on uses the new sign-in. A start already running
+    // was resolved for the old account: wait for it, then stop that CLI. (Before, the account changed after the stop, so a
+    // start or resume racing in that gap launched the old account's CLI and the resume below joined it.)
     this.update(id, { profileId });
+    await Promise.allSettled([this.launching.get(id), this.resuming.get(id)]);
+    await this.stop(id);
     return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
   }
 
@@ -3973,6 +3979,7 @@ export class SessionService {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
       this.deps.profiles.requireConsent(session.profileId, session.projectId, false);
       // Decrypted only here, for the spawn (IDX-34); a locked or unavailable secret store fails the launch.
+      entry.launchedAs = session.profileId; // ticket 1647: the same account the env below is resolved for
       const launchEnv = await this.deps.profiles.resolveLaunch(session.profileId);
       opts.profileEnv = launchEnv.env;
       opts.envUnset = launchEnv.unset;
@@ -4108,8 +4115,9 @@ export class SessionService {
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
       on('suggestions', (list) => { this.noteSuggestions(sessionId, list); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
-      on('usage', (info) => { this.deps.accountSignals?.usage(this.get(sessionId).profileId, info); }),
-      on('account', (info) => { this.deps.accountSignals?.account(this.get(sessionId).profileId, info); }),
+      // Ticket 1647: saved under the account this CLI was launched with, never the chat's account at the moment the event arrives.
+      on('usage', (info) => { this.deps.accountSignals?.usage(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
+      on('account', (info) => { this.deps.accountSignals?.account(entry.launchedAs ?? this.get(sessionId).profileId, info); }),
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
@@ -4213,7 +4221,7 @@ export class SessionService {
   private noteAnswered(sessionId: string, message: Message): void {
     if (message.role !== 'assistant' || message.parentToolUseId || !this.deps.accountSignals?.answered || !isRealReply(message.parts)) return;
     const session = this.store.getSession(sessionId);
-    if (session) this.deps.accountSignals.answered(session.profileId, message.ts);
+    if (session) this.deps.accountSignals.answered(this.live.get(sessionId)?.launchedAs ?? session.profileId, message.ts);
   }
 
   /**
