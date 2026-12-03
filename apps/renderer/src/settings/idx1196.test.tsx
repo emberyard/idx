@@ -198,6 +198,7 @@ describe('IDX-1196 running now', () => {
     const MB = 1024 * 1024;
     const gates: Record<string, (v: { stopped: boolean }) => void> = {};
     const client = createFakeHost({
+      'running.list': (() => undefined) as never,
       'processes.list': () => ({
         processes: [
           { pid: 10, kind: 'claude', sessionId: 's1', title: 'Fix the build', projectName: 'idx', rssBytes: MB, processCount: 1, startedAt: 1, idleMs: 0 },

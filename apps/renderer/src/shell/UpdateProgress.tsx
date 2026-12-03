@@ -5,7 +5,8 @@ import { useClient, useIdx } from '../store/context';
 import { useShallow } from 'zustand/react/shallow';
 import { Button, Loader, Meter } from '../ui';
 import { armUpdate, disarmUpdate, requestRestart, useRestartSheet } from './restartSheetState';
-import { type RestartFacts, restartFacts } from './restartFacts';
+import { type RestartFacts, type RunCuts, restartFacts, runCuts } from './restartFacts';
+import { useRunList } from '../runwatch/useRunList';
 import { startUpdate } from './UpdateCentre';
 import { useUpdateStatus } from './UpdatePill';
 import { appReady, progressOf, setCentre, useCentre } from './updateCentreState';
@@ -51,11 +52,19 @@ export function UpdateProgress() {
   }
 }
 
-/** ticket 1597: the facts under the title, from the chats and jobs this window holds right now. */
-export function reasonOf(f: RestartFacts): string {
+/**
+ * ticket 1597: the facts under the title, from the chats and jobs this window holds right now. ticket 1644: plus the live helpers and background jobs
+ * of the host's running list (`run`; undefined = not asked, null = no answer yet: never "Nothing is running").
+ */
+export function reasonOf(f: RestartFacts, run?: RunCuts | null): string {
   const chats = UPDATE_READY.chats(f.working, f.waiting);
-  const jobs = f.jobsStop > 0 ? UPDATE_RESTART_SHEET.jobsStop(f.jobsStop) : '';
-  return chats === '' && jobs === '' ? UPDATE_READY.nothing : UPDATE_READY.waiting(chats, jobs);
+  const live = run ?? { helpers: 0, jobs: 0 };
+  // The host's job count replaces the window's own guess whenever the host answered with any.
+  const stop = live.helpers + live.jobs === 0 && f.jobsStop > 0 ? UPDATE_RESTART_SHEET.jobsStop(f.jobsStop) : '';
+  const running = live.helpers + live.jobs > 0 ? UPDATE_READY.helpersJobs(live.helpers, live.jobs) : '';
+  const rest = [stop, running].filter(Boolean).join('. ');
+  if (chats === '' && rest === '') return run === null ? UPDATE_READY.unknown : UPDATE_READY.nothing;
+  return UPDATE_READY.waiting(chats, rest);
 }
 
 /**
@@ -65,14 +74,16 @@ export function reasonOf(f: RestartFacts): string {
  */
 export function ReadyCard({ version, waiting, onCancel }: { version: string; waiting: boolean; onCancel: () => void }) {
   const facts = useIdx(useShallow((st) => restartFacts(st)));
-  const idle = facts.working + facts.waiting + facts.jobsStop === 0;
+  const { list } = useRunList();
+  const run = runCuts(list);
+  const idle = run !== null && facts.working + facts.waiting + facts.jobsStop + run.helpers + run.jobs === 0;
   return (
     <section aria-label="Update" role="status" data-testid="update-progress" data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
       <div className="flex min-w-0 items-start gap-2">
         <Download aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
         <p data-testid="update-ready-title" className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{UPDATE_READY.title(version)}</p>
       </div>
-      <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts)}</p>
+      <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts, run)}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" data-testid="update-ready-restart" onClick={(e) => requestRestart(e.currentTarget)}>{UPDATE_READY.restartNow}</Button>
         {waiting
