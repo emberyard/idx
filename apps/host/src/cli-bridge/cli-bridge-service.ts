@@ -5,7 +5,7 @@ import {
   type ChatRunning, type ChatRunningFull, type ControlGroup, type SettingRow,
 } from '@idx/protocol/config-control';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
-import { MASTER_CHAT, MASTER_HANDOFF as H } from '@idx/protocol/config-master';
+import { MASTER_CHAT, MASTER_HANDOFF as H, toolReach, type ScopeCaller, type ToolReach } from '@idx/protocol/config-master';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
 import { approvalAgentOf, approvalControlOf, pickWorkerAccount } from '@idx/protocol/config-approval-control';
 import { PANES_DRIVE } from '@idx/protocol/config-panes';
@@ -359,7 +359,7 @@ export class CliBridge {
       case RECALL.tools.bridgeSearch: case RECALL.tools.bridgeRead: return this.pastChats(def.name, a, caller);
       case 'idx_search': return this.memoryCall((m) => m.search(caller, this.d.settings.get(), a));
       case 'idx_list_chats': return this.memoryCall((m) => m.listChats(caller, this.d.settings.get(), a));
-      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a));
+      case 'idx_read_chat': return this.memoryCall((m) => m.readChat(caller, this.d.settings.get(), a, { anyProject: this.reachOf(caller, 'idx_read_chat') === 'all', ...(this.scopeCaller(caller) === 'teamLead' ? { otherProject: MASTER_CHAT.copy.otherProject } : {}) }));
       case 'idx_project_summary': return this.memoryCall((m) => m.summary(caller, this.d.settings.get()));
       case 'idx_swarm': return this.swarm(a, sw.chatText, caller);
       case 'idx_memory_search': return this.memorySearch(a, caller);
@@ -1414,7 +1414,7 @@ export class CliBridge {
     }
     if (!id) throw new ControlError('bad_input', ORCH_MCP.giveOne);
     const [me, x] = await Promise.all([this.session(caller), this.session(id)]);
-    if (x.projectId !== me.projectId) throw new ControlError('not_allowed', ORCH_MCP.otherProject);
+    if (this.reachOf(caller, 'idx_worker_review') !== 'all' && x.projectId !== me.projectId) throw new ControlError('not_allowed', this.scopeCaller(caller) === 'teamLead' ? MASTER_CHAT.copy.otherProject : ORCH_MCP.otherProject);
     return x;
   }
 
@@ -1542,8 +1542,19 @@ export class CliBridge {
    * unless that target is in the coordinator's own project (a Worker it started counts as its own). The all-projects coordinator and ordinary
    * chats are not limited here. Called once by the dispatcher, never by a handler.
    */
+  /** IDX-1587: who is calling, for scope: an ordinary chat, a Team Lead (project coordinator) or the CEO (all-projects coordinator). */
+  private scopeCaller(chat: string | undefined): ScopeCaller {
+    const m = chat ? this.d.masterOf?.(chat) : null;
+    return m === 'all' ? 'ceo' : m === 'project' ? 'teamLead' : 'ordinary';
+  }
+
+  /** IDX-1587: THE scope function (table `TOOL_SCOPE`): how far this caller may reach with this tool. Every project check asks here. */
+  private reachOf(chat: string | undefined, tool: string): ToolReach {
+    return toolReach(this.scopeCaller(chat), tool);
+  }
+
   private async inOwnProject(chat: string | undefined, tool: string, a: Record<string, unknown>): Promise<void> {
-    if (!chat || this.d.masterOf?.(chat) !== 'project') return;
+    if (!chat || this.scopeCaller(chat) !== 'teamLead' || this.reachOf(chat, tool) !== 'own') return;
     const str = (k: string): string | undefined => (typeof a[k] === 'string' ? (a[k] as string) : undefined);
     const projects: Array<string | null> = [];
     const named = [str('projectId'), str('chatId'), str('linkChatId'), str('workerId'), str('id')].some((v) => v !== undefined);
