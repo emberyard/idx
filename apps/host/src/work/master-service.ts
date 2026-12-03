@@ -134,6 +134,12 @@ export class MasterService {
     return r ? r.k : null;
   }
 
+  /** IDX-1646: the stored scope of a coordinator chat even while the switch is Off (its asks and decisions stay readable). Null for any other chat. */
+  storedScopeOf(sessionId: string): string | null {
+    const r = this.d.db.prepare('SELECT project_id AS k FROM master_chats WHERE session_id = ?').get(sessionId) as { k: string } | undefined;
+    return r ? r.k : null;
+  }
+
   /** What the chat starts with, or null for an ordinary chat (and for every chat while the switch is Off). */
   restrictionFor(sessionId: string): MasterRestriction | null {
     if (!this.d.allowed()) return null;

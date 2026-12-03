@@ -1679,9 +1679,9 @@ export class CliBridge {
 
   // ── IDX-1591 / IDX-1608: asks and decisions ───────────────────────────────────────────────────────────────────────────────────
 
-  /** Only a verified CEO or Team Lead chat keeps asks and decisions; any other caller is refused. */
+  /** IDX-1646: any verified chat keeps asks and decisions (a coordinator under its own scope, others under their project); an unknown caller is refused. */
   private coordinator(caller: string | undefined): string {
-    if (!caller || !this.d.masterOf?.(caller)) throw new ControlError('not_allowed', MASTER_CHAT.asks.copy.notCoordinator);
+    if (!caller) throw new ControlError('not_verified', ORCH_MCP.notVerified);
     return caller;
   }
 

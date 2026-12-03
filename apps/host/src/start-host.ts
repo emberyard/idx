@@ -1353,7 +1353,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-1591 / IDX-1608: the asks list and decisions note of the coordinator chats, and their fresh starts. Rules only; the coordinator writes through its tools.
   const asks = new AsksService({
     db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
-    scopeOf: (id) => master.scopeOf(id),
+    // IDX-1646: the asks and decisions tools answer for any chat whatever the Labs switch says; the switch gates only what runs by itself (the fresh brief).
+    scopeOf: (id) => master.storedScopeOf(id),
+    ordinaryScopeOf: (id) => snoozeStore.getSession(id)?.projectId ?? null,
     projectName: (id) => projects.get(id).name,
     messages: (id, limit) => { try { return sessions.messages(id, { limit }).messages; } catch { return []; } },
     item: (id) => {
