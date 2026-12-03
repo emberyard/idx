@@ -301,6 +301,10 @@ export const UPDATE_RESTART_GUARD = {
   confirmButton: 'Restart now',
 } as const;
 
+/** IDX-1644: "1 helper and 2 background jobs": the live helpers (sub-agents) and background jobs, only the parts above zero. */
+const helpersJobsWords = (helpers: number, jobs: number): string =>
+  [helpers > 0 ? `${helpers} ${helpers === 1 ? 'helper' : 'helpers'}` : '', jobs > 0 ? `${jobs} background ${jobs === 1 ? 'job' : 'jobs'}` : ''].filter(Boolean).join(' and ');
+
 /**
  * IDX-1558: "Restart to Update" asks inside the app, at once, in a sheet under the button that was pressed (it used to wait for the host and then
  * show a native Mac box). Words only here; the chat list and the "could not check" lines come from QUIT_GUARD.
@@ -316,6 +320,10 @@ export const UPDATE_RESTART_SHEET = {
   /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
   stateWorking: (carryOn: boolean): string => (carryOn ? 'mid-step: will be cut and resumed' : 'mid-step: will be cut'),
   stateWaiting: 'waiting on you: nothing lost',
+  /** IDX-1644: an idle chat with helpers or background jobs still running: they are cut. */
+  stateHelpers: (helpers: number, jobs: number): string => {
+    return `${helpersJobsWords(helpers, jobs)}: will be cut`;
+  },
   more: (n: number) => `and ${n} more`,
   /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
   jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
@@ -346,7 +354,13 @@ export const UPDATE_READY = {
     const part = (n: number, what: string): string => `${n} ${n === 1 ? 'chat' : 'chats'} ${what}`;
     return [working > 0 ? part(working, 'working') : '', waiting > 0 ? part(waiting, 'waiting for you') : ''].filter(Boolean).join(' and ');
   },
-  waiting: (chats: string, jobs: string): string => ['Waiting: ' + (chats || 'nothing is working') + '.', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
+  waiting: (chats: string, jobs: string): string => [chats ? `Waiting: ${chats}.` : '', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
+  /** IDX-1644: helpers (sub-agents) and background jobs still live; a restart cuts them. */
+  helpersJobs: (helpers: number, jobs: number): string => {
+    return `${helpersJobsWords(helpers, jobs)} ${helpers + jobs === 1 ? 'is' : 'are'} still working`;
+  },
+  /** IDX-1644: the running list has not answered (or failed): never read as "nothing is running". */
+  unknown: 'Checking what is running\u2026',
   restarting: 'Restarting\u2026',
 } as const;
 
@@ -370,6 +384,10 @@ export const QUIT_GUARD = {
   stateWaiting: 'waiting for you',
   unknownMessage: 'IDX could not check whether chats are running.',
   unknownDetail: 'A chat may be working or waiting for you. Quitting stops it midway.',
+  /** IDX-1644: a chat that is idle but still has helpers or background jobs running; a quit or restart cuts them. */
+  stateHelpers: (helpers: number, jobs: number): string => {
+    return `${helpersJobsWords(helpers, jobs)} running`;
+  },
   /** Titles listed in the dialog; the rest are counted. */
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),

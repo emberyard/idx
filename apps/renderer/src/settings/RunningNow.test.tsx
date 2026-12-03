@@ -12,6 +12,7 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
     let stopped: string | null = null;
     const idle = 45;
     const client = createFakeHost({
+      'running.list': (() => undefined) as never,
       'processes.list': () => ({
         processes: [
           { pid: 10, kind: 'claude', sessionId: 's1', title: 'Fix the build', projectName: 'idx', rssBytes: 450 * MB, processCount: 2, startedAt: 1, idleMs: 125_000, startedVersion: '2.1.300' },

@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRODUCT_NAME, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
@@ -17,12 +17,12 @@ const sess = (id: string, status: string, over: Record<string, unknown> = {}) =>
 const task = (taskId: string, over: Record<string, unknown> = {}) => ({ type: 'task', taskId, taskType: 'local_bash', description: 'dev server', background: true, status: 'running', ...over });
 const msg = (id: string, sessionId: string, parts: unknown[]): Message => makeMessage({ id, sessionId, role: 'assistant', parts: parts as never });
 
-function setup(state: Record<string, unknown>, list: Session[] = [], settings: Record<string, unknown> = {}) {
+function setup(state: Record<string, unknown>, list: Session[] = [], settings: Record<string, unknown> = {}, running?: () => unknown) {
   const p = preloadMock();
   vi.mocked(p.update.getStatus).mockResolvedValue({ state: 'ready', version: VERSION });
   vi.mocked(p.update.onStatus).mockImplementation(() => () => {});
   vi.mocked(p.update.install).mockResolvedValue(undefined);
-  const host = createFakeHost({ 'session.list': () => list, 'settings.get': (() => settings) as never });
+  const host = createFakeHost({ 'session.list': () => list, 'settings.get': (() => settings) as never, ...(running ? { 'running.list': running as never } : {}) });
   const ui = renderWithIdx(<><UpdateProgress /><RestartSheet /></>, { client: host, state: state as never });
   return { p, ui };
 }
@@ -34,7 +34,7 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
   it('from the first second: "Update ready · <whole version>", never "Updating…"; nothing running says so and has one button', async () => {
     setup({});
     expect(await screen.findByTestId('update-ready-title')).toHaveTextContent(UPDATE_READY.title(VERSION));
-    expect(screen.getByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.nothing);
+    await waitFor(() => expect(screen.getByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.nothing));
     expect(screen.queryByText(/Updating/)).toBeNull();
     expect(screen.getByRole('button', { name: UPDATE_READY.restartNow })).toBeTruthy();
     expect(screen.queryByRole('button', { name: UPDATE_READY.whenFinish })).toBeNull();
@@ -70,7 +70,7 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
     const f = restartFacts({ sessions: { a: sess('a', 'working'), b: sess('b', 'idle') } as never, messages, live: { a: true }, attention: [] });
     expect(f).toEqual({ working: 1, waiting: 0, jobsStop: 1 }); // b is not live: its job is gone
     expect(reasonOf(f)).toBe('Waiting: 1 chat working. 1 background job will stop.');
-    expect(reasonOf({ working: 0, waiting: 0, jobsStop: 3 })).toBe('Waiting: nothing is working. 3 background jobs will stop.');
+    expect(reasonOf({ working: 0, waiting: 0, jobsStop: 3 })).toBe('3 background jobs will stop.');
   });
 });
 
@@ -113,5 +113,51 @@ describe('IDX-1597: the confirm after Restart now', () => {
     expect(screen.getByTestId('restart-sheet-after')).toHaveTextContent(UPDATE_RESTART_SHEET.afterOff);
     expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('mid-step: will be cut');
     expect(within(sheet).getByText('Chat a').parentElement).not.toHaveTextContent('resumed');
+  });
+});
+
+describe('IDX-1644: the card never says "Nothing is running" while a helper or background job is live', () => {
+  beforeEach(() => resetRestartSheet());
+  afterEach(() => resetRestartSheet());
+  const live = (kind: string, id: string, sessionId = 'a', over: Record<string, unknown> = {}) => ({ id, kind, name: id, sessionId, alive: 'proven', startedBy: { chatName: 'Chat a' }, ...over });
+  const runList = (items: unknown[], enabled = true) => () => ({ enabled, checkedAt: 1, truncated: false, items, counts: { total: items.length, flagged: 0, long: 0, silent: 0, orphan: 0, token: 0, leftover: 0, keepsRunning: 0 }, limits: { longHours: 6, silentMinutes: 30, tokenThousands: 5000 } });
+
+  it('an idle chat with a live helper and two background jobs: the card names them and offers When they finish', async () => {
+    setup({ sessions: { a: sess('a', 'idle') } }, [sess('a', 'idle')], {}, runList([live('helper', 'h1'), live('job', 'j1'), live('job', 'j2')]));
+    expect(await screen.findByText('1 helper and 2 background jobs are still working.')).toBeTruthy();
+    expect(screen.getByTestId('update-ready-reason').textContent).not.toContain(UPDATE_READY.nothing);
+    expect(screen.getByRole('button', { name: UPDATE_READY.whenFinish })).toBeTruthy();
+  });
+
+  it('an idle chat with one live background job is busy too', async () => {
+    setup({ sessions: { a: sess('a', 'idle') } }, [sess('a', 'idle')], {}, runList([live('job', 'j1')]));
+    expect(await screen.findByText('1 background job is still working.')).toBeTruthy();
+  });
+
+  it('nothing live (a stored record, a detached job do not count) still says "Nothing is running"', async () => {
+    setup({}, [], {}, runList([live('helper', 'h1', 'a', { alive: 'record' }), live('detached', 'd1')]));
+    await waitFor(() => expect(screen.getByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.nothing));
+  });
+
+  it('no answer from the running list is never "Nothing is running"', async () => {
+    setup({}, [], {}, () => { throw new Error('down'); });
+    expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.unknown);
+    expect(screen.getByTestId('update-ready-reason').textContent).not.toContain(UPDATE_READY.nothing);
+  });
+
+  it('Restart now lists the idle chat with its helper and jobs', async () => {
+    const user = userEvent.setup();
+    setup({ sessions: { a: sess('a', 'idle') } }, [sess('a', 'idle')], {}, runList([live('helper', 'h1'), live('job', 'j1')]));
+    await user.click(await screen.findByTestId('update-ready-restart'));
+    const sheet = await screen.findByTestId('restart-sheet-chats');
+    expect(within(sheet).getByText('Chat a').parentElement).toHaveTextContent('1 helper and 1 background job: will be cut');
+  });
+
+  it('the sheet check fails closed: a failed running list is "could not check", not an install', async () => {
+    const user = userEvent.setup();
+    const { p } = setup({}, [], {}, () => { throw new Error('down'); });
+    await user.click(await screen.findByTestId('update-ready-restart'));
+    expect(await screen.findByTestId('restart-sheet-retry')).toBeTruthy();
+    expect(vi.mocked(p.update.install)).not.toHaveBeenCalled();
   });
 });

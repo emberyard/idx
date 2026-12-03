@@ -199,6 +199,25 @@ export function keepsRunningLabels(items: ReadonlyArray<Pick<RunItem, 'kind' | '
   return items.filter((i) => (i.kind === 'detached' || i.kind === 'agent') && i.alive === 'proven').map((i) => (i.project ? `${i.name} (${i.project})` : i.name));
 }
 
+/**
+ * IDX-1644: what a restart or quit would cut right now, beyond the chats' own status: the live helpers (sub-agents) and background jobs
+ * of the CLI, grouped by chat. Reads only the one running list (never a second tracker). Only a thing whose process was checked alive counts
+ * (`proven`); a stored record alone does not. Detached jobs and agents are not here: they keep running (see `keepsRunningLabels`).
+ */
+export interface RestartCut { sessionId: string | null; chatName: string | null; helpers: number; jobs: number }
+export function restartCuts(items: ReadonlyArray<Pick<RunItem, 'kind' | 'alive' | 'sessionId'> & { startedBy?: Pick<RunItem['startedBy'], 'chatName'> }>): RestartCut[] {
+  const by = new Map<string, RestartCut>();
+  for (const i of items) {
+    if (i.alive !== 'proven' || (i.kind !== 'helper' && i.kind !== 'job')) continue;
+    const key = i.sessionId ?? '';
+    const cut = by.get(key) ?? { sessionId: i.sessionId, chatName: i.startedBy?.chatName ?? null, helpers: 0, jobs: 0 };
+    if (i.kind === 'helper') cut.helpers += 1; else cut.jobs += 1;
+    if (cut.chatName === null && i.startedBy?.chatName) cut.chatName = i.startedBy.chatName;
+    by.set(key, cut);
+  }
+  return [...by.values()];
+}
+
 /** Rows a Team Lead may see: its own project. The CEO (no project) sees all. */
 export function inScope(items: readonly RunItem[], projectId: string | undefined): RunItem[] {
   return projectId === undefined ? [...items] : items.filter((i) => i.projectId === projectId);

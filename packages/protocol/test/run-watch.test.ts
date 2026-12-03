@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ACTIVITY_TABS } from '../src/config-activity-tabs.js';
 import { RUN_WATCH, resolveRunLimit } from '../src/config-run-watch.js';
-import { awakeMs, buildRunList, flagsFor, homeLine, inScope, keepsRunningLabels, noteSleep, orphanWhy, RunList, type RunFact, type RunRulesInput } from '../src/run-watch.js';
+import { awakeMs, buildRunList, flagsFor, homeLine, inScope, keepsRunningLabels, noteSleep, restartCuts, orphanWhy, RunList, type RunFact, type RunRulesInput } from '../src/run-watch.js';
 
 const H = 3_600_000;
 const M = 60_000;
@@ -147,4 +147,13 @@ describe('IDX-1620 the usage record line', () => {
     expect(ACTIVITY_TABS.ledger.line('12,480', 'a', 'b', 'c')).toBe('12,480 replies recorded in all · a · b · c');
     expect(ACTIVITY_TABS.ledger.line('0', 'a', 'b', 'c')).toContain('0 replies recorded');
   });
+});
+
+describe('IDX-1644 what a restart cuts', () => {
+  const it1 = (kind: RunFact['kind'], sessionId: string | null, alive: RunFact['alive'] = 'proven', chatName: string | null = null) => ({ kind, sessionId, alive, startedBy: { chatName } });
+  it('counts live helpers and jobs per chat; not records, detached jobs, agents or chat rows', () => {
+    expect(restartCuts([it1('helper', 'a', 'proven', 'Alpha chat'), it1('job', 'a'), it1('job', 'a'), it1('job', 'b'), it1('helper', 'b', 'record'), it1('detached', 'a'), it1('agent', 'a'), it1('chat', 'a'), it1('worker', 'a')]))
+      .toEqual([{ sessionId: 'a', chatName: 'Alpha chat', helpers: 1, jobs: 2 }, { sessionId: 'b', chatName: null, helpers: 0, jobs: 1 }]);
+  });
+  it('nothing live is an empty answer', () => { expect(restartCuts([])).toEqual([]); });
 });

@@ -112,7 +112,7 @@ describe('HostConnection', () => {
       { id: 's1', title: 'Fix login', status: 'working' }, { id: 's2', title: 'Idle one', status: 'idle' },
       { id: 's3', title: '', status: 'working' }, { id: 's4', title: 'Old', status: 'working', archived: true },
       { id: 's5', title: 'Approve rm', status: 'needs_you' }, { id: 's6', title: 'Old ask', status: 'needs_you', archived: true },
-    ] }), 1000);
+    ], 'running.list': { enabled: true, items: [] } }), 1000);
     busy.connect(EP);
     expect(await busy.activeChatLabels()).toEqual(['Fix login (working)', 'New chat (working)', 'Approve rm (waiting for you)']);
     expect(busy.hostDown).toBe(false);
@@ -237,5 +237,36 @@ describe('toViewRecord (IDX-65)', () => {
     expect(toViewRecord({ id: 'v1', kind: 'browser', projectId: 'p1', ref: { tabId: 't1' }, windowId: 'w2', homeWindowId: 'w1' }))
       .toEqual({ id: 'v1', kind: 'browser', projectId: 'p1', ref: { tabId: 't1' }, windowId: 'w2', homeWindowId: 'w1' });
     expect(toViewRecord({ id: 'v1', kind: 'nope', projectId: 'p1', ref: {}, windowId: 'w2' })).toBeNull();
+  });
+});
+
+describe('IDX-1644: the quit guard and the updater count helpers and background jobs', () => {
+  const run = (items: unknown[], enabled = true) => ({ enabled, items });
+  const item = (kind: string, sessionId: string | null, over: Record<string, unknown> = {}) => ({ id: `${kind}:${String(sessionId)}:${Math.random()}`, kind, name: 'x', sessionId, alive: 'proven', startedBy: { chatName: null }, ...over });
+  const labels = async (responses: Record<string, unknown>): Promise<string[]> => {
+    const h = new HostConnection(() => fakeClient(responses), 1000);
+    h.connect(EP);
+    return h.activeChatLabels();
+  };
+  const idle = { 'session.list': [{ id: 's1', title: 'Fix login', status: 'idle' }] };
+
+  it('an idle chat with a live helper is busy', async () => {
+    expect(await labels({ ...idle, 'running.list': run([item('helper', 's1')]) })).toEqual(['Fix login (1 helper running)']);
+  });
+  it('an idle chat with live background jobs is busy', async () => {
+    expect(await labels({ ...idle, 'running.list': run([item('job', 's1'), item('job', 's1'), item('helper', 's1')]) })).toEqual(['Fix login (1 helper and 2 background jobs running)']);
+  });
+  it('a chat already listed as working is named once', async () => {
+    expect(await labels({ 'session.list': [{ id: 's1', title: 'Fix login', status: 'working' }], 'running.list': run([item('helper', 's1')]) })).toEqual(['Fix login (working)']);
+  });
+  it('nothing live is nothing: records, detached jobs and archived chats do not count', async () => {
+    expect(await labels({ ...idle, 'running.list': run([item('helper', 's1', { alive: 'record' }), item('detached', 's1'), item('agent', 's1')]) })).toEqual([]);
+    expect(await labels({ ...idle, 'running.list': run([item('helper', 's1')], false) })).toEqual([]);
+  });
+  it('a failed or shapeless running list is "could not check", never nothing', async () => {
+    await expect(labels({ ...idle })).rejects.toThrow();
+    const h = new HostConnection(() => ({ ...fakeClient(idle), call: async (m: string) => { if (m === 'running.list') throw new Error('down'); return idle['session.list']; } }) as never, 1000);
+    h.connect(EP);
+    await expect(h.activeChatLabels()).rejects.toThrow();
   });
 });
