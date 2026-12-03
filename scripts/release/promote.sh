@@ -61,6 +61,12 @@ if [ "$ASSETS" != "$WANT" ]; then not_ready "draft assets incomplete (have: ${AS
 say "draft $ID has all 5 assets"
 
 # Gate 2: regression verdict on this exact commit (newest status with that context wins).
+# IDX-1638: with the live switch off there is no release/regression status; it is not read and not required.
+LIVE_REQ="$(node "$HERE/../live-switch.mjs" 2>/dev/null)"; LIVE_REQ="${LIVE_REQ:-true}"
+if [ "$LIVE_REQ" != true ]; then
+  say "live suites are switched off (IDX-1638): $CONTEXT is not required, not read"
+  ST=success
+else
 ST="$(gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" --jq "[.[] | select(.context == \"$CONTEXT\")] | first | .state // \"missing\"" 2>/dev/null)"
 say "$CONTEXT on ${SHA:0:8}: ${ST:-unreadable}"
 case "$ST" in
@@ -69,12 +75,14 @@ case "$ST" in
   failure|error) refuse "$CONTEXT is $ST on ${SHA:0:8}: NOT promoting; the draft stays invisible to users" ;;
   *) refuse "cannot read $CONTEXT (got '${ST:-nothing}')" ;;
 esac
+fi
 
 # IDX-771: the CI check named "gate" (post-merge tests) must be green before the feed moves. Pending retries; red refuses.
 # IDX-1634: with Actions off that check can never exist; the same question is answered from the local proof record.
 GATE_MODE="$(node "$HERE/local-proof.mjs" mode 2>/dev/null)"; GATE_MODE="${GATE_MODE:-local}"
 if [ "$GATE_MODE" = local ]; then
-  PARGS=(check "$SHA" --need pretag); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
+  NEED=full-gate; [ "$LIVE_REQ" = true ] && NEED=pretag   # IDX-1638: the full-gate record is the proof while the live switch is off; on, it is the pre-tag live run as before
+  PARGS=(check "$SHA" --need "$NEED"); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
   PLINE="$(node "$HERE/local-proof.mjs" "${PARGS[@]}" 2>&1)"; PRC=$?
   echo "$PLINE"
   say "local proof on ${SHA:0:8}: exit $PRC"

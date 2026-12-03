@@ -135,7 +135,13 @@ PARALLEL=0; echo "$STEPS" | grep -q '|Ask promote.yml' && PARALLEL=1
 # IDX-1634: local mode publishes with promote.sh (the local proof is its gate); --feed-only never publishes.
 if [ "$GATE_MODE" = local ] && [ "$FEED_ONLY" = 0 ]; then PARALLEL=1; WAIT_GATE=1; fi
 REG_OK=0
-if [ "$FEED_ONLY" = 1 ]; then
+# IDX-1638: with the live switch off there is no release/regression status; the watch does not wait for it and publishes on the other gates.
+LIVE_REQ="$(node "$HERE/../live-switch.mjs" 2>/dev/null)"; LIVE_REQ="${LIVE_REQ:-true}"
+if [ "$LIVE_REQ" != true ]; then
+  echo "live suites are switched off (IDX-1638): not waiting for $CONTEXT"
+  row WARN "regression gate ($CONTEXT)" "skipped: live suites are switched off (IDX-1638)"
+  REG_OK=1
+elif [ "$FEED_ONLY" = 1 ]; then
   row WARN "regression gate ($CONTEXT)" "not waited for (--feed-only: read-only verification of what is published)"
   REG_OK=1
 elif [ "$SKIP_REG" = 1 ]; then
@@ -171,7 +177,8 @@ if [ "$REG_OK" != 1 ] && [ "$CONCL" = success ]; then
 fi
 # IDX-771: --parallel tagged before the post-merge CI gate. Publish only after that gate is green too.
 if [ "$GATE_MODE" = local ] && [ "$FEED_ONLY" = 0 ] && [ "$REG_OK" = 1 ] && [ "$CONCL" = success ]; then
-  PARGS=(check "$HEADSHA" --need pretag); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
+  NEED=full-gate; [ "$LIVE_REQ" = true ] && NEED=pretag   # IDX-1638: off = the full-gate record on the tagged commit; on = the pre-tag live run as before
+  PARGS=(check "$HEADSHA" --need "$NEED"); [ -n "$OVERRIDE" ] && PARGS+=(--override "$OVERRIDE")
   PLINE="$(node "$HERE/local-proof.mjs" "${PARGS[@]}" 2>&1)"; PRC=$?
   echo "$PLINE"
   if [ "$PRC" -ne 0 ]; then
@@ -221,7 +228,9 @@ LATEST="$(gh api "repos/$FEED_REPO/releases/latest" --jq .tag_name 2>/dev/null)"
 if [ "$REL" = "false false 5" ] && [ "$LATEST" = "$TAG" ]; then row PASS "release promoted to Latest" "$TAG, 5 assets, not draft, $(( $(date +%s) - BUILD_END ))s after the build ended"; else row FAIL "release promoted to Latest" "draft/prerelease/assets='${REL:-missing (still a draft)}', latest='${LATEST:-?}'; if regression is green run: scripts/release/promote.sh $TAG"; fi
 
 # 5b. IDX-543: the rest of the full set keeps running after publish. Not waited for; a failure is a FAIL row (a hotfix ticket was opened by regression.sh).
-if [ "$PARALLEL" = 1 ]; then
+if [ "$LIVE_REQ" != true ]; then
+  row WARN "full regression (post-publish)" "skipped: live suites are switched off (IDX-1638)"
+elif [ "$PARALLEL" = 1 ]; then
   FULLR="$(gh api "repos/$REPO/commits/$HEADSHA/statuses?per_page=100" --jq "[.[] | select(.context == \"${IDX_REGRESSION_FULL_CONTEXT:-release/regression-full}\")] | first | \"\(.state // \"missing\")|\(.description // \"\")\"" 2>/dev/null)"
   case "${FULLR%%|*}" in
     success) row PASS "full regression (post-publish)" "${FULLR#*|}" ;;

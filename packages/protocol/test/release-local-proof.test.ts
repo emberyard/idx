@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
+// IDX-1638: these tests check the live requirement itself, so the live switch is ON here; the off state is in live-switch.test.ts.
+process.env.IDX_LIVE_SUITES_REQUIRED = '1';
 const ROOT = new URL('../../../', import.meta.url).pathname;
 const lp = (await import(new URL('../../../scripts/release/local-proof.mjs', import.meta.url).href)) as any;
 

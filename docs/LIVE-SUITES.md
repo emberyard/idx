@@ -2,6 +2,8 @@
 
 How a hidden-app suite is chosen, how many run at once, and what a red result means. What each suite asserts is the table in `docs/DEVELOPING.md` under "Live checks". These runs start a scratch copy of the app. They do not touch the installed data folder.
 
+**Switched off (IDX-1638, 3 Dec 2026):** no caller starts a suite while `LIVE_SUITES_REQUIRED` in `scripts/live-switch.mjs` is `false`. This page is history until the suite is reworked (IDX-1635).
+
 ## Selection
 
 `pnpm live:affected` is `node scripts/live/select-suites.mjs --run`.
