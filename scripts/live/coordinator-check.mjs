@@ -565,6 +565,14 @@ section(8, 'guards', async () => {
   const o = await called(W.aDone.id, 'idx_chat_send', { chatId: W.aUnread.id, text: 'a note from an ordinary chat' });
   const up = await prov(W.aUnread.id);
   check('8 an ordinary chat is refused a chat tool until the person turns its switch on', o.ran && o.isError && !events().some((e) => e.event === 'turn' && e.sessionId === up && plain(e.full).includes('a note from an ordinary chat')), o);
+  // IDX-1587: one scope rule for every tool. The CEO reads a chat in ANY project (here project B's), the Team Lead of A is refused with what to do instead.
+  for (const [tool, args] of [['idx_read_chat', { chatId: W.bDone.id, count: 2, maxChars: 8000 }], ['idx_worker_review', { chatId: W.bDone.id, count: 5 }]]) {
+    const tl = await called(lead, tool, args);
+    check(`8 a Team Lead cannot read a chat of another project (${tool}), and is told to ask the CEO`, tl.ran && tl.isError && /ask the CEO/.test(tl.text), tl);
+    if (!W.ceo) { check(`8 the CEO reads a chat of any project (${tool})`, false, 'no CEO chat (section 7 did not run)'); continue; }
+    const ce = await called(W.ceo, tool, args);
+    check(`8 the CEO reads a chat of another project (${tool})`, ce.ran && !ce.isError && /finished work/i.test(ce.text), ce);
+  }
   // The coordinators' CLIs start without edit or shell tools, and with their standing instructions.
   const startOf = (chatId, prov_) => events().find((e) => e.event === 'start' && e.idxChatId === chatId) ?? events().find((e) => e.event === 'start' && e.sessionId === prov_);
   const gone = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'Bash', 'Agent'];

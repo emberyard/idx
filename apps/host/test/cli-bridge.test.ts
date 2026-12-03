@@ -1,6 +1,6 @@
 import { CLI_BRIDGE } from '@idx/protocol/config';
 import { LEAD, isLeadGate } from '@idx/protocol/config-lead';
-import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, type ControlGroup } from '@idx/protocol/config-control';
+import { CONTROL_COPY, CONTROL_GROUPS, CONTROL_LIMITS as L, CONTROL_SETTINGS, ORCH_MCP, PROJECT_MEMORY, type ControlGroup } from '@idx/protocol/config-control';
 import { CONTROL_TOOLS } from '@idx/protocol/control-tools';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
 import { MASTER_CHAT } from '@idx/protocol/config-master';
@@ -1648,6 +1648,33 @@ describe('IDX-1587 hand-off: attachments, choosing how a Worker runs, changing i
       if ((page.total as number) > 2) expect(page).toMatchObject({ truncated: true, nextCursor: '2' });
       const approvals = await ok(as('s1', 'idx_approvals_list', {}));
       expect(approvals).toMatchObject({ total: expect.any(Number), truncated: false, nextCursor: null });
+    });
+  });
+
+  describe('IDX-1587: the CEO reads a chat in any project; a Team Lead and an ordinary chat stay in their own', () => {
+    it('idx_read_chat and idx_worker_review agree: CEO yes, Team Lead refused with what to do, ordinary refused as before', async () => {
+      const memDb = openDatabase(':memory:');
+      for (const p of [P1, P2]) memDb.prepare('INSERT INTO projects (id, name, path, kind, created_at, last_opened_at) VALUES (?, ?, ?, ?, 1, 1)').run(p, p, `/tmp/nope-${p}`, 'repo');
+      for (const [sid, pid] of [['s1', P1], ['s2', P1], ['s3', P2]] as const) memDb.prepare("INSERT INTO sessions (id, project_id, profile_id, kind, title, status, created_at, updated_at, last_event_at, archived) VALUES (?, ?, 'personal', 'claude', ?, 'idle', 1, 1, 50, 0)").run(sid, pid, sid);
+      memDb.prepare('INSERT INTO messages (id, session_id, role, parts, ts) VALUES (?, ?, ?, ?, ?)').run('m1', 's3', 'assistant', JSON.stringify([{ type: 'text', text: 'Elsewhere answer' }]), 11);
+      r.app.msgs.s3 = [{ id: 'm1', sessionId: 's3', role: 'assistant', ts: 11, parts: [{ type: 'text', text: 'Elsewhere answer' }] }];
+      let role: Record<string, 'project' | 'all'> = { s1: 'all' };
+      const d = (b as unknown as { d: ConstructorParameters<typeof CliBridge>[0] }).d;
+      const bm = new CliBridge({ ...d, memory: new ProjectMemory({ db: memDb, search: new ChatSearchIndex(memDb), embeddingsOn: () => false }), masterOf: (c) => role[c] ?? null });
+      const asM = (chat: string, tool: string, a: Record<string, unknown>) => bm.call(tool, a, chat, id.token(chat));
+      const reads: Array<[string, Record<string, unknown>]> = [['idx_read_chat', { chatId: 's3', count: 2, maxChars: 8000 }], ['idx_worker_review', { chatId: 's3', count: 5 }]];
+      for (const [tool, args] of reads) {
+        expect((await asM('s1', tool, args)).ok, `CEO ${tool}`).toBe(true);
+        expect(await err(asM('s2', tool, args), 'not_allowed'), `ordinary ${tool}`).toBe(tool === 'idx_read_chat' ? PROJECT_MEMORY.copy.otherProject : ORCH_MCP.otherProject);
+        role = { s1: 'project' };
+        expect(await err(asM('s1', tool, args), 'not_allowed'), `Team Lead ${tool}`).toBe(MASTER_CHAT.copy.otherProject);
+        expect(MASTER_CHAT.copy.otherProject).toContain('ask the CEO');
+        role = { s1: 'all' };
+      }
+      expect((await ok(asM('s1', 'idx_read_chat', { chatId: 's3' }))).turns).toEqual([expect.objectContaining({ text: 'Elsewhere answer' })]);
+      // A chat does not exist: still not found for the CEO.
+      expect(await err(asM('s1', 'idx_read_chat', { chatId: 'nope' }), 'not_found')).toContain('No chat');
+      memDb.close();
     });
   });
 

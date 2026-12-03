@@ -328,7 +328,7 @@ export const MASTER_CHAT = {
     ownerHasItem: 'That chat already owns an item. Change that item instead of adding another.',
     itemNotOpen: 'That item is closed. Start the worker without an item, or reopen the item first.',
     itemElsewhere: 'That item is not in this chat\'s project.',
-    otherProject: `A ${R.teamLead} works only in its own project. Ask the ${R.ceo} for work in another project.`,
+    otherProject: `That chat is in another project. A ${R.teamLead} works only in its own project: ask the ${R.ceo}.`,
     // The app's own attention words (ATTENTION_STATE) where it has one, so the master repeats the app's vocabulary.
     state: { needs_you: ATTENTION_STATE.states.needs_you.word, stuck: 'Stuck', working: ATTENTION_STATE.states.running.word, open: 'Open', done: 'Done' } as Readonly<Record<WorkState, string>>,
     update: { needs_you: 'Needs you', failed: 'Failed', review: 'Ready for review', done: 'Done' } as Readonly<Record<WorkUpdateKind, string>>,
@@ -404,3 +404,40 @@ export const MASTER_HANDOFF = {
     chosen: (agent: string, model: string | null): string => (model ? `${agent} \u00b7 ${model}` : agent),
   },
 } as const;
+
+/**
+ * IDX-1587: THE project scope of a chat's tool calls, one table, one function. The caller is an ordinary chat, a Team Lead (a project's coordinator) or
+ * the CEO (the all-projects coordinator). `own` = the call may reach only the caller's own project; `all` = any project; `none` = the tool names no
+ * project, chat or item, so scope does not apply. A tool that names a target is held to `own` for a Team Lead by the dispatcher (`CliBridge`), and a
+ * tool that checks its own project reads `all` from here instead of asking who the caller is. Only the CEO's two read-a-chat tools differ from an
+ * ordinary chat: the CEO exists to look across projects. Acting tools (send a note, start or stop a Worker, set a Worker's model) keep their other
+ * rules whatever this says: the note ceiling, the held-note question card, own-Worker checks, the mode ceiling. A test fails when a control tool has no row.
+ */
+export type ScopeCaller = 'ordinary' | 'teamLead' | 'ceo';
+export type ToolReach = 'own' | 'all' | 'none';
+const NONE: readonly ToolReach[] = ['none', 'none', 'none'];
+const LOOK: readonly ToolReach[] = ['all', 'own', 'all'];
+const ACT: readonly ToolReach[] = ['all', 'own', 'all'];
+const CALLER_PROJECT: readonly ToolReach[] = ['own', 'own', 'own'];
+const CEO_READS: readonly ToolReach[] = ['own', 'own', 'all'];
+export const TOOL_SCOPE: Readonly<Record<string, readonly ToolReach[]>> = {
+  idx_about: NONE, idx_status: NONE, idx_settings_list: NONE, idx_settings_get: NONE, idx_projects_list: NONE, idx_jobs_list: NONE, idx_running_list: NONE,
+  idx_approvals_list: NONE, idx_alerts_get: NONE, idx_accounts_list: NONE, idx_my_attachments: NONE, idx_chats_search: NONE, idx_chats_read: NONE,
+  idx_changes_list: NONE, idx_memory_search: NONE, idx_memory_propose: NONE, idx_decision_note: NONE, idx_brief: NONE, idx_workers: NONE,
+  idx_settings_set: NONE, idx_settings_reset: NONE, idx_alerts_set: NONE, idx_undo: NONE,
+  // Reads that name a project or chat.
+  idx_overview: LOOK, idx_chats_list: LOOK, idx_swarm: LOOK, idx_work_list: LOOK, idx_work_find: LOOK, idx_asks_list: LOOK, idx_chat_status: LOOK, idx_chat_wait: LOOK,
+  // Reads of the caller's own project (no target to name).
+  idx_search: CALLER_PROJECT, idx_list_chats: CALLER_PROJECT, idx_project_summary: CALLER_PROJECT,
+  // Reads of one chat's text: the CEO may read a chat in any project.
+  idx_read_chat: CEO_READS, idx_worker_review: CEO_READS,
+  // Acting tools.
+  idx_work_add: ACT, idx_work_update: ACT, idx_ask_note: ACT, idx_ask_update: ACT, idx_worker_start: ACT, idx_worker_stop: ACT, idx_worker_note: ACT, idx_worker_set: ACT,
+  idx_worker_bring_in: ACT, idx_team_lead: ACT, idx_chat_open: ACT, idx_chat_create: ACT, idx_chat_send: ACT, idx_chat_interrupt: ACT, idx_chat_archive: ACT,
+  idx_chat_rename: ACT, idx_chat_set: ACT, idx_job_stop: ACT, idx_approval_answer: ACT, idx_browser: ACT,
+};
+const CALLER_INDEX: Readonly<Record<ScopeCaller, number>> = { ordinary: 0, teamLead: 1, ceo: 2 };
+/** The one scope function. A tool with no row is held to `own` (closed by default). */
+export function toolReach(caller: ScopeCaller, tool: string): ToolReach {
+  return TOOL_SCOPE[tool]?.[CALLER_INDEX[caller]] ?? 'own';
+}
