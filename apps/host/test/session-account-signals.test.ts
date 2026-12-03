@@ -23,4 +23,51 @@ describe('IDX-78: a chat\'s CLI signals go to ITS account', () => {
     ]);
     expect(s.profileId).toBe(work.id);
   });
+
+  it('ticket 1647: a report from the CLI launched under account A is saved under A, even when the chat moved to B while it stopped', async () => {
+    const got: Array<[string, string, unknown]> = [];
+    env = makeSessionEnv({
+      accountSignals: { usage: (id, info) => got.push(['usage', id, info]), account: (id, info) => got.push(['account', id, info]), models: () => undefined },
+      configure: (d) => {
+        // The old CLI is slow to stop: its last report arrives after the chat's account already changed.
+        const stop = d.stop.bind(d);
+        d.stop = async () => { d.events.emit('usage', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.98 }); await stop(); };
+      },
+    });
+    const a = await env.profiles.create('claude-subscription', 'Account A');
+    const b = await env.profiles.create('claude-subscription', 'Account B');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', profileId: a.id });
+    await env.sessions.send(s.id, { text: 'hi' });
+    const first = env.lastDriver();
+    const moved = await env.sessions.setAccount(s.id, b.id);
+    expect(moved.profileId).toBe(b.id);
+    const late = got.filter(([k]) => k === 'usage');
+    expect(late).toHaveLength(1);
+    expect(late[0]![1]).toBe(a.id); // before: saved under B, the chat's new account
+    // The new CLI's own reports belong to B.
+    const second = env.lastDriver();
+    expect(second).not.toBe(first);
+    second.events.emit('usage', { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.67 });
+    expect(got.filter(([k]) => k === 'usage').map(([, id]) => id)).toEqual([a.id, b.id]);
+  });
+
+  it('ticket 1647: a start that races the account switch is launched with the NEW account\'s sign-in, never the old one', async () => {
+    let racing: (() => Promise<unknown>) | undefined;
+    env = makeSessionEnv({
+      configure: (d) => {
+        const stop = d.stop.bind(d);
+        d.stop = async () => { await racing?.(); await stop(); };
+      },
+    });
+    const a = await env.profiles.create('claude-subscription', 'Account A');
+    const b = await env.profiles.create('claude-subscription', 'Account B');
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', profileId: a.id });
+    await env.sessions.send(s.id, { text: 'hi' });
+    // While the old CLI stops, something else (the eager resume, a phone send) starts the chat.
+    racing = () => { racing = undefined; return env.sessions.resume(s.id); };
+    await env.sessions.setAccount(s.id, b.id);
+    const dirOf = (d: ReturnType<typeof env.lastDriver>): string => d.started?.profileEnv?.CLAUDE_CONFIG_DIR ?? '';
+    expect(dirOf(env.lastDriver())).toContain(b.id);
+    expect(dirOf(env.lastDriver())).not.toContain(a.id);
+  });
 });
