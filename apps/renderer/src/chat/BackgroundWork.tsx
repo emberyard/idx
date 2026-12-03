@@ -155,7 +155,7 @@ export const useDismissedJobs = create<{ ids: string[]; dismiss(id: string): voi
 }));
 
 /**
- * IDX-1627: the three choices a failed job that needs the person has, the same on Home and in the Work list: Tell the agent (the job's name
+ * the three choices a failed job that needs the person has, the same on Home and in the Work list: Tell the agent (the job's name
  * and its last lines go in the message box, nothing is sent), View log (opens it in Details), Dismiss (this window forgets it and the item
  * that asked for the person ends). Each one opens the chat first, so the box and the panel are that chat's.
  */
@@ -177,7 +177,7 @@ export function useJobFailureActions(sessionId: string, taskId: string, name: st
 }
 
 /**
- * ticket 644 / IDX-1627: a job that failed, in the chat that started it. Quiet by default (a muted "Failed" mark, its name, when it ended, its last
+ * ticket 644 / a job that failed, in the chat that started it. Quiet by default (a muted "Failed" mark, its name, when it ended, its last
  * line, View log and Dismiss): the agent has the result or is still working, nothing needs the person. Only a job the host marked `needsYou`
  * (idle chat, result not taken) is the amber Needs you row, with one calm line and three choices.
  */
@@ -236,7 +236,7 @@ export function FailedJob({ task, sessionId, messages, now }: { task: TaskPart; 
   );
 }
 
-/** IDX-1627: the failed jobs of a chat that need the person and were not dismissed. A quiet failed job is counted nowhere. */
+/** the failed jobs of a chat that need the person and were not dismissed. A quiet failed job is counted nowhere. */
 export function useBackgroundFailed(sessionId: string): number {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const dismissed = useDismissedJobs((s) => s.ids);

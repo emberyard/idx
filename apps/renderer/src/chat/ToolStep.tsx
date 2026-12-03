@@ -480,7 +480,7 @@ function stepDetail(call: ToolCall, rel: (p: string) => string): { text: string;
 
 /** The running step in the present tense, one line, for a folded work row ("Running pnpm test"); null when nothing runs. */
 export function liveStepText(call: ToolCall): string {
-  // IDX-1627: an MCP tool is one plain line ("Waiting for a chat to finish", "Using <server> tool"), never its id or arguments.
+  // an MCP tool is one plain line ("Waiting for a chat to finish", "Using <server> tool"), never its id or arguments.
   const plain = plainMcpStep(call.name);
   if (plain) return plain;
   const verb = QUIET_WORK.stepVerbNow[call.name as keyof typeof QUIET_WORK.stepVerbNow] ?? toolTitle(call.name, call.input);

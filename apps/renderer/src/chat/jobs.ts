@@ -75,7 +75,7 @@ export function jobTitle(task: TaskPart, messages: readonly Message[]): string {
   });
 }
 
-/** `jobTitle` for a caller that already holds the starting call's input (the end-of-turn card reads it from the turn's own steps). IDX-1627: one function in the protocol, shared with the host. */
+/** `jobTitle` for a caller that already holds the starting call's input (the end-of-turn card reads it from the turn's own steps). one function in the protocol, shared with the host. */
 export { jobTitleFrom };
 
 /** ticket 884: the sentence the agent wrote for a job, when the row shows a shorter name instead (it goes in the hover); else null. */
