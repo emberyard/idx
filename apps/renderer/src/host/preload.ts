@@ -245,7 +245,7 @@ export interface IdxPreload {
   update: {
     check(): Promise<void>;
     /** Resolves when the restart was declined (chats running) or failed; on success the app quits first. */
-    install(): Promise<void>;
+    install(opts?: { confirmed: true }): Promise<void>;
     /** ticket 226: "Skip this version": the ready update stops asking until an even newer one appears. */
     skip(): Promise<void>;
     /** the status right now (a window opened after the download must still offer "Restart to update"). */
@@ -442,7 +442,7 @@ export function adaptBridge(b: IdxBridge): IdxPreload {
     },
     update: {
       check: () => b.update.check(),
-      install: () => b.update.install(),
+      install: (opts) => b.update.install(opts),
       skip: () => b.update.skip(),
       getStatus: async () => updateFromBridge(await b.update.getStatus()),
       onStatus: (cb) => b.update.onStatus((s) => cb(updateFromBridge(s))),

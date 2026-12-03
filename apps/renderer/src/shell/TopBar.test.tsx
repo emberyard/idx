@@ -25,7 +25,7 @@ it('IDX-1191: one project keeps its name in the bar, beside the chat title, with
   const bar = screen.getByRole('banner');
   expect(screen.getByTestId('topbar-project')).toHaveTextContent('site');
   expect(within(bar).getByRole('button', { name: 'Rename chat: Add farewell' })).toBeInTheDocument();
-  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.queryAllByRole('tablist')).toHaveLength(0);
   expect(screen.queryByRole('button', { name: 'Open a project' })).toBeNull();
 });
 

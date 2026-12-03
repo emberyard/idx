@@ -1,5 +1,5 @@
 import { DETAILS, FILE_OPEN } from '#config';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Message, Part } from '../host/rpc';
 import { Transcript } from '../chat/Transcript';
@@ -45,13 +45,12 @@ beforeEach(() => { usePrefs.getState().update({ detailLevel: 'everything', openP
 describe('ticket 269: a Gemini chat uses the same chips and Details as a Claude chat, with only what ACP sends', () => {
   it('the sub-agent is a row of the agents block with its name; its opened run shows no steps (none are sent) and says so', async () => {
     const { user } = renderWithIdx(<><Transcript sessionId="s1" /><AgentsPane projectId="p1" /></>, { state: { ...state(), rightPanel: { open: false, tab: 'files' as const } } });
-    await user.click(document.querySelector('[data-agents-done-fold]') as HTMLElement);
     const row = document.querySelector('[data-run-row="invoke_agent__invoke_agent_1_0"]') as HTMLElement;
     expect(row).toHaveAttribute('data-run-state', 'done');
     await user.click(row);
-    const v = await screen.findByTestId('agent-run');
-    expect(within(v).getByTestId('agent-title')).toHaveTextContent('codebase_investigator');
-    expect(v).toHaveTextContent('Nothing else ran');
+    const v = await waitFor(() => { const d = document.querySelector('[data-work-detail]'); if (!d) throw new Error('no detail'); return d as HTMLElement; });
+    expect(row).toHaveTextContent('codebase_investigator');
+    expect(v).toHaveTextContent('0 steps done'); // ACP sends no steps: the facts say so, and the tokens and time say Not reported
   });
   it('a written file opens as a change and as a file preview; the plan shows the text the adapter found; the checklist is the same To-do item', async () => {
     const client = createFakeHost({ 'files.read': () => ({ kind: 'text', text: 'export const a = 1\n' }) as never });

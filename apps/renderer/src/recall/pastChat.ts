@@ -106,3 +106,19 @@ export async function continueHere(
   if (await actions.openOutsideChat({ projectId, cli, nativeId }, { quiet: true })) return;
   actions.openImport(projectId, { cli, nativeId });
 }
+
+/**
+ * ticket 1555: neighbours in one folder's list that begin with the same message (workers, retries) become one row with the rest behind it.
+ * Pure over the hits the list already holds: same tool and the same first message (case and spacing ignored). A chat with no first
+ * message is never folded, and only neighbours fold, so the newest-first order never changes.
+ */
+export function foldRepeats<T extends { cli: string; snippet: string; title: string; held?: unknown }>(hits: readonly T[]): Array<{ head: T; rest: T[] }> {
+  const key = (h: T): string => `${h.cli}\u0000${(h.snippet || h.title).replace(/\s+/g, ' ').trim().toLowerCase()}`;
+  const out: Array<{ head: T; rest: T[] }> = [];
+  for (const h of hits) {
+    const last = out.at(-1);
+    if (last && (h.snippet || h.title).trim() !== '' && key(last.head) === key(h)) last.rest.push(h);
+    else out.push({ head: h, rest: [] });
+  }
+  return out;
+}

@@ -81,8 +81,20 @@ export const RecallFolder = z.object({
   updatedAt: z.number(),
   clis: z.array(RecallCli),
   chats: z.array(RecallHit),
+  /** IDX-1555: the folder is not on disk any more (checked once per page, only for the folders on it); absent = not checked or there. */
+  missing: z.boolean().optional(),
 });
 export type RecallFolder = z.infer<typeof RecallFolder>;
+
+/**
+ * IDX-1555: how many chats each folder holds, from the index only (no store is read). `known: false` = the index is off or still building, so
+ * no figure is shown (never 0). Agent runs are left out, like the list's "Hide agent runs".
+ */
+export const RecallCounts = z.object({
+  known: z.boolean(),
+  folders: z.array(z.object({ folder: z.string(), chats: z.number().int().positive(), lastActivityAt: z.number() })),
+});
+export type RecallCounts = z.infer<typeof RecallCounts>;
 
 export const RecallStatus = z.object({
   enabled: z.boolean(),

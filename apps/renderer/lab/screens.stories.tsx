@@ -8,6 +8,10 @@ type Story = StoryObj;
 
 const scene = (name: LabScene): Story => ({ render: () => <LabScreen scene={name} /> });
 
+/** ticket 1587: the project's master chat: Master row, answers with chat chips, the Work column. */
+export const MasterChat: Story = scene('master-chat');
+export const MasterFind: Story = scene('master-find');
+export const MasterDigest: Story = scene('master-digest');
 export const NewChat: Story = scene('new-chat');
 /** ticket 1259 (large display): a CLI that opens in a terminal: its start card in the New chat composition, with Needs you and Recent. */
 export const AntigravityNewChat: Story = scene('agy-new');
@@ -15,7 +19,9 @@ export const ChatWithAnswer: Story = scene('answer');
 export const WorkSteps: Story = scene('work');
 export const Thread: Story = scene('thread');
 export const ThreadRunning: Story = scene('thread-running');
+export const RunningTyped: Story = scene('running-typed');
 export const ThreadBgJob: Story = scene('thread-bgjob');
+export const TwoReplies: Story = scene('two-replies');
 export const ApprovalSafe: Story = scene('approval-safe');
 export const ApprovalCaution: Story = scene('approval-caution');
 export const ApprovalSerious: Story = scene('approval-serious');
@@ -62,6 +68,8 @@ export const HomeRealShapes: Story = scene('home-real');
 export const DraftInProject: Story = scene('draft-project');
 export const Inbox: Story = scene('inbox');
 export const InboxMany: Story = scene('inbox-many');
+/** ticket 1587 slice 4: Home with the app-level master box and the per-project cards. */
+export const HomeMaster: Story = scene('home-master');
 export const InboxEmpty: Story = scene('inbox-empty');
 export const ProjectsRows: Story = scene('projects-rows');
 export const ProjectsTiles: Story = scene('projects-tiles');
@@ -74,6 +82,9 @@ export const ActivityMonth: Story = scene('activity-month');
 export const ActivityCustom: Story = scene('activity-custom');
 export const ActivityEmpty: Story = scene('activity-empty');
 export const ActivityHeavy: Story = scene('activity-heavy');
+export const ActivityLimits: Story = scene('activity-limits');
+export const ActivityTime: Story = scene('activity-time');
+export const ActivityAll: Story = scene('activity-all');
 export const SearchResults: Story = scene('search');
 export const CommandPalette: Story = scene('palette');
 export const Guide: Story = scene('guide');
@@ -114,6 +125,12 @@ export const DictationDenied: Story = scene('dictation-denied');
 export const DictationNewChat: Story = scene('dictation-new');
 export const PanesDetails: Story = scene('panes-details');
 export const PanesDetailsTotalOnly: Story = scene('panes-details-total');
+export const InfoTabWork: Story = scene('panes-info-work');
+export const InfoTabWorkDetail: Story = scene('panes-info-work-detail');
+export const InfoTabOutputs: Story = scene('panes-info-outputs');
+export const InfoTabUsage: Story = scene('panes-info-usage');
+export const InfoTabContext: Story = scene('panes-info-context');
+export const InfoTabTools: Story = scene('panes-info-tools');
 export const PanesLimits: Story = scene('panes-limits');
 export const PanesTwo: Story = scene('panes-two');
 export const PanesFour: Story = scene('panes-four');

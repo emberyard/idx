@@ -175,9 +175,9 @@ try {
   const chipNow = await until('measured row', async () => {
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
-    await until('chat menu', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((x) => x.innerText.trim().startsWith('More'))`), 2000).catch(() => false);
-    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || document.getElementById(e.id + '-desc')?.textContent || '' } : null; })()`), 2000).catch(() => null);
+    await until('chat menu', () => M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((x) => x.innerText.trim().startsWith('All actions'))`), 2000).catch(() => false);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
+    return until('worked row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^Worked /.test((x.querySelector('[id$="-label"]')?.innerText || x.innerText).trim())); return e ? { text: (e.querySelector('[id$="-label"]')?.innerText || e.innerText).trim(), title: e.title || document.getElementById(e.id + '-desc')?.textContent || '' } : null; })()`), 2000).catch(() => null);
   }, 20000).catch(() => null);
   check('662 header menu "Worked Ns" with the per-chat total and last turn in its hover text', !!chipNow && /^Worked \d+s$/.test(chipNow.text) && /This chat, measured by IDX: \d+s, \d+ steps, .* over 2 replies\./.test(chipNow.title) && /Last reply: \d+s, \d+ step/.test(chipNow.title) && !/not measured/.test(chipNow.title.split('\n').slice(0, -1).join(' ')), chipNow);
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
@@ -190,11 +190,11 @@ try {
   check('chat header has no rules icon (it moved to the chat menu)', !(await M.eval(`!!document.querySelector('header[aria-label=Chat] [data-rules-disclosure]')`)));
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-  const row = await until('rules row', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat')); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+  const row = await until('rules row', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat')); return r ? r.innerText.replace(/\\s+/g, ' ') : null; })()`), 8000).catch(() => null);
   check('the chat menu ▸ More row says "IDX rules: on"', !!row && /IDX rules: on/.test(row), row);
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-menu-${t}`); }
-  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat'))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Working rules sent to this chat'))?.click()`);
   await until('disclosure dialog', () => M.eval(`!!document.querySelector('[data-rules-text]')`), 8000);
   check('the dialog shows exactly the text the Grok fake received as the first block', (await M.eval(`document.querySelector('[data-rules-text]').innerText.trim()`)) === rg1.sent.text.trim());
   for (const t of ['light', 'dark']) { await theme(t); await shot(`chat-disclosure-dialog-${t}`); }

@@ -186,6 +186,20 @@ export class ChatSearchIndex {
     this.db.transaction(() => { this.dropOutsideRows(key); })();
   }
 
+  /**
+   * IDX-1555: removes up to `max` outside rows whose key starts with `prefix` (their `chat_fts_map` entries too) in one small transaction;
+   * returns how many were removed. A caller loops with a pause until it returns less than `max`.
+   */
+  dropOutsideChunk(prefix: string, max: number): number {
+    return this.db.transaction((): number => {
+      const rows = this.db.prepare('SELECT message_id AS id, doc FROM chat_fts_map WHERE message_id >= ? AND message_id < ? LIMIT ?').all(prefix, `${prefix}￿`, max) as Array<{ id: string; doc: number }>;
+      const delFts = this.db.prepare('DELETE FROM chat_fts WHERE rowid = ?');
+      const delMap = this.db.prepare('DELETE FROM chat_fts_map WHERE message_id = ?');
+      for (const r of rows) { delFts.run(r.doc); delMap.run(r.id); }
+      return rows.length;
+    })();
+  }
+
   private dropOutsideRows(key: string): void {
     const lo = `${key}|`;
     const hi = `${key}|￿`;

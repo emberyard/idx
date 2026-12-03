@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
-import { SETTING_HOMES, SETTINGS_NAV } from '#config';
+import { CHAT_LIST, SETTING_HOMES, SETTINGS_NAV } from '#config';
 import { ProjectsPage } from '../projects/ProjectsPage';
 import { Sidebar } from '../sidebar/Sidebar';
 import { createFakeHost } from '../test/fakeHost';
@@ -35,12 +35,12 @@ describe('IDX-1165: the frame', () => {
     expect(screen.getByTestId('settings-nav-updates')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
   });
-  it('Esc from Settings opened from the Inbox returns to the Inbox; Back says where it goes', async () => {
+  it('Esc from Settings opened from Home returns to Home; Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });
     act(() => store.setState({ settingsReturn: null }));
     const { actions } = await import('../store/actions').then((m) => ({ actions: m.createActions(createFakeHost(), store) }));
     act(() => actions.openSettings('data'));
-    expect(screen.getByTestId('settings-back')).toHaveAccessibleName('Back to Inbox');
+    expect(screen.getByTestId('settings-back')).toHaveAccessibleName('Back to Home');
     await user.keyboard('{Escape}');
     expect(store.getState().view).toBe('home');
   });
@@ -111,17 +111,17 @@ describe('IDX-1165: the row components', () => {
     usePrefs.getState().update({ chatWidth: 'auto' });
   });
   it('a host row waits for settings.get (disabled until loaded), marks a changed value, and resets through settings.reset {keys:[key]}', async () => {
-    const client = host({ notifySound: true });
+    const client = host({ notifySound: false });
     const { user } = renderWithIdx(<HostSettingsProvider><SwitchRow k="notifySound" /></HostSettingsProvider>, { client });
     const sw = screen.getByRole('switch', { name: 'Play a sound with notifications' });
     expect(sw).toBeDisabled();
     await waitFor(() => expect(sw).toBeEnabled());
-    expect(sw).toBeChecked();
+    expect(sw).not.toBeChecked();
     const row = document.querySelector('[data-setting-key="notifySound"]') as HTMLElement;
     expect(row.querySelector('[data-changed-dot]')).not.toBeNull();
     await user.click(within(row).getByTestId('setting-reset'));
     expect(client.calls.find((c) => c.method === 'settings.reset')?.params).toEqual({ keys: ['notifySound'] });
-    await waitFor(() => expect(sw).not.toBeChecked());
+    await waitFor(() => expect(sw).toBeChecked());
   });
   it('a number row rejects a value out of range (the help line becomes the reason), keeps the saved one, and an empty field puts the default back', async () => {
     usePrefs.getState().update({ chatListPerProject: 20 });
@@ -142,7 +142,7 @@ describe('IDX-1165: the row components', () => {
     await user.clear(box);
     await user.tab();
     expect(usePrefs.getState().chatListPerProject).toBeNull();
-    expect(box).toHaveAttribute('placeholder', '10');
+    expect(box).toHaveAttribute('placeholder', String(CHAT_LIST.perProject));
   });
   it('a text row commits on Enter and Esc puts the saved value back', async () => {
     const client = host({ bypassNoticeKeyFile: '/a' });

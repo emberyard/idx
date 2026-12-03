@@ -95,12 +95,12 @@ try {
   await until('chat open', () => C.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10_000);
   await C.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await until('chat menu', () => C.eval(`!!document.querySelector('[role=menu]')`), 4000);
-  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   const header = await until('header branch', async () => {
-    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').includes('Copy branch name')); return i ? (i.innerText + ' ' + (i.getAttribute('aria-description') ?? '') + ' ' + (i.getAttribute('title') ?? '')) : null; })()`);
+    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').includes('Copy branch name')); return i ? (i.innerText + ' ' + (i.getAttribute('aria-description') ?? '') + ' ' + (i.getAttribute('title') ?? '')) : null; })()`);
     if (hit && hit.includes(badge.branch)) return hit;
     await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
-    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);
+    await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').trim().startsWith('All actions'))?.click()`);
     return null;
   }, 12_000);
   check('the chat menu names the same branch', typeof header === 'string' && header.includes(badge.branch), header);
@@ -120,16 +120,16 @@ try {
   await C.eval(`document.querySelector('[data-chat-row="${copyChat.id}"] button').click()`);
   // Resolve left the header chip for the chat … menu (More ▸ Resolve with Claude). The row appears after the conflict poll, so the menu is opened again until it is there.
   const resolveBtn = await until('resolve button', async () => {
-    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem]')].find((x) => /Resolve with Claude/.test(x.innerText || '')); return i ? i.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
+    const hit = await C.eval(`(() => { const i = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /Resolve with Claude/.test(x.innerText || '')); return i ? i.innerText.replace(/\\s+/g, ' ').trim() : null; })()`);
     if (hit) return hit;
     await C.eval(`document.querySelector('[role=menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`).catch(() => undefined);
     await C.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
-    await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => (x.innerText || '').trim().startsWith('More'))?.click()`);
+    await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => (x.innerText || '').trim().startsWith('All actions'))?.click()`);
     return null;
   }, 20_000);
   check('the chat shows Resolve with Claude and does not send on its own', typeof resolveBtn === 'string' && resolveBtn.startsWith('Resolve with Claude'), resolveBtn);
   const beforeMsgs = JSON.stringify(await host.call('session.messages', { id: copyChat.id, limit: 20 }));
-  await C.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /Resolve with Claude/.test(x.innerText))?.click()`);
+  await C.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /Resolve with Claude/.test(x.innerText))?.click()`);
   const box = await until('prompt in the box', () => C.eval(`document.querySelector('textarea')?.value ?? ''`), 8000);
   const afterMsgs = JSON.stringify(await host.call('session.messages', { id: copyChat.id, limit: 20 }));
   check('the prompt is in the message box and nothing was sent', typeof box === 'string' && box.includes('a.txt') && box.includes('Resolve, keep both intents, run tests.') && afterMsgs === beforeMsgs, box.slice(0, 240));

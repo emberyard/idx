@@ -5,7 +5,6 @@ import { cn } from '../lib/cn';
 import { useClient, useIdx, useIdxStore } from '../store/context';
 import { loadMessages, loadOlderMessages } from '../store/hydrate';
 import { EMPTY_MESSAGES, EMPTY_PERMISSIONS, NO_HISTORY } from '../store/store';
-import { BackgroundWork } from './BackgroundWork';
 import { tailNotes } from './backgroundCount';
 import { WorkflowRows } from './WorkflowRows';
 import { ScheduledWork } from './ScheduledWork';
@@ -47,6 +46,10 @@ import { scrollParent } from './useHistoryPaging';
  * ticket 1177 T1: rows of one turn (steps, answer, changed files, notices) sit one step closer than turns do: 12 inside a turn, 24 between turns.
  * A user message, a divider or a shell run starts a new turn.
  */
+/** ticket 1579: a finished answer carries an action row; the row after it must never be pulled up over it. */
+function hasAnswerActions(it: { kind: string }): boolean {
+  return it.kind === 'text' && (it as { answer?: unknown }).answer !== undefined;
+}
 const INSIDE_TURN = new Set<string>(['work', 'text', 'files', 'agent', 'agents-block', 'summary', 'notice']);
 
 /** Keys that scroll the transcript by hand (ticket 400: they pause Follow mode). */
@@ -54,7 +57,6 @@ const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'Ar
 
 /** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
 const OutgoingRowsMemo = memo(OutgoingRows);
-const BackgroundWorkMemo = memo(BackgroundWork);
 const WorkflowRowsMemo = memo(WorkflowRows);
 const ScheduledWorkMemo = memo(ScheduledWork);
 const TranscriptStopErrorMemo = memo(TranscriptStopError);
@@ -78,7 +80,8 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const endSeconds = usePrefs((p) => p.endOfTurnSeconds);
   const endSteps = usePrefs((p) => p.endOfTurnSteps);
   const rawView = useRawTranscript((s) => (sessionId ? s.raw[sessionId] === true : false));
-  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView), [messages, working, endSeconds, endSteps, rawView]);
+  const agentKind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
+  const items = useMemo(() => buildTimeline(messages, working, resolveEndOfTurnLimits(endSeconds, endSteps), rawView, agentKind), [messages, working, endSeconds, endSteps, rawView, agentKind]);
   // A text token keeps this signature. Follow and the queued-bubble context hold the previous items; the row list still maps `items`.
   const sig = itemsSig(items);
   const stableItems = useMemo(() => items, [sig]);
@@ -293,11 +296,11 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
             const split = firstQueued < 0 ? windowed.length : firstQueued;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
-              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && '-mt-3')}>
+              <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
                 {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
                 {item.kind === 'agents-block'
                   ? <AgentsBlock items={item.items} sessionId={sessionId} />
-                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} enter={seen !== null && !seen.has(item.id)} />}
+                  : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
               </div>
             );
             return (
@@ -313,7 +316,6 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </LiveItemsContext.Provider>
         {/* ticket 663: what was just sent, on screen before the host has it (the CLI may still be starting). */}
         <OutgoingRowsMemo outKey={sessionId} sessionId={sessionId} />
-        <BackgroundWorkMemo sessionId={sessionId} notes={notes} />
         <WorkflowRowsMemo sessionId={sessionId} />
         <ScheduledWorkMemo sessionId={sessionId} />
         {/* ticket 705: where the chat stands, when it is opened after being idle (one per chat: keyed so the open time is per chat). */}

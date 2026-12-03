@@ -1,8 +1,8 @@
 import { useFoldRegion } from '../store/foldRegions';
-import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, SIDEBAR_NAV } from '#config';
+import { ACTION_COPY, ALL_CHATS, CHAT_LIST, CHAT_SECTIONS, GLOSSARY, keysFor, PROJECT_CLOSE, RENDERER, shortcutInfo, SIDEBAR_COLUMN, SIDEBAR_NAV } from '#config';
 import { useSimpler } from '../store/labs';
 import { cn } from '../lib/cn';
-import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, Plus } from 'lucide-react';
+import { Bell, ChevronsDownUp, CircleCheckBig, ListStart, ChevronsUpDown, Clock, Ellipsis, FlaskConical, FolderPlus, GripVertical, LayoutList } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNow } from '../lib/useNow';
 import { PlaceIcon } from '../shell/PlaceIcon';
@@ -17,7 +17,10 @@ import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
 import { sectionOps } from './sections';
 import { sharedProjectOrder } from './projectOrder';
-import { SectionHead } from './marks';
+import { SectionFold } from './SectionFold';
+import { useSectionOpen } from './columnSections';
+import { useNeedsYouList } from '../store/attention';
+import { isQuickChat } from '../store/selectors';
 import { ICON_SLOT, LABEL_PAD, ROW_PAD, SECTION_HEAD } from './geometry';
 import { chatSortChoice, effectiveProjectSort, type ProjectSort } from '../store/nav';
 
@@ -60,6 +63,9 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   // Design v5: the project holding the chat on screen is open (a deliberate fold of it holds until another chat comes to the front).
   const frontProject = useIdx((s) => (s.activeProjectId && ordered.includes(s.activeProjectId) ? s.activeProjectId : null));
   const frontChat = useIdx((s) => (frontProject ? selectActiveSessionId(s) : null));
+  const sectionOpen = useSectionOpen('projects');
+  const waitingList = useNeedsYouList();
+  const needsInProjects = waitingList.filter((e) => { const p = projects[e.projectId]; return p !== undefined && !isQuickChat(p); }).length;
   useEffect(() => {
     if (!labelled || !frontProject) return;
     if (!store.getState().nav.expanded.includes(frontProject)) actions.toggleExpanded(frontProject, true);
@@ -90,17 +96,18 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   );
   if (labelled) {
     return (
-      <section data-reveal-group="" aria-label={GLOSSARY.projects} data-sidebar-section="other-projects" data-fold-region="sidebar" className="group/other flex flex-col gap-0">
-        {/* The Projects page has its own row at the top of the sidebar, so this label is a plain heading, not a second way there. */}
-        <SectionHead label={GLOSSARY.projects} testId="projects-head"
-          actions={<>
-            <span data-reveal="" className="absolute top-1/2 right-6 -translate-y-1/2 transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
-            <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
-              <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><Plus /></IconButton>
-            </Tooltip>
-          </>} />
-        <div className="flex flex-col gap-0">{body}</div>
-      </section>
+      <SectionFold id="projects" label={SIDEBAR_COLUMN.projects} needs={needsInProjects} open={sectionOpen.open} onOpenChange={sectionOpen.set} testId="projects-head"
+        actions={<span className="flex items-center gap-0.5">
+          <span data-reveal="" className="flex shrink-0 items-center transition-quick"><HeaderActions ids={ids} expandedCount={ids.filter((id) => expanded.includes(id)).length} sort={sort} /></span>
+          <Tooltip label={shortcutInfo('projects.go').label} keys={keysFor('projects.go')}>
+            <IconButton label={shortcutInfo('projects.go').label} size="xs" variant="quiet" data-testid="projects-page" onClick={() => actions.openProjects()}><LayoutList /></IconButton>
+          </Tooltip>
+          <Tooltip label={ACTION_COPY.addFolderAsProject} keys={keysFor('project.open')}>
+            <IconButton label={ACTION_COPY.addFolderAsProject} size="xs" variant="quiet" data-testid="projects-add" onClick={() => void actions.addFolder()}><FolderPlus /></IconButton>
+          </Tooltip>
+        </span>}>
+        <div data-fold-region="sidebar" className="flex flex-col gap-0">{body}</div>
+      </SectionFold>
     );
   }
   // Design v5: the list is the one list under the project headers; its name would only repeat them. Its menu (sort, Put away, collapse, new sandbox) is a quiet

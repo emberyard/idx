@@ -105,14 +105,14 @@ describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
 });
 
 describe('ticket 322: Settings ▸ General ▸ Copy on select', () => {
-  it('is Off by default and remembers On', async () => {
+  it('IDX-1593: is On by default and remembers Off', async () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
     await openAdvanced(user);
     const sw = await screen.findByRole('switch', { name: 'Copy on select' });
-    expect(sw).not.toBeChecked();
+    expect(sw).toBeChecked();
     await user.click(sw);
-    expect(usePrefs.getState().terminalCopyOnSelect).toBe(true);
-    usePrefs.getState().update({ terminalCopyOnSelect: false });
+    expect(usePrefs.getState().terminalCopyOnSelect).toBe(false);
+    usePrefs.getState().update({ terminalCopyOnSelect: true });
   });
 });

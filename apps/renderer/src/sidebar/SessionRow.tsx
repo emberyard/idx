@@ -2,7 +2,7 @@ import { ACTION_COPY, CHAT_IDENTITY, CHAT_LABELS, CHAT_STOP, type ChatActionId, 
 import { useLimitTip } from '../accounts/limit';
 import { resumeCommand } from '../lib/resumeCommand';
 import { preload } from '../host/preload';
-import { activityAt, isUnread, poppedSession, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, isUnread, poppedSession, popOutSpecOf, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { dragOutProps, OPEN_NEW_COLUMN, RowActions } from './RowActions';
 import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, type RowReorder, useReorderTarget } from './reorder';
@@ -38,7 +38,8 @@ import { itemShown } from './layout';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useActions, useIdx, useIdxStore } from '../store/context';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
-import { buildChatMenu } from '../chat/chatMenu';
+import { buildChatMenu, buildFullChatMenu } from '../chat/chatMenu';
+import { openChatPalette } from '../chat/paletteChat';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { agentOf, modeForProject } from '../store/modes';
 import { usePrefs } from '../theme/prefs';
@@ -80,7 +81,9 @@ export function sessionRowEntries(a: {
     copyResume: () => { const r = resumeCommand(session); if (r) copy(r, 'resume command'); },
   })) : [];
   // ticket 1264 (part 2): every chat menu can move the chat into a section the person made.
-  return buildChatMenu(acts, { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' });
+  // ticket 1600: the row menu is the short one (same top rows as the header) plus All actions...; the old long list is the palette's chat actions.
+  const x = { inFront: a.inFront, order: a.order, extra: [sectionMenuEntry([session.id]), ...(a.extra ?? [])], ship: shipMenuEntries(session.id, () => a.actions.openPanel('diff')), surface: 'sidebar' as const };
+  return buildChatMenu(acts, { ...x, allActions: () => openChatPalette(a.actions, session.id, buildFullChatMenu(acts, x)) });
 }
 
 /**
@@ -209,7 +212,7 @@ export function SessionRow({ session, active: activeIn, slim = false, nested = f
       </div>
     );
   }
-  const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut({ kind: 'session', projectId: session.projectId, ref: { sessionId: session.id } }));
+  const popOut = () => (poppedViewId ? void preload().views.focus(poppedViewId) : void actions.popOut(popOutSpecOf(session)));
   // The title is the stored name; the about line always goes beneath it.
   const fullName = sessionLabel(session);
   // ticket 382 one repeated-preview rule: the meta line never repeats the title.

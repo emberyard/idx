@@ -173,9 +173,9 @@ try {
   const showTerminalItem = async () => {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
     // Show terminal is a top row of the chat menu now (the menu keeps its few verbs on top, the rest under More): look there first, then under More.
-    const find = `(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`;
+    const find = `(() => { const r = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Show terminal')); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), disabled: r.getAttribute('aria-disabled') === 'true' || r.disabled === true } : null; })()`;
     let item = await M.eval(find);
-    if (!item) { await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300); item = await M.eval(find); }
+    if (!item) { await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300); item = await M.eval(find); }
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(200);
     await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     return item;
@@ -295,9 +295,10 @@ try {
     await M2.eval(`void (document.querySelector('[data-model-tray]') || document.querySelector('[data-picker=model]')?.click())`); // ticket 1266: the agents and their "Not set up" state are the model tray's rail
     // IDX-1433 (review): the mark's place in the rail proved nothing (AGENT_ORDER already puts it after Claude). Hover the mark and read its
     // tooltip, where ticket 1379 put the state: "<name>: Not set up".
-    return M2.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-switch-agent=cursor]'); if (!m) return null; if (window.__idxHoverMark !== m) { window.__idxHoverMark = m; m.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' })); } const tip = [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()).find((x) => x.includes(${JSON.stringify(NOT_READY('cursor'))})); return tip ? 'cursor: ' + tip : null; })()`);
+    // ticket 1573: the state is a line under the model list ("Cursor: Not set up"), no longer a hover on an agent mark.
+    return M2.eval(`(() => { const m = document.querySelector('[data-model-tray] [data-not-ready-agent=cursor]'); if (!m) return null; const tip = m.innerText.trim(); return tip.includes(${JSON.stringify(NOT_READY('cursor'))}) ? 'cursor: ' + tip : null; })()`);
   }, 15000).catch((e) => { log('tray wait', String(e?.message).slice(0, 400)); return ''; });
-  const trayText = await M2.eval(`({ text: (document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 200), marks: [...document.querySelectorAll('[data-switch-agent]')].map((m) => m.getAttribute('data-switch-agent')), tips: [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()) })`).catch(() => null);
+  const trayText = await M2.eval(`({ text: (document.querySelector('[data-model-tray]')?.innerText || '').replace(/\\s+/g, ' ').slice(0, 200), marks: [...document.querySelectorAll('[data-not-ready-agent]')].map((m) => m.getAttribute('data-not-ready-agent')), tips: [...document.querySelectorAll('[role=tooltip]')].map((e) => e.innerText.trim()) })`).catch(() => null);
   await M2.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
   check('New chat page, signed out, composer on Claude: the tray says Cursor is not set up on this Mac, no Cursor card', /cursor/.test(folded) && await M2.eval(`!document.querySelector('[data-testid=cursor-setup-notice]')`), { folded, tray: trayText });
   check('New chat page, signed out: one inline notice (run `cursor-agent login`)', await homeNotice('signed-out'));

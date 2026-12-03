@@ -1,0 +1,183 @@
+/**
+ * ticket 1602: the Activity page as three tabs (Usage, Limits, Time). Words and numbers only; the page and its models read this table.
+ * One file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
+ */
+
+const DAY = 86_400_000;
+
+export const ACTIVITY_TABS = {
+  /** The tabs, in order. The open one is remembered per window. */
+  tabs: [{ id: 'usage', label: 'Usage' }, { id: 'limits', label: 'Limits' }, { id: 'time', label: 'Time' }] as const,
+  defaultTab: 'usage' as 'usage' | 'limits' | 'time',
+  tabsLabel: 'Activity',
+  storageKey: 'idx.activity.tab',
+
+  /** The range control: presets first, then Custom (one calendar for a range). All time starts at the first record the app holds. */
+  range: {
+    label: 'Period',
+    presets: [
+      { id: 'today', label: 'Today' },
+      { id: 'week', label: '7 days' },
+      { id: 'month', label: '30 days' },
+      { id: 'thisMonth', label: 'This month' },
+      { id: 'all', label: 'All time' },
+      { id: 'lifetime', label: 'Lifetime' },
+      { id: 'custom', label: 'Custom' },
+    ] as const,
+    since: (day: string) => `since ${day}`,
+    sinceUnknown: 'no record yet',
+    /** Lifetime = from the first reply the per-reply record holds to now; the first and last day with a reply are said under the range so a gap shows. */
+    lifetimeNone: 'no reply recorded yet',
+    covered: (words: string) => `Replies recorded: ${words}`,
+    notRecordedBefore: (day: string) => `Not recorded before ${day}`,
+    apply: 'Apply',
+    cancel: 'Cancel',
+    from: 'From',
+    to: 'To',
+    previousMonths: 'Previous months',
+    nextMonths: 'Next months',
+  },
+
+  /** The four numbers of the Usage tab, in this order. Output tokens first, cost last. */
+  numbers: {
+    out: 'Output tokens',
+    replies: 'Replies',
+    chats: 'Chats',
+    cost: 'Cost',
+    /** Under the cost figure when any account in range is on a plan: the figure is the list price, not a bill. */
+    costPlan: 'list-price estimate · not billed on a plan',
+    /** Under the cost figure when no account in range is on a plan: still the list price, not what the agent billed. */
+    costList: 'list-price estimate',
+    notReported: 'Not reported',
+  },
+
+  /** The breakdown switch. `work` is left out by the page when the ledger holds no thread of work (see `workNote`). */
+  by: {
+    label: 'Break down by',
+    options: [
+      { id: 'account', label: 'By account' },
+      { id: 'cli', label: 'By agent' },
+      { id: 'model', label: 'By model' },
+      { id: 'project', label: 'By project' },
+      { id: 'work', label: 'By thread of work' },
+      { id: 'chat', label: 'By chat' },
+    ] as const,
+    defaultGroup: 'account' as 'account' | 'cli' | 'model' | 'project' | 'work' | 'chat',
+    /** Why a thread of work is not offered. */
+    workNote: 'No chat is linked to a thread of work yet.',
+  },
+  table: {
+    name: { account: 'Account', cli: 'Agent', model: 'Model', project: 'Project', work: 'Thread of work', chat: 'Chat' } as Readonly<Record<string, string>>,
+    replies: 'Replies',
+    read: 'Tokens read',
+    written: 'Tokens written',
+    cacheShare: 'From cache',
+    estimate: 'Estimate',
+    estimateHint: 'List-price estimate from what the agent reported. Not what a plan bills.',
+    total: 'Total',
+    /** The totals row says which rows it leaves out. */
+    totalLeaves: (n: number) => (n === 1 ? 'includes 1 row not shown' : `includes ${n} rows not shown`),
+    totalAll: 'all rows',
+    /** Rows whose agent reports no tokens: the token totals leave them out. */
+    tokensLeave: (names: string) => `tokens leave out ${names}: not reported`,
+    shown: 12,
+    showAll: (n: number) => `Show ${n} more`,
+    showFewer: 'Show fewer',
+    barLabel: (name: string, pct: number) => `${name}: ${pct}% of the output tokens`,
+  },
+  perDay: { title: 'Replies per day' },
+
+  /** Honest coverage under the Usage tab (IDX-1595): what the record does not hold is said in words, never shown as 0. */
+  coverage: {
+    notReportedBy: (agents: string) => `Not reported by ${agents}`,
+    /** The older source, on its own line; never added to the totals above. */
+    older: (replies: string, written: string | null, estimate: string | null, before: string | null, agents: string) =>
+      `Older estimate (may count a reply more than once): ${replies} replies${written ? ` · ${written} written` : ''}${estimate ? ` · ${estimate}` : ''}${before ? ` · before ${before}` : ''} · ${agents}`,
+    olderNote: 'Kept apart from the figures above: they come from the per-reply record, which counts each reply once.',
+    /** Under the cost figure and in the Estimate column: always a list price, never a charge. */
+    estimateLabel: 'list-price estimate',
+    estimatePlan: 'list-price estimate · not billed on a plan',
+    estimateMixed: 'list-price estimate · not billed on a plan; pay-per-token accounts are billed by the agent',
+  },
+
+  /** One small line under the Usage tab: how healthy the lasting record is (from `usage.ledgerHealth`). */
+  ledger: {
+    label: 'Usage record',
+    /** IDX-1620: the whole record (every period), so a card for one period may say fewer; one reply is "1 reply", never "1 replies". */
+    line: (rows: string, live: string, scan: string, files: string): string => `${rows} ${Number(rows.replace(/,/g, '')) === 1 ? 'reply' : 'replies'} recorded in all · ${live} · ${scan} · ${files}`,
+    lastLive: (ago: string) => `last live reply ${ago}`,
+    noLive: 'no live reply yet',
+    lastScan: (ago: string) => `files scanned ${ago}`,
+    noScan: 'no file scan yet',
+    scanning: 'scanning files now',
+    archived: (n: string) => (n === '1' ? '1 file archived' : `${n} files archived`),
+    off: 'recording is off',
+  },
+
+  /** Loading and failure, every tab: the frame and the last figures stay; a small mark says it is updating. */
+  status: {
+    updating: 'Updating',
+    failed: 'Could not refresh',
+    tryAgain: 'Try again',
+    nothing: 'Nothing recorded in this period.',
+  },
+
+  /** The Limits tab: one table. */
+  limits: {
+    checked: (minutes: number) => (minutes < 1 ? 'Checked just now' : `Checked ${minutes} min ago`),
+    neverChecked: 'Not checked yet',
+    recheckAll: 'Re-check all',
+    rechecking: 'Checking…',
+    columns: { account: 'Account and plan', window: 'This window', resets: 'Resets in', others: 'Other windows', state: 'State' },
+    used: (pct: number) => `${pct}% used`,
+    accounts: (n: number) => (n === 1 ? '1 account' : `${n} accounts`),
+    unusedLine: (n: number) => (n === 1 ? '1 account unused this week' : `${n} accounts unused this week`),
+    showAll: 'Show all',
+    hideUnused: 'Hide them',
+    /** State words, in the order of the brief. */
+    state: { low: 'Running low', use: 'Use before it resets', failed: 'Couldn’t check', notReported: 'Not reported', ok: 'OK', reached: 'Limit reached', metered: 'Pay per token' },
+    tryAgain: 'Try again',
+    resetsUnknown: 'Not reported',
+    /** An account counts as using it before reset when this much of the week is gone and under `useBeforeUsed` is used. */
+    useBeforeUsed: 70,
+    useBeforeHours: 48,
+    /** Higher plans first inside an agent: the first pattern that matches the plan name sets the rank. */
+    planRank: [/20x|ultra|enterprise/i, /\bmax\b|\bpro\+|\bplus\b/i, /\bpro\b|team|business/i, /free|basic|go\b/i] as readonly RegExp[],
+    metered: (spent: string) => `${spent} this month`,
+  },
+
+  /** Used before each reset: from the stored readings, read-only. */
+  history: {
+    title: 'Used before each reset',
+    weeks: 8,
+    /** A reading taken more than this long before the reset reads "at least N%". */
+    earlyMs: 60 * 60 * 1000,
+    columns: { reset: 'Reset', used: 'Used', reading: 'Last reading', unused: 'Unused' },
+    atLeast: (pct: number) => `at least ${pct}%`,
+    before: (when: string) => `${when} before the reset`,
+    atReset: 'at the reset',
+    summary: (name: string, avg: number, high: number, low: number) => `${name}: ${avg}% used on average · ${high} ${high === 1 ? 'week' : 'weeks'} at 90% or more · ${low} ${low === 1 ? 'week' : 'weeks'} under 70%`,
+    highAt: 90,
+    lowUnder: 70,
+    none: (since: string | null) => (since === null ? 'No readings yet' : `No readings before ${since}`),
+    noWeeks: 'No week has ended since the first reading',
+    hours: (h: number) => (h < 1 ? 'under an hour' : h === 1 ? '1 hour' : `${h} hours`),
+    days: (d: number) => (d === 1 ? '1 day' : `${d} days`),
+  },
+
+  /** The Time tab. */
+  time: {
+    yours: 'Your time',
+    agents: 'Agents working',
+    waited: 'Waited on you',
+    notMeasured: 'Not measured',
+    perDay: 'Per day',
+    gap: (what: string) => `Not measured: ${what}`,
+  },
+  /** Hours of a day, for the per-day strip. */
+  dayMs: DAY,
+} as const;
+
+export type ActivityTabId = (typeof ACTIVITY_TABS.tabs)[number]['id'];
+export type ActivityBreakdownId = (typeof ACTIVITY_TABS.by.options)[number]['id'];
+export type ActivityPresetId = (typeof ACTIVITY_TABS.range.presets)[number]['id'];

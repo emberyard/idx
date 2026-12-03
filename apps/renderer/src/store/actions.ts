@@ -39,6 +39,7 @@ import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity,
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
 import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
+import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
 import { paneKey, usePaneStore } from '../panes/paneStore';
 import { allPanes, closePane, hasPane } from '../panes/paneLayout';
@@ -47,7 +48,7 @@ import { focusAreaItem, focusNewTerminal, holdPanelFocus, noteNothing } from './
 import { newTarget } from './newByFocus';
 import { applyManualOrder, moveWithin, pruneManual, type MoveTo } from '../sidebar/manualOrder';
 import { nextWaiting, prevWaiting } from './needsYou';
-import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
+import { byPinRank, closesOnArchive, focusedProjectId, homeTargetProject, isListedProject, isQuickChat, isSandbox, poppedSession, popOutSpecOf, projectChats, projectLabel, sessionLabel, selectActiveSessionId, selectPanelOpen, stripOrder, thisProjectId, windowPlaces } from './selectors';
 import type { ResizablePart } from '../shell/layout';
 import { currentPlace, isStartPlace, moveTo, placeIsOpenable, recordPlace, stepTarget } from './chatHistory';
 import { columnsFromSaved, columnsOf, columnsToSaved, reconcileColumns, visibleSlots, withChatInColumn, withoutColumn } from './columns';
@@ -237,7 +238,7 @@ export interface Actions {
    */
   openBrowser(spec: BrowserSpec | null): void;
   /** ticket 1264: the All chats page in this window's main area, every chat in every project, optionally starting on one project. */
-  openAllChats(projectId?: string | null, filter?: AllChatsFilter): void;
+  openAllChats(projectId?: string | null, filter?: AllChatsFilter, opts?: { noProject?: boolean }): void;
   /** The Outputs page: one project, or every project when `projectId` is omitted. `focusId` selects a file. */
   openOutputs(projectId?: string | null, focusId?: string | null): void;
   /** A new chat in the file's project, with the file's text in the box. Nothing is sent. */
@@ -255,6 +256,12 @@ export interface Actions {
   moveManual(list: { kind: 'projects' } | { kind: 'quick' } | { kind: 'chats'; projectId: string }, visible: readonly string[], id: string, to: MoveTo): void;
   /** ticket 66: a new chat in this project (focuses the project's window when another window holds it). */
   newChatInProject(projectId: string): Promise<void>;
+  /** ticket 1587 slice 2: the project's Master row: opens its master chat, or (none yet) a draft whose first send creates it. */
+  openMaster(projectId: string): Promise<void>;
+  /** ticket 1563: the sidebar's pinned "Master · all projects" row: opens the app-level master chat when it exists; else Home, where its box makes it on the first send (no session before). */
+  openAppMaster(): Promise<void>;
+  /** Slice 4: the Home box. The first send makes the app-level master from the Home pickers and opens it; later ones send to it and open it. */
+  askAppMaster(text: string, attachments?: AttachmentRef[]): Promise<SendResult>;
   /** The In chip on a new chat. `null` is No project. Nothing is created until the first send. */
   placeNewChat(projectId: string | null): void;
   /**
@@ -458,9 +465,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     if (inSend === 0) toast({ title: message, ...(detail ? { description: detail } : {}), tone: 'warning' });
   };
   /** A sent message back into the box as it was typed: the text as text, each long paste as its chip again. */
-  const putBack = (key: string, sent: string, nonce: number | undefined) => {
+  const putBack = (key: string, sent: string, nonce: number | undefined, after = false) => {
     const { text, pasted } = draftPartsOf(sent);
-    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}) };
+    return { key, text, nonce: (nonce ?? 0) + 1, ...(pasted.length > 0 ? { pasted } : {}), ...(after ? { after: true } : {}) };
   };
   /** The words that name a no-project chat's folder: what was typed, else the start of the first paste (never the whole expanded message). */
   const namingWords = (sent: string): string => { const { text, pasted } = draftPartsOf(sent); return text.trim() ? text : (pasted[0] ?? sent); };
@@ -515,6 +522,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
   const openedDrafts = new Set<string>();
 
   const selectSession = (projectId: string, sessionId: string | null) => {
+    if (sessionId && get().masterPending) set({ masterPending: null }); // ticket 1587: leaving the master draft drops it
     if (sessionId) { openedDrafts.delete(projectId); if (get().draft.surface) set((s) => ({ draft: { ...s.draft, surface: undefined } })); } // ticket 423: leaving a blank terminal draft drops it
     // ticket 7: a chat popped out into another window is shown there (focused), never opened here as a second copy.
     const popped = poppedSession(get(), projectId, sessionId);
@@ -672,6 +680,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     // ticket 460 A3: a new draft is not the fork of anything unless Fork to another CLI marks it again right after.
     if (get().forkPending) set({ forkPending: null });
     if (get().ticketPending) set({ ticketPending: null });
+    if (get().masterPending) set({ masterPending: null });
     const s = get();
     // ticket 99: ⌘T on Home has no project to add a chat to: it is New chat (the composer, ready to type), never nothing.
     if (!s.activeProjectId) { openNewChat(); return null; }
@@ -735,7 +744,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const inTerminal = canStartInTerminal(draftProfile) && !agy && (kind === 'claude' ? (opts.as ?? surfaceForProject(s.activeProjectId)) === 'terminal' : opts.as === 'terminal');
     if (inTerminal) void preloadTerminalView();
     try {
-      const session = await client.call('session.create', {
+      const asMaster = s.masterPending !== null && s.masterPending.projectId === s.activeProjectId && !inTerminal && !agy;
+      const createParams = {
         projectId: s.activeProjectId,
         profileId: s.draft.profileId,
         // Gemini parity: the session runs the draft profile's CLI (a Gemini profile → a Gemini session).
@@ -749,7 +759,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 115: no SDK process: the terminal's `claude --session-id` starts the conversation.
         ...(inTerminal ? { deferStart: true } : {}),
         ...(copyChoice ? { ownCopy: copyChoice === 'copy', rememberCopy: true } : {}),
-      });
+      };
+      // ticket 1587: the draft of a project's Master row: its first send makes the master chat (the host links it before its CLI starts). The same picks apply.
+      const session = asMaster
+        ? (await client.call('master.ensure', { projectId: createParams.projectId, profileId: createParams.profileId, kind: createParams.kind, permissionMode: createParams.permissionMode, asPicked: true, ...(s.draft.model && !agy ? { model: s.draft.model } : {}), ...('chatOptions' in createParams && createParams.chatOptions ? { chatOptions: createParams.chatOptions as ChatOptions } : {}) })).session
+        : await client.call('session.create', createParams);
+      if (asMaster) set({ masterPending: null });
       openedDrafts.delete(session.projectId);
       set((st) => ({
         sessions: { ...st.sessions, [session.id]: session }, messagesLoad: { ...st.messagesLoad, [session.id]: { status: 'ready', error: null } },
@@ -1359,7 +1374,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const s = get();
       const sessionId = selectActiveSessionId(s);
       if (s.windowKind === 'view' || !s.activeProjectId || !sessionId) return;
-      await popOut({ kind: 'session', projectId: s.activeProjectId, ref: { sessionId } });
+      const own = s.sessions[sessionId];
+      await popOut(own ? popOutSpecOf(own) : { kind: 'session', projectId: s.activeProjectId, ref: { sessionId } }); // ticket 1587: a CEO / Team Lead leaves by role
     },
     async dockBack(viewId) {
       if (viewId) { await preload().views.dock(viewId).catch(fail("Couldn't dock back")); return; }
@@ -1433,7 +1449,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (spec.kind === 'chats') { api.openAllChats(spec.projectId); return; }
       openProjects();
     },
-    openAllChats: (projectId, filter) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
+    openAllChats: (projectId, filter, opts) => set((s) => ({ view: 'chats', chatsFor: projectId ?? null, chatsNoProject: opts?.noProject === true && !projectId, chatsStartFilter: filter ?? null, chatsOpened: s.chatsOpened + 1, paletteOpen: false })),
     openOutputs: (projectId, focusId) => set((s) => ({
       view: 'outputs', outputsFor: projectId ?? null, outputsFocus: focusId ?? null, outputsOpened: s.outputsOpened + 1, paletteOpen: false,
       settingsReturn: s.view === 'outputs' || s.view === 'settings' ? s.settingsReturn : s.view,
@@ -1501,6 +1517,44 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         // ticket 563: moving a chat by hand means "my order": chats switch to Manual (Recent is the default).
         return { nav: { ...s.nav, chatSort: 'manual', order: { ...s.nav.order, chats } } };
       });
+    },
+    async openMaster(projectId) {
+      // ticket 1587: one click on a project's Master row. The chat when it exists (the store, else the host), else a draft: no chat or process exists until the first send.
+      let id = masterIdOf(get().sessions, projectId);
+      if (id === null) { try { id = (await client.call('master.get', { projectId })).sessionId; } catch { id = null; } }
+      if (id !== null) { await api.openChat(projectId, id); return; }
+      await beginInProject(projectId);
+      // ticket 1602: asked from a window that does not hold the project (a popped-out CEO window), main opened the project where it belongs: the draft is not made here.
+      if (!get().windowProjectIds.includes(projectId)) return;
+      set({ masterPending: { projectId } });
+    },
+    async openAppMaster() {
+      let id = appMasterIdOf(get().sessions);
+      if (id === null) { try { id = (await client.call('master.get', { projectId: null })).sessionId; } catch { id = null; } }
+      const projectId = id !== null ? get().sessions[id]?.projectId ?? null : null;
+      if (id !== null && projectId !== null) { await api.openChat(projectId, id); return; }
+      api.openHome();
+    },
+    async askAppMaster(text, attachments = []) {
+      // ticket 1587 slice 4: the one app-level master. The chat when it exists (the store, else the host), else made now from the pickers of the box.
+      const none: SendResult = { sent: false, cliMissing: false };
+      let id = appMasterIdOf(get().sessions);
+      if (id === null) { try { id = (await client.call('master.get', { projectId: null })).sessionId; } catch { id = null; } }
+      let projectId = id !== null ? get().sessions[id]?.projectId ?? null : null;
+      if (id === null || projectId === null) {
+        const d = get().draft;
+        const profile = get().profiles.find((p) => p.id === d.profileId);
+        try {
+          const r = await client.call('master.ensure', {
+            projectId: null, asPicked: true, ...(d.profileId ? { profileId: d.profileId } : {}), kind: profile?.provider ?? 'claude', permissionMode: d.mode, ...(d.model ? { model: d.model } : {}),
+          });
+          set((st) => ({ sessions: { ...st.sessions, [r.session.id]: r.session }, ...(r.project ? { projects: { ...st.projects, [r.project.id]: r.project } } : {}) }));
+          id = r.sessionId; projectId = r.session.projectId;
+        } catch (e) { failSend(`Couldn't reach the ${GLOSSARY.roles.ceo}`)(e); return none; }
+      }
+      await api.openChat(projectId, id);
+      if (selectActiveSessionId(get()) !== id) return none;
+      return api.send({ text, attachments, mode: 'send' });
     },
     async newChatInProject(projectId) {
       // ticket 76: same open rule as every other surface. ticket 104: a project shown in another window (or opened in a new
@@ -1895,6 +1949,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     async renameSession(sessionId, raw) {
       const before = get().sessions[sessionId];
       const title = raw.trim();
+      // ticket 1587 (rename): a CEO or Team Lead chat keeps the person's name with its link (blank = back to the default name); it is never a plain title.
+      if (before?.role === 'master') {
+        if (title === (before.masterName ?? '')) return;
+        try { const s = await client.call('master.rename', { sessionId, name: title === '' ? null : title }); if (s) putSession(s); } catch { /* the name stays as it was */ }
+        return;
+      }
       // Blank or unchanged titles send nothing.
       if (!before || !title || title === before.title) return;
       putSession({ ...before, title });
@@ -2246,7 +2306,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       if (!out) return;
       set((s) => ({
         outgoing: removeOutgoing(s.outgoing, key, id),
-        composerPut: putBack(key, out.text, s.composerPut?.nonce),
+        composerPut: putBack(key, out.text, s.composerPut?.nonce, true),
         composerFocus: s.composerFocus + 1,
         ...(out.attachments.length > 0 ? { composerAttach: { paths: out.attachments.map((a) => a.path), nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
       }));
@@ -2296,6 +2356,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async withdrawQueued(sessionId, messageId, edit) {
       const msg = get().messages[sessionId]?.find((m) => m.id === messageId);
+      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
+      // ticket 1606: the pictures go back with the text. A message with pictures and no words is still a message.
+      const paths = msg?.parts.flatMap((p) => (p.type === 'image' ? [p.path] : [])) ?? [];
+      // Nothing to put back (this window does not hold the message): it stays queued rather than being taken out and lost.
+      if (edit && text.trim() === '' && paths.length === 0) { toast({ title: SENDING.withdraw.nothingToEdit, tone: 'warning' }); return false; }
       let cancelled = false;
       try {
         cancelled = (await client.call('session.cancelQueued', { sessionId, messageId }))?.cancelled === true;
@@ -2306,10 +2371,21 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       // ticket 839: Cancel always answers. Too late (the agent already has it) is said, never a click that does nothing.
       if (!cancelled) { toast({ title: SENDING.withdraw.tooLate(sendingCopyFor(get().sessions[sessionId]?.kind).name), tone: 'warning' }); return false; }
       set((s) => ({ messages: { ...s.messages, [sessionId]: (s.messages[sessionId] ?? []).filter((m) => m.id !== messageId) } }));
-      const text = msg?.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n') ?? '';
-      if (edit && text) {
-        set((s) => ({ composerPut: { key: sessionId, text, nonce: (s.composerPut?.nonce ?? 0) + 1 }, composerFocus: s.composerFocus + 1 }));
-      } else if (!edit) toast({ title: SENDING.withdraw.cancelled });
+      if (edit) {
+        try {
+          // After what is already typed, with a blank line between; the pictures are added to the box's own.
+          set((s) => ({
+            composerPut: putBack(sessionId, text, s.composerPut?.nonce, true),
+            composerFocus: s.composerFocus + 1,
+            ...(paths.length > 0 ? { composerAttach: { paths, nonce: (s.composerAttach?.nonce ?? 0) + 1 } } : {}),
+          }));
+        } catch {
+          // Putting it back failed: it is queued again, never dropped.
+          await sendNow(sessionId, text, paths.map((path) => ({ path, kind: 'image' as const })));
+          toast({ title: SENDING.withdraw.editFailed, tone: 'warning' });
+          return false;
+        }
+      } else toast({ title: SENDING.withdraw.cancelled });
       return true;
     },
     async answerWithQueued(sessionId, messageId) {

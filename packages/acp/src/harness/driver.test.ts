@@ -484,3 +484,26 @@ describe('AcpHarnessDriver', () => {
     expect(new AcpHarnessDriver('a', { ...SAMPLE, capabilities: { ...SAMPLE.capabilities, midTurn: 'queues' } }, { binaryPath: () => '/x' }).queuesMidTurn).toBe(true)
   })
 })
+
+describe('IDX-1626: messages sent together stay separate', () => {
+  it('one prompt, one thread row per message, each message with only its own pictures', async () => {
+    const a = agent()
+    const prompts: Array<Array<{ type: string; text?: string; data?: string }>> = []
+    a.on('session/prompt', (p) => { prompts.push(p.prompt as never); return { stopReason: 'end_turn' } })
+    const d = new AcpHarnessDriver('s1', SAMPLE, { binaryPath: () => '/bin/sample', spawn: a.spawn, quietHintMs: 60_000, handshakeTimeoutMs: 2000, readImage: async (p: string) => ({ data: `img:${p}`, mimeType: 'image/png' }) })
+    const rows: DriverMessage[] = []
+    d.events.on('message', (m) => rows.push(m))
+    await d.start({ cwd: '/tmp', mode: 'ask', profileEnv: {} })
+    await d.send({ text: 'text A', bundle: [{ text: 'text A', imagePaths: ['/a1', '/a2'] }, { text: 'text B', imagePaths: ['/b1'] }] })
+    await until('done', () => d.status === 'done')
+    const users = rows.filter((m) => m.role === 'user')
+    expect(users).toHaveLength(2)
+    expect(users.map((m) => m.parts.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text))).toEqual([['text A'], ['text B']])
+    expect(users.map((m) => m.parts.filter((p) => p.type === 'image').length)).toEqual([2, 1])
+    // The agent got ONE prompt: message 1 text, its two pictures, then message 2 text and its picture; no bare separator anywhere.
+    expect(prompts).toHaveLength(1)
+    const kinds = prompts[0]!.map((b) => (b.type === 'text' ? (/Message 1 of 2/.test(b.text!) ? 'm1' : /Message 2 of 2/.test(b.text!) ? 'm2' : 'text') : `img:${b.data}`))
+    expect(kinds).toEqual(['m1', 'img:img:/a1', 'img:img:/a2', 'm2', 'img:img:/b1'])
+    expect(prompts[0]!.some((b) => b.type === 'text' && /(^|\n)---(\n|$)/.test(b.text!))).toBe(false)
+  })
+})

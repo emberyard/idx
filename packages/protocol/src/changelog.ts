@@ -216,6 +216,54 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.96', date: '2026-12-03',
+    headlines: [
+      'A new Home page, Activity in three tabs (Usage, Limits, Time) and one sidebar for chats and projects.',
+      'Costs are no longer overstated, and the app stays quick with a very large amount of data.',
+    ],
+    new: [
+      'Home is one list in three groups: what needs you, what is working and what finished today. A near-limit account is one quiet line under the title.',
+      'Activity has three tabs: Usage, Limits and Time. Usage counts every reply once from a lasting record the app keeps itself, has a Lifetime range, and says which chats it covers.',
+      'The app keeps a private copy of each agent\'s saved chat files while the Mac is quiet, so usage can still be counted after the agent deletes its own files. The originals are never changed. One switch in Settings > Labs turns it off.',
+      'Settings > Diagnostics > Running now lists everything the app started that is still running, and flags long runs, silence and leftovers. Nothing is stopped by itself.',
+      'An agent\'s questions come one at a time, with a review step at the end.',
+      'The app sends one small document of anonymous counts a day, never content. Settings > Data and privacy shows it first, and one switch turns it off.',
+      'Claude in Chrome is on by default for Claude chats. It needs the extension and a paid Claude plan; without them nothing changes.',
+      'Beta, off by default: a CEO chat above all projects and a Team Lead chat in each project can hand work to Worker chats and keep a list of work and your asks. Turn it on in Settings > Labs, row CEO and Team Lead.',
+    ],
+    improved: [
+      'One sidebar column with a Chats section and a Projects section. Idle chats and projects tuck away, and an All chats page lists the rest.',
+      'Settings opens in the content area, and the sidebar stays.',
+      'The chat header has a labelled Chat | Terminal switch and named panel buttons.',
+      'Details has five flat tabs, and a chat\'s helpers sit in one Work list.',
+      'While a reply runs there are two send buttons. Send now and Correct course are in the Send menu.',
+      'Steps in a reply have plain names and a true result mark. A chat reads Working only when something is really running.',
+      'Background work is one calm line in the chat that never pushes the conversation away.',
+      'Plan limits are grouped by agent, show every window, and list which account to use first.',
+      'The model picker groups models by agent, with effort beside the list. The account has its own control.',
+      'Restart to Update answers at once, can wait until your chats finish, and never updates by itself.',
+      'New chat, New chat in a project and Add project each have their own icon.',
+      'A chat saved by any agent opens in one click, and Projects counts the chats your agents saved outside the app.',
+      'A plain click on a link or folder stays inside the app.',
+      'Five helpful settings are on by default: finish notice, sound, agent marks, copy on select and open background replies. A setting you changed yourself stays as you set it.',
+    ],
+    fixed: [
+      'Cost figures were overstated, for example after a resume. They are corrected, stored figures are repaired once in the background, and a cost an agent did not report reads as not reported.',
+      'The background service no longer freezes with a very large amount of data.',
+      'Messages you send while a reply runs stay separate, each with its own attachments.',
+      'Editing a queued message keeps it, and the thread no longer shakes at the bottom.',
+      'Answer buttons no longer overlap the next row, and the window buttons can be clicked at every Display size.',
+      'OpenCode chats are listed again, and Past chats keeps every chat however many files there are.',
+      'Only one compaction runs at a time, and a queued message follows it.',
+    ],
+    behind: [
+      'Big chats open in a window of rows, and Activity totals read a daily total, so they stay fast with thousands of chats.',
+      'The database is backed up before the update changes it.',
+      'The automatic checks can also run on OVH machines, and checks for the public repository are ready for GitHub-hosted machines with no secrets.',
+    ],
+    switches: ['Anonymous usage counts', 'Keep a copy of agents\' chat files', 'Run watch', 'CEO and Team Lead', 'Fresh starts for the CEO and Team Lead'],
+  },
+  {
     version: '0.1.95', date: '2026-11-30',
     headlines: [
       'Open source under the MIT licence, and limit bars that fill with what you have used.',

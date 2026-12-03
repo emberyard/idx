@@ -32,25 +32,23 @@ describe('IDX-1183 R3-06 sidebar keyboard', () => {
     );
     const newChat = screen.getByTestId('sidebar-new-chat');
     const search = screen.getByRole('button', { name: /^Search/ });
-    const projects = screen.getByTestId('projects-head'); // the Projects label is a plain heading (the Projects row opens the page)
+    const projects = screen.getByTestId('projects-head'); // the Projects section header (its list button opens the page)
     const alpha = screen.getByRole('button', { name: /Alpha row/ });
     const beta = screen.getByRole('button', { name: /Beta row/ });
     const actions = within(alpha.closest('[data-chat-row]') as HTMLElement).getByRole('button', { name: 'Chat actions' });
     // New chat, Search and Projects are nav rows of one kind; the first holds the group's Tab stop.
     expect(newChat).toHaveAttribute('tabindex', '0');
     expect(search).toHaveAttribute('tabindex', '-1');
-    expect(projects.tagName).toBe('SPAN');
-    expect(projects).not.toHaveAttribute('tabindex');
+    expect(projects.tagName).toBe('DIV'); // the section header: its fold button is not a Tab stop (the jump key and the arrows reach it)
+    expect(projects.querySelector('button')).toHaveAttribute('tabindex', '-1');
     expect(alpha).toHaveAttribute('tabindex', '0');
     expect(actions).toHaveAttribute('tabindex', '-1');
     newChat.focus();
     await user.keyboard('{ArrowDown}');
     expect(search).toHaveFocus();
+    // The nav is New chat and Search (ticket 1563); arrows stop at Search.
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-projects')).toHaveFocus();
-    // The nav is New chat, Search and Projects; arrows stop at Projects.
-    await user.keyboard('{ArrowDown}');
-    expect(screen.getByTestId('nav-projects')).toHaveFocus();
+    expect(search).toHaveFocus();
     await user.tab();
     expect(alpha).toHaveFocus();
     await user.keyboard('{ArrowDown}');
@@ -73,7 +71,8 @@ describe('IDX-1183 R3-27 collapsed header', () => {
   it('hides New chat and search; the … menu has no New chat (one door: the sidebar button, the key, the palette)', async () => {
     const { user } = renderWithIdx(<TopBar />, { state: { ...state, sidebarOpen: false, view: 'chat' } });
     const bar = screen.getByRole('banner');
-    expect(within(bar).getByRole('button', { name: 'Toggle sidebar' })).toBeInTheDocument();
+    // ticket 1581: the sidebar button is the window chrome's, not the header's.
+    expect(within(bar).queryByRole('button', { name: 'Toggle sidebar' })).toBeNull();
     expect(within(bar).queryByRole('button', { name: 'New chat' })).toBeNull();
     expect(within(bar).queryByRole('button', { name: 'Search' })).toBeNull();
     // IDX-1259: the panel buttons replace the generic toggle (⌘J still toggles).

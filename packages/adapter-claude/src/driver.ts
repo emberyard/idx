@@ -17,6 +17,7 @@ import type { MapperEvent } from './mapper.js';
 import { TranscriptMapper } from './mapper.js';
 import { buildQueryOptions, toSdkMode } from './options.js';
 import { MidRunTracker } from './midrun.js';
+import { apiUsageOf } from './api-usage.js';
 import { PermissionBroker } from './permissions.js';
 import { TurnTracker, turnDurationMs } from './turn.js';
 import type { SaveImage } from './sessions.js';
@@ -39,6 +40,8 @@ export interface ClaudeDriverConfig {
   macAutomationAllowed?: (() => boolean) | undefined;
   /** IDX-342: read when a chat's CLI starts; true = running sub-agents get a model-written progress line. */
   agentProgressSummaries?: (() => boolean) | undefined;
+  /** IDX-1566: read when a chat's CLI starts or resumes; true = `--chrome` (Claude in Chrome). */
+  chrome?: (() => boolean) | undefined;
   /** IDX-401: read when a chat's CLI starts; true = the CLI predicts a next message after each turn (one extra, cached model call). */
   promptSuggestions?: (() => boolean) | undefined;
   /** IDX-739: the host's Bypass settings, read at every tool call (secret switch, "Always ask for this kind"). Absent = defaults. */
@@ -489,6 +492,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     this.#turnActive = false;
     this.#undelivered = new Map();
     this.#turn = new TurnTracker();
+    this.#turn.seedTotalCost(opts.priorTotalCostUsd);
     this.#interrupted = false;
     this.#autoTurn = false;
     this.#deferredNotices = [];
@@ -499,7 +503,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const onStderr = (d: string): void => { this.#stderrTail = (this.#stderrTail + d).slice(-STDERR_TAIL_CHARS); };
     const tap = newStdoutTap(); // IDX-551: what the CLI printed beside the SDK, to say why a start failed
     const q = this.#query({ prompt: input, options: { ...buildQueryOptions({
-      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend,
+      cwd: opts.cwd, claudeExecutable: this.#cfg.claudeExecutable, baseEnv: this.#cfg.baseEnv, thinkingDisplay: opts.thinkingDisplay, chatOptions: opts.chatOptions, rulesAppend: opts.rulesAppend, disallowedTools: opts.disallowedTools,
       profileEnv: opts.profileEnv, envUnset: opts.envUnset, mcpConfig: opts.mcpConfig, pastChats: opts.pastChats, idxServer: opts.idxServer, clientApp: this.#cfg.clientApp, model: opts.model, mode: opts.mode,
       sessionId: ids.sessionId, resume: ids.resume, fork: ids.fork, resumeAt: ids.resumeAt, canUseTool: this.#broker.canUseTool, onElicitation: this.#broker.onElicitation,
       onFileWillChange: (path, toolUseId) => { this.events.emit('fileWillChange', { path, toolUseId }); },
@@ -507,6 +511,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       bypassPolicy: this.#cfg.bypassPolicy,
       onBypassRan: (e) => { this.events.emit('bypassRan', e); },
       ...(this.#cfg.agentProgressSummaries === undefined ? {} : { agentProgressSummaries: this.#cfg.agentProgressSummaries() }),
+      ...(this.#cfg.chrome === undefined ? {} : { chrome: this.#cfg.chrome() }),
       ...(this.#cfg.promptSuggestions === undefined ? {} : { promptSuggestions: this.#cfg.promptSuggestions() }),
       onAutomationAttempt: (command, blocked) => { this.events.emit('automationAttempt', { command, blocked }); },
       midRun: { tracker: this.#midRun, onAsk: (quotes) => { this.#noteReask(quotes.length); } },
@@ -580,6 +585,8 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     }
     // IDX-155: the model that answers this turn (main thread only; a subagent may run another model).
     if (msg.type === 'assistant' && msg.parent_tool_use_id === null) { this.#turn.noteModel(msg.message.model); this.#turn.noteCall(msg.message.usage); }
+    // IDX-1595: every reply's own usage (main thread and helpers), for the lasting per-message ledger. A message streams on several lines with the same id.
+    if (msg.type === 'assistant') { const u = apiUsageOf(msg); if (u) this.events.emit('apiUsage', u); }
     if (msg.type === 'stream_event' && msg.parent_tool_use_id === null) {
       const live = this.#turn.noteStream(msg.event);
       if (live) this.events.emit('turnUsage', live);
@@ -606,7 +613,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
         case 'init': this.#onInit(ev.info); break;
         case 'assistantError': this.events.emit('failure', { message: CLAUDE_REPORTED.words(ev.code), code: ev.code }); break;
         case 'result': this.#onResult(ev.result); break;
-        case 'replay': this.#onReplay(ev.uuid); break;
+        case 'replay': this.#onReplay(ev.uuid, ev.text); break;
         case 'suggestion': this.events.emit('suggestions', [ev.text]); break;
         case 'commands': this.#commands = ev.commands; this.events.emit('commands', this.#commandInfos(ev.commands)); break;
         default: break;
@@ -752,10 +759,21 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     for (const waiter of this.#turnWaiters.splice(0)) waiter();
   }
 
-  #onReplay(uuid: string): void {
+  #onReplay(uuid: string, text = ''): void {
     // The CLI took a message: a turn starts if none runs (first send, or a queued one that missed the last turn).
     let delivered = this.#undelivered.get(uuid);
     let deliveredId = uuid;
+    if (delivered === undefined) {
+      // IDX-1564: a replay under another uuid (seen around a compaction) still answers the queued message with the same text,
+      // oldest first; otherwise that bubble stayed queued after the agent had answered it and Cancel said "Too late".
+      const said = text.trim();
+      if (said !== '') {
+        for (const [id, entry] of this.#undelivered) {
+          const mine = entry.message.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
+          if (entry.queued && mine !== '' && said.endsWith(mine)) { delivered = entry; deliveredId = id; break; }
+        }
+      }
+    }
     if (delivered === undefined) {
       // Older fixtures/CLIs replay with their own uuid: match the oldest message not sent mid-turn.
       for (const [id, entry] of this.#undelivered) if (!entry.queued) { delivered = entry; deliveredId = id; break; }
@@ -773,7 +791,7 @@ export class ClaudeDriver implements ClaudeSessionDriver {
       this.#turnActive = true;
       if (this.#status.status !== 'working') this.#setStatus({ status: 'working' });
     }
-    const exact = this.#pendingCheckpoints.indexOf(uuid);
+    const exact = this.#pendingCheckpoints.indexOf(deliveredId);
     const messageId = exact >= 0 ? this.#pendingCheckpoints.splice(exact, 1)[0] : this.#pendingCheckpoints.shift();
     if (messageId !== undefined) this.events.emit('checkpoint', { messageId, checkpointId: uuid });
   }

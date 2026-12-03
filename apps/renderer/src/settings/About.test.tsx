@@ -32,7 +32,7 @@ describe('Settings ▸ About (IDX-33)', () => {
     await user.click(screen.getByRole('button', { name: 'Report an issue' }));
     expect(vi.mocked(pm().openExternal).mock.calls).toEqual([[ABOUT.siteUrl], [ABOUT.termsUrl], [ABOUT.privacyUrl], [ABOUT.issuesUrl]]);
     expect(ABOUT.termsUrl).toBe('https://emberyard.github.io/idx-site/legal/terms/');
-    expect(ABOUT.privacyUrl).toBe('https://emberyard.github.io/idx-site/legal/privacy/');
+    expect(ABOUT.privacyUrl).toBe('https://idx.irahulsoni.com/privacy.html');
   });
   it('IDX-1417: shows the app\'s own MIT licence and copyright, with the full text on demand', async () => {
     const { user } = renderWithIdx(ui, about);

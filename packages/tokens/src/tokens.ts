@@ -727,6 +727,8 @@ export const effect = {
   'grain-size': '256px',
   /* Design v4: .64 -> .60 so a held control stays clearly dimmer than live secondary ink (.74) and above 3:1 (light 3.99). */
   'disabled-opacity': '0.60',
+  /* ticket 1557: a control that is always there but quiet until its row is active (the per-project New chat mark). Live ink at rest, just under the held-control .60 so it reads quiet but is never mistaken for disabled by its tooltip and hover. */
+  'faint-opacity': '0.55',
   'backdrop-blur': '4px',
   grain:
     `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='256' height='256'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")`,

@@ -17,8 +17,14 @@ export class LabsService {
   private readonly features: readonly LabFeature[];
   private readonly listeners = new Set<(s: LabsSnapshot) => void>();
 
-  constructor(private readonly deps: { db: Db; log: (m: string, e?: unknown) => void; features?: readonly LabFeature[]; changed?: (s: LabsSnapshot) => void }) {
+  constructor(private readonly deps: { db: Db; log: (m: string, e?: unknown) => void; features?: readonly LabFeature[]; /** ticket 1628: the app's build (stable, nightly or dev); a feature with `shipsOn` for it starts On. */ channel?: 'stable' | 'nightly' | 'dev'; changed?: (s: LabsSnapshot) => void }) {
     this.features = deps.features ?? LABS.features;
+  }
+
+  /** Where a feature starts when the person has not chosen: `ships`, or On on a build its `shipsOn` names. */
+  private startsAs(f: LabFeature): LabState {
+    const ch = this.deps.channel;
+    return f.shipsOn && ch && ch !== 'stable' && f.shipsOn.includes(ch) ? 'on' : f.ships;
   }
 
   get(): LabsSnapshot {
@@ -54,7 +60,7 @@ export class LabsService {
     }
     const cur = this.read(f.id);
     const next: Stored = {
-      state: p.state ?? cur.state ?? f.ships,
+      state: p.state ?? cur.state ?? this.startsAs(f),
       projects: p.projects !== undefined ? [...new Set(p.projects)].slice(0, LABS.maxProjects) : (cur.projects ?? []),
       cap: p.cap !== undefined ? p.cap : (cur.cap ?? null),
     };
@@ -87,11 +93,11 @@ export class LabsService {
   private rowOf(f: LabFeature): LabRow {
     const s = this.read(f.id);
     return {
-      id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: f.ships,
+      id: f.id, name: f.name, what: f.what, writes: f.writes, since: f.since, ships: this.startsAs(f),
       limited: f.limited.kind === 'projects' ? { kind: 'projects' } : { kind: 'cap', unit: f.limited.unit, default: f.limited.default, min: f.limited.min, max: f.limited.max },
       ...(f.retired ? { retired: true as const } : {}),
       // A retired feature is always Off, whatever was stored.
-      state: f.retired ? 'off' : (s.state ?? f.ships),
+      state: f.retired ? 'off' : (s.state ?? this.startsAs(f)),
       projects: s.projects ?? [],
       cap: s.cap ?? null,
     };

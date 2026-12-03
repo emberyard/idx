@@ -207,15 +207,19 @@ const foldersDownTo = (rel: string): string[] => rel.split('/').filter(Boolean).
 
 /**
  * ticket 1331: a folder a message names. In the chat's project: the Files tab comes to the front with the tree opened down to it. Anywhere
- * else the Files pane cannot show it (it lists the project's own tree only): it is revealed in Finder and a quiet line says why. `outside`
+ * else the Files pane cannot show it (it lists the project's own tree only): a quiet note says why and offers Show in Finder (ticket 1569). `outside`
  * (⌘-click, the link bar, the menu) is Finder, asked for, so nothing is said.
  */
 export function openFolder(actions: { showFolderInPanel(projectId: string, path: string): void }, projectId: string, root: string, abs: string, outside: boolean): 'files' | 'finder' {
   const rel = insideProject(root, abs);
-  if (outside || rel === null) {
+  if (outside) {
     // ticket 1333: revealed in Finder, never opened with the OS: a "folder" can be an app bundle that macOS would launch.
     void preload().revealInFinder(abs);
-    if (!outside) toast({ title: CHAT_LINKS.folderOutsideProject, description: CHAT_LINKS.folderOutsideProjectWhy });
+    return 'finder';
+  }
+  if (rel === null) {
+    // ticket 1569: a plain click never leaves the app. The note explains and Show in Finder is one click away.
+    toast({ title: CHAT_LINKS.folderOutsideProject, description: CHAT_LINKS.folderOutsideProjectWhy, action: { label: CHAT_LINKS.revealInFinder, onClick: () => { void preload().revealInFinder(abs); } } });
     return 'finder';
   }
   // Opened here too, so the tree is already open down to the folder when the Files tab mounts.

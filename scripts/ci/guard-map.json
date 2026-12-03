@@ -2,6 +2,12 @@
   "why": "IDX-1188: a test that lives in one package but reads the files of another (a lint over source text, a fixture, a manifest). The quick route tests only the packages a pull request touches, so such a test never ran when only the scanned package changed (IDX-1166: constantsLint scans host, a host-only change merged green and broke dev). `scans` = repo paths the test reads (a path ending in / is a directory prefix). scripts/classify-changes.mjs adds the test to the quick route when a changed file is under one of them and the test's own package is not already being tested. packages/protocol/test/guard-map.test.ts fails when a test reads another package and is in neither list.",
   "guards": [
     {
+      "test": "packages/protocol/test/signals.test.ts",
+      "scans": [
+        "TELEMETRY.md"
+      ]
+    },
+    {
       "test": "apps/renderer/src/keys/noHardcodedKeys.test.ts",
       "scans": [
         "apps/desktop/src/"
@@ -278,6 +284,13 @@
         "packages/adapter-kimi/src/",
         "packages/adapter-opencode/src/"
       ]
+    },
+    {
+      "test": "apps/renderer/src/lib/noStrayOpen.test.ts",
+      "scans": [
+        "apps/renderer/src/",
+        "apps/desktop/src/"
+      ]
     }
   ],
   "notGuards": {
@@ -313,7 +326,7 @@
     "packages/protocol/test/pretag-reuse.test.ts": "Reads scripts/release only; a change under scripts/ is never a package-only change, so it takes the full lane.",
     "apps/renderer/src/lib/motionGate.test.ts": "Reads only apps/renderer files (src, lab, styles.css); @idx/tokens and @idx/protocol are imported constants, so the renderer suite already runs when they change.",
     "packages/protocol/test/report-tools.test.ts": "Lists tracked files (git ls-files) to prove the Confluence helper is never called; it guards no other package's behaviour. Daily only.",
-    "apps/renderer/src/links/linkActions.test.tsx": "Reads apps/renderer source only (styles.css, ChatLinks.tsx, RunView.tsx). The word link is the action bar, not a read of packages/link.",
+    "apps/renderer/src/links/linkActions.test.tsx": "Reads apps/renderer source only (styles.css, ChatLinks.tsx, RowDetail.tsx). The word link is the action bar, not a read of packages/link.",
     "apps/host/test/upgrade-from-0.1.86.test.ts": "Reads only its own fixture (the 0.1.86 schema list); other packages are named in strings, no file of them is read."
   }
 }

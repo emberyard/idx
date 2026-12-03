@@ -66,7 +66,14 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
 
   it('a failed compaction is a notice', () => {
     const evs = run([sys('status', { status: null, compact_result: 'failed', compact_error: 'Not enough messages' })]);
-    expect(notices(evs)[0]!.part).toMatchObject({ kind: 'compact', tone: 'error', title: 'Compaction failed', detail: 'Not enough messages' });
+    expect(notices(evs)[0]!.part).toMatchObject({ kind: 'compact', tone: 'error', title: 'Compaction failed', detail: expect.stringContaining('not enough conversation') });
+  });
+
+  it('IDX-1564: a failed compaction says why in plain words; an unknown reason is shown as the CLI said it', () => {
+    const plain = notices(run([sys('status', { status: null, compact_result: 'failed', compact_error: 'Not enough messages' })]))[0]!.part;
+    expect(plain).toMatchObject({ detail: expect.stringContaining('not enough conversation') });
+    const odd = notices(run([sys('status', { status: null, compact_result: 'failed', compact_error: 'Disk exploded' })]))[0]!.part;
+    expect(odd).toMatchObject({ detail: 'Disk exploded' });
   });
 
   it('api_retry → a retry activity, cleared by the next model output', () => {

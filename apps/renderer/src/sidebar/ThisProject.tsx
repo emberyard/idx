@@ -1,7 +1,7 @@
 import { hintSwitch } from '../keys/hints';
 import { ALL_CHATS, RENDERER, SIDEBAR_LAYOUT, SIDEBAR_NAV } from '#config';
 import { useSidebarFold } from './layout';
-import { Plus } from 'lucide-react';
+import { MessageSquarePlus } from 'lucide-react';
 import { Button, Row, Tooltip, Truncate } from '../ui';
 import { useMemo, useRef, useState } from 'react';
 import { useOpenInEntries } from '../lib/editor';
@@ -27,6 +27,8 @@ import { rollupFor, useAttentionByProject } from '../store/attention';
 import { SectionRollup } from './RollupMark';
 import type { RowReorder } from './reorder';
 import { useRowFlip } from './rowFlip';
+import { MasterRow } from '../master/MasterRow';
+import { isMasterShown, useMasterOn } from '../master/useMaster';
 
 
 /**
@@ -56,8 +58,9 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const settled = useSettledIds(); // ticket 1264: finished, quiet chats are in the Settled group
   const hideRev = useTryHideRev();
   const nestRev = useNestRev();
+  const masterOn = useMasterOn(); // ticket 1587: the master chat has its own Master row, not a place in this list
   // ticket 1329: a worker is listed under its lead's row, not as a chat of its own.
-  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev]);
+  const chats = useMemo(() => { const st = { sessions, pendingArchive: pending }; return projectChats(st, projectId).filter((x) => notPinned(x) && !isMasterShown(x, masterOn) && !sectioned.has(x.id) && nestedUnder(x, st, sectioned) === null && !settled.has(x.id)); }, [sessions, pending, projectId, settled, sectioned, hideRev, nestRev, masterOn]);
   // A window of one project has no project line, so its rows start at the edge. Once a row has rows under it the list takes the tree step, so the fold button has its gap.
   const tree = header || triesFor(projectId).length > 0 || chats.some((x) => workersUnder(x.id, { sessions, pendingArchive: pending }, sectioned).length > 0);
   const list = useProjectChatList(projectId, chats, activeSession, now);
@@ -109,6 +112,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         </>
       ) : null}
       {header && !fold.open ? null : <div ref={listRef} className={header ? PROJECT_CHATS_NESTED : PROJECT_CHATS}>
+        <MasterRow projectId={projectId} nested={tree} />
         <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}
         {chats.length === 0 ? null : order.map(row(recentGroup))}
@@ -118,7 +122,7 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <StartedElsewhereRow projectId={projectId} nested={tree} />
         {/* ticket 790: the text row only when the project has no chats. With chats, the header + is the same action. */}
         {chats.length === 0 && activeSession === null && triesFor(projectId).length === 0 ? (
-          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<Plus aria-hidden />}
+          <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<MessageSquarePlus aria-hidden />}
             onClick={() => void actions.newChatInProject(projectId)} controlProps={{ className: cn(tree && ROW_NESTED, ROW_EMPTY), 'data-new-chat-in': projectId, 'aria-label': SIDEBAR_NAV.copy.newChatNamed(name), 'aria-description': newChatTitle }} />
         ) : null}
       </div>}

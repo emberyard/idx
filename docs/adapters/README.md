@@ -13,6 +13,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Kimi Code | `packages/adapter-kimi`: `kimi acp` over ACP on the shared base (`packages/acp/src/harness/`); off until Settings > Agents and accounts > Kimi Code is on | [kimi.md](kimi.md) |
 | OpenCode | `packages/adapter-opencode`: `opencode acp` on the shared ACP harness base | [opencode.md](opencode.md) |
 | DeepSeek Harness (`dsh`), preview | `packages/adapter-dsh`: `dsh acp` over ACP on the shared harness base | [deepseek-harness.md](deepseek-harness.md) |
+| Coordinator fresh start (CEO, Team Lead) | Claude only: `SessionService.startFresh` clears the provider conversation id and the next message starts a new session. Every other agent keeps its coordinator as it is (no verified way to start a new conversation inside the same chat). | `docs/DEVELOPING.md` "Coordinator memory" |
 | Usage ledger (all CLIs) | `apps/host/src/usage` | [usage.md](usage.md): what each CLI reports per turn |
 
 ## CLI by feature (as shipped)
@@ -48,6 +49,27 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 | Mark on chat lists | a small mark on every row, except for the CLI of your default account (`ui/CliMark.tsx`) | same | same | same | same |
 
 Notes on cells: whose turn it is comes from `TURN.signal` / `TURN.cli` in config.ts (one sentence per CLI and cause) and `store/turn.ts`; the "Chat | Terminal" and ⌥⌘T cells come from `docs/adapters/grok.md`, `cursor.md` and the changelog; Fork is from `CLI_FEATURES.claudeOnly`, the mark from `ui/CliMark.tsx`. Not checked this pass: whether the Cursor mode menu lists Auto and Don't ask (U), Gemini print-mode resume (U), the post-reply idle screens of the Grok and Cursor terminals (U, see each note).
+
+## Workers on each agent (IDX-1587)
+
+What a coordinator (Team Lead or CEO) can do with a Worker on each agent. Source: the tests named below and the adapter code; nothing here was run against a real CLI. **Works** = a test on the fake drivers or the fake app shows it; **not offered** = the agent or the app refuses it, with the reason; **not tested** = the code path is the same but no test covers this agent.
+
+Start, note and result (tested on every row): `apps/host/test/worker-agents.test.ts` starts a Worker through the orchestration service over the real session service for each agent, checks that it gets the task, that the Working rules arrive by the agent's channel (`channelFor`), that a note with a picture and a file reaches it, and that its result comes back. A coordinator reaches the same path through `idx_worker_start` only on an agent whose approvals the app controls (`APPROVAL_CONTROL`); DeepSeek Harness, added ACP agents and Antigravity are refused with the reason.
+
+| Agent | Start by `idx_worker_start` | Note while it works | Wait and read (`idx_chat_wait`, `idx_read_chat`) | Pictures and files | Model choice | Effort |
+|---|---|---|---|---|---|---|
+| Claude | works | read at its next step (`midTurnInput`) | works | works: pictures as pictures (`images.ts`); files as `@` lines | works (list from the CLI; tested on the fake list) | works |
+| Codex | works (test on the fake driver; Labs `agents.codex` must be on) | steered into the running turn (`turn/steer`), else the next turn | works | files works; pictures only when the model reports image input, else a notice in the chat | works (same check; not tested on a Codex list) | works (effort-only agent) |
+| Gemini | works | held by the app until the turn ends | works | works (pictures as ACP images or `@` refs); an Antigravity account is not a Gemini Worker | works (same check; not tested on a Gemini list) | not offered (no thinking effort setting) |
+| Grok | works | queued by Grok itself, read after the turn | works | works | works (same check; not tested on a Grok list) | works |
+| Cursor | works | held by the app until the turn ends | works | works | works; a model that bills per token is refused (tested) | not offered |
+| Kimi Code | works | held by the app until the turn ends (harness `midTurn: 'cancels'`) | works | works (`images: true`) | works (same check; not tested on a Kimi list) | not offered |
+| OpenCode | works | held by the app until the turn ends | works | works (`images: true`) | works (same check; not tested on an OpenCode list) | works (effort-only agent) |
+| DeepSeek Harness (preview) | refused: approvals unverified (`APPROVAL_CONTROL.dsh`); the host path itself works (tested) | held by the app until the turn ends | works | files works; pictures not offered (`images: false`, the driver says so in the chat) | not tested | works (effort-only agent) |
+| Added ACP agent | refused: approvals unverified | not tested | works | pictures not offered by default (`images: false`) | not tested | not tested |
+| Antigravity | refused: not controlled (terminal only; IDX never types into it) | not offered | not offered | not offered | not offered | not offered |
+
+Model choice is tested on the Claude and Cursor fakes (`apps/host/test/cli-bridge.test.ts`, "choosing how a Worker runs"); the check is the same for every agent and reads the list `account.models` holds for that account. Which model ids exist is never written in the app.
 
 ## Model lists (IDX-1270)
 

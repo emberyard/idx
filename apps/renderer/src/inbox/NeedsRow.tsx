@@ -2,7 +2,7 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { plainStop } from '../lib/plainError';
 import { HOME_PAGE } from '@idx/protocol/config-home';
-import { APPROVALS, LIMIT_REACHED, REPLY_CARD } from '#config';
+import { APPROVALS, JOB_FAILURE, LIMIT_REACHED, REPLY_CARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { Ellipsis } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
@@ -25,6 +25,7 @@ import { handoffText } from './handoff';
 import { isLimitText } from '../accounts/limitText';
 import { LimitLine, LimitSwitch, useCanSwitchAgent } from './LimitNeeds';
 import { ApprovalCard } from '../approval/ApprovalCard';
+import { useJobFailureActions } from '../chat/BackgroundWork';
 import { KEYS, useAgentName } from '../approval/parts';
 import { CardFrame } from '../approval/CardFrame';
 
@@ -151,6 +152,9 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
   const label = sessionLabel(session);
   const cardTitle = session.titleFull && /(…|\.\.\.)$/.test(label) ? session.titleFull : label;
   const stated = waiting.attention?.summary ?? plainStop(session.lastError);
+  // A failed background job that needs the person has its own three choices (the item carries the job it is about).
+  const failedJob = kind === 'error' ? waiting.attention?.jobId : undefined;
+  const jobActs = useJobFailureActions(sessionId, failedJob ?? '', waiting.attention?.jobName ?? stated);
   // ticket 1328: a chat stopped at a usage limit is not a failure: amber, "Limit reached", the reset time, and Switch agent on the card.
   const limitStop = kind === 'error' && isLimitText(session.lastError);
   const canSwitchAgent = useCanSwitchAgent(sessionId) && limitStop;
@@ -248,9 +252,17 @@ export const NeedsRow = memo(function NeedsRow({ entry, kind, now, active, liste
           ) : null}
           <div className="flex items-center justify-end gap-2">
             {canSwitchAgent ? <LimitSwitch sessionId={sessionId} projectId={projectId} primary={primary} /> : null}
-            <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>
-              {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
-            </Button>
+            {failedJob ? (
+              <>
+                <Button size="sm" variant="secondary" data-testid="job-tell" onClick={() => void jobActs.tellAgent()}>{JOB_FAILURE.copy.tellAgent}</Button>
+                <Button size="sm" variant="secondary" data-testid="job-log" onClick={() => void jobActs.viewLog()}>{JOB_FAILURE.copy.viewLog}</Button>
+                <Button size="sm" variant="quiet" data-testid="job-dismiss" onClick={jobActs.dismiss}>{JOB_FAILURE.copy.dismiss}</Button>
+              </>
+            ) : (
+              <Button size="sm" variant={primary && kind !== 'error' ? 'primary' : 'secondary'} data-testid="inbox-open" onClick={open}>
+                {kind === 'plan' ? C.openPlan : kind === 'questions' || kind === 'form' ? C.answer : C.openChat}
+              </Button>
+            )}
           </div>
         </>
       )}

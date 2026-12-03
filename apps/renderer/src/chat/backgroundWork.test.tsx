@@ -5,6 +5,7 @@ import { makeMessage, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
 import { BackgroundWork, useDismissedJobs } from './BackgroundWork';
+import { BackgroundList } from './BackgroundCalm';
 import { backgroundJobs, failedJobs, jobPercent, jobTitle, runningWork, stuckVerdict } from './jobs';
 import type { TaskPart } from './timeline';
 import { tipOf } from '../test/tooltip';
@@ -18,12 +19,13 @@ const state = (tasks: TaskPart[], extra = [use('toolu_A', 'Upload the raw files'
   messages: { s1: [...extra, ...tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system' as const, parts: [t], ts: i + 2 }))] },
 });
 
-/** The list is one summary line until it is opened. */
-async function openJobs(user: { click: (el: Element) => Promise<void> }): Promise<HTMLElement> {
-  const strip = screen.getByTestId('background-work');
-  const toggle = strip.querySelector('[data-bg-toggle]') as HTMLElement;
-  if (toggle.getAttribute('aria-expanded') !== 'true') await user.click(toggle);
-  return strip;
+/* IDX-1552: the thread says one line (BackgroundWork); the rows live in the Details list (BackgroundList). Both are rendered, as the window does. */
+function Both() {
+  return <div data-testid="bgboth"><BackgroundWork sessionId="s1" /><BackgroundList sessionId="s1" /></div>;
+}
+/** The rows are in the Details list: nothing to open. */
+async function openJobs(_user: unknown): Promise<HTMLElement> {
+  return screen.getByTestId('bgboth');
 }
 
 describe('ticket 393: Background work', () => {
@@ -40,17 +42,18 @@ describe('ticket 393: Background work', () => {
     expect(jobTitle({ ...t, purpose: undefined }, [])).not.toBe('Watch the map worker output folder');
     // A loaded call still wins (its sentence is the same one).
     expect(jobTitle(task({ purpose: 'Old words' }), state([task()]).messages.s1)).toBe('Upload the raw files');
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([t], []) });
+    const { user } = renderWithIdx(<Both />, { state: state([t], []) });
     const strip = await openJobs(user);
     expect(strip).toHaveTextContent('Watch the map worker output folder');
     expect(strip).not.toHaveTextContent(/\bdone\b/);
   });
   it('ticket 632: a job with no description is named from the LAST command of its chain, paths cut to base names; the full command stays in the hover title', () => {
     const named = (description: string) => jobTitle(task({ toolUseId: undefined, description }), []);
-    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('cat > pull2.py');
+    // ticket 1605: a file-writing fragment or a trailing echo never names a job.
+    expect(named('cd /Users/someone/work && cat > pull2.py <<EOF')).toBe('Background job');
     expect(named('cd /Users/someone/work && python3 /Users/someone/work/pull2.py')).toBe('pull2 · someone');
     expect(named('export A=1; python3 ~/scripts/run.py --all')).toBe('run · all');
-    expect(named('make build && echo "a && b"')).toBe('echo "a && b"');
+    expect(named('make build && echo "a && b"')).toBe('Background job');
     expect(named('Upload the raw files')).toBe('Upload the raw files');
     expect(named('cd /a/b')).toBe('cd b');
   });
@@ -64,7 +67,7 @@ describe('ticket 393: Background work', () => {
     const sentence = 'Start the console dev server on port 3000 so we can check the login page and watch the logs';
     const dev = makeMessage({ id: 'm-dev', role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id: 'toolu_D', name: 'Bash', input: { command: 'cd /x/console && npm run dev', description: sentence } }] as never });
     const s = state([task({ taskId: 'd', toolUseId: 'toolu_D', description: 'cd /x/console && npm run dev', summary: 'built 100% ready' })], [dev]);
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const { user } = renderWithIdx(<Both />, { state: s });
     const strip = await openJobs(user);
     const row = strip.querySelector('[data-bg-job="d"]') as HTMLElement;
     expect(row.querySelector('[data-bg-name]')).toHaveTextContent('Console dev server');
@@ -89,12 +92,11 @@ describe('ticket 393: Background work', () => {
     const out = makeMessage({ id: 'r', role: 'user' as const, ts: 1, parts: [{ type: 'tool_result', id: 'toolu_B', output: 'Output is being written to: /tmp/b.output', isError: false }] as never });
     const s = state([task({ summary: 'Transferred 1.2 GiB / 8 GiB, 15%' }), task({ taskId: 'b', toolUseId: 'toolu_B', description: 'Encode 720p proxies' })]);
     s.messages.s1.push(out);
-    const { user, client } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const { user, client } = renderWithIdx(<Both />, { state: s });
     client.handlers['session.stopTask'] = () => undefined;
-    // One block, open while something runs: "Background work · 2 running", the oldest at the right.
-    const strip = screen.getByTestId('background-work');
-    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent(/^Background work · 2 running$/);
-    expect(strip.querySelector('[data-bg-oldest]')).toHaveTextContent(/^oldest /);
+    // IDX-1552: the thread line says the count and the oldest; the rows are in the Details list.
+    const strip = screen.getByTestId('bgboth');
+    expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent(/^2 running · oldest /);
     expect(strip.querySelector('[data-bg-job]')).not.toBeNull();
     const up = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(up).toHaveTextContent('Upload the raw files');
@@ -133,9 +135,9 @@ describe('ticket 393: Background work', () => {
     const s = state([task({ summary: 'old SDK line' })]);
     const client = createFakeHost();
     client.handlers['session.jobTail'] = (p: unknown) => { asked.push(p); return { lines: ['copied a.mov', 'copied b.mov', 'Transferred 12/50, 24%, ETA 3m10s'] }; };
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s, client });
+    const { user } = renderWithIdx(<Both />, { state: s, client });
     await openJobs(user);
-    const row = await waitFor(() => { const r = screen.getByTestId('background-work').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelectorAll('[data-bg-tail]').length).toBe(1); return r; });
+    const row = await waitFor(() => { const r = screen.getByTestId('bgboth').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelectorAll('[data-bg-tail]').length).toBe(1); return r; });
     expect(row.querySelector('[data-bg-tail]')?.textContent).toBe('Transferred 12/50, 24%, ETA 3m10s');
     expect(row).not.toHaveTextContent('old SDK line');
     expect(within(row).getByRole('meter')).toHaveAttribute('aria-valuenow', '24');
@@ -149,16 +151,16 @@ describe('ticket 393: Background work', () => {
     const pending: Array<(v: { lines: string[] }) => void> = [];
     const client = createFakeHost();
     client.handlers['session.jobTail'] = () => new Promise<{ lines: string[] }>((resolve) => { pending.push(resolve); });
-    const view = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]), client });
+    const view = renderWithIdx(<Both />, { state: state([task()]), client });
     // The block is open while the job runs.
     await act(async () => { await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(1);
     await act(async () => { vi.advanceTimersByTime(BACKGROUND_JOBS.tailPollMs); await Promise.resolve(); });
     expect(pending.length).toBeGreaterThanOrEqual(2);
     await act(async () => { pending[1]!({ lines: ['fresh tail'] }); await Promise.resolve(); await Promise.resolve(); });
-    expect(screen.getByTestId('background-work').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    expect(screen.getByTestId('bgboth').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
     await act(async () => { pending[0]!({ lines: [] }); await Promise.resolve(); await Promise.resolve(); });
-    expect(screen.getByTestId('background-work').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
+    expect(screen.getByTestId('bgboth').querySelector('[data-bg-tail]')?.textContent).toBe('fresh tail');
     view.unmount();
     vi.useRealTimers();
   });
@@ -167,9 +169,9 @@ describe('ticket 393: Background work', () => {
     try {
       const client = createFakeHost();
       client.handlers['session.jobTail'] = () => ({ lines: ['waiting for upload slot'] });
-      const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task()]), client });
+      const { user } = renderWithIdx(<Both />, { state: state([task()]), client });
       await openJobs(user);
-      const row = await waitFor(() => { const r = screen.getByTestId('background-work').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelector('[data-bg-tail]')).not.toBeNull(); return r; });
+      const row = await waitFor(() => { const r = screen.getByTestId('bgboth').querySelector('[data-bg-job="a"]') as HTMLElement; expect(r.querySelector('[data-bg-tail]')).not.toBeNull(); return r; });
       expect(row.querySelector('[data-bg-silent]')).toBeNull();
       await act(async () => { vi.setSystemTime(Date.now() + (STUCK_JOBS.capMinutes + 1) * 60_000); vi.advanceTimersByTime(5_000); });
       await waitFor(() => expect(row.querySelector('[data-bg-silent]')).toHaveTextContent(BACKGROUND_WORK.silent('')));
@@ -183,21 +185,21 @@ describe('ticket 393: Background work', () => {
       task({ taskId: 'detached-x-0', toolUseId: 'tx', taskType: 'detached_shell', detached: true, pid: 4242, description: 'nohup python3 /w/pull2.py > up.log 2>&1' }),
       task({ taskId: 'detached-y-0', toolUseId: 'ty', taskType: 'detached_shell', detached: true, description: 'serve.sh' }),
     ], []);
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const { user } = renderWithIdx(<Both />, { state: s });
     await openJobs(user);
-    const x = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
+    const x = screen.getByTestId('bgboth').querySelector('[data-bg-job="detached-x-0"]') as HTMLElement;
     expect(x).toHaveAttribute('data-bg-detached');
     expect(x.querySelector('[data-bg-name]')).toHaveTextContent('pull2');
     expect(tipOf(x.querySelector('[data-bg-name]')!)).toMatch(/^Command: nohup python3 \/w\/pull2.py > up.log 2>&1\nStarted with & in a shell command/);
     expect(within(x).getByRole('button', { name: /Stop pull2/ })).toBeInTheDocument();
-    const y = screen.getByTestId('background-work').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
+    const y = screen.getByTestId('bgboth').querySelector('[data-bg-job="detached-y-0"]') as HTMLElement;
     expect(within(y).queryByRole('button', { name: /Stop/ })).toBeNull();
   });
   it('ticket 632: runningWork is the one count: shells, monitors and sub-agents left running; a sub-agent row opens Details', async () => {
     const s = state([task(), task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff' }), task({ taskId: 'd', status: 'completed' }), task({ taskId: 'e', background: false })], undefined, 'working');
     expect(runningWork(s.messages.s1, true).map((t) => t.taskId).sort()).toEqual(['a', 'c']);
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
-    const strip = screen.getByTestId('background-work');
+    const { user } = renderWithIdx(<Both />, { state: s });
+    const strip = screen.getByTestId('bgboth');
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
     await openJobs(user);
     expect(within(strip.querySelector('[data-bg-job="c"]') as HTMLElement).getByRole('button', { name: 'Open in Details' })).toBeInTheDocument();
@@ -206,7 +208,7 @@ describe('ticket 393: Background work', () => {
     const agent = task({ taskId: 'c', toolUseId: 'toolu_C', taskType: 'local_agent', description: 'Review the diff', summary: 'Checking the login tests', lastTool: 'Read', tokens: 21300 });
     // A shell job runs beside it, so the strip is drawn (with only agents running, the reply's agents block says it instead).
     const s = state([agent, task({ taskId: 'sh', toolUseId: 'toolu_SH', taskType: 'local_bash', description: 'npm run watch' })], [], 'working');
-    const { user, store } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const { user, store } = renderWithIdx(<Both />, { state: s });
     const strip = await openJobs(user);
     const row = () => strip.querySelector('[data-bg-job="c"]') as HTMLElement;
     expect(row().querySelector('[data-bg-line]')).toHaveTextContent('Checking the login tests');
@@ -221,39 +223,64 @@ describe('ticket 393: Background work', () => {
     expect(row().querySelector('[data-bg-line]')).not.toHaveTextContent('Checking the login tests');
   });
   it('is not there when nothing runs', () => {
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'completed' })]) });
+    renderWithIdx(<Both />, { state: state([task({ status: 'completed' })]) });
     expect(screen.queryByTestId('background-work')).toBeNull();
   });
-  it('IDX-644: a failed job stays in its own chat as a failed row with its last line, next to the running count, until dismissed', async () => {
+  it('IDX-1627: a failed job nobody must act on is a quiet "Failed" mark: counted nowhere, no amber, no Needs you, dismissable', async () => {
     useDismissedJobs.setState({ ids: [] });
     const s = state([task({ status: 'failed', endedAt: Date.now() - 120_000, error: 'exit code 1' }), task({ taskId: 'b', toolUseId: 'toolu_B', description: 'Encode 720p proxies' })]);
     expect(failedJobs(s.messages.s1).map((t) => t.taskId)).toEqual(['a']);
     const client = createFakeHost();
     const asked: unknown[] = [];
     client.handlers['session.jobTail'] = (p: unknown) => { asked.push(p); return { lines: ['Traceback (most recent call last):', 'KeyError: channel_id'] }; };
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s, client });
-    const strip = screen.getByTestId('background-work');
+    const { user } = renderWithIdx(<Both />, { state: s, client });
+    const strip = screen.getByTestId('bgboth');
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('1 running');
     await openJobs(user);
-    expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
+    expect(strip.querySelector('[data-bg-failed-count]')).toBeNull(); // not counted
     const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
     expect(row).toHaveAttribute('data-bg-failed');
+    expect(row).toHaveAttribute('data-bg-quiet');
+    expect(row).not.toHaveAttribute('data-attention');
+    expect(row.querySelector('[data-bg-needs-you]')).toBeNull();
     expect(row.querySelector('[data-bg-state]')).toHaveTextContent('Failed');
+    expect(row.querySelector('[data-bg-state]')?.className).not.toContain('danger');
+    expect(row.querySelector('[data-bg-tell]')).toBeNull();
     expect(row).toHaveTextContent('Upload the raw files');
     expect(row.querySelector('[data-bg-meta]')).toHaveTextContent('ended 2m ago');
     await waitFor(() => expect([...row.querySelectorAll('[data-bg-tail]')].map((e) => e.textContent)).toEqual(['KeyError: channel_id']));
     expect(asked.filter((p) => (p as { taskId: string }).taskId === 'a')).toHaveLength(1); // read once: a failed job's output does not change
     await user.click(within(row).getByRole('button', { name: 'Dismiss: Upload the raw files' }));
     expect(strip.querySelector('[data-bg-job="a"]')).toBeNull();
-    expect(screen.getByTestId('background-work').querySelector('[data-bg-failed-count]')).toBeNull();
     expect(useDismissedJobs.getState().ids).toEqual(['a']);
   });
-  it('IDX-644: with nothing running, a failed job alone still shows the card; its error line stands in when there is no output file', async () => {
+  it('IDX-1627: a failed job that needs the person shows one calm line and three choices; Tell the agent puts the name and last lines in the box and sends nothing', async () => {
     useDismissedJobs.setState({ ids: [] });
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
-    const strip = screen.getByTestId('background-work');
+    const s = state([task({ status: 'failed', needsYou: true, endedAt: Date.now() - 120_000, error: 'exit code 1' })]);
+    const client = createFakeHost();
+    client.handlers['session.jobTail'] = () => ({ lines: ['Traceback (most recent call last):', 'KeyError: channel_id'] });
+    client.handlers['attention.dismiss'] = () => undefined;
+    const { user, store } = renderWithIdx(<Both />, { state: { ...s, projects: { p1: { id: 'p1', name: 'P' } }, sessions: { s1: { id: 's1', projectId: 'p1' } } } as never, client });
+    const strip = screen.getByTestId('bgboth');
     expect(strip.querySelector('[data-bg-failed-count]')).toHaveTextContent('1 failed');
-    expect(strip.querySelector('[data-bg-summary]')).not.toHaveTextContent('running');
+    await openJobs(user);
+    const row = strip.querySelector('[data-bg-job="a"]') as HTMLElement;
+    expect(row).toHaveAttribute('data-attention', 'needs_you');
+    expect(row.querySelector('[data-bg-calm]')).toHaveTextContent(/failed and the agent is not working on it/);
+    expect(within(row).getAllByRole('button').map((b) => b.textContent)).toEqual(expect.arrayContaining(['Tell the agent', 'View log', 'Dismiss']));
+    await user.click(within(row).getByRole('button', { name: 'Tell the agent' }));
+    await waitFor(() => expect(store.getState().composerInsert?.text).toMatch(/Upload the raw files[\s\S]*KeyError: channel_id/));
+    expect(client.calls.find((c) => c.method === 'session.send')).toBeUndefined(); // sends nothing
+    await user.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'attention.dismiss')).toBeDefined());
+    expect(useDismissedJobs.getState().ids).toEqual(['a']);
+  });
+  it('IDX-644: with nothing running, a quiet failed job alone still shows its row (not counted); its error line stands in when there is no output file', async () => {
+    useDismissedJobs.setState({ ids: [] });
+    const { user } = renderWithIdx(<Both />, { state: state([task({ status: 'failed', endedAt: Date.now(), error: 'exit code 2' }), task({ taskId: 'z', status: 'completed' })]) });
+    const strip = screen.getByTestId('bgboth');
+    expect(strip.querySelector('[data-bg-failed-count]')).toBeNull();
+    expect(strip.querySelector('[data-bg-summary]')).toBeNull(); // a quiet failure alone never puts a line in the thread
     await openJobs(user);
     expect(strip.querySelector('[data-bg-job="a"] [data-bg-line]')).toHaveTextContent('exit code 2');
     expect(strip.querySelector('[data-bg-job="z"]')).toBeNull();
@@ -263,13 +290,13 @@ describe('ticket 393: Background work', () => {
     const loop = 'until ! pgrep -f "release-watch.sh 0.1.50"; do sleep 15; done';
     const call = makeMessage({ id: 'm-loop', role: 'assistant' as const, ts: 1, parts: [{ type: 'tool_use', id: 'toolu_L', name: 'Bash', input: { command: loop, description: 'Waiting on release watch' } }] as never });
     const s = state([task({ taskId: 'loop', toolUseId: 'toolu_L', description: 'Waiting on release watch', startedAt: Date.now() - 7 * 3_600_000 }), task({ taskId: 'ok', toolUseId: 'toolu_A' })], [call, use('toolu_A', 'Upload the raw files')]);
-    const { user, client } = renderWithIdx(<BackgroundWork sessionId="s1" />, { state: s });
+    const { user, client } = renderWithIdx(<Both />, { state: s });
     client.handlers['session.stopTask'] = () => undefined;
     await openJobs(user);
-    const row = screen.getByTestId('background-work').querySelector('[data-bg-job="loop"]') as HTMLElement;
+    const row = screen.getByTestId('bgboth').querySelector('[data-bg-job="loop"]') as HTMLElement;
     expect(row.querySelector('[data-bg-stuck-label]')).toHaveTextContent('Possibly stuck · 7h');
     expect(row.querySelector('[data-bg-stuck]')).toHaveTextContent('can never finish');
-    expect(screen.getByTestId('background-work').querySelector('[data-bg-job="ok"] [data-bg-stuck-label]')).toBeNull();
+    expect(screen.getByTestId('bgboth').querySelector('[data-bg-job="ok"] [data-bg-stuck-label]')).toBeNull();
     await user.click(row.querySelector('[data-bg-stuck-stop]') as HTMLElement);
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
     expect(within(row).getByText(/Stop Waiting on release watch\? It has been running 7h/)).toBeInTheDocument();

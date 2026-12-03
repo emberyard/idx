@@ -20,7 +20,7 @@ const toView = (r: ViewRow): View => ({
 });
 
 /**
- * IDX-7: popped-out views (Confluence 224657557, option B). The host owns them; a window only places them.
+ * IDX-7: popped-out views. The host owns them; a window only places them.
  * Hard rule, enforced by the UNIQUE `target_key`: one row per session / terminal / diff / file, so a view is never in
  * two windows at once. Moving a view is one row update; the thing behind it (driver, PTY, file) never restarts.
  */
@@ -49,7 +49,16 @@ export class ViewService {
     const key = q.sessionId ? `session:${q.sessionId}` : q.terminalId ? `terminal:${q.terminalId}` : null;
     if (key === null) return null;
     const row = this.deps.db.prepare('SELECT * FROM views WHERE target_key = ?').get(key) as ViewRow | undefined;
-    return row ? toView(row) : null;
+    if (row) return toView(row);
+    // IDX-1587: a CEO or Team Lead chat is popped out by role (`master:app` / `master:<project>`), so a window found by chat id also finds it.
+    if (q.sessionId) {
+      const m = this.deps.db.prepare('SELECT project_id FROM master_chats WHERE session_id = ?').get(q.sessionId) as { project_id: string } | undefined;
+      if (m) {
+        const byRole = this.deps.db.prepare('SELECT * FROM views WHERE target_key = ?').get(`master:${m.project_id === '*' ? 'app' : m.project_id}`) as ViewRow | undefined;
+        if (byRole) return toView(byRole);
+      }
+    }
+    return null;
   }
 
   /** Places a view; an already placed target comes back untouched (`existing`), never as a second copy. */

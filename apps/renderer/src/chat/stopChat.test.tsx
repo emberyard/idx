@@ -79,7 +79,7 @@ describe('ticket 232: sidebar', () => {
   });
   it('the row menu has Stop chat, enabled only while the chat runs', () => {
     renderWithIdx(<Sidebar />, { state: state({ a: true }) });
-    fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));
+    openMenu('Fix login'); // ticket 1600: Stop is in the row menu's Work group
     const live = screen.getByRole('menuitem', { name: /^Stop/ });
     expect(live).not.toHaveAttribute('aria-disabled', 'true');
     expect(live).toHaveTextContent(CHAT_STOP.copy.menuHint);
@@ -88,7 +88,7 @@ describe('ticket 232: sidebar', () => {
   it('Stop chat on an idle chat releases it at once and says it stays in the list', async () => {
     const host = createFakeHost({ 'session.release': () => ({ stopped: true }) });
     const { user } = renderWithIdx(<Sidebar />, { client: host, state: state({ a: true }) });
-    fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));
+    openMenu('Fix login'); // ticket 1600: Stop is in the row menu's Work group
     await user.click(screen.getByRole('menuitem', { name: /^Stop/ }));
     await waitFor(() => expect(host.calls.some((c) => c.method === 'session.release')).toBe(true));
     expect(host.calls.some((c) => c.method === 'processes.stop')).toBe(false);
@@ -97,13 +97,13 @@ describe('ticket 232: sidebar', () => {
   it('a busy chat is never stopped without asking: Keep going leaves it, Stop chat stops it', async () => {
     const host = createFakeHost({ 'session.release': () => ({ stopped: false, reason: 'working' }), 'processes.stop': () => ({ stopped: true }) });
     const { user } = renderWithIdx(<><Sidebar /><StopChatDialogs /></>, { client: host, state: state({ a: true }) });
-    fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));
+    openMenu('Fix login'); // ticket 1600: Stop is in the row menu's Work group
     await user.click(screen.getByRole('menuitem', { name: /^Stop/ }));
     const dialog = await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
     expect(dialog).toHaveAccessibleDescription(/It is working on a reply/);
     await user.click(within(dialog).getByRole('button', { name: CHAT_STOP.copy.confirmKeep }));
     expect(host.calls.some((c) => c.method === 'processes.stop')).toBe(false);
-    fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));
+    openMenu('Fix login'); // ticket 1600: Stop is in the row menu's Work group
     await user.click(screen.getByRole('menuitem', { name: /^Stop/ }));
     const again = await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
     await user.click(within(again).getByRole('button', { name: CHAT_STOP.copy.confirmStop }));
@@ -112,7 +112,7 @@ describe('ticket 232: sidebar', () => {
   it('Esc keeps a busy chat going (the dialog answers like the Esc stop confirm)', async () => {
     const host = createFakeHost({ 'session.release': () => ({ stopped: false, reason: 'waiting for you' }) });
     const { user } = renderWithIdx(<><Sidebar /><StopChatDialogs /></>, { client: host, state: state({ a: true }) });
-    fireEvent.click(within(openMenu('Fix login')).getByRole('menuitem', { name: 'More' }));
+    openMenu('Fix login'); // ticket 1600: Stop is in the row menu's Work group
     await user.click(screen.getByRole('menuitem', { name: /^Stop/ }));
     await screen.findByRole('dialog', { name: CHAT_STOP.copy.confirmTitle });
     await user.keyboard('{Escape}');
@@ -131,7 +131,6 @@ describe('ticket 232: chat menu', () => {
     const { user } = renderWithIdx(<><Keys /><SessionHeader /><StopChatDialogs /></>, { state: { ...base, live: { s1: true } } });
     await user.click(screen.getByRole('button', { name: 'More chat actions' }));
     const menu = screen.getByRole('menu', { name: 'Chat' });
-    await user.click(within(menu).getByRole('menuitem', { name: 'More' }));
     expect(within(menu).getByRole('menuitem', { name: /^Stop/ })).not.toHaveAttribute('aria-disabled', 'true');
     expect(within(menu).queryByRole('menuitem', { name: CHAT_STOP.closing.menu })).toBeNull();
     await user.keyboard('{Escape}');

@@ -2,6 +2,7 @@ import { PastChatsIndexRow } from '../RecallIndexRow';
 import { ArchiveRules, ImportRows, RemovalSection, Storage, useDataPlan } from '../DataPrivacy';
 import { BackupRetention, BackupsSection, useBackupStatus } from '../BackupsCard';
 import { RecordedActivity } from '../RecordedActivity';
+import { UsageSignals } from '../UsageSignals';
 import { SearchIndexRow } from '../SearchIndexCard';
 import { PlacedLabs } from '../LabsSettings';
 import { AdvancedFold, Section, SettingRow, Sections } from '../row';
@@ -27,6 +28,7 @@ export function Data() {
         <PastChatsIndexRow />
       </Section>
       <RecordedActivity />
+      <UsageSignals />
       {/* ticket 1362: phone access is on by default, so say once, honestly, what that shows on the local network, with the way off. */}
       <Section name="On the local network" heading={false}>
         <SettingRow label={PHONE_REMOTE.copy.visibleTitle} help={PHONE_REMOTE.copy.visibleShort} more={PHONE_REMOTE.copy.visibleOnNetwork} attrs={{ 'data-testid': 'data-phone-visible' }}>

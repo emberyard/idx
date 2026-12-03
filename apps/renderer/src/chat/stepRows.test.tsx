@@ -19,21 +19,21 @@ describe('step rows', () => {
         <ToolStep call={call({ input: { command: 'pnpm test' }, output: 'ok' })} live={false} now={0} />
       </ProjectRootContext.Provider>,
     );
+    // IDX-1599: [mark] [plain name] [time]; the command is only quiet secondary text.
     const label = container.querySelector('[data-step-label]') as HTMLElement;
-    expect(label).toHaveTextContent(/^Ran$/);
-    expect(label.className).toContain('text-muted-foreground');
-    const summary = container.querySelector('[data-tool-summary]') as HTMLElement;
-    expect(summary).toHaveTextContent(/^pnpm test$/);
-    expect(summary.className).toContain('type-code');
-    expect(summary.className).toContain('text-foreground');
+    expect(label).toHaveTextContent(/^Ran a command$/);
+    expect(label.className).toContain('text-foreground');
+    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^pnpm test$/);
     expect(container.querySelector('[class*="type-verb"], [class*="font-semibold"], [class*="font-bold"]')).toBeNull();
-    expect(container.querySelector('[data-step-icon]')).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: /Ran/ }));
+    expect(container.querySelector('[data-result-mark]')).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: /Ran a command/ }));
     expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
     const out = container.querySelector('[data-step-output]') as HTMLElement;
     expect(out.className).toContain(STEP_GRID.body);
-    expect(out.querySelectorAll('pre')).toHaveLength(1);
-    expect(out.querySelector('pre')?.textContent).toBe('$ pnpm test\nok');
+    // What ran (the command once), Result, Last lines.
+    expect(out.querySelector('[data-part="what-ran"] pre')?.textContent).toBe('pnpm test');
+    expect(out.querySelector('[data-step-result]')).toHaveTextContent('Passed');
+    expect(out.querySelector('[data-part="last-lines"] pre')?.textContent).toBe('ok');
   });
 
   it('a running step says its label in the present tense, once, with a still icon (the live line is the one moving mark)', () => {

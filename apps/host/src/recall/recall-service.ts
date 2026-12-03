@@ -6,11 +6,11 @@ import { holdsSecret, RECALL, RECALL_CLI_NAMES, scrubSecrets, type RecallCliId a
 import { LIBRARY } from '@idx/protocol/config-search';
 import { chatLinkMarkdown } from '@idx/protocol/config-chat-links';
 import type { PastChatTools } from '@idx/protocol/driver';
-import type { HostSettings, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
+import type { HostSettings, RecallCounts, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from '@idx/protocol/schemas';
 import { RecallSearchParams as SearchSchema, RecallCli as CliSchema } from '@idx/protocol/schemas';
 import { notFound } from '../errors.js';
 import { samePlace } from '../accounts/account-folders.js';
-import { RecallIndex, type PassResult, type RecallLine, type SearchLinesArgs } from './recall-index.js';
+import { chatTitle, RecallIndex, type PassResult, type RecallLine, type SearchLinesArgs } from './recall-index.js';
 import { recallHomes, type RecallHomes } from './sources.js';
 
 /**
@@ -57,6 +57,7 @@ export class RecallService {
   private stopped = false;
   private lastUnreadable: PassResult['unreadable'] = [];
   /** Reads per calling chat in the current window (a loop of reads stops at `read.perTurn`). */
+  private readonly pokeFolders = new Set<string>();
   private readonly reads = new Map<string, { at: number; n: number }>();
 
   constructor(private readonly d: RecallDeps) {}
@@ -112,6 +113,7 @@ export class RecallService {
   private drop(): void {
     try { this.idx?.close(); } catch { /* closed */ }
     this.idx = null;
+    this.countsCache = null;
     for (const s of ['', '-wal', '-shm', '-journal']) { try { rmSync(`${this.file}${s}`, { force: true }); } catch (err) { this.d.log('removing the past-chats index failed', err); } }
   }
 
@@ -138,18 +140,36 @@ export class RecallService {
     const idx = this.index();
     if (!idx) return Promise.resolve(null);
     this.running = idx.pass(this.homes()).then((r) => { this.lastUnreadable = r.unreadable; return r; }, (err: unknown) => { this.d.log('past chats: a pass failed', err); return null; })
-      .finally(() => { this.running = null; if (this.pokeAgain) { this.pokeAgain = false; this.poke(); } });
+      .finally(() => this.afterRun());
     return this.running;
   }
 
-  /** New chat text was stored. Read only the new bytes, after a short quiet spell, so the index stays current. */
-  poke(): void {
+  /** IDX-1555: the light pass after a chat write (the newest known files and the written folder only; the full listing stays on the timer). */
+  private hotNow(): Promise<PassResult | null> {
+    if (this.running) return this.running;
+    const idx = this.index();
+    if (!idx) return Promise.resolve(null);
+    const folders = [...this.pokeFolders];
+    this.pokeFolders.clear();
+    this.running = idx.hot(this.homes(), folders).catch((err: unknown) => { this.d.log('past chats: a hot pass failed', err); return null; })
+      .finally(() => this.afterRun());
+    return this.running;
+  }
+
+  private afterRun(): void {
+    this.running = null;
+    if (this.pokeAgain && !this.stopped) { this.pokeAgain = false; this.poke(); }
+  }
+
+  /** New chat text was stored (in `folder`, when known). Read only what grew, after a short quiet spell, so the index stays current. */
+  poke(folder?: string): void {
     if (this.stopped || !this.enabled()) return;
+    if (folder) this.pokeFolders.add(folder);
     if (this.pokeTimer) clearTimeout(this.pokeTimer);
     this.pokeTimer = setTimeout(() => {
       this.pokeTimer = null;
       if (this.running) { this.pokeAgain = true; return; }
-      void this.passNow();
+      void this.hotNow();
     }, LIBRARY.pokeMs);
     this.pokeTimer.unref?.();
   }
@@ -179,6 +199,7 @@ export class RecallService {
 
   rebuild(): RecallStatus {
     const idx = this.index();
+    this.countsCache = null;
     if (idx) { idx.stop(); idx.clear(); void this.passNow(); }
     return this.status();
   }
@@ -200,7 +221,25 @@ export class RecallService {
   folders(p: RecallFoldersParams): RecallFolder[] {
     const idx = this.index();
     if (!idx) return [];
-    return idx.folders(p).map((f) => ({ ...f, chats: f.chats.map((h) => this.withHeld(h)) }));
+    // IDX-1555: one existence check per folder on this page (at most `RECALL.folders.maxLimit`), never per chat.
+    return idx.folders(p).map((f) => ({ ...f, chats: f.chats.map((h) => this.withHeld(h)), ...(f.folder && !existsSync(f.folder) ? { missing: true } : {}) }));
+  }
+
+  /**
+   * IDX-1555: one count per folder for the Projects table and the project cards. Index only, cached `RECALL.counts.cacheMs`; not known while the
+   * index is off or still building (a half-built count would read low). Nothing here reads a store, starts a timer or runs at startup.
+   */
+  private countsCache: { at: number; value: RecallCounts } | null = null;
+  counts(): RecallCounts {
+    const now = this.d.now();
+    if (this.countsCache && now - this.countsCache.at < RECALL.counts.cacheMs) return this.countsCache.value;
+    const idx = this.index();
+    let value: RecallCounts = { known: false, folders: [] };
+    if (idx && this.status().state === 'ready') {
+      try { value = { known: true, folders: idx.folderCounts() }; } catch (err) { this.d.log('past chats: counting by folder failed', err); }
+    }
+    this.countsCache = { at: now, value };
+    return value;
   }
 
   private withHeld(h: RecallHit): RecallHit {
@@ -217,6 +256,12 @@ export class RecallService {
     const held = this.d.heldBy?.(r.cli, r.nativeId);
     const projectId = r.folder ? this.d.projectOf?.(r.folder) : undefined;
     return { ...r, ...(held ? { heldBy: held } : {}), ...(projectId ? { projectId } : {}) };
+  }
+
+  /** Ticket 1526: the Past chats id and title of a saved chat (for an Activity row that opens it). Nothing when the index is off or has not met it yet. */
+  describe(cli: RecallCli, nativeId: string): { id: string; title: string } | undefined {
+    const c = this.index()?.byNative(cli, nativeId);
+    return c ? { id: String(c.id), title: scrubSecrets(chatTitle(c)) } : undefined;
   }
 
   stop(): void {

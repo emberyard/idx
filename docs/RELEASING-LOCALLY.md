@@ -27,7 +27,7 @@ Set `IDX_HEAVY_GATE` to a slot script (for example the night `slot.sh`) so insta
 | 10 | Verify the shipped zip and DMG: codesign, spctl, stapler, DMG mounts, app starts on a private data dir | `post-install-check.sh` after publish | yes |
 | 11 | Write `manifest.json` (commit, version, notarized, ready, step times) | (not done) | yes |
 | 12 | Create the draft release and upload five assets | `gh release create --draft` + `upload` | `local-publish.sh --yes-publish` (owner) |
-| 13 | CI `gate` check on the commit | `release-gate-status.sh` | replaced by step 5 and the local gate; promote.sh still reads `release/regression` |
+| 13 | CI `gate` check on the commit | `release-gate-status.sh` | replaced by step 5 and the local gate; IDX-1634: `release.mjs`, `promote.sh` and `release-watch.sh` read the local proof record (`scripts/release/local-proof.mjs`) when Actions is off; promote.sh still reads `release/regression` |
 | 14 | Regression on the tag, then draft to Latest | `regression.sh`, `promote.yml` | `regression.sh` and `promote.sh` are shell scripts, not Actions; they still need the tag on `emberyard/idx` |
 | 15 | Phone build (TestFlight) | release.mjs 7b | unchanged, separate |
 
@@ -64,12 +64,14 @@ Shipped assets (arm64 only, as before): `IDX-<v>-arm64.dmg`, `.dmg.blockmap`, `I
 
 ## GitHub Actions on the owner's Mac Studio only (prepared, off)
 
+**IDX-1423 (1 Dec 2026): the repo is public, so these workflows moved to `.github/workflows-mac/`, a folder GitHub never reads. This whole section describes that disabled folder and is the record of the old Mac-only plan; do not follow its switch-on steps. The public repo's checks and the switch-on steps are in docs/WORKFLOW.md "Hosted checks".**
+
 Ticket 1386. Actions is OFF on `emberyard/idx` and on the org (`enabled_repositories: none`) since 21 Nov. The workflow files are ready for the day it is switched on, and then every job runs on the self-hosted runner `mac-studio-emberyard` (org runner group "Default", labels `self-hosted, macOS, ARM64`), never on a GitHub-hosted machine. Self-hosted runner minutes are free per GitHub's billing page (read 24 Nov 2026: https://docs.github.com/en/billing/concepts/product-billing/github-actions).
 
 | Workflow | Trigger | Jobs (check names) | What runs |
 |---|---|---|---|
-| `ci-dev.yml` | PR into `dev` (not docs-only) | `ticket-key`, `gate` | seconds-long checks only: the no-hosted-runners guard, the changelog fragment, the docs pack. Typecheck and tests stay in the local merge gate (`scripts/dev/gate.mjs`) so the Mac does not run them twice |
-| `ci.yml` | PR into `main`, push to `main` | `ticket-key` (PR), `gate` | the full suite: static release checks, typecheck, build, headless smoke, every test suite; promotion checks on a PR |
+| `workflows-mac/ci-dev.yml` | PR into `dev` (not docs-only) | `ticket-key`, `gate` | seconds-long checks only: the no-hosted-runners guard, the changelog fragment, the docs pack. Typecheck and tests stay in the local merge gate (`scripts/dev/gate.mjs`) so the Mac does not run them twice |
+| `workflows-mac/ci.yml` | PR into `main`, push to `main` | `ticket-key` (PR), `gate` | the full suite: static release checks, typecheck, build, headless smoke, every test suite; promotion checks on a PR |
 | `release.yml`, `promote.yml`, `nightly.yml` | `workflow_dispatch` only, `confirm=run` | as before | inert: releases are `local-release.sh` / `local-publish.sh` / `promote.sh`, the Nightly is the launchd updater |
 
 Rules, enforced by `scripts/ci/no-hosted-runners.mjs` (gate always set, `pnpm lint`): `runs-on` exactly `[self-hosted, macOS, ARM64]`; no reusable-workflow jobs, runner matrices, containers or services; no artifacts, no actions cache, no `actions/setup-*` or `pnpm/action-setup` (`scripts/ci/mac-toolchain.sh` uses nvm's node and corepack's pnpm with the network off); a `timeout-minutes` on every job; top-level `permissions: contents: read`; no `pull_request_target`; no secrets in PR jobs. Heavy steps go through `scripts/ci/heavy.sh` (nice 10, capped workers, HOME and TMPDIR in the job's temp folder, refuses to run outside the runner's work folder or in `~/idx-wt/nightly`; set `IDX_SLOT_SH` in the runner's `.env` to share the heavy-job slots). One runner runs one job at a time: CI waits while another job holds it.

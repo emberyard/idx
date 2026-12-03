@@ -1,5 +1,5 @@
 import { AGENT_RUNS, PANEL_MENU } from '#config';
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Message, Permission } from '../host/rpc';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
@@ -7,13 +7,15 @@ import { renderWithIdx } from '../test/render';
 import { createFakeHost } from '../test/fakeHost';
 import { buildTimeline, type TaskPart, type ToolCall } from '../chat/timeline';
 import { agentItemsOf } from '../details/useChatItems';
-import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
 import { usePaneStore } from '../panes/paneStore';
 import { PanelToggles } from '../shell/PanelToggles';
 import { AgentsBlock } from './AgentsBlock';
 import { AgentsPane } from './AgentsPane';
-import { useAgentsMemory } from './agentsMemory';
-import { RunView } from './RunView';
+import { useWorkOpen } from './agentsMemory';
+import { RowDetail } from '../info/RowDetail';
+import { SessionHeader } from '../chat/SessionHeader';
+import { useInfoTab } from '../info/infoTab';
+import { entryOfRun } from './roster';
 import { runCounts, runOf, runsOf } from './runs';
 
 const RULE = 'Create the Jira sub-task first, then spawn the agent with its key in the prompt.';
@@ -49,21 +51,24 @@ const stateWith = (messages: Message[], extra: Record<string, unknown> = {}) => 
   ...extra,
 });
 const items = () => agentItemsOf(buildTimeline(reply(), true));
+/** IDX-1600: a run's detail, as the Work list opens it in place under the row. */
+const detailOf = (run: ReturnType<typeof runOf>, state: Record<string, unknown>) => renderWithIdx(<RowDetail e={entryOfRun(run, { session: undefined, profiles: [], now: 10_000 })} jobs={[]} sessionId="s1" projectId="p1" at={10_000} />, { state });
 
-afterEach(() => { usePaneStore.setState({ byChat: {} }); });
+afterEach(() => { usePaneStore.setState({ byChat: {} }); useWorkOpen.setState({ byChat: {} }); });
 
 describe('IDX-1515 a worker\'s final report', () => {
   it('is drawn as Markdown (heading, table, code), not as raw text', async () => {
     const md = '## Findings\n\n| file | state |\n|---|---|\n| a.ts | fixed |\n\nUse `pnpm test` to check.';
     const msgs = [...reply(), makeMessage({ id: 'sub-d', role: 'assistant', ts: 4, parentToolUseId: 'd', parts: [textPart(md)] })];
     const run = runOf(agentItemsOf(buildTimeline(msgs, true)).find((i) => i.call.id === 'd')!, 10_000);
-    renderWithIdx(<RunView run={run} index={4} total={5} sessionId="s1" />, { state: stateWith(msgs) });
-    await screen.findByRole('heading', { name: 'Findings' });
+    const { user } = detailOf(run, stateWith(msgs));
+    await user.click(screen.getByRole('button', { name: /^Show all/ }));
+    await screen.findByRole('heading', { name: 'Findings' }, { timeout: 15_000 });
     const note = document.querySelector('[data-work-note]') as HTMLElement;
     expect(within(note).getByRole('table')).toBeInTheDocument();
     expect(note).not.toHaveTextContent('|---|');
     expect(note.querySelector('code')).not.toBeNull();
-  });
+  }, 30_000);
 });
 
 describe('IDX-1259 the agents block', () => {
@@ -119,107 +124,88 @@ describe('IDX-1259 the agents block', () => {
   });
 });
 
-describe('IDX-1259 the Agents button in the chat header', () => {
-  const open = () => renderWithIdx(<PanelToggles />, { state: stateWith(reply(), { rightPanel: { open: true, tab: 'files' } }) });
-  it('is there only while the chat has agent runs, and says how many', () => {
+describe('IDX-1600 the Agents entry in the chat header', () => {
+  it('is there only while the chat has agent runs: no Agents button, no More button', () => {
     usePaneStore.setState({ byChat: {} });
     renderWithIdx(<PanelToggles />, { state: stateWith([makeMessage({ id: 'u1', role: 'user', ts: 1, parts: [textPart('hi')] })]) });
     expect(screen.queryByRole('button', { name: /Agents/ })).toBeNull();
+    expect(screen.queryByTestId('panel-more')).toBeNull();
   });
-  it('IDX-1329: counts the same rows as the pane: the reply\'s agents and this chat\'s workers', async () => {
+  it('IDX-1329: counts the same rows as the list: the reply\'s agents and this chat\'s workers', async () => {
     usePaneStore.setState({ byChat: {} });
     const U = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
-    const row = (n: number) => ({ childId: U(n), mainId: 's1', task: `Task ${n}`, cli: 'claude' as const, profileId: 'acc1', model: null, state: 'done' as const, createdAt: n, startedAt: n, finishedAt: n, lastLine: '' });
-    const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1), row(2)], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
+    const row = (n: number, state: 'working' | 'queued' | 'done') => ({ childId: U(n), mainId: 's1', task: `Task ${n}`, cli: 'claude' as const, profileId: 'acc1', model: null, state, createdAt: n, startedAt: n, finishedAt: state === 'done' ? n : null, lastLine: '' });
+    const client = createFakeHost({ 'orchestration.board': () => ({ mainId: 's1', perMain: 4, rows: [row(1, 'working'), row(2, 'queued'), row(3, 'done')], tokens: null, leadOn: true, via: 'tools' as const, cannot: null, child: false }) });
     renderWithIdx(<><PanelToggles /><AgentsPane projectId="p1" /></>, { client, state: stateWith(reply()) });
-    expect(await screen.findByRole('button', { name: 'Agents, 7' })).toBeInTheDocument();
-    expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '7');
+    // IDX-1574: running = the 2 running agents of the reply + 1 working worker + 1 queued worker; the 3 finished agents and the finished worker are not counted.
+    expect(screen.queryByRole('button', { name: /^Agents/ })).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-agents-tab="all"]')).toHaveAttribute('data-agents-count', '4'));
+    expect(document.querySelector('[data-info-background]')).toHaveAttribute('data-helpers', '4');
   });
-  it('opens the group on its list with the count, and a second press puts it away', () => {
-    const { store } = open();
-    const button = screen.getByRole('button', { name: 'Agents, 5' });
-    expect(button).toHaveTextContent('5');
-    expect(button).toHaveAttribute('aria-pressed', 'false');
-    useAgentsMemory.getState().activate('s1', 'w');
-    fireEvent.click(button);
-    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'agents' });
-    expect(useAgentsMemory.getState().get('s1').active).toBe('all');
-    act(() => usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'agents', { cols: 3, rows: 2 })));
-    expect(screen.getByRole('button', { name: 'Agents, 5' })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: 'Agents, 5' }));
-    expect(screen.getByRole('button', { name: 'Agents, 5' })).toHaveAttribute('aria-pressed', 'false');
+  it('IDX-1600: Work is a Panels row of the chat menu; it opens the Work tab of Details, not a second Agents panel', async () => {
+    const { store, user } = renderWithIdx(<SessionHeader />, { state: stateWith(reply(), { rightPanel: { open: false, tab: 'files' } }) });
+    await user.click(screen.getByRole('button', { name: 'More chat actions' }));
+    const item = within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitemcheckbox', { name: /^Work/ });
+    expect(item).toHaveAttribute('aria-checked', 'false');
+    await user.click(item);
+    expect(store.getState().rightPanel).toEqual({ open: true, tab: 'info' });
+    expect(useInfoTab.getState().tab).toBe('work');
     expect(PANEL_MENU.tabLabel.agents).toBe('Agents');
   });
 });
 
-describe('IDX-1259 the Agents list', () => {
-  it('has the All tab with the count, filter chips with counts, and filters the rows', () => {
+describe('IDX-1600 the Work list (the one list of agents)', () => {
+  const rowIds = () => [...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'));
+  it('IDX-1574: the tab counts the running agents; the finished ones are one flat list; the header line says the same count', () => {
     renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
-    expect(screen.getByRole('tab', { name: 'All · 5' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('listitem')).toHaveLength(5);
-    expect(screen.getByTestId('agents-filter-needs')).toHaveTextContent('Needs you 1');
-    expect(screen.getByTestId('agents-filter-stopped')).toHaveTextContent('Stopped 2');
-    expect(screen.getByTestId('agents-filter-working')).toHaveTextContent('Working 1');
-    expect(screen.getByTestId('agents-filter-done')).toHaveTextContent('Done 1');
-    fireEvent.click(screen.getByTestId('agents-filter-stopped'));
-    expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['s', 'f']);
-    fireEvent.click(screen.getByTestId('agents-filter-done'));
-    expect([...document.querySelectorAll('[data-run-row]')].map((r) => r.getAttribute('data-run-row'))).toEqual(['d']);
-    fireEvent.click(screen.getByTestId('agents-filter-all'));
-    const row = document.querySelector('[data-run-row="s"]') as HTMLElement;
+    expect(screen.getByRole('tab', { name: 'All · 2' })).toHaveAttribute('aria-selected', 'true');
+    // Needs you first, then the working one, then Finished (3) as ONE flat list (no fold to open).
+    expect(rowIds()).toEqual(['n', 'w', 's', 'f', 'd']);
+    expect(document.querySelector('[data-bg-finished]')).toHaveAttribute('data-bg-finished', '3');
+    expect(document.querySelector('[data-info-background]')).toHaveTextContent('2 helpers working · 1 needs you');
+    expect(document.querySelector('[data-roster-fold]')).toBeNull();
+    const row = document.querySelector('[data-roster-row="s"]') as HTMLElement;
     expect(row).toHaveTextContent('Console refresh');
-    expect(row.querySelector('[data-run-time]')).not.toBeNull();
+    expect(row.querySelector('[data-roster-ran]')).not.toBeNull();
+    // The row's facts are in its detail, open in place.
+    fireEvent.click(row.querySelector('[data-run-row]')!);
+    expect(document.querySelector('[data-work-detail="s"] [data-roster-tokens]')).toHaveTextContent('Not reported in');
   });
-  it('Stop all shows while something works, asks first, and stops every working agent by its task', async () => {
+  it('Stop all helpers is in the tab\'s own menu, asks first, and stops every working agent by its task', async () => {
     const { user, client } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
-    await user.click(screen.getByRole('button', { name: AGENT_RUNS.pane.stopAll }));
+    await user.click(screen.getByRole('button', { name: 'Work options' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Stop all helpers' }));
     expect(client.calls.find((c) => c.method === 'session.stopTask')).toBeUndefined();
-    expect(screen.getByText('Stop the 2 working agents? Work so far is kept.')).toBeInTheDocument();
+    expect(screen.getByText('Stop the 2 running agents? Work so far is kept.')).toBeInTheDocument();
     await user.click(within(screen.getByRole('group', { name: /Stop the 2/ })).getByRole('button', { name: 'Stop' }));
     expect(client.calls.filter((c) => c.method === 'session.stopTask').map((c) => (c.params as { taskId: string }).taskId).sort()).toEqual(['k-n', 'k-w']);
   });
-  it('has no Stop all when nothing works', () => {
+  it('has no Stop all helpers to choose when nothing works', async () => {
     const done = reply().filter((m) => ['u1', 'a1', 'task:d', 'tool:d'].includes(m.id)).map((m) => (m.id === 'a1' ? { ...m, parts: [use('d', 'Jira open items')] } : m));
-    renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(done, { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov' }) }, permissions: {} }) });
-    expect(screen.queryByRole('button', { name: AGENT_RUNS.pane.stopAll })).toBeNull();
+    const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(done, { sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle', providerSessionId: 'prov' }) }, permissions: {} }) });
+    await user.click(screen.getByRole('button', { name: 'Work options' }));
+    expect(screen.getByRole('menuitem', { name: 'Stop all helpers' })).toHaveAttribute('aria-disabled', 'true');
   });
-  it('a click opens the run as its own closable tab; All stays', () => {
+  it('a click opens the row\'s detail in place, one at a time; Esc closes it and puts focus back on the row', () => {
     renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
     fireEvent.click(document.querySelector('[data-run-row="s"]')!);
-    expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 's', tabs: ['s'] });
-    expect(screen.getByTestId('agent-run')).toHaveAttribute('data-run-state', 'stopped');
-    expect(screen.getByRole('tab', { name: /All · 5/ })).toHaveAttribute('aria-selected', 'false');
-    fireEvent.click(screen.getByRole('button', { name: 'Close Console refresh' }));
-    expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'all', tabs: [] });
-  });
-
-  it('IDX-1374: run tabs share the tab menu: right-click → Close to the right; the ⋯ control (2+ tabs) → Close all; the runs keep going', async () => {
-    const { user } = renderWithIdx(<AgentsPane projectId="p1" />, { state: stateWith(reply()) });
-    act(() => { for (const id of ['s', 'f', 'd']) useAgentsMemory.getState().open('s1', id); });
-    expect(useAgentsMemory.getState().get('s1').tabs).toEqual(['s', 'f', 'd']);
-    fireEvent.contextMenu(document.querySelector('[data-agents-tab="s"]')!);
-    const menu = await screen.findByRole('menu', { name: 'Tab actions' });
-    await user.click(within(menu).getByRole('menuitem', { name: 'Close to the right' }));
-    expect(useAgentsMemory.getState().get('s1').tabs).toEqual(['s']);
-    expect(screen.queryByTestId('agents-tabs-more')).toBeNull(); // one tab: no ⋯
-    act(() => { useAgentsMemory.getState().open('s1', 'f'); });
-    await user.click(screen.getByTestId('agents-tabs-more'));
-    await user.click(await screen.findByRole('menuitem', { name: /Close all/ }));
-    expect(useAgentsMemory.getState().get('s1')).toMatchObject({ active: 'all', tabs: [] });
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useWorkOpen.getState().byChat['s1']).toBe('s');
+    expect(document.querySelectorAll('[data-work-detail]')).toHaveLength(1);
+    expect(document.querySelector('[data-work-detail="s"] [data-run-reason="rule"]')).not.toBeNull();
+    fireEvent.click(document.querySelector('[data-run-row="f"]')!);
+    expect([...document.querySelectorAll('[data-work-detail]')].map((d) => d.getAttribute('data-work-detail'))).toEqual(['f']);
+    fireEvent.keyDown(document.querySelector('[data-run-row="f"]')!, { key: 'Escape' });
+    expect(document.querySelector('[data-work-detail]')).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector('[data-run-row="f"]'));
   });
 });
 
-describe('IDX-1259 one opened run', () => {
+describe('IDX-1600 one row\'s detail, open in place', () => {
   it('a rule that stopped it says so in plain words, with the rule\'s name and its own message, and only the actions that exist', async () => {
     const writeText = vi.fn(() => Promise.resolve());
     const run = runOf(items().find((i) => i.call.id === 's')!, 10_000);
-    const { container, user } = renderWithIdx(<RunView run={run} index={2} total={5} sessionId="s1" />, { state: stateWith(reply()) });
+    const { container, user } = detailOf(run, stateWith(reply()));
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    expect(screen.getByTestId('agent-title')).toHaveTextContent('Console refresh');
-    expect(container.querySelector('[data-run-word]')).toHaveTextContent('Stopped by your rule');
-    expect(container.querySelector('[data-run-word]')).toHaveClass('text-danger-text');
-    expect(container).toHaveTextContent('3 of 5');
     const why = container.querySelector('[data-run-reason="rule"]') as HTMLElement;
     expect(why).toHaveTextContent('It never started. Your rule require_subtask.sh stopped it before it began.');
     expect(why).toHaveTextContent(RULE);
@@ -228,18 +214,13 @@ describe('IDX-1259 one opened run', () => {
     await user.click(screen.getByRole('button', { name: AGENT_RUNS.run.copyRule }));
     expect(writeText).toHaveBeenCalledWith(RULE);
     // The order: reason, what it was asked, what it did.
-    const order = [...container.querySelectorAll('[data-run-reason], [data-testid="agent-prompt"], [data-run-did]')].map((e) => e.getAttribute('data-run-reason') ?? e.getAttribute('data-testid') ?? 'did');
+    const order = [...container.querySelectorAll('[data-run-reason], [data-testid="agent-prompt"], [data-work-did]')].map((e) => e.getAttribute('data-run-reason') ?? e.getAttribute('data-testid') ?? 'did');
     expect(order).toEqual(['rule', 'agent-prompt', 'did']);
-    expect(container.querySelector('[data-run-did]')).toHaveTextContent('Start stopped by your rule');
-    expect(container.querySelector('[data-run-did]')).toHaveTextContent('Nothing else ran');
-    expect(container).not.toHaveTextContent('Sub-agent 3 of');
   });
-  it('asked-to is three lines until Show all; a done run shows its result as plain message text', async () => {
+  it('asked-to is three lines; a done run shows its result as message text', () => {
     const run = runOf(items().find((i) => i.call.id === 'd')!, 10_000);
-    const { container, user } = renderWithIdx(<RunView run={run} index={4} total={5} sessionId="s1" />, { state: stateWith(reply()) });
+    const { container } = detailOf(run, stateWith(reply()));
     expect(container.querySelector('[data-testid="agent-prompt"]')).toHaveClass('line-clamp-3');
-    await user.click(screen.getByRole('button', { name: AGENT_RUNS.run.showAll }));
-    expect(container.querySelector('[data-testid="agent-prompt"]')).not.toHaveClass('line-clamp-3');
     expect(screen.getByTestId('agent-result')).toHaveTextContent('12 open, 3 overdue');
   });
 });

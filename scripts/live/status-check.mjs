@@ -19,7 +19,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LIVE_STATUS, QUEUED_WORD } from '../../packages/protocol/src/config.ts';
-import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts } from './lib.mjs';
+import { ROOT, hostRpc, launch, log, rendererFor, results, sleep, until, openProject, livePorts, revealChatRow } from './lib.mjs';
 
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-status-'));
 mkdirSync(OUT, { recursive: true });
@@ -50,11 +50,8 @@ try {
   const chat = () => host.call('session.create', { projectId: project.id, kind: 'claude', profileId: 'personal', permissionMode: 'ask' });
   const send = (s, text, delivery) => host.call('session.send', { id: s.id, input: { text, ...(delivery ? { delivery } : {}) } });
   const hostStatus = async (s) => (await host.call('session.list', { projectId: project.id })).find((x) => x.id === s.id)?.status;
-  const openChat = async (id) => {
-    if (!(await M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`))) { await M.eval(`[...document.querySelectorAll('[data-project-row] button[aria-label^=Expand]')].forEach((b) => b.click())`); await sleep(500); }
-    await until('chat row', () => M.eval(`!!document.querySelector('[data-chat-row="${id}"] button')`), 10000);
-    await until('chat open', async () => { await M.eval(`document.querySelector('[data-chat-row="${id}"] button')?.click()`); await sleep(900); return M.eval(`!!document.querySelector('textarea[aria-label=Message]')`); }, 15000, 100);
-  };
+  // The sidebar lists only the newest few chats per project; revealChatRow falls back to the store's own openChat for an older one.
+  const openChat = async (id) => { await revealChatRow(M, id); await until('chat open', async () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 15000, 100); };
   const line = () => M.eval(`(() => { const l = document.querySelector('[data-testid=live-status]'); return l ? { text: l.querySelector('[data-live-text]')?.textContent ?? '', all: l.innerText, quiet: l.getAttribute('data-quiet'), kind: l.getAttribute('data-kind'), stop: !!([...l.querySelectorAll('button')].find((b) => /Stop/.test(b.innerText))), spoken: l.querySelector('[role=status]')?.textContent ?? '' } : null; })()`);
   const chips = () => M.eval(`[...document.querySelectorAll('[data-run-row]')].map((c) => ({ text: c.innerText.replace(/\\s+/g, ' '), live: c.querySelector('[data-run-line]')?.textContent ?? null }))`);
   /** Samples the window and the host together until `done()` or the time is up. */
@@ -104,36 +101,37 @@ try {
   const g = await chat();
   await openChat(g.id);
   await send(g, '!agents go');
-  const s2 = await watch(g, async (x) => x.status !== 'working' && x.t > 4000, 40000, chips);
+  const s2 = await watch(g, async (x) => x.status !== 'working' && x.t > 4000, 40000, async () => { const r = await chips(); r.statusLabel = await M.eval(`document.querySelector('[data-testid=status-line]')?.getAttribute('aria-label') ?? ''`); return r; });
   const firstChips = s2.find((x) => x.extra?.length === 3);
   check('2 three sub-agent chips show within seconds of starting, in start order', !!firstChips && firstChips.t < 4000 && ['one', 'two', 'three'].every((n, i) => new RegExp(`Agent ${n}`).test(firstChips.extra[i].text)), firstChips?.extra);
   check('2 each running chip carries its own progress line', s2.some((x) => x.extra?.length === 3 && x.extra.every((c, i) => c.live === `Checking part ${['one', 'two', 'three'][i]}`)), s2.find((x) => x.extra?.length === 3 && x.extra[0].live)?.extra);
-  const words = [...new Set(s2.filter((x) => x.line?.kind === 'agents').map((x) => x.line.text.split(' · ')[0]))];
-  check('2 the line counts down: Waiting for 3 agents, 2 agents, 1 agent', words.join('|').includes('Waiting for 3 agents') && words.join('|').includes('Waiting for 2 agents') && words.join('|').includes('Waiting for 1 agent'), words);
+  // IDX-1599 (#1573): the live line says "Working" for sub-agents; the count lives in the ONE status line above the message box ("3 helpers working"), which must count down.
+  const words = [...new Set(s2.map((x) => x.extra?.statusLabel ?? '').filter(Boolean).map((t) => t.split(' \u00b7 ')[0]))];
+  const agentLine = s2.find((x) => x.line?.kind === 'agents')?.line;
+  check('2 the one status line counts down: 3 helpers working, 2 helpers, 1 helper; the live line itself says Working', words.join('|').includes('3 helpers working') && words.join('|').includes('2 helpers working') && /1 helper working/.test(words.join('|')) && agentLine?.text.startsWith(LIVE_STATUS.copy.working), { words, agentLine });
   await until('settled', async () => (await hostStatus(g)) !== 'working', 20000);
   await until('agent line gone', async () => (await line()) === null ? true : null, 4000);
   check('2 the line is gone when the turn ends, and never showed while idle', (await line()) === null && lies(s2).length === 0, lies(s2).slice(0, 2));
   await M.shot(join(OUT, 'parallel-agents.png'));
 
   // ---------- 3. a background task after the turn (ticket 393: the Background work list says it, the live line no longer repeats it) ----------
-  const strip = () => M.eval(`(() => { const s = document.querySelector('[data-testid=background-work]'); return s ? { header: s.querySelector('[data-bg-header]')?.innerText.replace(/\\s+/g, ' ') ?? '', text: s.innerText.replace(/\\s+/g, ' ') } : null; })()`);
+  // IDX-1599 (#1573) / IDX-1600 (#1591): the thread has no Background block. The ONE status line above the message box counts it ("1 background job" + Open), and Open shows the job in the Work tab of Details.
+  const strip = () => M.eval(`(() => { const s = document.querySelector('[data-testid=status-line]'); return s ? { header: s.getAttribute('aria-label') ?? '', text: s.innerText.replace(/\\s+/g, ' ') } : null; })()`);
   const bgw = await chat();
   await openChat(bgw.id);
   await send(bgw, '!bg start');
-  // Stop while the list is still on screen. Waiting for it to leave (extra === null) races the job ending, and the next check then has nothing to open.
-  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /^Background work · 1 running\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
+  const s3 = await watch(bgw, async (x) => x.status !== 'working' && x.extra !== null && /\b1 background job\b/.test(x.extra.header ?? '') && x.t > 1500, 30000, strip);
   const bgSamples = s3.filter((x) => x.extra !== null);
-  check('3 after the turn the chat is idle and the Background work list says 1 running', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /^Background work · 1 running\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
-  await M.eval(`document.querySelector('[data-testid=background-work] [data-bg-toggle][aria-expanded=false]')?.click()`);
-  const opened = await strip();
+  check('3 after the turn the chat is idle and the one status line says 1 background job', bgSamples.length > 2 && ['idle', 'done'].includes(bgSamples.at(-1).status) && /\b1 background job\b/.test(bgSamples.at(-1).extra.header), bgSamples.at(-1));
+  await M.eval(`document.querySelector('[data-testid=status-line] [data-status-open]')?.click()`);
+  await until('work list open', () => M.eval(`!!document.querySelector('[data-bg-region]')`), 8000).catch(() => undefined);
+  const opened = { text: await M.eval(`document.querySelector('[data-bg-region]')?.innerText.replace(/\\s+/g, ' ') ?? ''`) };
   // IDX-955: #733 (IDX-884): a dev server row shows a short plain name; the full sentence/command is in the hover.
-  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-testid=background-work] [title], [data-testid=background-work] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
-  check('3 opening the summary shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
+  const hoverFull = await M.eval(`[...document.querySelectorAll('[data-bg-region] [title], [data-bg-region] [aria-description]')].some((e) => /npm run dev/.test(e.getAttribute('title') || e.getAttribute('aria-description') || ''))`);
+  check('3 opening the Work list shows the short job name (Dev server), the command in its hover', /Dev server/.test(opened?.text ?? '') && hoverFull, { opened, hoverFull });
   check('3 the live line does not repeat it', bgSamples.every((x) => x.line === null || x.line.kind !== 'background'), bgSamples.find((x) => x.line?.kind === 'background'));
-  // IDX-1517 (#1491): the one Background work block stays under the reply after the job ends (the ending is a note in it, until the person writes again),
-  // so "the list goes" became "nothing is counted as running any more".
-  await until('background task ended', async () => !/\d+ running/.test((await strip())?.header ?? ''), 20000).catch(() => undefined);
-  check('3 the running count goes when the background task ends (the block keeps the ended note)', !/\d+ running/.test((await strip())?.header ?? '') && (await line()) === null);
+  await until('background task ended', async () => !/background job/.test((await strip())?.header ?? ''), 20000).catch(() => undefined);
+  check('3 the background count goes from the status line when the task ends', !/background job/.test((await strip())?.header ?? '') && (await line()) === null);
 
   // ---------- 5. silent for 100 s ----------
   const z = await chat();

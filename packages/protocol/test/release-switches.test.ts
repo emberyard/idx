@@ -9,7 +9,7 @@ const ROOT = join(import.meta.dirname, '..', '..', '..');
 const policy = (await import(new URL('../../../scripts/release/parallel-policy.mjs', import.meta.url).href)) as any;
 const phone = (await import(new URL('../../../scripts/release/phone-policy.mjs', import.meta.url).href)) as any;
 const version = (await import(new URL('../../../scripts/release/phone-version.mjs', import.meta.url).href)) as any;
-const workflow = readFileSync(join(ROOT, '.github/workflows/release.yml'), 'utf8');
+const workflow = readFileSync(join(ROOT, '.github/workflows-mac/release.yml'), 'utf8');
 
 describe('IDX-864: signing does not wait for the gate', () => {
   it('Tests step comes after notarizing and before the upload', () => {

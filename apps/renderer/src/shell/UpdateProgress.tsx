@@ -1,12 +1,14 @@
-import { UPDATE_CENTRE } from '#config';
+import { UPDATE_CENTRE, UPDATE_READY, UPDATE_RESTART_SHEET } from '#config';
 import { Download, RotateCw } from 'lucide-react';
 import { cn } from '../lib/cn';
-import { preload } from '../host/preload';
-import { useClient } from '../store/context';
+import { useClient, useIdx } from '../store/context';
+import { useShallow } from 'zustand/react/shallow';
 import { Button, Loader, Meter } from '../ui';
+import { armUpdate, disarmUpdate, requestRestart, useRestartSheet } from './restartSheetState';
+import { type RestartFacts, restartFacts } from './restartFacts';
 import { startUpdate } from './UpdateCentre';
 import { useUpdateStatus } from './UpdatePill';
-import { progressOf, useCentre } from './updateCentreState';
+import { appReady, progressOf, setCentre, useCentre } from './updateCentreState';
 
 const C = UPDATE_CENTRE;
 
@@ -19,7 +21,12 @@ export function UpdateProgress() {
   const client = useClient();
   const app = useUpdateStatus();
   const s = useCentre();
+  const armed = useRestartSheet().armed;
   const p = progressOf(s, app);
+  const stage = useRestartSheet().stage;
+  // ticket 1597: the app's own update is one card from the first second: ready, why it waits, what the buttons do. Agents updating, a download and a failure keep their lines.
+  const waiting = armed || p?.kind === 'waiting';
+  if (appReady(app) && stage !== 'installing' && (waiting || p === null)) return <ReadyCard version={app.version} waiting={waiting} onCancel={() => { disarmUpdate(); if (s.phase === 'app-wait') setCentre({ phase: 'idle' }); }} />;
   if (!p) return null;
   const G = C.progress;
   const row = (icon: React.ReactNode, text: string, action?: React.ReactNode, extra?: React.ReactNode) => (
@@ -34,7 +41,7 @@ export function UpdateProgress() {
   );
   switch (p.kind) {
     case 'agents': return row(<Loader className="size-icon-status" />, G.updating(p.name, p.done, p.total));
-    case 'waiting': return row(<RotateCw />, G.waitingIdle, <Button size="sm" variant="secondary" onClick={() => void preload().update.install()}>{G.restartNow}</Button>);
+    case 'waiting': return null;
     case 'restarting': return row(<Loader className="size-icon-status" />, G.restarting);
     case 'done': return row(<Download />, G.updated(p.count));
     case 'failed': return row(<RotateCw />, p.row.status === 'blocked' ? G.blocked(p.row.name, p.row.error ?? '') : G.failed(p.row.name, p.row.error ?? ''),
@@ -42,4 +49,36 @@ export function UpdateProgress() {
     case 'downloading': return row(<Download />, G.downloading(p.version, p.percent), undefined,
       p.percent === undefined || !Number.isFinite(p.percent) ? null : <Meter label="Update download" value={Math.min(100, Math.max(0, p.percent))} valueText={`${Math.round(Math.min(100, Math.max(0, p.percent)))}% downloaded`} />);
   }
+}
+
+/** ticket 1597: the facts under the title, from the chats and jobs this window holds right now. */
+export function reasonOf(f: RestartFacts): string {
+  const chats = UPDATE_READY.chats(f.working, f.waiting);
+  const jobs = f.jobsStop > 0 ? UPDATE_RESTART_SHEET.jobsStop(f.jobsStop) : '';
+  return chats === '' && jobs === '' ? UPDATE_READY.nothing : UPDATE_READY.waiting(chats, jobs);
+}
+
+/**
+ * ticket 1597: "Update ready · <version>" with, when work runs, why it is waiting in plain words, then two buttons: Restart now (opens the confirm
+ * when work runs) and When they finish (the restart happens by itself once no chat is working or waiting). While it is already waiting the second
+ * button is Cancel. The version is shown whole (it wraps, it is never cut in the middle).
+ */
+export function ReadyCard({ version, waiting, onCancel }: { version: string; waiting: boolean; onCancel: () => void }) {
+  const facts = useIdx(useShallow((st) => restartFacts(st)));
+  const idle = facts.working + facts.waiting + facts.jobsStop === 0;
+  return (
+    <section aria-label="Update" role="status" data-testid="update-progress" data-kind="ready" data-waiting={waiting || undefined} className="mx-2 mb-1 flex flex-col gap-2 rounded-md border border-sidebar-border px-2.5 py-2 type-meta">
+      <div className="flex min-w-0 items-start gap-2">
+        <Download aria-hidden className="mt-0.5 size-icon shrink-0 text-muted-foreground" />
+        <p data-testid="update-ready-title" className="min-w-0 flex-1 type-ui text-sidebar-foreground [overflow-wrap:anywhere]">{UPDATE_READY.title(version)}</p>
+      </div>
+      <p data-testid="update-ready-reason" className="text-muted-foreground">{reasonOf(facts)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" data-testid="update-ready-restart" onClick={(e) => requestRestart(e.currentTarget)}>{UPDATE_READY.restartNow}</Button>
+        {waiting
+          ? <Button size="sm" variant="secondary" data-testid="update-ready-cancel" onClick={onCancel}>{UPDATE_RESTART_SHEET.armedCancel}</Button>
+          : idle ? null : <Button size="sm" variant="secondary" data-testid="update-ready-wait" onClick={() => armUpdate()}>{UPDATE_READY.whenFinish}</Button>}
+      </div>
+    </section>
+  );
 }

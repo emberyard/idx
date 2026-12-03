@@ -1,8 +1,9 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DATA_PERMISSIONS, USAGE_ACTIVITY, USAGE_LEDGER } from '@idx/protocol/config';
+import { DATA_PERMISSIONS, MAC_ACTIVITY, USAGE_ACTIVITY, USAGE_LEDGER } from '@idx/protocol/config';
 import type { ActivityGroupBy, ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { Db } from '../db/database.js';
+import { fixedEvents } from './usage-cost-cache.js';
 
 /**
  * IDX-972: what the usage ledger's turns used, grouped and filtered. Read only, parameterised only (no value is ever put into the SQL text),
@@ -20,7 +21,9 @@ const TOTAL_COLUMNS = `
   SUM(e.cost_source != 'cli') AS unpriced,
   SUM(CASE WHEN e.duration_ms BETWEEN 0 AND ${Math.trunc(USAGE_LEDGER.maxTurnMs)} THEN e.duration_ms END) AS duration_ms,
   COUNT(DISTINCT CASE WHEN s.status = 'error' THEN e.session_id END) AS error_chats`;
-const FROM = `FROM usage_events e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id`;
+// ticket 1602: the thread of work a chat belongs to (work list): one row per chat (the newest-named item when a chat is linked to several), joined only when the question groups by it.
+const WORK_JOIN = ` LEFT JOIN (SELECT c.session_id AS session_id, MAX(c.work_item_id) AS item_id FROM work_item_chats c GROUP BY c.session_id) wm ON wm.session_id = e.session_id LEFT JOIN work_items wi ON wi.id = wm.item_id`;
+const fromOf = (events: string, withWork = false): string => `FROM ${events} e LEFT JOIN sessions s ON s.id = e.session_id LEFT JOIN projects p ON p.id = e.project_id LEFT JOIN profiles pr ON pr.id = e.account_id${withWork ? WORK_JOIN : ''}`;
 
 type Param = string | number;
 interface Where { sql: string; args: Param[] }
@@ -28,7 +31,7 @@ interface Where { sql: string; args: Param[] }
 const marks = (n: number): string => Array.from({ length: n }, () => '?').join(', ');
 
 /** The filters shared by every query; `withCost` leaves the chat-cost rule out (it is built on top of the rest). */
-function where(q: ActivityQuery, since: number, until: number, withCost: boolean): Where {
+function where(q: ActivityQuery, since: number, until: number, withCost: boolean, FROM: string): Where {
   const parts = [`e.kind = 'turn'`, 'e.ts >= ?', 'e.ts < ?'];
   const args: Param[] = [since, until];
   // '' stands for "unknown" (a NULL column), so a chip for it still works.
@@ -52,7 +55,7 @@ function where(q: ActivityQuery, since: number, until: number, withCost: boolean
   if (q.bypassOnly) parts.push(`s.permission_mode = 'bypass'`);
   if (q.sessionId) { parts.push('e.session_id = ?'); args.push(q.sessionId); }
   if (withCost && q.minCostUsd !== undefined && q.minCostUsd > 0) {
-    const inner = where(q, since, until, false);
+    const inner = where(q, since, until, false, FROM);
     parts.push(`e.session_id IN (SELECT e.session_id ${FROM} WHERE ${inner.sql} AND e.session_id IS NOT NULL GROUP BY e.session_id HAVING SUM(CASE WHEN e.cost_source = 'cli' THEN e.cost_usd END) >= ?)`);
     args.push(...inner.args, q.minCostUsd);
   }
@@ -80,26 +83,28 @@ const GROUP: Record<ActivityGroupBy, { key: string; label: string }> = {
   model: { key: `COALESCE(e.model, '')`, label: 'e.model' },
   chat: { key: `COALESCE(e.session_id, '')`, label: 's.title' },
   account: { key: `COALESCE(e.account_id, '')`, label: 'pr.label' },
+  work: { key: `COALESCE(wm.item_id, '')`, label: 'wi.title' },
 };
 
 export function queryActivity(db: Db, q: ActivityQuery, now: number): ActivityResult {
   const until = q.untilMs ?? now + 1;
   const span = Math.max(1, until - q.sinceMs);
-  const w = where(q, q.sinceMs, until, true);
+  const FROM = fromOf(fixedEvents(db), q.groupBy === 'work'); // IDX-1601: corrected costs made once, not read from every message per statement
+  const w = where(q, q.sinceMs, until, true, FROM);
   const g = GROUP[q.groupBy];
   const limit = Math.min(q.limit ?? USAGE_ACTIVITY.rowsMax, USAGE_ACTIVITY.rowsMax);
-  const order = q.groupBy === 'day' ? 'grp DESC' : q.groupBy === 'chat' ? 'last_ts DESC' : 'out DESC, turns DESC';
+  const order = q.groupBy === 'day' ? 'gkey DESC' : q.groupBy === 'chat' ? 'last_ts DESC' : 'out DESC, turns DESC';
   const extra = q.groupBy === 'chat' || q.groupBy === 'project'
     ? `, MAX(e.project_id) AS project_id, MAX(p.name) AS project_name, MAX(e.cli) AS cli_one, MAX(s.status) AS status_one, MAX(e.model) AS model_one`
     : q.groupBy === 'cli' || q.groupBy === 'model' ? `, MAX(e.model) AS model_one` : '';
-  const grouped = db.prepare(`SELECT ${g.key} AS grp, ${g.label} AS label, MAX(e.ts) AS last_ts, ${TOTAL_COLUMNS}${extra} ${FROM} WHERE ${w.sql} GROUP BY grp ORDER BY ${order}`).all(...w.args) as Array<Record<string, unknown>>;
+  const grouped = db.prepare(`SELECT ${g.key} AS gkey, ${g.label} AS label, MAX(e.ts) AS last_ts, ${TOTAL_COLUMNS}${extra} ${FROM} WHERE ${w.sql} GROUP BY gkey ORDER BY ${order}`).all(...w.args) as Array<Record<string, unknown>>;
   const rows: ActivityRow[] = grouped.slice(0, limit).map((r) => ({
-    ...totalsOf(r), key: String(r['grp'] ?? ''), label: typeof r['label'] === 'string' && r['label'] !== '' ? r['label'] : null, lastTs: count(r['last_ts']),
+    ...totalsOf(r), key: String(r['gkey'] ?? ''), label: typeof r['label'] === 'string' && r['label'] !== '' ? r['label'] : null, lastTs: count(r['last_ts']),
     ...(q.groupBy === 'chat' || q.groupBy === 'project' ? { projectId: (r['project_id'] as string | null) ?? null, projectName: (r['project_name'] as string | null) ?? null } : {}),
     ...(q.groupBy === 'chat' ? { cli: (r['cli_one'] as string | null) ?? null, status: (r['status_one'] as string | null) ?? null, model: (r['model_one'] as string | null) ?? null } : {}),
   }));
   const totals = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${w.sql}`).get(...w.args) as Record<string, unknown>);
-  const pw = where(q, q.sinceMs - span, q.sinceMs, true);
+  const pw = where(q, q.sinceMs - span, q.sinceMs, true, FROM);
   const prev = totalsOf(db.prepare(`SELECT ${TOTAL_COLUMNS} ${FROM} WHERE ${pw.sql}`).get(...pw.args) as Record<string, unknown>);
   const days = (db.prepare(`SELECT ${LOCAL_DAY} AS day, COALESCE(e.cli, '') AS cli, ${SUM('out')} AS out, COUNT(*) AS turns, SUM(CASE WHEN e.cost_source = 'cli' THEN e.cost_usd END) AS cost_cli ${FROM} WHERE ${w.sql} GROUP BY ${LOCAL_DAY}, cli ORDER BY day, cli`).all(...w.args) as Array<Record<string, unknown>>)
     .map((r) => ({ day: String(r['day']), cli: String(r['cli']), out: num(r['out']), turns: count(r['turns']), costCliUsd: num(r['cost_cli']) }));
@@ -132,9 +137,10 @@ function exportRow(r: ActivityRow): Array<string | number | null | undefined> {
 }
 
 /** Writes the rows (all of them) for a query to `dir`. The first two lines say the filter and what the numbers cover. */
-export function exportActivity(db: Db, q: ActivityQuery, format: 'csv' | 'json', filterText: string, dir: string, now: number): { path: string; rows: number } {
-  const res = queryActivity(db, { ...q, limit: USAGE_ACTIVITY.rowsMax }, now);
-  const scope = res.coverage.imported > 0 ? USAGE_ACTIVITY.copy.scopeWithImports : USAGE_ACTIVITY.copy.scope;
+export function exportActivity(db: Db, q: ActivityQuery, format: 'csv' | 'json', filterText: string, dir: string, now: number, run?: (q: ActivityQuery) => ActivityResult): { path: string; rows: number } {
+  const res = run ? run({ ...q, limit: USAGE_ACTIVITY.rowsMax }) : queryActivity(db, { ...q, limit: USAGE_ACTIVITY.rowsMax }, now);
+  // Ticket 1526: a whole-Mac export says so in its first lines.
+  const scope = res.mac ? MAC_ACTIVITY.copy.scopeMac : res.coverage.imported > 0 ? USAGE_ACTIVITY.copy.scopeWithImports : USAGE_ACTIVITY.copy.scope;
   mkdirSync(dir, { recursive: true });
   const stamp = new Date(now).toISOString().replace(/[:.]/g, '-').slice(0, USAGE_ACTIVITY.stampChars);
   const path = join(dir, `${USAGE_ACTIVITY.exportFilePrefix}-${q.groupBy}-${stamp}.${format}`);

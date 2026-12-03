@@ -4,7 +4,8 @@ import { homedir } from 'node:os';
 import { isAbsolute, resolve } from 'node:path';
 import { zoneOf } from '@idx/protocol/approvals';
 import { BACKGROUND_JOBS } from '@idx/protocol/config';
-import { detectDetached, jobCpuPercent, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { detectDetached, jobCpuPercent, jobTitleFrom, nextCpuQuiet, logLines, parseJobCpu, plainCommand, selfMatchingPgrep, tailLines, type JobCpuRow } from '@idx/protocol/jobs';
 import type { Message, Part } from '@idx/protocol/schemas';
 import type { LedgerJob } from './job-ledger.js';
 
@@ -55,6 +56,9 @@ export interface BackgroundJobsDeps {
   setInterval?: ((fn: () => void, ms: number) => unknown) | undefined;
   clearInterval?: ((t: unknown) => void) | undefined;
 }
+
+/** IDX-1604: one background job or helper as the watcher holds it. */
+export interface JobSnap { id: string; sessionId: string; kind: 'sdk' | 'detached'; helper: boolean; name: string; startedAt: number | null; seenAt: number | null; pid: number | null; proven: boolean; tokens: number | null }
 
 /** `[[dd-]hh:]mm:ss` (ps etime) in ms. */
 export function etimeMs(s: string): number {
@@ -136,6 +140,10 @@ export class BackgroundJobs {
   private readonly lastStatus = new Map<string, TaskPart['status']>();
   /** IDX-699: SDK background tasks seen running (task id -> chat), until a row says otherwise. */
   private readonly sdkRunning = new Map<string, string>();
+  /** IDX-1587: when each SDK task was last seen running (its record is the only proof; there is no process to look at). */
+  private readonly sdkSeenAt = new Map<string, number>();
+  /** IDX-1604: what the running list needs to name an SDK task (kept while it runs, dropped with it). */
+  private readonly sdkInfo = new Map<string, { name: string; startedAt: number; taskType: string; tokens: number | null }>();
   private timer: unknown = null;
   private ticking = false;
   /** IDX-758: latest processor sample per task id, taken on the liveness poll. */
@@ -160,12 +168,14 @@ export class BackgroundJobs {
         if (p.isError !== true) void this.started(call, p.id, typeof p.output === 'string' ? p.output : '');
       } else if (p.type === 'task' && !p.detached) {
         if (p.background && p.status === 'running') {
+          this.sdkSeenAt.set(p.taskId, this.d.now());
+          this.sdkInfo.set(p.taskId, { name: p.purpose ?? plainCommand(p.description), startedAt: p.startedAt ?? this.d.now(), taskType: p.taskType, tokens: p.tokens ?? null });
           if (!this.sdkRunning.has(p.taskId)) {
             this.sdkRunning.set(p.taskId, sessionId); this.d.changed?.();
             if (p.taskType !== 'local_agent') this.d.history?.jobStart({ id: p.taskId, sessionId, kind: 'sdk', taskType: p.taskType, at: p.startedAt ?? this.d.now(), stuck: selfMatchingPgrep(p.description) === null ? null : 'self-match' });
           }
         }
-        else if (this.sdkRunning.delete(p.taskId)) this.d.changed?.();
+        else if (this.sdkRunning.delete(p.taskId)) { this.sdkSeenAt.delete(p.taskId); this.sdkInfo.delete(p.taskId); this.d.changed?.(); }
         const prev = this.lastStatus.get(p.taskId);
         this.lastStatus.set(p.taskId, p.status);
         if (prev === 'running' && p.status !== 'running' && p.background && p.taskType !== 'local_agent') {
@@ -185,6 +195,68 @@ export class BackgroundJobs {
     let n = this.watched.size;
     for (const sid of this.sdkRunning.values()) if (this.d.isLive?.(sid) ?? true) n += 1;
     return n;
+  }
+
+  /**
+   * Background jobs per chat, split by what can be proven (IDX-1587). `live`: a detached job whose process exists now, or an SDK task seen active
+   * within `MASTER_CHAT.unconfirmedJobMs` on a chat whose CLI is up. `leftover`: a record nothing confirms (pid gone before the next pass, or an
+   * SDK task not seen for a while). `stale`: no sign of life for `MASTER_CHAT.staleAfterMs`. Only `live` may make a chat Working.
+   */
+  runningBySession(): Map<string, { live: number; leftover: number; stale: number; helpers: number }> {
+    const out = new Map<string, { live: number; leftover: number; stale: number; helpers: number }>();
+    const bump = (sid: string, k: 'live' | 'leftover' | 'stale', helper = false): void => {
+      const c = out.get(sid) ?? { live: 0, leftover: 0, stale: 0, helpers: 0 };
+      c[k] += 1;
+      // IDX-1620: a live sub-agent (the SDK's local_agent task) is a HELPER, not a job: `live` still includes it, `helpers` says how many of them it is.
+      if (helper && k === 'live') c.helpers += 1;
+      out.set(sid, c);
+    };
+    const now = this.d.now();
+    for (const w of this.watched.values()) bump(w.sessionId, this.alive(w.pid) ? 'live' : 'leftover');
+    for (const [taskId, sid] of this.sdkRunning) {
+      if (!(this.d.isLive?.(sid) ?? true)) continue;
+      const age = now - (this.sdkSeenAt.get(taskId) ?? now);
+      bump(sid, age > MASTER_CHAT.staleAfterMs ? 'stale' : age > MASTER_CHAT.unconfirmedJobMs ? 'leftover' : 'live', this.sdkInfo.get(taskId)?.taskType === 'local_agent');
+    }
+    return out;
+  }
+
+  /**
+   * IDX-1604: every background job and helper this watcher holds, for the running list. Synchronous and bounded by what is running; nothing is
+   * read from disk. `proven`: a detached job whose pid exists now, or an SDK task seen active lately on a chat whose CLI is up. Anything else is a
+   * record only (a leftover).
+   */
+  snapshot(): JobSnap[] {
+    const out: JobSnap[] = [];
+    const now = this.d.now();
+    for (const w of this.watched.values()) {
+      const t = this.taskOf(w.messageId);
+      out.push({ id: t?.taskId ?? w.messageId, sessionId: w.sessionId, kind: 'detached', helper: false, name: t ? (t.purpose ?? plainCommand(t.description)) : w.messageId, startedAt: t?.startedAt ?? null, seenAt: null, pid: w.pid, proven: this.alive(w.pid), tokens: null });
+    }
+    for (const [taskId, sid] of this.sdkRunning) {
+      const info = this.sdkInfo.get(taskId);
+      const seen = this.sdkSeenAt.get(taskId) ?? null;
+      const proven = (this.d.isLive?.(sid) ?? true) && seen !== null && now - seen <= MASTER_CHAT.unconfirmedJobMs;
+      out.push({ id: taskId, sessionId: sid, kind: 'sdk', helper: info?.taskType === 'local_agent', name: info?.name ?? taskId, startedAt: info?.startedAt ?? null, seenAt: seen, pid: null, proven, tokens: info?.tokens ?? null });
+    }
+    return out;
+  }
+
+  /**
+   * IDX-1604: remove a stale record (an SDK task a chat no longer proves, or a detached job whose process is gone). Never signals a process: a
+   * detached job whose pid is alive is refused. True = a record was removed.
+   */
+  clearRecord(taskId: string): boolean {
+    const w = [...this.watched.values()].find((x) => this.taskOf(x.messageId)?.taskId === taskId);
+    if (w) {
+      if (this.alive(w.pid)) return false;
+      this.tick();
+      return true;
+    }
+    if (!this.sdkRunning.has(taskId)) return false;
+    this.sdkRunning.delete(taskId); this.sdkSeenAt.delete(taskId); this.sdkInfo.delete(taskId);
+    this.d.changed?.();
+    return true;
   }
 
   /** A detached job's row from its shell call. */
@@ -303,6 +375,28 @@ export class BackgroundJobs {
     } finally {
       this.sampling = false;
     }
+  }
+
+  /**
+   * IDX-1627: change one task row (its status, error or `needsYou` mark) in the chat it belongs to. Nothing when the row is not among the
+   * newest messages (only a job that just ended is ever changed here).
+   */
+  stamp(sessionId: string, taskId: string, patch: Partial<TaskPart>): boolean {
+    for (const m of this.d.recentMessages(sessionId)) {
+      if (!m.parts.some((p) => p.type === 'task' && p.taskId === taskId)) continue;
+      this.d.put(sessionId, { ...m, parts: m.parts.map((p) => (p.type === 'task' && p.taskId === taskId ? { ...p, ...patch } : p)) });
+      return true;
+    }
+    return false;
+  }
+
+  /** IDX-1627: the plain name of a job, from the call that started it (never a word of its output). */
+  nameOf(sessionId: string, task: TaskPart): string {
+    const messages = this.d.recentMessages(sessionId);
+    return jobTitleFrom(task, (toolUseId) => {
+      for (let i = messages.length - 1; i >= 0; i--) for (const p of messages[i]!.parts) if (p.type === 'tool_use' && p.id === toolUseId) return p.input;
+      return undefined;
+    });
   }
 
   /** The quiet row that says a detached job ended (its exit code is not known), and the attention report. */

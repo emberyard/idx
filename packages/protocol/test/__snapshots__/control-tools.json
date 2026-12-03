@@ -75,6 +75,47 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_overview",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "Only this project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "top": {
+          "description": "Top chats per project (default 3).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -114,6 +155,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -177,7 +223,35 @@
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
-      "properties": {},
+      "properties": {
+        "includeStale": {
+          "description": "Also list stale background agents.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_running_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "flaggedOnly": {
+          "description": "Only things with a flag (long run, silent, no owner, token cap, leftover).",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
       "additionalProperties": false
     }
   },
@@ -195,6 +269,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -220,7 +299,30 @@
     "input": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
-      "properties": {},
+      "properties": {
+        "models": {
+          "description": "Include the models each account offers (default true).",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_my_attachments",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60
+        }
+      },
       "additionalProperties": false
     }
   },
@@ -322,6 +424,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
         }
       },
       "additionalProperties": false
@@ -566,6 +673,405 @@
     }
   },
   {
+    "name": "idx_work_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "description": "Only this project; empty = every project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "includeDone": {
+          "description": "Also closed items (default false).",
+          "type": "boolean"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "cursor": {
+          "description": "nextCursor from the previous page of this list.",
+          "type": "string",
+          "maxLength": 32
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_work_find",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "query": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Words to look for."
+        },
+        "projectId": {
+          "description": "Only this project; empty = every project.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "limit": {
+          "description": "Most rows to return (default 5). Working and waiting first, then newest; the answer says how many more exist.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "includeOlder": {
+          "description": "Also rows idle for more than 30 days (default: only when nothing newer matches).",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_work_add",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "projectId": {
+          "description": "A project id; empty = this chat's project when a chat is linked, else none.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "normal",
+            "low"
+          ]
+        },
+        "ticket": {
+          "description": "A ticket key, e.g. IDX-12.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "group": {
+          "description": "A group name: items with the same name are shown together.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "chatId": {
+          "description": "The chat that owns this piece of work. Not this chat itself.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_work_update",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "An item id from idx_work_list."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "high",
+            "normal",
+            "low"
+          ]
+        },
+        "ticket": {
+          "description": "A ticket key; null removes it.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "group": {
+          "description": "A group name; null removes it.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "closed": {
+          "description": "true closes the item, false reopens it.",
+          "type": "boolean"
+        },
+        "linkChatId": {
+          "description": "Link this chat to the item as a Worker.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_ask_note",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "The ask, in the person's own words. Empty = the first words of their latest message.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 800
+        },
+        "sameAs": {
+          "description": "An ask id from idx_asks_list: the person asked this again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "projectId": {
+          "description": "Only for the CEO: the project the ask is about.",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_ask_update",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "An ask id from idx_asks_list."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "open",
+            "handed",
+            "answered",
+            "dropped"
+          ]
+        },
+        "itemId": {
+          "description": "The work item it was handed to (an id from idx_work_list).",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "chatId": {
+          "description": "The chat it was handed to.",
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "description": "A chat id from idx_chats_list."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answeredChatId": {
+          "description": "For answered: the chat where the answer is. Empty = this chat.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "answeredMessageId": {
+          "description": "For answered: the message that answered it. Empty = the latest answer in this chat.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_asks_list",
+    "group": "read",
+    "effect": "read",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "state": {
+          "description": "Only this state. Empty = open, handed and answered.",
+          "type": "string",
+          "enum": [
+            "open",
+            "handed",
+            "answered",
+            "dropped"
+          ]
+        },
+        "projectId": {
+          "description": "Only the asks about this project (CEO).",
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+        },
+        "limit": {
+          "description": "Most rows to return (default 50, at most 200).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_decision_note",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": false,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600,
+          "description": "One short line."
+        },
+        "who": {
+          "type": "string",
+          "enum": [
+            "person_said",
+            "inferred"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "project",
+            "all"
+          ]
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "text",
+        "who"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_worker_review",
     "group": "read",
     "effect": "read",
@@ -662,12 +1168,53 @@
           "maxLength": 128
         },
         "model": {
+          "description": "A model id from idx_accounts_list for that account; empty = the agent's default.",
           "type": "string",
           "minLength": 1,
           "maxLength": 200
         },
         "idempotencyKey": {
           "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "description": "Thinking effort, only a level the chosen model offers (idx_accounts_list)."
+        },
+        "mode": {
+          "description": "Never more permissive than the person's default for new chats; stricter is fine.",
+          "type": "string",
+          "enum": [
+            "ask",
+            "accept-edits",
+            "plan",
+            "auto",
+            "dont-ask",
+            "bypass"
+          ]
+        },
+        "attachments": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path."
+        },
+        "itemId": {
+          "description": "An existing work item id: the worker joins that item as its owner. Empty = the app adds a new item for the worker.",
           "type": "string",
           "minLength": 1,
           "maxLength": 128
@@ -709,6 +1256,45 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
+              },
+              "effort": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh",
+                  "max"
+                ],
+                "description": "Thinking effort, only a level the chosen model offers (idx_accounts_list)."
+              },
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "ask",
+                  "accept-edits",
+                  "plan",
+                  "auto",
+                  "dont-ask",
+                  "bypass"
+                ],
+                "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
+              },
+              "attachments": {
+                "minItems": 1,
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "description": "Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path."
+              },
+              "itemId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
               }
             },
             "required": [
@@ -776,11 +1362,66 @@
           "minLength": 1,
           "maxLength": 4000,
           "description": "What to tell the worker."
+        },
+        "attachments": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path."
         }
       },
       "required": [
         "workerId",
         "text"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "idx_worker_set",
+    "group": "orchestrate",
+    "effect": "undoable",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "A workerId from idx_workers or idx_worker_start."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "description": "Thinking effort, only a level the chosen model offers (idx_accounts_list)."
+        },
+        "idempotencyKey": {
+          "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "workerId"
       ],
       "additionalProperties": false
     }
@@ -984,6 +1625,32 @@
     }
   },
   {
+    "name": "idx_team_lead",
+    "group": "chats",
+    "effect": "change",
+    "idempotent": true,
+    "input": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "format": "uuid",
+          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+          "description": "A project id from idx_projects_list."
+        },
+        "create": {
+          "description": "Make the Team Lead chat when there is none (default true; a coordinator only). False = only look.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "projectId"
+      ],
+      "additionalProperties": false
+    }
+  },
+  {
     "name": "idx_chat_open",
     "group": "chats",
     "effect": "change",
@@ -1056,6 +1723,17 @@
           ],
           "description": "Permission mode. \"bypass\" also needs the \"Act for me\" switch."
         },
+        "effort": {
+          "type": "string",
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ],
+          "description": "Thinking effort, only a level the chosen model offers (idx_accounts_list)."
+        },
         "accountId": {
           "description": "An account id from idx_accounts_list; empty = the project's default.",
           "type": "string",
@@ -1114,6 +1792,17 @@
             "now",
             "redirect"
           ]
+        },
+        "attachments": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": "Ids from idx_my_attachments: pictures and files the person gave THIS chat. The target gets them as if the person had attached them there. Never a file path."
         },
         "idempotencyKey": {
           "description": "Any unique text. Repeating a call with the same key returns the first answer and does nothing again.",

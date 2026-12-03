@@ -23,7 +23,7 @@ describe('migration v42 (IDX-729)', () => {
 
 const MIN = 60_000;
 
-function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean; agentGone?: (cli: string) => boolean; agentOff?: (cli: string) => boolean } = {}) {
+function setup(opts: { started?: OrchestrationDeps['started']; cap?: number; on?: boolean; accounts?: GateAccount[]; failCreate?: boolean; work?: OrchestrationDeps['work']; brief?: (mainId: string) => string; antigravity?: (mainId: string) => boolean; agentGone?: (cli: string) => boolean; agentOff?: (cli: string) => boolean } = {}) {
   const db = new Database(':memory:');
   for (const m of migrations) db.exec(m);
   let t = 1_000_000;
@@ -32,7 +32,8 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
   const posted: Message[] = [];
   const changed: string[] = [];
   const interrupted: string[] = [];
-  const created: Array<{ kind: SessionKind; profileId: string; permissionMode: string; projectId: string; meteredConsent: boolean }> = [];
+  const created: Array<{ kind: SessionKind; profileId: string; permissionMode: string; projectId: string; meteredConsent: boolean; effort?: string | undefined }> = [];
+  const sentImages: Array<string[] | undefined> = [];
   const sent: Array<[string, string]> = [];
   let n = 0;
   const mk = (id: string, patch: Partial<Session> = {}): Session => {
@@ -49,15 +50,16 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     recent: (id) => rows.get(id) ?? [],
     createChild: async (p) => {
       if (opts.failCreate) throw new Error('Claude Code is not installed');
-      created.push({ kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, projectId: p.projectId, meteredConsent: p.meteredConsent });
+      created.push({ kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, projectId: p.projectId, meteredConsent: p.meteredConsent, ...(p.effort ? { effort: p.effort } : {}) });
       return mk(`child${++n}`, { kind: p.kind, profileId: p.profileId, permissionMode: p.permissionMode, title: p.title });
     },
-    send: async (id, text) => { sent.push([id, text]); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
+    send: async (id, text, images) => { sent.push([id, text]); sentImages.push(images); mk(id, { ...sessions.get(id)!, status: 'working', lastEventAt: t }); },
     interrupt: async (id) => { interrupted.push(id); },
     accounts: () => accounts,
     post: (_m, message) => { posted.push(message); },
     changed: (m) => { changed.push(m); },
     ...(opts.brief ? { brief: opts.brief } : {}),
+    ...(opts.started ? { started: opts.started } : {}),
     ...(opts.antigravity ? { antigravity: opts.antigravity } : {}),
     ...(opts.agentGone ? { agentGone: opts.agentGone } : {}),
     ...(opts.agentOff ? { agentOff: opts.agentOff } : {}),
@@ -71,7 +73,7 @@ function setup(opts: { cap?: number; on?: boolean; accounts?: GateAccount[]; fai
     mk(id, { ...sessions.get(id)!, status });
     svc.statusChanged(id, status);
   };
-  return { svc, db, posted, changed, interrupted, created, sent, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
+  return { svc, db, posted, changed, interrupted, created, sent, sentImages, sessions, rows, finish, mk, advance: (ms: number) => { t += ms; } };
 }
 
 const task = (extra: object = {}) => ({ mainId: 'main', task: 'Write the parser tests', cli: 'claude' as const, ...extra });
@@ -87,6 +89,60 @@ describe('OrchestrationService', () => {
     expect(board.rows).toHaveLength(1);
     expect(board.rows[0]).toMatchObject({ state: 'working', cli: 'claude', sessionId: 'child1' });
     expect(h.changed).toContain('main');
+  });
+
+  // IDX-1587 (hand-off): what the lead chose (effort, a stricter mode, pictures and files it was given) reaches the worker's chat, also when the worker waits in the queue first.
+  it('IDX-1587: effort, a stricter mode, pictures and files reach the worker; the mode never exceeds the lead\'s own', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task({ effort: 'high', mode: 'plan', images: ['/img/a.png'], files: ['/docs/My Spec.pdf'] }));
+    expect(h.created[0]).toMatchObject({ permissionMode: 'plan', effort: 'high' });
+    expect(h.sent[0]).toEqual(['child1', 'Write the parser tests\n\n@/docs/My Spec.pdf']);
+    expect(h.sentImages[0]).toEqual(['/img/a.png']);
+    // a mode above the lead's own (accept-edits) is lowered to it
+    await h.svc.delegate(task({ mode: 'bypass' }));
+    h.finish('child1', 'ok');
+    await Promise.resolve();
+    expect(h.created[1]).toMatchObject({ permissionMode: 'accept-edits' });
+  });
+
+  it('IDX-1587: a queued worker keeps what the lead chose until it starts, and a note can carry pictures and files', async () => {
+    const h = setup({ cap: 1 });
+    await h.svc.delegate(task());
+    const q = await h.svc.delegate(task({ effort: 'low', images: ['/img/b.png'], files: ['/docs/x.txt'] }));
+    expect(q.status).toBe('queued');
+    expect(h.created).toHaveLength(1);
+    h.finish('child1', 'ok');
+    await h.svc.pump();
+    expect(h.created[1]).toMatchObject({ effort: 'low' });
+    expect(h.sent.at(-1)).toEqual(['child2', 'Write the parser tests\n\n@/docs/x.txt']);
+    expect(h.sentImages.at(-1)).toEqual(['/img/b.png']);
+    const row = h.svc.board('main').rows.find((r) => r.sessionId === 'child2')!;
+    await h.svc.note(row.childId, 'Also this', { images: ['/img/c.png'], files: ['/docs/y.md'] });
+    expect(h.sent.at(-1)).toEqual(['child2', 'Also this\n\n@/docs/y.md']);
+    expect(h.sentImages.at(-1)).toEqual(['/img/c.png']);
+    await h.svc.note(row.childId, 'Plain');
+    expect(h.sent.at(-1)).toEqual(['child2', 'Plain']);
+    expect(h.sentImages.at(-1)).toBeUndefined();
+  });
+
+  // IDX-1574: the Agents panel reads more per worker: the model that answered, tokens in and out, steps, last activity, effort and the failed run.
+  it('IDX-1574: a worker row carries what its chat reported (model, tokens in and out, steps, last activity, effort, failed run) and nothing it did not', async () => {
+    const h = setup();
+    await h.svc.delegate(task());
+    const quiet = h.svc.board('main').rows[0]!;
+    expect(quiet.tokensIn).toBeUndefined();
+    expect(quiet.steps).toBeUndefined();
+    expect(quiet.failedRun).toBeUndefined();
+    h.mk('child1', { ...h.sessions.get('child1')!, status: 'working', lastEventAt: 1_000_500, chatOptions: { effort: 'high' } });
+    h.rows.set('child1', [
+      { id: 'c-1', sessionId: 'child1', role: 'assistant', ts: 1, parts: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] },
+      { id: 'c-2', sessionId: 'child1', role: 'tool', ts: 2, parts: [{ type: 'tool_result', id: 't1', output: 'ok', isError: false }] },
+      { id: 'c-3', sessionId: 'child1', role: 'assistant', ts: 3, parts: [{ type: 'usage', inputTokens: 1200, outputTokens: 300, durationMs: 10, costUsd: null, totalCostUsd: null, totalTokens: 1500, model: 'model-x' }] },
+      { id: 'c-4', sessionId: 'child1', role: 'assistant', ts: 4, parts: [{ type: 'tool_use', id: 't2', name: 'Bash', input: {} }, { type: 'tool_use', id: 't3', name: 'Bash', input: {} }] },
+      { id: 'c-5', sessionId: 'child1', role: 'tool', ts: 5, parts: [{ type: 'tool_result', id: 't2', output: 'x', isError: true }, { type: 'tool_result', id: 't3', output: 'y', isError: true }] },
+    ] as Message[]);
+    const row = h.svc.board('main').rows[0]!;
+    expect(row).toMatchObject({ tokensIn: 1200, tokensOut: 300, steps: 3, failedRun: 2, model: 'model-x', effort: 'high', lastActivityAt: 1_000_500 });
   });
 
   // Ticket 1384: a lead asks for a worker on an agent that is not installed on this Mac: nothing is made, the lead hears why in one line.
@@ -413,5 +469,41 @@ describe('work comes back (IDX-1286)', () => {
     expect(h.svc.board('missing')).toMatchObject({ via: 'tools', cannot: null });
     const agy = setup({ antigravity: () => true });
     expect(agy.svc.board('main')).toMatchObject({ via: 'hand', cannot: LEAD.cannotAntigravity });
+  });
+});
+
+describe('IDX-1587 finish: a worker\'s work item (the started hook)', () => {
+  it('tells the host the moment the worker\'s chat exists: its chat, project, the task and the item it was asked to join', async () => {
+    const seen: Array<{ mainId: string; sessionId: string; projectId: string; task: string; itemId: string | null }> = [];
+    const { svc } = setup({ started: (e) => { seen.push({ mainId: e.mainId, sessionId: e.sessionId, projectId: e.projectId, task: e.task, itemId: e.itemId }); } });
+    await svc.delegate(task());
+    await svc.delegate(task({ task: 'Second', itemId: 'item-9' }));
+    expect(seen).toEqual([
+      { mainId: 'main', sessionId: 'child1', projectId: 'p1', task: 'Write the parser tests', itemId: null },
+      { mainId: 'main', sessionId: 'child2', projectId: 'p1', task: 'Second', itemId: 'item-9' },
+    ]);
+  });
+
+  it('a queued worker is told when it starts, with the item asked for at the time', async () => {
+    const seen: string[] = [];
+    const { svc, finish } = setup({ cap: 1, started: (e) => { seen.push(`${e.sessionId}:${e.itemId}`); } });
+    await svc.delegate(task({ itemId: 'a' }));
+    const queued = await svc.delegate(task({ task: 'Waits', itemId: 'b' }));
+    expect(queued.status).toBe('queued');
+    expect(seen).toEqual(['child1:a']);
+    finish('child1', 'done');
+    await svc.pump();
+    expect(seen).toEqual(['child1:a', 'child2:b']);
+  });
+
+  it('a rerun joins the same item; a hook that throws never stops the start', async () => {
+    const seen: Array<string | null> = [];
+    const { svc, sent } = setup({ started: (e) => { seen.push(e.itemId); throw new Error('boom'); } });
+    const first = await svc.delegate(task({ itemId: 'a' }));
+    expect(sent).toHaveLength(1);
+    const childId = (first as { row: { workerId?: string; childId?: string } }).row.childId ?? (first as { row: { workerId?: string } }).row.workerId!;
+    await svc.rerun(childId);
+    expect(seen).toEqual(['a', 'a']);
+    expect(sent).toHaveLength(2);
   });
 });

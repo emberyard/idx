@@ -39,6 +39,7 @@ import { protocolModule } from './protocol-import.mjs';
 import { size as TOKEN_SIZE } from '../../packages/tokens/src/tokens.ts';
 // IDX-1433: config-settings-look.ts imports `./x.js` neighbours, which plain Node cannot resolve (a static import crashed this harness).
 const { SETTINGS_LOOK, lookLabelOf } = await protocolModule('config-settings-look');
+const { TRAFFIC_LIGHTS } = await protocolModule('config-desktop');
 
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
@@ -218,6 +219,30 @@ const SCREEN_REPEATS = `(() => {
 })()`;
 
 /** IDX-230: nothing in the sidebar runs past its right edge, and no row's trailing time is cut ("2h" read "2l"). */
+/**
+ * Ticket 1576: GEOMETRY ONLY (a hidden scratch window draws no native buttons, so their real position is not seen here): the buttons' box is known
+ * from TRAFFIC_LIGHTS. Where a header row reserves the inset, the first control starts at least the standard gap after the green button, the
+ * row's controls share one centre line (within 1 px, in points), and the sidebar band and the header share the same centre.
+ */
+const TRAFFIC_AUDIT = `(() => {
+  const L = ${JSON.stringify(TRAFFIC_LIGHTS)}; const zoom = outerWidth / innerWidth; const out = [];
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const centres = [];
+  for (const inset of document.querySelectorAll('[data-traffic-inset]')) {
+    const row = inset.parentElement; if (!row || !vis(row)) continue;
+    const rr = row.getBoundingClientRect(); const rs = getComputedStyle(row); const pt = parseFloat(rs.paddingTop) || 0; const content = rr.height - pt - (parseFloat(rs.paddingBottom) || 0) - (parseFloat(rs.borderBottomWidth) || 0); const rowC = (rr.top + pt + content / 2) * zoom; centres.push(rowC);
+    const need = L.x + L.width + L.gapAfter;
+    const controls = [...row.querySelectorAll('button, [role=button], a[href]')].filter((e) => vis(e) && !e.closest('[aria-hidden=true]'));
+    const first = controls.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0];
+    if (first && first.getBoundingClientRect().left * zoom < need - 1) out.push('first control starts at ' + Math.round(first.getBoundingClientRect().left * zoom * 10) / 10 + ' pt, needs >= ' + need);
+    if (inset.getBoundingClientRect().width * zoom < need - 1) out.push('inset ' + Math.round(inset.getBoundingClientRect().width * zoom * 10) / 10 + ' pt < ' + need);
+    for (const c of controls) { const r = c.getBoundingClientRect(); const d = Math.abs((r.top + r.height / 2) * zoom - rowC); if (d > 1) out.push((c.getAttribute('aria-label') || c.tagName) + ' centre off by ' + Math.round(d * 10) / 10 + ' pt'); }
+  }
+  const header = document.querySelector('header[role=banner]');
+  if (header && vis(header) && centres.length) { const r = header.getBoundingClientRect(); const d = Math.abs((r.top + r.height / 2) * zoom - centres[0]); if (d > 1) out.push('header centre differs from the button row by ' + Math.round(d * 10) / 10 + ' pt'); }
+  return out;
+})()`;
+
 const SIDEBAR_EDGE = `(() => {
   const nav = document.querySelector('nav[aria-label=Sidebar]'); if (!nav) return [];
   const edge = nav.getBoundingClientRect().right; const out = [];
@@ -403,12 +428,15 @@ try {
   step('repeat audit self-test');
   // IDX-230 self-test: the repeat audit must see a repeat. Two copies of one phrase are put into the top bar and the composer of the
   // real chat view; REPEATS has to name it (and name nothing before). Otherwise a quietly broken audit would pass every screen.
-  await reset(); await openChat('chat-claude');
-  const before = await M.eval(REPEATS);
-  await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
-  const probed = await M.eval(REPEATS);
-  await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
-  check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
+  // IDX-1609 (QA-19): a failing (or throwing) self-test is ONE failed check; the matrix and the drag sweep still run and report their own results.
+  try {
+    await reset(); await openChat('chat-claude');
+    const before = await M.eval(REPEATS);
+    await M.eval(`for (const sel of ['header[role=banner]', '[data-testid=composer-slot]']) { const s = document.createElement('span'); s.dataset.probe = '1'; s.textContent = 'Personal probe account'; s.style.cssText = 'position:absolute;left:4px;top:4px'; document.querySelector(sel).appendChild(s); }`);
+    const probed = await M.eval(REPEATS);
+    await M.eval(`document.querySelectorAll('[data-probe]').forEach((e) => e.remove())`);
+    check('repeat audit self-test: clean chat has no repeat, a planted duplicate is named', before.length === 0 && probed.some((x) => x.startsWith('Personal probe account x2')), { before, probed });
+  } catch (e) { check('repeat audit self-test: ran to the end', false, String(e?.stack ?? e).slice(0, 400)); }
   const all = {};
   const focusAll = {};
   const agg = (globalThis.__agg = {});
@@ -447,6 +475,8 @@ try {
               // what is painted at the window's left edge, mid-height (a small widget there was reported: is it ours?)
               (repeatsReport[`${screen}`] ??= {})[`${id} left-edge`] = await M.eval(`[[5, innerHeight / 2], [5, innerHeight * 0.4], [2, innerHeight / 2]].map(([x, y]) => document.elementsFromPoint(x, y).map((e) => e.tagName.toLowerCase() + (e.getAttribute('aria-label') ? '[' + e.getAttribute('aria-label') + ']' : '') + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : '')).slice(0, 5))`).catch(() => []);
             }
+            const trafficFindings = await M.eval(TRAFFIC_AUDIT).catch((e) => [`traffic audit failed: ${e}`]);
+            if (trafficFindings.length) layout.push(`traffic lights (geometry only): ${trafficFindings.slice(0, 3).join('; ')}`);
             const edge = await M.eval(SIDEBAR_EDGE).catch((e) => [`sidebar edge audit failed: ${e}`]);
             if (edge.length) layout.push(`sidebar: ${edge.slice(0, 2).join('; ')}`);
             if (flag('--focus')) { const nofocus = await M.eval(FOCUS_AUDIT).catch((e) => [`focus audit failed: ${e}`]); if (nofocus.length) { focusAll[`${id} ${screen}`] = nofocus; layout.push(`focus: ${nofocus.length} control(s) show nothing on keyboard focus: ${nofocus.slice(0, 3).join(', ')}`); } }
@@ -506,6 +536,18 @@ try {
     }
     await click('^Back to chats$');
     check('narrow Settings: Back to chats leaves no drawer open over the chat', await hold('drawers stay closed', async () => !(await navUp('Sidebar')) && !(await navUp('Settings')), 800));
+    await reset();
+  }
+  // ticket 1577: Settings is a page in the content area. At a wide size the main sidebar stays beside it, the section list is a column inside
+  // the content sheet, and a click on a chat row in the sidebar leaves Settings for that chat.
+  if (OTHER_SECTIONS && SHARD_I !== 2 && (!ONLY_SCREENS || ONLY_SCREENS.includes('settings-drawer'))) {
+    await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:1440,height:900})`); await sleep(700);
+    await reset(); await key(',', 'metaKey: true,');
+    await until('settings nav in content', () => M.eval(`!!document.querySelector('[data-sheet] [data-testid=settings-nav]')`), 4000);
+    const facts = await M.eval(`(() => { const sb = document.querySelector('nav[aria-label=Sidebar]'); const sheet = document.querySelector('[data-sheet]'); const nav = document.querySelector('[data-testid=settings-nav]'); const r = (e) => e?.getBoundingClientRect(); return { sidebarW: r(sb)?.width ?? 0, navInSheet: !!sheet?.contains(nav), navLeftOfPage: (r(nav)?.right ?? 0) <= (r(document.querySelector('[data-testid=settings-column]'))?.left ?? 0) + 1, pressed: document.querySelector('[data-testid=settings-button]')?.getAttribute('aria-pressed') }; })()`);
+    check('wide Settings: the main sidebar stays, the section list is inside the content sheet, the foot icon is active', facts.sidebarW > 100 && facts.navInSheet && facts.navLeftOfPage && facts.pressed === 'true', facts);
+    const left = await M.eval(`(() => { const row = document.querySelector('nav[aria-label=Sidebar] [data-session-id], nav[aria-label=Sidebar] [data-chat-row]'); if (!row) return 'no-row'; (row.querySelector('button, [role=button]') ?? row).click(); return 'clicked'; })()`);
+    if (left === 'clicked') check('wide Settings: a chat row in the sidebar leaves Settings', await until('settings left', () => M.eval(`!document.querySelector('[data-settings-page]')`), 3000).then(() => true).catch(() => false));
     await reset();
   }
   if (flag('--matrix-only') || SHARD_I === 1) throw MATRIX_ONLY;
@@ -940,8 +982,8 @@ try {
     const btnState = () => M.eval(`document.querySelector('[data-placement]')?.dataset.chatWidth ?? 'none'`);
     const pick = async (label) => {
       await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(350);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+      await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))?.click()`); await sleep(300);
       const r = await M.eval(`(() => { const mi = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox], [role=menu] [role=menuitem]')].find((x) => new RegExp('^' + ${JSON.stringify(label)}).test(x.innerText.trim())); mi?.click(); return !!mi; })()`);
       await sleep(350); return r;
     };
@@ -970,8 +1012,8 @@ try {
     check(`width control: the palette command "Chat width: Wide" applies the Wide clamp (up to ${CHAT_WIDTH.wideMax}px), or the chat area when narrower`, (await btnState()) === 'wide' && Math.abs((await logW()) - autoColPx(await availW(), 'wide')) <= 1, { state: await btnState(), log: await logW() });
     // chat menu entry
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`); await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
-    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
+    await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
+    const inMenu = await M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => /^Chat width/.test(x.innerText.trim()))`);
     check('width control: the chat menu ▸ More has a Chat width entry', inMenu);
     await key('Escape'); await sleep(200);
     // another project keeps its own (default) width; this one is remembered after a reload

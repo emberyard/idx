@@ -91,7 +91,7 @@ describe('AgyStreamDriver (fake agy replaying the stream-json fixture)', () => {
     expect(t.driver.providerSessionId).toBe(`agy:${CID}`)
     expect(t.providers).toContain(`agy:${CID}`)
     await until(() => t.parts().some((p) => p.type === 'usage'), 'usage')
-    expect(t.parts().find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 1200, outputTokens: 8, costUsd: 0 })
+    expect(t.parts().find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 1200, outputTokens: 8, costUsd: null, totalCostUsd: null })
   })
 
   it('renders a write as a Write tool step, snapshots before it, and reports the file change', async () => {

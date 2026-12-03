@@ -1,4 +1,4 @@
-import { MID_RUN, SENDING, sendingCopyFor } from '#config';
+import { COMPACT_ROW, MID_RUN, SENDING, sendingCopyFor } from '#config';
 import { useToasts } from '../ui/Toast';
 import { act, cleanup, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,10 @@ describe('ticket 199: a queued message says where it is', () => {
   it('sent into the running turn: Claude will see it at its next step', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'next', heldBy: 'cli' })]) });
     expect(stateLine()).toBe(sendingCopyFor('claude').state.sent);
+  });
+  it('IDX-1564: while the conversation is compacting a queued message says it waits for that, not "Sending now"', () => {
+    renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'now', heldBy: 'cli' })], { activity: { s1: { kind: 'compacting' } } }) });
+    expect(stateLine()).toBe(COMPACT_ROW.queuedBehind);
   });
   it('Send now: sending now, Claude takes it next', () => {
     renderWithIdx(<Transcript sessionId="s1" />, { state: state([prompt, queued({ queuedAs: 'now', heldBy: 'cli' })]) });

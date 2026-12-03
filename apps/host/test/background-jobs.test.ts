@@ -1,3 +1,4 @@
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { describe, expect, it } from 'vitest';
 import { Message as MessageSchema, type Message } from '@idx/protocol/schemas';
 import type { JobCpuRow } from '@idx/protocol/jobs';
@@ -269,6 +270,38 @@ describe('IDX-699 running count (keeps the Mac awake)', () => {
   });
 });
 
+describe('IDX-1587 what counts as running', () => {
+  const mk = (alivePids: Set<number>, clock: { t: number }) => {
+    const stored = new Map<string, Message>();
+    const jobs = new BackgroundJobs({
+      now: () => clock.t, put: (_s, m) => { stored.set(m.id, m); }, folder: () => '/w', getMessage: (id) => stored.get(id), recentMessages: () => [],
+      onEnded: () => undefined, log: () => undefined, changed: () => undefined, isLive: () => true, alive: (pid) => alivePids.has(pid),
+      setInterval: () => 1, clearInterval: () => undefined,
+    });
+    const task = (id: string) => MessageSchema.parse({ id: `m-${id}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_bash', description: 'd', status: 'running', background: true, startedAt: 1 }] });
+    return { jobs, task };
+  };
+  it('an SDK job seen lately is live; unconfirmed for a while it is a leftover; for a day it is stale. Neither of the last two is live', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock);
+    jobs.observe('s1', task('a'));
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 1, leftover: 0, stale: 0, helpers: 0 });
+    clock.t += MASTER_CHAT.unconfirmedJobMs + 1;
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 1, stale: 0, helpers: 0 });
+    clock.t += MASTER_CHAT.staleAfterMs;
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 0, leftover: 0, stale: 1, helpers: 0 });
+  });
+  it('IDX-1620: a live sub-agent (task_type local_agent) is counted as a helper, a shell as a job', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock);
+    const agent = (id: string) => MessageSchema.parse({ id: `m-${id}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_agent', description: 'd', status: 'running', background: true, startedAt: 1 }] });
+    jobs.observe('s1', task('sh'));
+    jobs.observe('s1', agent('ag1'));
+    jobs.observe('s1', agent('ag2'));
+    expect(jobs.runningBySession().get('s1')).toEqual({ live: 3, leftover: 0, stale: 0, helpers: 2 });
+  });
+});
+
 describe('IDX-1410 the full log for Details', () => {
   it('`full` reads the same job file under the same rules: blank lines kept, \\r progress shown as its last state, and says when only the end was read', async () => {
     const out = '/private/tmp/claude-501/x/tasks/b85740z0m.output';
@@ -310,5 +343,47 @@ describe('IDX-1410 the full log for Details', () => {
     r.jobs.tick();
     expect(r.task('detached-tu61-0')?.status).toBe('completed');
     expect(r.jobs.tail('s1', 'detached-tu61-0', true)).toEqual({ lines: ['one', 'two'] });
+  });
+});
+
+describe('IDX-1604 the running list reads the watcher', () => {
+  const mk = (alivePids: Set<number>, clock: { t: number }, live = true) => {
+    const stored = new Map<string, Message>();
+    const jobs = new BackgroundJobs({
+      now: () => clock.t, put: (_s, m) => { stored.set(m.id, m); }, folder: () => '/w', getMessage: (id) => stored.get(id), recentMessages: () => [],
+      onEnded: () => undefined, log: () => undefined, changed: () => undefined, isLive: () => live, alive: (pid) => alivePids.has(pid),
+      setInterval: () => 1, clearInterval: () => undefined,
+    });
+    const task = (id: string, extra: Record<string, unknown> = {}) => MessageSchema.parse({ id: `m-${id}`, sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'task', taskId: id, taskType: 'local_bash', description: 'npm run dev', purpose: 'Start the dev server', status: 'running', background: true, startedAt: 500, tokens: 1200, ...extra }] });
+    return { jobs, task };
+  };
+
+  it('snapshot: an SDK task seen lately is proven with its plain name, start and tokens; unseen for a while it is a record only; a helper is told apart', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock);
+    jobs.observe('s1', task('a'));
+    jobs.observe('s1', task('h', { taskType: 'local_agent', purpose: undefined, description: 'Explore the repo' }));
+    const snap = () => jobs.snapshot();
+    expect(snap().find((j) => j.id === 'a')).toMatchObject({ kind: 'sdk', helper: false, name: 'Start the dev server', startedAt: 500, tokens: 1200, proven: true, sessionId: 's1' });
+    expect(snap().find((j) => j.id === 'h')).toMatchObject({ helper: true, name: 'Explore the repo' });
+    clock.t += MASTER_CHAT.unconfirmedJobMs + 1;
+    expect(snap().every((j) => !j.proven)).toBe(true);
+  });
+
+  it('snapshot: a task of a chat whose CLI is gone is a record only (the leftover that used to show as live work)', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock, false);
+    jobs.observe('s1', task('a'));
+    expect(jobs.snapshot()).toEqual([expect.objectContaining({ id: 'a', proven: false })]);
+  });
+
+  it('clearRecord removes a stale SDK record and nothing else; an unknown id is refused; the list no longer has it', () => {
+    const clock = { t: 1_000 };
+    const { jobs, task } = mk(new Set(), clock, false);
+    jobs.observe('s1', task('a'));
+    expect(jobs.clearRecord('nope')).toBe(false);
+    expect(jobs.clearRecord('a')).toBe(true);
+    expect(jobs.snapshot()).toEqual([]);
+    expect(jobs.runningBySession().size).toBe(0);
   });
 });

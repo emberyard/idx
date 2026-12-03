@@ -33,6 +33,8 @@ const PREFS = opt('prefs');
 // IDX-1537: `--sidebar=<px>` sets the sidebar width for the pictures; `--limit` seeds an account at 15% left so the Activity icon shows its dot.
 const SIDEBAR_W = opt('sidebar') ? Number(opt('sidebar')) : null;
 const SEED_LIMIT = args.includes('--limit');
+// IDX-1580: `--quickchats=<n>` seeds n more chats with no project.
+const QUICK_N = Number(opt('quickchats') ?? 0);
 const SIZES = opt('sizes')?.split(',').map((t) => t.split('x').map(Number));
 const DIR = mkdtempSync(join(tmpdir(), 'idx-sidebar-scratch-'));
 const PORTS = await livePorts(['cdp', 'inspector']);
@@ -87,6 +89,13 @@ async function seed() {
     mkdirSync(path, { recursive: true });
     db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, ?, ?, 'sandbox', ?, ?, 0, 0, 0, 1)`).run(i, q, path, now - H, now - H);
     sess(u(Number(i.slice(-2)) + 20), i, q, H);
+  }
+  for (let k = 0; k < QUICK_N; k++) {
+    const i = u(5000 + k);
+    const path = join(DIR, 'sandboxes', i);
+    mkdirSync(path, { recursive: true });
+    db.prepare(`INSERT INTO projects (id, name, path, kind, created_at, last_opened_at, pinned, archived, auto_named, quick) VALUES (?, ?, ?, 'sandbox', ?, ?, 0, 0, 0, 1)`).run(i, `Chat ${k + 1}`, path, now - H - k * 60_000, now - H - k * 60_000);
+    sess(u(9000 + k), i, `Chat ${k + 1}: ${['Name a theme', 'Quick regex question', 'Why is the build slow', 'Draft the launch email'][k % 4]}`, H + k * 60_000);
   }
   db.close();
   return { alpha, beta, gamma, delta, eps };
@@ -191,8 +200,19 @@ try {
     log(`shots in ${OUT}`);
   } else {
     // 1. sections
+    await C.eval(`window.__idxTest.prefs.getState().update({ chatListPerProject: 10 })`); // IDX-1593: the list caps at 4 rows now; the seed has more
     // IDX-1433: design v5 has no Needs you section and no "This project" section in a main window: a pinned chat is listed once in Pinned (all projects), then Projects (every open project, the one in front included), then Chats.
-    check('sections in order: Pinned, Projects, Chats (no Needs you or This project section)', JSON.stringify(await sections(C)) === JSON.stringify(['pinned', 'other-projects', 'quick-chats']), await sections(C));
+    // ticket 1563: one column, no switch: Needs you only while a chat waits, then Pinned, then the Chats section, then the Projects section (each folds, remembered).
+    check('no Chats | Projects switch', await C.eval(`!document.querySelector('[data-testid=sidebar-switch], [data-testid=sidebar-switch-chats], [data-testid=sidebar-switch-projects]')`), null);
+    check('One column: Pinned, then Chats, then Projects (no This project section)', JSON.stringify((await sections(C)).filter((x) => x !== 'needs-you')) === JSON.stringify(['pinned', 'quick-chats', 'other-projects']), await sections(C));
+    check('Chats: the chats with no project in one list under a folding header with an All action', await C.eval(`!!document.querySelector('[data-section-id=chats] [data-section-toggle]') && !!document.querySelector('[data-section-id=chats] [data-testid=chats-head-all-chats]') && document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await sections(C));
+    // Each section folds and remembers; folding Projects lets Chats fill the column, and the folded header is one line.
+    await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
+    await until('projects folded', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false'`), 4000).catch(() => null);
+    await until('project rows hidden', () => C.eval(`![...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].some((e) => e.getBoundingClientRect().height > 0)`), 4000).catch(() => null); // IDX-1593: the fold animates
+    check('Projects folded: one header line, Chats still listed', await C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'false' && ![...document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]')].some((e) => e.getBoundingClientRect().height > 0) && /* IDX-1593: a folded section keeps its rows in the page, hidden */ document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 1`), await C.eval(`({ exp: document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded'), rows: document.querySelectorAll('[data-sidebar-section=other-projects] [data-project-row]').length, quick: document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length, sections: [...document.querySelectorAll('[data-sidebar-section]')].map((e) => e.getAttribute('data-sidebar-section')) })`));
+    await C.eval(`document.querySelector('[data-section-toggle=projects]')?.click()`);
+    await until('projects open', () => C.eval(`document.querySelector('[data-section-toggle=projects]')?.getAttribute('aria-expanded') === 'true'`), 4000).catch(() => null);
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.alpha)}, true); return 1`);
     await until('alpha chats listed', () => C.eval(`!!document.querySelector('[data-project-row="${ids.alpha}"] [data-chat-row]')`), 5000).catch(() => undefined);
     const pinnedRows = await C.eval(`[...document.querySelectorAll('[data-sidebar-section=pinned] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))`);
@@ -240,9 +260,10 @@ try {
     await T(C, `s.actions.toggleExpanded(${JSON.stringify(ids.beta)}, true); return 1`);
     check('a waiting chat is counted on the sidebar Inbox icon and is a row with the needs mark under its own project (no Needs you section)', await until('counted', async () => {
       const bellCount = await C.eval(`document.querySelector('[data-testid=nav-inbox] [data-nav-count]')?.getAttribute('data-nav-count') ?? ''`);
-      const mark = await C.eval(`document.querySelector('[data-project-row="${ids.beta}"] [data-chat-row="${waitId}"] [data-row-mark-kind=needs]')?.getAttribute('aria-label') ?? ''`);
+      // IDX-1593: ticket 1563 brought the Needs you section back (only while a chat waits): the chat is a row there (and under its project when that project is open).
+      const mark = await C.eval(`document.querySelector('[data-chat-row="${waitId}"] [data-row-mark-kind=needs]')?.getAttribute('aria-label') ?? ''`);
       const section = (await sections(C)).includes('needs-you');
-      return bellCount === '1' && mark && !section ? true : null;
+      return bellCount === '1' && mark && section ? true : null;
     }, 5000).catch(() => false));
     await T(C, `return s.actions.openChat(${JSON.stringify(ids.beta)}, ${JSON.stringify(waitId)}).then(() => 1)`);
     check('opening that chat brings its project to the front', await until('open', () => T(C, `return s.getState().activeProjectId === ${JSON.stringify(ids.beta)}`), 8000).catch(() => false));
@@ -275,10 +296,11 @@ try {
     const before = await chatsOf(C, `chats:${ids.alpha}:recent`);
     await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000003"] button[aria-label="Chat actions"]')?.click()`);
     await sleep(300);
-    await clickText(C, '[role=menuitem]', '^More$');
-    await until('row menu', () => C.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
-    check('the row menu keeps Move to top / up / down under More, and the plain Archive action is not in that list (the put-away submenu is)', await C.eval(`(() => { const menu = [...document.querySelectorAll('[role=menu]')].at(-1); if (!menu) return false; const t = [...menu.querySelectorAll('[role=menuitem]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)) && ![...menu.querySelectorAll('[role=menuitem]')].some((e) => /^Archive/.test(e.innerText) && !e.querySelector('.lucide-chevron-right')); })()`), await C.eval(`[...([...document.querySelectorAll('[role=menu]')].at(-1)?.querySelectorAll('[role=menuitem]') ?? [])].map((e) => e.innerText.replace(/\\s+/g, ' '))`));
-    await clickText(C, '[role=menuitem]', '^Move to top');
+    // IDX-1600: the row menu is the short one (10 top rows) and ends in All actions...; Move to top / up / down are rows of the palette it opens.
+    await clickText(C, '[role=menuitem]', '^All actions');
+    await until('row palette', () => C.eval(`!![...document.querySelectorAll('[role=option]')].find((e) => /^Move to top/.test(e.innerText))`), 4000);
+    check('the row menu ends in All actions..., which lists Move to top / up / down; the plain Archive action is not in the short list (the put-away submenu is)', await C.eval(`(() => { const t = [...document.querySelectorAll('[role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); return t.some((x) => /^Move to top/.test(x)) && t.some((x) => /^Move up/.test(x)) && t.some((x) => /^Move down/.test(x)); })()`), await C.eval(`[...document.querySelectorAll('[role=option]')].slice(0, 40).map((e) => e.innerText.replace(/\\s+/g, ' '))`));
+    await clickText(C, '[role=option]', '^Move to top');
     const afterTop = await until('moved', async () => { const o = await chatsOf(C, `chats:${ids.alpha}:recent`); return o[0] === '00000000-0000-4000-8000-000000000003' ? o : null; }, 4000).catch(() => null);
     check('Move to top puts the chat first and the others keep their order', JSON.stringify(afterTop) === JSON.stringify(['00000000-0000-4000-8000-000000000003', ...before.filter((x) => x !== '00000000-0000-4000-8000-000000000003')]), { before, afterTop });
     await C.eval(`document.querySelector('[data-chat-row="00000000-0000-4000-8000-000000000004"] button').focus()`);
@@ -417,7 +439,7 @@ try {
     // IDX-1433: a drag that ends outside the window pops the project out into its own window (main reads the real cursor, which is wherever the machine's pointer is during a run), so that project is in another window after the relaunch; the order of the projects that stay in this window is what must be remembered.
     const keptBefore = orderBefore.side.filter((id) => orderAfter.side.includes(id));
     check('4c after a relaunch the project order in the sidebar is still there', keptBefore.length >= 4 && JSON.stringify(orderAfter.side) === JSON.stringify(keptBefore), { orderBefore, orderAfter });
-    check('after a relaunch Recents still lists the chats with no project', await C.eval(`document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 2`));
+    check('after a relaunch the Chats section still lists the chats with no project', await until('chats section', () => C.eval(`document.querySelectorAll('[data-sidebar-section=quick-chats] [data-quick-chat]').length >= 2`), 4000).then(() => true, () => false));
     // IDX-1433: the fold-of-the-whole-Projects-section save and relaunch checks are retired with the fold itself (see section 3).
 
     // 7. closing a project tab stops its idle chats (ticket 299); the thread stays

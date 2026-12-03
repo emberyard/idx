@@ -74,7 +74,7 @@ export function line(name, ok, ms, fix) {
 }
 
 /**
- * IDX-1207: every job of .github/workflows/ci.yml and the local step that reproduces it. A test keeps the keys equal to the jobs in ci.yml,
+ * IDX-1207: every job of .github/workflows-mac/ci.yml and the local step that reproduces it. A test keeps the keys equal to the jobs in ci.yml,
  * so a new CI job cannot be added without deciding what `check:pr` does about it. `local` is a plain-words pointer into check-pr.mjs.
  */
 export const CI_JOBS = {

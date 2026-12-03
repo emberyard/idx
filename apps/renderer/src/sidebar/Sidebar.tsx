@@ -3,7 +3,7 @@ import { useProjectCardsSync } from '../projects/cards';
 import { hintShortcut } from '../keys/hints';
 import { APP_MEMORY, keysFor, PHONE_ENTRY, SIDEBAR_FOOTER, SIDEBAR_LAYOUT, SIDEBAR_NAV, shortcutInfo } from '#config';
 
-import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, LayoutList, Plus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
+import { Bell, BookOpen, ChevronDown, CircleAlert, Gauge, MessageSquarePlus, Search, Settings, Smartphone, SquarePen } from 'lucide-react';
 import type React from 'react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useArchive } from '../archive/useArchive';
@@ -26,11 +26,15 @@ import { SidebarHold, useSidebarHold } from './stableOrder';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
 import { TurnFilter, TurnReminders } from './TurnFilter';
+import { NeedsYouSection } from './NeedsYouSection';
+import { AppMasterRow } from '../master/AppMasterRow';
+import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
 import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { NestEngine } from './NestRows';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
+import { RunWatchEngine } from '../runwatch/RunWatchEngine';
 import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
 import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
@@ -74,9 +78,13 @@ export function Sidebar() {
   const stillHere = useIdx((s) => last !== null && s.windowProjectIds.includes(last) && isListedProject(s.projects[last]));
   const current = inFront ?? (stillHere ? last : null);
   const onProjects = useIdx((s) => s.view === 'projects');
+  // ticket 1563: one column, two sections. The chat in front opens its folded section once (never stored); a window of one project has no sections.
+  useFrontChatOpensSection();
   const onActivity = useIdx((s) => s.view === 'activity');
   const onMemory = useIdx((s) => s.view === 'memory');
   const onDevices = useIdx((s) => s.view === 'settings' && s.settingsSection === 'phone');
+  // ticket 1577: Settings opens in the content area beside this sidebar, so its foot icon shows as the active one (the phone icon has the Phone page).
+  const onSettings = useIdx((s) => s.view === 'settings' && s.settingsSection !== 'phone');
   const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
   // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
@@ -110,19 +118,19 @@ export function Sidebar() {
             {/* ticket 1388: New chat is always the start screen the app opens on (no project, with Recent), the same as ⌘N and the rail button; a project's own
                 row starts a chat in it. */}
             {/* Design v5: three rows, one look. New chat reads in the full ink and carries its key; the project in front is where it starts (ticket 886, 1162). */}
-            <NavItem roving strong testId="sidebar-new-chat" icon={<Plus aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
+            <NavItem roving strong testId="sidebar-new-chat" icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="New chat" keys={keysFor('chat.new')} current={onNewChat}
               onClick={() => { void actions.newChat(); const k = keysFor('chat.new'); if (k) hintShortcut(k, 'New chat'); }} />
             <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
               onClick={() => store.setState({ paletteOpen: true })} />
-            {/* Owner pick (27 Nov): the top is New chat, Search and Projects. Inbox and Activity are icons in the foot, each one entry. */}
-            <NavItem roving testId="nav-projects" icon={<LayoutList aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={shortcutInfo('projects.go').label}
-              keys={keysFor('projects.go')} hideKey current={onProjects} onClick={() => actions.openProjects()} />
+            {/* ticket 1563: the top is New chat and Search; the Projects page link is in the Projects section's header (⌘0 and ⌘K still open the page). Inbox and Activity are icons in the foot. */}
+            <AppMasterRow />
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
         {showFilter ? <TurnFilter /> : <TurnReminders />}
         <ObserverEngine />
         <SupervisorEngine />
+        <RunWatchEngine />
         <FrecencyEngine />
         <NestEngine />
         {/* ticket 82: rows scrolled under New chat / Projects fade out instead of showing half a row under a hard edge. */}
@@ -130,6 +138,8 @@ export function Sidebar() {
           // ticket 1164 (K2): under 16rem (the narrow window's sidebar) a chat nested under a project moves 16 px right instead of 24, so a title keeps its room.
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
           {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
+          {/* ticket 1563: Needs you stays at the top on both sides. */}
+          {turnFiltered || focused ? null : <NeedsYouSection />}
           {turnFiltered ? null : <PinnedSection />}
           {turnFiltered ? null : <UserSections />}
           {turnFiltered ? <TurnList /> : null}
@@ -143,13 +153,7 @@ export function Sidebar() {
                 <EmptyChatsOffer />
               </>
             ) : (
-              <>
-                {/* Design v5: Projects (every open project is one row: its chevron and name; the one with the chat on screen is open), then Recents (chats with no project), then the one muted "All chats · N" row. */}
-                <OtherProjects currentId={null} labelled />
-                <ChatsList labelled />
-                {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
-                <EmptyChatsOffer />
-              </>
+              <ColumnSections />
             )}
           </div>
         </div>
@@ -171,7 +175,7 @@ export function Sidebar() {
             </IconButton>
           </Tooltip>
           <Tooltip label={build ? SIDEBAR_FOOTER.settingsWithBuild(build) : SIDEBAR_FOOTER.settings} keys={keysFor('settings.open')}>
-            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" onClick={() => actions.openSettings()}>
+            <IconButton label={SIDEBAR_FOOTER.settings} size="md" variant="quiet" className="shrink min-w-6" data-testid="settings-button" aria-pressed={onSettings} onClick={() => actions.openSettings()}>
               <Settings />
             </IconButton>
           </Tooltip>
@@ -185,6 +189,27 @@ export function Sidebar() {
         </footer>
       </nav>
     </SidebarHold.Provider>
+  );
+}
+
+/**
+ * ticket 1563: the main window's one column under Needs you: the Chats and Projects sections in the order the person set (default Chats, Projects). Chats fills the column and
+ * pages in more rows while Projects is folded or hidden; with Projects open beside it, it lists the newest few (Settings ▸ Chats shown under Chats).
+ */
+function ColumnSections() {
+  const order = useSectionOrder();
+  const chatsShown = useSectionShown('chats');
+  const projectsShown = useSectionShown('projects');
+  const projectsOpen = useSectionOpen('projects').open;
+  const fill = !projectsShown || !projectsOpen;
+  return (
+    <>
+      {order.map((id) => (id === 'chats'
+        ? (chatsShown ? <ChatsList key={id} section fill={fill} /> : null)
+        : (projectsShown ? <OtherProjects key={id} currentId={null} labelled /> : null)))}
+      {/* ticket 1496 (H3): an offer only; it archives nothing until clicked. */}
+      <EmptyChatsOffer />
+    </>
   );
 }
 
@@ -211,7 +236,7 @@ function ProjectSwitcher({ projectId }: { projectId: string }) {
     <div className="flex flex-col px-2 pt-2" data-project-switcher={projectId}>
       <Row variant="nav" size="md" title={name} leading={<PlaceIcon project={project} className="size-icon" />} meta={<ChevronDown aria-hidden className="size-icon-sm" />}
         onClick={() => actions.openBrowser({ kind: 'projects' })} controlProps={{ 'aria-haspopup': 'dialog', 'aria-label': `Project: ${name}. Switch project` }} />
-      <NavItem icon={<SquarePen aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
+      <NavItem icon={<MessageSquarePlus aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label={SIDEBAR_NAV.copy.newChatIn(placeNoun(project))} current={false}
         onClick={() => void actions.newChatInProject(projectId)} />
       <NavItem roving testId="nav-search" icon={<Search aria-hidden className="size-icon shrink-0 text-sidebar-muted-foreground" />} label="Search" keys={keysFor('palette')} current={false}
         onClick={() => store.setState({ paletteOpen: true })} />

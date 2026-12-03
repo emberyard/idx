@@ -10,7 +10,7 @@ import type { Log } from '../log';
 import type { UpdaterController } from '../updater/updater';
 import type { DragCoordinator } from '../windows/drag';
 import type { WindowManager } from '../windows/window-manager';
-import { windowButtonsShown } from '../windows/window-buttons';
+import { placeWindowButtons, windowButtonsShown } from '../windows/window-buttons';
 import type { ViewController } from '../windows/view-controller';
 import { parseArgs, type IpcArgs, type IpcChannel } from './schemas';
 import type { PreparedAttachment } from '../shell/attachments';
@@ -196,6 +196,9 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.displaySetZoom, (e, [factor]) => {
     const f = Math.min(DISPLAY.max, Math.max(DISPLAY.min, factor));
     e.sender.setZoomFactor(f);
+    // Ticket 1576: the native buttons do not zoom; follow the row's new centre line.
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (w) placeWindowButtons(process.platform, w);
     return f;
   });
   handle(IPC.displaySetTheme, (_e, [pref]) => { d.setThemePreference?.(pref); });
@@ -312,7 +315,7 @@ export function registerIpc(ipc: IpcLike, d: IpcDeps): void {
   handle(IPC.dataRemoveAll, async (e) => { who(e); return (await removal()).removeAllAndQuit(); });
   // A check from About / Retry is the user's: it runs even when an update is ready, and answers in the status (no dialog).
   handle(IPC.updateCheck, (e) => { who(e); d.updater.check({ manual: true, quiet: true }); });
-  handle(IPC.updateInstall, (e) => { who(e); return d.updater.install(); });
+  handle(IPC.updateInstall, (e, args) => { who(e); return d.updater.install(args[0]?.confirmed === true ? { confirmed: true } : undefined); });
   handle(IPC.updateSkip, (e) => { who(e); d.updater.skip(); });
   handle(IPC.updateGetStatus, (e) => { who(e); return d.updater.getStatus(); });
   const nightly = d.nightly;

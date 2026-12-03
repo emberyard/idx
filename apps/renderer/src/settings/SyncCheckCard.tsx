@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { SYNC_CHECK } from '@idx/protocol/config-sync-check';
 import type { SyncCheckResult, SyncFinding } from '@idx/protocol/schemas';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { formatAge } from '../lib/format';
 import { useActions, useClient } from '../store/context';
 import { useLab } from '../store/labs';
@@ -37,7 +37,7 @@ export function SyncCheckCard() {
     const o = f.open;
     if (!o) return;
     if (o.kind === 'chat') void actions.openChat(o.projectId, o.sessionId);
-    else void preload().openExternal(o.url);
+    else void openLink(o.url);
   };
 
   return (

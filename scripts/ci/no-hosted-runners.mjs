@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ticket 1386: GitHub-hosted runners are banned for this repo (one night of hosted runs billed overage on 21 Nov). Every job runs on the
-// owner's Mac Studio runner. This fails when any workflow in .github/workflows could run a job anywhere else, cost storage, or download
+// owner's Mac Studio runner. IDX-1423: those workflows now live in .github/workflows-mac/ (GitHub never reads that folder). This fails when any workflow there could run a job anywhere else, cost storage, or download
 // a toolchain on every run:
 //   - a job whose `runs-on` is not exactly [self-hosted, macOS, ARM64] (no expression, no group, no hosted label)
 //   - a job that calls a reusable workflow (`jobs.<id>.uses`): the called workflow picks its own runner
@@ -87,7 +87,7 @@ export function checkDir(dir) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dir = process.argv[2] ?? join(root, '.github/workflows');
+  const dir = process.argv[2] ?? join(root, '.github/workflows-mac');
   const files = workflowFiles(dir);
   const problems = checkDir(dir);
   for (const p of problems) console.error(p);

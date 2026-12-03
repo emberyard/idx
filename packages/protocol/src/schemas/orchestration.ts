@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Id, ProjectId, SessionKind } from './entities.js';
+import { EffortId, Id, ProjectId, SessionKind } from './entities.js';
 
 /** IDX-729: orchestration. Children are ordinary chats; this adds the link, the queue and the board. */
 export const OrchChildState = z.enum(['queued', 'working', 'needs_you', 'done', 'failed', 'stuck', 'stopped']);
@@ -49,6 +49,17 @@ export const OrchRow = z.object({
   result: OrchResult.optional(),
   /** What the worker is doing now, in plain words. Absent when it is not working. */
   doing: z.string().optional(),
+  /** IDX-1574: tokens in and out as the CLI reported them for this worker; absent = not reported (never 0). */
+  tokensIn: z.number().int().nonnegative().optional(),
+  tokensOut: z.number().int().nonnegative().optional(),
+  /** IDX-1574: tool steps counted in the newest rows read for this worker; absent = none seen. */
+  steps: z.number().int().nonnegative().optional(),
+  /** IDX-1574: the worker chat's last event time. Absent while it waits in the queue. */
+  lastActivityAt: z.number().int().optional(),
+  /** IDX-1574: the effort the worker's chat runs with, when it has one set. */
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  /** IDX-1574: tool steps that failed in a row at the end of its current turn (the Supervisor's own count). Absent = none. */
+  failedRun: z.number().int().positive().optional(),
 }).strict();
 export type OrchRow = z.infer<typeof OrchRow>;
 
@@ -79,6 +90,13 @@ export const OrchDelegateParams = z.object({
   confirmQuota: z.boolean().optional(),
   /** The person's click on a metered (billed per token) account. */
   allowMetered: z.boolean().optional(),
+  /** IDX-1587: a work item the worker joins as owner when its chat starts (a master chat's workers; absent = the app adds one). */
+  itemId: Id.optional(),
+  /** IDX-1587 (hand-off): what the lead chose for the worker. The host clamps `mode` (never above the lead's own and the person's default). `images` / `files` are stored files the host already took from the lead chat's own attachments. */
+  effort: EffortId.optional(),
+  mode: z.string().min(1).max(40).optional(),
+  images: z.array(z.string().min(1).max(4096)).max(20).optional(),
+  files: z.array(z.string().min(1).max(4096)).max(20).optional(),
 }).strict();
 export type OrchDelegateParams = z.infer<typeof OrchDelegateParams>;
 

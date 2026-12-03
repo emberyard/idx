@@ -18,6 +18,8 @@ export const PAGE_SCENES = [
   'inbox',
   'inbox-many',
   'inbox-empty',
+  /** ticket 1587 slice 4: Home with the app-level master box and the per-project cards (Labs master.chat on; invented names and numbers). */
+  'home-master',
   'projects-rows',
   'projects-tiles',
   'projects-empty',
@@ -28,6 +30,10 @@ export const PAGE_SCENES = [
   'activity-custom',
   'activity-empty',
   'activity-heavy',
+  /** ticket 1602: the three tabs of Activity and the All time range (invented accounts and figures). */
+  'activity-limits',
+  'activity-time',
+  'activity-all',
   'home-new',
   'home-board',
   'home-first',
@@ -58,6 +64,7 @@ const day = (ts: number): string => {
 export function prepLabStorage(scene: string): void {
   try {
     localStorage.setItem(RENDERER.storage.whatsNewSeen, scene === 'whats-new' ? '0.1.0' : preloadVersion());
+    localStorage.setItem('idx.activity.tab', scene === 'activity-limits' ? 'limits' : scene === 'activity-time' ? 'time' : 'usage');
     if (scene.startsWith('activity-')) localStorage.setItem(USAGE_ACTIVITY.storageKey, JSON.stringify(activityFilters(scene)));
     else localStorage.removeItem(USAGE_ACTIVITY.storageKey);
     for (const key of Object.keys(localStorage)) if (key.startsWith('idx.tiles.')) localStorage.removeItem(key);
@@ -74,9 +81,9 @@ function preloadVersion(): string {
 
 function activityFilters(scene: string): Record<string, unknown> {
   const now = Date.now();
-  const range = scene === 'activity-today' ? 'today' : scene === 'activity-month' ? 'month' : scene === 'activity-custom' ? 'custom' : 'week';
+  const range = scene === 'activity-today' ? 'today' : scene === 'activity-month' ? 'month' : scene === 'activity-custom' ? 'custom' : scene === 'activity-all' ? 'all' : 'week';
   return {
-    group: 'chat', range, offset: 0,
+    group: 'account', range, offset: 0,
     from: day(now - 10 * DAY), to: day(now - 3 * DAY),
     cli: [], account: '', ticket: '', project: '', model: '', status: '', billing: '',
     errorsOnly: false, bypassOnly: false, longTurns: false, minCost: '',
@@ -507,6 +514,10 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
     inTotal: sumField(chatRows, (r) => r.inTotal),
     durationMs: sumField(chatRows, (r) => r.durationMs),
   })];
+  const accountRows = [
+    activityRow('work', 'Work', { ...cliRows[0]!, key: 'work', label: 'Work', costCliUsd: money((cliRows[0]!.costCliUsd ?? 0) * 0.7), chats: Math.ceil(cliRows[0]!.chats * 0.6), turns: Math.ceil(cliRows[0]!.turns * 0.7), out: Math.round((cliRows[0]!.out ?? 0) * 0.7), inTotal: Math.round((cliRows[0]!.inTotal ?? 0) * 0.7), cacheRead: Math.round((cliRows[0]!.inTotal ?? 0) * 0.7 * 0.62) }),
+    activityRow('personal', 'Personal', { ...cliRows[0]!, key: 'personal', label: 'Personal', costCliUsd: money((cliRows[0]!.costCliUsd ?? 0) * 0.3), chats: Math.floor(cliRows[0]!.chats * 0.4), turns: Math.floor(cliRows[0]!.turns * 0.3), out: Math.round((cliRows[0]!.out ?? 0) * 0.3), inTotal: Math.round((cliRows[0]!.inTotal ?? 0) * 0.3), cacheRead: Math.round((cliRows[0]!.inTotal ?? 0) * 0.3 * 0.4) }),
+  ];
   return {
     'project.list': (p) => (p.includeArchived ? [...liveProjects, ...world.archivedProjects] : liveProjects),
     'session.list': (p) => {
@@ -540,8 +551,18 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
       return [];
     },
     'settings.get': () => ({ sandboxCleanupDays: 14 }) as never,
-    'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: null }),
-    'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : cliRows, emptyActivity),
+    'usage.status': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, since: emptyActivity ? null : '2026-09-12' }),
+    'usage.activity': (q) => activityResult(q.groupBy === 'chat' ? chatRows : q.groupBy === 'account' ? accountRows : cliRows, emptyActivity),
+    // ticket 1595: the Usage tab reads the per-reply record (same rows here, plus what the record covers).
+    'usage.messages.activity': (p) => ({
+      ...activityResult(p.groupBy === 'chat' ? chatRows : p.groupBy === 'account' ? accountRows : cliRows, emptyActivity), previous: null,
+      ledger: { from: p.from, to: p.to, firstRowAt: emptyActivity ? null : now - 90 * DAY, coveredFrom: null, coveredTo: null, notRecordedBefore: null, notReportedBy: [], planReplies: emptyActivity ? 0 : 12, meteredReplies: 0, older: null, priceVersion: 'lab', generatedAt: now, truncated: false },
+    }),
+    'usage.ledgerHealth': () => ({ enabled: true, rows: emptyActivity ? 0 : 12, bySource: [], byAgent: [], firstRowAt: emptyActivity ? null : now - 90 * DAY, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } }),
+    'usage.resets': (p) => (p.windowId === 'seven_day' ? [
+      ...[0, 1, 2, 3, 4, 5].map((i) => ({ accountId: 'work', windowId: 'seven_day', windowStart: now - (i + 2) * 7 * DAY + 3 * DAY, resetAt: now - (i + 1) * 7 * DAY + 3 * DAY, lastPercent: [96, 88, 100, 71, 93, 64][i]!, lastReadAt: now - (i + 1) * 7 * DAY + 3 * DAY - [0.1, 0.3, 0.2, 4, 0.2, 9][i]! * HOUR, readings: 40, atLeast: [4, 9].includes([0.1, 0.3, 0.2, 4, 0.2, 9][i]!), source: 'live' as const })),
+      ...[0, 1, 2].map((i) => ({ accountId: 'personal', windowId: 'seven_day', windowStart: now - (i + 2) * 7 * DAY + 2 * DAY, resetAt: now - (i + 1) * 7 * DAY + 2 * DAY, lastPercent: [42, 55, 38][i]!, lastReadAt: now - (i + 1) * 7 * DAY + 2 * DAY - 0.2 * HOUR, readings: 30, atLeast: false, source: 'live' as const })),
+    ] : []),
     'usage.daily': () => [],
     'time.summary': (p) => summarizeSpans(
       emptyActivity ? [] : [{ id: 't1', kind: 'focus', start: p.from + HOUR, end: p.from + 2 * HOUR, projectId: 'p1', sessionId: 's-cost-1', cli: 'claude', ticketKey: 'IDX-1192', windowId: null, basis: 'exact', cause: null, endCause: null, closedByRestart: false }],
@@ -577,7 +598,7 @@ function handlers(scene: PageScene, world: World): Parameters<typeof createFakeH
 export function placeFor(scene: PageScene): Partial<IdxState> {
   const activity = scene.startsWith('activity-');
   const projects = scene.startsWith('projects-') || scene === 'archived';
-  const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' ? 'home'
+  const view: IdxState['view'] = scene === 'inbox' || scene === 'inbox-many' || scene === 'inbox-empty' || scene === 'home-master' ? 'home'
     : scene === 'memory' || scene === 'scheduled' || scene === 'outputs' ? scene
     : scene === 'projects-tiles' ? 'tiles'
       : activity ? 'activity'
@@ -604,13 +625,15 @@ export function placeFor(scene: PageScene): Partial<IdxState> {
 
 export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore } {
   prepLabStorage(scene);
-  const world = worldFor(scene);
+  // `home-master` is the Inbox world with the master lab On (same chats and numbers) plus the host answers of the master block.
+  const base: PageScene = scene === 'home-master' ? 'inbox' : scene;
+  const world = worldFor(base);
   // IDX-1368: demo showcase pictures (capture sets localStorage idx.labDemo=1): every project of the world sits in the sidebar.
   let demo = false;
   try { demo = localStorage.getItem('idx.labDemo') === '1'; } catch { /* default story */ }
   if (demo && world.projects.length > world.openIds.length) world.openIds = world.projects.map((p) => p.id);
   const demoNav = demo ? { nav: { ...DEFAULT_NAV, expanded: world.openIds.slice(0, 3), otherOpen: true } } : {};
-  const host = createFakeHost(handlers(scene, world));
+  const host = createFakeHost({ ...handlers(base, world), ...(scene === 'home-master' ? homeMasterHandlers() : {}) });
   const place = placeFor(scene);
   const store = createIdxStore('w1', {
     connection: 'open',
@@ -635,6 +658,21 @@ export function buildPage(scene: PageScene): { host: HostClient; store: IdxStore
     draft: { model: 'claude-opus', mode: 'ask', profileId: 'personal' },
   });
   return { host, store };
+}
+
+/** ticket 1587 slice 4: what the host answers for the master block on Home (invented numbers; the `inbox` world names p1 and p2). */
+function homeMasterHandlers(): Parameters<typeof createFakeHost>[0] {
+  return {
+    'labs.get': () => ({ features: [{ id: 'master.chat', name: 'Work list', what: 'w', writes: 'w', since: '0.1.90', ships: 'on' as const, limited: { kind: 'projects' as const }, state: 'on' as const, projects: [], cap: null }] }) as never,
+    'work.countsByProject': () => [
+      { projectId: 'p1', open: 4, needsYou: 1, working: 2, done: 3, workingChats: [] },
+      { projectId: 'p2', open: 2, needsYou: 1, working: 1, done: 1, workingChats: [] },
+      { projectId: null, open: 1, needsYou: 0, working: 1, done: 0, workingChats: [] },
+    ],
+    'work.counts': () => ({ open: 7, needsYou: 2, done: 4 }),
+    'work.list': () => [],
+    'master.get': () => ({ sessionId: null }),
+  };
 }
 
 /** The host's wait rows for chats set to continue at a limit reset (chat id -> reset time). */

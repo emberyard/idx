@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { TASK_ENDS } from '@idx/protocol/config';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { AGENT_RUNS, COMPACT_ROW, JOB_FAILURE, TASK_ENDS } from '@idx/protocol/config';
 import { waitFor } from './helpers.js';
 import { makeSessionEnv, type SessionEnv } from './session-env.js';
 
@@ -14,6 +14,24 @@ async function started() {
 }
 const sessionEvents = () => env.eventsOf('session.event').map((e) => e.event);
 const task = (status: 'running' | 'completed') => ({ type: 'task' as const, taskId: 'b1', taskType: 'local_bash', description: 'npm test', status, background: true, startedAt: 1 });
+
+describe('IDX-1564 one compaction at a time', () => {
+  it('a typed /compact while the conversation is compacting is refused in words and never reaches the CLI', async () => {
+    const { s, d } = await started();
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    await expect(env.sessions.send(s.id, { text: '/compact  keep the plan' })).rejects.toThrow(COMPACT_ROW.alreadyRunning);
+    expect(env.sessions.get(s.id).status).not.toBe('error');
+  });
+
+  it('a normal message still goes during a compaction, and /compact goes again once it ends', async () => {
+    const { s, d } = await started();
+    d.events.emit('activity', { kind: 'compacting' });
+    await expect(env.sessions.send(s.id, { text: 'hello' })).resolves.toBeDefined();
+    d.events.emit('activity', { kind: 'none' });
+    await expect(env.sessions.send(s.id, { text: '/compact' })).resolves.toBeDefined();
+  });
+});
 
 describe('IDX-62 agent activity in the host', () => {
   it('persists a subagent step with its parent Agent call, and pages it back', async () => {
@@ -137,25 +155,78 @@ describe('IDX-62 agent activity in the host', () => {
   });
 });
 
-describe('IDX-398 / IDX-403 background jobs through the session service', () => {
-  it('a background shell that FAILS is a Needs-you error naming the job; one that finishes is only the quiet done mark', async () => {
+describe('IDX-398 / IDX-403 / IDX-1627 background jobs through the session service', () => {
+  const failing = (extra: Record<string, unknown> = {}) => ({ ...task('running'), description: 'cd /x && python3 /x/pull2.py', status: 'failed' as const, ...extra });
+  const wait0 = process.env['IDX_JOB_FAILURE_WAIT_MS'];
+  beforeEach(() => { process.env['IDX_JOB_FAILURE_WAIT_MS'] = '0'; });
+  afterEach(() => { if (wait0 === undefined) delete process.env['IDX_JOB_FAILURE_WAIT_MS']; else process.env['IDX_JOB_FAILURE_WAIT_MS'] = wait0; });
+  const row = (sid: string) => env.sessions.messages(sid).messages.find((m) => m.id === 'task:b1')?.parts[0];
+
+  it('IDX-1627: a failed job on an IDLE chat whose agent did not take the result asks for the person (a calm line, the job it is about), and the row says so', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py' }] });
     expect(env.attention.list()).toEqual([]);
-    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py', status: 'failed' }] });
-    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: 'Background job failed: python3 pull2.py' }]);
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [failing()] });
+    await waitFor(() => (env.attention.list().length > 0 ? true : undefined), 3000);
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: JOB_FAILURE.line('pull2'), jobId: 'b1', jobName: 'pull2' }]);
+    expect(row(s.id)).toMatchObject({ status: 'failed', needsYou: true });
+    // Dismiss ends the item and the row stops asking.
     env.attention.dismiss(s.id);
+    expect(row(s.id)).toMatchObject({ status: 'failed', needsYou: false });
     d.events.emit('message', { id: 'task:b2', sessionId: s.id, role: 'system', ts: 1010, parts: [{ ...task('running'), taskId: 'b2' }] });
     d.events.emit('message', { id: 'task:b2', sessionId: s.id, role: 'system', ts: 1011, parts: [{ ...task('completed'), taskId: 'b2' }] });
     expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'done' }]);
     expect(env.attention.list()[0]!.summary).toBeUndefined();
   });
 
+  it('IDX-1627: a failed job while a turn is running is a quiet mark: no Needs you, nothing counted', async () => {
+    const { s, d } = await started();
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py' }] });
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [failing()] });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(env.attention.list()).toEqual([]);
+    // The bell, Home, the sidebar, the OS notification and the phone alert all read `attention.changed`: nothing was sent.
+    expect(env.eventsOf('attention.changed')).toEqual([]);
+    expect(row(s.id)).toMatchObject({ status: 'failed' });
+    expect((row(s.id) as { needsYou?: boolean }).needsYou).toBeUndefined();
+  });
+
+  it('IDX-1627: a failed job on an idle chat whose agent wakes to read it is quiet', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py' }] });
+    process.env['IDX_JOB_FAILURE_WAIT_MS'] = '80';
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [failing()] });
+    d.events.emit('status', { status: 'working' }); // the CLI woke the agent with the result
+    await new Promise((r) => setTimeout(r, 200));
+    expect(env.attention.list()).toEqual([]);
+    expect((row(s.id) as { needsYou?: boolean }).needsYou).toBeUndefined();
+  });
+
+  it('IDX-1627: a failed job while a helper runs is quiet', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:h1', sessionId: s.id, role: 'system', ts: 1002, parts: [{ type: 'task', taskId: 'h1', taskType: 'local_agent', description: 'review', status: 'running', background: true, startedAt: 1 }] });
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py' }] });
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [failing()] });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(env.attention.list()).toEqual([]);
+  });
+
+  it('IDX-1627: a job the app\'s restart ended is "Stopped by restart": never Failed, never Needs you', async () => {
+    const { s, d } = await started();
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cd /x && python3 /x/pull2.py' }] });
+    d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [failing({ error: AGENT_RUNS.restartReason })] });
+    await new Promise((r) => setTimeout(r, 60));
+    expect(env.attention.list()).toEqual([]);
+    expect(row(s.id)).toMatchObject({ status: 'stopped', error: JOB_FAILURE.copy.stoppedByRestart });
+  });
+
   it('IDX-686: a failed job\'s Needs-you item and error badge clear once a later send finishes a normal turn', async () => {
     const { s, d } = await started();
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1003, parts: [{ ...task('running'), description: 'cat > cf.py' }] });
     d.events.emit('message', { id: 'task:b1', sessionId: s.id, role: 'system', ts: 1009, parts: [{ ...task('running'), description: 'cat > cf.py', status: 'failed' }] });
-    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: 'Background job failed: cat > cf.py' }]);
+    await waitFor(() => (env.attention.list().length > 0 ? true : undefined), 3000);
+    expect(env.attention.list()).toMatchObject([{ sessionId: s.id, kind: 'error', summary: JOB_FAILURE.line('Background job') }]);
     d.events.emit('status', { status: 'working' });
     d.events.emit('status', { status: 'done' });
     expect(env.attention.list().some((a) => a.kind === 'error')).toBe(false);

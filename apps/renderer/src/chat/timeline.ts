@@ -1,10 +1,10 @@
-import { AGENT_ACTIVITY, APPROVALS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, INTERRUPT, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, INTERRUPT, PROVENANCE, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
 import { isGroupableEnd } from './taskEnds';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { overExpectation, parseExpectation } from '@idx/protocol/measured';
+import { overExpectation, parseExpectation, withCorrectedCosts } from '@idx/protocol/measured';
 import type { Usage } from './usage';
 import { summariseTurn, summaryDue, type TurnSummary } from './turnSummary';
 import type { EndOfTurnLimits } from '#config';
@@ -131,6 +131,16 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
   return entries;
 }
 
+/** Ticket 1605: the CLI's "can't use thinking from another organization" after an account switch: a quiet info line, the CLI's own words in the detail. */
+const switchCache = new WeakMap<NoticePart, NoticePart>();
+function quietSwitch(part: NoticePart): NoticePart {
+  const raw = `${part.title}\n${part.detail ?? ''}`;
+  if (!THINKING_SWITCH.patterns.some((re) => re.test(raw))) return part;
+  let out = switchCache.get(part);
+  if (!out) { out = { ...part, kind: 'info', tone: 'info', title: THINKING_SWITCH.title, detail: raw.trim() }; switchCache.set(part, out); }
+  return out;
+}
+
 function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summaryLimits?: EndOfTurnLimits): TimelineItem[] {
   const { parts } = turn;
   let lastWork = -1;
@@ -140,7 +150,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   while (lead < parts.length && ['notice', 'task', 'context'].includes(parts[lead]!.part.type)) lead += 1;
   const items: TimelineItem[] = [];
   const notice = ({ part, messageId }: { part: Part; messageId: string }) => {
-    if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part });
+    if (part.type === 'notice' && shownNotice(part)) items.push({ kind: 'notice', id: `${messageId}-notice`, part: quietSwitch(part) });
   };
   parts.slice(0, lead).forEach(notice);
   /** The prose that answers the turn: what the agent wrote after its last step (Copy answer, the footer, sent files). */
@@ -493,13 +503,15 @@ function repairDividerAt(stored: readonly Message[], firstHiddenId: string, show
  */
 const timelineCache = new WeakMap<object, { key: string; len: number; last: Message | undefined; items: TimelineItem[] }>();
 
-export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false): TimelineItem[] {
-  const cacheKey = `${working}|${rawTranscript}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
+export function buildTimeline(stored: readonly Message[], working: boolean, summaryLimits?: EndOfTurnLimits, rawTranscript = false, agent?: string): TimelineItem[] {
+  const cacheKey = `${working}|${rawTranscript}|${agent ?? ''}|${summaryLimits ? `${summaryLimits.minDurationMs}|${summaryLimits.minSteps}` : ''}`;
   const cached = timelineCache.get(stored);
   if (cached && cached.key === cacheKey && cached.len === stored.length && cached.last === stored[stored.length - 1]) return cached.items;
-  const repair = repairReplays(stored);
-  const raw = rawTranscript ? stored : repair.messages;
-  const dividerAt = repair.firstHiddenId ? repairDividerAt(stored, repair.firstHiddenId, raw) : null;
+  // ticket 1519: older stored replies booked the chat's running total as one reply's cost; show each reply's own share.
+  const corrected = withCorrectedCosts(stored, agent);
+  const repair = repairReplays(corrected);
+  const raw = rawTranscript ? corrected : repair.messages;
+  const dividerAt = repair.firstHiddenId ? repairDividerAt(corrected, repair.firstHiddenId, raw) : null;
   const divider: TimelineItem | null = repair.firstHiddenId ? { kind: 'repaired', id: `repaired:${repair.firstHiddenId}`, hidden: repair.hidden, raw: rawTranscript } : null;
   const read = raw.map(readCliRow);
   const hiddenMarkers = emptySyncMarkers(raw, read);
@@ -584,11 +596,13 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     if ('synced' in grp) out.push(grp.synced);
     else {
       const live = i === lastTurn && working;
-      out.push(...withLead(groupItems(grp, live, working, side, taskMsgs, names, summaryLimits), grp.prompt === null, replyModels[i], live));
+      const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
+      out.push(...((!live && grp.prompt === null ? foldEmptyReply(items) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live)));
     }
   });
   foldCompactions(out);
   foldAgentReplies(out);
+  foldHelperJobs(out, chatTasks(stored));
   foldHookNotices(out);
   foldTaskEnds(out);
   foldRepeatedBlocks(out);
@@ -641,10 +655,59 @@ function foldAgentReplies(out: TimelineItem[]): void {
   }
 }
 
+/** ticket 1599: the row id of a helper's folded commands (the row opens the Agents panel). */
+export const HELPER_JOBS_PREFIX = 'helper-jobs:';
+const helperJobsCache = new WeakMap<NoticePart, { n: number; name: string; item: TimelineItem }>();
+/**
+ * ticket 1599: the end notices of a HELPER'S own shell jobs (tasks whose `parentTaskId` is a helper agent's task) are not rows of the lead chat.
+ * They fold into ONE quiet line per helper ("Helper A ran 14 commands · see them in the Agents panel"), at the place of its first one.
+ * A job whose task the chat does not hold, or with no parent, is the lead's own and stays a row.
+ */
+function foldHelperJobs(out: TimelineItem[], tasks: readonly TaskPart[]): void {
+  const byId = new Map(tasks.map((t) => [t.taskId, t]));
+  const helperOf = (t: TaskPart | undefined): TaskPart | undefined => {
+    const parent = t?.parentTaskId ? byId.get(t.parentTaskId) : undefined;
+    return parent?.taskType === 'local_agent' ? parent : undefined;
+  };
+  const counts = new Map<string, number>();
+  for (const t of tasks) { const h = t.taskType !== 'local_agent' ? helperOf(t) : undefined; if (h) counts.set(h.taskId, (counts.get(h.taskId) ?? 0) + 1); }
+  if (counts.size === 0) return;
+  const placed = new Set<string>();
+  for (let i = 0; i < out.length; i++) {
+    const it = out[i]!;
+    if (it.kind !== 'notice' || it.part.kind !== 'task_done' || !it.part.taskId) continue;
+    const t = byId.get(it.part.taskId);
+    const h = t && t.taskType !== 'local_agent' ? helperOf(t) : undefined;
+    if (!h) continue;
+    if (placed.has(h.taskId)) { out.splice(i, 1); i -= 1; continue; }
+    placed.add(h.taskId);
+    const n = counts.get(h.taskId) ?? 1;
+    const name = (h.purpose ?? h.description ?? '').split('\n')[0]!.trim() || h.subagentType || STEP_ROWS.helperName;
+    const hit = helperJobsCache.get(it.part);
+    if (hit && hit.n === n && hit.name === name) { out[i] = hit.item; continue; }
+    const item: TimelineItem = { kind: 'notice', id: `${HELPER_JOBS_PREFIX}${h.taskId}`, part: { type: 'notice', kind: 'info', title: STEP_ROWS.helperRan(name, n), taskId: h.taskId } };
+    helperJobsCache.set(it.part, { n, name, item });
+    out[i] = item;
+  }
+}
+
 /**
  * ticket 823: marks the first work or prose row of a turn as its lead, with the turn's usage (the model that answered) when it is known.
  * Copied once per source row and lead (the turn memo hands back the same rows), so an unchanged turn stays the same objects.
  */
+/**
+ * Ticket 1605: the whole reply to an automatic notice is an empty acknowledgement ("No response requested."): one quiet "Continued on its own" row
+ * that opens to the text, never an answer bubble. Anything else in the turn (a tool step, a second text, a summary) keeps the turn as it is.
+ */
+const emptyReplyCache = new WeakMap<TimelineItem, TimelineItem>();
+function foldEmptyReply(items: TimelineItem[]): TimelineItem[] | null {
+  const only = items.length === 1 ? items[0]! : undefined;
+  if (only?.kind !== 'text' || only.streaming || !EMPTY_REPLIES.isEmpty(only.text)) return null;
+  let row = emptyReplyCache.get(only);
+  if (!row) { row = { kind: 'notice', id: only.id, part: { type: 'notice', kind: 'info', title: PROVENANCE.copy.onItsOwn, ...(only.text.trim() ? { detail: only.text.trim() } : {}) } }; emptyReplyCache.set(only, row); }
+  return [row];
+}
+
 const leadCache = new WeakMap<TimelineItem, Map<string, TimelineItem>>();
 function withLead(items: TimelineItem[], self: boolean, model?: ReplyModel, live = false): TimelineItem[] {
   const at = items.findIndex((i) => i.kind === 'work' || i.kind === 'text');
@@ -921,7 +984,8 @@ type ContextPart = Extract<Part, { type: 'context' }>;
 interface ContextRead { ctx: ContextPart | null; updating: boolean }
 const contextHit = new WeakMap<Message, { len: number; prev: Message | undefined; last: Message; read: ContextRead }>();
 const usableContext = (p: Part): p is ContextPart => p.type === 'context' && Number.isFinite(p.usedTokens) && Number.isFinite(p.maxTokens) && Number.isFinite(p.percentage);
-const isCompactNotice = (p: Part): boolean => p.type === 'notice' && p.kind === 'compact';
+// ticket 1608: a fresh start of a coordinator chat ends the old conversation's window just as a compaction does: the old reading is dropped until the agent reports again.
+const isCompactNotice = (p: Part): boolean => p.type === 'notice' && (p.kind === 'compact' || p.fresh !== undefined);
 const hasContext = (m: Message | undefined): boolean => !!m && m.parts.some((p) => usableContext(p) || isCompactNotice(p));
 
 /**

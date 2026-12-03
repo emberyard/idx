@@ -7,7 +7,7 @@ import { PHONE_FIND, findPairingOn, plainPhoneName } from '@idx/protocol/config-
 import { pairedPhoneName } from '@idx/protocol/config-phone-native';
 import type { PhoneAlertKind, PhoneAlerts, PhoneDevice, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import { nightlyFlavor } from '../lib/devMarker';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
@@ -518,7 +518,7 @@ export function PhoneSettings() {
           {/* One "Tailscale (recommended)": the row's label, no section heading repeating it. */}
           <Section name="Tailscale setup" heading={false}>
             <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-              {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void preload().openExternal(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}
+              {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void openLink(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}
             </SettingRow>
             {s.tailscale.serving ? null : (
               <SettingRow label={C.copyCommand}

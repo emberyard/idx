@@ -16,7 +16,7 @@ export type MapperEvent =
   | { kind: 'toolImages'; message: DriverMessage; images: Array<{ mediaType: string; data: string }> }
   | { kind: 'assistantText'; text: string }
   | { kind: 'assistantError'; code: string }
-  | { kind: 'replay'; uuid: string }
+  | { kind: 'replay'; uuid: string; text: string }
   | { kind: 'init'; info: InitInfo }
   | { kind: 'commands'; commands: SlashCommand[] }
   /** IDX-401: the CLI's predicted next user message (arrives after the turn's `result`). */
@@ -181,7 +181,7 @@ export class TranscriptMapper {
   #replay(msg: SDKUserMessageReplay): MapperEvent[] {
     if (msg.parent_tool_use_id !== null) return [];
     if (toolResultBlocks(msg.message.content).length > 0) return [];
-    return [...this.flush(), { kind: 'replay', uuid: msg.uuid }];
+    return [...this.flush(), { kind: 'replay', uuid: msg.uuid, text: userText(msg.message.content) }];
   }
 
   /**

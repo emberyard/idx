@@ -47,7 +47,38 @@ export const ENV_HIDE_WINDOWS = 'IDX_HIDE_WINDOWS';
 /** IDX-49: after wake main checks its own host socket with one ping this long; no answer = reconnect it (quietly). */
 export const HOST_RESUME_SOCKET_CHECK_MS = 5_000;
 export const TOP_BAR_HEIGHT_PX = 44;
-export const TRAFFIC_LIGHT_POSITION = { x: 16, y: 15 } as const;
+/**
+ * Ticket 1576: the native window buttons (red, yellow, green) in window points. They are drawn by macOS and never scale with the page's
+ * Display size zoom, so everything about them is computed from here, by main (where they go) and by the page (what it leaves clear).
+ * `x` is the left edge of the red button; `width` runs to the right edge of the green one; `height` is the button; `gapAfter` is the clear
+ * space the first control keeps after the green button; `rowCssPx` is the header row every window kind draws them in (the `chat-header`
+ * size token, a test ties the two); `rowTopCssPx` is the gap above it (the sheet gap, `--sheet-gap`: the work sheet floats that far below the
+ * window top, so every row that holds the buttons starts there, the sidebar band and the full-window views included).
+ */
+export const TRAFFIC_LIGHTS = { x: 16, width: 54, height: 14, gapAfter: 12, rowCssPx: 46, rowTopCssPx: 8 } as const;
+
+export interface TrafficGeometry {
+  /** Width in CSS px the page leaves at the left of the row; 0 where there are no buttons (native full screen). */
+  insetCss: number;
+  /** Where main puts the buttons (window points, top-left of the group): the row's centre line minus half a button. */
+  position: { x: number; y: number };
+  /** The row's centre line in window points (top gap plus half the row, times the zoom). */
+  centerPt: number;
+}
+
+/** The one geometry: for a page zoom (Display size) and whether the buttons are on screen. Pure. */
+export function trafficGeometry(zoom: number, fullScreen = false): TrafficGeometry {
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const centerPt = ((TRAFFIC_LIGHTS.rowTopCssPx + TRAFFIC_LIGHTS.rowCssPx / 2) * z);
+  return {
+    insetCss: fullScreen ? 0 : Math.ceil((TRAFFIC_LIGHTS.x + TRAFFIC_LIGHTS.width + TRAFFIC_LIGHTS.gapAfter) / z),
+    position: { x: TRAFFIC_LIGHTS.x, y: Math.round(centerPt - TRAFFIC_LIGHTS.height / 2) },
+    centerPt,
+  };
+}
+
+/** Where a new window's buttons start (page zoom 1; main moves them as soon as the page reports its Display size). */
+export const TRAFFIC_LIGHT_POSITION = trafficGeometry(1).position;
 /** Work area assumed when no display is known; a new window is `LAYOUT.window.defaultFraction` of the real work area. */
 export const WINDOW_DEFAULT_SIZE = { width: 1440, height: 900 } as const;
 export const WINDOW_MIN_SIZE = { width: LAYOUT.window.minWidth, height: LAYOUT.window.minHeight } as const;
@@ -266,8 +297,57 @@ export const UPDATE_NOTICE = {
  * guard as ⌘Q (quit-guard.ts); only the wording differs.
  */
 export const UPDATE_RESTART_GUARD = {
-  detail: 'Restarting to update stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after the restart press Continue on it (or turn on Settings > Chats > After a restart).',
-  confirmButton: 'Restart Anyway',
+  detail: 'Restarting stops them midway. Each one is saved first and marked "Interrupted by restart"; press Continue on it after the restart (or turn on Settings > Chats > After a restart).',
+  confirmButton: 'Restart now',
+} as const;
+
+/**
+ * IDX-1558: "Restart to Update" asks inside the app, at once, in a sheet under the button that was pressed (it used to wait for the host and then
+ * show a native Mac box). Words only here; the chat list and the "could not check" lines come from QUIT_GUARD.
+ */
+export const UPDATE_RESTART_SHEET = {
+  label: 'Restart to update',
+  checking: 'Checking chats\u2026',
+  /** IDX-1597: one word for the act, everywhere: Restart. */
+  title: (name: string): string => `Restart ${name} now?`,
+  lead: 'What stopping costs, chat by chat:',
+  /** Titles listed in the sheet; the rest are counted. */
+  maxListed: 5,
+  /** What a restart does to one chat. A working chat is cut mid-step; it is resumed by itself only while "carry on after a restart" is on. */
+  stateWorking: (carryOn: boolean): string => (carryOn ? 'mid-step: will be cut and resumed' : 'mid-step: will be cut'),
+  stateWaiting: 'waiting on you: nothing lost',
+  more: (n: number) => `and ${n} more`,
+  /** Only background jobs the app knows will stop (the CLI's own tracked jobs end with it); nothing is said about jobs it does not know. */
+  jobsStop: (n: number): string => (n === 1 ? '1 background job will stop' : `${n} background jobs will stop`),
+  /** One sentence about what happens after. */
+  afterOn: 'Chats continue by themselves after the restart.',
+  afterOff: 'After the restart, press Continue on each chat.',
+  restartNow: 'Restart now',
+  restartAnyway: 'Restart anyway',
+  retry: 'Retry',
+  cancel: 'Cancel',
+  /** The Cancel of an armed restart (on the update card). */
+  armedCancel: 'Cancel',
+  /** How often an armed restart asks the host while a chat is still working or waiting, and after a host that did not answer. */
+  armedPollMs: 3_000,
+  armedRetryMs: 10_000,
+} as const;
+
+/**
+ * IDX-1597: the update card in the sidebar footer. From the first second it says the update is ready; when it is waiting it says why, from live data.
+ * "Updating\u2026" is for files really being prepared (agents, download), never for waiting.
+ */
+export const UPDATE_READY = {
+  title: (version: string): string => `Update ready \u00b7 ${version}`,
+  nothing: 'Nothing is running.',
+  restartNow: 'Restart now',
+  whenFinish: 'When they finish',
+  chats: (working: number, waiting: number): string => {
+    const part = (n: number, what: string): string => `${n} ${n === 1 ? 'chat' : 'chats'} ${what}`;
+    return [working > 0 ? part(working, 'working') : '', waiting > 0 ? part(waiting, 'waiting for you') : ''].filter(Boolean).join(' and ');
+  },
+  waiting: (chats: string, jobs: string): string => ['Waiting: ' + (chats || 'nothing is working') + '.', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
+  restarting: 'Restarting\u2026',
 } as const;
 
 /** IDX-41: menu commands that reach a window before its renderer subscribes are held (bounded), not dropped. */
@@ -294,6 +374,9 @@ export const QUIT_GUARD = {
   maxListed: 5,
   message: (n: number) => (n === 1 ? 'A chat is working or waiting for you.' : `${n} chats are working or waiting for you.`),
   detail: 'Quitting stops them midway. IDX saves where each one was first and marks it "Interrupted by restart"; after reopening, press Continue on it (or turn on Settings > Chats > After a restart).',
+  /** IDX-1604: what a quit or restart does NOT stop: detached jobs and agents that run on their own, listed under the chats that will stop. */
+  keepsRunningHeader: 'These keep running (IDX does not stop them):',
+  keepsRunningMore: (n: number): string => `and ${n} more`,
   /** IDX-422: how long quit / restart waits for the host to write the run-state snapshot. A slow host never blocks the quit. */
   snapshotTimeoutMs: 3_000,
   quitButton: 'Quit Anyway',

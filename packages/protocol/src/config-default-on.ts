@@ -36,13 +36,18 @@ export const CAPABILITIES_PAGE = {
 export const LAB_HOMES = {
   'agents.codex': 'profiles',
   'chats.auto-park': 'data',
+  'run.watch': 'diagnostics',
   'chats.gemini-terminal': 'profiles',
   'chats.started-elsewhere': 'data',
+  'app.signals': 'data',
   'chats.started-agents': 'general',
+  'master.chat': 'general',
+  'master.fresh': 'general',
   'chats.context-changes': 'general',
   'chats.context-review': 'general',
   'chats.memory-record': 'rules',
   'files.turn-snapshots': 'data',
+  'usage.archive': 'data',
   'help.guide': 'general',
   'chats.worktree-per-task': 'general',
   'chats.memory-vectors': 'connections',
@@ -56,7 +61,7 @@ export type LabHomeId = keyof typeof LAB_HOMES;
 export type LabHome = (typeof LAB_HOMES)[LabHomeId];
 
 /** Drawn by their own card, so the placed list does not draw a second switch. */
-export const LAB_ALREADY_DRAWN = ['settings.cli-bridge'] as const;
+export const LAB_ALREADY_DRAWN = ['settings.cli-bridge', 'app.signals'] as const;
 
 export const labHome = (id: string): LabHome | 'labs' => (id in LAB_HOMES ? LAB_HOMES[id as LabHomeId] : 'labs');
 /**
@@ -121,6 +126,7 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'kimi', agent: 'kimi', name: 'Kimi', line: 'Kimi is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'kimiEnabled' }, defaultOn: true, show: show('profiles', 'kimiEnabled') },
   { id: 'opencode', agent: 'opencode', name: 'OpenCode', line: 'OpenCode is in the agent picker.', group: 'agents', control: { kind: 'setting', key: 'opencodeEnabled' }, defaultOn: true, show: show('profiles', 'opencodeEnabled') },
   { id: 'deepseek', name: 'DeepSeek Harness', line: 'Listed with the other agents. A key is needed before a chat can run.', group: 'needs', control: { kind: 'note' }, defaultOn: false, reason: 'Save a DeepSeek key on Accounts before a chat runs.', show: show('profiles') },
+  { id: 'run-watch', name: 'Run watch', line: 'One list of what runs, flagging long runs, silence and no owner.', group: 'chats', control: { kind: 'lab', labId: 'run.watch' }, defaultOn: true, show: show('diagnostics') },
   { id: 'gemini-terminal', name: 'Gemini runs commands here', line: 'Gemini’s shell commands run here, after the usual approval.', group: 'agents', control: { kind: 'lab', labId: 'chats.gemini-terminal' }, defaultOn: true, show: show('profiles') },
   { id: 'past-chats', name: 'Chats can look up past chats', line: 'A chat can search and read past chats on this Mac.', group: 'chats', control: { kind: 'setting', key: 'recallTools' }, defaultOn: true, show: show('connections', 'recallTools') },
   { id: 'search', name: 'Search all past chats', line: 'Past chats are indexed on this Mac so search can find them.', group: 'chats', control: { kind: 'setting', key: 'recallIndex' }, defaultOn: true, show: { kind: 'past' } },
@@ -132,13 +138,17 @@ export const CAPABILITIES: readonly Capability[] = [
   { id: 'context', name: 'Context changes', line: 'Remembers what the chat was using after each reply.', group: 'chats', control: { kind: 'lab', labId: 'chats.context-changes' }, defaultOn: true, show: show('general') },
   { id: 'review', name: 'Review a shorter note', line: 'Asks you to check a compaction note before the next message.', group: 'chats', control: { kind: 'lab', labId: 'chats.context-review' }, defaultOn: true, show: show('general') },
   { id: 'started-agents', name: 'Agents a chat started', line: 'Lanes a chat ran on its own, under that chat, with their last status.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-agents' }, defaultOn: true, show: show('general') },
+  { id: 'work-list', name: 'CEO and Team Lead', line: 'Off hides the CEO, Team Leads and work list. Nothing is deleted.', group: 'chats', control: { kind: 'lab', labId: 'master.chat' }, defaultOn: false, show: show('general') },
+  { id: 'fresh-starts', name: 'Fresh starts for the CEO and Team Lead', line: 'A long CEO or Team Lead chat starts anew, with a brief you can read.', group: 'chats', control: { kind: 'lab', labId: 'master.fresh' }, defaultOn: false, show: show('general') },
   { id: 'elsewhere', name: 'Chats started elsewhere', line: 'Lists chats each agent saved outside the app.', group: 'chats', control: { kind: 'lab', labId: 'chats.started-elsewhere' }, defaultOn: true, show: show('data') },
+  { id: 'signals', name: 'Anonymous usage counts', line: 'Daily counts of which features are used. Never chats, files or names.', group: 'chats', control: { kind: 'lab', labId: 'app.signals' }, defaultOn: true, show: show('data', 'usageSignals', 'Anonymous usage counts') },
   { id: 'snapshots', name: 'Reply snapshots', line: 'Saves the project folder before and after each reply, so a reply can be undone.', group: 'chats', control: { kind: 'lab', labId: 'files.turn-snapshots' }, defaultOn: true, show: show('data') },
+  { id: 'usage-archive', name: 'Keep a copy of agents\' chat files', line: 'Keeps a copy of agents\' chat files, so usage outlives their clean-up.', group: 'chats', control: { kind: 'lab', labId: 'usage.archive' }, defaultOn: true, show: show('data') },
   { id: 'archive', name: 'Auto-archive old chats', line: 'Archives a chat after 7 idle days. Restore it from Archive.', group: 'needs', control: { kind: 'lab', labId: 'chats.auto-park' }, defaultOn: false, reason: 'Moving chats out of your lists needs your yes.', show: show('data') },
   // Ticket 1382: on by default. Limits keep it safe without a prompt (a day-old chat, a crash loop, a chat stopped by you stay put).
   { id: 'restart', name: 'Carry on after a restart', line: 'Chats that were working carry on by themselves. Chats waiting for you ask again.', group: 'chats', control: { kind: 'setting', key: 'autoContinueInterrupted' }, defaultOn: true, show: show('general', 'autoContinueInterrupted') },
   { id: 'tidy', name: 'Archive empty chats', line: 'A chat that never got a message is archived once it sits idle.', group: 'chats', control: { kind: 'setting', key: 'tidyEmptyChats' }, defaultOn: true, show: show('data', 'tidyEmptyChats') },
-  { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: false, reason: 'Off so a banner that needs you is not lost among finished replies.', show: show('notifications', 'notifyFinished') },
+  { id: 'finished', name: 'Notify when a chat finishes', line: 'A notification when a reply finishes in a chat you are not looking at.', group: 'chats', control: { kind: 'setting', key: 'notifyFinished' }, defaultOn: true, show: show('notifications', 'notifyFinished') },
   { id: 'smart-titles', name: 'Smart titles', line: 'Busy chats get a short title and summary from a local model on this Mac.', group: 'chats', control: { kind: 'choice', key: 'smartTitles', on: 'local', off: 'off' }, defaultOn: true, show: show('general', 'smartTitles') },
   { id: 'rules-extra', name: 'Working rules for every chat', line: 'Chats are told to save your waiting time and check real behaviour first.', group: 'chats', control: { kind: 'setting', key: 'workingRulesEnabled' }, defaultOn: true, show: show('rules') },
   { id: 'limit-continue', name: 'Carry on after a usage limit', line: 'At a limit reset the chat carries on by itself, using your plan’s quota.', group: 'chats', control: { kind: 'choice', key: 'limitContinueMode', on: 'auto', off: 'ask' }, defaultOn: true, show: show('general', 'limitContinueMode') },

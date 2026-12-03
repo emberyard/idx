@@ -317,12 +317,12 @@ try {
 
   await shotScene('inbox', async () => {
     await M.eval(`window.__idxTest.actions.openHome()`);
-    await until('inbox rows', () => M.eval(`document.querySelectorAll('[data-testid="inbox-row"], [data-testid="inbox-working-row"], [data-testid="inbox-done-row"]').length >= 2`), 8000);
+    await until('inbox rows', () => M.eval(`document.querySelectorAll('[data-testid="home-needs-row"], [data-testid="inbox-working-row"], [data-testid="inbox-done-row"]').length >= 2`), 8000);
     await sleep(300);
   });
   await shotScene('activity', async () => {
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    await until('activity', () => M.eval(`!!document.querySelector('[data-testid="activity-headline"], [data-testid="activity-cost-empty"], [data-testid="activity-time-empty"], [data-testid="activity-ledger-off"]')`), 8000);
+    await until('activity', () => M.eval(`!!document.querySelector('[data-testid="activity-numbers"], [data-testid="activity-none"], [data-testid="activity-time-empty"], [data-testid="activity-ledger-off"]')`), 8000);
     await sleep(400);
   });
   await shotScene('projects', async () => {

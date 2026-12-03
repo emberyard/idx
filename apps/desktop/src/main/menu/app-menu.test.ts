@@ -34,7 +34,7 @@ describe('buildAppMenuTemplate', () => {
     const view = buildAppMenuTemplate(deps).find((m) => m.label === 'View');
     const sub = (view?.submenu as MenuItemConstructorOptions[]).find((i) => i.label === PANEL_MENU.viewMenu);
     const rows = sub?.submenu as MenuItemConstructorOptions[];
-    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Changes', 'Terminal', 'Opened', 'Details', 'Pop Out Panel']);
+    expect(rows.filter((i) => i.type !== 'separator').map((i) => i.label)).toEqual(['Files', 'Browser', 'Changes', 'Shell', 'Opened', 'Details', 'Pop Out Panel']);
     for (const accel of ['Ctrl+Cmd+1', 'Ctrl+Cmd+2', 'Ctrl+Cmd+3', 'Ctrl+Cmd+4', 'Ctrl+Cmd+5', 'Ctrl+Cmd+6']) run(accel);
     (rows.find((i) => i.label === 'Pop Out Panel')?.click as () => void)();
     expect(sent).toEqual(['panel-files', 'panel-browser', 'panel-diff', 'panel-terminal', 'panel-details', 'panel-info', 'panel-pop-out']);
@@ -77,7 +77,7 @@ describe('buildAppMenuTemplate', () => {
     // Actual Size moved off ⌘0.
     expect(items.find((i) => i.label === 'Actual Size')?.accelerator).toBe('Cmd+Shift+0');
     const go = buildAppMenuTemplate(setup().deps).find((m) => m.label === 'Go');
-    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Inbox');
+    expect((go?.submenu as MenuItemConstructorOptions[])[0]?.label).toBe('Home');
     expect((go?.submenu as MenuItemConstructorOptions[])[1]?.label).toBe('Projects');
   });
   it('IDX-53: ⌘W is File › Close (closes what has focus); ⌘⇧W stays Close Window', () => {

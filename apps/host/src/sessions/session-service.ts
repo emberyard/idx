@@ -9,6 +9,8 @@ import { SmartTitles } from './smart-title.js';
 import { completeFor, localModels } from './smart-engines.js';
 import { chatMeasure, measuredContext, turnMeasure, type ChatMeasure, type TurnMeasure } from '@idx/protocol/measured';
 import type { RulesService } from '../rules/rules-service.js';
+import type { MasterService } from '../work/master-service.js';
+import type { MasterFresh } from '../work/master-fresh.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -25,7 +27,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -62,7 +64,7 @@ import { CommandCache } from './command-cache.js';
 import type { CliLoaded, ContextMap, SlashCommand } from '@idx/protocol/schemas';
 import { commandsOnlyLoaded } from '@idx/protocol/cli-loaded';
 import { locateLoaded } from './loaded-paths.js';
-import type { CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
+import type { ApiUsage, CommandInfo, ModelOption, PastChatTools, IdxServerSpec } from '@idx/protocol/driver';
 import { isRecallTool, RECALL } from '@idx/protocol/config-recall';
 import { idxReadToolOf, ORCH_MCP } from '@idx/protocol/config-control';
 import { LEAD, isWorkerStartTool } from '@idx/protocol/config-lead';
@@ -93,7 +95,7 @@ import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from '
 import { ShellRuns, shellContextText } from './shell-runs.js';
 import { JobLedger } from './job-ledger.js';
 import { BackgroundJobs, type BackgroundJobsDeps } from './background-jobs.js';
-import { plainCommand } from '@idx/protocol/jobs';
+import { endedByRestartText, judgeJobFailure } from '@idx/protocol/job-failure';
 import { JUDGE_HOME_MARKER, judgeCwdForWire, summarizeTool } from '@idx/protocol/approvals';
 import { buildDecision, decisionKind, type DecisionWho } from '@idx/protocol/decision-record';
 import { TRY_N_WAYS } from '@idx/protocol/config-try-n-ways';
@@ -106,16 +108,22 @@ import { RestartService } from './restart-service.js';
 import { mayAutoContinue } from './restart-resume.js';
 import type { MetricsService } from '../metrics/metrics-service.js';
 import type { UsageLedger } from '../usage/usage-ledger.js';
+import type { LiveRecorder } from '../usage/live-record.js';
 import { scheduledJobs } from '@idx/protocol/scheduled';
 import type { MemoryDelivery } from '@idx/protocol/app-memory';
 import { copyWanted } from '@idx/protocol/config-worktree';
-import { CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, BACKGROUND_JOBS, TASK_ENDS, SCHEDULED_WORK, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
+import { AGENT_RUNS, JOB_FAILURE, CODE_MODE, AGENT_PRESENCE, AGENT_CHOICE_LABEL, SMART_TITLES, ENV_PHONE_DEFAULT_OFF, APPROVALS, CLI_BRIDGE, TASK_ENDS, SCHEDULED_WORK, COMPACT_ROW, CONTEXT_MAP, MID_RUN, OBSERVABILITY, PERMISSIONS, PHONE_REMOTE, RESTART_RESUME, SNAPSHOTS, LINE_WHY, type AccountKindId } from '@idx/protocol/config';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 
 /** IDX-625: where a chat works. `host` is a value now so a later remote host is data, not a rewrite. */
 export interface Workspace { host: 'local'; path: string }
 
 export interface SessionServiceDeps extends HostDeps {
+  /** IDX-1567: the agents' installed versions the host already read (never a new `--version` call). Absent = versions unknown. */
+  readonly agentVersions?: {
+    installed(agent: string): string | undefined;
+    state(agent: string, started: { version: string; at: number } | undefined): { started: string | null; newer: string | null };
+  } | undefined;
   /** IDX-708: Settings ▸ Labs (IDX-625 turn snapshots ask it at the moment they act). Absent = every Labs feature Off. */
   readonly labs?: { allows(id: string, ctx?: { projectId?: string | null }): boolean } | undefined;
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
@@ -204,6 +212,10 @@ export interface SessionServiceDeps extends HostDeps {
   readonly settings?: { get(): HostSettings } | undefined;
   /** IDX-547: the Working rules pack (project > user > built-in) and the record of what each chat was handed. Absent in tests that do not use it. */
   readonly rules?: Pick<RulesService, 'pack' | 'recordSent'> | undefined;
+  /** IDX-1587: the project's master chat: its link, and what it starts with. Absent in tests that do not use it. */
+  readonly master?: Pick<MasterService, 'link' | 'restrictionFor'> | undefined;
+  /** IDX-1608: a coordinator chat starts a new conversation by rule, handed a brief built from stored rows. Absent in tests that do not use it. */
+  readonly fresh?: Pick<MasterFresh, 'turnEnded' | 'beforeSend' | 'takeBrief'> | undefined;
   /**
    * Notes the app keeps, handed to every agent with no extra step. Claude gets them in the system prompt; the others get them
    * once, ahead of the first message. Absent in tests that do not use it, so a chat starts exactly as before.
@@ -228,6 +240,8 @@ export interface SessionServiceDeps extends HostDeps {
   readonly metrics?: Pick<MetricsService, 'count' | 'timing'> | undefined;
   /** IDX-496: the local usage ledger (one row per turn, feature events). Absent in tests that don't check it. */
   readonly usage?: Pick<UsageLedger, 'recordTurn' | 'recordEvent'> | undefined;
+  /** IDX-1595: the lasting per-reply usage record's live source (a reply as it streams, a whole turn for agents that report only that). Absent in tests that don't check it. */
+  readonly usageMessages?: Pick<LiveRecorder, 'api' | 'turn'> | undefined;
   /** IDX-732 P5: the background-job history (optional so older wiring and tests compile). */
   readonly jobHistory?: BackgroundJobsDeps['history'] | undefined;
   /**
@@ -317,6 +331,10 @@ const canPhone = (d: SessionDriver): d is PhoneDriver => typeof (d as Partial<Ph
 
 export interface CreateSessionInput {
   projectId: string;
+  /** IDX-1587: the chat is the project's master chat (the link is written before its CLI starts, so the start already reads the role). */
+  role?: 'master' | undefined;
+  /** IDX-1587 slice 4: with `role: 'master'`, the chat is the app-level master (linked under the app key, not its sandbox project). */
+  masterAll?: boolean | undefined;
   kind: SessionKind;
   profileId?: string | undefined;
   title?: string | undefined;
@@ -421,8 +439,11 @@ const launchError = (verb: string, err: unknown): string => (isClaudeNotFound(er
   : isGeminiNotFound(err) ? GEMINI_CLI.notFoundMessage : isGrokNotFound(err) ? GROK_CLI.notFoundMessage : isCursorNotFound(err) ? CURSOR_CLI.notFoundMessage : isKimiNotFound(err) ? KIMI_CLI.notFoundMessage : isCodexNotFound(err) ? CODEX_CLI.notFoundMessage : isOpenCodeNotFound(err) ? OPENCODE_CLI.notFoundMessage : isDshNotFound(err) ? DSH_CLI.notFoundMessage : `${verb} failed: ${redactCliOutput(errorMessage(err))}`);
 
 /** Protocol `UserInput` → contract `SendInput`. */
-const toSendInput = (input: UserInput): SendInput => ({
+/** IDX-1626: inside the host a send may carry the person's separate messages for an agent that takes one input per turn (never from an RPC). */
+type HostSendInput = UserInput & { bundle?: SendInput['bundle'] };
+const toSendInput = (input: HostSendInput): SendInput => ({
   text: input.text,
+  ...(input.bundle !== undefined ? { bundle: input.bundle } : {}),
   ...(input.images === undefined || input.images.length === 0 ? {} : { imagePaths: input.images }),
   ...(input.delivery === 'redirect' ? { redirect: true } : {}),
   ...(input.delivery === 'now' ? { now: true } : {}),
@@ -510,6 +531,8 @@ export class SessionService {
   pastChatsOn: (() => boolean) | undefined;
   /** A stored user or assistant line: the past-chats index reads new bytes. */
   whenChatText: ((sessionId: string) => void) | undefined;
+  /** Ticket 1583: a chat was stored (the anonymous daily counts). */
+  set whenCreated(fn: ((s: Session) => void) | undefined) { this.store.onCreated = fn; }
   /** Files a turn wrote: copy the ones that count as outputs. */
   keepOutputs: ((sessionId: string, projectId: string, title: string, roots: readonly string[], files: readonly { path: string }[]) => void) | undefined;
   private readonly store: SessionStore;
@@ -523,6 +546,8 @@ export class SessionService {
   private readonly live = new Map<string, LiveDriver>();
   /** IDX-235: when each live CLI process started (scheduled jobs live inside it). */
   private readonly liveSince = new Map<string, number>();
+  /** IDX-1567: the installed CLI version the host knew when each live CLI process started (absent = not known then). */
+  private readonly startedWith = new Map<string, { version: string; at: number }>();
   /** IDX-67: send time per session until its first streamed token (first-token latency). */
   private readonly sentAt = new Map<string, number>();
   /**
@@ -603,11 +628,19 @@ export class SessionService {
   private lifecycleInFlight = false;
   /** IDX-561: when each chat last turned Working (the sweep gives a chat that is Working with nothing running a grace), and its sweep timer. */
   private readonly workingSince = new Map<string, number>();
+  /** IDX-1627: when each chat's latest turn began (any turn, the agent's own wake turns too): the proof that the agent took a job's result. */
+  private readonly turnBeganAt = new Map<string, number>();
+  /** IDX-1627: failed jobs on an idle chat waiting to see whether the agent takes the result (task id -> timer). */
+  private readonly failureTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** IDX-1627: the host is going down (quit, restart): a job that ends now ended because of that, never because it failed. */
+  private stopping = false;
   /** The running turn's latest tool step in plain present tense, for the phone's Working rows. Memory only, like `workingSince`. */
   private readonly stepNow = new Map<string, { step: string; since: number }>();
   private watchdogTimer: ReturnType<typeof setInterval> | null = null;
   /** IDX-199: queued messages the user withdrew: the driver's `messageRemoved` for them is not a loss. */
   private readonly withdrawn = new Set<string>();
+  /** IDX-1564: chats whose CLI reports it is compacting the conversation now (from the driver's activity). A typed /compact waits. */
+  private readonly compacting = new Set<string>();
   /** IDX-199: a chat whose held messages are being sent right now (one at a time, in order). */
   private readonly dispatching = new Set<string>();
   /** IDX-199: a redirect is in flight: held messages wait for ITS turn to end, they never jump in front of it. */
@@ -720,8 +753,8 @@ export class SessionService {
       onEnded: (sessionId, task, outcome) => {
         const s = this.store.getSession(sessionId);
         if (!s || s.archived) return;
-        // IDX-403: a failed job needs the person (error); a finished one is only the quiet New reply mark.
-        if (outcome === 'failed') this.deps.attention.raise(s, 'error', BACKGROUND_JOBS.copy.failed(task.purpose ?? (plainCommand(task.description.split('\n')[0] ?? '') || task.taskType)));
+        // IDX-403: a finished job is only the quiet New reply mark. IDX-1627: a failed one asks for the person only when nobody else will handle it.
+        if (outcome === 'failed') this.jobFailed(sessionId, task);
         else if (outcome === 'completed' || outcome === 'ended') this.deps.attention.raise(s, 'done');
       },
       log: (msg) => deps.log(msg),
@@ -730,6 +763,8 @@ export class SessionService {
       history: deps.jobHistory,
       ledger: this.jobLedger,
     });
+    // IDX-1627: a failed job's Needs you item ended (dismissed, or a later turn ended well): its row stops saying it needs the person.
+    deps.attention.onJobCleared = (sessionId, jobId) => { this.jobs.stamp(sessionId, jobId, { needsYou: false }); };
     this.modelCache = new ModelCache(join(deps.paths.root, MODELS.cacheFile), deps.now);
     this.commandCache = new CommandCache(join(deps.paths.root, COMPOSER.commandCacheFile));
     this.snapshots = new TurnSnapshots(join(deps.paths.root, DIFFS.dirName), deps.log, deps.now);
@@ -854,6 +889,11 @@ export class SessionService {
       createdAt: now, updatedAt: now, lastEventAt: now, pinned: false, archived: false,
     };
     this.store.insertSession(session);
+    if (input.role === 'master') {
+      this.deps.master?.link(project.id, session.id, input.masterAll === true);
+      // IDX-1587: the master's name is the app's word for it (the caller sets it): no first prompt and no CLI title replaces it.
+      if (input.title?.trim()) { this.store.updateSession(session.id, { titleSource: 'user' }); session.titleSource = 'user'; }
+    }
     if (input.worker === true) this.workerSessions.add(session.id);
     if (session.permissionMode === 'bypass') this.noteBypassFromPhone(session.id, input.phoneName);
     this.rememberLastUsed(session.kind, { ...(input.model !== undefined && session.model ? { model: session.model } : {}), ...(input.permissionMode !== undefined ? { mode: session.permissionMode } : {}), ...(input.chatOptions?.effort ? { effort: input.chatOptions.effort } : {}) });
@@ -1223,17 +1263,82 @@ export class SessionService {
    * user message id = the returned `messageId`), so the host persists it from that event.
    * A session that is not live is resumed first.
    */
-  async send(id: string, input: UserInput): Promise<{ messageId: string }> {
+  /**
+   * IDX-1587 (hand-off): who started the turn a chat is in. A window's own send (the person typing) is announced with `expectPerson` right
+   * before `send`; any other send (a notice, a worker report, a scheduled wake, another chat's note) is automatic. A send to an idle chat sets
+   * the origin of the turn it starts; a person's message to a working chat also counts (the person is steering it).
+   */
+  private readonly personNext = new Set<string>();
+  private readonly turnOrigins = new Map<string, 'person' | 'auto'>();
+  expectPerson(id: string): void { this.personNext.add(id); }
+  turnByPerson(id: string): boolean {
+    const st = this.store.getSession(id)?.status;
+    return (st === 'working' || st === 'needs_you') && this.turnOrigins.get(id) === 'person';
+  }
+
+  /** IDX-1587: question cards the host raised itself (not a CLI's): request id -> what to do with the answer, and the status to go back to. */
+  private readonly hostAsks = new Map<string, { onAnswer: (picked: string | null) => void | Promise<void>; prior: SessionStatus }>();
+
+  /**
+   * IDX-1587: puts a question card in a chat that waits for the PERSON (a coordinator's note to a chat above its ceiling: "Send / Don't send").
+   * It is the ordinary question card (same tool, same renderer, same guards); no chat can answer it (`via: 'agent'` is refused). `onAnswer`
+   * gets the chosen label, or null for a skip, a close or a restart. Returns the request id.
+   */
+  askPerson(id: string, spec: { question: string; header: string; options: Array<{ label: string; description: string }>; onAnswer: (picked: string | null) => void | Promise<void> }): string {
+    const before = this.get(id);
+    const permission: Permission = {
+      id: `host-ask:${newId()}`, sessionId: id, tool: 'AskUserQuestion', ts: this.deps.now(), isQuestion: true, allowAlways: false, defaultToNo: false,
+      input: { questions: [{ question: spec.question, header: spec.header, multiSelect: false, options: spec.options }] },
+    };
+    this.store.insertPermission(permission);
+    this.hostAsks.set(permission.id, { onAnswer: spec.onAnswer, prior: before.status });
+    this.emit(id, { type: 'permission', permission: this.withRisk(permission) });
+    this.setStatus(id, 'needs_you', { attention: 'question' });
+    return permission.id;
+  }
+
+  private answerHostAsk(id: string, permissionId: string, decision: PermissionDecision, extra: AnswerExtra): Permission {
+    if (extra.via === 'agent') throw conflict('Only the person answers this question.');
+    const ask = this.hostAsks.get(permissionId)!;
+    this.hostAsks.delete(permissionId);
+    const first = extra.answers ? Object.values(extra.answers)[0] : undefined;
+    const picked = decision === 'allow' ? (Array.isArray(first) ? first[0] ?? null : first ?? null) : null;
+    const resolved = this.onPermissionResolved(id, permissionId, decision);
+    if (!resolved) throw notFound('permission', permissionId);
+    // The card put the chat in needs_you; with nothing else waiting and no turn running it goes back to where it was.
+    const live = this.live.get(id);
+    if (this.get(id).status === 'needs_you' && this.store.pendingPermissions(id).length === 0 && !(live && !live.paused && live.driver.status === 'working')) this.setStatus(id, ask.prior === 'needs_you' ? 'idle' : ask.prior);
+    void Promise.resolve().then(() => ask.onAnswer(picked)).catch((err) => this.deps.log(`host question answer failed for ${id}`, err));
+    return resolved;
+  }
+
+  async send(id: string, input: HostSendInput): Promise<{ messageId: string }> {
     const session = this.get(id);
+    const byPerson = this.personNext.delete(id);
+    // IDX-1587: the turn is the person's only while every message in it is the person's. A message from a window starts (or joins) a person turn;
+    // any other send (a notice, a wake, another chat's note) starts an automatic turn, and one that joins a RUNNING turn makes it automatic
+    // (the agent now also acts on words the person did not type). The mark is cleared when the turn ends (`setStatus`).
+    if (byPerson) { if (session.status !== 'working' && session.status !== 'needs_you') this.turnOrigins.set(id, 'person'); else if (this.turnOrigins.get(id) !== 'auto') this.turnOrigins.set(id, 'person'); }
+    else this.turnOrigins.set(id, 'auto');
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
     if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // IDX-1564: one compaction at a time. A second /compact while one runs fails in the CLI and wipes the first one's "Compacting" line.
+    if (this.compacting.has(id) && COMPACT_ROW.command.test(input.text.trim())) throw conflict(COMPACT_ROW.alreadyRunning);
     const off = this.agentOffFor(session); // Ticket 1387: a chat on a switched-off agent stays readable; nothing is sent
     if (off) throw conflict(AGENT_PRESENCE.offLine(AGENT_CHOICE_LABEL[off as keyof typeof AGENT_CHOICE_LABEL] ?? off));
+    // IDX-1608: a coordinator chat that is long, or that the person left for a long time, starts a new conversation first (its chat, name and history stay).
+    // Never mid-turn: the rules refuse while it works or a question waits. Fault-isolated: a failure here is a normal send.
+    if (this.deps.fresh) { try { await this.deps.fresh.beforeSend(id); } catch (err) { this.deps.log(`fresh start check for ${id} failed`, err); } }
     // IDX-63/77: never write on top of turns a terminal (or another app) added; reload them first (and restart a stale CLI).
     await this.syncFromStore(id);
     // IDX-77: a baseline before IDX's first turn, so rows another writer adds during it are read back at turn end.
     if (session.kind === 'claude' && session.providerSessionId && this.store.getTranscriptMark(id) === undefined) await this.recordMark(id);
+    // IDX-1601: a start or resume still running is waited for first. The driver is registered before it is ready, so a second send (a retry, or
+    // a message sent while the host restarts the chat) found it "live" and failed with "Cannot send: the chat is new". A launch that failed is
+    // not an answer here: the checks below decide again.
+    const starting = this.launching.get(id) ?? this.resuming.get(id);
+    if (starting) await starting.then(() => undefined, () => undefined);
     if (this.needsLaunch(id)) {
       // IDX-713: the start inside `create` just failed and nothing has started since: that failure is the answer (one wait, not two).
       if (this.takeCreateFailure(id)) {
@@ -1279,10 +1384,15 @@ export class SessionService {
       // IDX-1166: after a revert the agent hears of it once, in front of the owner's next message (section 4.4); never on its own.
       const note = this.review.pendingNote(id);
       const noteInContext = note !== null && driver.acceptsContext === true;
-      const context = [rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
+      // IDX-1587: a master chat on another agent gets its instructions once, hidden, with the first message (it cannot be limited to reading there).
+      const masterText = first && session.kind !== 'claude' && driver.acceptsContext === true ? this.deps.master?.restrictionFor(id)?.instructions : undefined;
+      // IDX-1608: the brief of a fresh start goes first, once, hidden (the chat shows only what the person typed; the divider row shows the brief).
+      const freshBrief = this.deps.fresh?.takeBrief(id);
+      const context = [freshBrief?.text, masterText, rulesText, memText, measured, shellContext?.text, noteInContext ? note.text : undefined].filter((t): t is string => t !== undefined && t !== '').join('\n\n');
       const toSend = toSendInput(input);
       const sent = await driver.send({ ...(note !== null && !noteInContext ? { ...toSend, text: `${note.text}\n\n${toSend.text}` } : toSend), ...(context !== '' ? { context } : {}) });
       if (note !== null) this.noteSpent(id, sent.messageId, note.text, noteInContext ? undefined : toSend.text);
+      freshBrief?.commit(sent.messageId);
       if (rules && rulesText !== undefined) this.deps.rules?.recordSent(id, rulesText, rules.ruleIds);
       if (mem && mem.channel !== 'system-prompt') {
         const handed = mem.channel === 'preface' && driver.acceptsContext !== true ? { ...mem, channel: 'none' as const, text: '', itemIds: [] as string[] } : mem;
@@ -1368,8 +1478,9 @@ export class SessionService {
 
   /** IDX-662: the chat's measured totals over every stored turn (the header shows them). */
   measured(id: string): ChatMeasure {
-    this.get(id);
-    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })));
+    const session = this.get(id);
+    // IDX-1606: the total can never exceed the time since the chat was created.
+    return chatMeasure(this.store.turnSummaries(id).summaries.map((r) => ({ role: 'system', parts: r.parts })), session.kind, { maxMs: Math.max(0, this.deps.now() - session.createdAt) });
   }
 
   /**
@@ -1635,18 +1746,31 @@ export class SessionService {
       }
     }
     const returned = taken.map((e) => ({ text: e.text, images: [...e.images] }));
+    const sentAt = taken.map((e) => e.createdAt);
     if (then === 'stop') {
       await this.interrupt(id);
       return { count: taken.length, returned };
     }
     if (taken.length === 0) return { count: 0, returned: [] };
-    const text = returned.map((r) => r.text).filter((t) => t.trim().length > 0).join(INTERRUPT.combineSeparator);
-    const images = returned.flatMap((r) => r.images);
     const busy = this.get(id).status === 'working' || this.get(id).status === 'needs_you';
-    // IDX-689: an agent that steers (Claude) takes them as Send now: a running shell command or sub-agent moves to the background instead of
-    // being killed by a redirect (an 8-minute install was lost that way). One that cannot steer still redirects.
-    const delivery = this.usableDriver(id)?.midTurnInput === true ? 'now' as const : 'redirect' as const;
-    await this.send(id, { text, ...(images.length > 0 ? { images } : {}), ...(busy ? { delivery } : {}) });
+    const live = this.usableDriver(id);
+    const asInput = (r: { text: string; images: string[] }, delivery: 'now' | 'redirect' | undefined): UserInput => ({ text: r.text, ...(r.images.length > 0 ? { images: r.images } : {}), ...(delivery !== undefined ? { delivery } : {}) });
+    // IDX-1626: the person's messages are never joined. What each agent gets:
+    // - takes several messages (Claude, Codex: `midTurnInput`): one `send` each, in order, as Send now (IDX-689: a running shell command or
+    //   sub-agent moves to the background instead of being killed by a redirect), each with its own pictures;
+    // - queues prompts itself (Grok): the first replaces the running turn, the rest wait in Grok's own queue, one prompt each;
+    // - takes one input per turn (Gemini, Cursor over ACP): ONE input with every message bounded and numbered and its pictures inside its own
+    //   section (`bundle`), while the thread still gets one row per message.
+    if (live?.midTurnInput === true) {
+      for (const r of returned) await this.send(id, asInput(r, busy ? 'now' : undefined));
+    } else if (live?.queuesMidTurn === true) {
+      for (const [i, r] of returned.entries()) await this.send(id, asInput(r, busy && i === 0 ? 'redirect' : undefined));
+    } else if (returned.length === 1) {
+      await this.send(id, asInput(returned[0]!, busy ? 'redirect' : undefined));
+    } else {
+      const bundle = returned.map((r, i) => ({ text: r.text, imagePaths: r.images, ts: sentAt[i] }));
+      await this.send(id, { ...asInput(returned[0]!, busy ? 'redirect' : undefined), bundle });
+    }
     return { count: taken.length, returned: [] };
   }
 
@@ -2057,6 +2181,7 @@ export class SessionService {
     const permission = this.store.getPermission(permissionId);
     if (!permission || permission.sessionId !== id) throw notFound('permission', permissionId);
     if (permission.resolvedAs !== undefined) throw conflict('Permission already answered');
+    if (this.hostAsks.has(permissionId)) return this.answerHostAsk(id, permissionId, decision, extra);
     const driver = this.requireLive(id);
     this.decisionBy.set(permissionId, extra);
     if (extra.via === 'away' && extra.answers) this.awayAnswersOf.set(permissionId, extra.answers);
@@ -2902,6 +3027,24 @@ export class SessionService {
     return this.update(id, { providerSessionId });
   }
 
+  /**
+   * IDX-1608: a coordinator chat starts a NEW provider conversation inside the same chat (id, title, project, mode, model, account and every stored row stay).
+   * Same steps as "Start over" (stop the agent, forget the transcript mark) but the provider id is cleared instead of replaced: this chat has said things, so
+   * a resume of a made-up id would find nothing; with no id the next message starts the CLI anew and the CLI's own id is stored when it reports it.
+   * Claude only: other agents cannot take a fresh conversation this way and are left as they are.
+   */
+  async startFresh(id: string): Promise<Session> {
+    const session = this.get(id);
+    if (session.kind !== 'claude') throw invalid('A fresh start is for Claude chats');
+    if (session.archived) throw conflict('Session is archived');
+    if (session.status === 'working' || session.status === 'needs_you') throw conflict('The chat is still working');
+    const entry = this.live.get(id);
+    if (entry && !entry.paused) await this.stop(id);
+    this.deps.log(`fresh start: chat ${id} begins a new provider conversation (old ${session.providerSessionId ?? 'none'} left in the CLI's own store)`);
+    this.store.setTranscriptMark(id, undefined);
+    return this.update(id, { providerSessionId: undefined });
+  }
+
   /** IDX-1540: only a Claude terminal chat. A conversation remembered as Code Mode stays so; a new one joins when the switch is on. */
   private async pauseForHandoffOnce(id: string): Promise<HandoffTarget> {
     const t = await this.pauseForHandoffBase(id);
@@ -3246,7 +3389,7 @@ export class SessionService {
       }
     }
     // IDX-62: tasks (subagents, background shells) died with the previous host's CLIs.
-    for (const m of this.store.stopStaleTasks('IDX restarted', this.deps.now())) {
+    for (const m of this.store.stopStaleTasks(AGENT_RUNS.restartReason, this.deps.now())) {
       if (!this.live.has(m.sessionId)) this.emit(m.sessionId, { type: 'message', message: m });
     }
     // IDX-357: a `!` command that was still running when the host went away did not finish.
@@ -3299,6 +3442,7 @@ export class SessionService {
   }
 
   async stopAll(): Promise<void> {
+    this.stopping = true; // IDX-1627: from here a background job that ends was ended by the shutdown, not by failing
     // IDX-422: before anything stops (a stop settles statuses), remember which chats were working or waiting.
     try { this.restart.snapshot({ fromTranscript: false }); } catch (err) { this.deps.log('run-state snapshot failed', err); }
     this.stopLifecycle();
@@ -3344,6 +3488,8 @@ export class SessionService {
     if (this.lifecycleTimer) clearInterval(this.lifecycleTimer);
     this.lifecycleTimer = null;
     this.jobs.dispose();
+    for (const t of this.failureTimers.values()) clearTimeout(t);
+    this.failureTimers.clear();
     this.labeler.dispose();
     this.smartTitles.dispose();
   }
@@ -3382,6 +3528,22 @@ export class SessionService {
     if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return false;
     if (AGY_CHAT.consumerChatAllowed) return false;
     return !agyChatDeclared(Object.keys(this.deps.profiles.get(profileId).env));
+  }
+
+  private noteStartedWith(id: string): void {
+    this.startedWith.delete(id);
+    const kind = this.store.getSession(id)?.kind;
+    const version = kind ? this.deps.agentVersions?.installed(kind) : undefined;
+    if (version) this.startedWith.set(id, { version, at: this.deps.now() });
+  }
+
+  /** IDX-1567: the version this chat's running CLI started with, and the newer one installed since (null = unknown or none). */
+  runningVersion(id: string): { agent: string | null; started: string | null; newer: string | null } {
+    const kind = this.store.getSession(id)?.kind;
+    const entry = this.live.get(id);
+    if (!kind || !entry || entry.paused || !this.deps.agentVersions) return { agent: null, started: null, newer: null };
+    const st = this.deps.agentVersions.state(kind, this.startedWith.get(id));
+    return { agent: AGENT_UPDATES.names[kind as keyof typeof AGENT_UPDATES.names] ?? null, ...st };
   }
 
   /** Chats whose CLI runs now (not paused for a terminal, not dead), with what keeps each one from stopping. */
@@ -3789,7 +3951,10 @@ export class SessionService {
     const claudeRules = session.kind === 'claude' ? this.deps.rules?.pack(session.projectId) : undefined;
     // The same channel carries the notes the app keeps. Rules stay first, so a rules-only launch is unchanged.
     const mem = this.memoryFor(session);
-    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : ''].filter((t) => t !== '').join('\n\n');
+    // IDX-1587: a master chat on Claude loses the edit and shell tools for real (SDK `disallowedTools`) and gets its standing instructions here.
+    const master = this.deps.master?.restrictionFor(session.id) ?? null;
+    if (master && session.kind === 'claude') opts.disallowedTools = [...master.disallowedTools];
+    const append = [claudeRules?.text ?? '', mem?.channel === 'system-prompt' ? mem.text : '', master && session.kind === 'claude' ? master.instructions : ''].filter((t) => t !== '').join('\n\n');
     if (append !== '') opts.rulesAppend = append;
     try {
       // IDX-68 defence in depth: every launch (start, resume, fork, eager) re-checks a metered account's confirm.
@@ -3815,6 +3980,11 @@ export class SessionService {
         this.deps.lifecycle?.agentStarting?.({ sessionId: session.id }); // IDX-1446: after making room, before the CLI starts; never blocks
       }
       const ctx = { sessionId: session.id, kind: (session.kind === 'acp' ? 'other' : session.kind === 'gemini' ? 'gemini' : session.kind === 'grok' ? 'grok' : session.kind === 'cursor' ? 'cursor' : session.kind === 'kimi' ? 'kimi' : session.kind === 'codex' ? 'codex' : session.kind === 'opencode' ? 'opencode' : session.kind === 'dsh' ? 'dsh' : 'claude') as ChildKind };
+      if (from.kind === 'resume' && session.kind === 'claude') {
+        // IDX-1519: Claude Code restores the session's earlier spend into a resumed call's totals; the reply's cost is the total minus it.
+        const prior = this.store.lastTotalCost(session.id);
+        if (prior !== undefined) opts.priorTotalCostUsd = prior;
+      }
       if (from.kind === 'resume') await procContext.run(ctx, () => entry.driver.resume({ ...opts, providerSessionId: from.providerSessionId, fork: from.fork, ...(from.at ? { resumeAt: from.at } : {}) }));
       else await procContext.run(ctx, () => entry.driver.start(opts));
       if (claudeRules && claudeRules.text !== '') this.deps.rules?.recordSent(session.id, claudeRules.text, claudeRules.ruleIds);
@@ -3895,6 +4065,7 @@ export class SessionService {
         if (message?.sessionId === sessionId) this.emit(sessionId, { type: 'message', message });
       }),
       on('paused', () => {
+        this.compacting.delete(sessionId);
         entry.paused = true;
         this.emitLive(sessionId);
         this.setStatus(sessionId, 'idle');
@@ -3915,8 +4086,12 @@ export class SessionService {
       on('automationAttempt', (e) => { this.deps.log(PERMISSIONS.automationGuard.diagnosticsLine(e.blocked)); }),
       // IDX-916: Claude ran a risky call in Bypass without a card: a line in the chat, and the person is told (phone, email, log).
       on('bypassRan', (e) => { this.noteBypassRan(sessionId, e.toolUseId ?? newId(), e.tool, e.input, e.notices as BypassNotice[]); }),
-      on('activity', (activity) => { this.emit(sessionId, { type: 'activity', activity }); }),
+      on('activity', (activity) => {
+        if (activity.kind === 'compacting') this.compacting.add(sessionId); else this.compacting.delete(sessionId);
+        this.emit(sessionId, { type: 'activity', activity });
+      }),
       on('turnUsage', (usage) => { this.emit(sessionId, { type: 'turn_usage', usage }); }),
+      on('apiUsage', (u) => { this.recordApiUsage(sessionId, u); }),
       // IDX-401: the CLI's predicted next messages, shown as chips only while the Labs switch is on for this project (checked now, not at chat start).
       on('suggestions', (list) => { this.noteSuggestions(sessionId, list); }),
       // IDX-78: the chat's account learns its usage / plan from this CLI (never polled).
@@ -3925,6 +4100,7 @@ export class SessionService {
     ];
     entry.detach = () => { for (const off of offs) off(); deltas.flush(); deltas.dispose(); };
     this.live.set(sessionId, entry);
+    this.noteStartedWith(sessionId);
     this.liveSince.set(sessionId, this.deps.now()); // IDX-235: jobs the agent scheduled before this CLI started died with the old one
     this.emitLive(sessionId);
     if (this.store.getSession(sessionId)?.kind === 'grok') this.startWakePoll();
@@ -3973,6 +4149,40 @@ export class SessionService {
     if (!m.partial && !m.queued && out.parts.some((p) => p.type === 'notice' && p.kind === 'compact')) {
       try { this.deps.contextChanges?.schedule(sessionId, 'compaction'); } catch (err) { this.deps.log(`context snapshot for ${sessionId} dropped`, err); }
     }
+  }
+
+  /**
+   * IDX-1627: a background job failed. `judgeJobFailure` decides (one place): a restart ends it quietly ("Stopped by restart"); a chat that is
+   * working, or has a helper running, or whose agent wakes to read the result handles it itself (quiet "Failed" mark, nothing counted); only an
+   * idle chat whose agent did not take the result asks for the person, after `deliveryWaitMs` to let its CLI wake it.
+   */
+  private jobFailed(sessionId: string, task: Extract<Message['parts'][number], { type: 'task' }>): void {
+    const s = this.store.getSession(sessionId);
+    if (!s) return;
+    const endedAt = task.endedAt ?? this.deps.now();
+    const facts = (cur: Session, waited: boolean): Parameters<typeof judgeJobFailure>[0] => ({
+      endedByRestart: this.stopping || cur.restartInterrupt !== undefined || !this.isLive(sessionId) || endedByRestartText(task.error, [AGENT_RUNS.restartReason, TASK_ENDS.cliEnded, 'Claude Code restarted']),
+      chatWorking: cur.status === 'working' || cur.status === 'needs_you',
+      helperRunning: (this.jobs.runningBySession().get(sessionId)?.helpers ?? 0) > 0,
+      agentTookIt: waited && (this.turnBeganAt.get(sessionId) ?? 0) >= endedAt,
+      exitKnown: task.detached !== true,
+    });
+    const first = judgeJobFailure(facts(s, false));
+    if (first === 'stopped_by_restart') { this.jobs.stamp(sessionId, task.taskId, { status: 'stopped', error: JOB_FAILURE.copy.stoppedByRestart }); return; }
+    if (first !== 'needs_you') return;
+    const wait = Number(process.env['IDX_JOB_FAILURE_WAIT_MS']);
+    const timer = setTimeout(() => {
+      this.failureTimers.delete(task.taskId);
+      const cur = this.store.getSession(sessionId);
+      if (!cur || cur.archived) return;
+      const verdict = judgeJobFailure(facts(cur, true));
+      if (verdict === 'stopped_by_restart') { this.jobs.stamp(sessionId, task.taskId, { status: 'stopped', error: JOB_FAILURE.copy.stoppedByRestart }); return; }
+      if (verdict !== 'needs_you') return;
+      const name = this.jobs.nameOf(sessionId, task);
+      if (this.deps.attention.raise(cur, 'error', JOB_FAILURE.line(name), task.taskId, name)) this.jobs.stamp(sessionId, task.taskId, { needsYou: true });
+    }, Number.isFinite(wait) && wait >= 0 ? wait : JOB_FAILURE.deliveryWaitMs);
+    timer.unref?.();
+    this.failureTimers.set(task.taskId, timer);
   }
 
   /** The newest tool step of a running turn, in words, so a phone's Working row can say what is happening. Sent to phones as the chat's own update, only when the step changed. */
@@ -4051,13 +4261,23 @@ export class SessionService {
     if (ms <= OBSERVABILITY.metrics.firstTokenMaxMs) this.deps.metrics.timing('firstToken', ms);
   }
 
+  /** IDX-1595: one streamed reply of the chat's agent goes into the lasting per-reply record (ids and numbers only; a failure is dropped). */
+  private recordApiUsage(sessionId: string, u: ApiUsage): void {
+    if (!this.deps.usageMessages) return;
+    try {
+      const session = this.store.getSession(sessionId);
+      if (session) this.deps.usageMessages.api({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId }, u);
+    } catch (err) { this.deps.log('usage record: a reply could not be recorded', err); }
+  }
+
   /** IDX-496: a finished turn's usage part goes into the ledger (idempotent by message id; counts only). */
   private ledgerTurn(sessionId: string, message: Message): void {
-    if (!this.deps.usage || message.role === 'user') return;
+    if ((!this.deps.usage && !this.deps.usageMessages) || message.role === 'user') return;
     const part = message.parts.find((p) => p.type === 'usage');
     if (part?.type !== 'usage') return;
     const session = this.store.getSession(sessionId);
-    if (session) this.deps.usage.recordTurn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId, title: session.title }, message.id, part, message.ts);
+    if (session) this.deps.usage?.recordTurn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId, title: session.title }, message.id, part, message.ts);
+    if (session) { try { this.deps.usageMessages?.turn({ id: session.id, kind: session.kind, projectId: session.projectId, profileId: session.profileId }, message.id, part, message.ts); } catch (err) { this.deps.log('usage record: a turn could not be recorded', err); } }
   }
 
   /** IDX-67: tool calls by name, and a turn's tokens and cost by model, from a completed message. Names only. */
@@ -4398,6 +4618,7 @@ export class SessionService {
   private expirePendingPermissions(id: string): boolean {
     const pending = this.store.pendingPermissions(id);
     for (const p of pending) {
+      this.hostAsks.delete(p.id);
       this.emit(id, { type: 'permission', permission: this.store.resolvePermission(p.id, 'deny') });
       this.noteDecision(id, p, 'cancelled', undefined);
     }
@@ -4419,6 +4640,7 @@ export class SessionService {
     const entry = this.live.get(id);
     if (!entry) return;
     this.live.delete(id);
+    this.startedWith.delete(id);
     this.setPhone(id, { status: 'off' });
     // Still attached while it stops, so its last messages (tasks it marks stopped, a flushed reply) are persisted.
     // A stop that never finishes is let go at the deadline; detach still runs.
@@ -5029,8 +5251,13 @@ export class SessionService {
     // IDX-897: a turn running again ends a wait the person did not start (they took over); the host's own continue is kept.
     if (status === 'working' && before.status !== 'working') { try { this.deps.limitResume?.turnStarted(id); } catch (e) { this.deps.log(`limit resume hook failed: ${(e as Error).message}`); } }
     if (status === 'working' && before.status !== 'working') this.turnRanWith.set(id, { model: before.model, chatOptions: before.chatOptions });
+    if (status === 'working' && before.status !== 'working') this.turnBeganAt.set(id, now);
     if (status === 'working') { if (before.status !== 'working') this.workingSince.set(id, now); } else { this.workingSince.delete(id); this.stepNow.delete(id); }
+    // IDX-1587: a turn that ends leaves no "started by the person" mark behind for the next one.
+    if ((before.status === 'working' || before.status === 'needs_you') && status !== 'working' && status !== 'needs_you') this.turnOrigins.delete(id);
     if (before.status !== status) this.deps.workChanged?.();
+    // IDX-1608: a coordinator's turn ended: look (after the context figure arrives) whether it should start fresh. Fault-isolated, never blocks the status.
+    if (before.status === 'working' && (status === 'done' || status === 'idle')) { try { this.deps.fresh?.turnEnded(id); } catch (e) { this.deps.log(`fresh start hook failed: ${(e as Error).message}`); } }
     return this.withTurnStart(this.store.getSession(id) ?? session);
   }
 

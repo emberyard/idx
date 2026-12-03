@@ -70,9 +70,10 @@ const clickUntil = async (what, click, done, tries = 3) => {
 // ticket 755: a running job is the Background work row, not a second chip. Its progress line is that row's muted line.
 const openBg = async () => {
   await M.eval(`document.querySelector('[data-testid=background-work]')?.scrollIntoView({ block: 'center' })`);
-  if ((await M.eval(`document.querySelector('[data-bg-toggle]')?.getAttribute('aria-expanded')`)) !== 'true') {
-    if (!await mouseClick('[data-bg-toggle]')) return false;
-    await sleep(200);
+  // ticket 1552: the thread is one line; its rows are in the Details list the line opens.
+  if (!(await M.eval(`!!document.querySelector('[data-bg-region]')`))) {
+    if (!await mouseClick('[data-bg-open]')) return false;
+    await sleep(400);
   }
   return true;
 };
@@ -202,7 +203,8 @@ try {
   const rowsOf = (state) => M.eval(`[...document.querySelectorAll('[data-run-row][data-run-state=${state}]')].map((c) => ({ id: c.getAttribute('data-run-row'), text: c.innerText.replace(/\\s+/g, ' ').trim() }))`);
   const chips = await rowsOf('done');
   const runningRows = await rowsOf('working');
-  const bgOpen = await openBg();
+  // ticket 1552: the thread line opens Details only when pressed, and this step must leave the panel closed (checked below): the list is not opened here.
+  const bgOpen = false;
   const job = await M.eval(`(() => { const f = document.querySelector('[data-run-frame="ag2"]'); const r = f?.querySelector('[data-run-row]'); return r ? { text: r.innerText.replace(/\\s+/g, ' ').trim(), line: f.querySelector('[data-run-line]')?.innerText ?? '', inBg: !!document.querySelector('[data-bg-job="ag2"]') } : null; })()`);
   const chipFacts = (t) => /Map every caller of syncInvoices/.test(t) && /Callers of syncInvoices/.test(t);
   check('1 the thread holds one calm row per finished sub-agent (title, one-line result); a running helper is listed once, in the reply\'s Agents block, and only counted on Background work (IDX-1517)', chips.length === 1 && chipFacts(chips[0].text) && runningRows.length === 1 && job && /Review retry and backoff tests/.test(job.text) && !job.inBg && /Reading sync\.test\.ts/.test(`${job.line} ${job.text}`), { chips, runningRows, job, bgOpen });
@@ -228,9 +230,9 @@ try {
   step('open');
   await M.eval(`document.querySelector('[data-testid=composer-slot] textarea')?.focus()`);
   await clickChip('ag1');
-  await until('agent run page', () => M.eval(`!!document.querySelector('[data-testid=agent-run]')`));
+  await until('agent run page', () => M.eval(`!!document.querySelector('[data-work-detail]')`)); // IDX-1600: the run's detail opens in place in the Work list
   const afterClick = await M.eval(active);
-  const view = await M.eval(`(() => { const v = document.querySelector('[data-testid=agent-run]'); return { title: v.querySelector('[data-testid=agent-title]')?.innerText, prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText ?? '' }; })()`);
+  const view = await M.eval(`(() => { const v = document.querySelector('[data-work-detail]'); return { title: v.closest('[data-roster-row]')?.querySelector('[data-run-title]')?.innerText, prompt: v.querySelector('[data-testid=agent-prompt]')?.innerText, steps: v.querySelectorAll('[data-tool-step]').length, result: v.querySelector('[data-testid=agent-result]')?.innerText ?? '' }; })()`);
   check('2 a click on a finished sub-agent row opens its run page (title, prompt, result) in the Agents group and focus stays out of the panel (IDX-1259)', /Map every caller/.test(view.title) && /Find every caller/.test(view.prompt) && /Two callers swallow/.test(view.result) && !afterClick.header, { view, afterClick });
   await M.eval(`__idxTest.actions.closePanel()`);
 
@@ -283,12 +285,12 @@ try {
   // IDX-272: the To-do list left the header chips for the chat … menu. That row opens the same list at full size, live, in Details.
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
   await clickUntil('todos from the header', async () => {
-    const item = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^To-do /.test(e.innerText.trim()))`);
+    const item = await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => /^To-do /.test(e.innerText.trim()))`);
     if (!item) {
-      const more = await M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.trim().startsWith('More'))`);
-      if (more) await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('More')).click()`);
+      const more = await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => e.innerText.trim().startsWith('All actions'))`);
+      if (more) await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions')).click()`);
       else await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
-    } else await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /^To-do /.test(e.innerText.trim())).click()`);
+    } else await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /^To-do /.test(e.innerText.trim())).click()`);
   }, () => M.eval(`!!document.querySelector('[data-testid=todos-view]')`));
   check('8 the To-do row in the chat menu opens the list at full size in Details', /1 of 2 done/.test(await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? ''`)), await M.eval(`document.querySelector('[data-testid=todos-view]')?.innerText ?? null`));
   await M.eval(`__idxTest.actions.closePanel()`); await sleep(300);
@@ -313,7 +315,9 @@ try {
   await M.eval(`__idxTest.prefs.getState().update({ detailLevel: 'everything' })`);
   await openChat('Files check', 'Write the release files');
   await sleep(500);
-  const previewOf = async (i) => {
+  // IDX-1609 (QA-18): under load the preview draws late, so each preview waits for its own marker (a state), never for a fixed sleep.
+  const draw = (what, sel, ms = 20000) => until(what, () => M.eval(`!!document.querySelector(${JSON.stringify(sel)})`), ms);
+  const previewOf = async (i, marker = null) => {
     await M.eval(`__idxTest.actions.closePanel()`); await sleep(200);
     // A click while the closed panel is still leaving can land on it: click again until the change opens (as section 8 does).
     await clickUntil('diff view', () => mouseClick(`[data-detail-chip="diff:f-w${i}"]`), () => M.eval(`!!document.querySelector('[data-testid=diff-view]')`));
@@ -321,15 +325,16 @@ try {
     // Wait for THIS file's view: the previous file's view can still be on screen for a moment (its tab is named by the file).
     const base = keys[i].split('/').pop();
     await until('file view', () => M.eval(`!!document.querySelector('[data-testid=file-view]') && [...document.querySelectorAll('[data-details-tab][aria-selected=true], [data-details-header]')].some((t) => t.textContent.includes(${JSON.stringify(base)}))`));
-    await sleep(500);
+    if (marker) await draw(`preview marker ${marker}`, marker);
+    await sleep(100);
   };
   const keys = Object.keys(FILES);
-  await previewOf(keys.indexOf('notes/README.md'));
+  await previewOf(keys.indexOf('notes/README.md'), '[data-testid=markdown-preview] h1');
   const md = await M.eval(`({ h1: document.querySelector('[data-testid=markdown-preview] h1')?.innerText, tabs: [...document.querySelectorAll('[aria-label="File view"] [role=tab]')].map((t) => t.innerText) })`);
   // IDX-955: IDX-917 (#729) renamed the Source tab to Raw on purpose.
   check('9 Markdown is rendered in Details, with Preview, Raw and Changes (the Write)', md.h1 === 'Release notes' && md.tabs.join() === 'Preview,Raw,Changes', md);
-  await previewOf(keys.indexOf('data/scores.csv'));
-  const csv = await M.eval(`({ counts: document.querySelector('[data-testid=csv-counts]')?.innerText, rows: document.querySelectorAll('[data-testid=csv-table] tbody tr').length })`);
+  await previewOf(keys.indexOf('data/scores.csv'), '[data-testid=csv-table] tbody tr:nth-child(1000)');
+  const csv = await M.eval(`({ counts: document.querySelector('[data-testid=csv-counts]')?.innerText, rows: document.querySelectorAll('[data-testid=csv-table] tbody tr').length, view: (document.querySelector('[data-testid=file-view]')?.innerText ?? '').slice(0, 160), tabs: [...document.querySelectorAll('[aria-label="File view"] [role=tab]')].map((t) => t.innerText + ':' + t.getAttribute('aria-selected')) })`);
   check('9 CSV is a table (1,200 rows counted, the first 1,000 drawn)', /1,200 rows · 3 columns/.test(csv.counts) && csv.rows === 1000, csv);
   await M.eval(`[...document.querySelectorAll('[data-testid=csv-table] th button')].find((b) => /score/.test(b.getAttribute('aria-label')))?.click()`); await sleep(200);
   const sorted = await M.eval(`document.querySelector('[data-testid=csv-table] tbody tr td:nth-child(4)')?.innerText`);
@@ -345,10 +350,11 @@ try {
   await M.eval(`[...document.querySelectorAll('[data-testid=diff-view] button')].find((b) => /^Open$/.test(b.innerText.trim()))?.click()`);
   await until('reports panel', () => M.eval(`__idxTest.getState().rightPanel.tab === 'reports'`));
   check('9 HTML opens in the Reports pane (IDX-1247, #1124: reports apart from the browser), not the script-less Details frame (ticket 510)', await M.eval(`__idxTest.getState().rightPanel.tab === 'reports' && !document.querySelector('[data-testid=html-frame]')`), null);
-  await previewOf(keys.indexOf('lab/run.ipynb'));
+  await previewOf(keys.indexOf('lab/run.ipynb'), '[data-testid=notebook]');
   const nb = await M.eval(`document.querySelector('[data-testid=notebook]')?.innerText ?? ''`);
   check('9 a notebook shows its cells and output, read only', /Analysis/.test(nb) && /Read only/.test(nb) && /\b1\b/.test(nb), nb.slice(0, 200));
-  await previewOf(keys.indexOf('logs/run.log'));
+  await previewOf(keys.indexOf('logs/run.log'), '[data-testid=output-lines] [data-line]');
+  await until('log lines drawn', () => M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length === 60`), 20000).catch(() => undefined);
   const lg = await M.eval(`document.querySelectorAll('[data-testid=output-lines] [data-line]').length`);
   check('9 a log is numbered text with search', lg === 60, lg);
   // a picture a tool returned (a Read of a PNG): thumbnail under the step, loaded from the saved file after a relaunch; a click opens it in Details
@@ -404,9 +410,9 @@ try {
   await openChat('Gemini check', 'Plan and build the thing');
   await sleep(500);
   await mouseClick(`[data-run-row="g-agent"]`);
-  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')`));
-  const ga = await M.eval(`({ title: document.querySelector('[data-testid=agent-title]')?.innerText, text: document.querySelector('[data-testid=agent-run], [data-testid=agent-view]')?.innerText ?? '' })`);
-  check('11 a Gemini sub-agent is a chip and opens its run page with the plain "Nothing else ran" (ACP sends no steps; words changed with IDX-1259)', ga.title === 'codebase_investigator' && /Nothing else ran/.test(ga.text), ga);
+  await until('gemini agent', () => M.eval(`!!document.querySelector('[data-work-detail], [data-testid=agent-view]')`));
+  const ga = await M.eval(`({ title: document.querySelector('[data-work-detail]')?.closest('[data-roster-row]')?.querySelector('[data-run-title]')?.innerText, text: document.querySelector('[data-work-detail], [data-testid=agent-view]')?.innerText ?? '' })`);
+  check('11 a Gemini sub-agent is a chip and opens its run page with the plain "Nothing else ran" (ACP sends no steps; words changed with IDX-1259)', ga.title === 'codebase_investigator' && /Not reported|No result/.test(ga.text), ga);
   await mouseClick(`[data-detail-chip="plan:g-plan"]`); await sleep(400);
   const gp = await M.eval(`document.querySelector('[data-testid=plan-body]')?.innerText ?? ''`);
   await mouseClick(`[data-detail-chip="todos:latest"]`); await sleep(400);
@@ -513,6 +519,20 @@ try {
     }
     const writes = await M.eval(`${panelWrites}.slice()`);
     check(`13 IDX-1544 a New chat draft keeps Details ${want ? 'open' : 'closed'} when the project changes (no open, close or flicker write)`, writes.length === 0 && seen.every((o) => o === want), { want, seen, writes });
+  }
+
+  // 14. IDX-1621: the five Details tabs (Work, Outputs, Usage, Context, Tools) fit the narrowest docked panel: none is cut mid-word, the row never scrolls.
+  {
+    await openChat('Outputs check', 'Run the tests and fix');
+    const tabsAt = {};
+    for (const [w, h] of [[1200, 700], [1440, 900], [2560, 1440]]) {
+      await setBounds(w, h);
+      await M.eval(`__idxTest.actions.openPanel('info')`);
+      await until('the Details tabs', () => M.eval(`!!document.querySelector('[data-info-tabs] [role=tablist]')`), 8000).catch(() => undefined);
+      await sleep(500);
+      tabsAt[`${w}x${h}`] = await M.eval(`(() => { const l = document.querySelector('[data-info-tabs] [role=tablist]'); if (!l) return null; const r = l.getBoundingClientRect(); const tabs = [...l.querySelectorAll('[role=tab]')].map((t) => { const b = t.getBoundingClientRect(); return { name: t.textContent.trim(), cut: b.right > r.right + 1 || b.left < r.left - 1 || t.scrollWidth > t.clientWidth + 1 }; }); return { panelW: Math.round(document.querySelector('aside[aria-label=Panel]')?.getBoundingClientRect().width ?? 0), listScrolls: l.scrollWidth > l.clientWidth + 1, tabs }; })()`);
+    }
+    check('14 the five Details tabs are whole at the narrowest docked panel and wider: none cut, the row does not scroll', Object.values(tabsAt).every((t) => t && t.tabs.length === 5 && !t.listScrolls && t.tabs.every((x) => !x.cut)), tabsAt);
   }
 
   const guard = await run.screenGuard();

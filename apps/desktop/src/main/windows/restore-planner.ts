@@ -13,7 +13,7 @@ export interface RestorePlan {
 export interface ViewRestoreInput { views: readonly ViewRecord[]; liveSessionIds: ReadonlySet<string> | null }
 
 /**
- * Two passes (Confluence 224657557 §4): project windows first, exactly as before IDX-7 (drop missing or archived
+ * Two passes: project windows first, exactly as before IDX-7 (drop missing or archived
  * projects; a project claimed by two windows goes to the first), then view windows. A view is dropped, with a
  * reason, when its target is gone; a view window with no live view left is skipped, like a window with no projects.
  * A view window restores even when its home project window does not ("Dock back" then finds another way home).
@@ -66,7 +66,7 @@ export function planRestore(
   }
   const deadReason = (view: ViewRecord): string | null => {
     if (!liveProjectIds.has(view.projectId)) return `project ${view.projectId} is missing or archived`;
-    if (view.kind === 'session' && v.liveSessionIds !== null && !v.liveSessionIds.has(view.ref.sessionId ?? '')) return `session ${view.ref.sessionId ?? '?'} is archived or gone`;
+    if (view.kind === 'session' && view.ref.master === undefined && v.liveSessionIds !== null && !v.liveSessionIds.has(view.ref.sessionId ?? '')) return `session ${view.ref.sessionId ?? '?'} is archived or gone`;
     return null;
   };
   const restoredViewWindows = new Set<string>();

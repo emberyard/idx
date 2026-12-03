@@ -74,14 +74,14 @@ describe('Projects page (ticket 1165)', () => {
     expect(within(p1!).queryByTestId('projects-col-needs')).toBeNull();
     expect(within(p3!).queryByTestId('projects-col-needs')).toBeNull();
     expect(within(p3!).queryByTestId('projects-col-working')).toBeNull();
-    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 projects · 3 need you · 2 working');
+    expect(screen.getByTestId('projects-summary')).toHaveTextContent('3 need you · 2 working');
     expect(within(p2!).getByLabelText(PROJECTS_PAGE.needsCount(3))).toBeInTheDocument();
   });
 
   it('projects-col-needs equals the Inbox Needs you list for the same seeded data (one source)', async () => {
     const inbox = renderWithIdx(<InboxPage />, { state: { ...state, view: 'home' } });
     const perProject = new Map<string, number>();
-    for (const row of await screen.findAllByTestId('inbox-row')) {
+    for (const row of await screen.findAllByTestId('home-needs-row')) {
       const pid = (state.sessions as Record<string, { projectId: string }>)[row.getAttribute('data-session')!]!.projectId;
       perProject.set(pid, (perProject.get(pid) ?? 0) + 1);
     }

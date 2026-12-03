@@ -1,6 +1,7 @@
 import { realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { type BuildFlavor, ENV_DATA_DIR, ENV_INSECURE_SECRETS, ENV_PHONE_DIR, ENV_SHIPPED_BUILD, appIdentity } from '@idx/protocol/config';
+import { SIGNALS } from '@idx/protocol/config-signals';
 import { ENV_HOST_NODE, ENV_RENDERER_URL } from '@idx/protocol/config-desktop';
 import { APP_ENTRY_URL } from './app-scheme/plan';
 
@@ -41,7 +42,8 @@ export function resolveHostCommand(o: {
  */
 export function shippedHostEnv(o: { isPackaged: boolean; flavor: BuildFlavor }): Record<string, string> {
   if (!o.isPackaged || o.flavor === 'dev') return {};
-  return { [ENV_SHIPPED_BUILD]: '1', [ENV_INSECURE_SECRETS]: '' };
+  // Ticket 1583: a shipped build tells its host its channel; an unpackaged or IDX Dev run sends none, so the anonymous counts stay off there.
+  return { [ENV_SHIPPED_BUILD]: '1', [ENV_INSECURE_SECRETS]: '', [SIGNALS.env.channel]: o.flavor === 'nightly' ? 'nightly' : 'stable' };
 }
 
 /**

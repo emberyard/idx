@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { RECALL_CLIS } from '../config-recall.js';
 import { Id, ProjectId, Timestamp } from './entities.js';
 
-/** IDX-716: the CLIs whose own chat stores the host can list (the five IDX runs; Codex has no IDX driver). */
-export const OutsideCli = z.enum(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity']);
+/** IDX-716: the CLIs whose own chat stores the host can list (the same list as Past chats: `RECALL_CLIS`). */
+export const OutsideCli = z.enum(RECALL_CLIS);
 export type OutsideCli = z.infer<typeof OutsideCli>;
 
 /** IDX-716: one chat a CLI saved for a project's folder, started outside IDX (not held by any IDX chat). */

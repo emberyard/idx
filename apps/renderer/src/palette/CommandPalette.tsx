@@ -1,9 +1,10 @@
-import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
+import { ACTION_COPY, ALL_CHATS, APPROVAL_RISK, ATTENTION_STATE, CLI_MARK, GLOSSARY, LIBRARY, OUTSIDE_CHATS, OUTPUTS, parseSearchQuery, revealInFolderLabel, splitLabelFilters, labelsMatch, CHAT_OPTIONS, CHAT_MENU, CHAT_STOP, CHAT_WIDTH, CHAT_WIDTH_IDS, DETAIL_LEVEL, DETAIL_LEVEL_IDS, NEEDS_YOU, OPEN_LINKS, SIDEBAR_NAV, SUBAGENT_BOARD } from '#config';
 import { PHONE_V2 } from '@idx/protocol/config-phone-v2';
 import { useSubagentBoard } from '../subagents/boardStore';
 import { openLastTheOtherWay } from '../links/openLink';
 import { useClosingHelp } from '../chat/stopChat';
 import { buildChatActions, chatFacts } from '../chat/chatActions';
+import { useChatPalette } from '../chat/paletteChat';
 import { useChatActionOps } from '../chat/useChatActionOps';
 import { useOpenInTerminalConfirm } from '../chat/OpenInTerminalConfirm';
 import { cycleChatWidth, setChatWidth, currentChatWidth } from '../lib/readingWidth';
@@ -47,7 +48,7 @@ import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useStat
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { copyTerminalOutput, saveTerminalOutput, useOptionalTerminalRegistry } from '../terminal';
 import { useTryHideRev } from '../compare/tryHide';
-import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
+import { activityAt, isListedSession, isProjectBusy, isQuickChat, isSandbox, isUnread, poppedSession, popOutSpecOf, projectLabel, SANDBOX_LABEL, SANDBOX_PLACE, selectActiveSessionId, sessionLabel } from '../store/selectors';
 import { placeNoun, placeTargets, projectPaletteRows } from '../shell/placeMenu';
 import { PlaceIcon } from '../shell/PlaceIcon';
 import { useTheme } from '../theme/theme';
@@ -68,8 +69,8 @@ import { runTileCommand } from '../store/tiles';
 const LIST_ID = 'palette-list';
 /** ticket 1327: a row's tag, with the count when it stands for several hits in one chat ("Archived · 3 matches"); one hit shows as its line. */
 const hitTag = (r: PaletteItem): string => [r.tag, r.repeats && r.repeats > 1 ? SEARCH.copy.sameLine(r.repeats) : ''].filter(Boolean).join(' · ');
-/** The Inbox's old name: typing it still finds it. */
-const INBOX_ALIASES = 'home';
+/** Home's old name: typing it still finds it. */
+const INBOX_ALIASES = 'inbox';
 /** D1: how ⌘K labels a quick chat (it has no strip tab). */
 export const SANDBOX_CHAT_HINT = SANDBOX_PLACE;
 /** ticket 108: a sandbox project's hint (its folder path is the app's, so it says what it is instead). */
@@ -83,6 +84,9 @@ export function CommandPalette() {
   const open = useIdx((s) => s.paletteOpen);
   const scope = useIdx((s) => s.paletteScope);
   const recentOnly = scope === 'recent' || scope === 'switch' || scope === 'projects';
+  // ticket 1600: "All actions..." of a chat menu: only that chat's actions, every one listed, no other group.
+  const chatScope = scope === 'chat';
+  const chatRows = useChatPalette((s) => s.rows);
   const openByWindow = useIdx((s) => s.openByWindow);
   const myWindow = useIdx((s) => s.windowId);
   const projects = useIdx((s) => s.projects);
@@ -160,7 +164,7 @@ export function CommandPalette() {
         // ticket 76: the one open rule (focus the window that has it, else here / a new window).
         void actions.openChat(x.projectId, x.id);
       },
-      runNewWindow: () => void actions.popOut({ kind: 'session', projectId: x.projectId, ref: { sessionId: x.id } }),
+      runNewWindow: () => void actions.popOut(popOutSpecOf(x)),
       runBringHere: () => void actions.openChat(x.projectId, x.id, 'bringHere'),
       ...(x.projectId === st.activeProjectId && st.columnFit >= 2 ? { runInColumn: () => actions.openInColumn(x.id) } : {}),
     }));
@@ -211,7 +215,7 @@ export function CommandPalette() {
         cmd('ship.pr', REVIEW.copy.card.openPullRequest, () => { openShipSheet(frontChat, 'ship'); actions.openPanel('diff'); }),
       ] : []),
       sc('projects.go', 'Projects', () => actions.openProjects()),
-      // The Inbox is where a window lands; the old word "home" still finds it.
+      // Home is where a window lands; the old word "inbox" still finds it.
       { ...sc('inbox.go', shortcutInfo('inbox.go').label, () => actions.openHome()), match: INBOX_ALIASES },
       // ticket 99: only with a project in front (on the New chat page it would have nothing to add a chat to).
       ...(active ? [cmd('session.new', SIDEBAR_NAV.copy.newChatIn(noun), () => void actions.newSession())] : []),
@@ -319,6 +323,7 @@ export function CommandPalette() {
       cmd('theme-light', 'Appearance: light', () => setTheme('light')),
       cmd('theme-system', 'Appearance: match system', () => setTheme('system')),
     ];
+    if (scope === 'chat') return chatRows.map((r): PaletteItem => ({ id: `cmd:chat-row.${r.id}`, group: 'Commands', label: r.label, recency: 0, running: false, run: r.run, ...(r.keys ? { keys: r.keys } : {}), ...(r.hint ? { hint: r.hint } : {}), ...(r.on ? { tag: CHAT_MENU.on } : {}) }));
     // ticket 415 Go to project…: projects only (no quick chats), most recently used first; opening one adds it as a tab and a sidebar entry.
     if (scope === 'projects') return projectItems.filter((i) => !isQuickChat(projects[i.id.slice('project:'.length)]));
     if (scope === 'switch') {
@@ -339,8 +344,8 @@ export function CommandPalette() {
     const waitingIds = new Set(needsYou.map((e) => e.sessionId));
     return recentOnly ? [...projectItems, ...sessionItems] : [...needsYouItems, ...projectItems, ...sessionItems.filter((i) => !(i.sessionId && waitingIds.has(i.sessionId))), ...commands];
     // `open`: the active project/session are read from the store each time the palette opens.
-  }, [open, recentOnly, scope, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre, hideRev]);
-  const prompt = scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
+  }, [open, recentOnly, scope, chatRows, openByWindow, myWindow, projects, sessions, needsYou, store, actions, setTheme, yantra, archiveCount, handoff.confirm, makeChatOps, closingHelp, askStop, fre, hideRev]);
+  const prompt = scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'projects' ? 'Go to a project (recent first)' : scope === 'switch' ? 'Switch to a project or chat' : recentOnly ? 'Open a recent project or chat' : 'Search projects, chats and commands';
 
   // Full-text search over message text (audit Later): asked of the host after a pause, listed under the ranked items.
   const client = useClient();
@@ -355,7 +360,7 @@ export function CommandPalette() {
   const rankQuery = parsed.text || (labelFiltering ? '' : query);
   useEffect(() => {
     const q = query.trim();
-    if (!open || labelFiltering || q.length < SEARCH.minQueryChars) { setHits([]); return; }
+    if (!open || chatScope || labelFiltering || q.length < SEARCH.minQueryChars) { setHits([]); return; }
     let live = true;
     let slow: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
@@ -366,23 +371,23 @@ export function CommandPalette() {
       );
     }, SEARCH.debounceMs);
     return () => { live = false; clearTimeout(timer); clearTimeout(slow); setSearching(false); };
-  }, [client, open, query, labelFiltering]);
+  }, [client, open, query, labelFiltering, chatScope]);
   // ticket 920: Past chats: every CLI's saved chats on this Mac (one row per chat, repeats folded), from the host's own read-only index.
   const [past, setPast] = useState<RecallHit[]>([]);
   useEffect(() => {
     const q = parsed.text.trim();
-    if (!open || labelFiltering || q.length < SEARCH.minQueryChars) { setPast([]); return; }
+    if (!open || chatScope || labelFiltering || q.length < SEARCH.minQueryChars) { setPast([]); return; }
     let live = true;
     const timer = setTimeout(() => {
       client.call('recall.search', { query: q, limit: LIST_CAPS.palette['Past chats'], ...(parsed.clis[0] && parsed.clis[0] in RECALL_CLI_NAMES ? { cli: parsed.clis[0] as RecallHit['cli'] } : {}), ...(parsed.projects[0] ? { folder: parsed.projects[0] } : {}) })
         .then((h) => { if (live) setPast(Array.isArray(h) ? h : []); }, () => { if (live) setPast([]); });
     }, SEARCH.debounceMs);
     return () => { live = false; clearTimeout(timer); };
-  }, [client, open, parsed, labelFiltering]);
+  }, [client, open, parsed, labelFiltering, chatScope]);
   // ticket 700: while the index is first being built, say so (older chats may be missing from the results).
   const [indexNote, setIndexNote] = useState<string | null>(null);
   useEffect(() => {
-    if (!open || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
+    if (!open || chatScope || query.trim().length < SEARCH.minQueryChars) { setIndexNote(null); return; }
     let live = true;
     Promise.all([
       client.call('search.status', {}).catch(() => null),
@@ -395,7 +400,7 @@ export function CommandPalette() {
       else setIndexNote(null);
     });
     return () => { live = false; };
-  }, [client, open, query]);
+  }, [client, open, query, chatScope]);
   // a hit is drawn as the row of what it is in (a chat's title, project, agent, age), with the matching text on a second, quieter line.
   const messageItems = useMemo(() => hits.flatMap((h): PaletteItem[] => {
     const marks = h.matches.length > 0 ? h.matches : [[h.matchStart, h.matchLength] as [number, number]];
@@ -474,12 +479,12 @@ export function CommandPalette() {
   // ticket 63: recent Claude Code chats started in a terminal (in known projects), offered to open here.
   const [terminalChats, setTerminalChats] = useState<TerminalChat[]>([]);
   useEffect(() => {
-    if (!open) return;
+    if (!open || chatScope) return;
     let live = true;
     client.call('session.terminalChats', { recentOnly: true, limit: TERMINAL_CHATS.paletteLimit })
       .then((list) => { if (live) setTerminalChats(Array.isArray(list) ? list : []); }, () => { if (live) setTerminalChats([]); });
     return () => { live = false; };
-  }, [client, open]);
+  }, [client, open, chatScope]);
   const terminalItems = useMemo(() => {
     const now = Date.now();
     return terminalChats.map((t): PaletteItem => ({
@@ -488,13 +493,13 @@ export function CommandPalette() {
       run: () => void actions.openTerminalChat(t),
     }));
   }, [terminalChats, projects, actions]);
-  const archivedItems = useMemo(() => (query.trim() ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
+  const archivedItems = useMemo(() => (query.trim() && !chatScope ? (archive?.entries ?? []).filter((e) => matchesArchive(e, query)).map((e: ArchiveEntry): PaletteItem => ({
     id: `archived:${e.key}`, group: 'Archive', label: e.title, tag: GLOSSARY.archive,
     project: e.where, hint: `${reasonText(e, archive?.idleDays)} · Enter restores`, recency: e.archivedAt ?? e.lastAt, running: false,
     run: () => void archiveOps.restore([e], { open: true }),
-  })) : []), [archive, query, archiveOps]);
+  })) : []), [archive, query, archiveOps, chatScope]);
   // ticket 935: Settings pages and single settings, by name or a plainer word ("zoom", "theme"), with the value each has now.
-  const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !labelFiltering);
+  const settingHits = useSettingSearch(rankQuery, SETTINGS_SEARCH.paletteLimit, open && !recentOnly && !chatScope && !labelFiltering);
   const openSetting = useOpenSetting();
   const settingItems = useMemo(() => settingHits.map((r): PaletteItem => ({
     id: `setting:${r.entry.id}`, group: 'Settings', label: r.entry.title, ...(r.where ? { hint: r.where } : {}), score: r.score, settingIcon: navIcon(iconNameOf(r.entry)),
@@ -502,9 +507,9 @@ export function CommandPalette() {
     ...(r.value ? { meta: <span data-setting-value className="text-muted-foreground">{r.value}</span> } : {}),
     recency: 0, running: false, run: () => openSetting(r.entry),
   })), [settingHits, openSetting]);
-  const ranked = useMemo(() => (labelFiltering
+  const ranked = useMemo(() => (chatScope ? items : labelFiltering
     ? items.filter((i) => i.group === 'Chats' && labelsMatch(sessions[i.id.slice('session:'.length)]?.labels, lf))
-    : [...items, ...settingItems, ...terminalItems, ...archivedItems]), [items, settingItems, terminalItems, archivedItems, labelFiltering, lf, sessions]);
+    : [...items, ...settingItems, ...terminalItems, ...archivedItems]), [items, settingItems, terminalItems, archivedItems, labelFiltering, lf, sessions, chatScope]);
   // the kind filters under the box (All, Chats, Projects, Commands; Started elsewhere only while its Labs switch is on).
   const elsewhereOn = useLab(OUTSIDE_CHATS.labId).state !== 'off';
   const kinds = useMemo(() => PALETTE_VIEW.kinds.filter((k) => k !== 'elsewhere' || elsewhereOn), [elsewhereOn]);
@@ -517,6 +522,7 @@ export function CommandPalette() {
   const results = useMemo(() => {
     const limit = tuned('paletteResults');
     const inKind = (r: PaletteItem) => kind === 'all' || kindOf(r, elsewhereOn) === kind;
+    if (chatScope) return inDrawnOrder(rankPalette(ranked, rankQuery, Date.now(), Number.POSITIVE_INFINITY));
     // The quick switcher and Go to project keep their own short lists (a few of each group).
     if (recentOnly && !typed) return inDrawnOrder(rankPalette(ranked, '', Date.now(), limit, { ...LIST_CAPS.palette, 'Needs you': Number.POSITIVE_INFINITY }));
     if (!typed) {
@@ -531,7 +537,7 @@ export function CommandPalette() {
     const folded = foldHitsIntoChats(top, messageItems.filter(inKind));
     const rows = inDrawnOrder([...folded.top, ...folded.hits.slice(0, LIST_CAPS.palette.Messages), ...oncePerChat(pastItems.filter(inKind)).slice(0, LIST_CAPS.palette['Past chats'])]);
     return kind === 'all' ? capWithMore(rows, PALETTE_VIEW.typedCaps, elsewhereOn) : rows;
-  }, [ranked, rankQuery, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed]);
+  }, [ranked, rankQuery, messageItems, pastItems, kind, elsewhereOn, recentOnly, typed, chatScope]);
   const counts = useMemo(() => paletteCounts(results, elsewhereOn), [results, elsewhereOn]);
   // Every chat row wears its one attention state (the sidebar's dot), so no row has an empty gutter.
   const parked = usePrefs((p) => p.parked);
@@ -586,7 +592,7 @@ export function CommandPalette() {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const ev = e.nativeEvent;
     // Tab / Shift+Tab move through the kind filters; focus stays in the box.
-    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && kinds.length > 1 && !recentOnly) {
+    if (e.key === 'Tab' && !e.altKey && !e.metaKey && !e.ctrlKey && kinds.length > 1 && !recentOnly && !chatScope) {
       e.preventDefault();
       const i = kinds.indexOf(kind);
       pickKind(kinds[(i + (e.shiftKey ? -1 : 1) + kinds.length) % kinds.length]!);
@@ -603,7 +609,7 @@ export function CommandPalette() {
 
   return (
     <>
-        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
+        <Dialog open={open} onOpenChange={(o) => !o && close()} title={scope === 'chat' ? CHAT_MENU.paletteChat : scope === 'switch' ? 'Switch project or chat' : scope === 'projects' ? 'Go to a project' : 'Command palette'} hideTitle placement="top" className="max-w-palette ![background-color:var(--idx-popover)] ![backdrop-filter:none]" initialFocusRef={input}>
       <div className="flex min-h-control shrink-0 items-center gap-2 border-b border-border px-4 py-2">
         <Search aria-hidden className="size-icon text-muted-foreground" />
         <input ref={input} aria-label={prompt} placeholder={prompt}
@@ -611,7 +617,7 @@ export function CommandPalette() {
           value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown}
           className="min-h-control-xs min-w-0 flex-1 rounded-sm bg-transparent text-title-card outline-none focus-ring placeholder:text-muted-foreground" />
       </div>
-      {!recentOnly ? (
+      {!recentOnly && !chatScope ? (
         <div data-testid="palette-kinds" className="flex min-h-control shrink-0 items-center gap-3 border-b border-border px-3 py-1">
           <Tabs label={PALETTE_VIEW.copy.filters} value={kind} onValueChange={pickKind}
             items={kinds.map((k) => ({ value: k, label: PALETTE_VIEW.copy.kinds[k], title: PALETTE_VIEW.copy.kindKeys, keys: 'tab', testId: `palette-kind-${k}` }))} />

@@ -1,165 +1,223 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { MASTER_CHAT } from '#config';
+import { useLabsStore } from '../store/labs';
+import type { WorkRow } from './workView';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { createActions } from '../store/actions';
+import type { RecallHit } from '../host/rpc';
 import { AllChatsPage } from './AllChatsPage';
+import { useOutsideIndex } from './outside';
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
 const projects = {
-  p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo' }),
-  p2: makeProject({ id: 'p2', name: 'billing', kind: 'repo' }),
+  p1: makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/idx' }),
+  p2: makeProject({ id: 'p2', name: 'billing', kind: 'repo', path: '/code/billing' }),
 };
 const sessions = Object.fromEntries(Array.from({ length: 12 }, (_, i) => {
   const id = `c${i}`;
   return [id, makeSession({ id, projectId: i % 2 ? 'p2' : 'p1', title: `Chat number ${i}`, titleSource: 'user', lastEventAt: now - i * 60_000, lastActivityAt: now - i * 60_000, createdAt: now - i * 60_000 - 1,
-    ...(i === 3 ? { status: 'working' as const } : {}), ...(i === 5 ? { pinned: true } : {}) })];
+    ...(i === 3 ? { status: 'working' as const } : {}), ...(i === 5 ? { pinned: true } : {}), ...(i === 2 ? { preview: 'rewrote the ranking notes' } : {}) })];
 }));
 const state = { ...ready, projects, sessions, view: 'chats' as const, chatsFor: null, attention: [makeAttention({ sessionId: 'c7', projectId: 'p2', kind: 'permission', since: now })] };
+const hit = (id: string, over: Partial<RecallHit> = {}): RecallHit => ({
+  id, cli: 'claude', nativeId: `n-${id}`, title: `Outside ${id}`, folder: '/code/idx', startedAt: now - 9e6, updatedAt: now - 30 * 60_000 - Number(id) * 1000, agent: false,
+  seq: 0, role: 'user', snippet: 'x', matches: [], hits: 0, ts: 0, repeats: [], ...over,
+});
+const status = { enabled: true, state: 'ready' as const, chats: 3, messages: 30, bytes: 1, lastPassAt: now, unreadable: [] };
+const outsideHost = (rows: RecallHit[]) => createFakeHost({ 'recall.status': () => status, 'recall.counts': () => ({ known: true, folders: [{ folder: '/code/idx', chats: rows.length, lastActivityAt: now }] }), 'recall.recent': () => rows } as never);
 const list = () => screen.getByRole('listbox', { name: 'All chats' });
 const shown = () => [...list().querySelectorAll('[data-all-chat]')].map((e) => e.getAttribute('data-all-chat'));
 
-describe('ticket 1264 All chats page', () => {
-  it('is a page in the main area: every chat newest first, with a summary; filters narrow it; Project sort groups by project', async () => {
+describe('ticket 1580 All chats page', () => {
+  it('is a page in the main area: every chat newest first, a scope line, filters with counts', async () => {
+    useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     const { user } = renderWithIdx(<AllChatsPage />, { state });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('12 chats · 1 need you · 1 working');
+    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('Every project · 12 chats');
     expect(shown().slice(0, 3)).toEqual(['c0', 'c1', 'c2']);
-    expect(list()).toHaveAttribute('aria-multiselectable', 'true');
-    await user.click(screen.getByTestId('all-chats-filter-active'));
-    expect(shown().sort()).toEqual(['c3', 'c7']);
+    expect(screen.getByTestId('all-chats-showing')).toHaveTextContent('Showing 12 of 12 · newest first');
+    expect(screen.getByTestId('all-chats-filter-needsYou')).toHaveTextContent('1');
     await user.click(screen.getByTestId('all-chats-filter-pinned'));
     expect(shown()).toEqual(['c5']);
-    await user.click(screen.getByTestId('all-chats-filter-all'));
-    await user.click(screen.getByTestId('all-chats-sort'));
-    await user.click(screen.getByRole('menuitemcheckbox', { name: /^Project/ }));
-    expect(shown().slice(0, 2)).toEqual(['c1', 'c3']); // billing first, newest first inside it
+    await user.click(screen.getByTestId('all-chats-filter-needsYou'));
+    expect(shown()).toEqual(['c7']);
   });
-  it('each row carries the agent mark to the left of the title, as the sidebar rows do, and none at the right', () => {
+  it('shows the one line of what a chat did under its title, and none when there is none', () => {
+    useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     renderWithIdx(<AllChatsPage />, { state });
-    const row = list().querySelector('[data-all-chat="c0"]') as HTMLElement;
-    const mark = row.querySelector('[data-all-chats-agent]') as HTMLElement;
-    const title = row.querySelector('[data-row-title], .type-ui.font-medium') as HTMLElement;
-    expect(mark.querySelector('svg')).not.toBeNull();
-    expect(mark.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(row.querySelectorAll('[data-cli-mark]')).toHaveLength(1);
+    expect(list().querySelector('[data-all-chat="c2"] [data-chat-summary]')).toHaveTextContent('rewrote the ranking notes');
+    expect(list().querySelector('[data-all-chat="c1"] [data-chat-summary]')).toBeNull();
   });
-  it('opens on the project it was asked for (a group header filter), and says so when nothing matches', async () => {
-    const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' } });
+  it('is scoped to one project when asked, and says so', () => {
+    useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
+    renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' } });
     expect(shown().every((id) => Number(id!.slice(1)) % 2 === 1)).toBe(true);
-    await user.type(screen.getByRole('searchbox'), 'zzz nothing');
-    expect(screen.getByText('No chat matches “zzz nothing”')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Clear search and filters' }));
+    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('billing · 6 chats');
+  });
+  it('lists chats started outside the app, marked, in the same newest-first order; the Outside filter shows only them; Pin is offered only for app chats', async () => {
+    useOutsideIndex.setState({ on: null, ready: false, byFolder: new Map(), total: 0, askedAt: 0 });
+    const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p1' }, client: outsideHost([hit('1'), hit('2')]) });
+    await waitFor(() => expect(shown()).toContain('outside:1'));
+    expect(list().querySelector('[data-all-chat="outside:1"]')).toHaveAttribute('data-kind', 'outside');
+    expect(within(list().querySelector('[data-all-chat="outside:1"]') as HTMLElement).getByText('Outside')).toBeInTheDocument();
+    expect(list().querySelector('[data-all-chat="outside:1"] [data-testid="all-chats-pin"]')).toBeNull();
+    expect(list().querySelector('[data-all-chat="c0"] [data-testid="all-chats-pin"]')).not.toBeNull();
+    await waitFor(() => expect(screen.getByTestId('all-chats-filter-outside')).toHaveTextContent('2'));
+    await user.click(screen.getByTestId('all-chats-filter-outside'));
+    expect(shown()).toEqual(['outside:1', 'outside:2']);
+  });
+  it('with the whole-Mac list off it lists the app chats and says how to turn the rest on', async () => {
+    useOutsideIndex.setState({ on: null, ready: false, byFolder: new Map(), total: 0, askedAt: 0 });
+    renderWithIdx(<AllChatsPage />, { state, client: createFakeHost({ 'recall.status': () => ({ ...status, enabled: false, state: 'off' }) } as never) });
+    expect(await screen.findByTestId('all-chats-outside-off')).toHaveTextContent('Settings');
     expect(shown()).toHaveLength(12);
   });
-  it('Space selects, Shift+↓ extends, ⌘A selects all shown, Esc clears; the bar offers what applies, with counts', async () => {
-    const { user } = renderWithIdx(<AllChatsPage />, { state });
-    list().focus();
-    await user.keyboard(' ');
-    expect(screen.getByTestId('all-chats-selected')).toHaveTextContent('1 selected');
-    await user.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}');
-    expect(screen.getByTestId('all-chats-selected')).toHaveTextContent('3 selected');
-    expect(screen.getByRole('button', { name: /^Pin 3/ })).toBeInTheDocument();
-    await user.keyboard('{Meta>}a{/Meta}');
-    expect(screen.getByTestId('all-chats-selected')).toHaveTextContent('12 selected');
-    expect(screen.getByRole('button', { name: /^Archive 11/ })).toBeInTheDocument(); // the working chat is left alone
-    expect(screen.getByRole('button', { name: /^Unpin$/ })).toBeInTheDocument();
-    await user.keyboard('{Escape}');
-    expect(screen.queryByTestId('all-chats-selected')).toBeNull();
-  });
-  it('Shift-click on a box selects the range from the last one picked', async () => {
-    const { user } = renderWithIdx(<AllChatsPage />, { state });
-    await user.click(screen.getByRole('checkbox', { name: 'Select Chat number 1' }));
-    await user.keyboard('{Shift>}');
-    await user.click(screen.getByRole('checkbox', { name: 'Select Chat number 4' }));
-    await user.keyboard('{/Shift}');
-    expect(screen.getByTestId('all-chats-selected')).toHaveTextContent('4 selected');
-  });
-  it('bulk Pin pins every picked chat; bulk Archive asks once with the count, then archives them (never deleted)', async () => {
-    const calls: string[] = [];
-    const client = createFakeHost({
-      'session.setPinned': ({ sessionId, pinned }: { sessionId: string; pinned: boolean }) => { calls.push(`pin:${sessionId}:${pinned}`); return { ...sessions[sessionId]!, pinned }; },
-      'session.archive': ({ sessionId }: { sessionId: string }) => { calls.push(`archive:${sessionId}`); return { ok: true }; },
-    } as never);
-    const { user, store } = renderWithIdx(<AllChatsPage />, { state, client });
-    await user.click(screen.getByRole('checkbox', { name: 'Select Chat number 0' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Select Chat number 1' }));
-    await user.click(screen.getByRole('button', { name: /^Pin 2/ }));
-    await waitFor(() => expect(store.getState().sessions.c0!.pinned).toBe(true));
-    expect(calls).toEqual(expect.arrayContaining(['pin:c0:true', 'pin:c1:true']));
-    await user.click(screen.getByRole('button', { name: /^Archive 2/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Archive 2 chats?' });
-    expect(dialog).toHaveTextContent('Nothing is deleted');
-    await user.click(within(dialog).getByRole('button', { name: 'Archive 2 chats' }));
-    await waitFor(() => expect(calls.filter((c) => c.startsWith('archive:')).sort()).toEqual(['archive:c0', 'archive:c1']));
-  });
-  it('↵ opens the highlighted chat and leaves the page', async () => {
+  it('Pin to sidebar pins the chat; search narrows by title; ↵ opens the highlighted chat', async () => {
+    useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
     const { user, store } = renderWithIdx(<AllChatsPage />, { state });
-    await user.keyboard('{ArrowDown}{Enter}');
-    await waitFor(() => expect(store.getState().view).toBe('chat'));
+    await user.click(within(list().querySelector('[data-all-chat="c1"]') as HTMLElement).getByTestId('all-chats-pin'));
+    await waitFor(() => expect(store.getState().sessions['c1']?.pinned).toBe(true));
+    await user.type(screen.getByRole('searchbox'), 'number 4');
+    expect(shown()).toEqual(['c4']);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(store.getState().activeProjectId).toBe('p1'));
+  });
+  it('a project with 250 chats is virtualised: not every row is in the document', () => {
+    useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
+    const many = Object.fromEntries(Array.from({ length: 250 }, (_, i) => [`m${i}`, makeSession({ id: `m${i}`, projectId: 'p1', title: `Row ${i}`, lastEventAt: now - i * 1000, lastActivityAt: now - i * 1000, createdAt: now - i * 1000 - 1 })]));
+    renderWithIdx(<AllChatsPage />, { state: { ...state, sessions: many, attention: [] } });
+    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('250 chats');
+    expect(shown().length).toBeLessThan(100);
+  });
+});
+
+const labRow = (st: 'on' | 'off') => ({ features: [{ id: MASTER_CHAT.labId, name: 'Work list', what: 'w', writes: 'w', since: '0.1.86', ships: 'on' as const, limited: { kind: 'projects' as const }, state: st, projects: [], cap: null }] });
+const ref = (sessionId: string, role: 'owner' | 'helper' = 'owner') => ({ sessionId, role, addedAt: now, missing: false, title: null, state: 'idle' as const });
+const item = (id: string, title: string, chats: ReturnType<typeof ref>[], over: Partial<WorkRow> = {}): WorkRow => ({
+  id, title, projectId: 'p1', state: 'working', closed: false, priority: 'normal', priorityBy: 'person', ticket: null, group: null, onList: true, running: { helpers: 0, jobs: 0 }, newReply: false, createdAt: now, updatedAt: now, closedAt: null,
+  createdBy: 'person', owner: null, chats, lastActivityAt: now, did: null, needs: null, ...over,
+});
+const rows = (): WorkRow[] => [
+  item('11111111-1111-4111-8111-000000000001', 'Calm sidebar', [ref('c0'), ref('c2', 'helper')], { priority: 'high', ticket: 'IDX-101' }),
+  item('11111111-1111-4111-8111-000000000002', 'Landing page', [ref('c1')]),
+];
+const workHost = (list: () => WorkRow[] = rows) => createFakeHost({
+  'work.list': () => list(), 'work.counts': () => ({ open: 2, needsYou: 1, done: 0 }),
+  'work.update': (p: never) => ({ ...rows()[0]!, ...(p as object) }) as never,
+  'work.create': () => rows()[0]!,
+} as never);
+const noOutside = () => useOutsideIndex.setState({ on: false, ready: false, byFolder: new Map(), total: 0, askedAt: Date.now() });
+const cell = (id: string, col: string) => list().querySelector(`[data-all-chat="${id}"] [data-col="${col}"]`) as HTMLElement;
+const groups = () => [...list().querySelectorAll('[data-work-group]')].map((e) => e.textContent);
+
+describe('IDX-1587 Work view on the All chats page', () => {
+  afterEach(() => { useLabsStore.setState({ snapshot: null, load: 'loading' }); try { localStorage.removeItem(MASTER_CHAT.workView.viewKey); } catch { /* none */ } });
+
+  it('with the Lab off there is no switch, no Priority or Ticket column and no work call', () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('off'), load: 'ready' });
+    const client = workHost();
+    renderWithIdx(<AllChatsPage />, { state, client });
+    expect(screen.queryByRole('radio', { name: 'Work' })).toBeNull();
+    expect(list().querySelector('[data-col="priority"]')).toBeNull();
+    expect(client.calls.filter((c) => String(c.method).startsWith('work.'))).toHaveLength(0);
+    expect(shown()).toHaveLength(12);
   });
 
-  describe('ticket 1504: one count, one meaning', () => {
-    const archivedOf = (id: string, projectId: string) => makeSession({ id, projectId, title: `Old ${id}`, titleSource: 'user', archived: true, lastEventAt: now, lastActivityAt: now, createdAt: now - 1 });
-    const archivedRows = [archivedOf('a1', 'p1'), archivedOf('a2', 'p1'), archivedOf('a3', 'p1'), archivedOf('a4', 'p2'), archivedOf('a5', 'p2')];
-    const client = () => createFakeHost({ 'session.list': () => archivedRows, 'project.list': () => Object.values(projects) } as never);
+  it('Chats view: Priority and Ticket come from the linked work item, one empty mark (an em dash, IDX-1617) when a chat has none', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    expect(cell('c0', 'ticket')).toHaveTextContent('IDX-101');
+    expect(cell('c2', 'priority')).toHaveTextContent('High');
+    expect(cell('c1', 'priority')).toHaveTextContent('Normal');
+    expect(cell('c1', 'ticket')).toHaveTextContent('\u2014');
+    expect(cell('c4', 'priority')).toHaveTextContent('\u2014');
+    expect(cell('c4', 'ticket')).toHaveTextContent('\u2014');
+    expect(cell('c4', 'priority').querySelector('button')).toBeNull();
+  });
 
-    it('the Archived badge counts what its list shows with the project filter on, and again after the filter is removed', async () => {
-      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: client() });
-      const tab = screen.getByTestId('all-chats-filter-archived');
-      await waitFor(() => expect(tab).toHaveTextContent('2'));
-      await user.click(tab);
-      await waitFor(() => expect(shown()).toEqual(expect.arrayContaining(['a4', 'a5'])));
-      expect(shown()).toHaveLength(2);
-      expect(tab).toHaveTextContent('2');
-      await user.click(screen.getByTestId('all-chats-show-all'));
-      await waitFor(() => expect(screen.getByTestId('all-chats-filter-archived')).toHaveTextContent('5'));
-    });
-    it('the header says what it counts while a project filter is on, with a chip and one click to show all chats', async () => {
-      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: client() });
-      expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('6 chats in billing');
-      const chip = screen.getByTestId('all-chats-project-chip');
-      expect(chip).toHaveTextContent('billing');
-      await user.click(screen.getByTestId('all-chats-show-all'));
-      expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('12 chats');
-      expect(screen.getByTestId('all-chats-summary')).not.toHaveTextContent(' in ');
-      expect(screen.queryByTestId('all-chats-project-chip')).toBeNull();
-      expect(screen.queryByTestId('all-chats-show-all')).toBeNull();
-    });
-    it('removing the chip removes only the project filter', async () => {
-      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: client() });
-      await user.click(screen.getByTestId('all-chats-project-chip'));
-      expect(shown()).toHaveLength(12);
-    });
-    it('an empty list names the filter that emptied it and draws no preview box', async () => {
-      const { user } = renderWithIdx(<AllChatsPage />, { state: { ...state, chatsFor: 'p2' }, client: createFakeHost({ 'session.list': () => [], 'project.list': () => Object.values(projects) } as never) });
-      expect(document.querySelector('[data-all-chats-preview]')).not.toBeNull();
-      await user.click(screen.getByTestId('all-chats-filter-archived'));
-      expect(await screen.findByText('No archived chats in billing')).toBeInTheDocument();
-      expect(document.querySelector('[data-all-chats-preview]')).toBeNull();
-    });
-    it('chats saved outside the app are one clear control in the tab row, with the host count, and it opens the Past chats list', async () => {
-      const host = createFakeHost({ 'recall.status': () => ({ enabled: true, state: 'ready', chats: 12, messages: 90, bytes: 1, lastPassAt: now, unreadable: [] }) } as never);
-      const { user, store } = renderWithIdx(<AllChatsPage />, { state, client: host });
-      const btn = screen.getByTestId('all-chats-past');
-      expect(btn.tagName).toBe('BUTTON');
-      expect(btn).toHaveTextContent('Saved on this Mac');
-      await waitFor(() => expect(btn).toHaveTextContent('12'));
-      await user.click(btn);
-      expect(store.getState().view).toBe('projects');
-    });
-    it('opening from a project or from the sidebar line always starts on All, never on the last tab used', async () => {
-      const { store, client: host } = renderWithIdx(<AllChatsPage />, { state: { ...state, view: 'home' as const } });
-      const actions = createActions(host, store);
-      actions.openAllChats(null, 'settled');
-      expect(store.getState().chatsStartFilter).toBe('settled');
-      actions.openAllChats('p2');
-      expect(store.getState().chatsStartFilter).toBeNull();
-      actions.openAllChats();
-      expect(store.getState().chatsStartFilter).toBeNull();
-      expect(await screen.findByTestId('all-chats-filter-all')).toHaveAttribute('aria-selected', 'true');
-    });
+  it('Work view: rows under one plain group row per thread, a last group for chats on no list; groups are not folds', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user, client } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    await user.click(screen.getByRole('radio', { name: 'Work' }));
+    expect(groups()).toEqual(['Calm sidebar2 chats', 'Landing page1 chat', 'Not on the work list9 chats']);
+    expect(list().querySelector('[data-work-group] button, [data-work-group][aria-expanded]')).toBeNull();
+    const order = [...list().querySelectorAll('[data-all-chat], [data-work-group]')].map((e) => e.getAttribute('data-all-chat') ?? 'G');
+    expect(order.slice(0, 5)).toEqual(['G', 'c0', 'c2', 'G', 'c1']);
+    expect(screen.getByTestId('all-chats-summary')).toHaveTextContent('2 open \u00b7 1 need you');
+    expect(client.calls.some((c) => c.method === 'work.counts')).toBe(true);
+    expect(localStorage.getItem(MASTER_CHAT.workView.viewKey)).toBe('work');
+  });
+
+  it('keeps the choice, and arrow keys skip group rows', async () => {
+    noOutside();
+    localStorage.setItem(MASTER_CHAT.workView.viewKey, 'work');
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(groups().length).toBe(3));
+    await user.click(screen.getByRole('searchbox'));
+    const active = () => [...list().querySelectorAll('[data-active]')].map((e) => e.getAttribute('data-all-chat'));
+    expect(active()).toEqual(['c0']);
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toEqual(['c2']);
+    await user.keyboard('{ArrowDown}');
+    expect(active()).toEqual(['c1']);
+  });
+
+  it('a Priority click offers High, Normal, Low and writes the choice as the person\'s', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user, client } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    await user.click(within(cell('c0', 'priority')).getByTestId('work-priority'));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Low' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'work.update')?.params).toEqual({ id: '11111111-1111-4111-8111-000000000001', priority: 'low', by: 'person' }));
+  });
+
+  it('a chat on no list offers Add to work list, which creates an item it owns', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user, client } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(cell('c0', 'priority')).toHaveTextContent('High'));
+    await user.click(within(list().querySelector('[data-all-chat="c4"]') as HTMLElement).getByRole('button', { name: /Chat actions/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to work list' }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'work.create')?.params).toEqual({ title: 'Chat number 4', projectId: 'p1', ownerChatId: 'c4', by: 'person' }));
+    await user.click(within(list().querySelector('[data-all-chat="c0"]') as HTMLElement).getByRole('button', { name: /Chat actions/ }));
+    expect(screen.queryByRole('menuitem', { name: 'Add to work list' })).toBeNull();
+  });
+
+  it('search and the filters work in the Work view', async () => {
+    noOutside();
+    localStorage.setItem(MASTER_CHAT.workView.viewKey, 'work');
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    const { user } = renderWithIdx(<AllChatsPage />, { state, client: workHost() });
+    await waitFor(() => expect(groups().length).toBe(3));
+    await user.type(screen.getByRole('searchbox'), 'number 2');
+    expect(shown()).toEqual(['c2']);
+    expect(groups()).toEqual(['Calm sidebar1 chat']);
+    await user.clear(screen.getByRole('searchbox'));
+    await user.click(screen.getByTestId('all-chats-filter-needsYou'));
+    expect(shown()).toEqual(['c7']);
+    expect(groups()).toEqual(['Not on the work list1 chat']);
+  });
+
+  it('follows work.changed without a reload', async () => {
+    noOutside();
+    useLabsStore.setState({ snapshot: labRow('on'), load: 'ready' });
+    let data = rows();
+    const { client } = renderWithIdx(<AllChatsPage />, { state, client: workHost(() => data) });
+    await waitFor(() => expect(cell('c1', 'priority')).toHaveTextContent('Normal'));
+    data = [data[0]!, { ...data[1]!, priority: 'low', ticket: 'IDX-9' }];
+    client.emit('work.changed', { itemIds: [data[1]!.id], at: now });
+    await waitFor(() => expect(cell('c1', 'priority')).toHaveTextContent('Low'));
+    expect(cell('c1', 'ticket')).toHaveTextContent('IDX-9');
   });
 });

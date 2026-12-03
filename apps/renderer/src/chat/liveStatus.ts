@@ -1,6 +1,7 @@
 import { AGENT_ACTIVITY, LIVE_STATUS, type DetailLevelId } from '#config';
 import type { Activity, LiveUsage, Message, Permission, SessionStatus } from '../host/rpc';
 import { formatDuration, formatTokens } from '../lib/format';
+import { plainMcpStep } from '@idx/protocol/job-failure';
 import { toolSummary } from './tools';
 import { bashHeadline } from './toolSteps';
 import { agentFailedCount, agentResultLine } from '../details/agentFacts';
@@ -147,8 +148,8 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
     return { ...base, kind: 'stopped', label: LIVE_STATUS.copy.stoppedWaiting, stoppable: false, quietMs: null };
   }
   if (working) {
-    if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? null };
-    if (i.activity?.kind === 'compacting') return { ...base, kind: 'compacting', label: LIVE_STATUS.copy.compacting, since: i.lastSignalAt ?? null };
+    if (i.activity?.kind === 'retry') return { ...base, kind: 'retrying', label: LIVE_STATUS.copy.retrying(i.activity.attempt, i.activity.maxRetries), step: i.activity.error ? i.activity.error.replaceAll('_', ' ') : undefined, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
+    if (i.activity?.kind === 'compacting') return { ...base, kind: 'compacting', label: LIVE_STATUS.copy.compacting, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
     const calls = runningCalls(i.items);
     if (calls.length > 0) {
       const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
@@ -156,7 +157,7 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
       const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
       if (description) return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
       const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
-      return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: detail ? `${call.name} ${detail}` : call.name, stepShort: call.name, since: call.startedAt ?? null };
+      return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: plainMcpStep(call.name) ?? (detail ? `${call.name} ${detail}` : call.name), stepShort: plainMcpStep(call.name) ?? call.name, since: call.startedAt ?? null };
     }
     const agents = liveAgents(i.items);
     if (agents.length > 0) {
@@ -165,15 +166,16 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
       const failedSteps = agents.reduce((n, a) => n + agentFailedCount(a), 0);
       const step = agents.length === 1 ? agentResultLine(agents[0]!) ?? undefined : undefined;
       const more = failedSteps > 0 ? [LIVE_STATUS.copy.workersFailed(failedSteps)] : [];
-      return { ...base, extra: [...extra, ...more], kind: 'agents', label: LIVE_STATUS.copy.agents(agents.length), ...(step ? { step } : {}), since: started.length > 0 ? Math.min(...started) : null };
+      return { ...base, extra: [...extra, ...more], kind: 'agents', label: LIVE_STATUS.copy.working, ...(step ? { step } : {}), since: started.length > 0 ? Math.min(...started) : null };
     }
     if (i.sending > 0 || lastIsPrompt(i.items)) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
     const work = i.items.findLast((x) => x.kind === 'work' && x.live);
     // A queued follow-up is appended after the live reply, so it is not the row that says whether the reply is still being written.
     const last = i.items.findLast((x) => !(x.kind === 'user' && x.queued));
-    if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? null };
-    if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: i.lastSignalAt ?? work.startedAt };
-    return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : null };
+    if (last?.kind === 'text' && last.streaming) return { ...base, kind: 'writing', label: LIVE_STATUS.copy.writing, since: i.lastSignalAt ?? lastPromptAt(i.messages) };
+    if (work?.kind === 'work' && work.entries.at(-1)?.kind === 'thinking') return { ...base, kind: 'thinking', label: LIVE_STATUS.copy.thinking, since: work.startedAt ?? i.lastSignalAt ?? null };
+    // ticket 1605: a live turn ALWAYS has a clock: the work row's start, else when the person's message went in, else the last word from the host.
+    return { ...base, kind: 'working', label: LIVE_STATUS.copy.working, since: work?.kind === 'work' ? work.startedAt : lastPromptAt(i.messages) ?? i.lastSignalAt ?? null };
   }
   // Not working: a send in flight is still "sent"; otherwise only background tasks keep the line.
   if (i.sending > 0) return { ...base, kind: 'sent', label: LIVE_STATUS.copy.sent, since: lastPromptAt(i.messages) };
@@ -231,7 +233,7 @@ export function queueWait(items: readonly TimelineItem[], messages: readonly Mes
     const call = [...calls].sort((a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0)).at(-1)!;
     const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
     const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
-    return { ...base, step: description || (detail ? `${call.name} ${detail}` : call.name), since: call.startedAt ?? null };
+    return { ...base, step: description || plainMcpStep(call.name) || (detail ? `${call.name} ${detail}` : call.name), since: call.startedAt ?? null };
   }
   const fg = liveAgents(items).filter((a) => a.call.output === null);
   if (fg.length > 0) {

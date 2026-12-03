@@ -5,13 +5,13 @@
 **A Mac cockpit for people who run agent CLIs all day.**
 One window per project, chat and terminal side by side, every sub-agent one click from full size, and you always choose the account.
 
-&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.95&nbsp;·&nbsp;open source, MIT
+&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.96&nbsp;·&nbsp;open source, MIT
 
-[Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Landing page](https://emberyard.github.io/idx-site/) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Landing page](https://idx.irahulsoni.com) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="https://emberyard.github.io/idx-site/img/hero-light-2560.webp">
-  <img src="https://emberyard.github.io/idx-site/img/hero-dark-2560.webp" alt="IDX: a project window with a chat, the sidebar of projects and chats, and the Files panel" width="100%">
+  <source media="(prefers-color-scheme: light)" srcset="https://idx.irahulsoni.com/assets/img/app-light-2880.webp">
+  <img src="https://idx.irahulsoni.com/assets/img/app-dark-2880.webp" alt="IDX: a project window with a chat, the sidebar of projects and chats, and the Files panel" width="100%">
 </picture>
 
 </div>
@@ -87,10 +87,17 @@ checks with fake CLIs) is [docs/DEVELOPING.md](docs/DEVELOPING.md); the architec
 
 - **No IDX server.** IDX has no account, no backend and no cloud service of its own. Projects, chats and settings stay
   in a SQLite file on your Mac.
-- **No telemetry.** IDX sends no analytics, crash reports or usage data anywhere. Its usage and time ledgers are local,
-  can be switched off, and leave the Mac only when you click Export.
+- **Anonymous usage counts, on by default, one switch to turn them off.** Once a day IDX sends one small document of
+  counts (which features were opened, chats started and replies finished per agent, error counts, minutes in front,
+  app version, macOS version, chip, language) with a random install id, to `https://idx.irahulsoni.com/s`. It never
+  contains prompts, replies, titles, file or project names, paths, accounts, emails or model names. Every field is
+  listed in [TELEMETRY.md](TELEMETRY.md); Settings > Data and privacy shows today's document before it is sent.
+  Turn it off in that page, or with `DO_NOT_TRACK=1` or `IDX_SIGNALS=0`. No crash reports or analytics service are
+  used. The usage and time ledgers are separate: they are local, can be switched off, and leave the Mac only when you
+  click Export.
 - **What goes over the network by default:**
   - each agent CLI talks to its own vendor, as it does without IDX;
+  - the daily anonymous usage counts go to `idx.irahulsoni.com` (see above);
   - the app's update check reads the public release feed on GitHub;
   - the agent version check reads `downloads.claude.ai` and `registry.npmjs.org` (20 s after start, then every 6 h);
   - the usage meters ask each vendor with your existing sign-in: Anthropic (through the Agent SDK), xAI

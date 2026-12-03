@@ -22,6 +22,7 @@ export function UsageTimelineRecorder(): null {
       const project = st.activeProjectId ?? undefined;
       if (st.view !== was.view) {
         if (st.view === 'projects' || st.view === 'home') noteFeature(pageFeatureId(st.view), 'open');
+        if (st.view === 'activity') void client.call('signals.feature', { id: 'activity' }).catch(() => undefined); // ticket 1583: daily anonymous counts (a fixed id, no ledger row)
         if (st.view === 'settings') noteFeature(settingsFeatureId(st.settingsSection), 'open');
       } else if (st.view === 'settings' && st.settingsSection !== was.settingsSection) noteFeature(settingsFeatureId(st.settingsSection), 'open');
       if (st.rightPanel.open && (!was.rightPanel.open || st.rightPanel.tab !== was.rightPanel.tab)) noteFeature(panelFeatureId(st.rightPanel.tab), 'open', { projectId: project });

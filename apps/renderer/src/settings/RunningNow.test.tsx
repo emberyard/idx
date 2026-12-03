@@ -14,7 +14,7 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
     const client = createFakeHost({
       'processes.list': () => ({
         processes: [
-          { pid: 10, kind: 'claude', sessionId: 's1', title: 'Fix the build', projectName: 'idx', rssBytes: 450 * MB, processCount: 2, startedAt: 1, idleMs: 125_000 },
+          { pid: 10, kind: 'claude', sessionId: 's1', title: 'Fix the build', projectName: 'idx', rssBytes: 450 * MB, processCount: 2, startedAt: 1, idleMs: 125_000, startedVersion: '2.1.300' },
           { pid: 11, kind: 'gemini', sessionId: 's2', title: 'Plan', projectName: 'site', rssBytes: 390 * MB, processCount: 2, startedAt: 1, idleMs: 0, busy: 'working' },
         ],
         terminals: { count: 3, rssBytes: 30 * MB },
@@ -26,7 +26,7 @@ describe('Settings ▸ Diagnostics ▸ Running now (ticket 157)', () => {
     const { user } = renderWithIdx(<RunningNow />, { client });
     const panel = await screen.findByTestId('running-now');
     expect(within(panel).getByText('Fix the build')).toBeInTheDocument();
-    expect(within(panel).getByText(/Claude · idx · idle 2m 5s · 2 processes/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Claude · idx · idle 2m 5s · started on 2\.1\.300 · 2 processes/)).toBeInTheDocument();
     expect(within(panel).getByText(/Gemini CLI · site · working/)).toBeInTheDocument();
     expect(within(panel).getByText('450 MB')).toBeInTheDocument();
     expect(within(panel).getByText('Terminal tabs (3)')).toBeInTheDocument();

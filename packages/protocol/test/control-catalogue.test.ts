@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { CONTROL_GROUPS, CONTROL_SETTINGS, controlChatState } from '../src/config-control.js';
 import { CONTROL_TOOLS } from '../src/control-tools.js';
+import { MASTER_CHAT } from '../src/config-master.js';
 import { HostSettings } from '../src/schemas/entities.js';
 
 type Schema = { type?: string | string[]; maxLength?: number; maxItems?: number; properties?: Record<string, Schema>; items?: Schema; anyOf?: Schema[]; additionalProperties?: Schema | boolean; enum?: unknown[]; format?: string; pattern?: string };
@@ -16,6 +17,15 @@ function unbounded(s: Schema, path: string, out: string[]): void {
   for (const v of s.anyOf ?? []) unbounded(v, path, out);
   if (s.additionalProperties && typeof s.additionalProperties === 'object') unbounded(s.additionalProperties, `${path}{}`, out);
 }
+
+describe('IDX-1587 coordinator tools', () => {
+  it('are real tools, and never include a destructive or settings tool', () => {
+    const names = CONTROL_TOOLS.map((t) => t.name);
+    for (const n of MASTER_CHAT.toolNames) expect(names, n).toContain(n);
+    for (const n of ['idx_chat_archive', 'idx_chat_rename', 'idx_chat_set', 'idx_chat_interrupt', 'idx_job_stop', 'idx_chat_open', 'idx_settings_set', 'idx_alerts_set', 'idx_approval_answer', 'idx_undo']) expect(MASTER_CHAT.toolNames, n).not.toContain(n);
+    for (const n of MASTER_CHAT.toolNames) expect(['chatText', 'dangerous', 'settings']).not.toContain(CONTROL_TOOLS.find((t) => t.name === n)!.group);
+  });
+});
 
 describe('IDX-932 control catalogue (contract)', () => {
   it('every host setting has exactly one row: a new setting must be classified before a CLI can see it', () => {

@@ -1,7 +1,7 @@
 import { GEMINI_CLI, PRODUCT_NAME } from '#config';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import type { GeminiCheck } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions } from '../store/context';
@@ -58,7 +58,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
       <div className="flex flex-wrap items-center gap-1.5">
         {kind === 'missing' ? (
           <>
-            <Button size="sm" variant="primary" onClick={() => void preload().openExternal(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
+            <Button size="sm" variant="primary" onClick={() => void openLink(GEMINI_CLI.installDocsUrl)}>Install Gemini CLI</Button>
             <Button size="sm" variant="secondary" onClick={() => actions.openSettings('profiles')}>Set path in Settings</Button>
           </>
         ) : (
@@ -70,7 +70,7 @@ export function GeminiSetupNotice({ kind, check, onRetry, retryLabel = 'Try agai
         {onRetry ? <Button size="sm" variant="secondary" onClick={onRetry}>{retryLabel}</Button> : null}
         {kind === 'signed-out' ? (
           <TextLink
-            onClick={() => void preload().openExternal(GEMINI_CLI.apiKeyUrl)}>Get a free key</TextLink>
+            onClick={() => void openLink(GEMINI_CLI.apiKeyUrl)}>Get a free key</TextLink>
         ) : null}
       </div>
     </Card>

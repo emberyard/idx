@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TIME_LEDGER, UNITS, USAGE_ACTIVITY } from '#config';
 import { ticketUrl, validTrackerBase, worklogSuggestion, type TimeTicketDay } from '@idx/protocol/time-ledger';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { formatDuration } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
@@ -26,7 +26,7 @@ export function WorklogCards({ ticketDays }: { ticketDays: readonly TimeTicketDa
   const open = (key: string, address: string): void => {
     const url = ticketUrl(address, key);
     if (!url) { toast({ title: C.openFailed, tone: 'error' }); return; }
-    void preload().openExternal(url);
+    void openLink(url);
   };
   const copy = (text: string): void => {
     void navigator.clipboard?.writeText(text).then(() => toast({ title: C.copied }), () => toast({ title: C.copyFailed, tone: 'error' }));

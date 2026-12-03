@@ -1,6 +1,4 @@
-import { ALL_CHATS, CHAT_LIST, keysFor, SNOOZE, resolveChatListPerProject } from '#config';
-import { MessagesSquare } from 'lucide-react';
-import { formatShortcut } from '../lib/format';
+import { ALL_CHATS, CHAT_LIST, SNOOZE, resolveChatListPerProject, resolveChatsSectionShown } from '#config';
 import { AlarmClock, ChevronRight } from 'lucide-react';
 import { Fragment, type ReactNode, useMemo, useState } from 'react';
 import type { Session } from '../host/rpc';
@@ -9,7 +7,7 @@ import { useActions, useIdx } from '../store/context';
 import { chatSections } from '../store/selectors';
 import { effectiveChatSort } from '../store/nav';
 import { usePrefs } from '../theme/prefs';
-import { ShowAllChats } from './ProjectRow';
+import { useAllChatsCount } from '../browse/outside';
 import { useChatOrder } from './useChatOrder';
 import { keepListed } from './listKeep';
 import { LABEL_PAD, LABEL_PAD_NESTED, ROW_NESTED } from './geometry';
@@ -21,9 +19,25 @@ import { useSnoozeOps } from '../store/useSnooze';
 export function chatListLimits(): { cap: number } {
   return { cap: resolveChatListPerProject(usePrefs.getState().chatListPerProject) };
 }
-export function useChatListLimits(): { cap: number } {
+export function useChatListLimits(): { cap: number; chatsShown: number } {
   const perProject = usePrefs((p) => p.chatListPerProject);
-  return { cap: resolveChatListPerProject(perProject) };
+  const chatsShown = usePrefs((p) => p.chatsSectionShown);
+  return { cap: resolveChatListPerProject(perProject), chatsShown: resolveChatsSectionShown(chatsShown) };
+}
+
+/**
+ * ticket 1580: "All chats · N", the last line of a project's list and of the Chats list. N is every chat of the scope, the ones started outside the
+ * app included when the host knows them. It opens the All chats page in the main area (the sidebar stays).
+ */
+export function AllChatsLine({ projectId, nested = false, noProject = false }: { projectId: string | null; nested?: boolean; /** ticket 1580: the Chats side: N and the page are the chats with no project. */ noProject?: boolean }) {
+  const actions = useActions();
+  const n = useAllChatsCount(projectId, noProject);
+  if (n === 0) return null;
+  return (
+    <Row variant="list" size="sm" title={ALL_CHATS.copy.allChatsRow(n)} leading={<span aria-hidden />}
+      onClick={() => actions.openAllChats(projectId, undefined, { noProject })}
+      controlProps={{ className: cn(nested && ROW_NESTED, '[&_[data-row-title]]:text-sidebar-subtle-foreground'), 'data-testid': projectId === null ? 'sidebar-view-all-chats' : `all-chats-line-${projectId}`, 'data-all-chats-line': projectId ?? 'quick', 'data-roving': 'chat' }} />
+  );
 }
 
 /**
@@ -93,7 +107,8 @@ export function ChatListTail<T>({ projectId, listed, total, moreCount, older, ex
             {shown.map((x) => <Fragment key={snoozedId(x)}>{renderRow(x)}<SnoozeLine sessionId={snoozedId(x)} pad={pad} /></Fragment>)}
           </>
         ) : null}
-        {total > listed + snoozed.length + older.length ? <ShowAllChats projectId={projectId} total={total - listed} nested={nested} onExpand={() => setExtra(extra + CHAT_LIST.pageSize)} /> : null}
+        {/* ticket 1580: the one plain line after a short list; no fold, no "See more". */}
+        <AllChatsLine projectId={projectId} nested={nested} />
       </>
     );
   }

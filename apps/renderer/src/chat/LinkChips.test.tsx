@@ -7,6 +7,7 @@ import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { useLabsStore } from '../store/labs';
 import { LinkChips, useChatLinks } from './LinkChips';
+import { setPanelOpener } from '../links/openLink';
 
 const open = vi.fn();
 vi.mock('../host/preload', () => ({ preload: () => ({ openExternal: open }) }));
@@ -39,6 +40,18 @@ describe('Ticket chip and PR beside the chat (IDX-726 / IDX-627)', () => {
     await user.click(p);
     expect(open.mock.calls).toEqual([[ticket.url]]);
     expect(store.getState().rightPanel).toEqual({ open: true, tab: 'diff' });
+  });
+
+  it('ticket 1569: a plain click on the ticket chip opens the built-in browser, not the system', async () => {
+    useLabsStore.setState({ snapshot: { features: [labRow('on')] }, load: 'ready' });
+    const panel = vi.fn(() => true);
+    setPanelOpener(panel);
+    try {
+      const { user } = renderWithIdx(<Probe />, { client: createFakeHost({ 'jira.chat': () => ticket, 'pr.status': () => pr }), state });
+      await user.click(await screen.findByRole('button', { name: /IDX-123/ }));
+      expect(panel.mock.calls).toEqual([[ticket.url]]);
+      expect(open).not.toHaveBeenCalled();
+    } finally { setPanelOpener(null); }
   });
 
   it('shows nothing when there is no tag and no PR (gh missing or signed out answers null)', async () => {

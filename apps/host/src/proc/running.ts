@@ -10,6 +10,8 @@ import { floorFor } from './resource-budget.js';
 export interface RunningDeps {
   chat(sessionId: string): { title: string; projectName?: string | undefined } | undefined;
   live(): ReadonlyArray<{ id: string; idleMs: number; busy?: string | undefined }>;
+  /** IDX-1567: the CLI version the chat's process started with (undefined = not known). */
+  startedVersion?(sessionId: string): string | undefined;
   idleStopMs(): number;
   maxLive(): number;
   /** IDX-164: where the two come from (the resource budget); absent in tests that do not model it. */
@@ -46,6 +48,7 @@ export async function runningProcesses(d: RunningDeps): Promise<RunningProcesses
       pid: c.pid, kind: c.kind, rssBytes: g.rss, processCount: g.n, startedAt: c.startedAt,
       ...(c.sessionId ? { sessionId: c.sessionId } : {}),
       ...(chat ? { title: chat.title, ...(chat.projectName ? { projectName: chat.projectName } : {}) } : {}),
+      ...(c.sessionId && d.startedVersion?.(c.sessionId) ? { startedVersion: d.startedVersion(c.sessionId)! } : {}),
       ...(state ? { idleMs: state.idleMs, ...(state.busy ? { busy: state.busy } : {}) } : {}),
     });
   }

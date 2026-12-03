@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { COMPOSER, PERMISSION_MODES } from '#config';
-import { CHAT_SURFACE, workersLine } from '@idx/protocol/config-chatstd';
+import { CHAT_SURFACE } from '@idx/protocol/config-chatstd';
 import { ORCHESTRATION } from '@idx/protocol/config-orchestration';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
@@ -39,7 +39,7 @@ describe('the chat surface', () => {
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({}), state: draft() });
     const box = form();
     expect(strip().nextElementSibling).toBe(document.querySelector('.composer-surface'));
-    expect(screen.queryByTestId('workers-line')).toBeNull();
+    expect(screen.queryByTestId('status-line')).toBeNull();
     gone('[data-bypass-notice]');
     gone('[data-carry-chip]');
     gone('[data-copy-choice]');
@@ -61,12 +61,12 @@ describe('the chat surface', () => {
       client,
       state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'idle' }) } }), // the header names no project, so the strip shows
     });
-    const line = await screen.findByTestId('workers-line');
-    const parts = workersLine(2, 1, 3)!;
-    expect(screen.getAllByTestId('workers-line')).toHaveLength(1);
-    expect(line).toHaveAttribute('aria-label', `${parts.text} · ${parts.needs}`);
+    const line = await screen.findByTestId('status-line');
+    // IDX-1574: the line is the roster line (the panel's footer says the same): 3 agents running, 2 working, 1 needs you. Only the needs part is amber.
+    expect(screen.getAllByTestId('status-line')).toHaveLength(1);
+    expect(line).toHaveAttribute('aria-label', '3 helpers working \u00b7 1 needs you');
     expect(line.querySelectorAll('.text-attn-text')).toHaveLength(1);
-    expect(line.querySelector('.text-attn-text')).toHaveTextContent(parts.needs!);
+    expect(line.querySelector('.text-attn-text')).toHaveTextContent('1 needs you');
     expect(form().contains(line)).toBe(true);
     expect(document.querySelector('.composer-surface')!.contains(line)).toBe(false);
     expect(line.nextElementSibling).toBe(strip());
@@ -74,8 +74,8 @@ describe('the chat surface', () => {
     expect(line.className).toContain('w-full');
     expect(line.className).not.toMatch(/\bmx-|w-screen/);
     expect(strip().className).toContain('mx-5');
-    await user.click(line);
-    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'agents' });
+    await user.click(within(line).getByRole('button', { name: 'Open the Work list' }));
+    expect(store.getState().rightPanel).toMatchObject({ open: true, tab: 'info' });
     await user.click(within(form()).getByRole('button', { name: COMPOSER.plusMenu }));
     await user.click(await screen.findByRole('menuitem', { name: CHAT_SURFACE.hand }));
     expect(await screen.findByRole('dialog', { name: ORCHESTRATION.copy.delegateTitle })).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe('the chat surface', () => {
       state: draft({ sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }),
     });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'orchestration.board')).toBe(true));
-    expect(screen.queryByTestId('workers-line')).toBeNull();
+    expect(screen.queryByTestId('status-line')).toBeNull();
     expect(strip().nextElementSibling).toBe(document.querySelector('.composer-surface'));
   });
 

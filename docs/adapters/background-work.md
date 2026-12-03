@@ -39,3 +39,31 @@ Table `background_jobs` (migrations v45 and v49). When IDX starts to watch a det
 - Stop (asks first, in the window): the process is looked up again; if it is not the recorded process nothing is signalled and the job is only marked stopped; if the process list cannot be read nothing is signalled and Stop reports it. The signal (SIGTERM) goes to the whole process group only when the job leads its own group (pgid equals pid) and that group is not IDX's own; otherwise to that one pid. Never by name, never to a group the job merely shares with the chat's shell.
 
 Not covered: SDK tasks cannot be re-adopted; jobs started by `!` shell mode (IDX-357) stop with IDX by design.
+
+## When a failed job asks for the person (IDX-1627)
+
+Needs you means the person must act. `judgeJobFailure` (`packages/protocol/src/job-failure.ts`) decides in one place; the host raises Needs you only when the owning chat is idle (no turn, no helper running) and the agent did not take the result. Everything else is a quiet "Failed" mark on the job row (not amber, no bell, no Home card, no OS or phone alert, counted nowhere).
+
+| CLI / kind of job | How the agent learns the job ended | Failed job asks for the person? |
+|---|---|---|
+| Claude Code `run_in_background` shell, monitor, workflow | The CLI queues a `<task-notification>` for the model itself: read at the next tool boundary mid-turn, or the CLI wakes an idle chat with a turn of its own. IDX sees the SDK `task_notification` and waits `JOB_FAILURE.deliveryWaitMs` (20 s) for that turn. | Only on an idle chat with no helper running, when no turn began after the end. |
+| A job a helper (sub-agent or worker chat) started | Same, in the helper's chat; a running helper counts as "somebody else handles it". | Quiet while the helper runs. |
+| Detached `&` / `nohup` job (any CLI) | The agent is not told; IDX watches the pid. The exit code is never known. | Never: it reads Ended, not Failed. |
+| Gemini, Grok, Cursor, Antigravity | No task events are mapped, so only detached jobs exist. | Never. |
+| A job the app's restart or shutdown ended (`stopping`, an interrupted chat, a CLI that is not up, "IDX restarted", "Claude Code restarted") | Not applicable. | Never: the row reads "Stopped by restart". A job with a recorded end before the restart keeps its real result. |
+
+When it does ask: one calm line (`JOB_FAILURE.line`) and Tell the agent / View log / Dismiss (Home and the Work list). The job's name is the plain name the step rows use, never a word of its output.
+
+## Run watch (IDX-1604)
+
+One host list, `running.list`, shows everything the app started that runs now, built only from what is live (see docs/DEVELOPING.md "Run watch"). What each agent lets IDX observe:
+
+| Thing | Alive proof | Activity |
+|---|---|---|
+| Chat program (any CLI) | the tracked process, checked | last stored row of the chat |
+| Helper / SDK background task (Claude) | its chat's CLI is up and the task was seen within `MASTER_CHAT.unconfirmedJobMs`; else only a record (Leftover) | the last time a row for it was stored |
+| Worker chat | its chat is live or working (a claim is trusted for 2 min) | its chat's last row |
+| Detached job IDX watches (`&`, `nohup`, any CLI) | its pid exists now | not observed (never Silent) |
+| Program a chat started on its own (found by the chat id in its environment) | the pid exists now | its `STATUS.log` time when it has one, else not observed |
+
+Gemini, Grok, Cursor and Antigravity report no helpers and no per-helper tokens, so for them only the chat, its Workers and detached jobs are listed. Tokens come from the per-reply usage record (`usage_messages`); a reply that reported none is "not reported", never 0.

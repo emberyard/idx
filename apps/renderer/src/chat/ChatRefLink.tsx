@@ -3,6 +3,8 @@ import { CHAT_LINK, chatHref } from '#config';
 import type { HostClient, Session } from '../host/rpc';
 import { useActionsOr, useClientOr, useIdxOr } from '../store/context';
 import { toast } from '../ui';
+import { MasterChip } from '../master/MasterChip';
+import { useInMasterChat } from '../master/MasterChatContext';
 import { MESSAGE_LINK } from './ChatLinks';
 
 /** Where a linked chat lives: its project (a chat with no project lives in its own quick-chat project), not on this Mac, or unknown (lookup failed). */
@@ -29,6 +31,7 @@ export function ChatRefLink({ id, children }: { id: string; children: ReactNode 
   const client = useClientOr();
   const known = useIdxOr((s) => s.sessions[id] as Session | undefined, undefined);
   const href = chatHref(id);
+  const inMaster = useInMasterChat(); // ticket 1587: in a master chat a chat link is the chip with the chat's live state
   if (!actions || !href) return <span data-chat-link-off>{children}</span>;
   const open = async (newWindow: boolean): Promise<void> => {
     const place = await placeOfChat(id, known, client);
@@ -38,6 +41,13 @@ export function ChatRefLink({ id, children }: { id: string; children: ReactNode 
     if (newWindow) await actions.popOut({ kind: 'session', projectId: place.projectId, ref: { sessionId: id } });
     else await actions.openChat(place.projectId, id);
   };
+  if (inMaster) {
+    return (
+      <MasterChip id={id} href={href} onOpen={(e) => { e.preventDefault(); void open(e.metaKey); }}
+        onAuxOpen={(e) => { e.preventDefault(); if (e.button === 1) void open(true); }}
+        onKeyOpen={(e) => { if (e.key === 'Enter' && e.metaKey) { e.preventDefault(); e.stopPropagation(); void open(true); } }}>{children}</MasterChip>
+    );
+  }
   return (
     <a href={href} data-chat-link={id} className={MESSAGE_LINK} draggable={false}
       onClick={(e) => { e.preventDefault(); void open(e.metaKey); }}

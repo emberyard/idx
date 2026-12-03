@@ -1,14 +1,17 @@
 import { z } from 'zod';
 import { DRAFT_EDIT, OBSERVABILITY, SEND_LATENCY, PERMISSION_ANSWER, PROMPT_HISTORY, SEARCH, SHELL_MODE, TERMINAL, USAGE_LEDGER, USAGE_SAMPLES } from '../config.js';
 import { OUTPUT_KINDS } from '../config-search.js';
-import { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
+import { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '../observability.js';
 import { DB_SAFETY } from '../config-db-safety.js';
 import { SupervisorList } from '../supervisor.js';
+import { RunList } from '../run-watch.js';
 import { FRECENCY } from '../config-frecency.js';
 import { UsageTimeline, UsageTimelineParams } from '../usage-timeline.js';
+import { SIGNAL_FEATURES } from '../config-signals.js';
+import { SIGNALS_DOC } from '../signals.js';
 import { ReleaseEventKind, TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary, TimeSummaryParams } from '../time-ledger.js';
 import {
-  RunningProcesses, ReleaseResult, HostInfo,
+  RunningProcesses, ReleaseResult, RunningVersion, HostInfo,
   Attention, Bounds, ClaudeCheck, ClaudeDefaults, CursorCheck, CodexCheck, CodexSafety, KimiCheck, OpenCodeCheck, DshCheck, PhoneState, PhoneFolder, PhonePairing, PhoneRemoteStatus, PhoneAlerts, PhoneAlertKinds, PhoneFcmAlerts, PhoneFcmSubscription, PhoneUsage, PhonePushChannel, TerminalChat, McpServer, ConnectionsOverview, ContextMap, CliLoaded, HostSettings, WorkingRulesState, LayeredDefaultsState, ChatRules, FileDiff, FileEntry, ModelInfo, ChatOptions, EffortId, SlashCommand, Id, ProjectId, Message, PanelLayout, Permission, PermissionDecision, ElicitationAnswer, PermissionMode, GeminiCheck, GrokCheck,
   IntelPreview, IntelRemoveResult, Account, AccountConfig, AccountFolderState, AccountSharing, FolderValidation, ClaudeSignInCandidate, AccountInfo, RetiredFolder, AccountDetails, AccountDiagnosis, AccountKind, AccountLabel, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Profile, Project, Role, ReturnedMessage, SecretsStatus, Session, ShellEnvStatus, SessionKind, TerminalLaunch, Timestamp, UserInput, AppWindow, View, ViewSpec, WindowKind,
 } from './entities.js';
@@ -19,6 +22,9 @@ import { phoneAttachMethods } from './phone-attach.js';
 import { toolboxMethods } from './toolbox.js';
 import { memoryMethods } from './app-memory.js';
 import { scheduleMethods } from './schedules.js';
+import { workMethods } from './work.js';
+import { masterMethods } from './master.js';
+import { asksMethods } from './asks.js';
 import { KeepAwakeWorkSchema } from './events.js';
 import { ProjectCardsResult } from './project-card.js';
 import { SyncCheckResult } from './sync-check.js';
@@ -41,7 +47,7 @@ import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
 import { Lesson, LessonAddParams, LessonCheckParams, LessonConflict, LessonContextParams, LessonContextResult, LessonSearchParams, LessonSetStatusParams, LessonUpdateParams } from './lessons.js';
 import { OutsideChat, OutsideCli, OutsideList, OutsidePreview, OutsideRef } from './outside.js';
-import { RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
+import { RecallCounts, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus } from './recall.js';
 import { ChatRecap, ChatResult, ChatResultParams, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from './recap.js';
 import { BrowserDriveResultParams } from '../browser-drive.js';
 import { ContextAppendParams, ContextEntry, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from './context.js';
@@ -49,6 +55,7 @@ import { ContextChangesView } from './context-changes.js';
 import { ContextReviewParams, ContextReviewResult } from './context-review.js';
 import { ContextLayers, ContextLayersParams } from './context-layers.js';
 import { WORKTREE_TASK } from '../config-worktree.js';
+import { UsageLedgerActivity, UsageLedgerActivityParams, UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from './usage-ledger.js';
 
 /** One `session.search` hit: a message whose text matched, with a one-line snippet around the first match. */
 export const SessionSearchHit = z.object({
@@ -119,7 +126,7 @@ export type SearchIndexStatus = z.output<typeof SearchIndexStatus>;
 
 const TurnMeasured = z.object({ ms: z.number().nonnegative(), steps: z.number().int().nonnegative(), outTokens: z.number().nonnegative().optional(), costUsd: z.number().nonnegative().optional(), cliMs: z.number().nonnegative().optional() });
 /** IDX-662: a chat's measured totals (`@idx/protocol/measured` ChatMeasure). Absent = not reported by the CLI, never 0. */
-export const ChatMeasured = TurnMeasured.extend({ turns: z.number().int().nonnegative(), last: TurnMeasured.optional() });
+export const ChatMeasured = TurnMeasured.extend({ turns: z.number().int().nonnegative(), unmeasuredTurns: z.number().int().positive().optional(), last: TurnMeasured.optional() });
 export type ChatMeasured = z.output<typeof ChatMeasured>;
 
 /** IDX-227: Rewind. `both` = files + a new chat forked at the prompt; `conversation` = the fork only; `code` = files only. */
@@ -825,6 +832,8 @@ export const methods = {
   'recall.recent': { params: RecallRecentParams, result: z.array(RecallHit) },
   /** IDX-1405: Past chats grouped by folder (read-only, from the same index). */
   'recall.folders': { params: RecallFoldersParams, result: z.array(RecallFolder) },
+  /** IDX-1555: one count per folder from the index (no store walk): the Projects table and the project cards. */
+  'recall.counts': { params: z.object({}), result: RecallCounts },
   'recall.read': { params: RecallReadParams, result: RecallRead },
   'recall.status': { params: z.object({}), result: RecallStatus },
   'recall.rebuild': { params: z.object({}), result: RecallStatus },
@@ -1259,6 +1268,10 @@ export const methods = {
   /** IDX-626: this chat and today from the ledger. Dollars are CLI-reported only; null means not reported. */
   'usage.costBar': { params: z.object({ sessionId: z.string().min(1) }), result: UsageCostBar },
   'usage.daily': { params: z.object({ days: z.number().int().min(1).max(USAGE_LEDGER.dailyMaxDays).optional() }), result: z.array(UsageDailyRow) },
+  /** Ticket 1583: one feature opened (a fixed id), for the daily anonymous counts. Counted only while they are on. */
+  'signals.feature': { params: z.object({ id: z.enum(SIGNAL_FEATURES) }), result: Ok },
+  /** Ticket 1583: today's document as it would be sent (null when the counts are off or nothing is counted yet), so Settings can show it. */
+  'signals.pending': { params: z.object({}), result: z.object({ on: z.boolean(), doc: SIGNALS_DOC.nullable() }) },
   /** IDX-496: a feature event for frecency and the usage timeline (open, switch, terminal, search). Ids only, never content. */
   'usage.event': {
     params: z.object({
@@ -1306,9 +1319,19 @@ export const methods = {
   'usage.samples': { params: z.object({ accountId: Id.optional(), sinceMs: Timestamp.optional(), limit: z.number().int().min(1).max(USAGE_SAMPLES.listMax).optional() }), result: z.array(UsageSample) },
   /** IDX-747 P4: chats' use of accounts since a time (tokens and cost from the usage ledger, share of the weekly window split from the readings). */
   'usage.eaters': { params: z.object({ sinceMs: Timestamp, accountId: Id.optional() }), result: UsageEaters },
-  'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
+  'usage.export': { params: Empty, result: z.object({ path: z.string(), rows: z.number().int().nonnegative(), /** IDX-1595: the per-reply ledger, one JSON line per reply, beside the file above. */ messagesPath: z.string().optional(), messageRows: z.number().int().nonnegative().optional() }) },
+  /** IDX-1595: what replies used (tokens by kind, list-price estimate) over a time range, grouped by agent, account, model, project, work item, day or month. Read only, bounded. */
+  'usage.messages.totals': { params: UsageTotalsParams, result: UsageTotals },
+  // IDX-1595: the Activity > Usage tab's one question over the per-reply ledger (grouped rows, totals, per-day bars, coverage).
+  'usage.messages.activity': { params: UsageLedgerActivityParams, result: UsageLedgerActivity },
+  /** IDX-1595: every limit window at its reset: the last percent read before it, when, how many readings (history for "how much headroom went unused"). Read only. */
+  'usage.resets': { params: UsageResetsParams, result: z.array(UsageResetRow) },
+  /** IDX-1595: the lasting record's health: rows by source and agent, last live row, last file scan, files archived and bytes. Read only. */
+  'usage.ledgerHealth': { params: Empty, result: UsageLedgerHealth },
   /** IDX-972: what the ledger's turns used, grouped by day, CLI, project, model or chat, with filters, the period before, and the values for the filter menus. Read only. */
   'usage.activity': { params: ActivityQuery, result: ActivityResult },
+  /** Ticket 1526: where the whole-Mac index stands. The first ask starts it (never at host start). */
+  'usage.macStatus': { params: z.object({}), result: MacActivityStatus },
   /** IDX-972: the same rows (no row limit) written as CSV or JSON to the Downloads folder; the first lines say the filter and what the numbers cover. */
   'usage.activityExport': { params: ActivityExportParams, result: z.object({ path: z.string(), rows: z.number().int().nonnegative() }) },
   /** ticket 1165 (wave 4): the jobs (/loop, CronCreate, ScheduleWakeup) waiting in the running chats' CLIs, soonest first. Read from each chat's own tool calls; nothing is guessed. */
@@ -1320,6 +1343,12 @@ export const methods = {
   /** IDX-732: one chat's totals over everything recorded (the chat header tooltip line). */
   /** ticket 506: the Supervisor's current flags per working chat, looked at now. */
   'supervisor.list': { params: Empty, result: SupervisorList },
+  /** IDX-1604: Run watch. ONE list of everything the app started that runs now, with the five rules' flags. Bounded; never scans more than what is live. */
+  'running.list': { params: Empty, result: RunList },
+  /** IDX-1604: stop one listed thing (a chat's program, a helper, a Worker, a job). The id is a `running.list` id. */
+  'running.stop': { params: z.object({ id: z.string().min(1).max(300) }).strict(), result: z.object({ stopped: z.boolean() }) },
+  /** IDX-1604: remove a stale record (a `leftover` row). Removes only the record; logged. */
+  'running.clear': { params: z.object({ id: z.string().min(1).max(300) }).strict(), result: z.object({ cleared: z.boolean() }) },
   'time.session': { params: z.object({ sessionId: Id }), result: TimeSessionTotals },
   /** IDX-732: desktop main's presence sample: seconds since the last keyboard / pointer input, screen locked, Mac asleep, an IDX window in front. */
   'time.presence': {
@@ -1346,6 +1375,8 @@ export const methods = {
   'project.releaseIdle': { params: z.object({ projectIds: z.array(Id).max(200) }), result: z.object({ stopped: z.number().int().nonnegative() }) },
   /** IDX-157: the chat was closed (⌘W): its CLI stops unless it is busy (then it stops once idle). */
   'session.release': { params: ById, result: ReleaseResult },
+  /** IDX-1567: which CLI version a running chat started with, and the newer one installed since (nulls = unknown). Reads what the host already holds. */
+  'session.runningVersion': { params: ById, result: RunningVersion },
   /** Ticket 625: branch badges for the chats asked (only those on a worktree or a branch other than the usual one). Cached for a few seconds. */
   'branch.badges': {
     params: z.object({ ids: z.array(Id).max(WORKTREE_TASK.maxBadges) }),
@@ -1445,6 +1476,11 @@ export const methods = {
   ...memoryMethods,
   /** Host-owned schedules (a prompt on a cadence). Not `schedule.list`, which reads jobs a chat made inside itself. */
   ...scheduleMethods,
+  /** IDX-1587: the work list (threads of work kept outside any chat; state derived from the linked chats). */
+  ...workMethods,
+  /** IDX-1587 slice 2: the project's master chat. */
+  ...masterMethods,
+  ...asksMethods,
   /** The app reports what a browser drive did. */
   'browser.driveResult': { params: BrowserDriveResultParams, result: Ok },
 } as const satisfies Record<string, MethodSpec>;

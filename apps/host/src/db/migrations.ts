@@ -1337,4 +1337,315 @@ export const migrations: readonly string[] = [
   );
   CREATE INDEX IF NOT EXISTS work_schedule_runs_sched ON work_schedule_runs(schedule_id, started_at DESC);
   `,
+  // Ticket 1526 (whole-Mac Activity): one row per saved chat FILE the agents wrote outside the app, and one row per file, day and model. Ids,
+  // folders, counts and times only: never message text or a title. NULL = the agent's own store does not record it (never 0). A new table;
+  // an older build ignores it (the pre-migration backup still covers a rollback).
+  `
+  CREATE TABLE IF NOT EXISTS mac_files (
+    path TEXT PRIMARY KEY,
+    key TEXT NOT NULL,
+    cli TEXT NOT NULL,
+    native_id TEXT NOT NULL,
+    folder TEXT,
+    first_ts INTEGER,
+    last_ts INTEGER NOT NULL,
+    agent INTEGER NOT NULL DEFAULT 0,
+    held INTEGER NOT NULL DEFAULT 0,
+    mtime REAL NOT NULL,
+    size INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS mac_files_key ON mac_files(key);
+  CREATE INDEX IF NOT EXISTS mac_files_cli ON mac_files(cli, last_ts);
+  CREATE TABLE IF NOT EXISTS mac_days (
+    path TEXT NOT NULL,
+    day TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    turns INTEGER,
+    replies INTEGER,
+    in_total INTEGER,
+    cache_read INTEGER,
+    cache_write INTEGER,
+    out INTEGER,
+    reasoning INTEGER,
+    PRIMARY KEY (path, day, model)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS mac_days_day ON mac_days(day);
+  `,
+  // IDX-1587 (work list): threads of work kept outside any chat's memory, the chats linked to them, and the short feed of updates
+  // (an item needed the person, ended in error or was closed). No foreign keys on purpose: deleting a chat or a project never blocks, and
+  // a link to a chat that is gone is tolerated (shown as missing). Additive only: an older build ignores the tables.
+  `
+  CREATE TABLE IF NOT EXISTS work_items (
+    id TEXT PRIMARY KEY,
+    project_id TEXT,
+    title TEXT NOT NULL,
+    closed INTEGER NOT NULL DEFAULT 0,
+    priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('high','normal','low')),
+    priority_by TEXT NOT NULL DEFAULT 'person' CHECK (priority_by IN ('person','master')),
+    ticket TEXT,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    closed_at INTEGER,
+    created_by TEXT NOT NULL DEFAULT 'person' CHECK (created_by IN ('person','master'))
+  );
+  CREATE INDEX IF NOT EXISTS work_items_project ON work_items(project_id, closed);
+  CREATE TABLE IF NOT EXISTS work_item_chats (
+    work_item_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('owner','helper')),
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (work_item_id, session_id)
+  ) WITHOUT ROWID;
+  CREATE UNIQUE INDEX IF NOT EXISTS work_item_chats_owner ON work_item_chats(work_item_id) WHERE role = 'owner';
+  CREATE INDEX IF NOT EXISTS work_item_chats_session ON work_item_chats(session_id);
+  CREATE TABLE IF NOT EXISTS work_updates (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('needs_you','failed','done')),
+    at INTEGER NOT NULL,
+    project_id TEXT,
+    session_id TEXT,
+    title TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS work_updates_at ON work_updates(at);
+  `,
+  // IDX-1587 (master chat): the one master chat of a project. The link is a row of its own (no column on `sessions`, so no table rebuild and an
+  // older build simply ignores the table). No foreign keys: a deleted chat or project never blocks; a link to a chat that is gone reads as none.
+  `
+  CREATE TABLE IF NOT EXISTS master_chats (
+    project_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  `,  // IDX-1587 (master chat, finish): a thread name on a work item (`grp`), the item a worker was asked to join (its own small table: the 0.1.86 tables keep every column; read when its
+  // chat starts, which may be later than the ask), and a fifth update kind `review` (an owner chat finished its turn; it does not close the item).
+  // SQLite cannot change a CHECK, so the update feed (a short, capped list) is copied into a table that allows the new kind. Additive otherwise.
+  `
+  ALTER TABLE work_items ADD COLUMN grp TEXT;
+  CREATE TABLE IF NOT EXISTS orch_child_items (
+    child_id TEXT PRIMARY KEY,
+    work_item_id TEXT NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE work_updates_v2 (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('needs_you','failed','review','done')),
+    at INTEGER NOT NULL,
+    project_id TEXT,
+    session_id TEXT,
+    title TEXT NOT NULL
+  );
+  INSERT INTO work_updates_v2 (id, item_id, kind, at, project_id, session_id, title) SELECT id, item_id, kind, at, project_id, session_id, title FROM work_updates;
+  DROP TABLE work_updates;
+  ALTER TABLE work_updates_v2 RENAME TO work_updates;
+  CREATE INDEX IF NOT EXISTS work_updates_at ON work_updates(at);
+  `,
+  // IDX-1519 (cost repair): the figures a ledger row's cost was first stored with, kept beside the corrected ones (a table of its own: no column is added to
+  // a shipped table, which the upgrade guard forbids), and one row per chat whose stored costs
+  // the one-time repair (`apps/host/src/usage/cost-repair.ts`) has rewritten. The rewrite itself runs after start in short chunks, never in this
+  // migration (a large database must not hold the host's start); this step only adds the tables it writes to, so the backup before a pending
+  // migration is taken first. A chat with no row is still read through the corrected view. Additive only: an older build ignores both.
+  `
+  CREATE TABLE IF NOT EXISTS cost_repair_events (
+    event_id TEXT PRIMARY KEY,
+    cost_usd_first REAL
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS cost_repair (
+    session_id TEXT PRIMARY KEY,
+    done_at INTEGER NOT NULL,
+    replies INTEGER NOT NULL,
+    changed INTEGER NOT NULL,
+    rule INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
+  // IDX-1587 (rename): the person's own name for a coordinator chat (CEO or Team Lead), beside its link (null = the default name). Additive: an older
+  // build ignores the column. The default titles the app wrote before the rename ("Master", "Master · <project>", "Master · all projects") are
+  // rewritten to the new role words, but only where the title is still exactly such a default (a name the person typed is never touched).
+  `
+  ALTER TABLE master_chats ADD COLUMN name TEXT;
+  UPDATE sessions SET title = 'CEO' WHERE id IN (SELECT session_id FROM master_chats WHERE project_id = '*') AND title = 'Master · all projects';
+  UPDATE sessions SET title = 'Team Lead' || substr(title, 7) WHERE id IN (SELECT session_id FROM master_chats WHERE project_id != '*') AND (title = 'Master' OR title LIKE 'Master · %');
+  `,
+  // IDX-1595 (lasting usage record): one row per model reply (`usage_messages`, tokens by kind, model as reported, list-price estimate, where it came from, helper or
+  // main thread, a stable dedupe key), where the background reader has got to in each agent's chat file (`usage_file_cursor`, keyed by a hash of the path: no paths
+  // are stored), the checksum list of the append-only archive of those files (`usage_archive`), and one row per limit window at every reset (`usage_resets`).
+  // Four new tables, no column added to a shipped table (the upgrade guard forbids it), no foreign keys: deleting a chat or project keeps its usage. The rows
+  // are filled after start in short slices (`apps/host/src/usage/file-scan.ts`), never in this migration, so a large database does not hold the host's start.
+  `
+  CREATE TABLE IF NOT EXISTS usage_messages (
+    id INTEGER PRIMARY KEY,
+    dedupe_key TEXT NOT NULL UNIQUE,
+    ts INTEGER NOT NULL,
+    day TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    account_id TEXT,
+    plan TEXT,
+    model TEXT,
+    in_tokens INTEGER,
+    out_tokens INTEGER,
+    cache_write_tokens INTEGER,
+    cache_write_1h_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    source TEXT NOT NULL CHECK (source IN ('app','file')),
+    chat_id TEXT,
+    outside_key TEXT,
+    project_id TEXT,
+    work_item_id TEXT,
+    role TEXT NOT NULL DEFAULT 'main' CHECK (role IN ('main','helper')),
+    helper_id TEXT,
+    includes_helpers INTEGER NOT NULL DEFAULT 0,
+    est_micros INTEGER,
+    price_version TEXT,
+    price_flag TEXT,
+    first_seen_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS usage_messages_ts ON usage_messages(ts);
+  CREATE INDEX IF NOT EXISTS usage_messages_agent_ts ON usage_messages(agent, ts);
+  CREATE INDEX IF NOT EXISTS usage_messages_chat ON usage_messages(chat_id) WHERE chat_id IS NOT NULL;
+  CREATE INDEX IF NOT EXISTS usage_messages_source ON usage_messages(source, first_seen_at);
+  CREATE TABLE IF NOT EXISTS usage_file_cursor (
+    file_key TEXT PRIMARY KEY,
+    agent TEXT NOT NULL,
+    ino INTEGER,
+    size INTEGER NOT NULL,
+    mtime_ms REAL NOT NULL,
+    read_offset INTEGER NOT NULL,
+    head_sum TEXT,
+    lines_too_long INTEGER NOT NULL DEFAULT 0,
+    seen_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS usage_archive (
+    source_key TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    agent TEXT NOT NULL,
+    rel_name TEXT NOT NULL,
+    bytes INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    first_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (source_key, version)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS usage_resets (
+    account_id TEXT NOT NULL,
+    window_id TEXT NOT NULL,
+    reset_at INTEGER NOT NULL,
+    window_start INTEGER,
+    last_percent REAL,
+    last_read_at INTEGER,
+    readings INTEGER NOT NULL,
+    at_least INTEGER NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('live','backfill')),
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, window_id, reset_at)
+  ) WITHOUT ROWID;
+  `,
+  // IDX-1591 / IDX-1608 (coordinator memory): the asks list (what the person asked a CEO or Team Lead, whether it was handed over or answered), the decisions note
+  // (short lines, per project or for all projects) and one row per fresh start of a coordinator chat (the brief is handed with the next message, then marked delivered).
+  // Three new tables, no column added to a shipped table, no foreign keys: a deleted chat or project never blocks, and an older build simply ignores them.
+  `
+  CREATE TABLE IF NOT EXISTS asks (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    project_id TEXT,
+    message_id TEXT,
+    text TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN ('open','handed','answered','dropped')),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    last_asked_at INTEGER NOT NULL,
+    repeat_count INTEGER NOT NULL DEFAULT 1,
+    item_id TEXT,
+    handed_chat_id TEXT,
+    answered_chat_id TEXT,
+    answered_message_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS asks_by_session ON asks(session_id, state, created_at);
+  CREATE TABLE IF NOT EXISTS decision_notes (
+    id TEXT PRIMARY KEY,
+    scope TEXT NOT NULL,
+    text TEXT NOT NULL,
+    who TEXT NOT NULL CHECK (who IN ('person_said','inferred')),
+    message_id TEXT,
+    session_id TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS decision_notes_by_scope ON decision_notes(scope, created_at);
+  CREATE TABLE IF NOT EXISTS master_fresh (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    reason TEXT NOT NULL CHECK (reason IN ('share','idle','manual')),
+    created_at INTEGER NOT NULL,
+    notice_id TEXT NOT NULL,
+    delivered_at INTEGER,
+    delivered_message_id TEXT
+  );
+  CREATE INDEX IF NOT EXISTS master_fresh_by_session ON master_fresh(session_id, created_at);
+  `,
+  // IDX-1622 (usage rollup): two small tables kept in step with `usage_messages` by triggers (per chat x agent x account x model x project x work item, and per day x agent x
+  // account x model x project), so the Activity page's Lifetime question reads thousands of rows, not every reply. Three new tables and four triggers on the ledger; no column
+  // added to a shipped table. An empty ledger starts complete; one that holds replies starts at 0 and is filled after start in short chunks (`usage-rollup.ts`), and Lifetime
+  // reads the replies directly until then. A build that does not know the tables still reads and writes `usage_messages`; a rolled-back install uses the backup taken before this step.
+  `
+  CREATE TABLE IF NOT EXISTS usage_rollup_state (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    upto INTEGER NOT NULL,
+    built_at INTEGER
+  );
+  INSERT OR IGNORE INTO usage_rollup_state (id, upto, built_at) VALUES (1, CASE WHEN EXISTS (SELECT 1 FROM usage_messages) THEN 0 ELSE 9007199254740991 END, NULL);
+  CREATE TABLE IF NOT EXISTS usage_rollup_chat (
+    chat_key TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    work_item_id TEXT NOT NULL,
+    app INTEGER NOT NULL,
+    replies INTEGER NOT NULL,
+    tracked INTEGER NOT NULL,
+    n_in INTEGER NOT NULL, s_in INTEGER NOT NULL,
+    n_out INTEGER NOT NULL, s_out INTEGER NOT NULL,
+    n_cw INTEGER NOT NULL, s_cw INTEGER NOT NULL,
+    n_cr INTEGER NOT NULL, s_cr INTEGER NOT NULL,
+    n_est INTEGER NOT NULL, s_est INTEGER NOT NULL,
+    unpriced INTEGER NOT NULL,
+    last_ts INTEGER NOT NULL,
+    PRIMARY KEY (chat_key, agent, account_id, model, project_id, work_item_id)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS usage_rollup_day (
+    day TEXT NOT NULL,
+    agent TEXT NOT NULL,
+    app INTEGER NOT NULL,
+    account_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    project_id TEXT NOT NULL,
+    replies INTEGER NOT NULL,
+    n_out INTEGER NOT NULL, s_out INTEGER NOT NULL,
+    n_est INTEGER NOT NULL, s_est INTEGER NOT NULL,
+    PRIMARY KEY (day, agent, app, account_id, model, project_id)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER IF NOT EXISTS usage_rollup_ai AFTER INSERT ON usage_messages WHEN NEW.id <= (SELECT upto FROM usage_rollup_state) BEGIN
+  INSERT INTO usage_rollup_chat (chat_key, agent, account_id, model, project_id, work_item_id, app, replies, tracked, n_in, s_in, n_out, s_out, n_cw, s_cw, n_cr, s_cr, n_est, s_est, unpriced, last_ts) VALUES (COALESCE(NEW.chat_id, CASE WHEN NEW.outside_key IS NULL THEN NULL ELSE 'outside:' || NEW.outside_key END, ''), NEW.agent, COALESCE(NEW.account_id, ''), COALESCE(NEW.model, ''), COALESCE(NEW.project_id, ''), COALESCE(NEW.work_item_id, ''), (CASE WHEN NEW.chat_id IS NULL THEN 0 ELSE 1 END), 1, (CASE WHEN NEW.in_tokens IS NOT NULL OR NEW.out_tokens IS NOT NULL OR NEW.cache_write_tokens IS NOT NULL OR NEW.cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END), (CASE WHEN NEW.in_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.in_tokens, 0), (CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.out_tokens, 0), (CASE WHEN NEW.cache_write_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.cache_write_tokens, 0), (CASE WHEN NEW.cache_read_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.cache_read_tokens, 0), (CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.est_micros, 0), (CASE WHEN NEW.est_micros IS NULL THEN 1 ELSE 0 END), NEW.ts) ON CONFLICT(chat_key, agent, account_id, model, project_id, work_item_id) DO UPDATE SET replies = replies + excluded.replies, tracked = tracked + excluded.tracked, n_in = n_in + excluded.n_in, s_in = s_in + excluded.s_in, n_out = n_out + excluded.n_out, s_out = s_out + excluded.s_out, n_cw = n_cw + excluded.n_cw, s_cw = s_cw + excluded.s_cw, n_cr = n_cr + excluded.n_cr, s_cr = s_cr + excluded.s_cr, n_est = n_est + excluded.n_est, s_est = s_est + excluded.s_est, unpriced = unpriced + excluded.unpriced, last_ts = MAX(last_ts, excluded.last_ts);
+  INSERT INTO usage_rollup_day (day, agent, app, account_id, model, project_id, replies, n_out, s_out, n_est, s_est) VALUES (NEW.day, NEW.agent, (CASE WHEN NEW.chat_id IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.account_id, ''), COALESCE(NEW.model, ''), COALESCE(NEW.project_id, ''), 1, (CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.out_tokens, 0), (CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.est_micros, 0)) ON CONFLICT(day, agent, app, account_id, model, project_id) DO UPDATE SET replies = replies + excluded.replies, n_out = n_out + excluded.n_out, s_out = s_out + excluded.s_out, n_est = n_est + excluded.n_est, s_est = s_est + excluded.s_est;
+  END;
+  CREATE TRIGGER IF NOT EXISTS usage_rollup_ad AFTER DELETE ON usage_messages WHEN OLD.id <= (SELECT upto FROM usage_rollup_state) BEGIN
+  UPDATE usage_rollup_chat SET replies = replies - 1, tracked = tracked - (CASE WHEN OLD.in_tokens IS NOT NULL OR OLD.out_tokens IS NOT NULL OR OLD.cache_write_tokens IS NOT NULL OR OLD.cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END), n_in = n_in - (CASE WHEN OLD.in_tokens IS NULL THEN 0 ELSE 1 END), s_in = s_in - COALESCE(OLD.in_tokens, 0), n_out = n_out - (CASE WHEN OLD.out_tokens IS NULL THEN 0 ELSE 1 END), s_out = s_out - COALESCE(OLD.out_tokens, 0), n_cw = n_cw - (CASE WHEN OLD.cache_write_tokens IS NULL THEN 0 ELSE 1 END), s_cw = s_cw - COALESCE(OLD.cache_write_tokens, 0), n_cr = n_cr - (CASE WHEN OLD.cache_read_tokens IS NULL THEN 0 ELSE 1 END), s_cr = s_cr - COALESCE(OLD.cache_read_tokens, 0), n_est = n_est - (CASE WHEN OLD.est_micros IS NULL THEN 0 ELSE 1 END), s_est = s_est - COALESCE(OLD.est_micros, 0), unpriced = unpriced - (CASE WHEN OLD.est_micros IS NULL THEN 1 ELSE 0 END) WHERE chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '');
+  DELETE FROM usage_rollup_chat WHERE chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '') AND replies <= 0;
+  UPDATE usage_rollup_chat SET last_ts = COALESCE((SELECT MAX(ts) FROM usage_messages WHERE chat_id = OLD.chat_id AND agent = OLD.agent AND COALESCE(account_id, '') = COALESCE(OLD.account_id, '') AND COALESCE(model, '') = COALESCE(OLD.model, '') AND COALESCE(project_id, '') = COALESCE(OLD.project_id, '') AND COALESCE(work_item_id, '') = COALESCE(OLD.work_item_id, '')), last_ts) WHERE OLD.chat_id IS NOT NULL AND chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '') AND last_ts = OLD.ts;
+  UPDATE usage_rollup_day SET replies = replies - 1, n_out = n_out - (CASE WHEN OLD.out_tokens IS NULL THEN 0 ELSE 1 END), s_out = s_out - COALESCE(OLD.out_tokens, 0), n_est = n_est - (CASE WHEN OLD.est_micros IS NULL THEN 0 ELSE 1 END), s_est = s_est - COALESCE(OLD.est_micros, 0) WHERE day = OLD.day AND agent = OLD.agent AND app = (CASE WHEN OLD.chat_id IS NULL THEN 0 ELSE 1 END) AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '');
+  DELETE FROM usage_rollup_day WHERE day = OLD.day AND agent = OLD.agent AND app = (CASE WHEN OLD.chat_id IS NULL THEN 0 ELSE 1 END) AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND replies <= 0;
+  END;
+  CREATE TRIGGER IF NOT EXISTS usage_rollup_au_same AFTER UPDATE ON usage_messages WHEN OLD.id <= (SELECT upto FROM usage_rollup_state) AND OLD.agent IS NEW.agent AND OLD.account_id IS NEW.account_id AND OLD.model IS NEW.model AND OLD.project_id IS NEW.project_id AND OLD.chat_id IS NEW.chat_id AND OLD.outside_key IS NEW.outside_key AND OLD.work_item_id IS NEW.work_item_id AND OLD.day IS NEW.day AND OLD.ts IS NEW.ts BEGIN
+  UPDATE usage_rollup_chat SET tracked = tracked + ((CASE WHEN NEW.in_tokens IS NOT NULL OR NEW.out_tokens IS NOT NULL OR NEW.cache_write_tokens IS NOT NULL OR NEW.cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END) - (CASE WHEN OLD.in_tokens IS NOT NULL OR OLD.out_tokens IS NOT NULL OR OLD.cache_write_tokens IS NOT NULL OR OLD.cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END)), n_in = n_in + ((CASE WHEN NEW.in_tokens IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.in_tokens IS NULL THEN 0 ELSE 1 END)), s_in = s_in + (COALESCE(NEW.in_tokens, 0) - COALESCE(OLD.in_tokens, 0)), n_out = n_out + ((CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.out_tokens IS NULL THEN 0 ELSE 1 END)), s_out = s_out + (COALESCE(NEW.out_tokens, 0) - COALESCE(OLD.out_tokens, 0)), n_cw = n_cw + ((CASE WHEN NEW.cache_write_tokens IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.cache_write_tokens IS NULL THEN 0 ELSE 1 END)), s_cw = s_cw + (COALESCE(NEW.cache_write_tokens, 0) - COALESCE(OLD.cache_write_tokens, 0)), n_cr = n_cr + ((CASE WHEN NEW.cache_read_tokens IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.cache_read_tokens IS NULL THEN 0 ELSE 1 END)), s_cr = s_cr + (COALESCE(NEW.cache_read_tokens, 0) - COALESCE(OLD.cache_read_tokens, 0)), n_est = n_est + ((CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.est_micros IS NULL THEN 0 ELSE 1 END)), s_est = s_est + (COALESCE(NEW.est_micros, 0) - COALESCE(OLD.est_micros, 0)), unpriced = unpriced + ((CASE WHEN NEW.est_micros IS NULL THEN 1 ELSE 0 END) - (CASE WHEN OLD.est_micros IS NULL THEN 1 ELSE 0 END)) WHERE chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '');
+  UPDATE usage_rollup_day SET n_out = n_out + ((CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.out_tokens IS NULL THEN 0 ELSE 1 END)), s_out = s_out + (COALESCE(NEW.out_tokens, 0) - COALESCE(OLD.out_tokens, 0)), n_est = n_est + ((CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END) - (CASE WHEN OLD.est_micros IS NULL THEN 0 ELSE 1 END)), s_est = s_est + (COALESCE(NEW.est_micros, 0) - COALESCE(OLD.est_micros, 0)) WHERE day = OLD.day AND agent = OLD.agent AND app = (CASE WHEN OLD.chat_id IS NULL THEN 0 ELSE 1 END) AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '');
+  END;
+  CREATE TRIGGER IF NOT EXISTS usage_rollup_au_move AFTER UPDATE ON usage_messages WHEN OLD.id <= (SELECT upto FROM usage_rollup_state) AND NOT (OLD.agent IS NEW.agent AND OLD.account_id IS NEW.account_id AND OLD.model IS NEW.model AND OLD.project_id IS NEW.project_id AND OLD.chat_id IS NEW.chat_id AND OLD.outside_key IS NEW.outside_key AND OLD.work_item_id IS NEW.work_item_id AND OLD.day IS NEW.day AND OLD.ts IS NEW.ts) BEGIN
+  UPDATE usage_rollup_chat SET replies = replies - 1, tracked = tracked - (CASE WHEN OLD.in_tokens IS NOT NULL OR OLD.out_tokens IS NOT NULL OR OLD.cache_write_tokens IS NOT NULL OR OLD.cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END), n_in = n_in - (CASE WHEN OLD.in_tokens IS NULL THEN 0 ELSE 1 END), s_in = s_in - COALESCE(OLD.in_tokens, 0), n_out = n_out - (CASE WHEN OLD.out_tokens IS NULL THEN 0 ELSE 1 END), s_out = s_out - COALESCE(OLD.out_tokens, 0), n_cw = n_cw - (CASE WHEN OLD.cache_write_tokens IS NULL THEN 0 ELSE 1 END), s_cw = s_cw - COALESCE(OLD.cache_write_tokens, 0), n_cr = n_cr - (CASE WHEN OLD.cache_read_tokens IS NULL THEN 0 ELSE 1 END), s_cr = s_cr - COALESCE(OLD.cache_read_tokens, 0), n_est = n_est - (CASE WHEN OLD.est_micros IS NULL THEN 0 ELSE 1 END), s_est = s_est - COALESCE(OLD.est_micros, 0), unpriced = unpriced - (CASE WHEN OLD.est_micros IS NULL THEN 1 ELSE 0 END) WHERE chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '');
+  DELETE FROM usage_rollup_chat WHERE chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '') AND replies <= 0;
+  UPDATE usage_rollup_chat SET last_ts = COALESCE((SELECT MAX(ts) FROM usage_messages WHERE chat_id = OLD.chat_id AND agent = OLD.agent AND COALESCE(account_id, '') = COALESCE(OLD.account_id, '') AND COALESCE(model, '') = COALESCE(OLD.model, '') AND COALESCE(project_id, '') = COALESCE(OLD.project_id, '') AND COALESCE(work_item_id, '') = COALESCE(OLD.work_item_id, '')), last_ts) WHERE OLD.chat_id IS NOT NULL AND chat_key = COALESCE(OLD.chat_id, CASE WHEN OLD.outside_key IS NULL THEN NULL ELSE 'outside:' || OLD.outside_key END, '') AND agent = OLD.agent AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND work_item_id = COALESCE(OLD.work_item_id, '') AND last_ts = OLD.ts;
+  UPDATE usage_rollup_day SET replies = replies - 1, n_out = n_out - (CASE WHEN OLD.out_tokens IS NULL THEN 0 ELSE 1 END), s_out = s_out - COALESCE(OLD.out_tokens, 0), n_est = n_est - (CASE WHEN OLD.est_micros IS NULL THEN 0 ELSE 1 END), s_est = s_est - COALESCE(OLD.est_micros, 0) WHERE day = OLD.day AND agent = OLD.agent AND app = (CASE WHEN OLD.chat_id IS NULL THEN 0 ELSE 1 END) AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '');
+  DELETE FROM usage_rollup_day WHERE day = OLD.day AND agent = OLD.agent AND app = (CASE WHEN OLD.chat_id IS NULL THEN 0 ELSE 1 END) AND account_id = COALESCE(OLD.account_id, '') AND model = COALESCE(OLD.model, '') AND project_id = COALESCE(OLD.project_id, '') AND replies <= 0;
+  INSERT INTO usage_rollup_chat (chat_key, agent, account_id, model, project_id, work_item_id, app, replies, tracked, n_in, s_in, n_out, s_out, n_cw, s_cw, n_cr, s_cr, n_est, s_est, unpriced, last_ts) VALUES (COALESCE(NEW.chat_id, CASE WHEN NEW.outside_key IS NULL THEN NULL ELSE 'outside:' || NEW.outside_key END, ''), NEW.agent, COALESCE(NEW.account_id, ''), COALESCE(NEW.model, ''), COALESCE(NEW.project_id, ''), COALESCE(NEW.work_item_id, ''), (CASE WHEN NEW.chat_id IS NULL THEN 0 ELSE 1 END), 1, (CASE WHEN NEW.in_tokens IS NOT NULL OR NEW.out_tokens IS NOT NULL OR NEW.cache_write_tokens IS NOT NULL OR NEW.cache_read_tokens IS NOT NULL THEN 1 ELSE 0 END), (CASE WHEN NEW.in_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.in_tokens, 0), (CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.out_tokens, 0), (CASE WHEN NEW.cache_write_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.cache_write_tokens, 0), (CASE WHEN NEW.cache_read_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.cache_read_tokens, 0), (CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.est_micros, 0), (CASE WHEN NEW.est_micros IS NULL THEN 1 ELSE 0 END), NEW.ts) ON CONFLICT(chat_key, agent, account_id, model, project_id, work_item_id) DO UPDATE SET replies = replies + excluded.replies, tracked = tracked + excluded.tracked, n_in = n_in + excluded.n_in, s_in = s_in + excluded.s_in, n_out = n_out + excluded.n_out, s_out = s_out + excluded.s_out, n_cw = n_cw + excluded.n_cw, s_cw = s_cw + excluded.s_cw, n_cr = n_cr + excluded.n_cr, s_cr = s_cr + excluded.s_cr, n_est = n_est + excluded.n_est, s_est = s_est + excluded.s_est, unpriced = unpriced + excluded.unpriced, last_ts = MAX(last_ts, excluded.last_ts);
+  INSERT INTO usage_rollup_day (day, agent, app, account_id, model, project_id, replies, n_out, s_out, n_est, s_est) VALUES (NEW.day, NEW.agent, (CASE WHEN NEW.chat_id IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.account_id, ''), COALESCE(NEW.model, ''), COALESCE(NEW.project_id, ''), 1, (CASE WHEN NEW.out_tokens IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.out_tokens, 0), (CASE WHEN NEW.est_micros IS NULL THEN 0 ELSE 1 END), COALESCE(NEW.est_micros, 0)) ON CONFLICT(day, agent, app, account_id, model, project_id) DO UPDATE SET replies = replies + excluded.replies, n_out = n_out + excluded.n_out, s_out = s_out + excluded.s_out, n_est = n_est + excluded.n_est, s_est = s_est + excluded.s_est;
+  END;
+`,
 ];

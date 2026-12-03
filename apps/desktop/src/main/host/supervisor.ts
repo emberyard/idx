@@ -43,6 +43,8 @@ export interface SupervisorDeps {
   log: Log;
   /** IDX-67: the host went down unexpectedly (crash, kill, unresponsive) and a restart is scheduled. */
   onDown?: ((reason: string, pid: number | undefined) => void) | undefined;
+  /** IDX-1601: what is known about why the host stopped answering (the host's own stall line, the calls this app waits on); added to the kill log line. Never throws. */
+  stallNote?: (() => string) | undefined;
   /**
    * IDX-549: an exit code that restarting cannot fix (the host refused a database that needs the person: exit 78). The
    * supervisor then does NOT restart, and `onFatal` / `fatalNext()` tell the app, which shows the Recovery screen.
@@ -461,7 +463,9 @@ export class HostSupervisor {
     this.misses += 1;
     this.deps.log('warn', `host missed ping ${this.misses}/${this.opts.pingMaxMisses}`);
     if (this.misses < this.opts.pingMaxMisses) return;
-    this.deps.log('error', `host unresponsive after ${this.misses} pings; kill -9 and restart`);
+    let note = '';
+    try { note = this.deps.stallNote?.() ?? ''; } catch { /* a note never stops the restart */ }
+    this.deps.log('error', `host unresponsive after ${this.misses} pings; kill -9 and restart${note ? ` (${note})` : ''}`);
     this.stopPing();
     this.misses = 0;
     if (this.child) { this.child.kill('SIGKILL'); return; } // onExit → scheduleRestart

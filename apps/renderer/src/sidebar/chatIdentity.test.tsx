@@ -40,12 +40,13 @@ const state = (nav: Partial<typeof DEFAULT_NAV> = {}) => ({
 });
 const rowOf = (re: RegExp) => screen.getByRole('button', { name: re });
 const btn = (id: string) => document.querySelector(`[data-chat-row="${id}"] button`) as HTMLElement;
-const ids = () => [...document.querySelectorAll('[data-chat-row]')].map((n) => n.getAttribute('data-chat-row'));
+// ticket 1563: a waiting chat is also listed in the Needs you section; the list under test is the project list.
+const ids = () => [...document.querySelectorAll('[data-chat-row]')].filter((n) => !n.closest('[data-sidebar-section="needs-you"]')).map((n) => n.getAttribute('data-chat-row'));
 
 beforeEach(() => {
   mockMatchMedia(() => true); // a wide window: the about line shows (IDX-608: a narrow one keeps one-line rows)
   localStorage.clear();
-  usePrefs.setState({ turnMarks: {}, chatAboutLine: null, chatAboutChars: null, sidebarItems: { cliMark: true, rowMeta: true } }); // ticket 617: these rows' details are off by default; this file tests them shown
+  usePrefs.setState({ turnMarks: {}, chatAboutLine: null, chatAboutChars: null, sidebarItems: { cliMark: true, rowMeta: true }, chatListPerProject: 10 }); // ticket 617: these rows' details are off by default; this file tests them shown
   useTurnFilter.setState({ filter: 'all' });
 });
 
@@ -89,7 +90,8 @@ describe('chat identity row (ticket 599)', () => {
   });
   it('IDX-755 / design v5: a chat that waits is listed once, in its project, with one mark (the amber dot; no cause word, no rail)', () => {
     renderWithIdx(<Sidebar />, { state: state() });
-    expect(screen.queryByRole('region', { name: 'Needs you' })).toBeNull();
+    // ticket 1563: the Needs you section lists it too (its own row, same mark); the project list keeps its row.
+    expect(screen.getByRole('region', { name: 'Needs you' })).toBeInTheDocument();
     const r = btn('d');
     expect(r.querySelector('[data-turn-tag]')).toBeNull();
     // d failed: its one mark is the red dot (a failure is still a chat that needs you, so the bell lists it too).

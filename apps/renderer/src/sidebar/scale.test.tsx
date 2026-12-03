@@ -144,7 +144,7 @@ describe('ticket 76 sidebar windows', () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, activeProjectId: 'p1', windowProjectIds: ['p1', 'p400', ...Array.from({ length: 20 }, (_, i) => `p${i + 2}`)] } });
     expect(within(screen.getByRole('list', { name: 'Pinned projects' })).getAllByRole('listitem').map((li) => li.getAttribute('data-project-row'))).toEqual(['p400']);
     expect(within(screen.getByRole('list', { name: 'Open projects' })).getAllByRole('listitem')).toHaveLength(21); // design v5: the project in front is a row too; the other 479 are one Projects page away
-    await user.click(screen.getByTestId('nav-projects'));
+    await user.click(screen.getByTestId('projects-page'));
     expect(store.getState()).toMatchObject({ activeProjectId: null, view: 'projects', paletteOpen: false });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -152,6 +152,7 @@ describe('ticket 76 sidebar windows', () => {
     const s = seed(5, 5);
     for (let i = 0; i < 30; i++) s.sessions[`x${i}`] = makeSession({ id: `x${i}`, projectId: 'p2', title: `Thread ${i}`, lastEventAt: now - i * 1000, lastActivityAt: now - i * 1000 });
     s.projects.q1 = makeProject({ id: 'q1', name: 'hi', kind: 'sandbox', lastOpenedAt: now });
+    s.sessions.qs1 = makeSession({ id: 'qs1', projectId: 'q1', title: 'hi', lastEventAt: now, lastActivityAt: now }); // ticket 1580: the Recents line counts the chats with no project only
     const { user, store } = renderWithIdx(<Sidebar />, { state: { ...ready, ...s, windowProjectIds: ['p2'], activeProjectId: 'p2', dedicatedProjectId: 'p2' } });
     const nav = screen.getByRole('navigation', { name: 'Sidebar' });
     expect(nav).toHaveAttribute('data-window-role', 'project');
@@ -160,13 +161,17 @@ describe('ticket 76 sidebar windows', () => {
     expect(screen.queryByText('project-001')).toBeNull(); // other projects are not listed
     // the same parts as the main window, scoped to this project: Recents (no-project chats) under its label, then the one All chats row
     expect(screen.getByTestId('recents-head')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^All chats/ })).toBeInTheDocument();
+    // ticket 1580: one "All chats · N" line under the project, one under Recents; no "See more", no fold.
+    expect(screen.getAllByRole('button', { name: /^All chats/ })).toHaveLength(2);
+    expect(screen.getByTestId('all-chats-line-p2')).toHaveTextContent(/^All chats · \d+$/);
     expect(screen.queryByRole('button', { name: /View all chats/ })).toBeNull();
     expect(screen.getByRole('button', { name: /New chat in this project/ })).toBeInTheDocument();
     expect(document.querySelector('[data-new-chat-in]')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Show more' }));
-    expect(store.getState().view).not.toBe('chats'); // IDX-1183 (R3-22), ticket 1264: Show more expands in the sidebar (the next page)
-    expect(screen.getAllByRole('button', { name: /Thread/ }).length).toBeGreaterThan(10);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Thread/ }).length).toBeLessThanOrEqual(4);
+    await user.click(screen.getByTestId('all-chats-line-p2'));
+    expect(store.getState()).toMatchObject({ view: 'chats', chatsFor: 'p2' });
+    store.setState({ view: 'chat' });
     // ticket 112: switching project from a project window is the ⌘K switcher (projects and chats), not a modal list.
     await user.click(screen.getByRole('button', { name: 'Project: project-002. Switch project' }));
     expect(store.getState()).toMatchObject({ paletteOpen: true, paletteScope: 'recent' });
@@ -199,7 +204,7 @@ describe('ticket 112 All chats page (in the window, never a modal)', () => {
     expect(Number(list().getAttribute('data-total'))).toBe(401);
     expect(Number(list().getAttribute('data-rendered'))).toBeLessThan(100);
     expect(screen.queryByRole('dialog')).toBeNull();
-    const box = screen.getByRole('searchbox', { name: 'Search chats, projects and messages' });
+    const box = screen.getByRole('searchbox', { name: 'Search titles and what they did' });
     expect(box).toHaveFocus();
     await user.click(screen.getByTestId('all-chats-filter-needsYou'));
     expect(list().getAttribute('data-total')).toBe('1');

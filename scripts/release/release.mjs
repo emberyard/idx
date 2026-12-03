@@ -1,6 +1,9 @@
 #!/usr/bin/env node
 // IDX-544: the whole release in one command. Bump PR -> merge -> tag -> watch, no hand-edited files.
-//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]
+//   node scripts/release/release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--override-proof "<reason>"] [--date YYYY-MM-DD] [--interval 20]
+// IDX-1634: GitHub Actions is off, so no `gate` check can appear. When Actions is off (scripts/release/local-proof.mjs `mode`; IDX_RELEASE_GATE=local|github forces it)
+//   step 6 proves the PR head with the local full gate instead (a record in the user's cache folder, written only by the real run on that exact commit, clean tree), step 7c
+//   runs on the merge commit checked out, step 8 serial needs the pretag record, and the watch verifies the published feed without a GitHub run. --override-proof prints a loud banner and is written into the record.
 // Steps (the same ones docs/DEVELOPING.md "Release" lists, in order):
 //   1 preflight   clean tree, origin/main fetched with tags, version is newer than package.json, tag not taken
 //   2 branch      feat/IDX-n-release-v<version> off origin/main
@@ -31,6 +34,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { readFragments } from '../changelog-fragments.mjs';
 import { formatTimelines, localCheckCommands, regressionStartDecision, resolveParallel, watchArguments } from './parallel-policy.mjs';
+import { currentGateMode, requireProof } from './local-proof.mjs';
 import { phoneBuildDecision } from './phone-policy.mjs';
 import { pretagFetchCommands } from './pretag-reuse.mjs';
 import { register } from 'node:module';
@@ -302,6 +306,7 @@ function parseArgs(argv) {
     else if (a === '--no-phone') o.phone = false;
     else if (a === '--no-regression') o.regression = false;
     else if (a === '--skip-pretag') o.pretag = false;
+    else if (a === '--override-proof') o.override = argv[++i] ?? '';
     else if (a === '--ticket') o.ticket = argv[++i];
     else if (a === '--date') o.date = argv[++i];
     else if (a === '--interval') o.interval = Number(argv[++i]);
@@ -317,7 +322,7 @@ export async function main(argv) {
   let o;
   try { o = parseArgs(argv); } catch (e) { console.error(`release: ${e.message}`); return 2; }
   if (o.help || !o.version || !o.ticket) {
-    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--date YYYY-MM-DD] [--interval 20]');
+    console.error('usage: release.mjs <version> --ticket IDX-n [--dry-run] [--local-tests] [--serial] [--no-phone] [--no-regression] [--skip-pretag] [--skip-gate] [--override-proof "<reason>"] [--date YYYY-MM-DD] [--interval 20]');
     return o.help ? 0 : 2;
   }
   if (!isReleaseVersion(o.version)) { console.error(`release: "${o.version}" is not X.Y.Z`); return 2; }
@@ -349,7 +354,10 @@ export async function main(argv) {
     say('git fetch origin main --tags');
     if (!o.dry) git('fetch', 'origin', 'main', '--tags');
     if (git('tag', '--list', nm.tag) !== '') throw new Error(`tag ${nm.tag} already exists`);
-    if (git('tag', '--list', `v${previous}`) === '') throw new Error(`tag v${previous} is not here: git fetch --tags (its migration count goes into ROLLBACK.knownSchemas)`);
+    // IDX-1634: the release commit is proven (and its tests run this dry run) BEFORE its own tag exists, so a dry run notes a missing tag and goes on.
+    const previousTagged = git('tag', '--list', `v${previous}`) !== '';
+    if (!previousTagged && !o.dry) throw new Error(`tag v${previous} is not here: git fetch --tags (its migration count goes into ROLLBACK.knownSchemas)`);
+    if (!previousTagged) say(`tag v${previous} is not here (a real run stops here: git fetch --tags); the dry run skips the ROLLBACK.knownSchemas row`);
     const base = o.dry ? 'HEAD' : 'origin/main';
     const show = (f, ref = base) => git('show', `${ref}:${f}`);
 
@@ -368,15 +376,17 @@ export async function main(argv) {
     say(`changelog ${built[1]} (${built[2]}) ${hadNext ? 'from the NEXT entry' : 'built from fragments'} (${fragments.length} fragment${fragments.length === 1 ? '' : 's'})`);
     wr(RELEASE.changelog, folded.text);
     for (const f of folded.delete) { say(`delete ${f}`); if (!o.dry) rmSync(join(root, f)); }
-    const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));
     let schema;
-    try {
-      const file = join(tmp, `migrations-${previous}.ts`);
-      writeFileSync(file, git('show', `v${previous}:${RELEASE.migrations}`));
-      schema = (await import(pathToFileURL(file).href)).migrations.length;
-    } finally { rmSync(tmp, { recursive: true, force: true }); }
-    say(`ROLLBACK.knownSchemas gains '${previous}': ${schema} (read from the v${previous} tag)`);
-    wr(RELEASE.config, addKnownSchema(o.dry ? show(RELEASE.config) : rd(RELEASE.config), previous, schema));
+    if (previousTagged) {
+      const tmp = mkdtempSync(join(tmpdir(), 'idx-release-'));
+      try {
+        const file = join(tmp, `migrations-${previous}.ts`);
+        writeFileSync(file, git('show', `v${previous}:${RELEASE.migrations}`));
+        schema = (await import(pathToFileURL(file).href)).migrations.length;
+      } finally { rmSync(tmp, { recursive: true, force: true }); }
+      say(`ROLLBACK.knownSchemas gains '${previous}': ${schema} (read from the v${previous} tag)`);
+      wr(RELEASE.config, addKnownSchema(o.dry ? show(RELEASE.config) : rd(RELEASE.config), previous, schema));
+    }
     // IDX-746 P2: the phone-facing protocol of the release that just shipped becomes the baseline the next releases are checked against.
     say(`phone protocol snapshot for v${previous}: packages/protocol/fixtures/host/${previous}.json (read from the v${previous} tag)`);
     if (!o.dry) {
@@ -406,11 +416,18 @@ export async function main(argv) {
       console.log(url);
     }
 
-    step(6, `wait for ${RELEASE.requiredChecks.length} checks: ${RELEASE.requiredChecks.join(', ')}`);
+    const local = currentGateMode() === 'local';
+    say(local ? 'gate: GitHub Actions is off (or IDX_RELEASE_GATE=local): the proof is the local record (scripts/release/local-proof.mjs)' : 'gate: GitHub Actions is on: the proof is the GitHub checks');
+    step(6, local ? 'prove the PR head locally (full gate record)' : `wait for ${RELEASE.requiredChecks.length} checks: ${RELEASE.requiredChecks.join(', ')}`);
     timer.start('checks-wait');
-    say(`poll gh pr checks ${pr} every ${o.interval}s until all pass on one commit (a failure stops the script; nothing is merged)`);
     let checkedSha = null;
-    if (!o.dry) checkedSha = await waitForChecks(pr, o.interval, sh);
+    if (local) {
+      say(`node scripts/release/local-proof.mjs check <PR head sha> --need full-gate; if there is no record: node scripts/release/local-proof.mjs gate (typecheck, test, build; a failure stops the script; nothing is merged)`);
+      if (!o.dry) checkedSha = proveLocally(pr, sh, o.override);
+    } else {
+      say(`poll gh pr checks ${pr} every ${o.interval}s until all pass on one commit (a failure stops the script; nothing is merged)`);
+      if (!o.dry) checkedSha = await waitForChecks(pr, o.interval, sh);
+    }
 
     step(7, 'squash-merge');
     timer.start('merge');
@@ -421,6 +438,7 @@ export async function main(argv) {
       for (;;) {
         const outcome = mergePr(pr, sh, head);
         if (outcome !== 'mismatch') break;
+        if (local) throw new Error(`PR ${pr} moved after the local proof on ${head}; nothing is tagged. Run the release again.`);
         console.log(`PR ${pr} moved after checks on ${head}. Polling checks on the new commit before any tag.`);
         head = await waitForChecks(pr, o.interval, sh);
       }
@@ -452,8 +470,10 @@ export async function main(argv) {
         try { git('cat-file', '-e', `${sha}^{commit}`); }
         catch { throw new Error(`pre-tag: merge commit ${sha} is not in this checkout after git fetch origin --tags`); }
       }
+      if (local) say(`git checkout --detach ${head}   (local gate: the live suites must run on the merge commit itself, so its record is for the commit that gets the tag)`);
       say(`node scripts/release/pretag-check.mjs --head ${head}   (affected live suites since the last published release; red = merged but NOT tagged)`);
       if (!o.dry) {
+        if (local) git('checkout', '--detach', sha);
         const pt = spawnSync('node', ['scripts/release/pretag-check.mjs', '--head', sha], { cwd: root, stdio: 'inherit' });
         if (pt.status !== 0) throw new Error(`pre-tag live check is red on ${sha}; merged but NOT tagged. Fix forward, or (only if you accept the risk): node scripts/release/release.mjs ... --skip-pretag`);
       }
@@ -467,9 +487,12 @@ export async function main(argv) {
       say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}   (parallel: tag immediately, do not wait for the post-merge gate; the build stays a draft)`);
       if (!o.dry) { git('tag', nm.tag, sha); git('push', 'origin', nm.tag); }
     } else {
-      say(`git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
+      say(local ? `node scripts/release/local-proof.mjs check ${sha} --need pretag   (must be proven)` : `git fetch origin main; scripts/release-gate-status.sh ${sha}   (must print green)`);
       say(`git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
-      if (!o.dry) {
+      if (local && !o.dry) {
+        if (!requireProof({ sha, need: ['pretag'], override: o.override }).proven) throw new Error(`${sha} is not proven; merged but NOT tagged. Prove it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
+        git('tag', nm.tag, sha); git('push', 'origin', nm.tag);
+      } else if (!o.dry) {
         git('fetch', 'origin', 'main');
         const verdict = sh('bash', ['scripts/release-gate-status.sh', sha, '900'], { stdio: ['ignore', 'pipe', 'inherit'] }).split('\n').pop();
         if (verdict !== 'green') throw new Error(`gate is not green on ${sha}; merged but NOT tagged. Fix it, then: git tag ${nm.tag} ${sha} && git push origin ${nm.tag}`);
@@ -494,7 +517,7 @@ export async function main(argv) {
 
     step(9, 'watch');
     timer.start('build');
-    const watch = watchArguments(o.version, { parallel: o.parallel });
+    const watch = [...watchArguments(o.version, { parallel: o.parallel }), ...(o.override ? ['--override-proof', o.override] : [])];
     say(watch.join(' '));
     if (o.dry) {
       console.log(formatTimelines());
@@ -510,6 +533,25 @@ export async function main(argv) {
     printTimes();
     return 1;
   }
+}
+
+/**
+ * IDX-1634: local gate for the bump PR. The checkout is the release branch and the bump is committed and pushed, so HEAD must be the PR head.
+ * A record for exactly that commit (written by the real full gate on a clean tree) proves it; without one the gate runs here, now.
+ * Returns the proven sha. Throws with the plain line when it is still not proven (nothing is merged).
+ */
+export function proveLocally(pr, sh, override, { cwd = root, run = spawnSync } = {}) {
+  const head = headOid(pr, sh);
+  const here = sh('git', ['rev-parse', 'HEAD']);
+  if (!/^[0-9a-f]{40}$/.test(head) || head !== here) throw new Error(`PR ${pr} head (${head || 'unreadable'}) is not this checkout (${here}); nothing merged.`);
+  let v = requireProof({ sha: head, need: ['full-gate'], override, cwd });
+  if (!v.proven && !override) {
+    console.log('gate: no usable record, running the full gate on this commit now');
+    run('node', ['scripts/release/local-proof.mjs', 'gate'], { cwd, stdio: 'inherit' });
+    v = requireProof({ sha: head, need: ['full-gate'], cwd });
+  }
+  if (!v.proven) throw new Error(`${v.line} Nothing was merged.`);
+  return head;
 }
 
 /**

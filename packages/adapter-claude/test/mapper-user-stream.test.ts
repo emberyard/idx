@@ -26,7 +26,7 @@ describe('TranscriptMapper — user + stream', () => {
   });
   it('turns replayed prompts into checkpoint replays', () => {
     const r = replay('hi');
-    expect(mk().handle(r)).toEqual([{ kind: 'replay', uuid: r.uuid }]);
+    expect(mk().handle(r)).toEqual([{ kind: 'replay', uuid: r.uuid, text: 'hi' }]);
   });
   it('emits text and thinking deltas keyed by the streaming message id', () => {
     const m = mk();

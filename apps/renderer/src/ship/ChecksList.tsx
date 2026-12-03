@@ -1,7 +1,7 @@
 import { UNITS } from '#config';
 import { SHIP_UI, REVIEW } from '@idx/protocol/config-review';
 import type { PrCheck } from '@idx/protocol/schemas';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { Button, Truncate } from '../ui';
 import { CheckGlyph } from './CheckGlyph';
 
@@ -30,7 +30,7 @@ export function ChecksList({ checks, unavailable }: { checks: readonly PrCheck[]
             <Truncate text={c.name} className="flex-1 text-foreground" />
             {c.workflow ? <span className="hidden min-w-0 max-w-40 @md:flex"><Truncate text={c.workflow} className="text-muted-foreground" /></span> : null}
             <span className="min-w-14 shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground">{d === null ? '' : SHIP_UI.duration(d)}</span>
-            {c.link ? <Button size="sm" variant="quiet" onClick={() => void preload().openExternal(c.link)}>{REVIEW.copy.checksList.open}</Button> : <span className="w-10 shrink-0" />}
+            {c.link ? <Button size="sm" variant="quiet" onClick={() => void openLink(c.link)}>{REVIEW.copy.checksList.open}</Button> : <span className="w-10 shrink-0" />}
           </li>
         );
       })}

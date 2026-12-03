@@ -11,6 +11,7 @@ import type {
   EffortId, PermissionAnswer, ResumeOptions, SendInput, SessionDriver, SessionStatus, StartOptions,
 } from '@idx/protocol/driver'
 import { acpMcpServers } from '@idx/protocol/driver'
+import { buildBundle } from '@idx/protocol/send-bundle'
 import { AcpClosedError, AcpConnection, AcpRequestError, realAcpSpawn, type AcpSpawn } from '../connection.js'
 import type {
   AcpContentBlock, AcpInitializeResult, AcpPermissionOutcome, AcpPromptResult, AcpRequestPermission, AcpSessionUpdate, AcpToolCall,
@@ -111,6 +112,7 @@ export class AcpHarnessDriver implements SessionDriver {
     try { return this.#shipHold(tool, input) !== null } catch { return true }
   }
   #totalCost = 0
+  #costSeen = false
   #totalTokens = 0
 
   constructor(sessionId: string, cfg: AcpHarnessConfig, deps: AcpHarnessDeps) {
@@ -152,17 +154,19 @@ export class AcpHarnessDriver implements SessionDriver {
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
-    const attached = input.imagePaths ?? []
-    const images = this.#cfg.capabilities.images ? attached : []
-    const leftOut = attached.length > 0 && !this.#cfg.capabilities.images
-      ? (this.#cfg.copy.imagesLeftOut ?? picturesLeftOut(this.#cfg.label, attached))
-      : undefined
-    const parts: Part[] = [{ type: 'text', text: input.text }, ...attached.map((path) => ({ type: 'image' as const, path }))]
-    const prompt = await this.#promptBlocks(input.text, images)
-    const unread = prompt.unread.length > 0 ? unreadablePictures(prompt.unread) : undefined
-    const said = leftOut ?? unread
-    if (said) parts.push({ type: 'notice', kind: 'info', title: said, tone: 'warning' })
-    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
+    const canSee = this.#cfg.capabilities.images
+    const bundled = await buildBundle(input, (text, imgs) => this.#promptBlocks(text, imgs), (item) => (canSee ? item.imagePaths : []))
+    const prompt = { blocks: bundled.blocks }
+    const rowIds = bundled.items.map((_, i) => (i === 0 ? messageId : (this.#d.newId ?? randomUUID)()))
+    bundled.items.forEach((item, i) => {
+      const parts: Part[] = [{ type: 'text', text: item.text }, ...item.imagePaths.map((path) => ({ type: 'image' as const, path }))]
+      const leftOut = item.imagePaths.length > 0 && !canSee ? (this.#cfg.copy.imagesLeftOut ?? picturesLeftOut(this.#cfg.label, item.imagePaths)) : undefined
+      const unread = bundled.unread[i]!.length > 0 ? unreadablePictures(bundled.unread[i]!) : undefined
+      const said = leftOut ?? unread
+      if (said) parts.push({ type: 'notice', kind: 'info', title: said, tone: 'warning' })
+      this.events.emit('message', { id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    })
     if (input.context && this.acceptsContext) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {
@@ -674,13 +678,14 @@ export class AcpHarnessDriver implements SessionDriver {
     const output = u.outputTokens ?? 0
     if (input + output === 0 && u.contextTokens === undefined) return []
     const model = this.#currentModel
-    const cost = u.costUsd ?? this.#cfg.usage?.estimateCostUsd?.(model, u) ?? 0
-    this.#totalCost += cost
+    // IDX-1519: null = no cost reported or priced (never 0, which would read as free). `#totalCost` is IDX's own sum of the costs it has.
+    const cost = u.costUsd ?? this.#cfg.usage?.estimateCostUsd?.(model, u) ?? null
+    if (cost !== null) { this.#totalCost += cost; this.#costSeen = true }
     this.#totalTokens += input + output
     const out: Part[] = []
     if (input + output > 0) {
       out.push({
-        type: 'usage', inputTokens: input, outputTokens: output, durationMs, costUsd: cost, totalCostUsd: this.#totalCost, totalTokens: this.#totalTokens,
+        type: 'usage', inputTokens: input, outputTokens: output, durationMs, costUsd: cost, totalCostUsd: this.#costSeen ? this.#totalCost : null, totalTokens: this.#totalTokens,
         ...(u.cacheReadTokens !== undefined ? { cacheReadTokens: u.cacheReadTokens } : {}),
         ...(u.reasoningTokens !== undefined ? { reasoningTokens: u.reasoningTokens } : {}),
         ...(u.contextTokens !== undefined ? { lastInputTokens: u.contextTokens } : {}),

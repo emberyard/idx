@@ -1,3 +1,4 @@
+import { RestartSheet } from '../shell/RestartSheet';
 import { useWaitingChats } from '../store/useWaiting';
 import { TrafficInset } from '../lib/useTrafficInset';
 import { keysFor, RENDERER } from '#config';
@@ -15,7 +16,9 @@ import { LazyBrowserView, LazyDiffView, LazySettingsView, LazySlot, LazyTerminal
 import { FileView } from '../details/FileView';
 import { joinPath } from '../lib/fileUrl';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
-import { loadMessages, loadSessions } from '../store/hydrate';
+import { loadAllSessions, loadMessages, loadSessions } from '../store/hydrate';
+import { HomeMaster } from '../home/HomeMaster';
+import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { myViews, viewWindowTitle } from '../store/selectors';
 import { PendingAllowWatch } from '../approval/PendingAllowWatch';
 import { Button, EmptyState, StatusGlyph, Tooltip, ToastViewport } from '../ui';
@@ -23,34 +26,58 @@ import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
 import { glyphFor } from '../sidebar/status';
 
 
+/**
+ * ticket 1587: a CEO / Team Lead window is a view by ROLE (`ref.master`, no chat id), so it can open before the first message. Once the chat
+ * exists (`sid`) the window shows it; `projectId` is then the chat's own project (the CEO lives in a project of its own).
+ */
+function useViewRole(view: View | undefined): { role: 'app' | 'project' | null; sid: string | null; projectId: string | null } {
+  const role = view && !view.ref.sessionId ? view.ref.master ?? null : null;
+  const sid = useIdx((s) => (role === 'app' ? appMasterIdOf(s.sessions) : role === 'project' && view ? masterIdOf(s.sessions, view.projectId) : null));
+  const projectId = useIdx((s) => (sid ? s.sessions[sid]?.projectId ?? null : null));
+  return { role, sid, projectId };
+}
+
 /** The view this window shows, as a store "front" (project + session), so ChatView / Composer work unchanged. */
 function useFrontView(view: View | undefined) {
   const store = useIdxStore();
   const client = useClient();
+  const { role, sid, projectId: roleProject } = useViewRole(view);
+  const frontProject = roleProject ?? view?.projectId;
+  const frontSession = view?.ref.sessionId ?? sid ?? undefined;
   // ticket 86: re-asserted whenever the front drifts from the view (not only when the view changes), so nothing that
   // touches this window's front project (a window record echo, a reconnect) can leave the pop-out on Home.
-  const drifted = useIdx((s) => !!view && (s.activeProjectId !== view.projectId
-    || (!!view.ref.sessionId && s.activeSessionByProject[view.projectId] !== view.ref.sessionId)));
+  const drifted = useIdx((s) => !!view && (s.activeProjectId !== frontProject
+    || (!!frontSession && s.activeSessionByProject[frontProject ?? ''] !== frontSession)));
   useEffect(() => {
-    if (!view) return;
-    const p = view.projectId;
-    const sessionId = view.ref.sessionId;
+    if (!view || !frontProject) return;
+    const p = frontProject;
+    const sessionId = frontSession;
     store.setState((s) => ({
       activeProjectId: p,
       windowProjectIds: [p],
       view: 'chat',
       ...(sessionId ? { activeSessionByProject: { ...s.activeSessionByProject, [p]: sessionId } } : {}),
+      // A Team Lead with no chat yet is a draft: the first send makes it (`master.ensure`), as in the main window.
+      ...(role === 'project' && !sessionId ? { masterPending: { projectId: p } } : {}),
     }));
     if (!store.getState().sessionsLoad[p]) void loadSessions(client, store, p);
     if (sessionId && !store.getState().messagesLoad[sessionId]) void loadMessages(client, store, sessionId);
-  }, [view, drifted, store, client]);
+  }, [view, drifted, store, client, frontProject, frontSession, role]);
+  // A CEO made since this window was placed lives in a project this window has not read: ask the host who it is, then read the lists.
+  useEffect(() => {
+    if (role !== 'app' || sid) return;
+    let alive = true;
+    void client.call('master.get', { projectId: null }).then((r) => { if (alive && r.sessionId && !store.getState().sessions[r.sessionId]) void loadAllSessions(client, store); }, () => undefined);
+    return () => { alive = false; };
+  }, [role, sid, client, store]);
 }
 
 function ViewBody({ view }: { view: View }) {
+  const { role, sid } = useViewRole(view);
   const cwd = useIdx((s) => s.projects[view.projectId]?.path ?? '');
   switch (view.kind) {
     case 'session':
-      return <ChatView />;
+      return role === 'app' && !sid ? <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4"><HomeMaster /></div> : <ChatView />; // ticket 1587: a CEO with no chat yet shows its box
     case 'terminal':
       if (!view.ref.terminalId || !cwd) return null;
       void preloadTerminalView();
@@ -76,7 +103,7 @@ function ViewBody({ view }: { view: View }) {
 }
 
 /**
- * ticket 7: a popped-out window (Confluence 224657557 §5): slim chrome — the title ("chat — project"), its own
+ * ticket 7: a popped-out window: slim chrome — the title ("chat — project"), its own
  * attention dot, Dock back — and the one view, fully working (a chat keeps its composer and approvals; a terminal
  * is the real PTY). No strip, no sidebar, no panel. Closing the window docks the view back (main does it).
  */
@@ -85,6 +112,8 @@ export function ViewWindow() {
   const view = useIdx((s) => myViews(s)[0]);
   const actions = useActions();
   useFrontView(view);
+  const roleSid = useViewRole(view).sid;
+  const chatId = view?.ref.sessionId ?? roleSid ?? ''; // ticket 1587: a CEO / Team Lead window shows the chat of its role
   // Its view went away (archived, or docked from another window): nothing left to show, so the window goes too.
   const had = useRef(false);
   useEffect(() => {
@@ -94,19 +123,19 @@ export function ViewWindow() {
   const title = useIdx((s) => (view ? viewWindowTitle(s, view, productName()) : productName()));
   const shownTitle = markedWindowTitle(title);
   useEffect(() => { document.title = shownTitle; }, [shownTitle]);
-  const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.status : undefined));
-  const lastError = useIdx((s) => (view?.kind === 'session' ? s.sessions[view.ref.sessionId ?? '']?.lastError : undefined));
-  const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === view.ref.sessionId);
+  const status = useIdx((s) => (view?.kind === 'session' ? s.sessions[chatId]?.status : undefined));
+  const lastError = useIdx((s) => (view?.kind === 'session' ? s.sessions[chatId]?.lastError : undefined));
+  const waiting = useWaitingChats().some((w) => view?.kind === 'session' && w.sessionId === chatId);
   // The project window mounts these in Root. A pop-out renders ViewWindow only, so the same chords
   // (⌘K, ⌘N, ⌘,, ⌘0, ⌘B, and ⌘W which closes this window) have to live here. One mount: a second
   // useShortcuts would run every chord twice.
   useGlobalShortcuts();
-  const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[view.ref.sessionId ?? '']);
+  const chatLoaded = useIdx((s) => view?.kind === 'session' && !!s.sessions[chatId]);
   const showSettings = useIdx((s) => s.view === 'settings');
   const g = status ? glyphFor(status, true, lastError) : null;
   return (
     <div data-testid="view-window" data-view-kind={view?.kind} className="flex h-full flex-col bg-background text-foreground">
-      <header role="banner" className="app-drag flex h-topbar shrink-0 items-center gap-2 border-b border-border pr-3">
+      <header role="banner" className="app-drag traffic-row flex shrink-0 items-center gap-2 border-b border-border pr-3">
         <TrafficInset />
         {chatLoaded ? (
           // ticket 58: a chat's bar IS its session row (title, rename, model/mode, menu): the title shows once.
@@ -136,6 +165,7 @@ export function ViewWindow() {
         )}
       </main>
       <CommandPalette />
+      <RestartSheet />
       <PendingAllowWatch />
       <PhoneFindPrompt />
       <ToastViewport />

@@ -7,7 +7,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { ChatInfo } from '../info/ChatInfoView';
-import { BackgroundWork } from './BackgroundWork';
+import { BackgroundBoth } from '../test/BackgroundBoth';
 import { CHAT_AGENTS } from '#config';
 
 /*
@@ -28,7 +28,8 @@ const state = (agents: ChatAgentProc[]) => ({
   activeSessionByProject: { p1: 's1' },
   chatAgents: { s1: agents },
 });
-const openStrip = async (user: ReturnType<typeof renderWithIdx>['user']) => { const t = screen.getByTestId('background-work').querySelector('[data-bg-toggle][aria-expanded=false]'); if (t) await user.click(t); };
+/** IDX-1552: the rows are in the Details list; open every fold in it (a worker's jobs, what finished). */
+const openStrip = async (user: ReturnType<typeof renderWithIdx>['user']) => { for (let i = 0; i < 4; i++) { const t = document.querySelector('[data-bg-region] button[aria-expanded=false]:not([data-chat-agent-log]):not([data-chat-agent-stop])'); if (!t) break; await user.click(t); } };
 const host = () => createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never });
 
 describe('ticket 1399 agents a chat started on its own', () => {
@@ -39,12 +40,15 @@ describe('ticket 1399 agents a chat started on its own', () => {
     // The bare job (no STATUS.log) is listed but never counts as the chat's work (a daemon would keep it Working forever).
     expect(status).toHaveTextContent(CHAT_AGENTS.copy.count(1));
     expect(status).not.toHaveTextContent(/Nothing needs you/);
-    expect(screen.getByRole('region', { name: 'Background work' }).querySelector('[data-info-background]')).toHaveTextContent('1 running · 1 finished');
+    // ticket 1600: the Work tab (open first) counts what runs behind the chat as background jobs, and keeps the finished count on the element.
+    const line = document.querySelector('[data-info-background]')!;
+    expect(line.querySelector('[data-roster-line]')).not.toBeNull(); // the roster's own line (agent programs are rows below it, not part of its count)
+    expect(line.getAttribute('data-finished')).toBe('1');
     expect(screen.queryByRole('region', { name: 'Agents in this chat' })).toBeNull();
     info.unmount();
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { client: host(), state: state(agents) });
+    const { user } = renderWithIdx(<BackgroundBoth />, { client: host(), state: state(agents) });
     await openStrip(user);
-    const block = screen.getByTestId('background-work');
+    const block = screen.getByTestId('bgboth');
     const rows = block.querySelectorAll('[data-chat-agent]');
     expect([...rows].map((r) => [r.getAttribute('data-chat-agent'), r.getAttribute('data-chat-agent-state')])).toEqual([['700', 'working'], ['720', 'working'], ['710', 'finished']]);
     expect(rows[0]!.querySelector('[data-chat-agent-status]')).toHaveTextContent('09:20 found 3 issues');
@@ -57,7 +61,7 @@ describe('ticket 1399 agents a chat started on its own', () => {
   it('Stop asks first (Cancel focused), then sends one stop for that pid only', async () => {
     const calls: unknown[] = [];
     const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) as never, 'chatAgents.stop': (p: unknown) => { calls.push(p); return { stopped: true }; } } as never);
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, { client, state: state([lane(700)]) });
+    const { user } = renderWithIdx(<BackgroundBoth />, { client, state: state([lane(700)]) });
     await openStrip(user);
     await user.click(screen.getByRole('button', { name: `${CHAT_AGENTS.copy.stop} Security audit lane 700` }));
     expect(calls).toEqual([]);
@@ -73,7 +77,7 @@ describe('ticket 1399 agents a chat started on its own', () => {
       'chatAgents.readLog': (p: unknown) => { reads.push(p); return { found: true, text: '09:00 start\n09:20 found 3 issues\nDONE', bytes: 40, cut: false }; },
       'editor.open': (p: unknown) => { opened.push(p); return {}; },
     } as never);
-    const { user, container } = renderWithIdx(<BackgroundWork sessionId="s1" />, { client, state: state([lane(700)]) });
+    const { user, container } = renderWithIdx(<BackgroundBoth />, { client, state: state([lane(700)]) });
     await openStrip(user);
     const open = screen.getByRole('button', { name: CHAT_AGENTS.copy.openLog });
     expect(open).toHaveAttribute('aria-expanded', 'false');
@@ -93,7 +97,7 @@ describe('ticket 1399 agents a chat started on its own', () => {
   });
 
   it('a quiet status file reads "Quiet for N min"; the background strip counts the running ones', () => {
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { client: host(), state: state([lane(700), lane(730, { statusAt: now - CHAT_AGENTS.quietAfterMs - 5 * 60_000 }), lane(710, { alive: false, endedAt: now })]) });
+    renderWithIdx(<BackgroundBoth />, { client: host(), state: state([lane(700), lane(730, { statusAt: now - CHAT_AGENTS.quietAfterMs - 5 * 60_000 }), lane(710, { alive: false, endedAt: now })]) });
     expect(screen.getByTestId('background-work')).toHaveTextContent('2 running');
   });
 

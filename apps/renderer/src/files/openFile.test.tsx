@@ -99,7 +99,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
   describe('ticket 510: HTML and files outside the project open in the Browser panel, with or without a chat', () => {
     const cases: [string, string, 'details' | 'files' | 'browser'][] = [
       ['HTML inside the project', `${ROOT}/out/report.html`, 'browser'],
-      ['HTML outside the project', '/Users/r/Library/Caches/rahul-reset/videx/research/coverage.html', 'browser'],
+      ['HTML outside the project', '/Users/r/Library/Caches/lab-cache/videx/research/coverage.html', 'browser'],
       ['non-HTML outside the project', '/Users/r/elsewhere/notes.json', 'browser'],
       ['text outside the project', '/Users/r/elsewhere/log.txt', 'browser'],
       ['non-HTML inside the project', `${ROOT}/src/a.ts`, 'files'],
@@ -119,7 +119,7 @@ describe('ticket 365: the file-open model (one function, every surface)', () => 
       }
     });
     it('IDX-917: a markdown note outside the project opens in Details as a page (with no chat it still goes to the Browser panel)', () => {
-      const abs = '/Users/r/Library/Caches/rahul-reset/idx/research/note.md';
+      const abs = '/Users/r/Library/Caches/lab-cache/idx/research/note.md';
       const d = deps();
       openFile(d, { abs });
       expect(detailsMemory.get('s1').active).toEqual({ kind: 'file', id: abs });

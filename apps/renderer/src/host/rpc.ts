@@ -1,4 +1,5 @@
 import type { VoiceEngine } from '@idx/protocol/config-voice';
+import type { MethodParams, WorkCounts, WorkCountsRow, WorkRow, WorkUpdate, WorkUpdates } from '@idx/protocol/schemas';
 /**
  * The renderer's view of the host. One of exactly two files that know the protocol's shapes
  * (the other is `client.ts`, which translates between this map and the wire).
@@ -6,13 +7,17 @@ import type { VoiceEngine } from '@idx/protocol/config-voice';
  */
 import type { ScheduleListResult, ScheduleDraft, ScheduleItem, ScheduleRun, SchedulesSnapshot, AgentUpdatesState, AgentUpdateRow, AcpAgentRow, AcpCatalogRow, AgentInventoryRow } from '@idx/protocol/schemas';
 export type { ScheduleListResult, AgentUpdatesState, AgentUpdateRow };
-import type { ActivityExportParams, ActivityQuery, ActivityResult, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
+import type { ActivityExportParams, ActivityQuery, ActivityResult, MacActivityStatus, DiagnosticsInfo, MetricsWeek, SmokeStatus, UsageCostBar, UsageDailyRow, UsageEaters, UsageStatus } from '@idx/protocol/observability';
 export type { UsageCostBar };
 import type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary } from '@idx/protocol/time-ledger';
 export type { TimeInsights, TimeSessionTotals, TimeStatus, TimeSummary };
 import type { SupervisorFlag, SupervisorList } from '@idx/protocol/supervisor';
+import type { RunFlag, RunList, RunItem } from '@idx/protocol/run-watch';
 export type { SupervisorFlag, SupervisorList };
+export type { RunFlag, RunList, RunItem };
 import type { UsageTimeline } from '@idx/protocol/usage-timeline';
+import type { SignalFeature } from '@idx/protocol/config-signals';
+import type { SignalsDoc } from '@idx/protocol/signals';
 export type { UsageTimeline };
 import type { SharedCliRow, SharedPreview, SharedScopeView, ChatMeasured, DbBackupStatus, IntelPreview, IntelRemoveResult, PhoneAlertKinds, PhoneAlerts, PhonePairing, PhoneRemoteStatus } from '@idx/protocol/schemas';
 import type { TimingName } from '#config';
@@ -24,9 +29,13 @@ export type { ChatTicket, JiraIssue, JiraStatus, PrInfo } from '@idx/protocol/sc
 import type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult } from '@idx/protocol/schemas';
 export type { ChangesBase, ChangesScope, CommitPlan, CommitPlanFile, FileStatus, GitCommitParams, GitStatus, PrCheck, PrChecksResult, PrCreateParams, PrEvent, PrPlan, ReviewComment, ReviewCommentParams, ReviewGetResult, ReviewMark, SecretFinding, SessionChangesParams, SessionChangesResult };
 import type { ChatAgentProc } from '@idx/protocol/schemas';
+import type { UsageLedgerActivity, UsageLedgerActivityParams, UsageLedgerHealth, UsageResetRow, UsageResetsParams, UsageTotals, UsageTotalsParams } from '@idx/protocol/schemas';
 export type { ChatAgentProc };
 export type { BgAgent, BgAgentsResult, BgPeekResult, FoundFolder, FoundListResult, ProjectCard, ProjectCardsResult, SyncCheckResult } from '@idx/protocol/schemas';
 import type { CliBridgeState, LabsSetParams, LabsSnapshot, RollbackLosses } from '@idx/protocol/schemas';
+export type { WorkRow, WorkCounts, WorkCountsRow, WorkUpdate, WorkUpdates };
+import type { AskRow, AsksList, DecisionRow } from '@idx/protocol/schemas';
+export type { AskRow, AsksList, DecisionRow };
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import type { ContextAppendParams, ContextChanged, ContextEntry, ContextLayers, ContextReadParams, ContextRecord, ContextUpdateParams, ForkLinks, ForkPack } from '@idx/protocol/schemas';
 export type { ContextEntry, ContextLayers, ContextRecord, ForkLinks, ForkPack };
@@ -55,8 +64,8 @@ export type { View };
 export type { ElicitationRequest, ElicitationAnswer, ChatOptions, EffortId, ChatLabels } from '@idx/protocol/schemas';
 import type { ChatOptions, EffortId } from '@idx/protocol/schemas';
 import type { ElicitationAnswer as WireElicitationAnswer } from '@idx/protocol/schemas';
-import type { AccountInfo, FolderValidation, ClaudeSignInCandidate, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, OutputFile, OutputPreview, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
-export type { AccountInfo, FolderValidation, ClaudeSignInCandidate, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, OutputFile, OutputPreview, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallFolder, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject };
+import type { AccountInfo, FolderValidation, ClaudeSignInCandidate, AccountSharing, AccountFolderState, RetiredFolder, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, UsageSample, UsageRecheckRow, Activity, Attention, ClaudeCheck, LiveUsage, ClaudeDefaults, ConnectionsOverview, ContextMap, ContextChangesView, ContextReviewParams, ContextReviewResult, CliLoaded, FileDiff, HostSettings, McpServer, Message, ModelInfo, OutputFile, OutputPreview, Permission, PermissionDecision, PermissionMode, PhoneState, Profile, Project, SecretsStatus, Session, SessionSearchHit, SearchIndexStatus, RecallCounts, RecallFolder, RecallFoldersParams, RecallHit, RecallRead, RecallReadParams, RecallRecentParams, RecallSearchParams, RecallStatus, ShellEnvStatus, SlashCommand, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject, RunningProcesses, RunningProcess, ReleaseResult, RunningVersion, WorkingRulesState, LayeredDefaultsState, ChatRules } from '@idx/protocol/schemas';
+export type { AccountInfo, FolderValidation, ClaudeSignInCandidate, AccountSharing, AccountFolderState, RetiredFolder, RunningProcesses, RunningProcess, ReleaseResult, RunningVersion, AccountConfig, AccountDetails, AccountDiagnosis, AccountKind, AccountStatus, AccountUsage, ClaudeCheck, ClaudeDefaults, ContextMap, ContextChangesView, ContextReviewResult, CliLoaded, McpServer, OutputFile, OutputPreview, PhoneState, SecretsStatus, SessionSearchHit, SearchIndexStatus, RecallCounts, RecallFolder, RecallHit, RecallRead, RecallStatus, ShellEnvStatus, TerminalChat, GeminiCheck, GrokCheck, CursorCheck, DshCheck, YantraProject };
 
 /** Wire layout (A's loose object) plus the renderer's remembered panel tab. */
 export type PanelLayout = WirePanelLayout & {
@@ -67,7 +76,7 @@ export type PanelLayout = WirePanelLayout & {
 export type WireWindow = Omit<ProtocolWindow, 'layout'> & { layout: PanelLayout };
 
 // ---------- Renderer-facing shapes ----------
-export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents';
+export type PanelTab = 'files' | 'browser' | 'diff' | 'terminal' | 'details' | 'reports' | 'info' | 'agents' | 'work';
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 /** `other` = socket, FIFO or device: listed, never readable. */
 export interface FileNode { name: string; path: string; kind: 'file' | 'dir' | 'other'; size?: number; children?: FileNode[] }
@@ -238,7 +247,7 @@ export interface RpcMap {
   /** ticket 63: withdraw a queued message (cancel, or take it back to edit). `cancelled: false` = it was already delivered. */
   'session.cancelQueued': { params: { sessionId: string; messageId: string }; result: { cancelled: boolean } };
   'session.promoteQueued': { params: { sessionId: string; messageId: string }; result: { state: 'now' | 'read'; messageId: string } };
-  /** ticket 665: take back every queued message; `redirect` sends them again at once as one message, `stop` stops the turn and returns them. */
+  /** ticket 665: take back every queued message; `redirect` sends them again at once, each as its own message (ticket 1626), `stop` stops the turn and returns them. */
   'session.takeQueued': { params: { sessionId: string; then: 'redirect' | 'stop' }; result: { count: number; returned: Array<{ text: string; images: string[] }> } };
   'session.reorderQueued': { params: { sessionId: string; order: string[] }; result: { order: string[]; read: string[] } };
   /** ticket 199: messages that never reached an agent (crash, quit, refused), handed back once. One chat, or all. */
@@ -297,6 +306,7 @@ export interface RpcMap {
   /** ticket 1165: the Past chats list, newest first, no query; paged by `before` + `beforeId`. */
   'recall.recent': { params: RecallRecentParams; result: RecallHit[] };
   'recall.read': { params: RecallReadParams; result: RecallRead };
+  'recall.counts': { params: Record<string, never>; result: RecallCounts };
   'recall.status': { params: Record<string, never>; result: RecallStatus };
   'recall.rebuild': { params: Record<string, never>; result: RecallStatus };
   /** ticket 63: open a terminal chat here (history read from its transcript). */
@@ -322,6 +332,7 @@ export interface RpcMap {
   'project.releaseIdle': { params: { projectIds: string[] }; result: { stopped: number } };
   /** ticket 157: a chat was closed (⌘W): its CLI stops unless busy. */
   'session.release': { params: { sessionId: string }; result: ReleaseResult };
+  'session.runningVersion': { params: { sessionId: string }; result: RunningVersion };
   /** ticket 67: per-day aggregate usage counters and timing stats. */
   'metrics.week': { params: { days?: number }; result: MetricsWeek };
   /** ticket 67: an in-app timing (startup, chat switch). */
@@ -395,14 +406,22 @@ export interface RpcMap {
   'usage.spend': { params: { sessionId?: string }; result: { dayUsd: number; monthUsd: number; chatUsd: number | null } };
   /** ticket 626: this chat and today from the ledger. A null dollar is not reported. */
   'usage.costBar': { params: { sessionId: string }; result: UsageCostBar };
+  'signals.feature': { params: { id: SignalFeature }; result: { ok: true } };
+  'signals.pending': { params: Record<string, never>; result: { on: boolean; doc: SignalsDoc | null } };
   'usage.event': { params: { kind: 'open' | 'switch' | 'terminal' | 'search'; featureId: string; projectId?: string; sessionId?: string }; result: { ok: true } };
   /** ticket 747: read plan usage again now (one account or all), the stored readings, and chats' use of accounts. */
   'usage.recheck': { params: { accountId?: string }; result: UsageRecheckRow[] };
   'usage.samples': { params: { accountId?: string; sinceMs?: number; limit?: number }; result: UsageSample[] };
   'usage.eaters': { params: { sinceMs: number; accountId?: string }; result: UsageEaters };
   'usage.reset': { params: Empty; result: { deleted: number } };
-  'usage.export': { params: Empty; result: { path: string; rows: number } };
+  'usage.export': { params: Empty; result: { path: string; rows: number; messagesPath?: string; messageRows?: number } };
+  /** ticket 1595: the lasting per-reply record: totals, limit-reset history, health. */
+  'usage.messages.totals': { params: UsageTotalsParams; result: UsageTotals };
+  'usage.messages.activity': { params: UsageLedgerActivityParams; result: UsageLedgerActivity };
+  'usage.resets': { params: UsageResetsParams; result: UsageResetRow[] };
+  'usage.ledgerHealth': { params: Empty; result: UsageLedgerHealth };
   'usage.activity': { params: ActivityQuery; result: ActivityResult };
+  'usage.macStatus': { params: Empty; result: MacActivityStatus };
   'schedule.list': { params: Record<string, never>; result: ScheduleListResult };
   'schedules.list': { params: Record<string, never>; result: SchedulesSnapshot };
   'schedules.save': { params: ScheduleDraft; result: ScheduleItem };
@@ -416,6 +435,10 @@ export interface RpcMap {
   'time.insights': { params: { from: number; to: number }; result: TimeInsights };
   /** ticket 506 */
   'supervisor.list': { params: Record<string, never>; result: SupervisorList };
+  /** ticket 1604 */
+  'running.list': { params: Record<string, never>; result: RunList };
+  'running.stop': { params: { id: string }; result: { stopped: boolean } };
+  'running.clear': { params: { id: string }; result: { cleared: boolean } };
   'usage.timeline': { params: { from: number; to: number }; result: UsageTimeline };
   'time.session': { params: { sessionId: string }; result: TimeSessionTotals };
   'time.reset': { params: Empty; result: { deleted: number } };
@@ -542,6 +565,19 @@ export interface RpcMap {
   'orchestration.rerun': { params: { childId: string }; result: OrchDelegateResult };
   'orchestration.setLead': { params: { mainId: string; on: boolean }; result: { on: boolean } };
   'orchestration.waiting': { params: Empty; result: OrchWaiting };
+  /** ticket 1587: the work list (Labs `master.chat`). The shapes are the protocol's own. */
+  'work.list': { params: MethodParams<'work.list'>; result: WorkRow[] };
+  'work.counts': { params: MethodParams<'work.counts'>; result: WorkCounts };
+  'work.countsByProject': { params: Empty; result: WorkCountsRow[] };
+  'work.create': { params: MethodParams<'work.create'>; result: WorkRow };
+  'work.update': { params: MethodParams<'work.update'>; result: WorkRow };
+  'work.updates': { params: MethodParams<'work.updates'>; result: WorkUpdates };
+  /** Tickets 1591 and 1608: the asks list, the decisions note and the fresh start of a coordinator chat. */
+  'asks.list': { params: MethodParams<'asks.list'>; result: AsksList };
+  'asks.update': { params: MethodParams<'asks.update'>; result: { row: AskRow; before: AskRow } };
+  'decisions.list': { params: MethodParams<'decisions.list'>; result: { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } };
+  'decisions.remove': { params: MethodParams<'decisions.remove'>; result: { removed: DecisionRow | null } };
+  'master.fresh': { params: MethodParams<'master.fresh'>; result: { started: boolean; reason?: 'share' | 'idle' | 'manual'; why?: 'off' | 'agent' | 'turn' | 'question' | 'below' } };
   'orchestration.links': { params: Empty; result: OrchLinks };
   /** Ticket 800: one Continue at the reset. Not saved. */
   'limitResume.list': { params: Empty; result: LimitResume[] };
@@ -556,6 +592,11 @@ export interface RpcMap {
   'acpAgents.add': { params: { catalogId?: string; name?: string; command?: string; args?: string; env?: string; homeEnv?: string }; result: AcpAgentRow };
   'acpAgents.remove': { params: { id: string }; result: { ok: true } };
   'snooze.list': { params: Empty; result: Snooze[] };
+  /** ticket 1587 slice 2: the project's master chat. `get` never creates; `ensure` is the first send. */
+  'master.get': { params: { projectId: string | null }; result: { sessionId: string | null } };
+  'master.rename': { params: { sessionId: string; name: string | null }; result: Session };
+  'master.list': { params: Empty; result: Array<{ projectId: string | null; sessionId: string }> };
+  'master.ensure': { params: { projectId: string | null; kind?: 'claude' | 'codex' | 'gemini' | 'grok' | 'cursor' | 'kimi' | 'opencode' | 'dsh' | 'acp'; profileId?: string; model?: string; permissionMode?: PermissionMode; chatOptions?: ChatOptions; meteredConsent?: boolean; asPicked?: boolean }; result: { sessionId: string; created: boolean; session: Session; project?: Project } };
   /** ticket 1399: programs the chats started on their own. */
   'chatAgents.list': { params: Empty; result: ChatAgentProc[] };
   'chatAgents.stop': { params: { sessionId: string; pid: number }; result: { stopped: boolean } };
@@ -709,6 +750,7 @@ export interface EventMap {
   'terminal.claudeSession': { terminalId: string; providerSessionId: string };
   'attention.changed': { items: AttentionItem[] };
   'snooze.changed': { items: Snooze[] };
+  'work.changed': { itemIds: string[]; at: number };
   'chatAgents.changed': { items: ChatAgentProc[] };
   'limitResume.changed': { items: LimitResume[] };
   /** Ticket 1382: after a launch, the chats that carried on by themselves. */
@@ -736,6 +778,8 @@ export interface EventMap {
   'labs.changed': LabsSnapshot;
   'profiles.changed': { profiles: Profile[] };
   'supervisor.flag': SupervisorFlag;
+  'running.changed': { at: number };
+  'running.flag': { id: string; name: string; sessionId: string | null; projectId: string | null; flag: RunFlag };
   'context.changed': ContextChanged;
   /** ticket 624: a phone paired, connected, left or was removed; Settings ▸ Phone changed. */
   'phone.changed': PhoneRemoteStatus;

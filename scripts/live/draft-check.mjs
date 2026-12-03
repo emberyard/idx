@@ -77,6 +77,8 @@ async function pick(M, kind, re) {
   await sleep(250);
   return ok;
 }
+/** Ticket 1573: a new chat lists every agent; the rows under one agent's heading. */
+const agentRows = (M, agent) => M.eval(`(async () => { document.querySelector('[data-picker=model]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[data-model-tray] [role=group][aria-label^="${agent}"] [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return t; })()`);
 const rows = (M, kind) => M.eval(`(async () => { document.querySelector('[data-picker=${kind === 'profile' ? 'model' : kind}]').click(); await new Promise((r) => setTimeout(r, 400)); const t = [...document.querySelectorAll('[role^=menuitem], [role=option]')].map((e) => e.innerText.replace(/\\s+/g, ' ')); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return t; })()`);
 async function sendText(M, text) {
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
@@ -137,13 +139,13 @@ try {
   await note('start');
   await pick(M, 'profile', geminiAcct);
   await note('→ Gemini');
-  const geminiRows = await rows(M, 'model');
+  const geminiRows = await agentRows(M, 'Gemini');
   check('draft → Gemini: the model list is Gemini\'s (Default model + early), none of Claude\'s, and the old Auto row is gone', geminiRows.some((r) => /^Default model/.test(r)) && !geminiRows.some((r) => /^Auto\b/.test(r)) && !geminiRows.some((r) => /Fake Large/.test(r)), geminiRows);
   await pick(M, 'mode', 'Plan');
   await note('→ Plan');
   await pick(M, 'profile', claudeAcct);
   await note('→ Claude');
-  const claudeRows = await rows(M, 'model');
+  const claudeRows = await agentRows(M, 'Claude');
   check('draft → Claude: the model list is Claude\'s, none of Gemini\'s', claudeRows.length > 0 && !claudeRows.some((r) => /gemini/i.test(r)), claudeRows);
   await pick(M, 'profile', geminiAcct);
   await pick(M, 'mode', 'Ask');
@@ -203,8 +205,8 @@ try {
   const s2b = await until('session without a model', async () => (await allSessions()).find((s) => ![s1.id, s2.id].includes(s.id) && s.kind === 'gemini'), 15000);
   await sleep(800);
   const startedChip = await chip(M, 'model');
-  // IDX-1433: each CLI remembers its own last model (IDX-468..475): Gemini was last picked on "Gemini 4 Neon" (section 5), so the draft starts there; the intent (ticket 176) is that Claude's "Fake Large" never leaks across.
-  check('draft switched to Gemini shows Gemini\'s own remembered model, started chat shows the same (never Auto, Claude\'s "Fake Large" or a raw alias)', draftChip === 'Model: Gemini 4 Neon' && startedChip === 'Model: Gemini 4 Neon' && s2b.model === 'gemini-4-neon' && !/Auto/.test(draftChip ?? '') && !/Auto/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
+  // ticket 1573: Gemini has one account, so picking its Default row in the one list is how the agent is chosen (no agent mark to click); the intent (ticket 176) is unchanged: the draft and the started chat both show Gemini's own model (its Default, which may read as the agent's name until a turn names the model), and Claude's "Fake Large" never leaks across.
+  check('draft switched to Gemini shows a Gemini model, and so does the started chat (never Auto, Claude\'s "Fake Large" or a raw alias)', /^Model: (Gemini|fake-gemini)/.test(draftChip ?? '') && /^Model: (Gemini|fake-gemini)/.test(startedChip ?? '') && /^(auto|fake-gemini)/.test(s2b.model ?? '') && !/Auto|Fake Large/.test(draftChip ?? '') && !/Auto|Fake Large/.test(startedChip ?? ''), { draftChip, startedChip, model: s2b.model });
   const fixedCli = await M.eval(`(() => { const chip = document.querySelector('[data-picker=profile]'); const mark = document.querySelector('[data-cli-mark]'); return { chip: chip ? chip.getAttribute('aria-label') : null, mark: mark ? (mark.getAttribute('aria-label') || mark.textContent || '') : '' }; })()`);
   check('started chat: the CLI is fixed (no composer CLI chip; the header names Gemini), model and mode chips stay editable', fixedCli.chip === null && /Gemini/.test(fixedCli.mark) && (await chipEnabled(M, 'model')) && (await chipEnabled(M, 'mode')), fixedCli);
 

@@ -15,6 +15,8 @@ export interface ClaudeLaunchOptions {
   effort?: string | undefined
   /** IDX-287: `--mcp-config <file>` (the user's MCP servers shared into an added account). */
   mcpConfig?: string | undefined
+  /** IDX-1566: `--chrome` (Claude in Chrome). Absent or false = the flag is not added. */
+  chrome?: boolean | undefined
   /** Variables for this one launch, as `NAME=value` in front of the command. Names are plain identifiers; values are quoted. */
   env?: Readonly<Record<string, string>> | undefined
 }
@@ -49,6 +51,7 @@ export function buildClaudeLaunchCommand(o: ClaudeLaunchOptions = {}): string {
     parts.push('--effort', o.effort)
   }
   if (o.mcpConfig !== undefined) parts.push('--mcp-config', shellQuote(o.mcpConfig))
+  if (o.chrome === true) parts.push('--chrome')
   if (o.remoteControl === true) parts.push('--remote-control')
   return parts.join(' ')
 }

@@ -4,6 +4,7 @@ import { AccountUsage, Activity, Attention, AttentionKind, AppWindow, FsChange, 
 import { SafetyPrefsSnapshot } from './safety.js';
 import { LabsSnapshot } from './labs.js';
 import { Snooze } from './snooze.js';
+import { WorkChanged } from './work.js';
 import { ChatAgentProc } from './chat-agents.js';
 import { LimitResume } from './limit-resume.js';
 import { AgentUpdatesState } from './agent-updates.js';
@@ -11,6 +12,7 @@ import { HealthNotice } from './health.js';
 import { Lesson } from './lessons.js';
 import { ContextChanged } from './context.js';
 import { SupervisorFlag } from '../supervisor.js';
+import { RunFlag } from '../run-watch.js';
 import { PrEvent } from './review.js';
 import { BrowserDriveEvent } from '../browser-drive.js';
 
@@ -64,6 +66,8 @@ export const events = {
   pr: PrEvent,
   /** IDX-698: the snoozed chats changed (snoozed, woken by time or reply, or Wake now). */
   'snooze.changed': z.object({ items: z.array(Snooze) }),
+  /** IDX-1587: an item of the work list, a link or a derived state changed (folded: at most one event per `MASTER_CHAT.changedDebounceMs`). */
+  'work.changed': WorkChanged,
   /** IDX-1399: the programs the chats started on their own changed (found, status line, ended). */
   'chatAgents.changed': z.object({ items: z.array(ChatAgentProc) }),
   /** IDX-897: the chats set to continue at their limit reset changed (armed, sent, stopped, cancelled). */
@@ -102,6 +106,10 @@ export const events = {
   'profiles.changed': z.object({ profiles: z.array(Profile) }),
   /** ticket 506: the Supervisor raised a new flag on a working chat (the app shows one attention note). */
   'supervisor.flag': SupervisorFlag,
+  /** IDX-1604: the running list changed (debounced); a window that shows it reads `running.list` again. */
+  'running.changed': z.object({ at: z.number() }),
+  /** IDX-1604: a new no-owner or token-cap flag (the only two that reach the person). */
+  'running.flag': z.object({ id: z.string(), name: z.string(), sessionId: z.string().nullable(), projectId: z.string().nullable(), flag: RunFlag }),
   /** IDX-460: a chat's memory record changed (rebuilt after a turn, or edited); the open "What IDX knows" view reads it again. */
   'context.changed': ContextChanged,
   /** IDX-624: the phone remote changed (a phone paired, connected, left or was removed; settings changed). */

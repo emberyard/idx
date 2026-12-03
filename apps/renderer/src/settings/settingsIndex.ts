@@ -106,7 +106,7 @@ const WORDS: Readonly<Record<string, string>> = {
   approvalTimeoutSec: 'timeout approvals away', approvalAwayMinutes: 'auto approve approvals away', approvalCautionWhenAway: 'auto approve approvals away',
   bypassNoticeEmail: 'report digest mail', agentsControlMacApps: 'automation osascript mac permissions', smartTitles: 'summary description tags topics gemini local model',
   rowLine: 'sidebar subtitle preview second line', recapOn: 'summary catch up idle', composerVim: 'vi modal editing composer', shellMode: 'bang shell terminal',
-  stopWithSingleEsc: 'interrupt escape cancel', usageTracking: 'usage ledger tokens cost time record', recallIndex: 'recall history other clis past chats',
+  stopWithSingleEsc: 'interrupt escape cancel', usageTracking: 'usage ledger tokens cost time record', usageArchiveCapGb: 'archive size limit chat files gb disk', usageSignals: 'anonymous usage counts telemetry analytics privacy do not track', recallIndex: 'recall history other clis past chats',
   recallTools: 'recall history memory', sandboxCleanupDays: 'cleanup tidy sandboxes archive', tidyEmptyChats: 'blank cleanup archive',
   mcpReadTools: 'mcp server bridge tools control', jira: 'atlassian tickets', workingRulesEnabled: 'rules pack instructions', intelFilesEnabled: 'claude.md agents.md intel',
   'action:backupNow': 'backup copy safety', 'action:removeAllData': 'uninstall delete everything', 'action:rebuildIndexes': 'search index rebuild',

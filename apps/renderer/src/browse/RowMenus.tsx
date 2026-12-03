@@ -35,7 +35,7 @@ export function ProjectRowMenu({ project }: { project: Project }) {
 }
 
 /** ticket 565: a chat's ⋯ menu in the chat browser: the one chat-actions builder (Pop out to new window is an entry there), same as the sidebar row. */
-export function ChatRowMenu({ session, rename }: { session: Session; rename: () => void }) {
+export function ChatRowMenu({ session, rename, extra }: { session: Session; rename: () => void; /** ticket 1587: entries the page adds after the builder's (a separator first). */ extra?: MenuEntry[] }) {
   const actions = useActions();
   const store = useIdxStore();
   const handoff = useOpenInTerminalConfirm();
@@ -44,7 +44,7 @@ export function ChatRowMenu({ session, rename }: { session: Session; rename: () 
   return (
     <>
       <DropdownMenu label="Chat actions" align="end" open={open} onOpenChange={setOpen}
-        entries={open ? sessionRowEntries({ store, actions, makeOps, session, inFront: false, rename, openColumn: null, order: [] }) : []}
+        entries={open ? [...sessionRowEntries({ store, actions, makeOps, session, inFront: false, rename, openColumn: null, order: [] }), ...(extra?.length ? [{ kind: 'separator' as const, id: 'page-extra-sep' }, ...extra] : [])] : []}
         trigger={(p) => <IconButton {...p} label={`Chat actions: ${sessionLabel(session)}`} size="xs" variant="quiet" data-row-menu><Ellipsis /></IconButton>} />
       {handoff.dialog}
     </>

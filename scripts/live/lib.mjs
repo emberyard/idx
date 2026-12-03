@@ -17,6 +17,13 @@ const DESKTOP = join(ROOT, 'apps/desktop');
 const DIST = process.env.IDX_LIVE_RENDERER_DIST ? resolve(process.env.IDX_LIVE_RENDERER_DIST) : join(ROOT, 'apps/renderer/dist');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * IDX-1600: Changes and Work are rows of the Panels group of the chat's ... menu (`button[aria-label="More chat actions"]`); there is no More button. In-page
+ * async snippet for `eval` (awaitPromise): opens that menu, waits for the row, then clicks it when its state differs from `want` (true / false; null = always
+ * toggle) and closes the menu otherwise. Returns false when there is no such button or row. `label` is the panel's name ('Changes', 'Work').
+ */
+export const morePaneJs = (label, want = null) => `(async () => { const more = document.querySelector('button[aria-label="More chat actions"]'); if (!more) return false; more.click(); let row = null; for (let i = 0; i < 40 && !row; i++) { row = [...document.querySelectorAll('[role=menuitemcheckbox]')].find((r) => r.textContent.trim().startsWith(${JSON.stringify(label)})); if (!row) await new Promise((r) => setTimeout(r, 50)); } if (!row) return false; const on = row.getAttribute('aria-checked') === 'true'; if (${JSON.stringify(want)} === null || on !== ${JSON.stringify(want)}) row.click(); else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true; })()`;
+
 /** Ticket 779: live runs the dev-flavor app, which prefixes the native title with "DEV · ". Assertions read the product title. */
 export function productWindowTitle(title) {
   return String(title ?? '').replace(/^DEV · /, '');
@@ -480,7 +487,9 @@ export async function launch(dir, ports, extraEnv = {}) {
     HOME: join(dir, 'home'), USER: process.env.USER ?? 'idx', SHELL: '/bin/zsh', TMPDIR: process.env.TMPDIR ?? '/tmp',
     PATH: '/usr/bin:/bin:/usr/sbin:/sbin', // a Dock launch: the host's login-shell import supplies the rest
     IDX_BUILD_FLAVOR: 'dev', IDX_DEV_MARKER: '0', IDX_PHONE_DEFAULT_OFF: '1', IDX_DATA_DIR: join(dir, 'data'), IDX_HIDE_WINDOWS: '1', IDX_TEST_WINDOWS_HOOK: '1',
+    IDX_CLAUDE_CHROME_DEFAULT: '0', // IDX-1566: scratch runs start Claude without --chrome (the fake CLIs and launch-line checks expect the plain line)
     IDX_AUTONOMOUS_DEFAULT: '0', // IDX-742: scratch runs start on the old defaults; the approvals check opts in
+    IDX_SIGNALS: '0', // ticket 1583: a live run never sends the anonymous counts
     IDX_FAKE_DRIVER: '1', IDX_INSECURE_SECRETS: '1', IDX_RENDERER_URL: `http://127.0.0.1:${server.address().port}/`,
     NODE_OPTIONS: `--require ${JSON.stringify(join(ROOT, 'scripts/live/stealth.cjs'))}`, // quoted: the path may have spaces
     ...extraEnv,

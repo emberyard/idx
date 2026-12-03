@@ -479,6 +479,12 @@ export const Session = z.object({
   labels: ChatLabels.optional(),
   /** IDX-1132: model title, description and tags. Absent until a smart update succeeds. A user title still wins on screen. */
   smart: ChatSmart.optional(),
+  /** IDX-1587: `master` = the project's master chat (it only delegates and tracks). Absent = an ordinary chat. */
+  role: z.literal('master').optional(),
+  /** IDX-1587 slice 4: with `role: 'master'`, `all` = the app-level master (above every project), not a project's master. */
+  masterScope: z.literal('all').optional(),
+  /** IDX-1587 (rename): with `role: 'master'`, the person's own name for the coordinator. Absent = the default name (CEO or Team Lead). */
+  masterName: z.string().optional(),
 });
 export type Session = z.infer<typeof Session>;
 
@@ -742,6 +748,8 @@ export const UsagePart = z.object({
   /** IDX-1167: null = the CLI did not report a cost (Codex never does). Unknown is never 0: 0 would read as free. */
   costUsd: z.number().nonnegative().nullable(),
   totalCostUsd: z.number().nonnegative().nullable(),
+  /** IDX-1519: set only by the one-time repair of old rows: the cost this reply was first stored with, kept beside the corrected `costUsd` so the repair can be audited and undone. Its presence also marks the reply as already corrected. */
+  costAsStoredUsd: z.number().nonnegative().nullable().optional(),
   totalTokens: z.number().int().nonnegative(),
   /**
    * IDX-505: a many-step turn makes several model calls and `inputTokens` adds every call's prompt together, so it can be many times the
@@ -862,6 +870,11 @@ export const TaskPart = z.object({
   pid: z.number().int().positive().optional(),
   /** IDX-398: it ended but its exit code cannot be known (not IDX's child process). */
   exitUnknown: z.boolean().optional(),
+  /**
+   * IDX-1627: set by the host when this failed job needs the person (its chat is idle, no helper runs and the agent did not pick the result up).
+   * Absent = nobody needs to act: the row shows a quiet "Failed" mark, counted nowhere.
+   */
+  needsYou: z.boolean().optional(),
 });
 export type TaskPart = z.infer<typeof TaskPart>;
 /**
@@ -947,6 +960,8 @@ export const NoticePart = z.object({
   switchedModel: z.string().min(1).optional(),
   /** ticket 1380: on that notice, the model the last reply before it ran on (so older replies before the change can be named). */
   switchedFrom: z.string().min(1).optional(),
+  /** IDX-1608: a coordinator chat started a new conversation by rule. `detail` holds the brief exactly as it was handed over (the row opens to it). */
+  fresh: z.object({ reason: z.enum(['share', 'idle', 'manual']), at: Timestamp, delivered: z.boolean() }).optional(),
 });
 export type NoticePart = z.infer<typeof NoticePart>;
 /** IDX-62: context-window use after a turn or a compaction (SDK getContextUsage, summary detail). Not rendered as a row. */
@@ -1056,7 +1071,7 @@ export const Bounds = z.object({
 });
 export type Bounds = z.infer<typeof Bounds>;
 /** IDX-1247: `reports` is the project's HTML reports, its own tab (a browser is a browser). */
-export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports', 'info', 'agents']);
+export const RightPanel = z.enum(['files', 'browser', 'diff', 'terminal', 'details', 'reports', 'info', 'agents', 'work']);
 export type RightPanel = z.infer<typeof RightPanel>;
 /** Loose: the renderer may add keys without a protocol change. */
 export const PanelLayout = z.looseObject({
@@ -1106,6 +1121,10 @@ export const Attention = z.object({
   since: Timestamp,
   /** Optional one-line summary for the needs-you rail (subsystem D). */
   summary: z.string().optional(),
+  /** IDX-1627: the failed background job this `error` item is about (so Tell the agent / View log act on that job). */
+  jobId: z.string().optional(),
+  /** IDX-1627: that job's plain name (for Tell the agent). */
+  jobName: z.string().optional(),
 });
 export type Attention = z.infer<typeof Attention>;
 
@@ -1181,7 +1200,7 @@ export const TerminalLaunch = z.discriminatedUnion('type', [
 export type TerminalLaunch = z.infer<typeof TerminalLaunch>;
 
 /**
- * IDX-7 (Confluence 224657557, option B): a view is one session, terminal, diff, file or browser tab (IDX-65), with a stable id, owned by
+ * IDX-7 (option B): a view is one session, terminal, diff, file or browser tab (IDX-65), with a stable id, owned by
  * the host. A window only places views. Phase 1 keeps a row only for a view that is popped out of its project
  * window (`windowId` = its view window); no row = the view is at home in its project window. Hard rule: one row per
  * target (`viewTargetKey`), so a view is never in two windows at once.
@@ -1197,6 +1216,8 @@ export const ViewRef = z.object({
   path: z.string().min(1).optional(),
   /** IDX-65: the browser tab a browser view shows (tab ids persist across relaunch). */
   tabId: Id.optional(),
+  /** IDX-1587: a CEO ('app') or Team Lead ('project') chat popped out by role, so it can leave before its first message and keeps one window after it. */
+  master: z.enum(['project', 'app']).optional(),
 });
 export type ViewRef = z.infer<typeof ViewRef>;
 export const ViewSpec = z.object({ kind: ViewKind, projectId: Id, ref: ViewRef }).refine(
@@ -1218,9 +1239,9 @@ export const View = z.object({
 export type View = z.infer<typeof View>;
 
 /** The one-placement key: two views with the same key are the same thing. null = the spec names no target. */
-export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined } }): string | null {
+export function viewTargetKey(v: { kind: ViewKind; projectId: string; ref: { sessionId?: string | undefined; terminalId?: string | undefined; path?: string | undefined; tabId?: string | undefined; master?: 'project' | 'app' | undefined } }): string | null {
   switch (v.kind) {
-    case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : null;
+    case 'session': return v.ref.sessionId ? `session:${v.ref.sessionId}` : v.ref.master ? `master:${v.ref.master === 'app' ? 'app' : v.projectId}` : null;
     case 'terminal': return v.ref.terminalId ? `terminal:${v.ref.terminalId}` : null;
     case 'diff': return `diff:${v.projectId}`;
     case 'file': {
@@ -1592,6 +1613,12 @@ export const HostSettings = z.object({
   dailyRealCliCheck: z.boolean().optional(),
   /** IDX-496: the local usage ledger records each turn. Absent = on; off records nothing new (saved rows stay until reset). */
   usageTracking: z.boolean().optional(),
+  /** IDX-1595: the size limit of the archive of agents' chat files, in GB. Absent = the default (USAGE_LEDGER_STORE.capGb). */
+  usageArchiveCapGb: z.number().min(1).max(2000).optional(),
+  /** Ticket 1583: send the daily anonymous usage counts (`SIGNALS_DOC`). Absent = on. Never changed by a chat or tool. */
+  usageSignals: z.boolean().optional(),
+  /** Ticket 1583: the one quiet line about the usage counts was shown. */
+  usageSignalsNoticeSeen: z.boolean().optional(),
   /** IDX-747 P5 (Labs ▸ Spend alerts): alert lines for metered accounts in dollars (absent field = SPEND_ALERTS.defaults, 0 = off) and what happens at the month line. */
   spendAlerts: z.object({
     dayUsd: z.number().min(0).max(SPEND_ALERTS.maxUsd).optional(),
@@ -1605,6 +1632,12 @@ export const HostSettings = z.object({
   supervisorOff: z.array(z.enum(['stuck', 'failing', 'loop', 'budget'])).max(8).optional(),
   /** ticket 506: thresholds the person changed (whole numbers inside each rule's range; absent = the default). */
   supervisorLimits: z.partialRecord(z.enum(['stuck', 'failing', 'loop', 'budget']), z.number().int().min(0).max(100_000)).optional(),
+  /** IDX-1604: Run watch rule ids the person turned off (absent = every rule on). */
+  runWatchOff: z.array(z.enum(['long', 'silent', 'orphan', 'token', 'leftover'])).max(8).optional(),
+  /** IDX-1604: thresholds the person changed (long: hours, silent: minutes, token: thousand tokens; absent = the default). */
+  runWatchLimits: z.partialRecord(z.enum(['long', 'silent', 'orphan', 'token', 'leftover']), z.number().int().min(0).max(1_000_000)).optional(),
+  /** IDX-1604: opt-in. A Worker that passes the token cap has its current turn stopped and the person is asked. Absent = off. */
+  runWatchPause: z.boolean().optional(),
   /** IDX-416 / IDX-636: macOS notification + Dock bounce when a chat needs him while he is not looking at it. Absent = on. */
   notifyAttention: z.boolean().optional(),
   /** IDX-416: the notification plays a sound (macOS Do Not Disturb silences it). Absent = off. */
@@ -1636,6 +1669,8 @@ export const HostSettings = z.object({
   agentsControlMacApps: z.boolean().optional(),
   /** IDX-342: a running sub-agent's chip shows a short model-written progress line (Claude). Absent or true = on; applies to chats started after the change. */
   agentProgressSummaries: z.boolean().optional(),
+  /** IDX-1566: Claude chats start with `--chrome` (Claude in Chrome). Absent or false = off; applies to chats started or resumed after the change. */
+  claudeChrome: z.boolean().optional(),
   /** IDX-357: `!` shell mode in the message box. Absent or true = on. */
   shellMode: z.boolean().optional(),
   /** Ticket 359: vim keys in the message box. Absent or false = off. */
@@ -1696,6 +1731,8 @@ export const RunningProcess = z.object({
   idleMs: z.number().nonnegative().optional(),
   /** Chats: why it keeps running now (working, waiting for you…); absent = it stops once idle. */
   busy: z.string().optional(),
+  /** IDX-1567: the CLI version the host knew when this process started; absent = not known. */
+  startedVersion: z.string().optional(),
 });
 export type RunningProcess = z.infer<typeof RunningProcess>;
 export const RunningProcesses = z.object({
@@ -1720,6 +1757,9 @@ export const RunningProcesses = z.object({
   }),
 });
 export type RunningProcesses = z.infer<typeof RunningProcesses>;
+/** IDX-1567: the version a running chat's CLI started with and the newer one installed since. Null = unknown (never a guess). */
+export const RunningVersion = z.object({ agent: z.string().nullable(), started: z.string().nullable(), newer: z.string().nullable() });
+export type RunningVersion = z.infer<typeof RunningVersion>;
 export const ReleaseResult = z.object({ stopped: z.boolean(), reason: z.string().optional() });
 export type ReleaseResult = z.infer<typeof ReleaseResult>;
 

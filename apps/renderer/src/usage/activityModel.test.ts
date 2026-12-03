@@ -13,7 +13,7 @@ describe('activity model (ticket 1165)', () => {
   it('ranges are whole local days: Today from midnight, 7 days is today and the six before, 30 days the 29 before', () => {
     const f = defaultFilters(NOW);
     expect(f.range).toBe('week');
-    expect(f.group).toBe('chat');
+    expect(f.group).toBe('account');
     expect(periodOf({ ...f, range: 'today' }, NOW)).toEqual({ sinceMs: day(2026, 10, 5), untilMs: null });
     expect(periodOf(f, NOW)).toEqual({ sinceMs: day(2026, 10, -1), untilMs: null });
     expect(periodOf({ ...f, range: 'month' }, NOW).sinceMs).toBe(day(2026, 9, 7));
@@ -38,7 +38,7 @@ describe('activity model (ticket 1165)', () => {
   it('buildQuery maps each filter, including the account and ticket, and leaves unset ones out', () => {
     const f = { ...defaultFilters(NOW), group: 'chat' as const, cli: ['agy'], project: '__none', account: 'max', ticket: ' IDX-1 ', errorsOnly: true, longTurns: true, billing: 'metered' as const, minCost: '$2.5' };
     expect(buildQuery(f, NOW)).toMatchObject({ groupBy: 'chat', cli: ['agy'], projectId: [''], accountId: ['max'], ticket: 'IDX-1', status: ['error'], minDurationMs: USAGE_ACTIVITY.longTurnMs, billing: 'metered', minCostUsd: 2.5 });
-    expect(Object.keys(buildQuery(defaultFilters(NOW), NOW)).sort()).toEqual(['groupBy', 'sinceMs']);
+    expect(Object.keys(buildQuery(defaultFilters(NOW), NOW)).sort()).toEqual(['groupBy', 'scope', 'sinceMs']);
   });
   it('change vs before is null when there is nothing to compare, never 0', () => {
     expect(changePercent(10, null)).toBeNull();

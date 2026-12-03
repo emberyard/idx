@@ -180,7 +180,7 @@ describe('copies on disk', { timeout: 30_000 }, () => {
     for (const id of ['old', 'work', 'recent', 'fresh', 'aged']) await svc.prepare({ id, projectId: 'p', kind: 'claude' });
     mkdirSync(join(svc.pathFor('old')!, 'node_modules'));
     writeFileSync(join(svc.pathFor('old')!, 'node_modules', 'pkg.js'), 'x'.repeat(24));
-    const listed = svc.copies();
+    const listed = await svc.copies();
     expect(listed.keepDays).toBe(WORKTREE_TASK.keep.defaultDays);
     const old = listed.copies.find((c) => c.sessionId === 'old')!;
     expect(old.totalBytes).toBeGreaterThan(old.bytes);

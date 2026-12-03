@@ -1,6 +1,6 @@
 import { REVIEW, SHIP_UI } from '@idx/protocol/config-review';
 import { useEffect, useMemo, useState } from 'react';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { formatAge } from '../lib/format';
 import { errorMessage, useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
@@ -54,7 +54,7 @@ export function useShipRun(sessionId: string, state: ShipState | null, fixSends:
     case 'commit': return withDrafts(() => openSheet(sessionId, 'commit'));
     case 'push-pr':
     case 'open-pr-sheet': return withDrafts(() => openSheet(sessionId, 'ship'));
-    case 'open-pr': return withDrafts(() => { if (state.pr?.url) void preload().openExternal(state.pr.url); });
+    case 'open-pr': return withDrafts(() => { if (state.pr?.url) void openLink(state.pr.url); });
     case 'send-failure': return withDrafts(() => {
       const { tier } = confirmFor('send-failure', { sendNumber: fixSends + 1 });
       if (tier === 'low') {
@@ -113,7 +113,7 @@ export function WhatAgentGets({ sessionId }: { sessionId: string }) {
   const report = useAsync(() => (open ? client.call('pr.failureReport', { sessionId }) : Promise.resolve(null)), [client, sessionId, open]);
   return (
     <div data-testid="report-lazy" className="type-meta">
-      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="type-meta text-muted-foreground hover:text-foreground">{C.whatAgentGets}</FoldToggle>
+      <FoldToggle open={open} onToggle={() => setOpen((v) => !v)} className="text-muted-foreground hover:text-foreground">{C.whatAgentGets}</FoldToggle>
       {open ? <pre data-testid="report-text" className="mt-1 max-h-60 overflow-auto whitespace-pre-wrap rounded-md bg-well px-3 py-2 type-code text-well-foreground">{report.data?.text ?? report.error ?? '…'}</pre> : null}
     </div>
   );

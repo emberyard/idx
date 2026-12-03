@@ -59,17 +59,21 @@ export class Fleet {
     const { cfg, client, run } = this;
     const name = `idx-${run.id}-${role}`.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 63);
     const labels = labelsFor({ run, role, purpose, ttlMinutes });
-    const spec = {
-      name,
-      labels,
-      // A snapshot carries its own size (the builder's); Daytona refuses resources next to a snapshot.
-      ...(snapshot ? {} : { cpu: cfg.box.cpu, memory: cfg.box.memoryGiB, disk: cfg.box.diskGiB }),
-      autoStopInterval: cfg.autoStopMinutes,
-      // Deleted as soon as it stops (idle or TTL). A snapshot builder must survive its own stop; its TTL still bounds it.
-      autoDeleteInterval: keepWhenStopped ? -1 : 0,
-      ttlMinutes,
-      ...(snapshot ? { snapshot } : { buildInfo: { dockerfileContent: dockerfile(cfg) } }),
-    };
+    const ovh = client.kind === 'ovh';
+    const spec = ovh
+      // OVH: the client picks region, flavour and image from the config and the live quota; the labels travel in the instance name.
+      ? { name, labels, ttlMinutes, pnpmVersion: cfg.pnpmVersion }
+      : {
+        name,
+        labels,
+        // A snapshot carries its own size (the builder's); Daytona refuses resources next to a snapshot.
+        ...(snapshot ? {} : { cpu: cfg.box.cpu, memory: cfg.box.memoryGiB, disk: cfg.box.diskGiB }),
+        autoStopInterval: cfg.autoStopMinutes,
+        // Deleted as soon as it stops (idle or TTL). A snapshot builder must survive its own stop; its TTL still bounds it.
+        autoDeleteInterval: keepWhenStopped ? -1 : 0,
+        ttlMinutes,
+        ...(snapshot ? { snapshot } : { buildInfo: { dockerfileContent: dockerfile(cfg) } }),
+      };
     const t0 = Date.now();
     const pending = { name, role, createdAt: new Date().toISOString(), cpu: cfg.box.cpu, memoryGiB: cfg.box.memoryGiB, diskGiB: cfg.box.diskGiB };
     let sb;
@@ -82,6 +86,12 @@ export class Fleet {
     }
     // Record the size the box really got (falls back to the config size; never to zero).
     const rec = { ...pending, cpu: sb.cpu || pending.cpu, memoryGiB: sb.memory || pending.memoryGiB, diskGiB: sb.disk || pending.diskGiB, sb, id: sb.id, createMs: Date.now() - t0 };
+    if (ovh) {
+      rec.timings = sb.timings;
+      // Price: the live catalog price, or (unknown) the stated worst case, never zero.
+      const known = Number.isFinite(sb.hourlyUsd) && sb.hourlyUsd > 0;
+      Object.assign(rec, { provider: 'ovh', region: sb.region, flavor: sb.flavor, image: sb.image, hourlyUsd: known ? sb.hourlyUsd : cfg.ovh.worstCaseHourlyUsd, priceSource: known ? sb.priceInfo?.source : `UNKNOWN (${sb.priceInfo?.reason ?? 'no price'}); worst case ${cfg.ovh.worstCaseHourlyUsd} USD/h used`, priceKnown: known });
+    }
     this.boxes.set(sb.id, rec);
     return rec;
   }
@@ -172,17 +182,21 @@ export class Fleet {
     const result = { reason, deleted: [...this.boxes.values()].filter((b) => b.deleteStatus !== 'FAILED').length, failed: failed.map((b) => b.id), leftover: leftover?.map((s) => ({ id: s.id, state: s.state })) ?? 'unknown' };
     if (failed.length || leftover === null || leftover.length) {
       const ids = [...new Set([...failed.map((b) => b.id), ...(leftover ?? []).map((s) => s.id)])];
+      const provFlag = this.client.kind === 'ovh' ? ' --provider ovh' : '';
       this.log([
         '',
         '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!',
         `!! TEARDOWN PROBLEM: ${failed.length} delete(s) failed, leftover check: ${leftover === null ? 'could not list (unknown)' : `${leftover.length} still present`}.`,
         '!! These boxes may still be billing. Delete them by exact id:',
-        ...ids.map((id) => `!!   pnpm remote:sweep --id ${id} --yes`),
-        `!! or list everything of this run: pnpm remote:sweep --run ${this.run.id}`,
-        '!! Each box also has a hard TTL and auto-stop, so it dies on its own at the latest by its ttl label.',
+        ...ids.map((id) => `!!   pnpm remote:sweep${provFlag} --id ${id} --yes`),
+        `!! or list everything of this run: pnpm remote:sweep${provFlag} --run ${this.run.id}`,
+        this.client.kind === 'ovh'
+          ? '!! An OVH instance bills until it is deleted (a stopped one still bills); `pnpm remote:sweep --provider ovh --yes` deletes everything past its ttl.'
+          : '!! Each box also has a hard TTL and auto-stop, so it dies on its own at the latest by its ttl label.',
         '!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!',
       ].join('\n'));
     }
+    try { this.client.cleanupLocal?.(); } catch {}
     this.teardownResult = result;
     if (this.run.dir) rmSync(join(this.run.dir, 'live.json'), { force: true });
     LIVE.delete(this);
@@ -194,7 +208,8 @@ export class Fleet {
     return [...this.boxes.values()].map((b) => ({
       id: b.id, name: b.name, role: b.role, cpu: b.cpu, memoryGiB: b.memoryGiB, diskGiB: b.diskGiB,
       start: b.createdAt, end: b.deletedAt ?? null, createMs: b.createMs ?? null,
-      hourlyUsd: boxHourlyUsd(this.cfg, b), deleteStatus: b.deleteStatus ?? 'not attempted', deleteError: b.deleteError ?? undefined,
+      ...(b.provider === 'ovh' ? { provider: 'ovh', region: b.region, flavor: b.flavor, priceSource: b.priceSource, priceKnown: b.priceKnown } : {}),
+      hourlyUsd: b.hourlyUsd ?? boxHourlyUsd(this.cfg, b), deleteStatus: b.deleteStatus ?? 'not attempted', deleteError: b.deleteError ?? undefined,
     }));
   }
 }

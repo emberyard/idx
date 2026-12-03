@@ -26,6 +26,21 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('HostConnection', () => {
+  it('names the calls it is waiting on, oldest first, and forgets them when they end (IDX-1601)', async () => {
+    let release: (v: unknown) => void = () => undefined;
+    const c: RpcLike = { call: (method) => (method === 'project.list' ? new Promise((r) => { release = r; }) : Promise.resolve([])), on: () => () => undefined, onClose: () => undefined, close: () => undefined };
+    const host = new HostConnection(() => c, 1000);
+    host.connect(EP);
+    expect(host.inFlightText()).toBe('');
+    const waiting = host.projectList();
+    await Promise.resolve();
+    vi.setSystemTime(Date.now() + 14_200);
+    expect(host.inFlightText()).toMatch(/^project\.list 14\.[0-9] s$/);
+    release({ projects: [] });
+    await waiting;
+    expect(host.inFlightText()).toBe('');
+  });
+
   it('maps window.list and drops malformed rows', async () => {
     const c = fakeClient({ 'window.list': [rawWindow, { id: 3 }] });
     const host = new HostConnection(() => c, 1000);
@@ -110,12 +125,16 @@ describe('HostConnection', () => {
     expect(await refused.denyOnce('s1', 'perm1')).toBe(false);
   });
 
-  it('IDX-1501: "Notify when a chat finishes" is off unless the person turned it on', async () => {
+  it('IDX-1593: "Notify when a chat finishes" and the sound are on unless the person turned them off', async () => {
     const read = async (stored: Record<string, unknown>) => { const h = new HostConnection(() => fakeClient({ 'settings.get': stored }), 1000); h.connect(EP); return (await h.notifyPrefs()).finished; };
-    expect(await read({})).toBe(false);
+    expect(await read({})).toBe(true);
     expect(await read({ notifyFinished: false })).toBe(false);
     expect(await read({ notifyFinished: true })).toBe(true);
-    expect(await read({ notifyAttention: true })).toBe(false);
+    expect(await read({ notifyAttention: true })).toBe(true);
+    const sound = async (stored: Record<string, unknown>) => { const h = new HostConnection(() => fakeClient({ 'settings.get': stored }), 1000); h.connect(EP); return (await h.notifyPrefs()).sound; };
+    expect(await sound({})).toBe(true);
+    expect(await sound({ notifySound: false })).toBe(false);
+    expect(await sound({ notifySound: true })).toBe(true);
   });
 
   it('notification kinds default on, quiet hours read as hours, and a failed snooze list is empty', async () => {
@@ -128,7 +147,7 @@ describe('HostConnection', () => {
     });
     const host = new HostConnection(() => c, 1000);
     host.connect(EP);
-    expect(await host.notifyPrefs()).toMatchObject({ enabled: true, question: false, approval: true, quietStart: 22, quietEnd: 7, finished: false, sound: false });
+    expect(await host.notifyPrefs()).toMatchObject({ enabled: true, question: false, approval: true, quietStart: 22, quietEnd: 7, finished: true, sound: true });
     expect(await host.workingCount()).toBe(1);
     expect(await host.snoozedIds()).toEqual(['s9']);
     expect(await host.waitingWorkers()).toEqual([{ childId: 'c1', mainId: 'm', projectId: 'p', task: 'Write tests', state: 'queued', createdAt: 5 }]);

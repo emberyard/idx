@@ -1,10 +1,10 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
-import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MessageSquare, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
 import { type KeyboardEvent, memo, useEffect, useMemo, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useShortcuts } from '../keys/shortcuts';
@@ -36,7 +36,7 @@ import { shipMenuEntries } from '../ship/shipMenu';
 import { useBranchBadge, useConflictPrompt, usePutConflictPrompt } from './branchBadge';
 import { useRemoveCopy } from './WorktreeDialogs';
 import { WORKTREE_TASK } from '@idx/protocol/config-worktree';
-import { Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
+import { BetaMark, Button, Dialog, DropdownMenu, IconButton, Input, type MenuEntry, Tooltip, Truncate } from '../ui';
 import { detailsMemory } from '../details/detailsMemory';
 import { McpServers } from '../settings/McpServers';
 import { ChatSettingsChip } from '../composer/ChatSettings';
@@ -50,6 +50,7 @@ import { chatClockLabel, measuredTitle } from '@idx/protocol/measured';
 import { useKeepAwake } from '../shell/KeepAwakeNote';
 import { chatTerminalToggle } from './chatTerminalToggle';
 import { TurnTag } from './TurnTag';
+import { MeasuredChip } from './MeasuredChip';
 import { ChatStatusPill, usePillState } from './ChatStatusPill';
 import { HistoryButtons } from './HistoryButtons';
 import { isBlocker } from '../store/turn';
@@ -57,11 +58,14 @@ import { useTurn } from '../store/useTurn';
 import { useNow } from '../lib/useNow';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import type { PhoneState } from '../host/rpc';
 
 import { ContextMeter, RunningTray } from './ChatStatus';
 import { chatCli, featureState, standardEntry } from './cliFeatures';
-import { buildChatMenu } from './chatMenu';
+import { buildChatMenu, buildFullChatMenu, type ChatMenuExtras } from './chatMenu';
+import { openChatPalette } from './paletteChat';
+import { usePanelMenu } from '../shell/PanelToggles';
 import { chatChecklist } from './checklist';
 import { setChecksOpen } from '../ship/shipStore';
 import { useChatWidthEntries } from './ChatWidthMenu';
@@ -69,6 +73,11 @@ import { useDetailLevelEntries } from './DetailLevelMenu';
 import { chatTasks, latestContext } from './timeline';
 import { useLab, useSimpler } from '../store/labs';
 import { showMemoryView } from '../details/memoryShown';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { useMasterCrumb, useMasterOn } from '../master/useMaster';
+
+/** ticket 1570: a hover line plus its key, when the action has one. */
+const withKey = (text: string, keys: string | undefined): string => (keys ? `${text} (${keys})` : text);
 
 const chip = 'inline-flex min-h-control-xs min-w-0 shrink items-center gap-1 rounded-md px-1.5 text-xs text-muted-foreground [&_svg]:size-icon-sm [&_svg]:shrink-0';
 
@@ -109,9 +118,9 @@ function CloseColumn({ column, className }: { column: number; className?: string
  * The model, account and mode live only in the composer (ticket 58, 230: each fact is shown once). The project is the tab
  * above (ticket 230), so the title stands alone; a popped-out chat window has no tab strip and keeps `project / title`.
  */
-type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode'> & { handedOff: boolean };
+type HeaderFields = Pick<Session, 'id' | 'projectId' | 'title' | 'titleSource' | 'smart' | 'preview' | 'labels' | 'titleFull' | 'providerSessionId' | 'pinned' | 'kind' | 'status' | 'profileId' | 'model' | 'permissionMode' | 'role' | 'masterScope' | 'masterName'> & { handedOff: boolean };
 function headerFields(s: Session | undefined): HeaderFields | undefined {
-  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, handedOff: s.handoff !== undefined };
+  return s && { id: s.id, projectId: s.projectId, title: s.title, titleSource: s.titleSource, smart: s.smart, preview: s.preview, labels: s.labels, titleFull: s.titleFull, providerSessionId: s.providerSessionId, pinned: s.pinned, kind: s.kind, status: s.status, profileId: s.profileId, model: s.model, permissionMode: s.permissionMode, role: s.role, masterScope: s.masterScope, masterName: s.masterName, handedOff: s.handoff !== undefined };
 }
 
 /** ticket 1160: while this header draws into the top bar it tells the bar so, and the bar drops its own page title and menu. */
@@ -210,6 +219,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   // re-render per message would re-measure the truncated title (a forced layout) for nothing.
   const session = useIdx(useShallow((s: IdxState) => headerFields(sessionId ? s.sessions[sessionId] : undefined)));
   const project = useIdx((s) => (session ? s.projects[session.projectId] : undefined));
+  // ticket 1587: a Team Lead or CEO chat is titled by its role (or the person's own name); a Worker it started shows the crumb "Team Lead › <work item>" and a way back.
+  const masterOn = useMasterOn();
+  const isMaster = masterOn && session?.role === 'master';
+  const crumb = useMasterCrumb(sessionId, session?.projectId ?? null);
   // The chat memory record (Labs): the chat menu opens it in Details, also in a chat with nothing opened there.
   const memoryRecord = useLab(CHAT_MEMORY.labId).allows({ projectId: session?.projectId ?? null });
   const usage = useIdx((s) => latestUsage(sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
@@ -234,6 +247,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     }
   };
   const [menuOpen, setMenuOpen] = useState(false);
+  const panelMenu = usePanelMenu(); // ticket 1600: the Panels group of the one ... menu
   // ticket 201: the chat's MCP servers (state, Reconnect, Turn on / off) in a small dialog.
   const [mcpOpen, setMcpOpen] = useState(false);
   const handoff = useOpenInTerminalConfirm();
@@ -355,7 +369,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
     // ticket 632 (menus audit ticket 635): the one chat menu (buildChatMenu), the same list the sidebar row shows; this header adds only its
     // own rows under Copy ▸ and More ▸. Chat width and Detail level sit under More (⌃⌘W, ⌘⌥L and ⌘K too); Fast mode and Output style
     // left this menu (the composer's Chat settings has them).
-    const chatMenu = buildChatMenu(acts, {
+    const x: ChatMenuExtras = {
       inFront: true,
       surface: 'header',
       ship: shipMenuEntries(sessionId, () => actions.openPanel('diff')),
@@ -365,7 +379,7 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       more: [
         // ticket 1183 (R2A2): what used to be chips on the header row. Only the facts you can act on are rows: the pull request, its ticket, the branch name, a conflict, the agent's to-do list.
         ...(links.pr ? [{ kind: 'item', id: 'pull-request', label: `Pull request #${links.pr.number}`, icon: GitPullRequest, description: 'Checks and changes', onSelect: () => { setChecksOpen(sessionId, true); actions.openPanel('diff'); } } satisfies MenuEntry] : []),
-        ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => void preload().openExternal(links.ticket!.url!) } satisfies MenuEntry] : []),
+        ...(links.ticket?.url ? [{ kind: 'item', id: 'ticket', label: `Open ${links.ticket.key}`, icon: ExternalLink, onSelect: () => openLink(links.ticket!.url!) } satisfies MenuEntry] : []),
         ...(branch ? [{ kind: 'item', id: 'copy-branch', label: 'Copy branch name', icon: GitBranch, description: branch.branch, onSelect: () => void copyText(branch.branch, 'Branch') } satisfies MenuEntry] : []),
         ...(conflictPrompt ? [{ kind: 'item', id: 'resolve-conflicts', label: WORKTREE_TASK.copy.resolveWith(session.kind in AGENT_CHOICE_LABEL ? AGENT_CHOICE_LABEL[session.kind as keyof typeof AGENT_CHOICE_LABEL] : CLI_CHIP.menuLabel), icon: GitFork, onSelect: () => putConflictPrompt(conflictPrompt) } satisfies MenuEntry] : []),
         ...(checklist.total > 0 ? [{ kind: 'item', id: 'checklist', label: `To-do ${checklist.done} of ${checklist.total}`, icon: ListChecks, onSelect: () => { detailsMemory.open(sessionId, { kind: 'todos', id: DETAILS.todosLatestId }); actions.openPanel('details'); } } satisfies MenuEntry] : []),
@@ -402,7 +416,15 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ...(measuredRow ? [{ kind: 'item', id: 'measured', label: measuredRow.label, tooltip: measuredRow.title, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
         ...(awake ? [{ kind: 'item', id: 'keep-awake', label: 'Keeping this Mac awake', tooltip: awake.why, keepOpen: true, onSelect: () => undefined } satisfies MenuEntry] : []),
       ],
-    });
+    };
+    // ticket 1600: the menu is the short one (This chat, View, Work), then Panels (Changes, Work, This Mac, Phone), then All actions..., which opens
+    // the palette on everything the long menu held (`x`: Copy, More, Commit...), with the same words and keys.
+    const phoneRows = (x.more ?? []).filter((e) => e.kind === 'item' && ['phone', 'phone-open', 'phone-terminal'].includes(e.id));
+    const panels: MenuEntry[] = [
+      ...panelMenu.entries(),
+      ...(phoneRows.length > 0 ? [{ kind: 'item', id: 'phone-group', label: CHAT_MENU.phone, icon: Smartphone, submenu: phoneRows, onSelect: () => undefined } satisfies MenuEntry] : []),
+    ];
+    const chatMenu = buildChatMenu(acts, { ...x, panels, allActions: () => openChatPalette(actions, sessionId, buildFullChatMenu(acts, x)) });
     // ticket 1183 (R2A2, R2-67): the header's one ⋯ menu holds CHAT actions only. Search, open a project, tiles, the window menu and keep-awake left it (the palette, ⌘K, and their own keys have them).
     // ticket 1335 (finding 7): Run without asking where the CLI's own skip-all flag is used (Gemini or Antigravity in a terminal, Antigravity's
     // chat view): one plain line first, so nobody assumes the hold list applies. It asks nothing.
@@ -440,16 +462,32 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 817: one line: a long title gives way (ellipsis, full text on hover) instead of pushing the CLI mark onto a second header line. */}
       {/* The title sizes to its text and gives way first; the CLI mark sits right after it on the same line (never under it, where the
           title's box ran over the mark), and the model name shrinks after the title. The row itself never grows past the header. */}
-      <div className="flex min-h-control-sm min-w-0 max-w-full flex-1 flex-nowrap items-center gap-2 overflow-hidden text-sm">
+      <div className="flex min-h-control-sm min-w-0 max-w-full flex-initial shrink flex-nowrap items-center gap-2 overflow-hidden text-sm">
         {place ? <Truncate text={projectLabel(place)} className="max-w-1/3 shrink-0 text-muted-foreground" /> : null}
         {place ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
-        {editing ? (
+        {crumb ? (
+          <span data-master-crumb className="inline-flex min-w-0 shrink-0 items-center gap-1">
+            <Button size="xs" variant="quiet" data-master-crumb-link onClick={() => void actions.openChat(session!.projectId, crumb.masterId)} className={cn('text-muted-foreground underline', noDrag)}>{MASTER_CHAT.master.copy.crumbNoItem}</Button>
+            {crumb.itemTitle !== null ? <ChevronRight aria-hidden className="size-icon-sm shrink-0 text-muted-foreground" /> : null}
+            {crumb.itemTitle !== null ? <span data-master-crumb-item className="min-w-0 truncate font-medium text-foreground">{crumb.itemTitle}</span> : null}
+          </span>
+        ) : null}
+        {isMaster && editing ? (
+          // ticket 1587 (rename): the person renames a CEO or Team Lead chat here; blank or the default name goes back to the default.
+          <TitleEditor className={noDrag} initial={session?.masterName ?? ''} onDone={(next) => { setEditing(false); if (next !== null && sessionId) void sa.renameSession(sessionId, next.trim() === (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle) ? '' : next); }} />
+        ) : isMaster ? (
+          <span data-master-title className={cn('inline-flex min-w-0 items-center gap-2 px-1 font-medium text-foreground', inBar && 'header-title')}>
+            {session?.masterName ?? (session?.masterScope === 'all' ? MASTER_CHAT.appMaster.title : MASTER_CHAT.master.copy.headerTitle)}
+            <BetaMark labId={MASTER_CHAT.labId} />
+            {project && !place && !inBar && session?.masterScope !== 'all' && session?.masterName === undefined ? <Truncate text={projectLabel(project)} className="max-w-48 text-xs font-normal text-muted-foreground" /> : null}
+          </span>
+        ) : crumb !== null && crumb.itemTitle !== null ? null : editing ? (
           // ticket 180: the field opens with the FULL text behind a shortened title; leaving it as is renames nothing.
           <TitleEditor className={noDrag} initial={session.titleFull ?? title} onDone={(next) => { setEditing(false); if (next !== null && next.trim() !== (session.titleFull ?? title)) void sa.renameSession(sessionId, next); }} />
         ) : (
           // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
           // is cut in the middle, so both its start and its end stay readable (full text on hover).
-          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title shrink' : 'min-w-0 shrink-0')}>
+          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
             <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)} data-testid="header-title"
               className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
@@ -460,6 +498,10 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>
+      {/* ticket 1587: one click from a worker the master started back to the master chat. */}
+      {crumb ? (
+        <Button size="sm" variant="quiet" data-master-back className={cn('shrink-0', noDrag)} onClick={() => void actions.openChat(session!.projectId, crumb.masterId)}><ChevronLeft aria-hidden />{MASTER_CHAT.master.copy.backToMaster}</Button>
+      ) : null}
       {/* ticket 1183 (R2A2, RM-29): after the title the header says at most two things (the CLI in muted ink and one status pill). The model, mode, branch, pull request, ticket, labels and meters are not chips here: the facts that need an action are rows of the one ⋯ menu below (chat actions only), the rest live in the message box and the panel. */}
       {multi && !focused && pendingHere > 0 ? (
         // Icon and count only: a column header is crowded, and the title must keep its room.
@@ -487,22 +529,22 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
       {/* ticket 1259 (header): in the bar the switch shows only while the chat is shown as its terminal (the way back, ⌘⇧.).
           Showing it as a terminal is ⋯ ▸ Show terminal (chatActions `showTerminal`), so the bar's right zone is the panels and ⋯. */}
       {/* ticket 1273: a chat group's header is narrow: like the bar, it shows the switch only while the chat is shown as its terminal (⋯ has Show terminal). */}
-      {toggle.state !== 'hidden' && ((!inBar && !multi) || chatTerm) ? (
-        inBar || multi ? (
-          <Tooltip label={terminalHold && !chatTerm ? terminalHold : chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} side="bottom">
-            <span className="inline-flex shrink-0" data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined}>
-              <IconButton label={chatTerm ? TOP_BAR.copy.toChat : TOP_BAR.copy.toCli(cliName)} size="sm" variant="quiet" data-testid="chat-cli-toggle" aria-pressed={chatTerm !== null && chatTerm !== undefined}
-                aria-disabled={terminalHold !== null && !chatTerm ? true : undefined} className={cn('shrink-0', terminalHold !== null && !chatTerm && 'text-foreground opacity-(--idx-effect-disabled-opacity)', noDrag)} onClick={() => { if (terminalHold !== null && !chatTerm) return; switchSurface(chatTerm ? 'chat' : 'terminal'); }}>
-                {chatTerm ? <MessageSquare /> : <SquareTerminal />}
-              </IconButton>
-            </span>
-          </Tooltip>
-        ) : (
-        <Segmented<ChatSurface> label="Show this chat as" className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'}
-          options={[{ value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: CHAT_TERMINAL.copy.chatHint }, { value: 'terminal', label: CHAT_TERMINAL.copy.cliLabel(cliName), hint: terminalHold && !chatTerm ? terminalHold : toggle.hint, disabled: terminalHold !== null && !chatTerm }]}
-          onValueChange={switchSurface} />
-        )
+      {/* ticket 1570: the switch is always visible (owner, 2 Dec 2026), also in the top bar and in a chat column: two icons, Chat | Terminal, the same
+          action as ⋯ ▸ Show terminal / Show chat (`switchSurface`). Where the chat cannot offer the terminal now, its icon stays in place, dimmed, with the reason on hover. */}
+      {/* ticket 1570: one labelled two-part switch in every place the header is drawn (bar, column, pop-out); where the chat cannot offer the terminal now, Terminal stays in place, dimmed, with the reason on hover. */}
+      {toggle.state !== 'hidden' ? (
+        <span data-terminal-hold={terminalHold !== null && !chatTerm ? '' : undefined} className="inline-flex shrink-0">
+          <Segmented<ChatSurface> label={CHAT_TERMINAL.copy.switchLabel} className={cn('shrink-0 flex-nowrap', noDrag)} value={chatTerm ? 'terminal' : 'chat'} size="xs"
+            options={[
+              { value: 'chat', label: CHAT_TERMINAL.copy.chatLabel, hint: withKey(CHAT_TERMINAL.copy.chatHint, keysFor('chat.back')), testId: 'chat-cli-chat' },
+              { value: 'terminal', label: CHAT_TERMINAL.copy.terminalLabel, hint: terminalHold && !chatTerm ? terminalHold : withKey(toggle.hint, keysFor('chat.showTerminal')), disabled: terminalHold !== null && !chatTerm, testId: 'chat-cli-toggle' }]}
+            onValueChange={switchSurface} />
+        </span>
       ) : null}
+      {/* ticket 1570: the chat's measured total as one quiet chip after the switch; nothing measured, or a narrow header: nothing. */}
+      {rowW !== null && rowW < TOP_BAR.measuredFrom ? null : <MeasuredChip sessionId={sessionId} withSteps className="shrink-0 text-xs text-muted-foreground" />}
+      {/* ticket 1570: the title sizes to its text so the switch sits beside it; this spacer keeps the controls after it at the far end. */}
+      <span aria-hidden className="min-w-0 flex-1" />
       {/* ticket 62: background tasks / subagents of this chat, and how full its context window is.
           :empty misses the newline text nodes between these children, which would stay a flex item and open the icon pitch. */}
       <span className={cn('flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden', noDrag)}>

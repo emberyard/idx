@@ -56,6 +56,8 @@ export const reorderDrag = {
     });
   },
   end() { dragging = null; },
+  /** A drag is in flight in this window. */
+  active(): boolean { return dragging !== null; },
 };
 
 /** The group a row belongs to, for the row and its drop target. */

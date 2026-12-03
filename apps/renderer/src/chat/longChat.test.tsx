@@ -4,7 +4,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { LONG_CHAT } from '#config';
 import { makeMessage, makeProject, makeSession, textPart } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
-import { BackgroundWork } from './BackgroundWork';
+import { BackgroundBoth } from '../test/BackgroundBoth';
 import { PromptRail } from './PromptRail';
 import { Transcript } from './Transcript';
 import { buildTimeline, type TaskPart } from './timeline';
@@ -58,20 +58,19 @@ describe('IDX-1259 background list', () => {
     messages: { s1: tasks.map((t, i) => makeMessage({ id: `task:${t.taskId}`, role: 'system', parts: [t], ts: i + 1 })) },
   });
   it('one block holds everything behind the chat: a running sub-agent alone is in it too (one home, one count)', () => {
-    renderWithIdx(<BackgroundWork sessionId="s1" />, { state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' })]) });
-    expect(screen.getByTestId('background-work').querySelector('[data-bg-summary]')).toHaveTextContent('Background work · 1 running');
+    renderWithIdx(<BackgroundBoth />, { state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' })]) });
+    expect(screen.getByTestId('background-work').querySelector('[data-bg-summary]')).toHaveTextContent(/^1 running/);
   });
   it('still lists a running shell job beside an agent, under one count', async () => {
-    const { user } = renderWithIdx(<BackgroundWork sessionId="s1" />, {
+    const { user } = renderWithIdx(<BackgroundBoth />, {
       state: stateOf([task({ taskId: 'run', status: 'running', description: 'Still going' }), task({ taskId: 'sh', toolUseId: 'toolu_S', taskType: 'local_bash', status: 'running', description: 'npm run watch' })]),
     });
-    const strip = screen.getByTestId('background-work');
+    const strip = screen.getByTestId('bgboth');
     expect(strip.querySelector('[data-bg-summary]')).toHaveTextContent('2 running');
-    // Open while something runs.
-    expect(strip.querySelector('[data-bg-toggle]')).toHaveAttribute('aria-expanded', 'true');
-    expect(strip.querySelector('[data-bg-job="sh"]')).toBeTruthy();
-    await user.click(strip.querySelector('[data-bg-toggle]') as HTMLElement);
-    expect(strip.querySelector('[data-bg-job="sh"]')).toBeNull();
+    // The line never holds rows; the shell job is in the Details list (the worker's jobs fold, closed until opened).
+    expect(strip.querySelector('[data-testid=background-work] [data-bg-job]')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /1 job/ }));
+    expect(strip.querySelector('[data-bg-region] [data-bg-job="sh"]')).toBeTruthy();
   });
 });
 

@@ -11,7 +11,7 @@ import { isMetered, kindInfo } from '../store/profiles';
 import { usePrefs } from '../theme/prefs';
 import { Badge, Button, Check as CheckField, Dialog, DropdownMenu, Fold, IconButton, InlineCode, Input, Segmented, Switch, TextLink, toast, Tooltip, type MenuEntry, Truncate } from '../ui';
 import { InlineEdit } from '../ui/InlineEdit';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { AccountIcon, LocalBadge, MeteredBadge, StatusLine, UsageMeter, accountKind, stateLabel } from '../accounts/parts';
 import { autoLabel, rememberStatus, useAccountMeta, useAccountMetaFeed } from '../accounts/meta';
 import { SignInPanel } from '../accounts/SignInPanel';
@@ -561,7 +561,7 @@ export function AntigravityNote() {
       <p className="text-foreground">{ANTIGRAVITY.copy.explain}</p>
       <Fold id="antigravity-details" label="Details">
         <div className="flex flex-col gap-1 pt-1">
-          <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
+          <p>{ANTIGRAVITY.copy.boundary} <TextLink onClick={() => void openLink(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink></p>
           <p>{ANTIGRAVITY.copy.noRotation}</p>
         </div>
       </Fold>

@@ -7,7 +7,7 @@
  * leaves it (a ⌘K row, the reader, a chat's tool answer).
  * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
-import { PAST_CHAT_TOOLS } from './config.js';
+import { AGENT_HISTORY_NAMES, agentHistoryList, PAST_CHAT_TOOLS } from './config.js';
 
 export const RECALL_CLIS = ['claude', 'codex', 'gemini', 'grok', 'cursor', 'antigravity', 'kimi', 'opencode'] as const;
 export type RecallCliId = (typeof RECALL_CLIS)[number];
@@ -54,8 +54,10 @@ export const RECALL = {
     batchRows: 200,
     yieldMs: 2,
     maxWholeFileBytes: 32 << 20,
-    /** Files looked at per pass (newest first); more are picked up by the next pass. */
+    /** Files READ per full pass (real chats first, then newest first); the rest are read by the next pass. It never limits what is remembered: a file that still exists keeps its row. */
     maxFilesPerPass: 6000,
+    /** IDX-1555: a hot pass (after a chat write) looks again at this many of the newest known files, plus the written chat's own folder, and reads at most this many. */
+    hotFiles: 200,
     /** A directory with more entries than this is not walked (never a chat folder). */
     maxDirEntries: 20_000,
   },
@@ -110,6 +112,8 @@ export const RECALL = {
   recent: { defaultLimit: 50, maxLimit: 100 },
   /** IDX-1405: the By folder view: folders per page, and the newest chats shown under each folder. */
   folders: { defaultLimit: 20, maxLimit: 60, chatsEach: 3 },
+  /** IDX-1555: the per-folder counts are one grouped read of the index, kept this long in the host and asked for at most this often by a window. */
+  counts: { cacheMs: 30_000, windowMinMs: 20_000 },
 
   read: {
     /** Characters of messages one read returns (a chat cannot pull months of history into its context at once). */
@@ -183,7 +187,9 @@ export const RECALL = {
     resume: 'Resume',
     open: 'Open',
     read: 'Read',
-    addAndResume: 'Add project and resume',
+    /** IDX-1555: a chat in a folder that is not a project yet says "Resume" like every other chat; the tooltip names the folder it adds. */
+    resumeAddsFolder: (path: string) => `Adds ${path} to your projects, then resumes this chat. Nothing in the folder changes.`,
+    folderMissingWhy: (path: string) => `${path} is not on this Mac any more. You can still read the chat.`,
     readOnly: 'Read only',
     readOnlyWhy: (cli: string) => `${cli} chats can be read here, not resumed`,
     copyResume: 'Copy resume command',
@@ -215,9 +221,16 @@ export const RECALL = {
     moreFolders: 'Show more folders',
     addAsProject: 'Add as project',
     addAsProjectHint: (path: string) => `Adds ${path} to your projects. Nothing in the folder changes.`,
-    added: (name: string) => `Added ${name}`,
+    added: (name: string) => `Added ${name} to Projects`,
+    undo: 'Undo',
+    undoKept: (name: string) => `${name} stays in Projects: chats were started in it.`,
+    undone: (name: string) => `Removed ${name} from Projects`,
+    folderMenu: 'Folder actions',
     addFailed: "Couldn't add the folder",
     folderList: 'Past chats by folder',
+    /** IDX-1555: chats in one folder that begin with the same message (workers, retries) show as one row; this is its count button. */
+    sameFirst: (n: number) => `${n.toLocaleString()} more with the same first message`,
+    sameFirstHide: 'Hide the repeats',
     isProject: 'Project',
     /** IDX-1405: a chat saved under another Claude account's own folder that no chat here holds yet. */
     otherAccountWhy: (account: string) => `Saved under the ${account} account. Read it here; resume it from a chat on that account.`,
@@ -255,7 +268,7 @@ export const RECALL = {
     quotedHeader: (source: string) => `From a past chat (${source}):`,
     settingIndex: 'Search all past chats on this Mac',
     settingIndexShort: 'Reads other agents\u2019 saved chats so ⌘K can find them.',
-    settingIndexHelp: 'Reads the chats Claude Code, Codex, Gemini, Grok and Cursor saved on this Mac into a private word index for ⌘K. Read-only: chat files are never changed. Secrets are removed.',
+    settingIndexHelp: `Reads the chats ${agentHistoryList()} saved on this Mac into a private word index for ⌘K. Read-only: chat files are never changed. Secrets are removed.`,
     settingTools: 'Chats can look up past chats',
     settingToolsHelp: 'Gives every chat two read-only tools: search past chats and read one. Each read shows as one line in the chat. No approval is asked.',
     reset: 'Reset to default',
@@ -280,9 +293,7 @@ export const RECALL = {
 } as const;
 
 /** Display names of the CLIs (⌘K rows, the reader, tool answers). */
-export const RECALL_CLI_NAMES: Record<RecallCliId, string> = {
-  claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', antigravity: 'Antigravity', kimi: 'Kimi', opencode: 'OpenCode',
-};
+export const RECALL_CLI_NAMES: Record<RecallCliId, string> = AGENT_HISTORY_NAMES;
 
 /** Removes every secret shape from a text. Pure: used before indexing and again on the way out. */
 export function scrubSecrets(text: string): string {

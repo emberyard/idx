@@ -17,6 +17,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import * as nav from './nav.mjs';
 import { hostRpc, launch, log, rendererFor, results, sleep, until, openAllProjects, revealChatRow, livePorts } from './lib.mjs';
 import { LAYOUT } from '../../packages/protocol/src/config.ts';
 
@@ -183,9 +184,14 @@ try {
   await openAllProjects(M);
   await until('sidebar', () => M.eval(`document.querySelectorAll('[data-project-row]').length >= 2`));
   const theme = (C, t) => C.eval(`document.documentElement.dataset.theme = ${JSON.stringify(t)}`);
+  const transcriptMisses = [];
   const openChat = async (C, id, project) => {
-    await revealChatRow(C, id);
-    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]') && /Menu anchor chat|Beta chat|Second chat/.test(document.body.innerText)`), 8000);
+    // IDX-1593: the sidebar is one column of Chats and Projects now, so a row may sit in a fold; open the chat through the store (nav.chat) and wait for its transcript.
+    await nav.leaveSettings(C, 3000).catch(() => undefined); // IDX-1593: Settings is a full-window page
+    await nav.closePanes(C).catch(() => undefined); // IDX-1593: with panels open the chat column can be swapped for the panel (no transcript to wait for)
+    await nav.chat(C, id, { projectId: project });
+    // IDX-1609 (QA-18, IDX-1615): wait for the transcript as a STATE (up to 20 s under load) and record a miss, so a blank chat after Settings is caught, not skipped.
+    await until('chat open', () => C.eval(`!!document.querySelector('[role=log]')`), 20000).catch(() => { transcriptMisses.push(id); });
     await sleep(500);
   };
   const scrollChat = (C, frac) => C.eval(`(() => { const log = document.querySelector('[role=log]'); const s = [...document.querySelectorAll('*')].find((e) => e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.contains(log)); if (s) s.scrollTop = s.scrollHeight * ${frac}; return !!s; })()`);
@@ -211,7 +217,7 @@ try {
 
     // Under 1100px the sidebar is an icon rail; the full list opens over the page.
     if (!(await M.eval(`(() => { const e = document.querySelector('[data-project-row]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })()`))) {
-      await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Open sidebar')?.click()`);
+      await M.eval(`[...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Toggle sidebar')?.click()`);
       await until('sidebar over the page', () => M.eval(`(() => { const e = document.querySelector('[data-project-row]'); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })()`), 8000);
     }
     await probe(M, ctx, 'sidebar project row (right-click)', rowContext('[data-project-row] [data-project-open]'));
@@ -266,7 +272,7 @@ try {
   // ---------- panels (Files / Browser / Diff / Terminal) at 1440x900 ----------
   await setSize(first.id, SIZES[0]);
   await openChat(M, 'chat-a');
-  for (const panel of ['Files', 'Browser', 'Terminal', 'Changes']) {
+  for (const panel of ['Files', 'Browser', 'Shell', 'Changes']) {
     const opened = await M.eval(`(() => { const b = [...document.querySelectorAll('button, [role=tab]')].find((x) => new RegExp('^' + ${JSON.stringify(panel)} + '$', 'i').test((x.getAttribute('aria-label') || x.innerText || '').trim())); if (b) b.click(); return !!b; })()`);
     if (!opened) continue;
     await sleep(700);
@@ -290,12 +296,7 @@ try {
   await sleep(500);
   await openChat(M, 'chat-a');
   // file tree row context menu
-  if ((await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.getAttribute('aria-pressed')`)) !== 'true') {
-    await M.eval(`document.querySelector('button[data-panel-toggle="files"]')?.click()`);
-  }
-  // IDX-1207: the header's Files button shares the name; a second click on it closed the panel. Pick the Files TAB of the panel.
-  await until('panel tabs', () => M.eval(`!!document.querySelector('[role=tablist][aria-label=Panel]') || null`), 6000).catch(() => null);
-  await M.eval(`[...document.querySelectorAll('[role=tablist][aria-label=Panel] [role=tab]')].find((x) => /^files$/i.test((x.getAttribute('aria-label') || x.innerText || '').trim()))?.click()`);
+  await nav.pane(M, 'files'); // IDX-1593: the header toggle opens Files (the Panel tablist is gone)
   await until('file row', () => M.eval(`!!document.querySelector('[role=tree] [role=treeitem], [data-file-row]')`), 8000);
   await probe(M, { tag: '[panel Files]' }, 'file row (right-click)', { ...rowContext('[role=tree] [role=treeitem], [data-file-row], li button[title*="README"]'), expect: false, span: true });
 
@@ -321,6 +322,7 @@ try {
     await allMenus(PO, ctx);
     await allTooltips(PO, ctx, 20);
   }
+  check('every chat opened after Settings or a panel showed its transcript within 20 s (IDX-1615)', transcriptMisses.length === 0, transcriptMisses);
   host.close();
 } catch (err) {
   check('harness ran to the end', false, String(err?.stack ?? err).slice(0, 600));

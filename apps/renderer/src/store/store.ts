@@ -206,7 +206,7 @@ export interface IdxState {
    * ticket 63: text taken back into a chat's composer (a queued message withdrawn to edit). `key` = the composer's draft key
    * (the chat's id); it is placed before anything already typed. Consumed once.
    */
-  composerPut: { key: string; text: string; nonce: number; /** Long pastes that go back as chips (not text). */ pasted?: string[] } | null;
+  composerPut: { key: string; text: string; nonce: number; /** Long pastes that go back as chips (not text). */ pasted?: string[]; /** ticket 1606: add after what is already typed (a blank line between), never dropped as a duplicate. Absent = the older rule: before it. */ after?: boolean } | null;
   /** ticket 460 A3: the next chat created from the draft in `projectId` is a fork of `parentId` (linked both ways once it exists). */
   /** ticket 1497: `via: 'handoff'` = Start fresh with notes (linked like a fork, but no fork pack review). */
   forkPending: { projectId: string; parentId: string; via?: 'handoff' } | null;
@@ -214,6 +214,8 @@ export interface IdxState {
   carryBySession: Record<string, CarriedChat>;
   /** ticket 726: the next chat created from the draft in `projectId` is tagged with this Jira ticket key (set when New chat loaded the ticket into the box). */
   ticketPending: { projectId: string; key: string } | null;
+  /** ticket 1587 slice 2: the draft open in `projectId` is the project's master chat; its first send is `master.ensure`, not `session.create`. */
+  masterPending: { projectId: string } | null;
   /** ticket 199: messages sent mid-turn that the agent has since read (the CLI replayed them): the transcript says "Seen". By message id; this window only. */
   seenMidTurn: Record<string, true>;
   /** ticket 63: phone access (Remote Control) per chat, from session.phoneState and 'phone' events. */
@@ -263,6 +265,8 @@ export interface IdxState {
   unlockFor: string | null;
   /** ticket 112 / ticket 1264: the All chats page's starting project filter (a project id, or null = every project) while `view` is 'chats'. */
   chatsFor: string | null;
+  /** ticket 1580: the page opened from the Chats side of the sidebar lists only the chats with no project. */
+  chatsNoProject: boolean;
   /** ticket 1264: bumped each time the All chats page is opened, so a new door starts with its own filter. */
   chatsOpened: number;
   /** ticket 1264: the filter the page starts on (a door can open straight on Settled, Pinned…); null = All. */
@@ -287,7 +291,7 @@ export interface IdxState {
   archiveQuery: string;
 }
 /** ticket 415: `projects` = Go to project…: only projects, recent first (a typed query ranks them). */
-export type PaletteScope = 'all' | 'recent' | 'switch' | 'projects';
+export type PaletteScope = 'all' | 'recent' | 'switch' | 'projects' | 'chat';
 export type BrowserSpec = { kind: 'projects' } | { kind: 'chats'; projectId: string | null };
 export type IdxStore = StoreApi<IdxState>;
 
@@ -360,6 +364,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     forkPending: null,
     carryBySession: {},
     ticketPending: null,
+    masterPending: null,
     seenMidTurn: {},
     phone: {},
     live: {},
@@ -381,6 +386,7 @@ export function createIdxStore(windowId: string, init: Partial<IdxState> = {}): 
     windowLocks: {},
     unlockFor: null,
     chatsFor: null,
+    chatsNoProject: false,
     chatsOpened: 0,
     chatsStartFilter: null,
     outputsFor: null,

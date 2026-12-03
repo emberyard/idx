@@ -261,12 +261,12 @@ describe('shell: the narrow-window drawer closes once a destination is picked', 
     act(() => store.setState({ view: 'settings', settingsSection: 'profiles' }));
     expect(drawer()).toBeNull();
   });
-  it('Back to chats closes it; opening Settings from the drawer keeps it (the list is what to pick from)', async () => {
+  it('Back to chats closes it; opening Settings from the drawer closes it too (ticket 1577: the list is part of the page)', async () => {
     mockMatchMedia(() => false);
     const { store, user } = renderWithIdx(shell, { state: { ...ready, ...chat } });
     await user.click(screen.getByRole('button', { name: 'drawer' }));
     act(() => store.setState({ view: 'settings' }));
-    expect(drawer()).not.toBeNull();
+    expect(drawer()).toBeNull();
     act(() => store.setState({ view: 'chat' }));
     expect(drawer()).toBeNull();
   });

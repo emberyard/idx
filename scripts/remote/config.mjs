@@ -24,6 +24,29 @@ export const DEFAULTS = Object.freeze({
   uploadFanout: true, // upload once to the first box; the others fetch it from there inside the datacenter (signed, expiring URL)
   snapshotPrefix: 'idx-gate',
   snapshotKeep: 2,
+  // IDX-1623: OVHcloud Public Cloud (`--provider ovh`, env IDX_REMOTE_PROVIDER, or `provider` above). Daytona stays the default and the fallback.
+  // Nothing account-specific lives here: the project id and keys come from OVH_* env vars or `ovhKeyCommand` (an argv list printing JSON).
+  ovh: {
+    apiBase: 'https://ca.api.ovh.com/1.0', // the API endpoint the account was created on (eu / ca / us keys are not interchangeable)
+    regions: ['GRA11', 'EU-WEST-PAR', 'DE1'], // checks do not care where they run; the region with most free quota is used. Quota is per region.
+    flavor: 'c3-8', // 4 vCPU / 8 GB / 100 GB NVMe, the same vCPU count as the Daytona box; name read live against the project's flavor list
+    image: 'Ubuntu 24.04', // read live against the project's public image list; imageId (a prebuilt snapshot in ONE region) overrides it
+    imageId: '',
+    nodeMajor: 22,
+    maxConcurrentBoxes: 30, // the owner's target; the live quota is read before every run and a run queues when it is full
+    runCostCapUsd: 1, // per run, converted from the live catalog price at the fx below
+    queueWaitMaxMin: 5, // a full quota queues this long, then the run falls back to Daytona (unless --no-fallback)
+    dailySoftUsd: 5, // notice
+    dailyHardUsd: 15, // hard stop (needs --override-daily-cap); counts OVH runs only
+    // Expected seconds on OVH include the one-time box bootstrap (apt + Node + pnpm); lowered by a prebuilt image.
+    expectedSeconds: { gate: 420, only: 300, box: 600, capture: 900, experiment: 900, snapshot: 600 },
+    // Exchange rates to USD, used only to turn the live catalog price (in the account's currency) into dollars for the guards.
+    // Read from https://open.er-api.com/v6/latest/USD on the date given; a currency not listed = price unknown = worst case.
+    fx: { perUsd: { INR: 93.08, EUR: 0.9219, CAD: 1.4238 }, checkedAt: '2026-12-03' },
+    // Used only when the live price cannot be read: the dearest flavour we might use, so a missing price is never $0.
+    worstCaseHourlyUsd: 0.7,
+  },
+  ovhKeyCommand: [],
   // Gate layout: one box for checks/typecheck/build, one for the non-renderer tests, and N renderer shards.
   rendererShards: 4,
   splitTests: true,
@@ -48,8 +71,8 @@ export const DEFAULTS = Object.freeze({
   // Optional: the shared report kit folder (with build.mjs). Empty = the repo's scripts/report-kit.
   reportKitDir: '',
   // Files never sent to a box, on top of .gitignore: design screenshots and doc media (about 79 MB of the 108 MB tree; no test or
-  // build reads them). The 9 images under apps/ stay: the icon, packaging and phone-build tests read them.
-  excludeGlobs: ['docs/design/**', ...['png', 'jpg', 'jpeg', 'gif', 'webp', 'icns', 'mp4', 'mov', 'webm', 'pdf'].map((x) => `docs/**/*.${x}`)],
+  // build reads them). The design markdown, json and html stay (IDX-1623: packages/tokens test/meaning.test.ts reads docs/design/design-language.md). The 9 images under apps/ stay: the icon, packaging and phone-build tests read them.
+  excludeGlobs: [...['png', 'jpg', 'jpeg', 'gif', 'webp', 'icns', 'mp4', 'mov', 'webm', 'pdf'].map((x) => `docs/**/*.${x}`)],
   secretFileGlobs: ['**/.env', '**/.env.*', '**/*.pem', '**/*.key', '**/*.p12', '**/*.p8', '**/id_rsa*', '**/id_ed25519*', '**/.npmrc', '**/.netrc'],
   // Baselines for the report (measured 2026-11-04 on the same commit): GitHub's full PR gate and a full local run on the Mac.
   // GitHub: 443 s on 0d41f55 (4 Nov 2026, 11:03:11 -> 11:10:34 UTC); lane C measured 489 s on f7b07a7 the same morning.
@@ -100,6 +123,7 @@ export function loadConfig({ sets = [], file = configPath(), env = process.env }
   const fromEnv = {};
   if (env.DAYTONA_API_URL) fromEnv.apiUrl = env.DAYTONA_API_URL;
   if (env.DAYTONA_TARGET) fromEnv.target = env.DAYTONA_TARGET;
+  if (env.IDX_REMOTE_PROVIDER) fromEnv.provider = env.IDX_REMOTE_PROVIDER;
   if (env.IDX_REMOTE_LEDGER) fromEnv.ledgerPath = env.IDX_REMOTE_LEDGER;
   const over = parseSets(sets);
   for (const k of [...Object.keys(user), ...Object.keys(over)]) {

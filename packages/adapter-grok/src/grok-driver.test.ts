@@ -92,6 +92,15 @@ describe('GrokDriver over the fake CLI', () => {
     expect(parts.find((p) => p.type === 'worked')).toMatchObject({ toolCount: 1 })
   })
 
+  it('IDX-1519: a turn Grok reports no cost for stores null (never 0, which would read as free), and no running total until a cost was reported', async () => {
+    const t = make({ FAKE_GROK_NO_COST: '1' })
+    await t.d.start(t.opts())
+    const done = t.settle('done')
+    await t.d.send({ text: 'hello' })
+    await done
+    expect(t.messages.flatMap((m) => m.parts).find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 130, outputTokens: 30, costUsd: null, totalCostUsd: null })
+  })
+
   it('not signed in: only a browser method is offered, the start fails with the plain message and never authenticates', async () => {
     const t = make({ FAKE_GROK_AUTH: 'none' })
     await expect(t.d.start(t.opts())).rejects.toThrow(/Run `grok` once in a terminal/)
@@ -294,10 +303,10 @@ describe('GrokDriver over the fake CLI', () => {
     await vi.waitFor(() => expect(t.log().filter((l) => l.event === 'queued')).toHaveLength(2))
     expect(t.d.takeQueued()).toEqual([second.messageId, third.messageId])
     const done = t.settle('done')
-    const r = await t.d.send({ text: 'second\n\n---\nthird', redirect: true })
+    const r = await t.d.send({ text: 'second and third', redirect: true })
     await done
     // Grok ran each taken prompt for an instant (it was in its queue) and IDX cancelled it at once; then the combined one ran.
-    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', '!slow second', '!slow third', 'second\n\n---\nthird'])
+    expect(t.log().filter((l) => l.event === 'prompt').map((l) => l.text)).toEqual(['!slow first', '!slow second', '!slow third', 'second and third'])
     const delivered = t.messages.filter((m) => m.role === 'user' && m.queued !== true).map((m) => m.id)
     expect(delivered).not.toContain(second.messageId)
     expect(delivered).not.toContain(third.messageId)

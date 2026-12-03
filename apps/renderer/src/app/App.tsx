@@ -1,3 +1,4 @@
+import { RestartSheet } from '../shell/RestartSheet';
 import { HOST_WINDOW, OBSERVABILITY } from '#config';
 import { LogViewer } from '../settings/LogViewer';
 import { TrafficInset } from '../lib/useTrafficInset';
@@ -51,7 +52,7 @@ function HostDown({ detail, trying, onRetry }: { detail: string | null; trying: 
   if (detail) detailRef.current = detail;
   return (
     <div data-testid="host-down" className="flex h-full min-h-0 flex-col bg-background">
-      <div className="app-drag flex h-topbar shrink-0 items-center border-b border-border">
+      <div className="app-drag traffic-row flex shrink-0 items-center border-b border-border">
         <TrafficInset />
       </div>
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-6 py-6">
@@ -134,6 +135,7 @@ import { Truncate } from '../ui/Truncate';
 import { readLastKnownChats, useLastKnownChatsSnapshot } from './lastKnownChats';
 import { BootSkeleton, BootVeil } from '../shell/BootSkeleton';
 import { CapabilitiesNotice } from '../shell/CapabilitiesNotice';
+import { SignalsNotice } from '../shell/SignalsNotice';
 import { PhoneFindPrompt } from '../shell/PhoneFindPrompt';
 import { WhatsNewCard } from '../shell/WhatsNew';
 import { ChatColumns } from './ChatColumns';
@@ -146,6 +148,9 @@ import { RecoveryScreen } from '../startfailure/RecoveryScreen';
 import type { RecoveryReport } from '@idx/protocol/config-db-safety';
 import { useTruncationTitles } from '../lib/useTruncationTitles';
 import { hasChatPanel, shownView } from './chatSurface';
+import { MasterWorkPanel } from '../master/MasterWorkPanel';
+import { AppMasterWorkPanel } from '../master/AppMasterWorkPanel';
+import { useMasterHere } from '../master/useMaster';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
 import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
@@ -297,6 +302,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
   const settingsReturn = useIdx((s) => s.settingsReturn);
   const shown = shownView(view, settingsReturn);
   const drawerOpen = useIdx((s) => s.drawer.open);
+  const masterHere = useMasterHere(); // ticket 1587: a master chat (or its draft) has the Work column beside it
 
   if (boot.status === 'idle' || boot.status === 'loading') {
     return (
@@ -313,14 +319,16 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <AppShell
         topBar={<TopBar />}
         sidebar={<Sidebar />}
-        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}{view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}</>}
+        main={<>{shown === 'projects' || shown === 'archive' ? <ProjectsPage /> : shown === 'home' ? <InboxPage /> : shown === 'chats' ? <Suspense fallback={<LazyFallback />}><LazyAllChatsPage /></Suspense> : shown === 'activity' ? <Suspense fallback={<LazyFallback />}><ActivityPage /></Suspense> : shown === 'memory' ? <Suspense fallback={<LazyFallback />}><MemoryPage /></Suspense> : shown === 'scheduled' ? <Suspense fallback={<LazyFallback />}><ScheduledPage /></Suspense> : shown === 'outputs' ? <Suspense fallback={<LazyFallback />}><OutputsPage /></Suspense> : shown === 'tiles' ? <Suspense fallback={<LazyFallback />}><TilesView /></Suspense> : <><ChatColumns />{drawerOpen ? <LazySlot label="Loading terminal"><LazyTerminalDrawer /></LazySlot> : null}</>}</>}
+        overlay={view === 'settings' ? <LazySlot label="Loading settings"><LazySettingsShell /></LazySlot> : null}
         // A page that is not a chat (Activity, Home, Projects, All chats, Archive…) has no panel or Details column; the stored open/closed state and tab are untouched, so they are back with the chat.
-        panel={projectId && hasChatPanel(shown) ? (
+        panel={projectId && hasChatPanel(shown) && view !== 'settings' ? (
           <ErrorBoundary label="This panel">
             <RightPanel views={paneViews(projectId)} />
           </ErrorBoundary>
         ) : null}
-        details={projectId && hasChatPanel(shown) ? (
+        side={projectId && masterHere.master && shown === 'chat' && view !== 'settings' ? <ErrorBoundary label="The work list">{masterHere.all ? <AppMasterWorkPanel /> : <MasterWorkPanel projectId={projectId} />}</ErrorBoundary> : null}
+        details={projectId && hasChatPanel(shown) && view !== 'settings' ? (
           <ErrorBoundary label="Details">
             <DetailsColumn views={paneViews(projectId)} />
           </ErrorBoundary>
@@ -333,6 +341,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
         </div>
       ) : null}
       <CommandPalette />
+      <RestartSheet />
       <RememberDialog />
       <PastChatViewer />
       <StartedElsewhere />
@@ -362,6 +371,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <WorktreeDialogs />
       <WhatsNewCard />
       <CapabilitiesNotice />
+      <SignalsNotice />
       {/* ticket 1356: a phone on this Wi-Fi asks to pair; shown over any page until answered, expired or gone. */}
       <PhoneFindPrompt />
       <LinkBridge />
@@ -479,6 +489,7 @@ const paneViews: PaneViews = (projectId) => ({
   terminal: <LazySlot label="Loading terminal"><LazyTerminalPanel projectId={projectId} /></LazySlot>,
   details: <DetailsView projectId={projectId} />,
   agents: <AgentsPane projectId={projectId} />,
+  work: <MasterWorkPanel projectId={projectId} fill />, // ticket 1587: the work list as a tab, shown only where the Work column does not fit
   info: <ChatInfoView />,
 });
 

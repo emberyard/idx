@@ -154,6 +154,10 @@ describe('meaning-map guard: deprecated status classes only where a lane still h
 describe('meaning-map guard: amber means Needs you, red means stop and read', () => {
   /** Files whose job is "this waits on you" (or a meter that reaches its warn line). `attn*` classes may appear only here. Add a file, with a reason in the PR, if it does too. */
   const ATTN_FILES = [
+    // IDX-1570: the header panel group's Needs you mark: an amber dot before Details while the chat waits on you.
+    /^shell\/PanelToggles\.tsx$/,
+    // ticket 1587: the master's digest card: its border is amber only while it holds a Needs you update (the row says "Needs you").
+    /^master\/MasterDigest\.tsx$/,
     // The usage icon's dot: an account near its plan limit (it will soon wait on you).
     /^usage\/lowLimit\.tsx$/,
     // ticket 1259 round 2: the New chat page's Needs you area; its dot is amber because chats there wait on you.
@@ -163,9 +167,11 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     // Settings covers the window: its header's "N need you" is amber because chats wait on you.
     /^settings\/SettingsView\.tsx$/,
     // ticket 1265: the Details column's tool-server dot is amber only for a server that needs the person to sign in (it waits on them).
-    /^info\/ChatInfoView\.tsx$/,
+    /^info\/(?:ChatInfoView|ToolsTab)\.tsx$/,
     // Ticket 1264: a folded sidebar group's roll-up dots; the amber one says a chat inside waits on you.
     /^sidebar\/RollupMark\.tsx$/,
+    // ticket 1563: the dot on a folded sidebar section header; amber says a chat inside waits on you.
+    /^sidebar\/SectionFold\.tsx$/,
     // Ticket 1264: All chats colours the line of a chat that waits on you (what it asks) amber.
     /^browse\/AllChatsPage\.tsx$/,
     /^ui\/(StatusGlyph|attentionVisual|Badge|Toast|Tabs)\.tsx?$/,
@@ -179,7 +185,8 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     /^(?:claude\/ClaudeSetupNotice|cursor\/CursorSetupNotice|gemini\/GeminiPreflight|gemini\/GeminiSetupNotice|grok\/GrokSetupNotice|startfailure\/StartFailureView)\.tsx$/,
     /^(?:browse\/Browser|orchestration\/ChildrenBoard|orchestration\/LeadStrip|chat\/ChildResultRow|compare\/CompareDialog|schedules\/ScheduledPage|shell\/ProjectStrip|chat\/CommandSteps|ui\/CliMark)\.tsx$/,
     // A run that waits on the person: the amber dot, the amber line, and the reason box.
-    /^agentruns\/(?:RunDot|RunView)\.tsx$/,
+    /^agentruns\/(?:RunDot|ReasonBox)\.tsx$/, // ticket 1600: RunView's reason box became ReasonBox (the Work list draws it in a row's detail)
+    /^agentruns\/AgentsRoster\.tsx$/, // ticket 1574: the roster's Needs you row state word and the amber part of its count line (the agent waits on you)
     /^compare\/TryPage\.tsx$/, // ticket 1330: the dot on a try lane's tab shows only while that lane waits on you (status needs_you)
     /^composer\/WorkersLine\.tsx$/, // ticket 1330: the amber part of the workers line is the count of workers that need you
     /^settings\/pages\/capabilities\.tsx$/, // ticket 1330: the amber state word is "needs setup": the feature waits on the person to set it up
@@ -209,7 +216,7 @@ describe('meaning-map guard: amber means Needs you, red means stop and read', ()
     'ui/Textarea.tsx': 'the invalid edge only shows beside the Field error text',
     'ui/DateTime.tsx': 'the error sentence is the words (unreadable or out of range) and the field is marked aria-invalid',
     'agentruns/RunDot.tsx': 'the red dot is a run that stopped or failed; the word beside the dot says the same',
-    'agentruns/RunView.tsx': 'the red box is a run that failed, was stopped, hit a limit, or was blocked; the sentence in the box says which',
+    'agentruns/ReasonBox.tsx': 'the red box is a run that failed, was stopped, hit a limit, or was blocked; the sentence in the box says which',
     'schedules/ScheduledPage.tsx': 'a failed run is red beside the word Failed from the schedule copy; Delete is the danger button',
   };
   it('detects the new classes (self-test)', () => {

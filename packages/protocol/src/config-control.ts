@@ -221,12 +221,20 @@ export const ORCH_MCP = {
 
 /** One state per chat, the same four words everywhere (phone, sidebar filter, tools): needs you > working > stopped (ended with an error) > idle. */
 export type ControlChatState = 'needs_you' | 'working' | 'stopped' | 'idle';
-export function controlChatState(status: string, waiting: boolean): ControlChatState {
+export function controlChatState(status: string, waiting: boolean, running = 0): ControlChatState {
   if (waiting || status === 'needs_you') return 'needs_you';
-  if (status === 'working') return 'working';
+  // IDX-1587: `running` = helpers, Workers and background jobs that are verifiably alive now. Leftovers and stale records are never counted in it.
+  if (status === 'working' || ((status === 'idle' || status === 'done') && running > 0)) return 'working';
   if (status === 'error') return 'stopped';
   return 'idle';
 }
+
+/** IDX-1587: what runs inside one chat. `live` counts toward Working; `leftover` (a record nothing confirms) and `stale` (old, no process) never do. */
+export interface ChatRunning { helpers: number; jobs: number; leftover?: number | undefined; stale?: number | undefined }
+export interface ChatRunningFull { helpers: number; jobs: number; leftover: number; stale: number }
+export const NO_RUNNING: ChatRunningFull = { helpers: 0, jobs: 0, leftover: 0, stale: 0 };
+/** A count with every field present (a test or an older wiring may leave the leftover and stale counts out). */
+export const fullRunning = (b: ChatRunning): ChatRunningFull => ({ helpers: b.helpers, jobs: b.jobs, leftover: b.leftover ?? 0, stale: b.stale ?? 0 });
 
 /**
  * Every host setting, and what a CLI may do with it. `change` = the settings switch; `dangerous` = the settings switch AND "Act for me";
@@ -296,13 +304,19 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   tidyEmptyChats: { access: 'change', default: true, help: 'Archive chats that never got a message after they sat idle.' },
   dailyRealCliCheck: { access: 'change', default: false, help: 'Once a day, send one tiny prompt to each installed agent to see that it answers.' },
   usageTracking: { access: 'change', default: true, help: 'Record each reply\'s usage on this Mac.' },
+  usageArchiveCapGb: { access: 'change', default: 20, help: 'Size limit in GB of the archive of agents\' saved chat files kept on this Mac (the archive never deletes; at the limit, new files are not copied).' },
+  usageSignals: { access: 'hidden', default: true, help: '' },
+  usageSignalsNoticeSeen: { access: 'hidden', default: false, help: '' },
   spendAlerts: { access: 'change', default: null, help: 'Alert lines in dollars for accounts billed per token (dayUsd, monthUsd, chatUsd; 0 = off) and atMonthLimit: warn or stop.' },
   trackerBaseUrl: { access: 'change', default: '', help: 'Where tickets live, for Open ticket: an https:// address with {key} for the ticket key.' },
   supervisorOff: { access: 'change', default: [], help: 'Supervisor rules turned off (stuck, failing, loop, budget).' },
   supervisorLimits: { access: 'change', default: null, help: 'Supervisor thresholds per rule (whole numbers).' },
+  runWatchOff: { access: 'change', default: [], help: 'Run watch rules turned off (long, silent, orphan, token, leftover).' },
+  runWatchLimits: { access: 'change', default: null, help: 'Run watch thresholds per rule (whole numbers: long in hours, silent in minutes, token in thousand tokens).' },
+  runWatchPause: { access: 'change', default: false, help: 'Stop a Worker\'s current reply and ask when it passes the token cap.' },
   notifyAttention: { access: 'change', default: true, help: 'Notify when a chat needs you and you are not looking at it.' },
-  notifySound: { access: 'change', default: false, help: 'The notification plays a sound.' },
-  notifyFinished: { access: 'change', /** IDX-1501: off, so a Needs you banner is not lost among finished-reply banners. Only a hand-set true turns it on. */ default: false, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
+  notifySound: { access: 'change', default: true, help: 'The notification plays a sound.' },
+  notifyFinished: { access: 'change', /** IDX-1593: on (a helpful alert, no spend/delete/publish). It never fires for the chat in front of a focused window. Only a hand-set false turns it off. */ default: true, help: 'Also notify when a reply finishes in a chat you are not looking at.' },
   notifyKindApproval: { access: 'change', default: true, help: 'A banner when a chat is waiting for an approval.' },
   notifyKindQuestion: { access: 'change', default: true, help: 'A banner when a chat is waiting for an answer.' },
   notifyKindFailure: { access: 'change', default: true, help: 'A banner when a chat stops with an error.' },
@@ -316,6 +330,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   approvalBypassOffered: { access: 'hidden', default: null, help: '' },
   agentsControlMacApps: { access: 'dangerous', default: false, help: 'Agents may script other Mac apps (osascript).' },
   agentProgressSummaries: { access: 'change', default: true, help: 'A running sub-agent shows a short progress line.' },
+  claudeChrome: { access: 'hidden', default: true, help: '' }, // IDX-1566: browser control; only the Settings switch changes it, never a tool
   shellMode: { access: 'change', default: true, help: '! shell mode in the message box.' },
   composerVim: { access: 'change', default: false, help: 'Vim keys in the message box.' },
   shellModeExplained: { access: 'hidden', default: false, help: '' },
@@ -365,6 +380,7 @@ export const CONTROL_COPY = {
   accountUnusable: 'That account is switched off or not available on this Mac.',
   /** IDX-1411: an agent's message into a chat that may do more than the sender may give. */
   targetNeedsActForMe: `That chat may do more without asking than the default allows. Turn on "${CONTROL_GROUPS.dangerous.label}" in Settings to send to it from here.`,
+  targetMorePermissiveAuto: 'That chat may do more without asking than this chat may hand out. A coordinator sends a note to such a chat only while it answers a message the person wrote. Ask the person to write to you first, or to send it themselves.',
   targetMorePermissive: 'That chat is allowed to do more without asking than this chat may hand out. Ask the person to send it.',
   /** IDX-1420: Antigravity runs in its own terminal and its terms forbid typed prompts from another app. */
   antigravityNoSend: 'Antigravity chats run in their own terminal, and the app never types into them. Open the chat and type there.',

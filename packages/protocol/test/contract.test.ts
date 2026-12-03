@@ -9,7 +9,7 @@ const SPEC_METHODS = [
   'project.list', 'project.create', 'project.createSandbox', 'project.promote', 'project.archive', 'project.open',
   'session.list', 'session.create', 'session.resume', 'session.fork', 'session.rewindPlan', 'session.rewind', 'session.snapshotPlan', 'session.snapshotRestore', 'session.snapshotUndo', 'session.snapshotFileDiff', 'session.lineWhy', 'session.send', 'session.interrupt',
   'session.cancelQueued', 'session.promoteQueued', 'session.takeQueued', 'session.reorderQueued', 'session.takeReturned', 'session.returnToChat', 'session.transcript', 'session.keepChatBranch', 'session.startOver', 'session.startInFolder', 'session.setPhoneAccess', 'session.phoneState', 'session.measured', 'session.terminalChats', 'session.importTerminal', 'claude.defaults', 'codex.check',
-  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.costBar', 'usage.event', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* IDX-972 */ 'usage.activity', 'usage.activityExport', /* ticket 1165 */ 'schedule.list', /* ticket 506 */ 'supervisor.list', /* ticket 540 */ 'usage.timeline', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
+  'diagnostics.info', 'db.status', 'db.backupNow', 'db.setBackupKeep', /* IDX-549 */ 'metrics.week', 'metrics.record', 'usage.status', 'smoke.last', 'usage.daily', 'usage.spend', 'usage.costBar', 'usage.event', /* ticket 1583 */ 'signals.feature', 'signals.pending', 'usage.reset', 'usage.export', /* IDX-747 */ 'usage.recheck', 'usage.samples', 'usage.eaters', /* IDX-1595 */ 'usage.messages.totals', 'usage.messages.activity', 'usage.resets', 'usage.ledgerHealth', /* IDX-972 */ 'usage.activity', 'usage.activityExport', 'usage.macStatus' /* ticket 1526 */, /* ticket 1165 */ 'schedule.list', /* ticket 506 */ 'supervisor.list', /* IDX-1604 */ 'running.list', 'running.stop', 'running.clear', /* ticket 540 */ 'usage.timeline', /* IDX-732 */ 'time.status', 'time.summary', 'time.session', 'time.insights', 'release.event', 'time.presence', 'time.reset', 'time.export',
   'session.answerPermission', 'session.setModel', 'session.setMode', 'session.rename', 'session.archive',
   'terminal.open', 'terminal.write', 'terminal.resize', 'terminal.close',
   'files.tree', 'files.read', 'files.watch', 'files.watchDirs', 'attention.list', 'attention.dismiss',
@@ -43,7 +43,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'otherFiles.ask', 'otherFiles.decide', 'otherFiles.list', 'otherFiles.undo', 'trust.rules', 'trust.removeRule', 'permissions.macos', 'permissions.openPane',
   'approvals.focus', 'approvals.log', 'approvals.alwaysAsk', 'approvals.bypassLog', 'approvals.bypassOffer',
   // IDX-157: chat process lifecycle.
-  'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'project.releaseIdle',
+  'processes.list', 'processes.stop', 'session.release', 'session.liveIds', 'session.runningVersion', 'project.releaseIdle',
   // IDX-624: the phone remote.
   'phone.status', 'phone.configure', 'phone.startPairing', 'phone.cancelPairing', 'phone.revoke', 'phone.unpairAll', 'phone.folders', 'phone.usage',
   // IDX-624 S2: phone alerts.
@@ -51,7 +51,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'phone.alerts.get', 'phone.alerts.set', 'phone.alerts.subscribe', 'phone.alerts.unsubscribe', 'phone.alerts.test',
   'phone.alerts.fcm.get', 'phone.alerts.fcm.subscribe', 'phone.alerts.fcm.unsubscribe',
   'health.summary', 'session.timeline' /* IDX-521 */, 'orchestration.board', 'orchestration.delegate', 'orchestration.stop', 'orchestration.collect' /* IDX-729 */, 'orchestration.bringIn', 'orchestration.note', 'orchestration.stopAll', 'orchestration.rerun', 'orchestration.setLead' /* IDX-1286 */, 'orchestration.waiting', 'orchestration.links' /* IDX-1329 */, 'limitResume.list', 'limitResume.arm', 'limitResume.clear' /* IDX-800 */, 'agentUpdates.get', 'agentUpdates.run', 'agentUpdates.inventory' /* IDX-1113 */, 'acpAgents.list', 'acpAgents.catalog', 'acpAgents.add', 'acpAgents.remove', 'snooze.list', 'snooze.set', 'snooze.wake' /* IDX-698 */, 'chatAgents.list', 'chatAgents.stop' /* IDX-1399 */, 'chatAgents.readLog' /* IDX-1421 */, 'frecency.record', 'frecency.scores', 'frecency.forget' /* IDX-539 */, 'annotate.list', 'annotate.add', 'annotate.resolve', 'annotate.remove' /* IDX-516 */, 'session.recap', 'session.suggest', 'session.mergedPrs' /* IDX-705 */, 'session.result', 'session.results' /* IDX-674 */,
-  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */, 'recall.folders' /* IDX-1405 */,
+  'outside.list', 'outside.preview', 'outside.open', 'outside.hide' /* IDX-716 */, 'recall.search', 'recall.read', 'recall.status', 'recall.rebuild' /* IDX-920 */, 'recall.recent' /* IDX-1165 */, 'recall.folders' /* IDX-1405 */, 'recall.counts' /* IDX-1555 */,
 
   'context.read', 'context.append', 'context.update', 'context.remove', 'context.refresh' /* IDX-460 */,
   'context.pack', 'context.linkFork', 'context.forks' /* IDX-460 A3 */, 'session.handover',
@@ -65,6 +65,7 @@ const ADDED_METHODS = ['account.create', 'account.update', 'account.delete', 'ac
   'memory.page', 'memory.save', 'memory.update', 'memory.remove', 'memory.setEnabled', 'memory.given', 'memory.pending', 'memory.decide', 'memory.importCopy',
   'schedules.list', 'schedules.save', 'schedules.remove', 'schedules.setPaused', 'schedules.runNow' /* IDX-738 */,
   'toolbox.status', 'toolbox.scan', 'toolbox.import', 'toolbox.add', 'toolbox.set', 'toolbox.remove', 'toolbox.probe', 'toolbox.trust', 'toolbox.trustImported', 'toolbox.secretDecide', 'toolbox.preview', 'toolbox.apply', 'toolbox.bridge',
+  'work.list', 'work.get', 'work.counts', 'work.countsByProject', 'work.create', 'work.update', 'work.link', 'work.unlink', 'work.find', 'work.updates', 'master.get', 'master.ensure', 'master.list', 'asks.list', 'asks.note', 'asks.update', 'asks.restore', 'decisions.list', 'decisions.note', 'decisions.remove', 'master.fresh', 'master.rename', // IDX-1587
   'browser.driveResult'];
 const SPEC_EVENTS = ['session.event', 'terminal.data', 'attention.changed', 'project.changed', 'files.changed'];
 

@@ -1,4 +1,5 @@
 import { PRICE_TABLE } from '#config';
+import { withCorrectedCosts } from '@idx/protocol/measured';
 import type { Message } from '../host/rpc';
 
 type Row = (typeof PRICE_TABLE.rows)[number];
@@ -46,7 +47,7 @@ const totalsHit = new WeakMap<Message, { len: number; prev: Message | undefined;
 const hasUsagePart = (m: Message | undefined): boolean => !!m && m.parts.some((p) => p.type === 'usage');
 
 /** Everything this chat's loaded replies used, summed. A reply with a CLI-reported cost keeps it; one without is priced from the table when it can be. */
-export function chatTotals(messages: readonly Message[], now: number): ChatTotals {
+export function chatTotals(messages: readonly Message[], now: number, agent?: string): ChatTotals {
   const head = messages[0];
   const last = messages[messages.length - 1];
   const len = messages.length;
@@ -59,7 +60,7 @@ export function chatTotals(messages: readonly Message[], now: number): ChatTotal
     return hit.totals;
   }
   const t: ChatTotals = { turns: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, estimated: false, reported: false, unpriced: 0, pricedAs: undefined, unpricedModel: undefined };
-  for (const m of messages) {
+  for (const m of withCorrectedCosts(messages, agent)) {
     for (const p of m.parts) {
       if (p.type !== 'usage') continue;
       t.turns += 1;

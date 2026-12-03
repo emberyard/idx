@@ -97,15 +97,20 @@ try {
   facts.nav = await M.eval(`[...document.querySelectorAll('nav[aria-label=Settings] button')].map((b) => b.innerText.trim()).filter((t) => t && !/^Back to /.test(t) && t !== 'Advanced')`);
   const { SETTINGS_LOOK } = await protocolModule('config-settings-look'); // IDX-1433: plain import() cannot resolve its ./x.js neighbours
   facts.settingsChrome = await M.eval(`(() => { const b = document.querySelector('[data-testid=settings-back]'); const name = (b?.getAttribute('aria-label') || '').trim(); return { search: !!document.querySelector('[role=combobox][aria-label="Search settings"], [data-settings-search]'), back: name }; })()`);
-  check('5 Settings lists the one list (SETTINGS_LOOK), with search and Back to Inbox', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_LOOK.items.filter((g) => !g.devOnly).map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Inbox', { nav: facts.nav, ...facts.settingsChrome });
+  check('5 Settings lists the one list (SETTINGS_LOOK), with search and Back to Home', JSON.stringify(facts.nav) === JSON.stringify(SETTINGS_LOOK.items.filter((g) => !g.devOnly).map((g) => g.label)) && facts.settingsChrome.search && facts.settingsChrome.back === 'Back to Home', { nav: facts.nav, ...facts.settingsChrome });
   const visible = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length`);
+  const labels = () => M.eval(`[...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).map((r) => (r.innerText || '').split('\\n')[0].trim())`);
   facts.rowsGeneral = await visible();
+  facts.labelsGeneral = await labels();
   await shot('5-settings-general');
   await M.eval(`window.__idxTest.actions.openSettings('chats')`);
   await sleep(500);
   facts.rowsChats = await visible();
+  facts.labelsChats = await labels();
   await shot('5-settings-chats');
-  check(`5 General + Chats show at most ${SIMPLER.maxVisibleRows} rows before Advanced`, facts.rowsGeneral + facts.rowsChats <= SIMPLER.maxVisibleRows && facts.rowsChats > 0, { general: facts.rowsGeneral, chats: facts.rowsChats });
+  // IDX-1620: since the Settings rework `general` and `chats` open the SAME page (Chats); adding the two counts made one 21-row page read as 42. The budget counts a page once: the distinct pages' rows, by their labels.
+  facts.rowsDistinct = facts.labelsChats.length + facts.labelsGeneral.filter((l) => !facts.labelsChats.includes(l)).length;
+  check(`5 General + Chats show at most ${SIMPLER.maxVisibleRows} rows before Advanced`, facts.rowsDistinct <= SIMPLER.maxVisibleRows && facts.rowsChats > 0, { general: facts.rowsGeneral, chats: facts.rowsChats, distinct: facts.rowsDistinct, labelsGeneral: facts.labelsGeneral, labelsChats: facts.labelsChats });
   const tabLabels = async (section) => {
     await M.eval(`window.__idxTest.actions.openSettings(${JSON.stringify(section)})`);
     await sleep(400);

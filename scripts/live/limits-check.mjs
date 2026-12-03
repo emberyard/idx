@@ -182,9 +182,10 @@ try {
     await M.eval(`window.__idxTest.actions.openSettings('diagnostics')`);
     // IDX-1327 (#1286): Diagnostics is one closed row under About and updates; a link to it opens that row in place.
     await until('Diagnostics open in place', () => M.eval(`document.querySelector('[data-also-toggle="diagnostics"]')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('[data-settings-section="Health"]')`), 10000);
+    await M.eval(`localStorage.setItem('idx.activity.tab', 'limits')`);
     await M.eval(`window.__idxTest.actions.openActivity()`);
-    const d = await until('activity shows the 5-hour window (90% left)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; if (!/90% left/.test(root.innerText ?? '')) { const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '')); if (more && more.getAttribute('aria-expanded') !== 'true') more.click(); } const t = root.innerText ?? ''; return /90% left/.test(t) ? t.replace(/\\s+/g, ' ').slice(0, 400) : null; })()`), 10000).catch(() => null);
-    check('364: Settings ▸ Diagnostics says the last rate-limit event in one line', /90% left/.test(d ?? ''), d);
+    const d = await until('activity shows the 5-hour window (10% used)', () => M.eval(`(() => { const root = document.querySelector('[data-testid="activity-limits"], [data-testid="activity-page"]'); if (!root) return null; const t = (root.innerText ?? '') + ' ' + [...root.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' '); const m = t.replace(/\\s+/g, ' ').match(/5-hour[^%]*10% used/); return m ? m[0] : null; })()`), 10000).catch(() => null);
+    check('364: the Limits tab shows the last rate-limit event: the 5-hour window at 10% used (the weekly one is the headline, the 5-hour one a small bar)', /5-hour[^%]*10% used/.test(d ?? ''), d);
   });
 
   await section('364 account + reset', async () => {
@@ -313,10 +314,11 @@ try {
     await ev(a, { status: 'allowed', rateLimitType: 'seven_day', utilization: 0.42, resetsAt: 3 * 86400 });
     await ev(a, { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.18, resetsAt: 2 * 3600 });
     check('798: at weekly 42% and 5-hour 18% used (58% left) the Activity icon stays calm: no dot, no limit words', (await chip())?.dot === false && !/% left|credit/i.test((await chip())?.name ?? ''), await chip());
+    await M.eval(`localStorage.setItem('idx.activity.tab', 'limits')`);
     await M.eval(`document.querySelector('[data-testid=nav-activity]')?.click()`);
     const win = (id) => `document.querySelector('[data-testid=activity-limits] [data-usage-window=${id}]')`;
-    const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const more = [...root.querySelectorAll('button, a')].find((el) => /more window/.test(el.textContent ?? '') && el.getAttribute('aria-expanded') !== 'true'); if (more) more.click(); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: w.innerText.replace(/\\s+/g, ' '), fiveHour: f.innerText.replace(/\\s+/g, ' '), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
-    check('798: Usage and activity lists the weekly 58% left and the 5-hour 82% left, and never shows a credit', /58% left/.test(panel?.weekly ?? '') && /82% left/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
+    const panel = await until('Activity limits', () => M.eval(`(() => { const root = document.querySelector('[data-testid=activity-limits]'); if (!root) return null; const words = (e) => (e.innerText + ' ' + (e.getAttribute('aria-label') ?? '')).replace(/\\s+/g, ' '); const w = ${win('seven_day')}, f = ${win('five_hour')}; if (!w || !f) return null; return { weekly: words(w), fiveHour: words(f), all: document.querySelector('[data-testid=activity-limits]').innerText.replace(/\\s+/g, ' ').slice(0, 400) }; })()`), 10000).catch(() => null);
+    check('798: Usage and activity lists the weekly 42% used and the 5-hour 18% used, and never shows a credit', /42% used/.test(panel?.weekly ?? '') && /18% used/.test(panel?.fiveHour ?? '') && !/credit/i.test(panel?.all ?? ''), { panel });
   });
 
 } catch (e) {

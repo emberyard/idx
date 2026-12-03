@@ -6,6 +6,7 @@ import { attributeShares, localDay, type ActivityExportParams, type ActivityQuer
 import type { HostSettings, Part } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
 import { exportActivity, queryActivity } from './usage-activity.js';
+import { USAGE_EVENTS_FIXED, usageEventsFixed } from './usage-cost-fixed.js';
 import type { UsageSamples } from './usage-samples.js';
 
 type UsagePart = Extract<Part, { type: 'usage' }>;
@@ -72,13 +73,15 @@ export class UsageLedger {
   /**
    * IDX-747 P5: dollars the CLIs reported on METERED accounts today and this calendar month, and for one chat. Turns that reported
    * no cost (NULL) add nothing; a plan account (metered 0 or unknown) never counts. Reads the ledger even when recording is off.
+   * IDX-1519: each reply counts once. The rows read are the corrected ones (`usage-cost-fixed.ts`, the shared cost rule), so a chat that was
+   * resumed is not charged its whole history again and the alert line is not crossed by a figure that was never spent.
    */
   spend(sessionId?: string): { dayUsd: number; monthUsd: number; chatUsd: number | null } {
     const now = this.d.now();
     const day = localDay(now);
     const monthPrefix = `${day.slice(0, 7)}-`;
     const sum = (where: string, ...args: (string | number)[]): number => {
-      const r = this.d.db.prepare(`SELECT COALESCE(SUM(cost_usd), 0) AS v FROM usage_events WHERE kind = 'turn' AND metered = 1 AND cost_usd IS NOT NULL AND ${where}`).get(...args) as { v: number };
+      const r = this.d.db.prepare(`SELECT COALESCE(SUM(cost_usd), 0) AS v FROM ${USAGE_EVENTS_FIXED} WHERE kind = 'turn' AND metered = 1 AND cost_usd IS NOT NULL AND ${where}`).get(...args) as { v: number };
       return r.v;
     };
     return {
@@ -113,6 +116,17 @@ export class UsageLedger {
     };
   }
 
+  /**
+   * IDX-1519: the whole chat's cost so far from the ledger, each reply counted once (the shared cost rule), over every account kind.
+   * Null = the chat has ledger rows but none reported a cost; undefined = the ledger holds no turn of this chat (recording off, or none yet).
+   * The Supervisor's budget rule reads this.
+   */
+  chatCost(sessionId: string): number | null | undefined {
+    const r = this.d.db.prepare(`SELECT COUNT(*) AS n, SUM(cost_usd) AS usd FROM ${usageEventsFixed(sessionId)} WHERE kind = 'turn' AND session_id = ?`).get(sessionId) as { n: number; usd: number | null };
+    if (r.n === 0) return undefined;
+    return typeof r.usd === 'number' && r.usd > 0 ? Math.round(r.usd * 1e6) / 1e6 : null;
+  }
+
   status(): UsageStatus {
     const r = this.d.db.prepare('SELECT COUNT(*) AS n, MIN(day) AS since FROM usage_events').get() as { n: number; since: string | null };
     return { enabled: this.enabled(), rows: r.n, since: r.since };
@@ -136,7 +150,7 @@ export class UsageLedger {
   activity(q: ActivityQuery): ActivityResult { return queryActivity(this.d.db, q, this.d.now()); }
 
   /** IDX-972: the same rows as CSV or JSON in the Downloads folder. */
-  exportActivity(p: ActivityExportParams): { path: string; rows: number } { return exportActivity(this.d.db, p.query, p.format, p.filterText, this.d.exportDir(), this.d.now()); }
+  exportActivity(p: ActivityExportParams, run?: (q: ActivityQuery) => ActivityResult): { path: string; rows: number } { return exportActivity(this.d.db, p.query, p.format, p.filterText, this.d.exportDir(), this.d.now(), run); }
 
   /** Deletes every row (recording stays as the switch has it). */
   reset(): number { return this.d.db.prepare('DELETE FROM usage_events').run().changes; }

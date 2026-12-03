@@ -90,16 +90,17 @@ describe('park in the sidebar', () => {
     const { user, client } = renderWithIdx(<Sidebar />, { state: state(sessions) });
     expect(rows()).toEqual(['a', 'b', 'c']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    await screen.findByRole('textbox', { name: 'Actions for this chat' }, { timeout: 15_000 });
+    expect(screen.queryByRole('option', { name: PUT_AWAY.copy.menu })).toBeNull();
     expect(client.calls.some((c) => c.method === 'snooze.set')).toBe(false);
-    fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Actions for this chat' }), { key: 'Escape' });
     act(() => { parkChats(['b']); });
     expect(screen.queryByRole('button', { name: PUT_AWAY.copy.row(1) })).toBeNull();
     expect(rows()).toEqual(['a', 'c', 'b']);
     fireEvent.contextMenu(screen.getByRole('button', { name: /Chat b/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: PUT_AWAY.copy.back }));
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    await user.click(await screen.findByRole('option', { name: PUT_AWAY.copy.back }));
     expect(usePrefs.getState().parked.b).toBeUndefined();
     expect(rows()).toEqual(['a', 'b', 'c']);
   });
@@ -108,8 +109,7 @@ describe('park in the sidebar', () => {
     const sessions = { a: s('a', { status: 'working' }), b: s('b', { status: 'needs_you' }) };
     renderWithIdx(<Sidebar />, { state: state(sessions, { attention: [makeAttention({ sessionId: 'b', projectId: 'p1', kind: 'permission' })] }) });
     fireEvent.contextMenu(screen.getAllByRole('button', { name: /Chat a/ }).find((x) => x.parentElement?.hasAttribute('data-chat-row'))!);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.menu })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: PUT_AWAY.copy.back })).toBeNull(); // nothing to bring back; Archive is the one way out
     fireEvent.keyDown(screen.getByRole('menu', { name: 'Chat actions' }), { key: 'Escape' });
     // Design v5: the chat that waits keeps its project row and wears the amber dot.
     expect(document.querySelector('[data-chat-row="b"] [data-row-mark-kind="needs"]')).not.toBeNull();

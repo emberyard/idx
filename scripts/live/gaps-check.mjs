@@ -73,15 +73,16 @@ try {
   // IDX-1518: Activity is a worded row at the top of the sidebar (an amber dot at its end only while an account has under 30% left); the footer has no
   // Activity icon. The readout itself (every window, its reset time, when it was checked) is the Limits region of the Activity page.
   const USAGE_ICON = '[aria-label=Sidebar] [data-testid=nav-activity]';
-  const LIMIT_CARD = '[data-testid=activity-limit-card]';
-  const openActivityPage = async () => { await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
-  // The card leads with the tightest window; the others sit behind "N more window(s)".
-  const openAllWindows = async () => { await M.eval(`(() => { const t = [...document.querySelectorAll('${LIMIT_CARD} button')].find((b) => /more windows?$/.test((b.innerText || '').trim())); if (t) t.click(); })()`); await until('all windows', () => M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`), 3000).catch(() => null); return q(LIMIT_CARD); };
+  const LIMIT_CARD = '[data-testid=limits-row]';
+  const openActivityPage = async () => { await M.eval(`localStorage.setItem('idx.activity.tab', 'limits')`); await M.eval(`document.querySelector(${JSON.stringify(USAGE_ICON)})?.click()`); return until('Activity limits', () => q(LIMIT_CARD), 8000).catch(() => null); };
+  // The row leads with the tightest window; the others are small bars in the same row.
+  // ticket 1602: one row per account; the tightest window is its bar, the others are small bars whose words are their aria-label. The text read is the row plus those words.
+  const openAllWindows = async () => M.eval(`(() => { const r = document.querySelector('${LIMIT_CARD}'); if (!r) return null; return (r.innerText + ' ' + [...r.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ')).replace(/\\s+/g, ' '); })()`);
   const q = (sel) => M.eval(`document.querySelector(${JSON.stringify(sel)})?.innerText.replace(/\\s+/g, ' ') ?? null`);
 
   /** Each section stands alone (own chat, back at the chat list first) and a failure in one never hides the next. */
   const clog = () => readFileSync(join(DIR, 'fake-claude.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  // Settings covers the window (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
+  // Settings is a page in the content area, beside the sidebar (its way back is settings-back); Activity is a page whose way back is the sidebar's chat rows.
   const leaveSettings = async () => {
     if (await M.eval(`!!document.querySelector('[data-settings-page]')`)) {
       await M.eval(`document.querySelector('[data-testid=settings-back]')?.click()`);
@@ -104,8 +105,10 @@ try {
   await calm(a);
   check('198: the composer still has no usage chip once the CLI reported (the number lives on the strip)', (await q('form[aria-label=Composer] [data-testid=plan-usage]')) === null);
   // IDX-1259: the readout is the Limits region of the Activity page (the sidebar footer keeps only the usage icon). It shows the 5-hour window at 14% left (86% used), the fullest; no strip, no composer chip.
-  const card754 = await openActivityPage();
-  check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /14% left/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
+  await openActivityPage();
+  // ticket 1602: the table lists every account (higher plans first), so the first row is not necessarily this chat's. Read the Claude account's own row, with its small-bar words.
+  const card754 = await M.eval(`(() => { const r = document.querySelector('${LIMIT_CARD}[data-account=personal]') ?? [...document.querySelectorAll('${LIMIT_CARD}')].find((x) => /5-hour|Weekly/i.test(x.innerText + (x.querySelector('[data-usage-window]')?.getAttribute('aria-label') ?? ''))); if (!r) return null; return (r.innerText + ' ' + [...r.querySelectorAll('[data-usage-window][aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ')).replace(/\\s+/g, ' '); })()`);
+  check('198: the usage readout shows the tightest window the agent reported (5-hour 14% left)', /5-hour/i.test(card754 ?? '') && /86% used/.test(card754 ?? '') && (await q('[data-testid=sidebar-usage]')) === null && (await q('[data-testid=usage-strip]')) === null, card754);
   await openChat(a.id);
   check('198: a chat that opens already over the warning line does not repeat it above the composer', (await q('[data-testid=usage-warning]')) === null);
   await send(a, '!usage:reached');
@@ -161,15 +164,15 @@ try {
   check('626: the usage readout is the Activity icon in the sidebar foot, not a top row (no text readout, no strip)', await M.eval(`(() => { const s = document.querySelector(${JSON.stringify(USAGE_ICON)})?.getBoundingClientRect(); const foot = document.querySelector('[aria-label=Sidebar] [data-testid=sidebar-footer]'); return !!s && s.height > 0 && s.width > 20 && !!foot && !!foot.querySelector('[data-testid=nav-activity]') && !document.querySelector('[aria-label=Sidebar] [data-kit=row] [data-testid=nav-activity]') && !document.querySelector('[data-testid=sidebar-usage], [data-testid=usage-strip]'); })()`));
   await openActivityPage();
   const panel = await openAllWindows();
-  check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => /Resets/.test(li.innerText))`), panel);
+  check('626: the readout shows when the windows reset', await M.eval(`!![...document.querySelectorAll('${LIMIT_CARD} [data-usage-window]')].some((li) => li.closest('[data-testid=limits-row]')?.querySelector('[data-testid=limits-resets]')?.innerText.trim() !== '')`), panel);
   const both = (panel ?? '').replace(/\s+/g, ' ');
-  check('626: the readout lists the 5-hour 14% left and the weekly 60% left, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /14% left/.test(both) && /60% left/.test(both) && /Resets/.test(both), { both });
+  check('626: the readout lists the 5-hour 86% used and the weekly 40% used, each with its reset', await M.eval(`!!document.querySelector('${LIMIT_CARD} [data-usage-window=five_hour]') && !!document.querySelector('${LIMIT_CARD} [data-usage-window=seven_day]')`) && /86% used/.test(both) && /40% used/.test(both), { both });
   check('626: the readout is inside the window', await M.eval(`(() => { const p = document.querySelector('${LIMIT_CARD}'); const r = p?.getBoundingClientRect(); return !!p && !!r && r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1; })()`));
   // The readout is what the agent last reported: leaving the page and coming back must keep the figures, never show 0.
   await openChat(a.id);
   await openActivityPage();
   const after = (await openAllWindows()) ?? '';
-  check('747: reopening the readout with no reader keeps the last figures (14% and 60% left, never 100% left)', /14% left/.test(after) && /60% left/.test(after) && !/\b100% left/.test(after), after);
+  check('747: reopening the readout with no reader keeps the last figures (86% and 40% used, never 100% used)', /86% used/.test(after) && /40% used/.test(after) && !/\b100% used/.test(after), after);
   await openChat(a.id);
   // Where the old strip lived is still a stored choice: no value draws a strip or a text readout in the sidebar, and the footer icon stays.
   const setWhere = async (where) => {
@@ -289,8 +292,8 @@ try {
   check('201: a connected server shows its tools', await M.eval(`/create_issue, list_prs/.test(${mcpRow('github')}?.innerText)`));
   const mcpReconnect = async (name) => {
     await M.eval(`(() => { const r = ${mcpRow(name)}; const b = r && [...r.querySelectorAll('button')].find((x) => /: more$/.test(x.getAttribute('aria-label') || '')); b?.click(); return !!b; })()`);
-    await until(`${name} menu`, () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => /^Reconnect/.test(e.innerText.trim()))`), 4000);
-    await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /^Reconnect/.test(e.innerText.trim()))?.click()`);
+    await until(`${name} menu`, () => M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => /^Reconnect/.test(e.innerText.trim()))`), 4000);
+    await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /^Reconnect/.test(e.innerText.trim()))?.click()`);
   };
   await mcpReconnect('figma');
   check('201: Reconnect turns the failed server connected (the CLI got mcp_reconnect)', await until('figma connected', async () => (await mcpState('figma')) === 'connected', 8000).catch(() => false) && clog().some((e) => e.event === 'mcp_reconnect' && e.name === 'figma'));
@@ -306,11 +309,11 @@ try {
   // ticket 632: one way into the chat menu (⋯); Tool servers sits under More ▸ and shows only while the chat runs.
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
   // IDX-1225 (#1081) renamed the row; read it from the word list (MCP.copy.menuEntry).
   const mcpEntry = JSON.stringify(MCP.copy.menuEntry);
-  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
+  check(`201: the chat menu ▸ More has "${MCP.copy.menuEntry}"`, await until('MCP menu entry', () => M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((e) => e.innerText.includes(${mcpEntry}))`), 6000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.includes(${mcpEntry}))?.click()`);
   check('201: it opens a dialog with the same list', await until('dialog list', () => M.eval(`!!document.querySelector('[role=dialog] [data-mcp-server=github]')`), 6000).catch(() => false));
   });
 
@@ -320,11 +323,11 @@ try {
   await openChat(c.id);
   // IDX-1266: effort lives in the one model picker (the options column follows the model); the chip names the level once one is set.
   await M.eval(`document.querySelector('[data-picker=model]').click()`);
-  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]').length || null`), 15000).catch(() => null);
+  const effortChip = await until('effort options', () => M.eval(`document.querySelectorAll('[data-model-tray] [data-effort-panel] [role=radio]').length || null`), 15000).catch(() => null);
   check('202: the picker shows effort for the model the CLI says supports it', !!effortChip, effortChip ?? await M.eval(`({ tray: !!document.querySelector('[data-model-tray]'), head: document.body.innerText.slice(0, 160).replace(/\\s+/g, ' ') })`));
-  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].map((e) => e.innerText.split('\\n')[0].trim())`);
+  const levels = await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-effort-panel] [role=radio]')].map((e) => e.innerText.split('\\n')[0].trim())`);
   check('202: it lists only the levels the CLI listed (no Extra high; Default is its own button once an effort is set)', JSON.stringify(levels) === JSON.stringify(['Low', 'Medium', 'High', 'Max']), levels);
-  await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-switch-options] [role=radio]')].find((e) => /^High/.test(e.innerText.trim()))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[data-model-tray] [data-effort-panel] [role=radio]')].find((e) => /^High/.test(e.innerText.trim()))?.click()`);
   const applied = await until('apply_flag_settings', () => clog().find((e) => e.event === 'apply_flag_settings' && e.settings?.effortLevel === 'high'), 8000).catch(() => null);
   check('202: High went to the running CLI as apply_flag_settings effortLevel (session only)', !!applied, applied);
   const chipNow = await until('chip says High', async () => { const t = await M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? ''`); return /High$/.test(t) ? t : null; }, 4000).catch(() => M.eval(`document.querySelector('[data-picker=model]')?.innerText ?? null`));
@@ -337,7 +340,7 @@ try {
   check('202: the chat menu has no Fast mode / Output style rows', !(await M.eval(`[...document.querySelectorAll('[role=menu] [role^=menuitem]')].some((e) => /Fast mode|Output style/.test(e.innerText))`)));
   await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(300);
   // v5: the sliders chip left the message box row; the chat's options open from the "+" menu.
-  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover 2', () => M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]')`), 4000);
   check('202: Chat settings has Fast mode and Output style', await M.eval(`!!document.querySelector('[data-testid=chat-setting-fast]') && !!document.querySelector('[data-testid=chat-setting-style]')`));
   const fastRow = await M.eval(`document.querySelector('[data-testid=chat-setting-fast]')?.innerText ?? ''`);
@@ -373,7 +376,7 @@ try {
   await send(c, 'settings check'); await calm(c);
   const chipThere = await until('plus menu button', () => M.eval(`!!document.querySelector('[data-plus]')`), 8000).catch(() => false);
   check('504: the composer has the one "+" menu that opens Chat options', chipThere);
-  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
+  await M.eval(`document.querySelector('[data-plus]').click()`); await until('plus menu', () => M.eval(`!![...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))`), 4000); await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => /Chat options/.test(e.innerText))?.click()`);
   await until('settings popover', () => M.eval(`!!document.querySelector('[data-testid=chat-settings-popover]')`), 4000);
   const ids = await M.eval(`[...document.querySelectorAll('[data-testid=chat-settings-popover] [data-testid^=chat-setting-]')].map((e) => e.dataset.testid.replace('chat-setting-', ''))`);
   // ticket 793: Remember for this project left the mode menu and sits with the other chat settings.
@@ -397,8 +400,8 @@ try {
   check('200: a waited-on task gets no header chip (one count: work left running)', await hold('no running badge', async () => (await q('[data-testid=running-badge]')) === null, 1500), await q('[data-testid=running-badge]'));
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]').click()`);
   await sleep(300);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
+  check('200: the chat menu ▸ More offers Background jobs…', await until('background jobs item', () => M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Background jobs')); if (r) r.click(); return !!r; })()`), 4000).catch(() => false));
   await until('tray', () => M.eval(`!!document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"] [data-task=bg1]')`), 5000);
   check(`200: listed under "${TASKS_CHIP.inTurn}"`, await M.eval(`(document.querySelector('[role=dialog][aria-label="Jobs and sub-agents of this chat"]')?.innerText ?? '').includes(${JSON.stringify(TASKS_CHIP.inTurn)})`));
   check('200: the foreground task offers "Move to the background"', await M.eval(`!![...document.querySelectorAll('[data-task=bg1] button')].find((b) => /to the background/.test(b.getAttribute('aria-label') ?? ''))`));
@@ -416,10 +419,10 @@ try {
   await calm(k);
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await until('chat menu', () => M.eval(`!!document.querySelector('[role=menuitem]')`), 4000);
-  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].find((x) => x.innerText.trim().startsWith('More'))?.click()`);
-  const chk = await until('to-do row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem]')].find((x) => /^To-do /.test(x.innerText.trim())); return e ? e.innerText.trim() : null; })()`), 6000).catch(() => null);
+  await M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim().startsWith('All actions'))?.click()`);
+  const chk = await until('to-do row', () => M.eval(`(() => { const e = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^To-do /.test(x.innerText.trim())); return e ? e.innerText.trim() : null; })()`), 6000).catch(() => null);
   check('243: the chat menu shows the checklist progress "To-do 1 of 2"', chk === 'To-do 1 of 2', chk);
-  await M.eval(`[...document.querySelectorAll('[role=menuitem]')].find((x) => /^To-do /.test(x.innerText.trim()))?.click()`);
+  await M.eval(`[...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => /^To-do /.test(x.innerText.trim()))?.click()`);
   const listText = await until('checklist list', () => q('[data-testid=todos-view]'), 6000).catch(() => null);
   check('243: its list says each item and its status in words, with the item in hand working', !!listText && /Read the code/.test(listText) && /Fixing the bug/.test(listText) && /Working on it|Done|To do/.test(listText), listText);
   await pressKey('Escape', 'Escape', 27);

@@ -3,6 +3,7 @@ import { Tooltip } from '../ui/Tooltip';
 import { ArrowDown } from 'lucide-react';
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '../ui';
+import { createPinWriter } from './pinWriter';
 
 const nearBottom = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight <= RENDERER.followLatestPx;
 
@@ -41,16 +42,36 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(false);
 
-  /** Programmatic scroll to the end; recorded so the scroll event it causes is not read as the reader. */
+  /**
+   * ticket 1606: the ONE writer of the bottom pin (`pinWriter.ts`). Every trigger asks;  it writes at once, never when already at
+   * the bottom, and never against the reader's own wheel / touch / key. The scroll event a write causes is not read as the reader (lastTop).
+   */
+  /** True only while the write below runs (an environment that fires the scroll event at once must not read it as the reader). */
   const pinning = useRef(false);
-  const pin = useCallback((el: HTMLElement) => {
-    pinning.current = true;
-    const height = el.scrollHeight;
-    el.scrollTop = height;
-    lastTop.current = el.scrollTop;
-    lastHeight.current = height;
-    pinning.current = false;
+  const writer = useRef<ReturnType<typeof createPinWriter> | null>(null);
+  const writerEl = useRef<HTMLElement | null>(null);
+  const pinWriter = useCallback((el: HTMLElement) => {
+    if (writer.current && writerEl.current === el) return writer.current;
+    writer.current?.dispose();
+    writerEl.current = el;
+    let seenHeight = 0;
+    writer.current = createPinWriter({
+      distance: () => { seenHeight = el.scrollHeight; return seenHeight - el.clientHeight - el.scrollTop; },
+      write: () => {
+        pinning.current = true;
+        el.scrollTop = seenHeight;
+        lastTop.current = el.scrollTop;
+        lastHeight.current = seenHeight;
+        pinning.current = false;
+      },
+      now: () => performance.now(),
+      later: (fn, ms) => { const id = window.setTimeout(fn, ms); return () => window.clearTimeout(id); },
+    }, RENDERER.pinQuietMs);
+    return writer.current;
   }, []);
+  const pin = useCallback((el: HTMLElement) => { pinWriter(el).request(); }, [pinWriter]);
+  /** Explicit jump (the button, a send, a restore): at once. */
+  const pinNow = useCallback((el: HTMLElement) => { pinWriter(el).force(); }, [pinWriter]);
   /**
    * Idle: pin before paint. The "not saving this chat" note is appended after the result, and waiting a
    * frame left that note below the fold on the paint the check sampled.
@@ -88,7 +109,6 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
-      // The assignment in `pin` fires this before lastTop is the only record. That event is not the reader.
       if (pinning.current) return;
       const top = el.scrollTop;
       const height = el.scrollHeight;
@@ -139,6 +159,10 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     };
     const captureSoon = () => { if (!anchorFrame) anchorFrame = requestAnimationFrame(capture); };
     el.addEventListener('scroll', onScroll, { passive: true });
+    // The reader moving the view (the pin waits for them to stop).
+    const onInput = () => pinWriter(el).input();
+    const inputs = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+    for (const t of inputs) el.addEventListener(t, onInput, { passive: true });
     // Off the transcript: flipping its block size must not change the chat's scroll height.
     const probe = document.createElement('div');
     probe.dataset.pinProbe = '';
@@ -171,6 +195,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
     }
     return () => {
       el.removeEventListener('scroll', onScroll);
+      for (const t of inputs) el.removeEventListener(t, onInput);
+      writer.current?.dispose(); writer.current = null; writerEl.current = null;
       if (anchorFrame) cancelAnimationFrame(anchorFrame);
       ro?.disconnect();
       observer.current = null;
@@ -178,7 +204,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
       probe.remove();
       if (probeRef.current === probe) probeRef.current = null;
     };
-  }, [ref, resetKey, pin, armProbe]);
+  }, [ref, resetKey, pin, armProbe, pinWriter]);
 
   useLayoutEffect(() => {
     keyRef.current = resetKey;
@@ -220,11 +246,11 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   const jump = useCallback(() => {
     const el = ref.current;
     if (!el) return;
-    pin(el);
+    pinNow(el);
     following.current = true;
     setAtBottom(true);
     setUnseen(false);
-  }, [ref, pin]);
+  }, [ref, pinNow]);
 
   // A chat switch starts the count again (the new chat's own total is its baseline).
   const countKey = useRef(resetKey);
@@ -232,11 +258,14 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
   return { showJump: !atBottom && (working || unseen), jump, newCount: atBottom ? 0 : Math.max(0, arrivals - seenArrivals.current) };
 }
 
-/** "↓ Latest": pinned to the bottom edge of the scroller without taking any room in the transcript. */
+/**
+ * "↓ Latest": its OWN band under the transcript (ticket 1599: it used to float over the last lines of text). The band takes its height from the
+ * thread's column, so the transcript above is a little shorter while it shows and no line is ever under the pill.
+ */
 export function JumpToLatest({ onJump, count = 0 }: { onJump: () => void; /** Messages that arrived since the reader scrolled away. */ count?: number }) {
   return (
-    <div className="pointer-events-none sticky bottom-0 h-0">
-      <div className="absolute inset-x-0 bottom-3 flex justify-center">
+    <div data-jump-band className="pointer-events-none flex h-10 shrink-0 items-center justify-center">
+      <div className="flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">
           <ArrowDown aria-hidden />Latest
           {count > 0 ? <span data-jump-count className="tabular-nums text-muted-foreground">{`\u00b7 ${JUMP_LATEST.newCount(count)}`}</span> : null}

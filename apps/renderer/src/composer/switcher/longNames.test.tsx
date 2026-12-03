@@ -104,5 +104,5 @@ describe('IDX-1370 long model names', () => {
     expect(rows.length).toBeLessThan(MANY.length);
     // jsdom is far slower than the app; this only guards against a runaway (seconds per key).
     expect(ms).toBeLessThan(15_000);
-  });
+  }, 30_000); // ticket 1573: opening every agent's group draws more rows than the one list did; this is a runaway guard, not a speed target
 });

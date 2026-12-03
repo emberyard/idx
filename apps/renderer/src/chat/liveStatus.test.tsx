@@ -10,6 +10,9 @@ import { renderWithIdx } from '../test/render';
 import { LiveStatusLine } from './LiveStatusLine';
 import { Transcript } from './Transcript';
 import { liveStatus, liveStatusText, quietLevel, type LiveStatusInput } from './liveStatus';
+import { plainMcpStep } from '@idx/protocol/job-failure';
+import { liveStepText } from './ToolStep';
+import type { ToolCall } from './timeline';
 import { FollowContext } from './follow';
 import { buildTimeline, type TaskPart } from './timeline';
 
@@ -100,7 +103,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'a' }, T + 1000), result('b1', T + 2000), use('r1', 'Read', { file_path: '/x/y.ts' }, T + 3000)];
     expect(liveStatus(input(msgs))?.step).toMatch(/^Read/);
   });
-  it('parallel sub-agents: Waiting for N agents, counted from the ones that run', () => {
+  it('parallel sub-agents: the live line says Working (the status line above the box counts them)', () => {
     const msgs = [prompt,
       makeMessage({ id: 'a-1', sessionId: 's1', role: 'assistant', ts: T + 1000, parts: [
         { type: 'tool_use', id: 'ag1', name: 'Agent', input: { description: 'one', subagent_type: 'Explore' } },
@@ -109,7 +112,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
       result('ag3', T + 5000)];
     const s = liveStatus(input(msgs))!;
     expect(s.kind).toBe('agents');
-    expect(s.label).toBe(LIVE_STATUS.copy.agents(2));
+    expect(s.label).toBe(LIVE_STATUS.copy.working); // ticket 1599: the status line above the box counts the helpers; this line only says Working
     expect(s.since).toBe(T + 1000);
   });
   it('ticket 518: one running sub-agent names what it is doing; several say how many steps failed', () => {
@@ -338,5 +341,43 @@ describe('the running step shows once', () => {
     expect(document.querySelectorAll('[data-testid="live-status"]')).toHaveLength(1);
     expect(document.querySelectorAll('[data-live-clock]')).toHaveLength(1);
     expect(head.textContent).not.toMatch(/Working|Running/);
+  });
+});
+
+describe('IDX-1605 a live turn always shows what it is doing, with a running clock', () => {
+  const thought = makeMessage({ id: 'a-th', sessionId: 's1', role: 'assistant', parts: [{ type: 'thinking', text: 'checking the window' }], ts: T + 1000 });
+  it('a turn whose only output so far is a thought reads Thinking with a clock', () => {
+    const s = liveStatus(input([prompt, thought]))!;
+    expect(s.kind).toBe('thinking');
+    expect(s.since).not.toBeNull();
+    expect(liveStatusText(s, 'normal', T + 43_000)).toMatch(/^Thinking.* · \d/);
+  });
+  it('the clock does not depend on the host having spoken', () => {
+    const s = liveStatus(input([prompt, thought], { lastSignalAt: undefined }))!;
+    expect(s.since).toBe(T);
+    // A working chat with no live work row (its last row is a finished reply) still runs a clock from the person's message.
+    const noWork = liveStatus(input([prompt, makeMessage({ id: 'a-x', sessionId: 's1', role: 'assistant', parts: [{ type: 'text', text: 'ok' }], ts: T + 2000 })], { lastSignalAt: undefined }))!;
+    expect(noWork.since).not.toBeNull();
+  });
+  it('a chat that is not working (a turn cut by a restart) shows no working line: the restart row says so instead', () => {
+    expect(liveStatus(input([prompt, thought], { status: 'idle' }))).toBeNull();
+  });
+});
+
+const toolCall = (name: string): ToolCall => ({ id: 'm1', name, input: { chatId: '13ee0000-aaaa', timeoutSec: 120 }, output: null, isError: false } as unknown as ToolCall);
+
+describe('IDX-1627 no raw tool name reaches a row', () => {
+  const names = ['mcp__idx__idx_chat_wait', 'mcp__idx__idx_chat_send', 'mcp__yantra__task_create', 'mcp__some-server__do_the_thing'];
+  it.each(names)('the working line, the step title and the folded step say %s in words', (name) => {
+    const msgs = [prompt, use('m1', name, { chatId: '13ee0000-aaaa', timeoutSec: 120 }, T + 1000)];
+    const s = liveStatus(input(msgs))!;
+    for (const text of [liveStatusText(s, 'normal', T + 43_000), liveStatusText(s, 'summary', T + 43_000), s.step ?? '', s.stepShort ?? '', liveStepText(toolCall(name))]) {
+      expect(text).not.toMatch(/mcp__|idx_chat|chatId|13ee|timeoutSec/);
+    }
+    expect(s.step).toBe(plainMcpStep(name));
+  });
+  it('the wait tool reads "Waiting for a chat to finish" on the working line', () => {
+    const s = liveStatus(input([prompt, use('m1', 'mcp__idx__idx_chat_wait', { chatId: '13ee', timeoutSec: 120 }, T + 1000)]))!;
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Waiting for a chat to finish · 42s');
   });
 });

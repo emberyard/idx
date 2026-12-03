@@ -28,8 +28,10 @@ import { AgentPresence, type PresenceAgent } from './profiles/agent-presence.js'
 import { ProfileService } from './profiles/profile-service.js';
 import { AccountService, type AccountProbe, type AccountServiceDeps, type EnvRun, type FetchFn } from './accounts/account-service.js';
 import { watchOpenCodeConfig } from '@idx/adapter-opencode';
-import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE } from '@idx/protocol/config';
+import { ACCOUNTS, CLAUDE_CLI, HOST_MAC_NAME_TIMEOUT_MS, KEEP_AWAKE, OUTSIDE_CHATS } from '@idx/protocol/config';
+import { RECALL } from '@idx/protocol/config-recall';
 import { AccountMetaStore } from './accounts/account-meta.js';
+import { CostRepair } from './usage/cost-repair.js';
 import { read as readAgyUsage } from './usage-readers/agy.js';
 import { cursorSessionHttp, read as readCursorUsage, readCursorKeychain } from './usage-readers/cursor.js';
 import { read as readGrokUsage } from './usage-readers/grok.js';
@@ -87,10 +89,24 @@ import { UsageTimelineService } from './usage/usage-timeline.js';
 import { USAGE_TIMELINE } from '@idx/protocol/config-usage-timeline';
 import { UsageSamples } from './usage/usage-samples.js';
 import { UsageMonitor } from './usage/usage-monitor.js';
+import { MessageLedger } from './usage/message-ledger.js';
+import { LiveRecorder } from './usage/live-record.js';
+import { UsageResets } from './usage/usage-resets.js';
+import { FileScan } from './usage/file-scan.js';
+import { FileArchive } from './usage/file-archive.js';
+import { LastingUsage } from './usage/lasting-usage.js';
+import { UsageRollup } from './usage/usage-rollup.js';
+import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
+import { RUN_WATCH } from '@idx/protocol/config-run-watch';
+import { RunWatchService, readTokens } from './runwatch/run-watch-service.js';
 import { RealSmokeScheduler, SmokeStore, runRealSmoke } from './smoke/real-smoke.js';
 import { TimeLedger } from './time/time-ledger.js';
+import { SignalsService, type SignalsSender } from './signals/signals-service.js';
+import { postSignals } from './signals/signals-send.js';
+import { macProductVersion } from './signals/signals-machine.js';
+import { SIGNALS } from '@idx/protocol/config-signals';
 import { MacPresence } from './phone/mac-presence.js';
 import { DiagHistory } from './time/history.js';
 import { ProjectCardService } from './projects/project-cards-service.js';
@@ -127,6 +143,12 @@ import { ContextChanges } from './context/context-changes.js';
 import { answerContextReview } from './context/context-review.js';
 import { ContextIntelService } from './sync/context-intel-service.js';
 import { SnoozeService } from './snooze/snooze-service.js';
+import { WorkService, type WorkNeed } from './work/work-service.js';
+import { adoptMasterWorker, MasterService } from './work/master-service.js';
+import { AsksService } from './work/asks-service.js';
+import { MasterFresh } from './work/master-fresh.js';
+import { MASTER_FRESH } from '@idx/protocol/config-master-memory';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { LimitContinueService } from './sessions/limit-continue.js';
 import { LimitResumeService } from './sessions/resume-at-reset.js';
 import { AgentUpdatesService } from './agent-updates/agent-updates-service.js';
@@ -144,12 +166,17 @@ import { FrecencyService } from './frecency/frecency-service.js';
 import { LessonsService } from './lessons/lessons-service.js';
 import { OutsideChatsService, providerIds as outsideProviderIds } from './outside/outside-service.js';
 import { RecallService } from './recall/recall-service.js';
+import { MacActivityIndex } from './usage/mac-index.js';
+import { warmFixedEvents } from './usage/usage-cost-cache.js';
+import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
+import { recallHomes as defaultRecallHomes } from './recall/sources.js';
+import { samePlace } from './accounts/account-folders.js';
 import type { RecallHomes } from './recall/sources.js';
 import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -300,6 +327,10 @@ export interface StartHostOptions {
   phoneAdvertise?: boolean | undefined;
   /** IDX-1364 (tests): this host's channel for its default phone port, and a Nightly channel folder (serves the Nightly phone updates). */
   phoneChannel?: { channel: 'stable' | 'nightly' | 'dev'; nightlyDir?: string | undefined } | undefined;
+  /** Ticket 1583 tests: a stand-in sender (no real request ever leaves a test) and an environment, so each off switch can be driven. */
+  /** IDX-1601: the second-thread stall watch (names what held the thread; writes to `host.jsonl`). Default on, except under vitest. `blockedMs` / `pollMs` shorten it for a test. */
+  loopWatch?: boolean | { blockedMs?: number; pollMs?: number } | undefined;
+  signals?: { send?: SignalsSender; env?: Record<string, string | undefined>; channel?: 'stable' | 'nightly' | 'dev'; fakeDriver?: boolean; timers?: boolean } | undefined;
   /** IDX-1362: phone access for a Mac that never switched it. Default on, except under vitest or with `ENV_PHONE_DEFAULT_OFF=1`. */
   phoneDefaultOn?: boolean | undefined;
   /** IDX-1356 (tests): a stand-in advertiser, the Mac's name, the service type and a shorter request life for the find pairing. */
@@ -327,6 +358,8 @@ export interface HostContext {
   readonly usage: UsageLedger;
   /** IDX-732: the time ledger (tests drive focus and presence through it). */
   readonly time: TimeLedger;
+  /** Ticket 1583: the daily anonymous counts. */
+  readonly signals: SignalsService;
   readonly errors: ErrorStore;
   /** IDX-624 phone remote; IDX-690: tests wait on `phone.push.idle()` instead of sleeping. */
   readonly phone: PhoneService;
@@ -463,8 +496,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const backups = new BackupService({ db, dataDir: paths.root, now, log, ...(options.backupTiming ?? {}) });
   /** Review D-4: set once the phone service exists (the window that asked for a pairing code closed). */
   let onRpcClientClose: (client: RpcClientInfo) => void = () => undefined;
+  // IDX-1601: a second thread names whatever holds this one (a call, or a timer) when it stalls, while it is still stuck.
+  const watchOpt = options.loopWatch ?? !process.env.VITEST;
+  const loopWatch: LoopWatch | null = watchOpt === false
+    ? null
+    : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
   try {
     server = await startRpcServer({
+      ...(loopWatch ? { trace: loopWatch } : {}),
       host: bind, port: options.port ?? HOST_PORT, token,
       scoped: { chat: (chatId, chatToken) => verifyChat?.(chatId, chatToken) === true, bridgeToken: () => bridgeToken },
       onScopedRefused: (client, method) => {
@@ -479,6 +518,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       },
     });
   } catch (err) {
+    loopWatch?.stop();
     db.close();
     releaseLock(paths.lockfile);
     throw err;
@@ -571,6 +611,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     account: (id) => ({ kind: profiles.kind(id), metered: profiles.isMetered(id) }),
     exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
   });
+  // IDX-1519: rewrites cost figures stored before the driver fix, once, in the background after start (see cost-repair.ts).
+  const costRepair = new CostRepair(db, { log });
   // IDX-709: Off until the person switches it on (Settings > Diagnostics); results live in the data folder.
   const smokeStore = new SmokeStore(join(paths.root, REAL_SMOKE.fileName));
   const smokeScheduler = new RealSmokeScheduler({ enabled: () => settings.get().dailyRealCliCheck === true, store: smokeStore, run: async () => {
@@ -588,7 +630,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     settings.set({ autonomousStart: true, autonomousOffer: 'yes' });
     log('new install: new chats start in Autonomous');
   }
-  const labs = new LabsService({ db, log, changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
+  const labsEnv = options.signals?.env ?? process.env;
+  const labs = new LabsService({ db, log, channel: options.signals?.channel ?? (labsEnv[SIGNALS.env.channel] === 'stable' ? 'stable' : labsEnv[SIGNALS.env.channel] === 'nightly' ? 'nightly' : 'dev'), changed: (snap) => deps.broadcast('labs.changed', snap), ...(options.labsFeatures ? { features: options.labsFeatures } : process.env[LABS_TEST_ENV] === '1' ? { features: [...LABS.features, LAB_TEST_FIXTURE] } : {}) });
   // IDX-460: the chat memory record ("What IDX knows"), behind Labs ▸ Chat memory record. Its own store handle (read-only use).
   const memoryStore = new SessionStore(db);
   const memory = new ContextLedger({
@@ -644,7 +687,11 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const agentsKnown = (): Promise<void> => (agentsHere ? Promise.race([agentsHere.refresh(), new Promise<void>((r) => { setTimeout(r, AGENT_PRESENCE.launchWaitMs).unref?.(); })]) : Promise.resolve());
   const accountProbe = options.accountProbe?.({ claudeCli, paths });
   const answerStore = new SessionStore(db);
-  const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled() });
+  // IDX-1595: the lasting per-reply usage record (the live source here; the file reader and the archive are built below), and one row per limit window at every reset.
+  const msgLedger = new MessageLedger({ db, now, log, enabled: () => usage.enabled() });
+  const usageResets = new UsageResets({ db, now, log, enabled: () => usage.enabled() });
+  const liveUsage = new LiveRecorder({ ledger: msgLedger, db, now, account: (id) => ({ kind: profiles.kind(id) }) });
+  const usageSamples = new UsageSamples({ db, now, log, enabled: () => usage.enabled(), onRollover: (accountId, windowId) => { usageResets.onRollover(accountId, windowId); } });
   const accounts = new AccountService({
     samples: usageSamples,
     profiles, now, log, claudePath: () => claudeCli.ensure(), geminiPath: () => geminiCli.path(),
@@ -737,9 +784,29 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     shipHeld: (sid) => shipStore.held(sid),
   });
   let sessionsRef: SessionService | null = null;
+  let masterFreshRef: MasterFresh | null = null;
+  // IDX-1587 slice 2: the project's master chat (its link, its start restrictions). It makes its chat through the session service, built just below.
+  const master = new MasterService({
+    db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
+    session: (id) => snoozeStore.getSession(id),
+    projectName: (id) => projects.get(id).name,
+    rename: (id, title) => { if (!sessionsRef) throw new Error('The session service is not ready'); return sessionsRef.rename(id, title); },
+    create: (p) => {
+      if (!sessionsRef) throw new Error('The session service is not ready');
+      return sessionsRef.create({ ...p, kind: p.kind ?? 'claude', role: 'master' } as Parameters<SessionService['create']>[0]);
+    },
+    // Slice 4: the app-level master runs where a chat with no project runs (a throwaway sandbox folder), never in a project's folder.
+    createAll: (p) => {
+      if (!sessionsRef) throw new Error('The session service is not ready');
+      return sessionsRef.quickStart({ ...p, role: 'master', masterAll: true } as unknown as Parameters<SessionService['quickStart']>[0]);
+    },
+  });
+  try { master.fixDefaultNames(); } catch (e) { log('master names could not be fixed', e); }
   let orchestrationRef: OrchestrationService | null = null; // IDX-729: built right after the session service (it needs it)
   // IDX-699: the host decides whether work runs; desktop main holds the power blocker.
-  const projectCards = new ProjectCardService({ db, now, log, projects });
+  // IDX-1555: a project worked in from a terminal is not Dormant: the cards read the Past chats index's per-folder times (one cached grouped read; built below).
+  let recallForCards: RecallService | null = null;
+  const projectCards = new ProjectCardService({ db, now, log, projects, outside: () => { const c = recallForCards?.counts(); return c?.known ? c.folders : null; } });
   // IDX-725: Found folders (Labs, ships Off). Constructing it reads nothing; a pass starts only when the renderer asks and the switch is not Off.
   // IDX-509: layered defaults; the pack header and the hand-off template read their text through it.
   const layered = new LayeredDefaultsService({ settings, labs });
@@ -836,6 +903,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     parentOf: (id) => { const row = orchestrationRef?.mainOf(id); return row ? { mainId: row.mainId, task: row.task } : undefined; },
   });
   sessions = new SessionService({
+    master,
+    // IDX-1608: the fresh-start service is built after the session service; these three forward to it (absent until then).
+    fresh: { turnEnded: (id) => { masterFreshRef?.turnEnded(id); }, beforeSend: async (id) => { await masterFreshRef?.beforeSend(id); }, takeBrief: (id) => masterFreshRef?.takeBrief(id) },
+    agentVersions: agentUpdates ? { installed: (a) => agentUpdates.installedVersion(a), state: (a, st) => agentUpdates.runningVersion(a, st) } : undefined,
     appMemory,
     chatLaunch,
     toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
@@ -865,6 +936,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ...(options.claudeSessions ? { claudeSessions: options.claudeSessions } : {}),
     metrics,
     usage,
+    usageMessages: liveUsage,
     accountModels: async (profileId) => (await accounts.models(profileId)).models.map((m) => ({ id: m.value, name: m.displayName })),
     // IDX-515: `cursor-agent models` under the account's own env; the answer is remembered on the account like a chat's list.
     cursorModels: async (profileId) => {
@@ -903,8 +975,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     lab: () => ({ on: labs.allows(ORCHESTRATION.labId, { count: 0 }), cap: workersCap(settings.get().workersAtOnce) }),
     session: (id) => { try { return sessions.get(id); } catch { return undefined; } },
     recent: (id, limit) => sessions.messages(id, { limit }).messages,
-    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
-    send: (id, text) => sessions.send(id, { text }),
+    createChild: (p) => sessions.create({ projectId: p.projectId, kind: p.kind, profileId: p.profileId, title: p.title, permissionMode: p.permissionMode, ...(p.model ? { model: p.model } : {}), ...(p.effort ? { chatOptions: { effort: p.effort } } : {}), meteredConsent: p.meteredConsent, copyFromSessionId: p.fromSessionId, ownCopy: true, worker: true }),
+    send: (id, text, images) => sessions.send(id, { text, ...(images?.length ? { images } : {}) }),
+    // IDX-1587: a master chat's worker gets its work item (and owner link) the moment its chat exists; any other lead's workers are untouched.
+    started: (e) => { adoptMasterWorker(master, work, e); },
     interrupt: (id) => sessions.interrupt(id),
     agentGone: (cli) => agentCannotRun(cli),
     agentOff,
@@ -1060,11 +1134,44 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     prune: () => { usageSamples.prune(); },
   });
   usageMonitor.start();
+  // IDX-1595: the background reader over the agents' saved chat files and the append-only archive of them. Neither runs at host start (first pass after
+  // `work.firstMs`); a switched-off agent's folder is never opened; the archive is behind Labs `usage.archive` and the one `usageTracking` switch.
+  const usageHomes = (): RecallHomes => options.recallHomes?.() ?? defaultRecallHomes(homedir(), process.env);
+  const usageAgentsOff = (): ReadonlySet<string> => new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'antigravity'].filter((a) => agentOff(a)));
+  const claudeAccountFolders = (): Array<{ folder: string; id: string; plan: string }> => profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => {
+    const f = profiles.folder(p.id);
+    return f ? [{ folder: samePlace(f, homedir()), id: p.id, plan: ACCOUNT_KIND_INFO['claude-subscription'].label }] : [];
+  });
+  const usageScan = new FileScan({
+    db, ledger: msgLedger, now, log, homes: () => {
+      const h = usageHomes();
+      const more = claudeAccountFolders().map((a) => a.folder);
+      return more.length ? { ...h, claudeMore: [...new Set([...(h.claudeMore ?? []), ...more])] } : h;
+    },
+    skip: usageAgentsOff,
+    held: (sessionId) => { const x = sessions.heldBy([sessionId]); return x ? { sessionId: x.id, projectId: x.projectId, profileId: x.profileId } : undefined; },
+    projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
+    accountOfFile: (file) => { const a = claudeAccountFolders().filter((x) => file.startsWith(x.folder.endsWith('/') ? x.folder : `${x.folder}/`)).sort((x, y) => y.folder.length - x.folder.length)[0]; return a ? { id: a.id, plan: a.plan } : undefined; },
+    afterPass: () => { usageResets.sweep(); },
+  });
+  const usageArchive = new FileArchive({
+    db, dataDir: paths.root, now, log, homes: usageHomes, skip: usageAgentsOff,
+    enabled: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off',
+    capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
+  });
+  const usageRollup = new UsageRollup({ db, now, log });
+  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, rollup: usageRollup, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
+    // IDX-1595: the Usage tab's one question asks the older source only for what the ledger does not cover.
+    activity: {
+      metered: (id) => { try { return profiles.isMetered(id); } catch { return undefined; } },
+      older: (q) => { if (q.scope === 'mac') { macActivity.ensureStarted(); return macActivity.query(q); } return usage.activity(q); },
+      describeOutside: (cli, nativeId) => recall.describe(cli as never, nativeId),
+    } });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
   // IDX-625: a removed sandbox's folder goes into its turn snapshots first (when Turn snapshots is on for it).
   projects.beforeRemoveFolder = async (projectId, path) => { await sessions.turnSnaps.before(projectId, path, 'before-delete'); };
   // IDX-716: chats started elsewhere (read-only over the CLIs' own stores; lazy, plus a slow background pass for Labs-allowed projects).
-  const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
+  const outside = new OutsideChatsService({ db, log, now, projects, sessions, search: sessions.searchIndex(), labs, recallOn: () => settings.get().recallIndex ?? RECALL.defaults.index, ...(options.outsideHomes ? { homes: options.outsideHomes } : {}) });
   // IDX-920: Past chats (every CLI's saved chats on this Mac, read-only, in an index file of its own; the pass starts after a delay).
   const recall = new RecallService({
     dataDir: paths.root, log, now, settings, ...(options.recallHomes ? { homes: options.recallHomes } : {}),
@@ -1079,11 +1186,27 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     noteRead: (sessionId, line) => { sessions.notePastChatRead(sessionId, line); },
     nearestMessage: (sessionId, role, ts) => (db.prepare('SELECT id FROM messages WHERE session_id = ? AND role = ? ORDER BY abs(ts - ?) LIMIT 1').get(sessionId, role, ts) as { id: string } | undefined)?.id,
   });
+  recallForCards = recall;
+  // Ticket 1526 / 1559: Activity over the whole Mac. Starts at the first Activity ask (never at host start), reads the agents' saved chats read-only
+  // into counts, and leaves a chat the app itself ran to the usage ledger. An agent that is off or not on this Mac is never read.
+  const macActivity = new MacActivityIndex({
+    db, log, now,
+    ledger: (q) => usage.activity(q),
+    describe: (cli, nativeId) => recall.describe(cli as never, nativeId),
+    projects: { byPath: (folder) => { const p = projects.list().find((x) => !x.archived && x.path === folder); return p ? { id: p.id, name: p.name } : undefined; } },
+    homes: () => {
+      const h = (options.recallHomes ?? (() => defaultRecallHomes(homedir(), process.env)))();
+      const more = profiles.list().filter((p) => profiles.kind(p.id) === 'claude-subscription').flatMap((p) => { const f = profiles.folder(p.id); return f ? [f] : []; });
+      return more.length ? { ...h, claudeMore: [...new Set([...(h.claudeMore ?? []), ...more])] } : h;
+    },
+    skip: (cli) => agentCannotRun(cli),
+    allowed: () => labs.state(OUTSIDE_CHATS.labId) === 'on',
+  });
   sessions.pastChatsOn = () => recall.toolsOn();
   sessions.pastChats = (sessionId) => recall.toolsFor(sessionId, () => { try { return sessions.get(sessionId).providerSessionId ?? undefined; } catch { return undefined; } });
   const outputs = new OutputsService({ db, dataDir: paths.root, now, log, folderOf: (id) => sessions.folderOf(id) });
   const library = new LibrarySearch({ db, sessions, recall, outputs, outside, log });
-  sessions.whenChatText = () => { recall.poke(); };
+  sessions.whenChatText = (id) => { let folder: string | undefined; try { folder = sessions.cwdFor(sessions.get(id)); } catch { /* unknown chat: the newest known files are still looked at */ } recall.poke(folder); };
   sessions.keepOutputs = (sessionId, projectId, title, roots, files) => { outputs.keep(sessionId, projectId, title, roots, files); };
   outputs.backfill((id) => sessions.folderOf(id));
   // IDX-732: the time ledger (your focus, agent working, waiting on you, review, gaps). Same switch as the usage ledger.
@@ -1106,6 +1229,20 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   attention.onDismiss = (id) => { time.noteDismiss(id); };
   // IDX-674 P0: whether the person is at this Mac (phone alerts stay quiet then), from the same presence samples as the time ledger.
   const macPresence = new MacPresence(now);
+  // Ticket 1583: anonymous daily counts. Off under the fake driver, off on anything but macOS, off in an unpackaged run unless IDX_SIGNALS=1; every count and send re-checks the switches.
+  const signalsEnv = options.signals?.env ?? process.env;
+  const signalsMachine = { app: HOST_VERSION, osVersion: '0.0', arch: process.arch, locale: Intl.DateTimeFormat().resolvedOptions().locale };
+  const signals = new SignalsService({
+    file: join(paths.root, SIGNALS.file), now, settings, labs, env: signalsEnv,
+    channel: options.signals?.channel ?? (signalsEnv[SIGNALS.env.channel] === 'stable' ? 'stable' : signalsEnv[SIGNALS.env.channel] === 'nightly' ? 'nightly' : 'dev'),
+    fakeDriver: options.signals?.fakeDriver ?? (process.env[ENV_FAKE_DRIVER] === '1' || process.platform !== 'darwin'),
+    agents: () => Object.entries(agentsHere?.snapshot().agents ?? {}).filter(([, st]) => st === 'ready').map(([id]) => id),
+    machine: () => signalsMachine,
+    send: options.signals?.send ?? postSignals, log, timers: options.signals?.timers ?? !process.env.VITEST,
+  });
+  if (!options.signals?.send) void macProductVersion().then((v) => { signalsMachine.osVersion = v; }, () => undefined);
+  const signalAgentOf = (id: string): string | undefined => { try { const s = sessions.get(id); return s.kind === 'shell' ? undefined : ACCOUNT_KIND_INFO[profiles.kind(s.profileId)]?.agent; } catch { return undefined; } };
+  sessions.whenCreated = (s) => { if (s.kind !== 'shell') { const a = signalAgentOf(s.id) ?? s.kind; signals.chatStarted(a); } };
   // Before any handler is registered, so no focus report can open a span that recovery would then close: closes what a crash left open
   // (at its last heartbeat) and writes the "IDX closed" gap since the last run.
   try { time.start(); } catch (err) { log('time ledger start failed', err); }
@@ -1118,8 +1255,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const supervisor = new SupervisorService({
     now, log,
     allowed: () => labs.allows(SUPERVISOR.labId),
-    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
+    chats: () => sessions.list({ includeArchived: false }).filter((x) => x.kind !== 'shell').map((x) => ({ id: x.id, kind: x.kind, status: x.status, lastEventAt: x.lastEventAt, who: (AGENT_CHOICE_LABEL as Record<string, string>)[x.kind] ?? 'The agent' })),
     messages: (id, limit) => sessions.messages(id, { limit }).messages,
+    chatCost: (id) => { try { return usage.chatCost(id); } catch { return undefined; } },
     settings: () => {
       const st = settings.get();
       const chatUsd = resolveSpendLimits(st.spendAlerts).chatUsd;
@@ -1169,6 +1307,78 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return loaded.groups.find((g) => g.kind === 'memory' && g.status === 'listed')?.items.map((item) => ({ name: item.name, path: item.path })) ?? [];
     },
   });
+  // IDX-1587: the work list (threads of work outside any chat; state derived from the linked chats, rules only). Off = empty answers, rows kept.
+  const work = new WorkService({
+    db, now, log: (m, e) => log(m, e),
+    allowed: () => labs.allows(MASTER_CHAT.labId),
+    session: (id) => snoozeStore.getSession(id),
+    needs: () => {
+      const m = new Map<string, WorkNeed>();
+      for (const a of attention.list()) {
+        const n: WorkNeed | undefined = a.kind === 'permission' ? 'approve' : a.kind === 'question' ? 'answer' : a.kind === 'error' ? 'error' : undefined;
+        if (n && !m.has(a.sessionId)) m.set(a.sessionId, n);
+      }
+      return m;
+    },
+    finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
+    chats: (projectId) => snoozeStore.listWorkSessions(projectId ?? undefined),
+    // What runs inside a chat now, from the same counts the Agents panel and the sidebar badge read: detached agents and jobs (the chat-agents scan), the chat's own background jobs, and the workers it leads.
+    // The three sources are read ONCE per second for the whole host (never once per chat, never once per event): the work list asks per chat, the answer is a map lookup.
+    busy: (() => {
+      let at = 0;
+      let snap: { agents: ReturnType<typeof chatAgents.runningBySession>; jobs: ReturnType<typeof sessions.jobs.runningBySession>; workers: Map<string, number> } | null = null;
+      return (id: string) => {
+        const t = Date.now();
+        if (snap === null || t - at > 1000) {
+          snap = { agents: chatAgents.runningBySession(), jobs: sessions.jobs.runningBySession(), workers: orchestrationRef ? orchestrationRef.runningWorkersByMain() : new Map() };
+          at = t;
+        }
+        const a = snap.agents.get(id);
+        const j = snap.jobs.get(id);
+        // IDX-1587: only what is verifiably alive counts as running; leftovers and stale records are counted apart.
+        // IDX-1620: a live SDK sub-agent is a helper (as the window's roster counts it), not a job; `live` counts it once, in `helpers`.
+        return { helpers: (a?.agents ?? 0) + (snap.workers.get(id) ?? 0) + (j?.helpers ?? 0), jobs: (a?.jobs ?? 0) + Math.max(0, (j?.live ?? 0) - (j?.helpers ?? 0)), leftover: j?.leftover ?? 0, stale: (a?.stale ?? 0) + (j?.stale ?? 0) };
+      };
+    })(),
+    did: (id) => { try { return sessions.result(id)?.spokenSummary || null; } catch { return null; } },
+    searchChats: (q, projectId, limit) => {
+      const idx = sessions.searchIndex();
+      if (idx.ready()) return idx.search(q, { limit, ...(projectId ? { projectId } : {}) });
+      const hits = sessions.search(q, limit);
+      return projectId ? hits.filter((h) => h.projectId === projectId) : hits;
+    },
+    quick: (id) => { try { return projects.get(id).quick === true; } catch { return false; } },
+    changed: (e) => deps.broadcast('work.changed', e),
+  });
+  // IDX-1591 / IDX-1608: the asks list and decisions note of the coordinator chats, and their fresh starts. Rules only; the coordinator writes through its tools.
+  const asks = new AsksService({
+    db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
+    scopeOf: (id) => master.scopeOf(id),
+    projectName: (id) => projects.get(id).name,
+    messages: (id, limit) => { try { return sessions.messages(id, { limit }).messages; } catch { return []; } },
+    item: (id) => {
+      try {
+        const r = work.get(id);
+        return { title: r.title, ownerChatId: r.owner && !r.owner.missing ? r.owner.sessionId : null, state: r.state, closed: r.closed, newReply: r.newReply, projectId: r.projectId };
+      } catch { return undefined; }
+    },
+    chatExists: (id) => snoozeStore.getSession(id) !== undefined,
+    changed: () => deps.broadcast('work.changed', { itemIds: [], at: now() }),
+  });
+  const masterFresh = new MasterFresh({
+    db, now, log: (m, e) => log(m, e),
+    allowed: () => labs.allows(MASTER_CHAT.labId) && labs.allows(MASTER_FRESH.labId),
+    scopeOf: (id) => master.scopeOf(id),
+    session: (id) => snoozeStore.getSession(id),
+    messages: (id, limit) => { try { return sessions.messages(id, { limit }).messages; } catch { return []; } },
+    requestOpen: (id) => attention.list().some((a) => a.sessionId === id && (a.kind === 'permission' || a.kind === 'question')),
+    workerWaiting: (id) => (orchestrationRef ? orchestrationRef.waiting().rows.some((r) => r.mainId === id && r.state === 'needs_you') : false),
+    startFresh: async (id) => { await sessions.startFresh(id); },
+    addRow: (id, message) => { sessions.addRow(id, message); },
+    workList: (scope) => work.list(scope === MASTER_CHAT.decisions.allKey ? { all: true, includeDone: false } : { projectId: scope, includeDone: false }),
+    asks, changed: () => deps.broadcast('work.changed', { itemIds: [], at: now() }),
+  });
+  masterFreshRef = masterFresh;
   const browserDrive = new BrowserDriveHub({ broadcast: (event) => deps.broadcast('browser.drive', event) });
   const acpAgents = new AcpAgentService({ db, now, profiles });
   // IDX-1399: agents and jobs a chat started on its own (they carry its IDX_CHAT_ID), outside its CLI and the jobs IDX already watches.
@@ -1179,7 +1389,38 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     exclude: () => new Set([process.pid, ...children.list().map((c) => c.pid), ...sessions.jobs.watchedPids()]),
     changed: (items) => deps.broadcast('chatAgents.changed', { items }),
   });
-  registerCoreHandlers(server, { browserDrive, supervisor, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, usageSamples, usageMonitor, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
+  // IDX-1604: Run watch. One list of everything running, built only from what is live; rules only, read-only, stops nothing by itself.
+  const runWatch = new RunWatchService({
+    now, log: (m, e) => log(m, e),
+    allowed: () => labs.allows(RUN_WATCH.labId),
+    settings: () => { const st = settings.get(); return { off: st.runWatchOff ?? [], limits: st.runWatchLimits ?? {}, pause: st.runWatchPause === true }; },
+    live: () => {
+      const pids = new Map(children.list().filter((c) => c.sessionId && c.kind !== 'pty').map((c) => [c.sessionId!, c]));
+      return sessions.liveChats().map((c) => ({ id: c.id, pid: pids.get(c.id)?.pid, startedAt: pids.get(c.id)?.startedAt }));
+    },
+    chat: (id) => {
+      const x = snoozeStore.getSession(id);
+      if (!x) return undefined;
+      let projectName: string | null = null;
+      try { projectName = projects.get(x.projectId).name; } catch { /* gone */ }
+      return { title: x.title || DEFAULT_SESSION_TITLE, projectId: x.projectId, projectName, archived: x.archived === true, status: x.status, lastEventAt: x.lastEventAt, lastActivityAt: x.lastActivityAt, lead: x.role === 'master' ? (x.masterScope === 'all' ? 'ceo' : 'team_lead') : null };
+    },
+    jobs: () => sessions.jobs.snapshot(),
+    agents: () => chatAgents.current(),
+    workers: (limit) => (orchestrationRef ? orchestrationRef.runningChildren(limit) : []),
+    tokens: (ids) => readTokens(db, ids),
+    alive: (pid) => { try { process.kill(pid, 0); return true; } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM'; } },
+    stopChat: (id) => sessions.release(id, { force: true }),
+    stopTask: (id, taskId) => sessions.stopTask(id, taskId),
+    stopAgent: (id, pid) => chatAgents.stop(id, pid),
+    stopWorker: (childId) => (orchestrationRef ? orchestrationRef.stop(childId) : Promise.resolve()),
+    clearJob: (taskId) => sessions.jobs.clearRecord(taskId),
+    pause: (id) => sessions.interrupt(id),
+    changed: (e) => deps.broadcast('running.changed', e),
+    flagged: (e) => deps.broadcast('running.flag', e),
+  });
+  runWatch.start();
+  registerCoreHandlers(server, { work, master, asks, masterFresh, browserDrive, supervisor, runWatch, profiles, accounts, projects, windows, views, attention, sessions, worktrees: copies, settings, rules, appMemory, layered, intel, secrets, claudeCli, geminiCli, grokCli, cursorCli, kimiCli, codexCli, codexSafety, opencodeCli, dshCli, metrics, usage, signals, usageSamples, macActivity, usageMonitor, lastingUsage, smoke: { store: smokeStore }, time, usageTimeline, presence: macPresence, outside, recall, library, outputs, safety, labs, projectCards, syncCheck, foundFolders, bgAgents, frecency, compare, links, voice, git: gitService, pr: prService, memory, contextChanges, contextIntel, acpAgents, contextReview: (p) => {
     const allowed = labs.allows(CONTEXT_REVIEW.labId, { projectId: p.projectId }) && labs.allows(CONTEXT_CHANGES.labId, { projectId: p.projectId });
     let projectPath: string | null = null;
     try { projectPath = projects.get(p.projectId).path; } catch { projectPath = null; }
@@ -1273,7 +1514,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     accountOf: (sessionId) => { try { const s = sessions.get(sessionId); return s.profileId ? profiles.get(s.profileId).label : null; } catch { return null; } },
   });
   void eventMailer.checkRelease();
-  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); };
+  broadcastTap = (event, payload) => { phone.push.observe(event, payload); time.observe(event, payload); eventMailer.observe(event, payload); signals.observe(event, payload, signalAgentOf); work.observe(event, payload); };
   phonePushRef = phone.push;
   phoneReachRef = () => phone.reachable();
   phoneBaseRef = async () => { const st = await phone.status(false); return st.tailscale.running && st.tailscale.serving === true && st.tailscale.dnsName ? `https://${st.tailscale.dnsName}` : null; };
@@ -1385,6 +1626,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     db, now, log, allowed: () => labs.allows(CLI_BRIDGE.labId), labs: () => labs.get(), settings, projects, sessions, attention,
     spend: () => (usage.enabled() ? usage.spend() : null), version: HOST_VERSION, command: () => cliBridgeCommand({ dataDir: paths.root }),
     memory: projectMemory,
+    running: (id) => work.runningOf(id),
+    turnByPerson: (id) => sessions.turnByPerson(id), askPerson: (id, spec) => sessions.askPerson(id, spec), addRow: (id, m) => { sessions.addRow(id, m); },
+    masterOn: () => labs.allows(MASTER_CHAT.labId),
+    masterOf: (id) => { const r = master.restrictionFor(id); return r === null ? null : r.instructions === MASTER_CHAT.appMaster.instructions ? 'all' : 'project'; },
     // IDX-932: tools act through the same methods the app's windows call; "show on the Mac" goes to desktop main as an event.
     rpc: (method, params) => server.invoke(method, params), reveal: (p) => server.broadcast('ui.openChat', p), recall,
     // IDX-1271: verified callers, the audit, app-owned memory and the orchestration queue for lead agents.
@@ -1393,7 +1638,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       on: () => labs.allows(ORCHESTRATION.labId, { count: 0 }),
       leadOn: (id) => orchestration.leadOn(id),
       delegate: (p) => orchestration.delegate(p), board: (id) => orchestration.board(id), collect: (id) => orchestration.collect(id),
-      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text) => orchestration.note(id, text),
+      stop: (id) => orchestration.stop(id), bringIn: (id, asUncommitted) => orchestration.bringIn(id, asUncommitted), note: (id, text, attach) => orchestration.note(id, text, attach),
       mainOf: (id) => orchestration.mainOf(id), isChild: (id) => orchestration.isChild(id),
     },
     machine: () => ({ load1: loadavg()[0] ?? 0, cores: cpus().length }),
@@ -1410,7 +1655,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     try { return await cliBridge.undo(p.id); } catch (err) { throw new RpcError(RpcErrorCode.Conflict, err instanceof Error ? err.message : String(err)); }
   });
   const subsystemE = registerSubsystemE(subsystemEContextFrom({
-    deps, server, profiles, accounts, projects, sessions, labs, version: HOST_VERSION,
+    deps, server, profiles, accounts, projects, sessions, labs, settings, version: HOST_VERSION,
     // IDX-38: real CLIs → Gemini chats over ACP; the fake-driver/test host keeps terminal-only Gemini.
     ...(options.claudePreflight ? { geminiCli } : {}),
   }, {
@@ -1475,7 +1720,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     };
   }
 
-  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, errors, phone };
+  const context: HostContext = { deps, server, profiles, accounts, projects, windows, attention, sessions, settings, secrets, subsystemE, claudeCli, geminiCli, grokCli, metrics, usage, time, signals, errors, phone };
   try {
     await options.register?.(context);
     if (options.tokenFile) writeTokenFile(options.tokenFile, token, server.port);
@@ -1485,9 +1730,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     writeLock(paths.lockfile, { pid: process.pid, port: server.port, token: bridgeToken, bridgeToken, version: HOST_VERSION, protocol: PROTOCOL_VERSION, startedAt: now(), address: bind, hostId });
     // IDX-700: past chat text is indexed once, in the background, in short chunks (a no-op when it is already done or switched off).
     sessions.searchIndex().startBackfill();
+    costRepair.start(); // IDX-1519: stored cost figures, once, in short chunks (a no-op when every chat is done)
     outside.start(); // IDX-716: first background pass after OUTSIDE_CHATS.background.firstMs (never at startup itself)
+    lastingUsage.start(); // IDX-1595: first file pass and archive pass after USAGE_LEDGER_STORE.work.firstMs (never at startup itself)
     recall.start(); // IDX-920: first pass after RECALL.schedule.firstMs, then only new bytes every few minutes
+    // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
+    setTimeout(() => { try { if (db.open) warmFixedEvents(db).catch((err: unknown) => { log('activity cost warm-up failed', err); }); } catch (err) { log('activity cost warm-up failed', err); } }, 20_000).unref();
   } catch (err) {
+    loopWatch?.stop();
     toolbox.stop();
     await subsystemE.dispose();
     await server.close();
@@ -1510,6 +1760,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   phase('working watchdog', () => { sessions.startWorkingWatchdog(); }, undefined); // IDX-561
   phase('orchestration', () => { orchestration.start_(); }, undefined); // IDX-729: starts queued children that fit, notices Stuck
   phase('schedules', () => { schedules.start(); }, undefined);
+  phase('work list', () => { work.start(); }, undefined); // IDX-1587: seeds what is already true (no update for it), then looks again for Stuck on a timer
   phase('snooze', () => { snooze.start(); }, undefined); // IDX-698: wakes every snooze whose time passed while closed, then checks on a timer
   phase('chat agents', () => { chatAgents.start(); }, undefined); // IDX-1399: programs the chats started on their own, one capped scan per poll
   // IDX-897: the reset time from the account's own usage report when a CLI's limit failure gave none (a rejected window, latest reset).
@@ -1531,7 +1782,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // Ticket 1382: this start counts toward the crash-loop check (more than 3 starts in 10 minutes: nothing carries on by itself).
   phase('restart ledger', () => { sessions.restart.noteLaunch(); }, undefined);
   const orphans = phase('settle orphans', () => sessions.settleOrphans(), [] as string[]);
-  if (orphans.length > 0) log(`settled ${orphans.length} session(s) left working by the previous host`);
+  if (orphans.length > 0) { log(`settled ${orphans.length} session(s) left working by the previous host`); signals.error('host-restart'); }
+  signals.start();
   const eagerCount = options.eagerResume ?? EAGER_RESUME_COUNT;
   // Polish A: CLIs a hard-killed previous host left running are stopped before any chat resumes (one CLI per chat).
   const providerIds = new Set(sessions.list({ includeArchived: true }).flatMap((s) => (s.providerSessionId ? [s.providerSessionId] : [])));
@@ -1581,7 +1833,10 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         keepAwake.stop();
         smokeScheduler.stop();
         usageMonitor.stop();
+        lastingUsage.stop();
         supervisor.stop();
+        runWatch.stop();
+        costRepair.stop();
         chatAgents.dispose();
         projectCards.dispose();
         foundFolders.dispose();
@@ -1595,11 +1850,14 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         // IDX-158: chats stop cleanly while there is time; then every group still running (terminals, stragglers) ends.
         await Promise.race([sessions.stopAll(), new Promise((r) => { setTimeout(r, CHAT_PROCESSES.quitStopWaitMs).unref?.(); })]);
         snooze.stop();
+        work.stop();
         limitResume.stop();
         agentUpdates?.stop();
         copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
+        loopWatch?.stop();
+        macActivity.stop();
         recall.stop();
         toolbox.stop();
         time.close();

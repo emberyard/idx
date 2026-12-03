@@ -2,7 +2,7 @@ import { AGY_CHAT, ANTIGRAVITY, CLI_SWITCH, COMPOSER, GEMINI, RENDERER, SEND_LAT
 import { plainStop } from '../lib/plainError';
 import { Orbit } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import { useActions, useClient, useIdx } from '../store/context';
 import { isAntigravity } from '../store/profiles';
 import { LazySlot, LazyTerminalView, preloadTerminalView } from '../app/lazySurfaces';
@@ -41,7 +41,7 @@ export function useIsAntigravityDraft(sessionId: string | null): boolean {
 }
 
 const FaqLink = () => (
-  <TextLink onClick={() => void preload().openExternal(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink>
+  <TextLink onClick={() => void openLink(ANTIGRAVITY.faqUrl)}>{ANTIGRAVITY.copy.faqLink}</TextLink>
 );
 
 /**

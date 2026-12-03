@@ -1,20 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CHAT_SURFACE, branchChipText, effortParenToDot, lineIsOnlyPath, skipLead, workersLine,
+  CHAT_SURFACE, branchChipText, effortParenToDot, lineIsOnlyPath, skipLead,
 } from '../src/config-chatstd.js';
 
 describe('chat surface words', () => {
   it('a chat the person starts works in the project folder', () => {
     expect(CHAT_SURFACE.defaultOwnCopy).toBe(false);
-  });
-
-  it('names workers only when this chat has one, and keeps needs-you apart', () => {
-    expect(workersLine(2, 1, 3)).toEqual({ text: '2 workers working', needs: '1 needs you' });
-    expect(workersLine(1, 0, 1)).toEqual({ text: '1 worker working', needs: null });
-    expect(workersLine(0, 2, 2)).toEqual({ text: '2 workers', needs: '2 needs you' });
-    expect(workersLine(0, 0, 2)).toEqual({ text: '2 workers', needs: null });
-    expect(workersLine(0, 0, 1)).toEqual({ text: '1 worker', needs: null });
-    expect(workersLine(0, 0, 0)).toBeNull();
   });
 
   it('the branch chip adds the copy word only when the chat works in a copy', () => {

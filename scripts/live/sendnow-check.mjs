@@ -301,6 +301,60 @@ try {
   check('reorder: the agent reads them in the new order', readOrder.join('|') === 'last C|first A|then B', readOrder);
   await calm(rg);
 
+  // ---------- 3c. IDX-1626: two messages with different pictures, sent together, stay two messages ----------
+  // The report: message A (text + 6 pictures) and B (text + 2) were queued, then sent now: the agent got ONE message "A --- B" with all 8 pictures.
+  {
+    const png = (n) => { const b = Buffer.alloc(n, 7); Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b); return b; };
+    const pic = (name, n) => { const f = join(DIR, `${name}.png`); writeFileSync(f, png(n)); return f; };
+    const sizeA = [120, 121, 122], sizeB = [300, 301];
+    const picsA = sizeA.map((n, i) => pic(`a${i}`, n)), picsB = sizeB.map((n, i) => pic(`b${i}`, n));
+    const b64 = (n) => Math.ceil(n / 3) * 4;
+    const ctrlEnterQueue = async (s) => {
+      await openChat(s.id);
+      await until('message box ready', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 5000);
+      await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
+      await press('Enter', CTRL);
+    };
+    const users = async (s) => (await messages(s)).messages.filter((m) => m.role === 'user' && !m.queued);
+    const imgs = (m) => m.parts.filter((p) => p.type === 'image').length;
+    const mx = await chat('claude', 'bypass');
+    await send(mx, '!long step');
+    await until('tool running', () => cl(mx).some((x) => x.event === 'turn'));
+    await host.call('session.send', { id: mx.id, input: { text: 'text A first', images: picsA } });
+    await host.call('session.send', { id: mx.id, input: { text: 'text B second', images: picsB } });
+    await until('both queued', async () => (await queued(mx)).length === 2, 8000);
+    await ctrlEnterQueue(mx);
+    await until('both read', () => replayLog(mx, 'text A first') && replayLog(mx, 'text B second'), 15000);
+    // Each was first queued (priority next), withdrawn, and sent again by itself: the last of each is what the agent read.
+    const lastUser = (t) => cl(mx).filter((e) => e.event === 'user' && e.text.startsWith(t)).at(-1);
+    const ua = lastUser('text A first'), ub = lastUser('text B second');
+    check('IDX-1626 claude: the CLI got two user messages, A then B, A as Send now, B right behind it (not one joined message)', ua && ub && ua.t < ub.t && ua.priority === 'now' && (ub.priority === 'now' || ub.priority === null) && !cl(mx).some((x) => x.event === 'merged'), cl(mx).filter((x) => x.event === 'user' || x.event === 'merged').map((x) => [x.event, x.text, x.priority, x.origin, x.t]));
+    check('IDX-1626 claude: each message carries only its own pictures (3 and 2, their own sizes)', JSON.stringify(ua?.pics) === JSON.stringify(sizeA.map(b64)) && JSON.stringify(ub?.pics) === JSON.stringify(sizeB.map(b64)), { a: ua?.pics, b: ub?.pics });
+    const rows = (await users(mx)).slice(-2);
+    check('IDX-1626 claude: the thread has two rows, A then B, with 3 and 2 picture chips', rows.length === 2 && textOf(rows[0]) === 'text A first' && textOf(rows[1]) === 'text B second' && imgs(rows[0]) === 3 && imgs(rows[1]) === 2, rows.map((m) => [textOf(m), imgs(m)]));
+    const bubbles = await M.eval(`[...document.querySelectorAll('[data-testid=user-message]')].filter((b) => /text [AB] (first|second)/.test(b.innerText)).map((b) => b.innerText.replace(/\s+/g, ' ').slice(0, 60))`);
+    check('IDX-1626 claude: the window shows two bubbles, none holding both texts', bubbles.length === 2 && !bubbles.some((t) => /text A first/.test(t) && /text B second/.test(t)), bubbles);
+    check('IDX-1626 claude: nothing stopped, nothing handed back', !(await messages(mx)).messages.some((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'stopped')) && (await host.call('session.takeReturned', { id: mx.id })).length === 0);
+    await turnEnded(mx);
+    await calm(mx);
+    if (geminiAcct) {
+      const gx = await chat('gemini', 'ask');
+      await send(gx, '!hold a long job');
+      await until('gemini turn', () => gl(gx).some((x) => x.event === 'prompt'), 15000);
+      await host.call('session.send', { id: gx.id, input: { text: 'gem text A', images: picsA } });
+      await host.call('session.send', { id: gx.id, input: { text: 'gem text B', images: picsB } });
+      await until('gemini held both', async () => (await queued(gx)).length === 2, 8000);
+      await ctrlEnterQueue(gx);
+      await until('gemini got the bundle', () => gl(gx).filter((x) => x.event === 'prompt').length === 2, 30000);
+      const pr = gl(gx).filter((x) => x.event === 'prompt')[1];
+      const kinds = (pr.blocks ?? []).map((b) => (b.type === 'text' ? (/Message 1 of 2/.test(b.text) ? 'm1' : /Message 2 of 2/.test(b.text) ? 'm2' : 'text') : b.type));
+      check('IDX-1626 gemini: one input per turn: message 1 and its 3 pictures, then message 2 and its 2 pictures, no bare separator', JSON.stringify(kinds) === JSON.stringify(['m1', 'image', 'image', 'image', 'm2', 'image', 'image']) && gl(gx).filter((x) => x.event === 'prompt_rejected').length === 0, { kinds, blocks: pr.blocks });
+      const grows = (await users(gx)).slice(-2);
+      check('IDX-1626 gemini: the thread still has two rows with their own pictures', grows.length === 2 && textOf(grows[0]) === 'gem text A' && textOf(grows[1]) === 'gem text B' && imgs(grows[0]) === 3 && imgs(grows[1]) === 2, grows.map((m) => [textOf(m), imgs(m)]));
+      await host.call('session.release', { id: gx.id }).catch(() => null);
+    } else check('IDX-1626 gemini: account present', false);
+  }
+
   // ---------- 4. blocked by an approval ----------
   const f = await chat();
   await host.call('approvals.focus', { windowId: first.id, focused: true, sessionId: f.id });
@@ -416,7 +470,12 @@ try {
   await until('working in the window', stopShown, 10000);
   check('window: while a turn runs Stop stays in the composer and the old hint row is not repeated', (await stopShown()) && !(await M.eval(`!!document.querySelector('[data-send-hint]')`)));
   await typeInto('from the window');
-  check('window: a Send now button appears with the typed text', await M.eval(`!!document.querySelector('button[aria-label="Send now"]') && !!document.querySelector('button[aria-label=Send]')`));
+  // IDX-1579: two round buttons (Send, Stop); Send now and Correct course are rows of the Send button's menu (right-click).
+  check('window: with typed text the send group has exactly two buttons, Send and Stop, and no separate Send now button', await M.eval(`(() => { const b = [...document.querySelectorAll('[data-actions] button')].map((x) => x.getAttribute('aria-label')); return b.length === 2 && b[0] === 'Send' && b[1] === 'Stop' && !document.querySelector('button[aria-label="Send now"]'); })()`));
+  await M.eval(`document.querySelector('[data-actions] [data-send]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
+  check('window: right-click on Send opens a menu with Send now (enabled)', await until('send menu', () => M.eval(`[...document.querySelectorAll('[role=menu] [role=menuitem]')].some((i) => /^Send now/.test(i.textContent.trim()) && i.getAttribute('aria-disabled') !== 'true')`), 4000).then(() => true, () => false));
+  await M.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await press('Enter', CTRL);
   await until('window ⌃↵ reached the CLI as now', () => userLog(live, 'from the window'), 8000);
   check('window: ⌃↵ sends now (priority now) and empties the box', userLog(live, 'from the window').priority === 'now' && (await M.eval(`document.querySelector('textarea[aria-label=Message]').value`)) === '');
@@ -447,7 +506,7 @@ try {
     await send(gem, '!hold another job');
     await openChat(gem.id);
     await until('gemini turn in the window', stopShown, 10000);
-    check('window: Gemini shows Stop and no Send now while a turn runs', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
+    check('window: Gemini shows Stop and no Send now button while a turn runs (IDX-1579: its menu row is dimmed)', (await stopShown()) && !(await M.eval(`!!document.querySelector('button[aria-label="Send now"]')`)));
     await host.call('session.interrupt', { id: gem.id });
   }
 
@@ -459,7 +518,7 @@ try {
     await send(k, `!kokoro:${KOKORO_MS}:120000 make the video`);
     await until('long step running', () => cl(k).some((e) => e.event === 'turn') && status(k).then((x) => x === 'working'));
     await openChat(k.id);
-    await sleep(1500);
+    await until('message box ready', () => M.eval(`!!document.querySelector('textarea[aria-label=Message]')`), 5000);
     const ask = 'status and eta?? where you time being spent?';
     await typeInto(ask);
     const tk = Date.now();

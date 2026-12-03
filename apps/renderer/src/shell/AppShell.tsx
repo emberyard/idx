@@ -1,9 +1,10 @@
-import { selectPanelOpen } from '../store/selectors';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { focusedProjectId, selectPanelOpen } from '../store/selectors';
 import { LAYOUT, PANES, RENDERER } from '#config';
 import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
 import { hasPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { useWindowSize } from '../lib/useWindowSize';
 import { useActions, useIdx } from '../store/context';
@@ -12,7 +13,7 @@ import { motionIsQuiet, usePresence } from '../ui/presence';
 import { useFlipOnChange } from '../lib/flip';
 import { cn } from '../lib/cn';
 import { writeBootLayout } from './BootSkeleton';
-import { SidebarBand } from './TopBar';
+import { WindowChrome } from './TopBar';
 import { SidebarRail } from '../sidebar/SidebarRail';
 import { useReadingFrame } from '../lib/readingFrame';
 import { clamp, DEFAULT_SIZES, detailsFit, detailsRoom, paneAreaBounds, panePlacement, sidebarBounds, sidebarDragValue, sidebarWidthFor, undraggedPaneWidth } from './layout';
@@ -29,7 +30,7 @@ export const useDetailsFit = (): { width: number; max: number } | null => useCon
 const ShellContext = createContext<ShellCtx>({ wide: true, rail: false, overlayOpen: false, setOverlayOpen: () => {}, panelReplaces: false });
 export const useShell = () => useContext(ShellContext);
 
-export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode }) {
+export function AppShell({ topBar, sidebar, main, panel, details, overlay, side }: { topBar: ReactNode; sidebar: ReactNode; main: ReactNode; panel: ReactNode; /** ticket 1577: a page drawn over the content column (header and page; Settings). The sidebar beside it stays as it is; the header and page under it are inert. */ overlay?: ReactNode; /** Details: a fixed column between the chat and the panes. */ details?: ReactNode; /** ticket 1587: the Work column of a master chat, right of the chat (fixed width, only in a window wide enough). */ side?: ReactNode }) {
   // ticket 1183 (R2-22, UX-58): under LAYOUT.sidebar.narrowBelow (1100) the sidebar leaves the layout (the overlay behind its toggle) instead of staying 150-224 px wide with chat titles cut to 3-8 characters.
   const wide = useMediaQuery(`(min-width: ${LAYOUT.sidebar.narrowBelow}px)`);
   const sidebarOpen = useIdx((s) => s.sidebarOpen);
@@ -88,7 +89,8 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   // ticket 1181 (1b-12): the next launch's placeholder is drawn at this width (or without a sidebar).
   useEffect(() => { if (wide) writeBootLayout({ sidebarOpen, sidebar: sidebarWidth }); }, [wide, sidebarOpen, sidebarWidth]);
   // The panes' width: what the person dragged for this chat, else a share of the room beside the sidebar. The chat column keeps `PANES.chatMin`.
-  const detailsPx = detailsOn ? detailsW : 0;
+  const sideOn = !!side && windowWidth >= MASTER_CHAT.master.panel.minWindow && !maximizedNow && overlay == null;
+  const detailsPx = (detailsOn ? detailsW : 0) + (sideOn ? MASTER_CHAT.master.panel.width : 0);
   const pb = paneAreaBounds(windowWidth, docked + detailsPx);
   const chatKey = paneLayout;
   const savedWidth = usePaneStore((st) => (chatKey ? st.sizes[chatKey]?.panel : undefined));
@@ -104,13 +106,26 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
   // where it was by transform, with the same duration and curve as the surface that came or went. Nothing animates a width.
   const shellColumn = useRef<HTMLDivElement>(null);
+  // ticket 1581: the width of the window chrome, as one CSS variable for every row that must clear it (header, Settings).
+  const desk = useRef<HTMLDivElement>(null);
+  const chromeBox = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = chromeBox.current?.firstElementChild as HTMLElement | null | undefined;
+    const set = (): void => { if (el && desk.current) { desk.current.style.setProperty('--chrome-w', `${el.offsetWidth}px`); } };
+    set();
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const panelReplaces = panelOpen && !!panel && placement === 'replace' && !maximized;
   const panelDocked = panelOpen && !!panel && placement === 'dock' && !maximized;
   const wideRef = useRef(wide);
   const wideChanged = wideRef.current !== wide;
   useEffect(() => { wideRef.current = wide; });
-  const leaving = sidebarClosing || panelClosing;
-  useFlipOnChange(`${sidebarWanted}|${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
+  const leaving = panelClosing;
+  // ticket 1581: the sidebar itself slides; the header keeps its title where it was, so the column does not slide with it.
+  useFlipOnChange(`${panelDocked}`, () => [shellColumn.current], leaving ? { ms: 'slow', curve: 'standard' } : { ms: 'slow', curve: 'drawer' }, wideChanged || motionIsQuiet());
   const asideFullHeight = placement === 'dock' && !maximized;
   const aside = panelMounted && panel ? (
     <PanelAside placement={placement} maximized={maximized} width={panelWidth} closing={panelClosing}>
@@ -127,11 +142,11 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
     <ShellContext.Provider value={{ wide, rail, overlayOpen, setOverlayOpen, panelReplaces: placement === 'replace' }}>
       {/* The sidebar runs the full window height (its top bar-height strip is the traffic-light drag area);
           the top bar sits over the main column only. */}
-      <div data-desk className="relative flex h-dvh max-h-dvh overflow-hidden bg-sidebar text-foreground">
+      <div ref={desk} data-desk className="relative flex h-dvh max-h-dvh overflow-hidden bg-sidebar text-foreground">
         {sidebarDocked ? (
           <SidebarColumn width={sidebarWidth} closing={sidebarClosing}>
             {/* ticket 1176 (W2, W4): the sidebar's top band is the header's height and holds the window buttons' inset, the sidebar toggle and Back / Forward. The edge is the fill step alone in dark; light keeps the hairline. */}
-            <div data-testid="sidebar-top-strip" data-sidebar-edge className="surface-grain shrink-0 border-r border-sidebar-border bg-sidebar"><SidebarBand exiting={sidebarClosing} /></div>
+            <div data-testid="sidebar-top-strip" data-sidebar-edge className="app-drag traffic-row surface-grain flex shrink-0 items-center justify-end border-r border-sidebar-border bg-sidebar pr-2" />
             <SidebarBody>{sidebar}</SidebarBody>
             <ResizeHandle orientation="vertical" label="Resize sidebar" direction={1}
               value={sidebarWidth} min={sb.min} max={sb.max} defaultValue={DEFAULT_SIZES.sidebar}
@@ -139,24 +154,29 @@ export function AppShell({ topBar, sidebar, main, panel, details }: { topBar: Re
               className="app-no-drag absolute inset-y-0 right-0 translate-x-1/2" />
           </SidebarColumn>
         ) : null}
-        {rail ? <SidebarRail onExpand={() => setOverlayOpen(!overlayOpen)} /> : null}
+        {rail ? <SidebarRail /> : null}
         {/* One work area: the chat, Details and the panes are ONE rounded sheet (radius on its four outer corners, one rim); between them only straight hairlines. */}
         <div data-sheet data-work-area className="flex min-h-0 min-w-0 flex-1">
-        <div ref={shellColumn} data-testid="shell-column" className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {topBar}
+        <div ref={shellColumn} data-testid="shell-column" className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className={cn('contents', overlay != null && 'invisible')} inert={overlay ? true : undefined}>{topBar}</div>
           <div className="relative flex min-h-0 flex-1">
             {!wide && overlaySidebarMounted ? (
               <OverlaySidebar closing={overlaySidebarClosing}>{sidebar}</OverlaySidebar>
             ) : null}
             {/* Maximized panel, or a window too narrow for both: the chat stays mounted (scroll position, draft) but hidden; the panel's back control brings it back. */}
-            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">{main}</main>
+            <main hidden={(maximized && panel) || (panelReplaces && !panelClosing) ? true : undefined} inert={overlay ? true : undefined} className={cn('flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden', overlay != null && 'invisible')}>{main}</main>
+            {sideOn ? side : null}
             {asideFullHeight ? null : aside}
           </div>
+          {overlay}
         </div>
         {detailsOn ? <DetailsFitContext.Provider value={{ width: detailsW, max: detailsMax }}>{details}</DetailsFitContext.Provider> : null}
         {/* ticket 1247 r2: a docked panel runs the full window height beside the column, so its header sits on the chat header's line. */}
         {asideFullHeight ? aside : null}
         </div>
+        {/* ticket 1581: LAST in the document on purpose. The window's drag regions (the sidebar's top strip, the header) are resolved in document order and a later
+            drag region wins over an earlier no-drag one, whatever the z-order: drawn first, this row's buttons were swallowed as a window drag in the real window. */}
+        <div ref={chromeBox} className="contents"><WindowChrome /></div>
       </div>
     </ShellContext.Provider>
   );
@@ -184,10 +204,9 @@ function useNarrowKeepsChat(/** Where the panes would go if they were open: it m
 }
 
 /**
- * A narrow window shows the sidebar (or the Settings list) as a drawer over the page. Picking a destination in it (a Settings
- * section, a chat, Back to chats) is the end of that drawer's job: leave it open and it covers the page it just opened
- * (the Rename / radio controls of Settings under the Settings list). Opening Settings from the drawer is the one exception:
- * the Settings list is then the thing to pick from, so it stays.
+ * A narrow window shows the sidebar as a drawer over the page. Picking a destination in it (Settings, a Settings section, a chat,
+ * Back to chats) is the end of that drawer's job: leave it open and it covers the page it just opened. ticket 1577: the Settings list is
+ * a column of the Settings page now (a Select at the top when narrow), so opening Settings from the drawer closes it like any other pick.
  */
 function useCloseOverlayOnNavigate(setOverlayOpen: (o: boolean) => void) {
   const where = useIdx((s) => (s.view === 'settings' ? `settings:${s.settingsSection}` : `chat:${s.activeSessionByProject[s.activeProjectId ?? ''] ?? ''}`));
@@ -195,7 +214,8 @@ function useCloseOverlayOnNavigate(setOverlayOpen: (o: boolean) => void) {
   useEffect(() => {
     const was = prev.current;
     prev.current = where;
-    if (was === where || (!was.startsWith('settings:') && where.startsWith('settings:'))) return;
+    // ticket 1577: the Settings list is inside the page now, so opening Settings from the drawer ends the drawer's job like any other pick.
+    if (was === where) return;
     setOverlayOpen(false);
   }, [where, setOverlayOpen]);
 }

@@ -1,11 +1,14 @@
 import { AgentStateLine, AllAgentsOffLine, agentLineShown, everyAgentOff } from '../chat/AgentStateLine';
-import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
+import { useMasterHere } from '../master/useMaster';
+import { COORDINATOR_DRAFT_KEY } from '../master/masterId';
+import { AGENT_ACTIVITY, SEND_HOLD, NEXT_STEPS, CHAT_SYNC, CLAUDE_CLI, CLI_READINESS, COMPOSER, CONTEXT_REVIEW, CURSOR_CLI, cursorBuildIsOld, cursorVersionFromHint, FOLDER_DROP, GEMINI_CLI, GROK_CLI, GROK_ERRORS, LAYOUT, LIFECYCLE, LIMIT_REACHED, MENU_DANGER, PERMISSION_MODES, RENDERER, REWIND, SENDING, SEND_MENU, sendingCopyFor, DRAFT_EDIT, SHELL_MODE, VIM_COMPOSER, geminiPermissionModes, cursorPermissionModes, kimiPermissionModes, codexPermissionModes, opencodePermissionModes, grokPermissionModes, permissionModeInfo, shortcutInfo, keysFor } from '#config';
 import { HighRiskArrivals } from '../approval/HighRiskArrivals';
 import { StartFailure } from '../startfailure/StartFailure';
 import { armLimitReminder, useChatLimit, whenText } from '../accounts/limit';
 import { SpendBanner } from '../accounts/SpendBanner';
-import { UsageWarning } from '../accounts/UsageWarning';
 import { formatShortcut } from '../lib/format';
+import { isContextMenuKey } from '../lib/dom';
 import { foldersOf, readDrop } from '../lib/dropModel';
 import { ArrowUp, Compass, Play, Square, SquareTerminal, Zap } from 'lucide-react';
 import { CORRECT_COURSE, composeBrief, correctionPlan } from '@idx/protocol/config-correct-course';
@@ -25,7 +28,7 @@ import { GrokSetupNotice } from '../grok/GrokSetupNotice';
 import { CursorSetupNotice } from '../cursor/CursorSetupNotice';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { Button, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
+import { Button, DropdownMenu, type MenuEntry, IconButton, jumpActive, type ListboxOption, moveActive, optionDomId, StatusGlyph, Tooltip, Truncate } from '../ui';
 import { isQuickChat, otherChatWorking } from '../store/selectors';
 import { useChatFocused, useChatScope, useChatSessionId } from '../store/chatScope';
 import { preload } from '../host/preload';
@@ -44,6 +47,7 @@ import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
 import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
+import { AccountChip } from './switcher/AccountChip';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -75,7 +79,7 @@ import { decodeBox, encodeBox, loadShellSettings, saveShellSettings, useShellSet
 import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
-import { WorkersLine } from './WorkersLine';
+import { StatusLine } from './StatusLine';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -128,11 +132,11 @@ const composerPlaceholder = (emptySandbox: boolean): string => (emptySandbox ? C
  * take only plain props, so they skip that render (measured: about 62 component renders per key before, live harness).
  */
 const HighRiskArrivalsMemo = memo(HighRiskArrivals);
-const UsageWarningMemo = memo(UsageWarning);
 const SpendBannerMemo = memo(SpendBanner);
 const ContextRingMemo = memo(ContextRing);
 const ModePickerMemo = memo(ModePicker);
 const SwitchChipMemo = memo(SwitchChip);
+const AccountChipMemo = memo(AccountChip);
 const SwitchTrayMemo = memo(SwitchTray);
 const ContextStripMemo = memo(ContextStrip);
 const ComposerPlusMemo = memo(ComposerPlus);
@@ -142,8 +146,12 @@ const ContextMeterMemo = memo(ContextMeter);
 const ChatWidthButtonMemo = memo(ChatWidthButton);
 
 export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'first' | 'last') => boolean } = {}) {
+  const masterHere = useMasterHere(); // ticket 1587: the master chat's box says what it is for
   const actions = useActions();
-  const projectId = useIdx((s) => s.activeProjectId);
+  // ticket 1602: the Home box is this same composer in draft mode; its target is the all-projects coordinator, so it knows no project in front.
+  const coordinator = useChatScope()?.coordinator === true;
+  const frontProjectId = useIdx((s) => s.activeProjectId);
+  const projectId = coordinator ? null : frontProjectId;
   const sessionId = useChatSessionId();
   // ticket 217: with chat columns every column has a composer; the store-wide nudges (focus, insert, attach) are for the focused one.
   const focused = useChatFocused();
@@ -222,7 +230,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // A second Enter on the New chat page with No project joins the chat the first one is starting (same as a project draft).
   const startBlocks = startingChat && !(!sessionId && !projectId);
   // Polish A: the draft belongs to the chat in front (else the project, '' = Home), and survives switching and relaunch.
-  const key = sessionId ?? projectId ?? '';
+  const key = sessionId ?? (coordinator ? COORDINATOR_DRAFT_KEY : projectId) ?? '';
   const draftKey = useRef(key);
   const initial = useRef<SavedDraft | null>(null);
   if (initial.current === null) initial.current = takeDraft(idxStoreForDraft, key);
@@ -378,7 +386,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     idxStore.setState({ composerPut: null });
     // ticket 199: a message handed back by the host is already saved with that chat's draft: never added twice.
     if (put.key === draftKey.current) {
-      setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
+      // ticket 1606: an Edit adds after what is typed (a blank line between) and is never dropped as a duplicate.
+      if (put.after) setText((now) => (now.trim() ? `${now.replace(/\s+$/, '')}\n\n${put.text}` : put.text));
+      else setText((now) => (now.includes(put.text) ? now : now.trim() ? `${put.text}\n${now}` : put.text));
       for (const p of put.pasted ?? []) addPastedText(p);
       return;
     }
@@ -387,6 +397,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     const parked = put.pasted?.length ? composeMessage(put.text, put.pasted.map((t) => ({ text: t }))) : put.text;
     idxStore.setState((s) => {
       const now = s.composerDrafts[put.key] ?? draftMemory.get(put.key)?.text ?? '';
+      if (put.after) return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${now.replace(/\s+$/, '')}\n\n${parked}` : parked } };
       if (now.includes(parked)) return { composerDrafts: { ...s.composerDrafts, [put.key]: now } };
       return { composerDrafts: { ...s.composerDrafts, [put.key]: now.trim() ? `${parked}\n${now}` : parked } };
     });
@@ -565,7 +576,37 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // CLI (Send now for Claude, the normal mid-turn send for the others); it is never Redirect, which stays the person's own choice.
   const correctLab = useLab(CORRECT_COURSE.labId);
   const correctPlan = correctionPlan(kind);
-  const canCorrect = correctLab.allows({ projectId }) && midTurn && !shell && correctPlan.ok && (text.trim() !== '' || att.items.length > 0);
+  // ticket 1579: Send now and Correct course live in a menu on the Send button (right-click, press and hold, context-menu key), not as buttons.
+  const sendMenuOn = midTurn && !shell && hasContent && !(startBlocks || blocked);
+  const [sendMenuOpen, setSendMenuOpen] = useState(false);
+  const holdTimer = useRef<number | null>(null);
+  const holdFired = useRef(false);
+  const sendAnchor = useMemo<{ current: HTMLElement | null }>(() => ({ get current() { return hintRow.current?.querySelector<HTMLElement>('[data-actions] [data-send]') ?? null; }, set current(_v: HTMLElement | null) { /* read-only view */ } }), []);
+  useEffect(() => { if (!sendMenuOn) setSendMenuOpen(false); }, [sendMenuOn]);
+  const clearHold = () => { if (holdTimer.current !== null) { window.clearTimeout(holdTimer.current); holdTimer.current = null; } };
+  useEffect(() => clearHold, []);
+  const sendNowKey = formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '');
+  const correctOffered = correctLab.allows({ projectId });
+  const sendMenuEntries: MenuEntry[] = [
+    { kind: 'item', id: 'send-now', label: SENDING.names.sendNow, description: words.noNow ?? SENDING.explain.sendNow, keys: sendNowKey, icon: Zap, disabled: words.noNow !== undefined, onSelect: () => void submit('now') },
+    ...(correctOffered ? [{ kind: 'item' as const, id: 'correct-course', label: CORRECT_COURSE.copy.label, description: correctPlan.ok ? `${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}` : correctPlan.reason, icon: Compass, disabled: !correctPlan.ok, onSelect: () => { if (correctPlan.ok) void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true); } }] : []),
+  ];
+  const holdNames = [...(words.noNow === undefined ? [`${SENDING.names.sendNow} · ${sendNowKey}`] : []), ...(correctOffered ? [CORRECT_COURSE.copy.label] : [])];
+  const sendHoverText = `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}${holdNames.length > 0 ? ` ${SEND_MENU.copy.holdHint}: ${holdNames.join(', ')}` : ''}`;
+  const sendMenuProps = {
+    onContextMenu: (e: { preventDefault(): void }) => { if (!sendMenuOn) return; e.preventDefault(); setSendMenuOpen(true); },
+    onPointerDown: (e: { button: number }) => {
+      holdFired.current = false;
+      if (!sendMenuOn || e.button !== 0) return;
+      clearHold();
+      holdTimer.current = window.setTimeout(() => { holdTimer.current = null; holdFired.current = true; setSendMenuOpen(true); }, SEND_MENU.holdMs);
+    },
+    onPointerUp: clearHold,
+    onPointerLeave: clearHold,
+    onPointerCancel: clearHold,
+    onKeyDown: (e: { key: string; shiftKey: boolean; preventDefault(): void }) => { if (sendMenuOn && isContextMenuKey(e)) { e.preventDefault(); setSendMenuOpen(true); } },
+    onClick: (e: { preventDefault(): void }) => { if (holdFired.current) { holdFired.current = false; e.preventDefault(); } },
+  };
   const submit = async (mode: SendMode, confirmed = false, correction = false) => {
     if (sessionId && agentGone) return; // Ticket 1387: the line above says why; nothing is sent
     if (startBlocks) return; // keep the text; Send comes back once the new chat is in front
@@ -642,7 +683,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
     clearAttachments();
     const key = draftKey.current;
     if (sessionId) window.dispatchEvent(new CustomEvent(RENDERER.ownSendEvent, { detail: sessionId }));
-    const result = await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
+    const result = coordinator ? await actions.askAppMaster(message, attachments) : await actions.send({ text: message, attachments, mode: pending && mode === 'send' ? 'queue' : mode });
     if (result.sent) return;
     // ticket 663: its bubble stayed in the chat, marked not sent, with Retry and Edit: one copy, not a second one in the box.
     if (result.kept === true) return;
@@ -871,7 +912,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   };
 
   return (
-    <div className={cn('mx-auto w-full px-gutter pb-4', readingWidth)}>
+    <div className={cn('mx-auto w-full', coordinator ? 'pb-2' : cn('px-gutter pb-4', readingWidth))}>
       <HighRiskArrivalsMemo />
       {/* On Home the pre-flight above shows the same notice (re-checked), so it is not repeated here. */}
       {sessionId && agentGone ? (
@@ -923,7 +964,6 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           // ticket 926: any other reason is the error card at the end of the transcript (chat/StopErrorCard: what went wrong, Retry, Copy, Diagnostics).
           : null
       ) : null}
-      <UsageWarningMemo profileId={accountId} sessionId={sessionId} />
       <SpendBannerMemo profileId={accountId} sessionId={sessionId} />
       {choice !== null && pending ? <SendChoice question={questions !== null} canAnswer={canAnswer} mode={choice} enterSkips={enterSkips} onPick={pick} /> : null}
       <span aria-live="polite" className="sr-only">{modeNote}</span>
@@ -939,6 +979,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       ) : null}
       <form
         aria-label="Composer"
+        data-testid="composer"
         {...(midTurn && !shell && words.hint ? { 'aria-description': words.hint } : {})}
         data-mode={shell ? 'shell' : undefined}
         {...{ [FOLDER_DROP.ownerAttr]: 'composer' }}
@@ -963,9 +1004,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
-      {sessionId && !shell ? <WorkersLine sessionId={sessionId} /> : null}
+      {sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
-      {queuedCount === 0 && !shell ? <ContextStripMemo sessionId={sessionId} /> : null}
+      {queuedCount === 0 && !shell && !coordinator ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         data-in-chat={sessionId ? '' : undefined}
@@ -1071,7 +1112,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           aria-activedescendant={search ? (searchHits[search.active] ? optionDomId(HISTORY_SEARCH_ID, String(search.active)) : undefined) : menuOpen && activeOpt ? optionDomId(COMPOSER_MENU_ID, activeOpt) : undefined}
           aria-autocomplete="list"
           onKeyDown={onKeyDown}
-          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : composerPlaceholder(emptySandbox)}
+          placeholder={search ? COMPOSER.historySearchPlaceholder : shell ? SHELL_MODE.copy.placeholder : handedOff ? CHAT_SYNC.composerPlaceholder : pending ? (enterSkips ? SENDING.waitingQuestionPlaceholder : SENDING.waitingPlaceholder) : startingChat ? COMPOSER.startingPlaceholder : limitReached ? LIMIT_REACHED.copy.hint(chatLimit.reach?.resetsAt !== undefined ? whenText(chatLimit.reach.resetsAt, chatLimit.now) : null) : working ? COMPOSER.steerPlaceholder : coordinator ? MASTER_CHAT.home.copy.boxPlaceholder : masterHere.master ? MASTER_CHAT.master.copy.placeholder : composerPlaceholder(emptySandbox)}
           style={sizing.style}
           className={cn('field-sizing-content min-h-[calc(var(--idx-size-spacing)*19.5)] w-full resize-none bg-transparent px-4 font-normal text-foreground outline-none placeholder:font-normal placeholder:text-composer-placeholder disabled:opacity-(--idx-effect-disabled-opacity)', shell ? 'pt-1.5 type-code-inline' : 'text-read ps-6 pe-3.5 pt-5')}
         />
@@ -1091,21 +1132,12 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
             {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
+            {shell ? null : <AccountChipMemo scope={switcherScope(sessionId, projectId)} />}
             {shell ? null : <SwitchChipMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} />}
             {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
           <div data-actions className="flex shrink-0 items-center gap-1">
-            {canCorrect && correctPlan.ok ? (
-              <Tooltip label={`${CORRECT_COURSE.copy.label} · ${CORRECT_COURSE.copy.tooltip} ${correctPlan.plan.when}`}>
-                <IconButton label={CORRECT_COURSE.copy.label} shape="round" size="md" variant="secondary" data-testid="correct-course" disabled={blocked || startBlocks} className={FAMILY_IN}
-                  onClick={() => void submit(correctPlan.plan.method === 'now' ? 'now' : 'queue', false, true)}><Compass /></IconButton>
-              </Tooltip>
-            ) : null}
-            {midTurn && !shell && words.noNow === undefined && hasContent ? (
-              <Tooltip label={`${SENDING.names.sendNow} (${formatShortcut(shortcutInfo('composer.sendNow').keys[0] ?? '')}) · ${SENDING.explain.sendNow}`}>
-                <IconButton label={SENDING.names.sendNow} shape="round" size="md" variant="ghost" className={FAMILY_IN} disabled={blocked || startBlocks} onClick={() => void submit('now')}><Zap /></IconButton>
-              </Tooltip>
-            ) : null}
+            {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
                 <IconButton type="submit" label={COMPOSER.shellRun} shape="round" size="md" variant="primary" className={FAMILY_IN} disabled={blocked || startBlocks}><Play /></IconButton>
@@ -1113,8 +1145,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             ) : null}
             {/* Typing mid-turn: Send fades in to the LEFT of the Stop slot. */}
             {!shell && working && hasContent ? (
-              <Tooltip label={`${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}`}>
-                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startBlocks}>
+              <Tooltip label={sendHoverText}>
+                <IconButton type="submit" label={words.sendLabel} shape="round" size="md" variant="ghost" data-testid="composer-send" data-send className={FAMILY_IN} disabled={blocked || startBlocks} {...sendMenuProps}>
                   <ArrowUp />
                 </IconButton>
               </Tooltip>
@@ -1133,8 +1165,8 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
                 </Tooltip>
               ) : <span aria-hidden className="size-control shrink-0" />
             ) : (
-              <Tooltip label={midTurn ? `${words.sendLabel} (${SEND_KEY}) · ${words.sendExplain}` : `Send (${SEND_KEY})`}>
-                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startBlocks || !hasContent}>
+              <Tooltip label={midTurn ? sendHoverText : `Send (${SEND_KEY})`}>
+                <IconButton type="submit" label={midTurn ? words.sendLabel : 'Send'} shape="round" size="md" variant={hasContent ? 'primary' : 'secondary'} data-testid="composer-send" data-send data-ready={hasContent || undefined} className="relative" disabled={blocked || startBlocks || !hasContent} {...(midTurn ? sendMenuProps : {})}>
                   <SlotIcon on><ArrowUp /></SlotIcon><SlotIcon on={false}><Square className="fill-current" /></SlotIcon>
                 </IconButton>
               </Tooltip>

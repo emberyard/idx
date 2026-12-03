@@ -25,7 +25,7 @@ function host(secrets: Status = { state: 'keychain', sealed: false, keyRequested
 const open = (client = host()) => renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'profiles' } });
 
 /** Ticket 68: a Gemini API key is its own metered account (no longer a variable on the zero-setup Gemini account). */
-describe('Settings ▸ Accounts ▸ Gemini API key (terms pass, Confluence 224723366)', () => {
+describe('Settings ▸ Accounts ▸ Gemini API key (terms pass)', () => {
   it('adds a Gemini API key account: the key goes to the host once, is never shown back, and the account is marked metered', async () => {
     const client = host();
     const { user } = open(client);

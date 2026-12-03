@@ -294,6 +294,8 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
  * - No hover on the device (touch): controls are always shown.
  */
 [data-reveal] { opacity: 0; }
+/* ticket 1557: a control that stays on screen, quiet, and goes to full strength with the rest of its row's actions (same group rule below). */
+[data-reveal][data-reveal-faint] { opacity: var(--idx-effect-faint-opacity); }
 [data-reveal-in] { display: none; }
 /* Shown at once (--reveal-delay is cut while active); after the pointer leaves, the leave delay, then the fade. Reduced motion keeps the delay, cuts the fade. */
 @media (prefers-reduced-motion: no-preference) {
@@ -320,7 +322,7 @@ button[data-loading]:not(:has(> [data-button-label] > svg)) > [data-button-loade
   &[data-reveal-out] { display: none; }
   &[data-reveal-narrow] { grid-column: 1 / 2; }
 }
-@media (hover: none) { [data-reveal] { opacity: 1; } [data-reveal-rest] { opacity: 0; } [data-reveal-in] { display: revert-layer; } [data-reveal-out] { display: none; } }
+@media (hover: none) { [data-reveal], [data-reveal][data-reveal-faint] { opacity: 1; } [data-reveal-rest] { opacity: 0; } [data-reveal-in] { display: revert-layer; } [data-reveal-out] { display: none; } }
 /* RevealSlot: the resting content and the control share one grid cell, so the slot is as wide as the wider of them, always. */
 [data-reveal-slot] { display: inline-grid; align-items: center; justify-items: end; }
 [data-reveal-slot] > * { grid-area: 1 / 1; }
@@ -595,8 +597,9 @@ html[data-file-drag] .app-drag { -webkit-app-region: no-drag; }
 [data-disclosure][data-instant] { transition: none; }
 [data-disclosure][data-fade] > div { animation: idx-fade-in var(--idx-motion-fast) var(--ease-enter) backwards; }
 /* Shortcut marks on a permission card stay out of the way until the card is the thing in hand. */
-[data-permission-card] kbd { opacity: 0 !important; }
-[data-permission-card]:focus-within kbd { opacity: 1 !important; }
+/* ticket 1612: a whole key-hint line (its words and its keys) shows and hides together, never the keys alone (it read "–  choose · send"). */
+[data-permission-card] :is(kbd, [data-key-hint]) { opacity: 0 !important; }
+[data-permission-card]:focus-within :is(kbd, [data-key-hint]) { opacity: 1 !important; }
 @utility stream-in {
   transition: opacity var(--idx-motion-stream-fade) var(--ease-standard);
   @starting-style { opacity: 0; }
@@ -1051,6 +1054,9 @@ nav[aria-label='Sidebar'] { padding-top: 0.5rem; }
  * keep the plain page.
  */
 :root { --sheet-gap: calc(var(--idx-size-spacing) * 2); }
+/* Ticket 1576: a row that holds the native window buttons: the header's height under the sheet gap, so its centre line is the sheet header's (TRAFFIC_LIGHTS in config-desktop). */
+:root { --chrome-w: 0rem; }
+.traffic-row { box-sizing: border-box; height: calc(var(--idx-size-chat-header) + var(--sheet-gap)); padding-top: var(--sheet-gap); }
 [data-desk] [data-sidebar-edge] { border-right-color: transparent; }
 [data-desk] [data-sheet] {
   margin-block: var(--sheet-gap); margin-right: var(--sheet-gap); border-radius: var(--idx-radius-sheet);

@@ -49,8 +49,8 @@ describe('ticket 298 reordering', () => {
     expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
     const row = document.querySelector('[data-chat-row="c"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    await user.click(screen.getByRole('menuitem', { name: /^Move to top/ }));
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ })); // ticket 1600: Move to top / up / down are rows of All actions
+    await user.click(await screen.findByRole('option', { name: /^Move to top/ }));
     expect(rows('chats:p1:recent')).toEqual(['c', 'a', 'b']);
     expect(store.getState().nav.order.chats.p1).toEqual(['c']);
     expect(Object.values(store.getState().sessions).every((s) => !s.archived)).toBe(true);
@@ -61,10 +61,10 @@ describe('ticket 298 reordering', () => {
     const { user } = renderWithIdx(<Sidebar />, { state: state() });
     const row = document.querySelector('[data-chat-row="a"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
-    await user.click(screen.getByRole('menuitem', { name: 'More' }));
-    expect(screen.queryByRole('menuitem', { name: /^Move to top/ })).toBeNull();
-    expect(screen.queryByRole('menuitem', { name: /^Move up/ })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
+    expect(await screen.findByRole('option', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.queryByRole('option', { name: /^Move to top/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /^Move up/ })).toBeNull();
   });
 
   it('drag a chat onto the lower half of another: it lands after it; a row of another group is not a target', () => {

@@ -7,9 +7,12 @@ import { ChatLabels as ChatLabelsSchema, ChatOptions as ChatOptionsSchema, ChatS
 import { ACCOUNTS, LISTS, PROMPT_HISTORY, RESTART_RESUME, SCHEDULED_WORK, SMART_TITLES, type RestartHeld } from '@idx/protocol/config';
 import type Database from 'better-sqlite3';
 import { skipLead } from '@idx/protocol/config-chatstd';
+import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { titleFromPrompt } from '../projects/sandbox.js';
 import type { Db } from '../db/database.js';
 import { ChatSearchIndex } from '../search/chat-search-index.js';
+
+const APP_MASTER_KEY: string = MASTER_CHAT.appMaster.key;
 
 interface SessionRow {
   id: string; project_id: string; profile_id: string; kind: SessionKind; title: string; status: SessionStatus;
@@ -171,6 +174,8 @@ export class SessionStore {
   readonly search: ChatSearchIndex;
   /** A stored user or assistant line with text: the past-chats index can read the new bytes. */
   onChatText: ((sessionId: string) => void) | undefined;
+  /** Ticket 1583: a chat row was just stored (for the anonymous daily counts; the session's id and kind only are read). */
+  onCreated: ((s: Session) => void) | undefined;
   constructor(private readonly db: Db) { this.search = new ChatSearchIndex(db); }
 
   insertSession(s: Session): void {
@@ -181,11 +186,38 @@ export class SessionStore {
       s.permissionMode ?? null, s.lastError ?? null, s.createdAt, s.updatedAt, s.lastEventAt, s.lastActivityAt ?? null, s.pinned ? 1 : 0, s.archived ? 1 : 0,
       s.chatOptions && Object.keys(s.chatOptions).length > 0 ? JSON.stringify(s.chatOptions) : null,
     );
+    try { this.onCreated?.(s); } catch { /* a count must never break a chat */ }
   }
 
+  private sessionStmt: ReturnType<Db['prepare']> | undefined;
+  private masterLinkStmt: ReturnType<Db['prepare']> | undefined;
+
   getSession(id: string): Session | undefined {
-    const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
-    return row ? toSession(row) : undefined;
+    this.sessionStmt ??= this.db.prepare('SELECT * FROM sessions WHERE id = ?'); // IDX-1622: prepared once (read once per chat on every look at the work list)
+    const row = this.sessionStmt.get(id) as SessionRow | undefined;
+    if (!row) return undefined;
+    const s = toSession(row);
+    const m = this.masterLink(id);
+    return m === undefined ? s : { ...s, role: 'master' as const, ...(m.key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}), ...(m.name === null ? {} : { masterName: m.name }) };
+  }
+
+  /** IDX-1587: the chat is a project's master chat (a row of `master_chats`; a database without the table reads as no). */
+  isMaster(id: string): boolean {
+    return this.masterKey(id) !== undefined;
+  }
+
+  /** The `master_chats` key of the chat (a project id, or `APP_MASTER_KEY` for the app-level master); undefined = not a master. */
+  private masterKey(id: string): string | undefined {
+    try { return (this.db.prepare('SELECT project_id AS k FROM master_chats WHERE session_id = ?').get(id) as { k: string } | undefined)?.k; } catch { return undefined; }
+  }
+
+  /** IDX-1587 (rename): the link with the person's own name for the coordinator (null = the default name). */
+  private masterLink(id: string): { key: string; name: string | null } | undefined {
+    try { this.masterLinkStmt ??= this.db.prepare('SELECT project_id AS k, name AS n FROM master_chats WHERE session_id = ?'); const r = this.masterLinkStmt.get(id) as { k: string; n: string | null } | undefined; return r === undefined ? undefined : { key: r.k, name: r.n }; } catch { return undefined; }
+  }
+
+  private masterLinks(): ReadonlyMap<string, { key: string; name: string | null }> {
+    try { return new Map((this.db.prepare('SELECT session_id, project_id, name FROM master_chats').all() as Array<{ session_id: string; project_id: string; name: string | null }>).map((r) => [r.session_id, { key: r.project_id, name: r.name }])); } catch { return new Map(); }
   }
 
   listSessions(opts: { projectId?: string | undefined; includeArchived?: boolean | undefined }): Session[] {
@@ -196,7 +228,24 @@ export class SessionStore {
     const clause = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
     const rows = this.db.prepare(`SELECT * FROM sessions ${clause} ORDER BY last_event_at DESC, rowid DESC`).all(...args) as SessionRow[];
     for (const r of rows) if (r.preview === null || r.preview === undefined) r.preview = this.backfillPreview(r.id);
-    return rows.map(toSession);
+    const masters = this.masterLinks();
+    return rows.map((r) => { const m = masters.get(r.id); return m === undefined ? toSession(r) : { ...toSession(r), role: 'master' as const, ...(m.key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}), ...(m.name === null ? {} : { masterName: m.name }) }; });
+  }
+
+  /**
+   * IDX-1622: the chats the work list reads (not archived), with only the columns it uses: no preview backfill, no JSON columns, one read of the master links.
+   * `listSessions` builds a whole session per chat (about 20 fields, several JSON parses); the work list needs 11 and asks on every look.
+   */
+  listWorkSessions(projectId?: string): Array<Pick<Session, 'id' | 'projectId' | 'title' | 'kind' | 'status' | 'archived' | 'createdAt' | 'lastEventAt'> & Partial<Pick<Session, 'model' | 'lastActivityAt' | 'role'>>> {
+    const rows = (projectId === undefined
+      ? this.db.prepare('SELECT id, project_id, title, kind, status, created_at, last_event_at, last_activity_at, model FROM sessions WHERE archived = 0 ORDER BY last_event_at DESC, rowid DESC').all()
+      : this.db.prepare('SELECT id, project_id, title, kind, status, created_at, last_event_at, last_activity_at, model FROM sessions WHERE archived = 0 AND project_id = ? ORDER BY last_event_at DESC, rowid DESC').all(projectId)) as Array<Pick<SessionRow, 'id' | 'project_id' | 'title' | 'kind' | 'status' | 'created_at' | 'last_event_at' | 'last_activity_at' | 'model'>>;
+    const masters = this.masterLinks();
+    return rows.map((r) => ({
+      id: r.id, projectId: r.project_id, title: r.title, kind: r.kind, status: r.status, archived: false, createdAt: r.created_at, lastEventAt: r.last_event_at,
+      ...(r.model === null ? {} : { model: r.model }), ...(typeof r.last_activity_at === 'number' ? { lastActivityAt: r.last_activity_at } : {}),
+      ...(masters.has(r.id) ? { role: 'master' as const } : {}),
+    }));
   }
 
   /** IDX-76: records a chat's preview (its first prompt). Empty text leaves it unset. */
@@ -466,6 +515,16 @@ export class SessionStore {
       const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: String(r.ts), column: 'parts' })).find((p) => p.type === 'usage');
       if (!u) continue;
       return { ts: r.ts, ...(typeof u.model === 'string' ? { model: u.model } : {}), ...(typeof u.requestedModel === 'string' ? { requestedModel: u.requestedModel } : {}), ...(typeof u.profileId === 'string' ? { profileId: u.profileId } : {}) };
+    }
+    return undefined;
+  }
+
+  /** IDX-1519: the running `total_cost_usd` the CLI reported at this chat's newest turn (forks carry the copied history's), or undefined when none was stored. */
+  lastTotalCost(sessionId: string): number | undefined {
+    const rows = this.db.prepare(`SELECT parts FROM messages WHERE session_id = ? AND parts LIKE '%"type":"usage"%' ORDER BY ts DESC, rowid DESC LIMIT 5`).all(sessionId) as Array<{ parts: string }>;
+    for (const r of rows) {
+      const u = (parseColumn<Array<Record<string, unknown>>>(r.parts, [], { table: 'messages', id: sessionId, column: 'parts' })).find((p) => p.type === 'usage');
+      if (typeof u?.totalCostUsd === 'number' && Number.isFinite(u.totalCostUsd) && u.totalCostUsd > 0) return u.totalCostUsd;
     }
     return undefined;
   }

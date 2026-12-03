@@ -273,11 +273,26 @@ export type DriverEvents = {
   activity: [ActivityShape];
   /** IDX-404: tokens reported so far for the running turn (Claude: the API's message_start / message_delta usage). Optional: a CLI that streams none never emits it. */
   turnUsage: [LiveUsage];
+  /** IDX-1595: one model reply's own usage as the CLI streams it (Claude: every `assistant` message, main thread or helper). Optional; a message streams on several lines, so the same `messageId` repeats and the last, largest figure wins in the ledger. */
+  apiUsage: [ApiUsage];
   /** IDX-78: the CLI's own usage report (Claude `rate_limit_event.rate_limit_info`, passed as received). Optional. */
   usage: [unknown];
   /** IDX-78: the CLI's account (Claude SDK `accountInfo()`: email, organization, subscriptionType…; never a token). Optional. */
   account: [Record<string, unknown>];
 };
+
+/** IDX-1595: one model reply's usage. A figure the CLI did not report is absent, never 0. */
+export interface ApiUsage {
+  messageId: string;
+  model?: string | undefined;
+  inputTokens?: number | undefined;
+  outputTokens?: number | undefined;
+  cacheWriteTokens?: number | undefined;
+  cacheWrite1hTokens?: number | undefined;
+  cacheReadTokens?: number | undefined;
+  /** Set when a helper (sub-agent) made the reply: the tool call that started it. */
+  helperId?: string | undefined;
+}
 
 export interface StartOptions {
   cwd: string;
@@ -297,6 +312,13 @@ export interface StartOptions {
   chatOptions?: ChatOptions | undefined;
   /** IDX-547 (Claude): the Working rules pack, appended to the system prompt (SDK `systemPrompt.append`). Other CLIs get it as `SendInput.context` on the first message. */
   rulesAppend?: string | undefined;
+  /** IDX-1587 (Claude): built-in tools removed from this chat (SDK `disallowedTools`). A project's master chat loses the edit and shell tools. */
+  disallowedTools?: readonly string[] | undefined;
+  /**
+   * IDX-1519 (Claude): the chat's running `total_cost_usd` as last stored, for a resume or fork. Claude Code restores the session's earlier
+   * spend into a resumed call's totals, so the first reply's cost is its total minus this, not the whole total. Absent = 0 (a new chat).
+   */
+  priorTotalCostUsd?: number | undefined;
   /**
    * IDX-920 (Claude): the two read-only past-chat tools, built into the chat (an in-process MCP server, no extra process). Each takes the
    * tool's arguments and returns its answer text; the host checks the switches, the caps and removes secrets. Absent = the chat has no such tools.
@@ -340,6 +362,12 @@ export interface SendInput {
    * system-reminder). Goes to the agent, never into the message the chat shows. Only drivers with `acceptsContext` take it.
    */
   context?: string | undefined;
+  /**
+   * IDX-1626: two or more messages the person sent separately (queued while a reply ran) that go to an agent taking ONE input per turn. Each keeps
+   * its own thread row and its own pictures; `text` / `imagePaths` stay the first message's. Only the drivers that take one input read this, through
+   * `buildBundle` (`@idx/protocol/send-bundle`); an agent that takes several messages gets them one `send` each.
+   */
+  bundle?: ReadonlyArray<{ text: string; imagePaths?: string[] | undefined; ts?: number | undefined }> | undefined;
 }
 /** IDX-63: Remote Control (phone access) of a running chat. */
 export interface RemoteControlInfo { enabled: boolean; sessionUrl?: string | undefined }

@@ -16,7 +16,9 @@ import { resetKept } from './listKeep';
 
 const now = Date.now();
 const ready = { recentLoad: { status: 'ready' as const, error: null } };
-const opts = { cap: CHAT_LIST.perProject };
+// ticket 1580: the default is 4 rows; these cases are about longer lists, so they ask for 10.
+const TEN = 10;
+const opts = { cap: TEN };
 const chat = (i: number, ago: number, extra: object = {}) => makeSession({ id: `c${i}`, projectId: 'p1', title: `Chat ${i}`, lastEventAt: now - ago, createdAt: now - ago - 1000, ...extra });
 /** 14 chats used today (c0 newest), 6 untouched for 3 days (c14..c19). Created in the same order (c0 newest). */
 const many = () => Object.fromEntries([
@@ -27,7 +29,7 @@ const project = makeProject({ id: 'p1', name: 'idx', kind: 'repo', path: '/code/
 const state = (sessions = many(), extra: object = {}) => ({ ...ready, projects: { p1: project }, sessions, activeProjectId: 'p1', windowProjectIds: ['p1'], sessionsLoad: { p1: { status: 'ready' as const, error: null } }, ...extra });
 const rows = (): string[] => [...document.querySelectorAll('[data-sidebar-section="other-projects"] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!);
 
-beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: null, putAwayArchived: Date.now() }); });
+beforeEach(() => { resetKept(); usePrefs.getState().update({ parked: {}, chatListPerProject: TEN, putAwayArchived: Date.now() }); });
 
 describe('IDX-563 / ticket 617 chat list sections (pure)', () => {
   it('every chat is in exactly one of pinned / listed / more / parked; the cap holds and age plays no part', () => {
@@ -158,12 +160,12 @@ describe('IDX-563 sidebar chat list', () => {
     const view = renderWithIdx(<><Sidebar /><ChatListSettings /></>, { state: state() });
     const input = screen.getByRole('textbox', { name: CHAT_LIST.copy.perProjectLabel });
     await view.user.clear(input);
-    await view.user.type(input, '4{Enter}');
-    expect(usePrefs.getState().chatListPerProject).toBe(4);
-    expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3']);
+    await view.user.type(input, '6{Enter}');
+    expect(usePrefs.getState().chatListPerProject).toBe(6);
+    expect(rows()).toEqual(['c0', 'c1', 'c2', 'c3', 'c4', 'c5']);
     await view.user.clear(input);
     await view.user.type(input, '1{Enter}'); // below the minimum: refused, nothing changes
-    expect(usePrefs.getState().chatListPerProject).toBe(4);
+    expect(usePrefs.getState().chatListPerProject).toBe(6);
     expect(screen.getByRole('alert')).toHaveTextContent(CHAT_LIST.copy.invalid(CHAT_LIST.limits.perProject.min, CHAT_LIST.limits.perProject.max));
     const reset = within(input.closest('div')!.parentElement!).getByRole('button', { name: CHAT_LIST.copy.reset });
     await view.user.click(reset);

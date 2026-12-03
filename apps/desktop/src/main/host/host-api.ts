@@ -1,6 +1,7 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
+import { keepsRunningLabels, type RunItem } from '@idx/protocol/run-watch';
 import type { KeepAwakeWork } from '@idx/protocol/config';
 import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
@@ -385,7 +386,7 @@ export class HostConnection implements HostApi {
     const on = (key: string): boolean => !isObj(r) || r[key] !== false;
     const hour = (key: string): number | null => (isObj(r) && typeof r[key] === 'number' ? r[key] as number : null);
     return {
-      enabled: on('notifyAttention'), sound: isObj(r) && r['notifySound'] === true, finished: isObj(r) && r['notifyFinished'] === true,
+      enabled: on('notifyAttention'), sound: on('notifySound'), finished: on('notifyFinished'),
       approval: on('notifyKindApproval'), question: on('notifyKindQuestion'), failure: on('notifyKindFailure'), limit: on('notifyKindLimit'), worker: on('notifyKindWorker'),
       quietStart: hour('notifyQuietStart'), quietEnd: hour('notifyQuietEnd'),
     };
@@ -416,6 +417,15 @@ export class HostConnection implements HostApi {
       if (state === null) return [];
       return [`${typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE} (${state})`];
     });
+  }
+  /** IDX-1604: detached jobs and agents a quit or restart will NOT stop, one label each. Empty when the host cannot say (never blocks a quit). */
+  async keepsRunningLabels(): Promise<string[]> {
+    try {
+      const r = await this.call('running.list', {});
+      const items = isObj(r) && Array.isArray(r['items']) ? (r['items'] as unknown[]) : [];
+      return keepsRunningLabels(items.flatMap((i) => (isObj(i) && typeof i['kind'] === 'string' && typeof i['name'] === 'string' && (i['alive'] === 'proven' || i['alive'] === 'record')
+        ? [{ kind: i['kind'] as RunItem['kind'], name: i['name'], alive: i['alive'] as RunItem['alive'], project: typeof i['project'] === 'string' ? i['project'] : null }] : [])));
+    } catch { return []; }
   }
   async snapshotRunState(): Promise<number> {
     const r = await this.call('runstate.snapshot', {});
@@ -532,7 +542,18 @@ export class HostConnection implements HostApi {
 
   private async call(method: MethodName, params: unknown): Promise<unknown> {
     if (!this.client) throw new Error(`host not connected (${method})`);
-    return this.client.call(method, params);
+    const id = this.nextCall++;
+    this.inFlight.set(id, { method, at: Date.now() });
+    try { return await this.client.call(method, params); } finally { this.inFlight.delete(id); }
+  }
+
+  private nextCall = 1;
+  /** IDX-1601: calls this process sent to the host and is still waiting on. */
+  private readonly inFlight = new Map<number, { method: string; at: number }>();
+
+  /** IDX-1601: the calls this process is waiting on, oldest first, names and ages only ("project.list 14.2 s"); '' when none. Logged when the host is killed. */
+  inFlightText(now: number = Date.now()): string {
+    return [...this.inFlight.values()].sort((a, b) => a.at - b.at).slice(0, 6).map((c) => `${c.method} ${((now - c.at) / 1000).toFixed(1)} s`).join(', ');
   }
 
   private fire(event: HostEvent): void {

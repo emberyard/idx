@@ -16,12 +16,12 @@ const PANELS: readonly FeatureRow[] = [
   { id: 'panel.files', group: 'panel', label: 'Files panel' },
   { id: 'panel.browser', group: 'panel', label: 'Browser panel' },
   { id: 'panel.diff', group: 'panel', label: 'Diff panel' },
-  { id: 'panel.terminal', group: 'panel', label: 'Terminal panel' },
+  { id: 'panel.terminal', group: 'panel', label: 'Shell panel' },
   { id: 'panel.details', group: 'panel', label: 'Details panel' },
   { id: 'panel.info', group: 'panel', label: 'Chat details panel' },
   { id: 'palette.open', group: 'menu', label: 'Command palette' },
   { id: 'page.projects', group: 'menu', label: 'Projects page' },
-  { id: 'page.home', group: 'menu', label: 'Inbox' },
+  { id: 'page.home', group: 'menu', label: 'Home' },
 ];
 
 /** IDX-1441: the stored Settings pages and their names come from the one Settings list (`SETTINGS_PAGES`, config-settings-look.ts). */

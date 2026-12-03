@@ -65,7 +65,7 @@ const claudeChats = async () => (await host.call('session.list', { includeArchiv
 const newChatIn = (id) => clickProjectNewChat(M, id);
 const listed = (name, id) => async () => (await clickButton(M, `^Expand ${name}$`)) || M.eval(`!!(document.querySelector(${JSON.stringify(`[data-this-project="${id}"]`)}) || document.querySelector(${JSON.stringify(`[data-project-row="${id}"]`)}) || document.querySelector(${JSON.stringify(`[data-new-chat-in="${id}"]`)}))`);
 const surface = async () => ((await has('[data-testid=chat-terminal]')) ? 'terminal' : (await has('textarea[aria-label=Message]')) ? 'chat' : 'none');
-const segment = (label) => M.eval(`(() => { const want = ${JSON.stringify(label)}; const aliases = want === 'Chat' ? ['Chat', 'Back to chat'] : want === 'Claude CLI' ? ['Claude CLI', 'Show as Claude'] : [want]; const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => aliases.includes(r.innerText.trim())); if (b) { b.click(); return true; } const btn = [...document.querySelectorAll('button')].find((e) => aliases.includes((e.getAttribute('aria-label') || '').trim())); if (btn) { btn.click(); return true; } return false; })()`);
+const segment = (label) => M.eval(`(() => { const want = ${JSON.stringify(label)}; const aliases = want === 'Chat' ? ['Chat', 'Back to chat'] : want === 'Claude CLI' ? ['Claude CLI', 'Terminal', 'Show as Claude'] : [want]; const g = document.querySelector('[role=radiogroup][aria-label="Show this chat as"]'); const b = g && [...g.querySelectorAll('[role=radio]')].find((r) => aliases.includes(r.innerText.trim())); if (b) { b.click(); return true; } const btn = [...document.querySelectorAll('button')].find((e) => aliases.includes((e.getAttribute('aria-label') || '').trim())); if (btn) { btn.click(); return true; } return false; })()`);
 const openMenuText = async () => {
   await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
   await sleep(500);
@@ -89,13 +89,13 @@ const projectSettingsText = async (name) => {
     return false; // IDX-1259: no header project tab to fall back to
   })()`);
   await sleep(400);
-  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('Project settings')); if (r) r.click(); return !!r; })()`);
+  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Project settings')); if (r) r.click(); return !!r; })()`);
   await sleep(300);
   return M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
 };
 const openSurfaceSub = async (name) => {
   await projectSettingsText(name);
-  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('New chats here')); if (r) r.click(); return !!r; })()`);
+  await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('New chats here')); if (r) r.click(); return !!r; })()`);
   await sleep(300);
   return M.eval(`(() => { const m = document.querySelector('[role=menu]'); return m ? m.innerText.replace(/\\s+/g, ' ') : ''; })()`);
 };
@@ -156,7 +156,7 @@ try {
   await until('reply', () => M.eval(`/fake reply to: hello\\b/.test(document.body.innerText)`), 20000);
   await until('header', () => M.eval(`!!document.querySelector('button[aria-label="More chat actions"]')`), 10000);
   let t = await openMenuText();
-  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`); await sleep(300);
+  await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions'))?.click()`); await sleep(300);
   t = await M.eval(`(() => { const m = document.querySelector('[role=menu][aria-label=Chat]'); return m ? m.textContent.replace(/\\s+/g, ' ') : ''; })()`);
   check('chat menu: no "New chats here" any more (ticket 639: a project setting)', !/New chats here/.test(t), t.slice(0, 400));
   await closeMenu();
@@ -184,9 +184,9 @@ try {
   if (!toTerm) {
     await M.eval(`document.querySelector('button[aria-label="More chat actions"]')?.click()`);
     await sleep(300);
-    await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem]')].find((e) => e.innerText.trim().startsWith('More'))?.click()`);
+    await M.eval(`[...document.querySelectorAll('[role=menu][aria-label=Chat] [role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('All actions'))?.click()`);
     await sleep(300);
-    toTerm = await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim().startsWith('Show terminal')); if (r) r.click(); return !!r; })()`);
+    toTerm = await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((e) => e.innerText.trim().startsWith('Show terminal')); if (r) r.click(); return !!r; })()`);
   }
   check('toggle to Terminal again', toTerm);
   await until('handoff confirm', () => clickButton(M, '^Open in terminal$'), 6000).catch(() => null); // a started chat asks once (in-app dialog)
@@ -225,7 +225,7 @@ try {
   await until('mode menu', () => M.eval(`!![...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(GLOSSARY.bypass)}))`), 4000);
   check('gamma: pick Bypass in the composer', await M.eval(`(() => { const r = [...document.querySelectorAll('[role=menu] [role=menuitemcheckbox]')].find((e) => e.innerText.trim().startsWith(${JSON.stringify(GLOSSARY.bypass)})); if (r) r.click(); return !!r; })()`));
   // IDX-1433 (IDX-1406, #1393): the first Run-without-asking pick confirms INSIDE the mode menu (its own rows: the sentence, then the turn-on row), not in a dialog.
-  check('gamma: the in-menu Run-without-asking confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); const sentence = m && [...m.querySelectorAll('[role=menuitem]')].some((x) => x.innerText.trim().startsWith(${JSON.stringify(CHAT_SURFACE.bypass.confirm.slice(0, 20))})); const b = m && [...m.querySelectorAll('[role=menuitem]')].find((x) => x.innerText.trim() === ${JSON.stringify(CHAT_SURFACE.bypass.turnOn)}); if (sentence && b) b.click(); return !!(sentence && b); })()`), 6000).catch(() => false));
+  check('gamma: the in-menu Run-without-asking confirm appears and is accepted', await until('bypass confirm', () => M.eval(`(() => { const m = document.querySelector('[role=menu]'); const sentence = m && [...m.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].some((x) => x.innerText.trim().startsWith(${JSON.stringify(CHAT_SURFACE.bypass.confirm.slice(0, 20))})); const b = m && [...m.querySelectorAll('[role=menuitem], [role=listbox] [role=option]')].find((x) => x.innerText.trim() === ${JSON.stringify(CHAT_SURFACE.bypass.turnOn)}); if (sentence && b) b.click(); return !!(sentence && b); })()`), 6000).catch(() => false));
   await until('chip says Bypass', async () => (await modeChip())?.label === `Mode: ${GLOSSARY.bypass}`, 6000);
   await M.eval(`document.querySelector('textarea[aria-label=Message]').focus()`);
   await M.send('Input.insertText', { text: 'hello gamma' });

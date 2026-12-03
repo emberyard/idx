@@ -1,34 +1,22 @@
-import { ACTIVITY_TEACH, DAY_MS, keysFor, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACTIVITY_TEACH, DAY_MS, keysFor, MAC_ACTIVITY, TIME_LEDGER, USAGE_ACTIVITY, USAGE_PAGE } from '#config';
+import { ACTIVITY_TABS, type ActivityTabId } from '@idx/protocol/config-activity-tabs';
 import { CalendarClock, Clock, DollarSign, Ellipsis, Gauge, MessageSquarePlus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { COMPACT_TIME } from '#config';
 import { useAsync } from '../lib/useAsync';
-import { usePageColumn } from '../shell/pageFrame';
 import { useActions, useClient, useIdx } from '../store/context';
-import { Button, DateRange, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, Segmented, toast, type MenuEntry } from '../ui';
-import { activityDay, activityDayRange } from './dates';
-import { buildQuery, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, periodOf, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
+import { Button, Dialog, DropdownMenu, EmptyState, IconButton, Kbd, Segmented, Tabs, toast, type MenuEntry } from '../ui';
+import type { MacActivityStatus } from '@idx/protocol/observability';
+import { buildQuery, cliLabel, customDays, dayString, describeFilters, effectiveRange, loadFilters, parseDay, saveFilters, timeRangeOf, type ActivityFilters } from '../usage/activityModel';
 import { useRecheck } from '../usage/UsageBar';
 import { SCHEDULES } from '@idx/protocol/config-schedules';
-import { CostRegion } from './CostRegion';
-import { LimitsRegion } from './LimitsRegion';
-import { StatTiles } from './StatTiles';
-import { ScheduledRegion } from './ScheduledRegion';
+import { LimitsTab } from './LimitsTab';
+import { RangeControl } from './RangeControl';
 import { TimeRegion } from './TimeRegion';
+import { UsageTab } from './UsageTab';
 
 const A = USAGE_ACTIVITY;
 const H = A.page.copy;
-
-/** "Today" · "Yesterday" · a range in the one activity date format. */
-export function periodLabel(f: ActivityFilters, now: number): string {
-  const { sinceMs, untilMs } = periodOf(f, now);
-  const last = (untilMs ?? now + 1) - 1;
-  if (dayString(sinceMs) === dayString(last)) {
-    const diff = Math.round((parseDay(dayString(now)) - parseDay(dayString(sinceMs))) / DAY_MS);
-    return diff === 0 ? COMPACT_TIME.today : diff === 1 ? COMPACT_TIME.yesterday : activityDay(sinceMs);
-  }
-  return activityDayRange(sinceMs, last);
-}
+const M = MAC_ACTIVITY.copy;
 
 /**
  * ticket 1165 (wave 4): Activity, one place for plan limits and their resets, what things cost and which chats cost it, scheduled tasks, and where the
@@ -44,32 +32,55 @@ export function ActivityPage() {
   const [nonce, setNonce] = useState(0);
   const [anchor, setAnchor] = useState(() => Date.now());
   const [reads, setReads] = useState(false);
-  const [rangeOpen, setRangeOpen] = useState(false);
   const timeRef = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const { ref: columnRef, max: single, split } = usePageColumn<HTMLDivElement>();
-  // ticket 1259 (large display): on a big window the page is two columns in a wider frame: Cost (charts and tables) at the left, the live
-  // limits, Time and Scheduled beside it. Below the split width it stays one column in the order Limits, Cost, Time, Scheduled.
-  const column = split ?? single;
+  // ticket 1602: three tabs; the open one is remembered. ⌘K / "Time" links open the Time tab.
+  const [tab, setTab] = useState<ActivityTabId>(() => loadTab());
+  const pick = (t: ActivityTabId): void => { setTab(t); saveTab(t); };
   const { busy, run } = useRecheck();
   useEffect(() => { saveFilters(filters); }, [filters]);
   const set = (patch: Partial<ActivityFilters>): void => setFilters((f) => ({ ...f, ...patch }));
   const reload = (): void => { setAnchor(Date.now()); setNonce((n) => n + 1); };
 
-  // "Time" from the palette, the old time view's links and Settings search: bring the region into view once the page is drawn.
-  useEffect(() => {
-    if (region !== 'time') return;
-    const el = scroller.current?.querySelector<HTMLElement>('[data-testid="activity-time"]');
-    el?.scrollIntoView?.({ block: 'start' });
-  }, [region]);
+  // "Time" from the palette, the old time view's links and Settings search: open the Time tab.
+  useEffect(() => { if (region === 'time') pick('time'); }, [region]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Ticket 1526: whole-Mac scope. The first ask starts the host's index of saved chats; while it reads, the page shows its progress and re-asks for
+  // the figures when the count moves (never blocking the page). Labs off = nothing is read, and the page says so.
+  const mac = filters.scope === 'mac';
+  const [macStatus, setMacStatus] = useState<MacActivityStatus | null>(null);
+  const [macTick, setMacTick] = useState(0);
+  useEffect(() => {
+    if (!mac) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = -1;
+    const look = (): void => {
+      void client.call('usage.macStatus', {}).then((st) => {
+        if (!live || !st) return;
+        setMacStatus(st);
+        if ((st.done ?? -1) !== last) { last = st.done ?? -1; setMacTick((n) => n + 1); }
+        if (st.state === 'reading' || st.state === 'idle') timer = setTimeout(look, MAC_ACTIVITY.pollMs);
+      }, () => { if (live) setMacStatus(null); });
+    };
+    look();
+    return () => { live = false; if (timer) clearTimeout(timer); };
+  }, [client, mac, nonce]);
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
   const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce]);
   const status = { data: ledger.data === undefined ? undefined : ledger.data?.enabled ?? null };
+  // ticket 1602: All time starts at the first record the app holds.
+  const first = ledger.data?.since ?? '';
+  useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1595: Lifetime starts at the first reply the per-reply record holds (read once here; the record line under the Usage tab shows the same answer).
+  const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce]);
+  const ledgerFirst = health.data?.firstRowAt == null ? '' : dayString(health.data.firstRowAt);
+  useEffect(() => { if (ledgerFirst !== filters.ledgerFirst) setFilters((f) => ({ ...f, ledgerFirst })); }, [ledgerFirst]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nothing ever recorded (a new install): the page first says what it will show; the regions (live limits, schedules) follow as usual.
   const nothing = ledger.data !== undefined && ledger.data !== null && ledger.data.rows === 0 && ledger.data.since === null;
   const custom = effectiveRange(filters) === 'custom';
+  const steppable = custom || effectiveRange(filters) === 'today' || effectiveRange(filters) === 'week' || effectiveRange(filters) === 'month';
   const stepBack = (): void => {
     if (custom) { const n = customDays(filters); set({ from: dayString(parseDay(filters.from) - n * DAY_MS), to: dayString(parseDay(filters.to) - n * DAY_MS) }); } else set({ offset: filters.offset + 1 });
     setAnchor(Date.now());
@@ -90,8 +101,8 @@ export function ActivityPage() {
   const refreshNow = (): void => { void run().then(reload); reload(); };
   // ticket 1183 r2: the page header is the title, the range and one menu; the period stepper and Refresh live in the menu.
   const entries: MenuEntry[] = [
-    { kind: 'item', id: 'earlier', label: H.stepBack, onSelect: stepBack },
-    { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow, onSelect: stepForward },
+    { kind: 'item', id: 'earlier', label: H.stepBack, disabled: !steppable, onSelect: stepBack },
+    { kind: 'item', id: 'later', label: H.stepForward, disabled: atNow || !steppable, onSelect: stepForward },
     { kind: 'item', id: 'refresh', label: H.refresh, disabled: busy !== null, onSelect: refreshNow },
     { kind: 'separator', id: 's0' },
     { kind: 'item', id: 'csv', label: H.menu.csv, onSelect: () => exportActivity('csv') },
@@ -107,49 +118,62 @@ export function ActivityPage() {
   return (
     <div ref={scroller} className="scrollbar-gutter-stable @container h-0 min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain" data-testid="activity-page">
       <div className="sticky top-0 layer-sticky border-b border-border bg-background py-2">
-       <div data-page-column style={{ maxWidth: column }} className="mx-auto flex min-h-12 w-full min-w-0 flex-wrap items-center px-page-gutter gap-x-3 gap-y-2">
+       <div className="flex min-h-12 w-full min-w-0 flex-wrap items-center px-page-gutter gap-x-3 gap-y-2">
         <h1 className="page-title">{H.title}</h1>
         {/* Scheduled has no sidebar icon: it opens from here (and ⌘K), next to the page that shows scheduled work. */}
         <Button look="text" variant="quiet" size="sm" data-testid="activity-open-scheduled" className="gap-1 text-muted-foreground" onClick={() => actions.openScheduled()}>
           <CalendarClock aria-hidden />{SCHEDULES.copy.title}
         </Button>
         <span className="flex-1" />
-        <Segmented label={A.copy.rangeLabel} value={filters.range} onValueChange={(range) => { set({ range, offset: 0 }); setAnchor(Date.now()); if (range === 'custom') setRangeOpen(true); }} options={A.ranges.map((r) => ({ value: r.id, label: r.label }))} />
-        {custom ? (
-          <DateRange label={A.copy.rangeLabel} from={filters.from} to={filters.to} maxDay={dayString(anchor)} open={rangeOpen} onOpenChange={setRangeOpen}
-            triggerLabel={periodLabel(filters, anchor)} testId="activity-period" onChange={(from, to) => { set({ from, to }); setAnchor(Date.now()); }} />
-        ) : <span className="min-w-20 text-center type-ui tabular-nums text-muted-foreground" data-testid="activity-period">{periodLabel(filters, anchor)}</span>}
+        <Segmented label={M.switchLabel} value={filters.scope} onValueChange={(scope) => set({ scope })} options={[{ value: 'app', label: M.app }, { value: 'mac', label: M.mac }]} />
+        <RangeControl filters={filters} set={(p) => { set(p); setAnchor(Date.now()); }} now={anchor} />
         <DropdownMenu label={H.title} entries={entries} align="end" trigger={(p) => <IconButton {...p} label={H.more} size="sm" variant="quiet" data-testid="activity-menu"><Ellipsis /></IconButton>} />
        </div>
+       <div className="px-page-gutter pt-1">
+        <Tabs variant="underline" label={ACTIVITY_TABS.tabsLabel} idBase="activity" value={tab} onValueChange={pick} items={ACTIVITY_TABS.tabs.map((t) => ({ value: t.id, label: t.label, testId: `activity-tab-${t.id}` }))} />
+       </div>
       </div>
-      <div ref={columnRef} data-page-column data-testid="activity-column" style={{ maxWidth: column }} className="mx-auto flex w-full min-w-0 flex-col gap-10 px-page-gutter pt-6 pb-12">
-        <StatTiles query={query} nonce={nonce} />
-        {nothing ? <ActivityTeach /> : null}
-        {split !== null ? (
-          <div data-activity-split className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-x-8">
-            <div className="flex min-w-0 flex-col gap-10">
-              <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
-            </div>
-            <div className="flex min-w-0 flex-col gap-10">
-              <LimitsRegion nonce={nonce} />
-              <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
-              <ScheduledRegion nonce={nonce} />
-            </div>
-          </div>
-        ) : (
-          <>
-            <LimitsRegion nonce={nonce} />
-            {/* ticket 1259 (pages): what it cost is the period's first figure, so Cost comes right after the live limits, then Time. */}
-            <CostRegion filters={filters} set={set} query={query} nonce={nonce} now={anchor} enabled={status.data ?? null} />
-            <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />
-            <ScheduledRegion nonce={nonce} />
-          </>
-        )}
+      <div data-testid="activity-column" className="flex w-full min-w-0 flex-col gap-8 px-page-gutter pt-6 pb-12">
+        {/* ticket 1602: the explainer lines above the numbers are gone; only the Whole Mac notes (what it covers, how far the reading has got) stay, because they change what the numbers mean. */}
+        {mac ? <div data-testid="activity-scope" className="-mb-4 flex flex-col gap-1 type-meta text-muted-foreground"><MacScope status={macStatus} /></div> : null}
+        {nothing && !(mac && (macStatus?.total ?? 0) > 0) && tab === 'usage' ? <ActivityTeach /> : null}
+        <div role="tabpanel" id={`activity-panel-${tab}`} aria-labelledby={`activity-tab-${tab}`} data-testid={`activity-panel-${tab}`}>
+          {tab === 'usage' ? <UsageTab filters={filters} set={set} query={query} nonce={nonce + macTick} now={anchor} enabled={status.data ?? null} health={health.data ?? null} />
+            : tab === 'limits' ? <LimitsTab nonce={nonce} />
+              : <TimeRegion from={time.from} to={time.to} nonce={nonce} regionRef={timeRef} />}
+        </div>
       </div>
       <Dialog open={reads} onOpenChange={setReads} title={H.readsTitle} description={USAGE_PAGE.copy.readersNote}>
         <p className="type-meta text-muted-foreground">{H.readsSettings}</p>
       </Dialog>
     </div>
+  );
+}
+
+/** The open tab is remembered in this window (local storage); an unknown value falls back to the default tab. */
+export function loadTab(): ActivityTabId {
+  try {
+    const v = window.localStorage.getItem(ACTIVITY_TABS.storageKey);
+    return ACTIVITY_TABS.tabs.some((t) => t.id === v) ? (v as ActivityTabId) : ACTIVITY_TABS.defaultTab;
+  } catch { return ACTIVITY_TABS.defaultTab; }
+}
+function saveTab(t: ActivityTabId): void { try { window.localStorage.setItem(ACTIVITY_TABS.storageKey, t); } catch { /* a convenience only */ } }
+
+/** Ticket 1526: what the Whole Mac scope covers, how far the reading has got, and what is not reported (words from MAC_ACTIVITY.copy). */
+function MacScope({ status }: { status: MacActivityStatus | null }) {
+  const actions = useActions();
+  const labsOff = status?.state === 'labs-off';
+  return (
+    <>
+      <p data-testid="activity-scope-mac">{M.scopeMac}</p>
+      {labsOff ? (
+        <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('labs')}>{M.labOffOpen}</Button></p>
+      ) : status?.state === 'reading' && status.total !== null && status.done !== null ? (
+        <p data-testid="activity-mac-progress" role="status">{M.reading(status.done, status.total)}</p>
+      ) : status?.state === 'ready' && status.total !== null ? <p data-testid="activity-mac-ready">{M.ready(status.total)}</p> : null}
+      {status && status.unreadable.length > 0 ? <p data-testid="activity-mac-unreadable">{M.unreadable(status.unreadable.map((c) => cliLabel(c)).join(', '))}</p> : null}
+      <p data-testid="activity-mac-notes">{M.noCost} {M.cursor}</p>
+    </>
   );
 }
 

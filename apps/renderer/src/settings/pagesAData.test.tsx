@@ -102,3 +102,25 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     await waitFor(() => expect(client.calls.some((c) => c.method === 'usage.reset')).toBe(true));
   });
 });
+
+describe('ticket 1583: Data > Anonymous usage counts', () => {
+  it('has one plain switch, on unless turned off, that writes usageSignals through settings.set', async () => {
+    const { client, user } = await page('data');
+    const sw = await screen.findByRole('switch', { name: 'Send anonymous usage counts' });
+    await waitFor(() => expect(sw).toBeEnabled());
+    expect(sw).toBeChecked();
+    await user.click(sw);
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ usageSignals: false }));
+  });
+
+  it('"See exactly what is sent" shows today\'s document as formatted JSON in place, and says so when it is off', async () => {
+    const doc = { v: 1, install: '3f2b8c1e-5a47-4d0e-9b6a-1c2d3e4f5a6b', day: '2026-12-01', app: '0.1.86', channel: 'stable', os: '15.4', chip: 'arm64', locale: 'en', agents: ['claude'], chats: { claude: 1 }, replies: {}, features: { files: 1 }, errors: {} };
+    const { client, user } = await page('data');
+    (client.handlers as Record<string, unknown>)['signals.pending'] = () => ({ on: true, doc });
+    await user.click(await screen.findByTestId('signals-see'));
+    const json = await screen.findByTestId('signals-json');
+    expect(JSON.parse(json.textContent ?? '')).toEqual(doc);
+    expect(json.textContent).toContain('\n  "day": "2026-12-01"');
+    expect(client.calls.filter((c) => c.method === 'signals.pending')).toHaveLength(1);
+  });
+});

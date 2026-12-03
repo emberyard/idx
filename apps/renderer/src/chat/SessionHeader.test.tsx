@@ -38,8 +38,9 @@ const openMenu = async (user: ReturnType<typeof setup>['user']) => {
   return screen.getByRole('menu', { name: 'Chat' });
 };
 
-const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Show terminal', 'Archive', 'More']; // IDX-1476: Show terminal is a top row
+const TOP = ['Rename chat⌘⇧E', 'Pin chat', 'Fork chat', 'Copy', 'Archive', 'Show terminal', 'Pop out to new window⌘⌥N', 'Retry last answer', 'Rewind…Goes back to an earlier point. Restored files are not un-restored', 'This Mac', 'Phone', 'All actions…Search every action for this chat']; // ticket 1600: This chat, View, Work, Panels, All actions…
 const COPY = ['Copy', 'Copy last answer⌘⇧C', 'Copy transcript⌘⇧M', 'Copy session as Markdown⌘⌥O', 'Copy chat ID', 'Copy resume command']; // first row is Back
+// ticket 1600: the groups below are rows of the palette now.
 const MORE = ['More', 'Chat width⌃⌘W', 'Detail level⌘⌥L', 'Continue on phone via terminal', 'Open in terminal', 'Open in']; // first row is Back. Watch alerts and Expect left with Put away. ticket 639: New chats here moved to the project menu, What closing means… to Help
 
 describe('header title is the chat name, and the about-line settings stay in the sidebar', () => {
@@ -60,7 +61,7 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: waiting }, permissions: { s1: [{ id: 'p', sessionId: 's1', tool: 'Bash', input: { command: 'git push' }, suggestions: [], ts: 1 }] } } });
     const group = within(screen.getByRole('banner', { name: 'Chat' })).getByRole('radiogroup', { name: 'Show this chat as' });
     expect(group).not.toHaveClass('invisible');
-    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.cliLabel('Claude') });
+    const cli = within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.terminalLabel });
     expect(cli).toHaveAttribute('aria-disabled', 'true');
     expect(cli).not.toHaveAttribute('title');
     expect(cli.getAttribute('aria-description')).toMatch(/\S/);
@@ -80,16 +81,35 @@ describe('IDX-1215 D14: the terminal control keeps its place', () => {
       }
     }
   });
-  it('IDX-1259: in the top bar a chat shown as a chat has no terminal icon (Show terminal is in ⋯, dimmed with its reason)', () => {
+  it('ticket 1570: in the top bar the Chat | Terminal switch is always there; a chat that cannot go to the terminal now keeps it dimmed with the reason', () => {
     const slot = document.createElement('div');
     document.body.appendChild(slot);
     useHeaderSlot.getState().setEl(slot);
     try {
       const gem = makeSession({ ...s1, kind: 'gemini', status: 'needs_you', providerSessionId: 'gemini:abc', profileId: 'gemini' });
       renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: gem }, profiles: [makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' })] } });
-      expect(slot.querySelector('[data-terminal-hold]')).toBeNull();
-      expect(slot.querySelector('[data-testid="chat-cli-toggle"], [data-testid="chat-cli-slot"]')).toBeNull();
+      const group = within(slot).getByRole('radiogroup', { name: CHAT_TERMINAL.copy.switchLabel });
+      // IDX-1570: labelled words, not two icons: "Chat | Terminal".
+      expect([...group.querySelectorAll('[role=radio]')].map((r) => r.textContent)).toEqual([CHAT_TERMINAL.copy.chatLabel, CHAT_TERMINAL.copy.terminalLabel]);
+      expect(within(group).getByRole('radio', { name: CHAT_TERMINAL.copy.chatLabel })).toHaveAttribute('aria-checked', 'true');
+      const term = within(group).getByTestId('chat-cli-toggle');
+      expect(term).toHaveAttribute('aria-disabled', 'true');
+      expect(slot.querySelector('[data-terminal-hold]')).not.toBeNull();
       expect(within(slot).getByRole('button', { name: 'More chat actions' })).toBeInTheDocument();
+    } finally {
+      useHeaderSlot.getState().setEl(null);
+      slot.remove();
+    }
+  });
+  it('ticket 1570: the terminal icon runs the same action as the menu entry (the handoff heads-up, then the terminal)', async () => {
+    const slot = document.createElement('div');
+    document.body.appendChild(slot);
+    useHeaderSlot.getState().setEl(slot);
+    try {
+      const { user, store } = renderWithIdx(<SessionHeader />, { state });
+      await user.click(within(slot).getByTestId('chat-cli-toggle'));
+      await user.click(within(screen.getByRole('dialog', { name: 'Open in terminal?' })).getByRole('button', { name: 'Open in terminal' }));
+      expect(store.getState().terminals.p1?.[0]?.launch).toEqual({ type: 'claude-handoff', sessionId: 's1', remoteControl: false });
     } finally {
       useHeaderSlot.getState().setEl(null);
       slot.remove();
@@ -184,7 +204,7 @@ describe('SessionHeader', () => {
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').some((m) => (m.textContent ?? '').startsWith('Show terminal'))).toBe(true); // IDX-1476: a top row
     await user.keyboard('{Escape}');
     await openMenu(user);
-    await user.click(await openGroup(user, 'More', 'Copy').then((m) => within(m).getByRole('menuitem', { name: /Copy resume command/ })));
+    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: /Copy resume command/ }));
     expect(await navigator.clipboard.readText()).toBe('gemini --resume abc-123');
   });
 
@@ -242,9 +262,8 @@ describe('SessionHeader', () => {
     await user.keyboard('{Escape}');
     await openMenu(user);
     const more = await openGroup(user, 'More');
-    expect(within(more).getByRole('menuitem', { name: 'Copy' })).toBeInTheDocument();
-    expect(within(more).queryByRole('menuitem', { name: /^Show terminal/ })).toBeNull(); // IDX-1476: a top row now
-    expect(names(more).length).toBeGreaterThan(3);
+    expect(more.getByRole('option', { name: /^Copy transcript/ })).toBeInTheDocument();
+    expect(more.getAllByRole('option').length).toBeGreaterThan(3);
   });
   it('ticket 632: opens on its first row (Rename), never scrolled to a checked setting further down', async () => {
     const { user } = setup();
@@ -267,13 +286,13 @@ describe('SessionHeader', () => {
     (r.client.handlers as Record<string, Handler>)['rules.forChat'] = () => ({ channel: 'system-prompt', enabled: true, sent: { at: 1, text: 'SENT PACK', ruleIds: ['a'] }, pending: '' });
     expect(screen.queryByTestId('running-badge')).toBeNull(); // finished only: no chip
     let menu = await openMenu(r.user);
-    await r.user.click(within(await openGroup(r.user, 'More')).getByRole('menuitem', { name: /^Background jobs/ })); // ticket 632: under More ▸
+    await r.user.click((await openGroup(r.user, 'More')).getByRole('option', { name: /^Background jobs/ })); // ticket 632: under More ▸
     expect(screen.getByRole('dialog', { name: 'Jobs and sub-agents of this chat' })).toHaveTextContent('npm test');
     await r.user.keyboard('{Escape}');
     r.unmount();
     const r2 = renderWithIdx(<SessionHeader />, { state, client: r.client });
     menu = await openMenu(r2.user);
-    await r2.user.click(await within(await openGroup(r2.user, 'More')).findByRole('menuitem', { name: /^Working rules sent to this chat/ }));
+    await r2.user.click(await (await openGroup(r2.user, 'More')).findByRole('option', { name: /^Working rules sent to this chat/ }));
     expect(await screen.findByText('SENT PACK')).toBeInTheDocument();
   });
   it('ticket 113: the chat menu is the same in a folder, a sandbox and a quick chat (no strip-only items)', async () => {
@@ -290,11 +309,10 @@ describe('SessionHeader', () => {
     on('session.fork', () => ({ ...s1, id: 's2', title: 'Add farewell (fork)' }));
     on('session.archive', () => ({ ...s1, archived: true }));
     await openMenu(user);
-    await user.click(within(await openGroup(user, 'More', 'Copy')).getByRole('menuitem', { name: /Copy transcript/ }));
+    await user.click((await openGroup(user, 'More', 'Copy')).getByRole('option', { name: /Copy transcript/ }));
     expect(await navigator.clipboard.readText()).toBe('# Add farewell\n\n## You\n\nhi\n\n## Claude\n\nHello.\n');
     await openMenu(user);
-    await user.click(within(await openGroup(user, 'More')).getByRole('menuitem', { name: 'Open in' })); // ticket 204: the targets open in place (ticket 632: under More ▸)
-    await user.click(within(screen.getByRole('menu', { name: 'Chat' })).getByRole('menuitem', { name: /^Finder/ }));
+    await user.click((await openGroup(user, 'More')).getByRole('option', { name: /^Open in: Finder/ })); // ticket 1600: the targets are rows of the palette's chat actions
     expect(pm().revealInFinder).toHaveBeenCalledWith('/Users/r/site');
     await openMenu(user);
     await user.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /Show terminal/ })); // IDX-1476: a top row
@@ -366,9 +384,9 @@ describe('ticket 231: chat width control', () => {
     reset();
     const { user } = setup();
     const menu = await openMenu(user);
-    await openGroup(user, 'More'); // ticket 632: Chat width ▸ is at the top of More ▸
-    await user.click(within(menu).getByRole('menuitem', { name: /^Chat width/ }));
-    expect(screen.getByRole('menuitemcheckbox', { name: /^Wide/ })).toBeInTheDocument();
+    void menu;
+    const all = await openGroup(user, 'More'); // ticket 1600: Chat width is one of the palette's chat actions; its choices are rows "Chat width: Wide"
+    expect(await all.findByRole('option', { name: /^Chat width: Wide/ })).toBeInTheDocument();
     reset();
   });
 });
@@ -395,8 +413,8 @@ describe('IDX-293: how new chats open (ticket 639: the project menu, Project set
   it('the chat menu no longer has it (one place: the project menu)', async () => {
     const { user } = setup();
     await openMenu(user);
-    const menu = await openGroup(user, 'More');
-    expect(within(menu).queryByRole('menuitem', { name: /^New chats here/ })).toBeNull();
+    const all = await openGroup(user, 'More');
+    expect(all.queryByRole('option', { name: /^New chats here/ })).toBeNull();
   });
 });
 
@@ -511,11 +529,11 @@ describe('IDX-1207: the header title never collapses', () => {
     const long = makeSession({ ...s1, title: 'Fix the upload retry that loops forever in Safari' });
     const { unmount } = renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: long } } });
     const title = screen.getByTestId('header-title');
-    expect(title.parentElement).toHaveClass('min-w-header-title');
+    expect(title.parentElement).toHaveClass('min-w-header-title-min');
     expect(title.querySelector('[data-middle-title]')?.lastElementChild?.textContent).toBe('in Safari');
     unmount();
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
-    expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title');
+    expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title-min');
     expect(screen.getByTestId('header-title').querySelector('[data-middle-title]')).toBeNull();
   });
 });

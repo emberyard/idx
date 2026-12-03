@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { CHAT_LABELS, chatDidLine } from '#config';
-import { preload } from '../host/preload';
+import { openLink } from '../links/openLink';
 import type { ChatLabels, PrInfo } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
@@ -26,7 +26,7 @@ export function LabelChips({ sessionId, className, hideTicket, pr, branch }: { s
   const copy = (text: string, what: string): void => {
     void navigator.clipboard?.writeText(text).then(() => toast({ title: c.copied(what) }), () => toast({ title: c.copyFailed, tone: 'error' }));
   };
-  const open = (url: string): void => { void preload().openExternal(url); };
+  const open = (url: string): void => { void openLink(url); };
   const chips: Array<{ id: string; text: string; tip: string; act: () => void }> = [];
   // ticket 819: no ticket chip here. A key read from chat text is a guess (an example, a quote); the chat's own verified ticket has its chip beside this group.
   if (labels.branch && labels.branch !== branch) {

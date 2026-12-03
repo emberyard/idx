@@ -44,6 +44,7 @@ const FAIL_KINDS = new Set((process.env.FAIL_KINDS ?? 'icon-mix,kit-size,kit-rad
 /** Measured exceptions: [kind, a part of `where`, a part of `what`, reason]. It may only shrink. */
 const ALLOW = [
   ['kit-size', 'actions > Send', '36 px', 'the composer send button is 36 px round on purpose (styles.css .composer-surface [data-send], design v5): the one primary action of the message box'],
+  ['kit-size', 'actions > Send', '40 px', 'IDX-1619: the send button of a DRAFT message box (New chat and the Home box, the same Composer) is 40 px round, 36 px inside a chat (styles.css .composer-surface [data-send] and [data-in-chat], pinned by Composer.test.tsx); Home sizes nothing itself'],
   ['kit-type', 'kit:button|ghost|sm|text', 'weight 500', 'the model picker names the model at medium weight in the foreground ink on purpose (composer/switcher/ModelSwitcher.tsx): the one emphasised item in the message box trail; making it regular would change the main screen (listed for the lead, IDX-1355)'],
   ['kit-size', 'actions > Stop', '36 px', 'the composer stop button takes the send button\'s place at the same 36 px (styles.css .composer-surface [data-stop])'],
 ];

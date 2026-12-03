@@ -1,10 +1,13 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RENDERER, UPDATE_PILL } from '#config';
 import type { UpdateStatus } from '../host/preload';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
 import { UpdatePill } from './UpdatePill';
+import { RestartSheet } from './RestartSheet';
+import { resetRestartSheet } from './restartSheetState';
+import { renderWithIdx } from '../test/render';
 
 /** Drives the preload mock's update status like main does (initial getStatus, then onStatus pushes). */
 function withStatus(initial: UpdateStatus) {
@@ -16,6 +19,7 @@ function withStatus(initial: UpdateStatus) {
 }
 
 describe('UpdatePill (IDX-48)', () => {
+  afterEach(() => resetRestartSheet());
   it('shows nothing until an update is downloaded, then "Update vX ready"', async () => {
     const { push } = withStatus({ state: 'idle' });
     render(<UpdatePill />);
@@ -38,10 +42,11 @@ describe('UpdatePill (IDX-48)', () => {
     const { p } = withStatus({ state: 'ready', version: '0.2.0' });
     let decline: () => void = () => {};
     vi.mocked(p.update.install).mockImplementation(() => new Promise<void>((r) => { decline = r; }));
-    render(<UpdatePill />);
+    renderWithIdx(<><UpdatePill /><RestartSheet /></>);
     const btn = await screen.findByRole('button', { name: UPDATE_PILL.restart });
     await userEvent.click(btn);
-    expect(p.update.install).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(p.update.install).toHaveBeenCalledTimes(1)); // nobody running: the sheet installs without a native question
+    expect(p.update.install).toHaveBeenCalledWith({ confirmed: true });
     expect(screen.getByRole('button', { name: UPDATE_PILL.restarting })).toHaveProperty('disabled', true);
     await act(async () => { decline(); });
     expect(screen.getByRole('button', { name: UPDATE_PILL.restart })).toHaveProperty('disabled', false);
@@ -101,11 +106,11 @@ describe('UpdatePill (IDX-48)', () => {
   it('IDX-1363: a Restart that did not install says why in plain words and offers Try again', async () => {
     const why = 'Nightly did not close within 30 s, so nothing was changed. A chat may be running, or Nightly asked a question.';
     const { p } = withStatus({ state: 'ready', version: 'Nightly 89fc76c48', applyError: why, failedAt: 1 });
-    render(<UpdatePill />);
+    renderWithIdx(<><UpdatePill /><RestartSheet /></>);
     const pill = await screen.findByRole('status', { name: `${UPDATE_PILL.notApplied('Nightly 89fc76c48')}. ${why}` });
     expect(pill.getAttribute('data-state')).toBe('not-applied');
     expect(screen.getByTestId('update-pill-reason').textContent).toBe(why);
     await userEvent.click(screen.getByRole('button', { name: UPDATE_PILL.tryAgain }));
-    expect(p.update.install).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(p.update.install).toHaveBeenCalledTimes(1));
   });
 });

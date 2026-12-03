@@ -134,6 +134,30 @@ describe('ticket 63: actions', () => {
     expect(store.getState().messages.s1).toEqual([]);
     expect(store.getState().composerPut).toMatchObject({ key: 's1', text: 'also check tests' });
   });
+  it('IDX-1606: Edit puts the pictures back too, after what is typed, and the queue no longer holds it', async () => {
+    const { store, host, actions } = setup();
+    store.setState((s) => ({ messages: { ...s.messages, s1: [makeMessage({ id: 'q2', sessionId: 's1', role: 'user', parts: [textPart('look at these'), { type: 'image', path: '/app/a.png' }, { type: 'image', path: '/app/b.png' }], queued: true })] } }));
+    expect(await actions.withdrawQueued('s1', 'q2', true)).toBe(true);
+    const s = store.getState();
+    expect(s.messages.s1).toEqual([]);
+    expect(s.composerPut).toMatchObject({ key: 's1', text: 'look at these', after: true });
+    expect(s.composerAttach?.paths).toEqual(['/app/a.png', '/app/b.png']);
+    // The agent never receives it: only the cancel call went out, no send.
+    expect(host.calls.map((c) => c.method)).toEqual(['session.cancelQueued']);
+  });
+  it('IDX-1606: a message of pictures only is not lost on Edit', async () => {
+    const { store, actions } = setup();
+    store.setState((s) => ({ messages: { ...s.messages, s1: [makeMessage({ id: 'q3', sessionId: 's1', role: 'user', parts: [{ type: 'image', path: '/app/c.png' }], queued: true })] } }));
+    expect(await actions.withdrawQueued('s1', 'q3', true)).toBe(true);
+    expect(store.getState().composerAttach?.paths).toEqual(['/app/c.png']);
+  });
+  it('IDX-1606: a message this window cannot read back stays queued (nothing is cancelled)', async () => {
+    const { store, host, actions } = setup();
+    store.setState((s) => ({ messages: { ...s.messages, s1: [makeMessage({ id: 'q4', sessionId: 's1', role: 'user', parts: [], queued: true })] } }));
+    expect(await actions.withdrawQueued('s1', 'q4', true)).toBe(false);
+    expect(host.calls).toEqual([]);
+    expect(store.getState().messages.s1).toHaveLength(1);
+  });
   it('already delivered (cancelled: false): the bubble stays (the delivered copy replaces it) and nothing goes back', async () => {
     const { store, host, actions } = setup();
     host.handlers['session.cancelQueued'] = () => ({ cancelled: false });

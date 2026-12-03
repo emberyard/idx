@@ -16,10 +16,10 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Status | Rows |
 |---|---|
 | ✅ done (file exists; only the 8 New chat rows checked for a production mount) | 611 |
-| 🟡 partial | 120 |
+| 🟡 partial | 121 |
 | ⏳ in PR | 18 |
 | ⬜ not started | 71 |
-| **Total** | **820** |
+| **Total** | **821** |
 
 | Area | ✅ | 🟡 | ⏳ | ⬜ | Total |
 |---|---|---|---|---|---|
@@ -50,7 +50,7 @@ Ticket keys: open keys come from Jira; keys of closed tickets are the ones cited
 | Memory & rules | 6 | 1 | 0 | 0 | 7 |
 | Data & backups | 11 | 1 | 0 | 4 | 16 |
 | Connections & integrations | 10 | 2 | 2 | 3 | 17 |
-| Labs | 11 | 6 | 0 | 0 | 17 |
+| Labs | 11 | 7 | 0 | 0 | 18 |
 | Diagnostics | 15 | 0 | 0 | 5 | 20 |
 | First run & recovery | 9 | 2 | 0 | 0 | 11 |
 | Release & updates | 14 | 1 | 0 | 2 | 17 |
@@ -825,6 +825,10 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Answer for me when away (retired) | Moved to Trust; the switch does nothing | 🟡 partial | packages/protocol/src/config.ts (LABS) | IDX-786 |
 | Labs page: three states | Each feature Off, Limited to chosen projects, or On; Off keeps what it made | ✅ done | apps/renderer/src/settings/LabsSettings.tsx | IDX-1101 |
 | Finished Labs list | 36 former Labs switches graduated and are no longer rows | ✅ done | packages/protocol/src/config.ts (FINISHED_LABS) | IDX-785 |
+| Work list (host) | Pieces of work kept by the app outside any chat, tied to chats; state read from them (needs you, stuck, working, open, done); find; counts; a short update feed when one needs you, fails or closes. Host and tools only: no screen yet. | 🟡 partial | apps/host/src/work/work-service.ts | IDX-1587 |
+| Work view (All chats) | A Chats \| Work switch next to the All chats search (Labs `master.chat`). Chats view adds Priority and Ticket from the linked work item. Work view groups the same rows under one plain group row per thread of work, with a last group for chats on no list. Priority pill opens High / Normal / Low and writes it as the person's; a chat on no list offers Add to work list in its row menu. Search and filters work in both; it follows `work.changed`. No "Team Lead suggests" pill yet: the host stores one priority, so a master suggestion cannot be told apart from a set value. | ✅ done | apps/renderer/src/browse/AllChatsPage.tsx | IDX-1587 |
+| Team Lead chat | One Team Lead chat per project (internally the master chat) that only delegates and tracks, named "Team Lead · project" everywhere a chat is named (never its first prompt) and never listed twice in Pinned: a Team Lead row under each open project with a quiet "N open", a Work column beside the chat (grouped by thread name when any item has one, else by state; in a narrow window the same list is a Work tab of the right panel switch), chat links in its answers as chips with the chat's live state, "Team Lead › item" with Back to Team Lead on the workers it started. Find by asking: the master's `idx_work_find` / `idx_work_list` answers are drawn as result rows from the tool result (title, what it did, live state, priority, last activity; Open chat, Send a note, Set priority, Stop, Archive, Pin chat from the one chat-actions builder, dimmed with a reason when they cannot apply; a quoted excerpt links "from chat title · time" to that message). What reaches you: one display-only digest card (Needs you, Failed, Ready for review, Done) from `work.updates`, remembered per master chat. A worker the master starts gets its work item and owner link by itself. Claude has its edit and shell tools removed; other agents are only asked. | 🟡 partial | apps/host/src/work/master-service.ts, apps/renderer/src/master/ | IDX-1587 |
+| CEO on Home | One coordinator (the CEO) above all projects (Labs `master.chat`): a box on Home to ask what everyone is doing or hand out work, and one card per project with working / need you / done counts, plus Chats with no project. It runs in a throwaway folder, only delegates and tracks (Claude has edit and shell tools removed), and its Work column lists every project's items with the project name. | 🟡 partial | apps/renderer/src/home/HomeMaster.tsx, apps/host/src/work/master-service.ts | IDX-1587 |
 
 ## Diagnostics
 
@@ -845,6 +849,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | About: Install previous version | Reinstall an older release from the updater feed | ✅ done | apps/renderer/src/settings/PreviousVersion.tsx |  |
 | About: Links, licence, notices | Website, terms, privacy, issue link, in-app guide, licence, third-party notices | ✅ done | apps/renderer/src/settings/About.tsx |  |
 | Privacy statement | Diagnostics stays on this Mac; no chats, prompts or files uploaded | ✅ done | apps/renderer/src/settings/Diagnostics.tsx |  |
+| Anonymous usage counts | One small document of counts a day (features opened, chats and replies per agent, error counts, minutes in front); on by default; every field in TELEMETRY.md; switch and "See exactly what is sent" in Settings > Data and privacy; off by DO_NOT_TRACK=1 or IDX_SIGNALS=0 | ✅ done | apps/host/src/signals/signals-service.ts; apps/renderer/src/settings/UsageSignals.tsx | IDX-1583 |
 | Say reported, estimated or not reported | Usage numbers carry how they were obtained | ⬜ not started | apps/renderer/src/usage | IDX-1026 |
 | Real bills from every provider | Pull invoices into the usage page | ⬜ not started | apps/host/src/usage | IDX-914 |
 | One token ledger | Every token across all tools with a Where did the tokens go page | ⬜ not started | apps/host/src/usage/usage-ledger.ts | IDX-913 |

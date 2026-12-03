@@ -1,25 +1,24 @@
-import { PERMISSION_ANSWER, STOPPED_ASK } from '#config';
-import { APPROVAL_CARD, APPROVAL_FLOW } from '@idx/protocol/config-approval-card';
-import { MessageCircleQuestion } from 'lucide-react';
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { PERMISSION_ANSWER } from '#config';
+import { APPROVAL_CARD } from '@idx/protocol/config-approval-card';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 import type { Permission, PermissionAnswerExtra, PermissionDecision, PermissionMode } from '../host/rpc';
-import { useActions, useIdx } from '../store/context';
+import { useActions } from '../store/context';
 import { useClaudeDefaults } from '../store/claudeDefaults';
-import { Button, Card, Check, Input, Kbd, Radio, StatusGlyph } from '../ui';
+import { Button, Card, Kbd, StatusGlyph } from '../ui';
 import { ElicitationCard } from './ElicitationCard';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
-import { type Question, parseQuestions, str } from './toolSteps';
-import { loadAnswerDraft, type Picked, questionDraftId, saveAnswerDraft } from '../store/answerDrafts';
-import { useStoppedChat } from './stoppedAsk';
+import { str } from './toolSteps';
+import { QuestionCard } from './QuestionCard';
 import { type RiskLevel } from './risk';
 import { focusCardIfIdle, guardKeyboard, refocusCard, useArmed } from './cardFocus';
 import { scrollParent } from './useHistoryPaging';
 import { ApprovalCard } from '../approval/ApprovalCard';
-import { useAgentName, AutoAllowNote, denyMessage, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
+import { useAgentName, AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote, useCardKeys } from '../approval/parts';
 
 // ticket 1163: the small parts moved to approval/parts.tsx and the danger rules to chat/risk.ts; they stay importable from here.
 export { AutoAllowNote, HeldLine, ReasonBox, RiskLine, StoppedNote };
+export { questionAnswers } from './QuestionCard';
 export { commandIrreversible, isSeriousRequest, permissionDanger } from './risk';
 
 /*
@@ -173,179 +172,6 @@ function PlanCard({ permission, active, enter }: { permission: Permission; activ
         <ReasonBox label={`What should ${agent} change in the plan?`} placeholder="e.g. Use a Makefile target instead of a script" submitLabel="Keep planning" allowEmpty
           onSubmit={(t) => answer('deny', { message: t.trim() ? `${PERMISSION_ANSWER.keepPlanning}\n${PERMISSION_ANSWER.keepPlanningFeedbackPrefix}\n${t.trim()}` : PERMISSION_ANSWER.keepPlanning })}
           onClose={() => { setKeep(false); refocusCard(firstRef.current); }} />
-      ) : null}
-    </CardShell>
-  );
-}
-
-const EMPTY_PICK: Picked = { labels: [], other: false, otherText: '' };
-const answered = (p: Picked): boolean => p.labels.length > 0 || (p.other && p.otherText.trim() !== '');
-
-/** AskUserQuestion answers: question text → label (single), labels (multi); "Other" contributes the typed text. */
-export function questionAnswers(qs: readonly Question[], picks: readonly Picked[]): Record<string, string | string[]> {
-  const out: Record<string, string | string[]> = {};
-  qs.forEach((q, i) => {
-    const p = picks[i] ?? EMPTY_PICK;
-    const values = [...p.labels, ...(p.other && p.otherText.trim() ? [p.otherText.trim()] : [])];
-    if (values.length === 0) return;
-    out[q.question] = q.multiSelect ? values : values[0]!;
-  });
-  return out;
-}
-
-function QuestionCard({ permission, active, enter }: { permission: Permission; active: boolean; enter: boolean }) {
-  const answer = useAnswer(permission);
-  const agent = useAgent(permission.sessionId);
-  const qs = parseQuestions(permission.input);
-  // ticket 371: what you chose is kept (per request) until it is sent, so a stopped chat's card still has it after a restart.
-  // The permission id and the question text are both keys: a restore that mints a new id still finds the choice, and a first
-  // paint with no questions yet must not delete the draft (an empty list would, because nothing is picked).
-  const draftIds = [permission.id, questionDraftId(permission.sessionId, qs.map((q) => q.question))];
-  const [picks, setPicks] = useState<Picked[]>(() => draftIds.map((id) => loadAnswerDraft(id, qs.length)).find((d) => d !== null) ?? qs.map(() => EMPTY_PICK));
-  useEffect(() => {
-    if (qs.length === 0) return;
-    const saved = draftIds.map((id) => loadAnswerDraft(id, qs.length)).find((d) => d !== null);
-    if (saved && picks.every((p) => !answered(p))) setPicks(saved);
-  }, [permission.id, qs.length]);
-  useEffect(() => {
-    if (qs.length === 0 || picks.length !== qs.length) return;
-    for (const id of draftIds) saveAnswerDraft(id, picks);
-  }, [permission.id, picks, qs.length]);
-  const { stopped, resuming } = useStoppedChat(permission.sessionId);
-  const [current, setCurrent] = useState(0);
-  // The option whose preview shows, per question: the one pointed at or focused last, else the chosen one.
-  const [looked, setLooked] = useState<Record<number, string>>({});
-  const [reason, setReason] = useState(false);
-  const otherRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const submitRef = useRef<HTMLButtonElement>(null);
-  const complete = qs.length > 0 && qs.every((_, i) => answered(picks[i] ?? EMPTY_PICK));
-  const groupId = useId();
-
-  const update = (qi: number, f: (p: Picked) => Picked) => setPicks((ps) => ps.map((p, i) => (i === qi ? f(p) : p)));
-  const pick = (qi: number, label: string) => {
-    const q = qs[qi];
-    if (!q) return;
-    if (q.multiSelect) update(qi, (p) => ({ ...p, labels: p.labels.includes(label) ? p.labels.filter((l) => l !== label) : [...p.labels, label] }));
-    else {
-      update(qi, (p) => ({ ...p, labels: [label], other: false }));
-      if (qi + 1 < qs.length) setCurrent(qi + 1);
-    }
-  };
-  /** Toggle "Other" (multi-select) or choose it (single); only checking it moves focus into its text field. */
-  const pickOther = (qi: number, focus = true) => {
-    const q = qs[qi];
-    const p = picks[qi] ?? EMPTY_PICK;
-    if (!q) return;
-    const checking = !q.multiSelect || !p.other;
-    update(qi, (x) => (q.multiSelect ? { ...x, other: !x.other } : { ...x, labels: [], other: true }));
-    if (checking && focus) requestAnimationFrame(() => otherRefs.current[qi]?.focus());
-  };
-  const [missing, setMissing] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  const submit = () => {
-    if (resuming) return;
-    if (complete) { answer('allow', { answers: questionAnswers(qs, picks) }); return; }
-    // Say what is missing and put the cursor on the first question with no answer, instead of ignoring the press.
-    setMissing(true);
-    const first = qs.findIndex((_, i) => !answered(picks[i] ?? EMPTY_PICK));
-    setCurrent(Math.max(first, 0));
-    rootRef.current?.querySelector<HTMLElement>(`[data-question="${Math.max(first, 0)}"] input`)?.focus();
-  };
-
-  const armed = useArmed(permission.id);
-  useEffect(() => { if (active) focusCardIfIdle(submitRef.current); }, [active, permission.id]);
-  useCardKeys(active, permission.id, (e) => {
-    const q = qs[current];
-    if (!q) return false;
-    const n = Number(e.key);
-    if (Number.isInteger(n) && n >= 1 && n <= q.options.length) { pick(current, q.options[n - 1]!.label); return true; }
-    if (Number.isInteger(n) && n === q.options.length + 1) { pickOther(current); return true; }
-    return false;
-  }, [permission.id, current, picks]);
-
-  const qFooter = (
-    <div className="mt-3">
-      <div className="mt-0 flex flex-row-reverse flex-wrap items-center justify-start gap-2">
-          <Button ref={submitRef} size="md" variant="primary" disabled={resuming} aria-disabled={!complete || undefined} onClick={guardKeyboard(armed, submit)}>
-            {stopped ? (resuming ? STOPPED_ASK.copy.resuming : qs.length > 1 ? STOPPED_ASK.copy.sendAnswers : STOPPED_ASK.copy.sendAnswer) : qs.length > 1 ? 'Submit answers' : 'Submit answer'}
-          </Button>
-          {/* A question has no Deny: you answer it, or skip it and say what to do instead (the box names this chat's own CLI). */}
-          {!reason ? <Button size="sm" variant="quiet" className="type-meta" data-testid="question-skip" onClick={() => setReason(true)}>{APPROVAL_FLOW.copy.skipNote}</Button> : null}
-        </div>
-    </div>
-  );
-  return (
-    <CardShell label="Question" who={agent} tone="warning" enter={enter} sessionId={permission.sessionId} icon={<MessageCircleQuestion aria-hidden className="size-icon" />}
-      title={APPROVAL_CARD.copy.titles.question(qs.length)}
-      lead={qs.length === 1 && qs[0] ? <p data-question-lead className="mt-1 text-sm font-medium text-foreground">{qs[0].question}{qs[0].multiSelect ? <span className="ml-2 text-xs font-normal text-muted-foreground">Choose any</span> : null}</p> : null}
-      footer={qFooter}>
-      <div ref={rootRef} className="mt-2 flex flex-col gap-4">
-        {qs.map((q, qi) => {
-          const p = picks[qi] ?? EMPTY_PICK;
-          return (
-            <fieldset key={qi} data-question={qi} onFocus={() => setCurrent(qi)} className="min-w-0">
-              <legend className={cn('mb-2 flex flex-wrap items-center gap-2 text-sm', qs.length === 1 && 'sr-only')}>
-                <span className="font-medium text-foreground">{q.question}</span>
-                {q.multiSelect ? <span className="text-xs text-muted-foreground">Choose any</span> : null}
-              </legend>
-              <div className={cn(q.options.some((o) => o.preview) && 'grid items-start gap-4 md:grid-cols-2')}>
-              <div className="flex flex-col gap-1" role={q.multiSelect ? 'group' : 'radiogroup'} aria-label={q.question}>
-                {q.options.map((o, oi) => {
-                  const chosen = p.labels.includes(o.label);
-                  const cid = `${groupId}-${qi}-${oi}`;
-                  return (
-                    <div key={o.label} data-option={o.label} onMouseEnter={() => setLooked((l) => ({ ...l, [qi]: o.label }))} onFocus={() => setLooked((l) => ({ ...l, [qi]: o.label }))} className={cn('-mx-3 flex cursor-pointer items-start gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover', chosen ? 'border-input bg-hover' : 'border-transparent')}>
-                      {q.multiSelect
-                        ? <Check className="-ml-1 mt-0.5" id={cid} checked={chosen} onChange={() => pick(qi, o.label)} />
-                        : <Radio className="-ml-1 mt-0.5" id={cid} name={`${groupId}-${qi}`} checked={chosen} onChange={() => pick(qi, o.label)} />}
-                      {/* The key hint reads before the option's words, so the reading order matches the key order 1, 2, 3. */}
-                      <label htmlFor={cid} className="flex min-w-0 flex-1 items-start gap-2">
-                        {qi === current ? <Kbd keys={String(oi + 1)} /> : null}
-                        <span className="min-w-0 flex-1">
-                          <span className="text-foreground">{o.label}</span>
-                          {o.description ? <span className="block text-xs text-muted-foreground">{o.description}</span> : null}
-                        </span>
-                      </label>
-                    </div>
-                  );
-                })}
-                <div data-option="other" className={cn('-mx-3 flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 type-ui transition-quick hover:bg-hover',
-                  p.other ? 'border-input bg-hover' : 'border-transparent')}>
-                  {q.multiSelect
-                    ? <Check className="-ml-1" checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />
-                    : <Radio className="-ml-1" name={`${groupId}-${qi}`} checked={p.other} onChange={() => pickOther(qi)} aria-label={PERMISSION_ANSWER.otherLabel} />}
-                  {qi === current ? <Kbd keys={String(q.options.length + 1)} /> : null}
-                  <span className="shrink-0 text-foreground">{PERMISSION_ANSWER.otherLabel}</span>
-                  <Input size="sm" ref={(el) => { otherRefs.current[qi] = el; }} type="text" aria-label={`${PERMISSION_ANSWER.otherLabel} answer for: ${q.question}`}
-                    value={p.otherText} placeholder="Type your own answer" maxLength={PERMISSION_ANSWER.messageMaxChars}
-                    onFocus={() => { if (!p.other) pickOther(qi, false); }}
-                    onChange={(e) => { const v = e.target.value; update(qi, (x) => ({ ...x, otherText: v, other: true, labels: q.multiSelect ? x.labels : [] })); }}
-                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }}
-                    className="min-w-0 flex-1" />
-                </div>
-              </div>
-              {q.options.some((o) => o.preview) ? (() => {
-                const shown = q.options.find((o) => o.label === (looked[qi] ?? p.labels[0]))
-                  ?? q.options.find((o) => /\(recommended\)/i.test(o.label) && o.preview) ?? q.options.find((o) => o.preview) ?? q.options[0]!;
-                return (
-                  <div data-option-preview-area className="flex min-w-0 flex-col gap-1">
-                    <span className="type-meta text-muted-foreground">{APPROVAL_CARD.copy.previewLabel(shown.label)}</span>
-                    {shown.preview ? (
-                      <pre data-option-preview={shown.label} tabIndex={0} aria-label={APPROVAL_CARD.copy.previewLabel(shown.label)}
-                        className="code-well min-h-28 whitespace-pre-wrap break-words rounded-md border border-border bg-background px-3 py-2 type-code text-foreground focus-ring">{shown.preview}</pre>
-                    ) : <p data-option-preview-none className="min-h-28 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">{APPROVAL_CARD.copy.previewNone}</p>}
-                  </div>
-                );
-              })() : null}
-              </div>
-            </fieldset>
-          );
-        })}
-      </div>
-      {missing && !complete ? <p data-testid="question-pick-note" role="alert" className="mt-2 text-xs text-muted-foreground">{PERMISSION_ANSWER.pickAnswer}</p> : null}
-      {reason ? (
-        <ReasonBox label={APPROVAL_FLOW.copy.skipWhy(agent)} placeholder="e.g. Just pick the simplest option" submitLabel={stopped ? STOPPED_ASK.copy.denyWhy : APPROVAL_FLOW.copy.skip}
-          onSubmit={(t) => answer('deny', { message: denyMessage(t) })} onClose={() => setReason(false)} />
       ) : null}
     </CardShell>
   );
