@@ -36,7 +36,9 @@ const IDX_KEEPALIVE = "/*idx-fake-keepalive*/const idxP=process.ppid;setInterval
 { const p = process.ppid; setInterval(() => { if (process.ppid !== p || (process.ppid === 1 && process.platform === 'darwin')) process.exit(0); }, 2000).unref(); setTimeout(() => process.exit(0), Number(process.env.IDX_FAKE_MAX_LIFE_MS) || 1800000).unref(); }
 
 const argv = process.argv.slice(2);
-const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string'));
+const badPrompt = (pr) => !Array.isArray(pr) || pr.length === 0 || pr.some((b) => !b || typeof b.type !== 'string' || (b.type === 'text' && typeof b.text !== 'string') || (b.type === 'text' && MERGED_SHAPE.test(b.text)));
+// IDX-1626: the person's messages are never joined with a bare `---` line (the old Esc shape): the agent refuses it.
+var MERGED_SHAPE = /(^|\n)---(\n|$)/;
 const blocksOf = (pr) => (pr ?? []).map((b) => (b?.type === 'text' ? { type: 'text', text: String(b.text).slice(0, 4000) } : { type: b?.type }));
 const log = (o) => { if (process.env.FAKE_CURSOR_LOG) appendFileSync(process.env.FAKE_CURSOR_LOG, JSON.stringify({ t: Date.now(), pid: process.pid, ...o }) + '\n'); };
 if (argv.includes('--version') || argv.includes('-v')) { process.stdout.write(process.env.FAKE_CURSOR_NOT_CURSOR === '1' ? 'grok 1.0.67 (2fe064390d07) [stable]\n' : (process.env.FAKE_CURSOR_VERSION ?? '2026.01.23-916f423') + '\n'); process.exit(0); }

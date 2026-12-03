@@ -5,6 +5,7 @@ import { basename, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { unreadablePictures } from '@idx/protocol'
+import { buildBundle } from '@idx/protocol/send-bundle'
 import { CURSOR_CLI, INTERRUPT } from '@idx/protocol/config'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import type {
@@ -140,11 +141,14 @@ export class CursorAcpDriver implements SessionDriver {
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
-    const images = input.imagePaths ?? []
-    const prompt = await this.#promptBlocks(input.text, images)
-    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
-    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
-    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
+    const prompt = await buildBundle(input, (text, imgs) => this.#promptBlocks(text, imgs))
+    const rowIds = prompt.items.map((_, i) => (i === 0 ? messageId : (this.#d.newId ?? randomUUID)()))
+    prompt.items.forEach((item, i) => {
+      const parts: Part[] = [{ type: 'text', text: item.text }, ...item.imagePaths.map((path) => ({ type: 'image' as const, path }))]
+      if (prompt.unread[i]!.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread[i]!), tone: 'warning' })
+      this.events.emit('message', { id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    })
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
     const turn: Turn = {

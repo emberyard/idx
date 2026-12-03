@@ -349,12 +349,12 @@ try {
     await until('4c grok queued 3', async () => (await msgs()).filter((m) => m.queued).length === 3, 8000);
     check('4c: the composer has the keyboard', await until('focus', () => focusBox(), 5000).then(() => true, () => false));
     await pressNamed(M, 'Escape'); await sleep(120); await pressNamed(M, 'Escape'); await sleep(120); await pressNamed(M, 'Escape');
-    const combined = ['!slow c-one', '!slow c-two', '!slow c-three'].join('\n\n---\n\n');
-    await until('4c combined prompt reached Grok', () => events().filter((e) => e.event === 'prompt').some((e) => e.text === combined.slice(0, 80)), 15000).catch(() => undefined);
+    const parts = ['!slow c-one', '!slow c-two', '!slow c-three'];
+    await until('4c the three went to Grok again', () => events().filter((e) => e.event === 'prompt').slice(at).filter((e) => parts.some((t) => t.slice(0, 80) === e.text)).length >= 6, 15000).catch(() => undefined);
     const ran = events().filter((e) => e.event === 'prompt').slice(at).map((e) => e.text);
-    check('4c: one Esc with 3 queued = ONE combined message, in order (the taken ones were cancelled as Grok started them)', ran.at(-1) === combined.slice(0, 80) && ran.filter((t) => t === combined.slice(0, 80)).length === 1, ran);
+    check('4c: one Esc with 3 queued = THREE separate prompts again, in order (IDX-1626; the taken ones were cancelled as Grok started them)', JSON.stringify(ran.slice(-3)) === JSON.stringify(parts.map((t) => t.slice(0, 80))) && !ran.some((t) => /(^|\n)---(\n|$)/.test(t ?? '')), ran);
     const users = (await msgs()).filter((m) => m.role === 'user' && !m.queued).map((m) => m.parts[0]?.text);
-    check('4c: the transcript shows the combined message once, never the three separately', users.at(-1) === combined && !users.slice(-3, -1).some((t) => /^!slow c-/.test(t ?? '')), users.slice(-3));
+    check('4c: the transcript shows the three messages separately, never joined', JSON.stringify(users.slice(-3)) === JSON.stringify(parts) && !users.some((t) => /(^|\n)---(\n|$)/.test(t ?? '')), users.slice(-4));
     check('4c: the extra Esc presses stopped nothing: no confirm, still working, no "Stopped by you"', !(await confirmShown()) && (await statusOf()) === 'working' && (await stops()) === stopsBefore, { status: await statusOf(), stops: await stops() });
     // Stop is one click and asks nothing. Esc still does not stop.
     check('4c: Stop is one click and asks nothing', !(await confirmShown()));

@@ -319,7 +319,10 @@ createInterface({ input: process.stdin }).on('line', (line) => {
   }
   if (m.type !== 'user') return;
   const priority = m.priority ?? 'next';
-  log({ event: 'user', uuid: m.uuid, priority: m.priority ?? null, origin: m.origin?.kind ?? null, text: text(m.message?.content).slice(0, 60), turnRunning: !!turn });
+  // IDX-1626: the pictures this ONE message carries (base64 length of each), and a refusal of the old joined shape (two messages with a bare `---` line).
+  const pics = (Array.isArray(m.message?.content) ? m.message.content : []).filter((b) => b?.type === 'image').map((b) => String(b.source?.data ?? '').length);
+  if (/(^|\n)---(\n|$)/.test(text(m.message?.content))) { log({ event: 'merged', uuid: m.uuid, text: text(m.message?.content).slice(0, 120) }); }
+  log({ event: 'user', uuid: m.uuid, priority: m.priority ?? null, origin: m.origin?.kind ?? null, text: text(m.message?.content).slice(0, 60), pics, turnRunning: !!turn });
   if (!turn) { startTurn(m); return; }
   inbox.push({ uuid: m.uuid, priority, message: m.message, human: m.origin?.kind === 'human' });
   if (priority === 'now') cutNow();

@@ -5,6 +5,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, extname, isAbsolute, join } from 'node:path'
 import { ACP_TURN, resolvedChangePath, takeFileMentions, unreadablePictures } from '@idx/protocol'
+import { buildBundle } from '@idx/protocol/send-bundle'
 import { CHAT_SYNC, GEMINI_CLI, GEMINI_ERRORS, GEMINI_TERMINAL, INTERRUPT, MODELS } from '@idx/protocol/config'
 import { agentPathInside } from '@idx/protocol/safe-path'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
@@ -184,11 +185,14 @@ export class GeminiAcpDriver implements SessionDriver {
     }
     const now = this.#d.now ?? Date.now
     const messageId = (this.#d.newId ?? randomUUID)()
-    const images = input.imagePaths ?? []
-    const prompt = await this.#promptBlocks(input.text, images)
-    const parts: Part[] = [{ type: 'text', text: input.text }, ...images.map((path) => ({ type: 'image' as const, path }))]
-    if (prompt.unread.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread), tone: 'warning' })
-    this.events.emit('message', { id: messageId, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    // IDX-1626: messages sent together keep their own row and pictures; one prompt reads them in order.
+    const prompt = await buildBundle(input, (text, imgs) => this.#promptBlocks(text, imgs))
+    const rowIds = prompt.items.map((_, i) => (i === 0 ? messageId : (this.#d.newId ?? randomUUID)()))
+    prompt.items.forEach((item, i) => {
+      const parts: Part[] = [{ type: 'text', text: item.text }, ...item.imagePaths.map((path) => ({ type: 'image' as const, path }))]
+      if (prompt.unread[i]!.length > 0) parts.push({ type: 'notice', kind: 'info', title: unreadablePictures(prompt.unread[i]!), tone: 'warning' })
+      this.events.emit('message', { id: rowIds[i]!, sessionId: this.sessionId, role: 'user', ts: now(), parts })
+    })
     // IDX-357: the commands the user ran with `!` go ahead of the text as their own block; the chat shows only the text.
     if (input.context) prompt.blocks.unshift({ type: 'text', text: input.context })
     let finish: () => void = () => undefined
