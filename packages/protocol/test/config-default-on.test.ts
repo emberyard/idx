@@ -40,7 +40,7 @@ describe('working features are on when unset', () => {
     expect(CONTROL_GROUPS.settings.default).toBe(true);
     expect(CONTROL_GROUPS.memory.default).toBe(true);
     expect(CONTROL_GROUPS.orchestrate.default).toBe(true);
-    expect(CONTROL_GROUPS.chats.default).toBe(false);
+    expect(CONTROL_GROUPS.chats.default).toBe(true); // IDX-1646: any chat can run other chats
     expect(CONTROL_GROUPS.dangerous.default).toBe(false);
     for (const cap of CAPABILITIES) {
       if (cap.control.kind !== 'setting') continue;
@@ -58,8 +58,8 @@ describe('working features are on when unset', () => {
   });
 
   it('the features a person could not find are on, and the costly ones stay off', () => {
-    for (const id of ['agents-talk', 'workers', 'past-chats', 'copy', 'try', 'schedule', 'search', 'toolbox', 'subagents', 'phone', 'codex', 'smart-titles', 'rules-extra', 'limit-continue', 'shortcut-hints', 'restart']) expect(byId(id).defaultOn, id).toBe(true);
-    for (const id of ['run-chats', 'autonomous', 'away-approvals', 'daily', 'grok-claude', 'mac-apps', 'intel', 'lan', 'away-address', 'browser-chat', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
+    for (const id of ['agents-talk', 'workers', 'past-chats', 'copy', 'try', 'schedule', 'search', 'toolbox', 'subagents', 'phone', 'codex', 'smart-titles', 'rules-extra', 'limit-continue', 'shortcut-hints', 'restart', 'run-chats']) expect(byId(id).defaultOn, id).toBe(true);
+    for (const id of ['autonomous', 'away-approvals', 'daily', 'grok-claude', 'mac-apps', 'intel', 'lan', 'away-address', 'browser-chat', 'deepseek', 'archive']) expect(byId(id).defaultOn, id).toBe(false);
   });
 
   it('ticket 1383: the new rows switch the safe value, and the list is shown again once', () => {

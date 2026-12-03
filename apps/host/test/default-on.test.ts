@@ -51,7 +51,7 @@ describe('unset means on (IDX-1259)', () => {
     });
     const groups = bridge.state().groups ?? [];
     const on = Object.fromEntries(groups.map((g) => [g.id, g.on]));
-    expect(on).toMatchObject({ read: true, chatText: true, settings: true, memory: true, orchestrate: true, chats: false, dangerous: false });
+    expect(on).toMatchObject({ read: true, chatText: true, settings: true, memory: true, orchestrate: true, chats: true, dangerous: false });
     settings.set({ mcpOrchestrate: false });
     expect(bridge.state().groups?.find((g) => g.id === 'orchestrate')?.on).toBe(false);
     expect(bridge.state().groups?.find((g) => g.id === 'read')?.on).toBe(true);
