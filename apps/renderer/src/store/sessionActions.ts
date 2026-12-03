@@ -50,7 +50,7 @@ export interface SessionActions {
    */
   stopTurn(sessionId: string): Promise<void>;
   /**
-   * ticket 665: Esc with messages queued: they are sent now, all together as one message, in place of the running turn (a redirect, not a
+   * ticket 665: Esc with messages queued: they are sent now, in order and each as its own message (IDX-1626), in place of the running turn (a redirect, not a
    * stop). Resolves to how many were sent (0 = nothing was waiting any more).
    */
   sendQueuedNow(sessionId: string): Promise<number>;
