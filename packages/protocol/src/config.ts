@@ -12470,6 +12470,8 @@ export const CAPABILITY_COPY = {
     noFeatures: 'Nothing you use here goes away.',
     history: 'The chat history is shared, so switching back works and nothing is lost.',
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    /** Ticket 1649: the chat already holds more than the target's window (both figures are the app's own readings). */
+    contextTooBig: (used: string, window: string, to: string): string => `This chat holds about ${used} tokens, more than ${to} can take here (${window}). The first reply may fail with "Prompt is too long". Compact the chat first.`,
     limits: (from: string, to: string) => `Limits differ: from now on this chat counts against ${to}'s limits, not ${from}'s.`,
     historyAdopted: (from: string, to: string) => `The history is kept in a folder ${from} and ${to} do not share, so ${to} may not be able to continue this conversation.`,
     heading: 'Switch this chat to',
@@ -13439,9 +13441,26 @@ export const USAGE_SAMPLES = {
       timeout: 'Claude did not answer in time.',
       no_reader: 'This Mac cannot read usage for this account right now.',
       failed: 'Could not check. The last figures stay as they were.',
+      /** Ticket 1649: the CLI itself refused this account's sign-in (the words it printed are shown beside this kind; this is the fallback). */
+      cli_refused: 'The agent cannot use this account right now.',
     } as Readonly<Record<string, string>>,
     checkedAgo: (minutes: number) => (minutes < 1 ? 'Checked just now' : minutes === 1 ? 'Checked 1 min ago' : `Checked ${minutes} min ago`),
   },
+} as const;
+/**
+ * Ticket 1649: an account whose CLI refuses the plan ("Claude Code can't use your Claude subscription, usually because a payment is past due").
+ * Read from the failure of a chat's turn, kept on the account as a failed check of kind `cli_refused` with the CLI's own words, and
+ * ended by that account's next real reply or reading. The account menu and chip show it instead of "N% left".
+ */
+export const ACCOUNT_REFUSED = {
+  kind: 'cli_refused',
+  pattern: /can(?:'|\u2019)?t use your (?:claude )?(?:subscription|plan)|payment is past due|subscription is past due/i,
+  /** The chip's and the menu row's word. */
+  short: 'Not usable',
+  /** The most of the CLI's own sentence kept (the check's message holds 300). */
+  keepChars: 280,
+  /** The chip's hover: the account, then the CLI's own reason. */
+  hover: (name: string, reason: string): string => `${name} · ${reason}`,
 } as const;
 export type UsageSampleSource = (typeof USAGE_SAMPLES.sources)[number];
 export type UsageFailureKind = keyof typeof USAGE_SAMPLES.copy.failure;

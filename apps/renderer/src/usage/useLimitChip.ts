@@ -2,7 +2,7 @@ import { USAGE_STRIP } from '#config';
 import { limitChip, limitsRow } from '@idx/protocol/limit-table';
 import { limitView } from '@idx/protocol/limit-view';
 import { useMemo } from 'react';
-import { useAccountMeta } from '../accounts/meta';
+import { accountRefusal, useAccountMeta } from '../accounts/meta';
 import { capabilitiesOf } from '../accounts/capabilities';
 import type { Profile } from '../host/rpc';
 import { useNow } from '../lib/useNow';
@@ -15,6 +15,7 @@ export function useLimitChip(profile: Profile | undefined, model: string | null 
   const usage = useAccountMeta((s) => (profile ? s.usage[profile.id] : undefined));
   const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
   return useMemo(() => {
+    if (accountRefusal(usage) !== undefined) return undefined; // ticket 1649: the CLI refused this account: no figure, never "100% left"
     if (!profile || profile.off === true || profile.available === false || capabilitiesOf(profile).usageStyle !== 'plan-windows') return undefined;
     const row = limitsRow(profile.label, limitView(usage, now, { model: model ?? null }), now);
     const chip = limitChip(row);

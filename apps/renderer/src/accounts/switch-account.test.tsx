@@ -1,9 +1,9 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CAPABILITY_COPY, MODEL_SWITCHER } from '#config';
 import { Composer } from '../composer/Composer';
 import { createFakeHost } from '../test/fakeHost';
-import { makeProfile, makeProject, makeSession } from '../test/fixtures';
+import { makeMessage, makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { openModelTray } from '../test/modelTray';
 import { renderWithIdx } from '../test/render';
 import { profileForProject, setProjectDefaultAccount } from '../store/profiles';
@@ -83,5 +83,30 @@ describe('IDX-288 switching a started chat', () => {
     await user.click(screen.getByRole('button', { name: CAPABILITY_COPY.switch.confirm }));
     expect(client.calls.some((c) => c.method === 'session.setAccount')).toBe(false); // the metered confirm comes first
     expect(await screen.findByText(/billed per token/i)).toBeInTheDocument();
+  });
+});
+
+describe('ticket 1649: the switch confirm says when the chat is bigger than the target can take', () => {
+  const ctx = (used: number) => makeMessage({ id: 'c1', sessionId: 's1', role: 'system', ts: 1, parts: [{ type: 'context', usedTokens: used, maxTokens: 1_000_000, percentage: used / 10_000 }] } as never);
+  const open = async (used: number, targetModels: Array<Record<string, unknown>>) => {
+    const client = createFakeHost({ 'account.models': (() => ({ models: targetModels, source: 'cli' })) as never } as never);
+    const s = state(true);
+    const withModel = { ...s, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', profileId: 'main', model: 'big' }) }, messages: { s1: [ctx(used)] } };
+    const { user } = renderWithIdx(<Composer />, { client, state: withModel as never });
+    await pickOtherAccount(user, 'Work');
+    return screen.findByTestId('switch-warning');
+  };
+  it('adds a line when the chat holds more than the target\'s stated window', async () => {
+    const warn = await open(400_000, [{ value: 'big', displayName: 'Big', description: '', facts: { contextTokens: 200_000 } }]);
+    await waitFor(() => expect(warn).toHaveTextContent(CAPABILITY_COPY.switch.contextTooBig('400k', '200k', 'Work')));
+  });
+  it('says nothing when the window is not stated or the chat fits', async () => {
+    const unknown = await open(400_000, [{ value: 'big', displayName: 'Big', description: '' }]);
+    expect(unknown.textContent).not.toMatch(/Prompt is too long/);
+  });
+  it('says nothing when the chat fits', async () => {
+    const fits = await open(100_000, [{ value: 'big', displayName: 'Big', description: '', facts: { contextTokens: 200_000 } }]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fits.textContent).not.toMatch(/Prompt is too long/);
   });
 });

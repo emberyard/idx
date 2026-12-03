@@ -952,6 +952,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (u) deps.broadcast('account.usage', u);
         void onAccountAnswered(profileId);
       },
+      refused: (profileId, reason) => { deps.broadcast('account.usage', accounts.recordRefused(profileId, reason)); },
       account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
