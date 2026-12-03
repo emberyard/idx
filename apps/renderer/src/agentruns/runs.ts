@@ -7,7 +7,7 @@ import type { ItemRef } from '../details/itemRef';
 import { isHookDenied, type HookBlock } from '../chat/hookBlock';
 import { replySummary } from '../chat/replySummary';
 
-/** The states a person tells apart. A failed run counts as stopped (red); only the word differs. IDX-1643: a run the person's own rule blocked is `paused`: a quiet note, never red, never an error. */
+/** The states a person tells apart. A failed run counts as stopped (red); only the word differs. ticket 1643: a run the person's own rule blocked is `paused`: a quiet note, never red, never an error. */
 export type RunState = 'working' | 'needs' | 'stopped' | 'paused' | 'done';
 
 /** Why a run did not finish, from what the chat already holds. */
