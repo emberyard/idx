@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { AUDIT, CATS } from './layout-audit.mjs';
 import * as nav from './nav.mjs';
+import { seedHeavy } from './heavy-seed.mjs';
 import { ROOT, hostRpc, launch, log, rendererFor, skipIntro, sleep, until, livePorts, openAllProjects } from './lib.mjs';
 
 const COND = process.argv[2] ?? 'normal';
@@ -34,6 +35,7 @@ const PORTS = await livePorts(['cdp', 'inspector']);
 const SIZES = [[2576, 1449], [1280, 800]];
 const LONG = 'Averyveryverylongnamewithoutanyspacesatall'.repeat(5); // 205 characters
 const WORDS = ['billing', 'auth', 'search', 'mobile', 'docs', 'infra', 'onboarding', 'payments', 'reports', 'sync', 'admin', 'api'];
+const HEAVY_TITLES = [LONG, 'محادثة طويلة جدا '.repeat(8), '日本語のとても長いチャットのタイトル'.repeat(3), '🚀🎉🔥'.repeat(20), 'Fix the flaky test in the billing worker', 'Why does the sidebar jump when a chat finishes?', 'Plan: migrate the settings store', 'x'.repeat(90)];
 const N = { empty: { projects: 0, chats: 0 }, tiny: { projects: 1, chats: 1 }, normal: { projects: 6, chats: 40 }, heavy: { projects: 60, chats: 3000 } }[COND];
 
 const scenes = []; // { name, size, ms, counts, shot, notes }
@@ -80,13 +82,12 @@ try {
   const sess = (id, projectId, title, extra = {}) => insert('sessions', { id, project_id: projectId, profile_id: 'personal', kind: 'claude', title, status: 'idle', created_at: now - 86_400_000, updated_at: now - 60_000, last_event_at: now - 1000, pinned: 0, archived: 0, ...extra });
   const chatIds = [];
   db.exec('BEGIN');
-  if (N.chats > 0) {
+  if (N.chats > 0 && COND !== 'heavy') {
     const target = projects[Math.min(projects.length - 1, 0)] ?? null;
-    const heavyTitles = [LONG, 'محادثة طويلة جدا '.repeat(8), '日本語のとても長いチャットのタイトル'.repeat(3), '🚀🎉🔥'.repeat(20), 'Fix the flaky test in the billing worker', 'Why does the sidebar jump when a chat finishes?', 'Plan: migrate the settings store', 'x'.repeat(90)];
     for (let i = 0; i < N.chats; i++) {
       const p = projects[i % projects.length];
       const id = `00000000-0000-4000-8000-${String(100000 + i).padStart(12, '0')}`;
-      const title = COND === 'tiny' ? 'Only chat' : (i < 40 ? heavyTitles[i % heavyTitles.length] : `${WORDS[i % WORDS.length]} task ${i}: ${['fix', 'add', 'refactor', 'explain', 'review'][i % 5]} ${WORDS[(i * 7) % WORDS.length]}`);
+      const title = COND === 'tiny' ? 'Only chat' : (i < 40 ? HEAVY_TITLES[i % HEAVY_TITLES.length] : `${WORDS[i % WORDS.length]} task ${i}: ${['fix', 'add', 'refactor', 'explain', 'review'][i % 5]} ${WORDS[(i * 7) % WORDS.length]}`);
       sess(id, p.id, title, { created_at: now - (i + 1) * 40_000, updated_at: now - (i + 1) * 30_000, last_event_at: now - (i + 1) * 30_000, pinned: i < 3 ? 1 : 0, status: i === 5 ? 'error' : 'idle', last_error: i === 5 ? 'The agent stopped: 429 rate limited' : null });
       chatIds.push(id);
       if (i < 12 || COND === 'tiny') {
@@ -95,10 +96,12 @@ try {
       }
     }
   }
-  const BIG = chatIds[0];
-  if (COND === 'heavy' || COND === 'normal') {
+  // IDX-1593: the heavy set is one shared module with real stored messages (the old one had none, and the empty-chat clean-up archived 2,981 of 3,000 chats at start)
+  let BIG = chatIds[0];
+  if (COND === 'heavy') { const h = seedHeavy(db, { projects, dir: DIR, now, titles: (i) => (i < 40 ? HEAVY_TITLES[i % HEAVY_TITLES.length] : `${WORDS[i % WORDS.length]} task ${i}: ${['fix', 'add', 'refactor', 'explain', 'review'][i % 5]} ${WORDS[(i * 7) % WORDS.length]}`) }); chatIds.push(...h.chatIds); BIG = h.bigId; }
+  if (COND === 'normal') {
     // a 500-message chat with tool calls and long text
-    const count = COND === 'heavy' ? 500 : 80;
+    const count = 80;
     for (let k = 0; k < count; k++) {
       if (k % 2 === 0) msg(BIG, `big-u-${k}`, 'user', [{ type: 'text', text: `Step ${k}: ${k % 10 === 0 ? 'x'.repeat(260) : 'please continue with the next change'}` }]);
       else if (k % 5 === 1) msg(BIG, `big-a-${k}`, 'assistant', [{ type: 'tool_use', id: `t${k}`, name: 'Bash', input: { command: `pnpm test --filter pkg-${k}` } }, { type: 'tool_result', id: `t${k}`, output: Array.from({ length: 30 }, (_, i) => `line ${i} ok`).join('\n'), isError: k % 15 === 1 }]);

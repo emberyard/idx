@@ -43,7 +43,7 @@ export const META = ['affected', 'display4', 'batch', 'stale'];
 export const RUN_AS = { display: 'display4' };
 
 /** Measurements: never part of the full set either (docs/DEVELOPING.md: skip them). */
-export const MEASUREMENT = ['termmem', 'termperf', 'firstopen', 'explore'];
+export const MEASUREMENT = ['termmem', 'termperf', 'firstopen', 'explore', 'heavytiming'];
 
 /** Run only in the full set (release agent): audits and dogfood captures, no row selects them. */
 export const RELEASE_ONLY = [...MEASUREMENT, 'chatdogfood', 'chatstream', 'chatworking'];
