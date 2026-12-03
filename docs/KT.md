@@ -23,8 +23,8 @@ How IDX is built, where the words live, how to run a live test, and how a releas
 - Gemini runs commands through IDX (`chats.gemini-terminal`) ships on
 - Answer for me when away (`approvals.away-answer`) ships off, retired
 - Agents a chat started (`chats.started-agents`) ships on
-- Work list (`master.chat`) ships on
-- Fresh starts for the CEO and Team Lead (`master.fresh`) ships on
+- CEO and Team Lead (`master.chat`) ships off
+- Fresh starts for the CEO and Team Lead (`master.fresh`) ships off
 - Anonymous usage counts (`app.signals`) ships on
 - Chats started elsewhere (`chats.started-elsewhere`) ships on
 - Context changes (`chats.context-changes`) ships on
