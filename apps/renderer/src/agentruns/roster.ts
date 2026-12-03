@@ -111,7 +111,7 @@ export const rosterLine = (c: RosterCounts): string => {
 };
 
 /**
- * IDX-1643: the line above the box once the reply has ended but helpers or background jobs of the chat still run. It names the first helper by
+ * ticket 1643: the line above the box once the reply has ended but helpers or background jobs of the chat still run. It names the first helper by
  * its current step ("Helper: Reading the logs · 2 background jobs still running"). Null when nothing runs behind the chat.
  */
 export function idleBehindLine(entries: readonly Pick<RosterEntry, 'state' | 'line' | 'title'>[], c: Pick<RosterCounts, 'helpers' | 'jobs'>, extraHelper: string | null = null): string | null {

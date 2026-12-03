@@ -115,7 +115,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const verbLine = !item.live && !thoughtOnly && steps > 0 ? workVerbLine({ ...verbs, changed: files }) : '';
   const lines = useMemo(() => (verbLine ? editedLines(item.entries) : null), [verbLine, item.entries]);
   if (empty && item.live && !exp) return null;
-  // IDX-1643: a live run with no tool step yet (only a thought) has no label to show: a fold with a bare chevron says nothing. The live line says Thinking.
+  // ticket 1643: a live run with no tool step yet (only a thought) has no label to show: a fold with a bare chevron says nothing. The live line says Thinking.
   if (item.live && steps === 0 && files === 0 && !exp) return null;
   const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';

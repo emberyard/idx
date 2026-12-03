@@ -16,7 +16,7 @@ import type { AgentRun } from './runs';
 
 const NO_ROWS: readonly OrchRow[] = [];
 
-export interface ChatRoster { entries: RosterEntry[]; counts: RosterCounts; /** IDX-1643: the name of the first drawn helper the roster does not list (its call is not in the loaded thread). */ extraHelper: string | null; runs: AgentRun[]; board: OrchBoard | null; now: number }
+export interface ChatRoster { entries: RosterEntry[]; counts: RosterCounts; /** ticket 1643: the name of the first drawn helper the roster does not list (its call is not in the loaded thread). */ extraHelper: string | null; runs: AgentRun[]; board: OrchBoard | null; now: number }
 
 /**
  * ticket 1574: THE list of what works for a chat, and THE count over it. The Agents panel (rows, tab, footer), the chat header's Agents button and

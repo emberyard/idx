@@ -19,7 +19,7 @@ export function StatusLine({ sessionId }: { sessionId: string }) {
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const panes = usePaneCommands();
   if (!hasRosterWork(counts)) return null;
-  // IDX-1643: the reply has ended but work still runs behind the chat (and nothing needs the person): say what, in words, calmly.
+  // ticket 1643: the reply has ended but work still runs behind the chat (and nothing needs the person): say what, in words, calmly.
   const behind = !working && counts.needs === 0 ? idleBehindLine(entries, counts, extraHelper) : null;
   const label = behind ?? rosterLine(counts);
   const open = () => openWork({ openPanel: (t) => panes.open(t) }, sessionId);
