@@ -1,6 +1,0 @@
-{
-  "headline": "Each background helper is one row in the conversation.",
-  "fixed": [
-    "A finished background helper's reply now sits folded on that helper's own row, under its first sentence, instead of adding a second row to the conversation. Show reply opens it in place."
-  ]
-}

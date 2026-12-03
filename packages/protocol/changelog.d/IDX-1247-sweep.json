@@ -1,9 +1,0 @@
-{
-  "headline": "Tables and process lines in answers read cleaner.",
-  "fixed": [
-    "A wide table or code block in an answer now starts at the same left edge as the text and grows only as far as the message box, then scrolls inside its own box.",
-    "\"Continued on its own\" no longer shows model names in internal words, and a finished background task no longer repeats its own name twice on one line.",
-    "A background job that ended says its exit code is not known in plain words, and that note waits behind the arrow.",
-    "The chat header names the agent without the word CLI."
-  ]
-}

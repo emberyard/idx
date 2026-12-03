@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "Every control now comes from the shared kit, and a check fails when a new one is drawn by hand."
-  ]
-}

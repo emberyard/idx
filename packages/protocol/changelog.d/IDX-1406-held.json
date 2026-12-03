@@ -1,7 +1,0 @@
-{
-  "headline": "Run without asking no longer stops on IDX's own data",
-  "fixed": [
-    "Run without asking holds nothing unless you choose it. Touching IDX's own data (its database, connection file or secrets key) is now one of the kinds under Choose what to hold, off by default, instead of always waiting for you.",
-    "When you do hold IDX's own data, only what a command acts on counts: text written with a here-doc, words an echo or printf prints, and comments no longer stop a chat."
-  ]
-}

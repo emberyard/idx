@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "pnpm check:pr picks the branch a change targets (dev by default), stops instead of rebasing when behind, and also runs the appearance, light renderer, lint and guard checks CI runs."
-  ]
-}

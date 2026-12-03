@@ -1,5 +1,0 @@
-{
-  "behind": [
-    "The merge check for the work branch runs on our own Mac and only checks what a change can break: its typecheck, the tests related to it, and the safety tests (approvals, data, secrets, updates, phone compatibility) when their files change; style and wording checks moved to a daily report."
-  ]
-}

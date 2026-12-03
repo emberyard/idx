@@ -1,7 +1,0 @@
-{
-  "headline": "A finished reply no longer sends a banner unless you ask for it",
-  "new": [
-    "Settings ▸ Notifications ▸ Notify when a chat finishes is off by default, so a chat that needs you is not lost among finished-reply banners.",
-    "If you turned it on yourself, it stays on. Notify when a chat needs me and phone alerts are unchanged."
-  ]
-}

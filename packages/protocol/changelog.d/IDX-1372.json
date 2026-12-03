@@ -1,7 +1,0 @@
-{
-  "headline": "iPhones pair by QR again",
-  "fixed": [
-    "A real iPhone could not pair by QR with IDX on the Mac and said \"Couldn't reach your Mac\". The iPhone's connection names the address it dialled, and the Mac refused every connection that named any address. The Mac now accepts its own address and still refuses any other site. No new phone install is needed.",
-    "The Mac's log now records a refused phone connection on the encrypted path, so a failed pairing leaves a trace."
-  ]
-}

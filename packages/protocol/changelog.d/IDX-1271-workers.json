@@ -1,6 +1,0 @@
-{
-  "headline": "A lead agent starts workers only on agents whose commands come to you for approval",
-  "fixed": [
-    "A lead agent can start workers only on Claude and Grok for now. Other agents are refused with a plain reason until the app has checked, on this Mac, that their commands reach your approval card."
-  ]
-}

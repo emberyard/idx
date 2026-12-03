@@ -1,7 +1,0 @@
-{
-  "headline": "The Inbox lists every running agent, in every project",
-  "new": [
-    "Inbox ▸ Working now also lists a chat whose own turn is over while agents it started still run, and each Working row lists those agents with their state and how long they have run. Click the row to open the chat.",
-    "A chat waiting on you stays in Needs you only, so working and waiting never look the same."
-  ]
-}
