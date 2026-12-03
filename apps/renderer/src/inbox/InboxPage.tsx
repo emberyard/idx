@@ -315,7 +315,7 @@ function Body() {
   }, [queuedMap, messageMap]);
   const waitingIds = useMemo(() => new Set(needsList.map((e) => e.sessionId)), [needsList]);
   const chatAgents = useIdx((s) => s.chatAgents);
-  // IDX-1620: the host's own list of working chats (the one the project cards count), read once here and handed to the Home box, so the two cannot disagree.
+  // ticket 1620: the host's own list of working chats (the one the project cards count), read once here and handed to the Home box, so the two cannot disagree.
   const masterOn = useMasterOn();
   const countRows = useWorkCountsByProject(masterOn);
   const hostWorking = useMemo(() => new Set((countRows ?? []).flatMap((r) => r.workingChats)), [countRows]);

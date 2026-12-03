@@ -151,7 +151,7 @@ export interface WorkingRow {
  * ticket 1478: a chat whose turn ended while programs it started still run (a detached lane, a job with a STATUS.log; ticket 1399) is
  * working too, the same rule `chatAttention` uses, so a lead chat never drops out of Working while its lanes run.
  */
-export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>>; /** IDX-1620: the chats the host calls Working (`work.countsByProject` workingChats: its own turn, or a helper, Worker or job alive in it): the same list the project cards count. */ hostWorking?: ReadonlySet<string> }): WorkingRow[] {
+export function workingRows(f: { sessions: Readonly<Record<string, Session>>; projects: Readonly<Record<string, Project>>; pendingArchive: Readonly<Record<string, unknown>>; waiting: ReadonlySet<string>; queued?: ReadonlySet<string>; agents?: Readonly<Record<string, readonly ChatAgentProc[]>>; /** ticket 1620: the chats the host calls Working (`work.countsByProject` workingChats: its own turn, or a helper, Worker or job alive in it): the same list the project cards count. */ hostWorking?: ReadonlySet<string> }): WorkingRow[] {
   const out: WorkingRow[] = [];
   for (const x of Object.values(f.sessions)) {
     if (f.waiting.has(x.id) || !listed(x, f)) continue;

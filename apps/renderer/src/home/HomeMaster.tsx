@@ -19,7 +19,7 @@ const HOME_SCOPE: ChatScope = { sessionId: null, focused: true, column: 0, colum
 export function HomeMaster({ rows: given }: { rows?: WorkCountsRow[] | null } = {}) {
   const on = useMasterOn();
   const actions = useActions();
-  // IDX-1620: the Home page reads the host's counts once and hands them down (the Working group reads the same rows); alone, the box reads them itself.
+  // ticket 1620: the Home page reads the host's counts once and hands them down (the Working group reads the same rows); alone, the box reads them itself.
   const own = useWorkCountsByProject(on && given === undefined);
   const rows = given !== undefined ? given : own;
   const projects = useIdx((s) => s.projects);
