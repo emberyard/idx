@@ -26,8 +26,21 @@ export function groupSessions(list: readonly Session[], now: number, settleAfter
 export const selectActiveSessionId = (s: IdxState): string | null =>
   s.activeProjectId ? s.activeSessionByProject[s.activeProjectId] ?? null : null;
 
-export const projectSessions = (sessions: Record<string, Session>, projectId: string): Session[] =>
-  Object.values(sessions).filter((x) => x.projectId === projectId);
+/**
+ * the chats of one project. The sidebar asks for each of its 60 open projects, and each ask read all 3,000 chats; the chats are grouped by project once
+ * per `sessions` object (the store replaces it on every change), so an ask reads only that project's chats.
+ */
+const byProjectIndex = new WeakMap<object, Map<string, Session[]>>();
+function ofProject(sessions: Record<string, Session>, projectId: string): readonly Session[] {
+  let idx = byProjectIndex.get(sessions);
+  if (!idx) {
+    idx = new Map();
+    for (const x of Object.values(sessions)) { const l = idx.get(x.projectId); if (l) l.push(x); else idx.set(x.projectId, [x]); }
+    byProjectIndex.set(sessions, idx);
+  }
+  return idx.get(projectId) ?? [];
+}
+export const projectSessions = (sessions: Record<string, Session>, projectId: string): Session[] => [...ofProject(sessions, projectId)];
 
 // ticket 410: "waiting on you" is counted in `./needsYou` only (the selector); nothing here decides it.
 type Busy = 'needs_you' | 'working' | 'done' | null;
@@ -40,7 +53,7 @@ export function isProjectBusy(s: IdxState, projectId: string): Busy {
   }
   if (busySnap.map.has(projectId)) return busySnap.map.get(projectId) ?? null;
   const value: Busy = waitingCount(s, [projectId]) > 0 ? 'needs_you'
-    : Object.values(s.sessions).some((x) => x.projectId === projectId && x.status === 'working' && !isTryLane(x.id)) ? 'working'
+    : ofProject(s.sessions, projectId).some((x) => x.status === 'working' && !isTryLane(x.id)) ? 'working'
     : s.attention.some((a) => a.projectId === projectId && a.kind === 'done') ? 'done'
     : null;
   busySnap.map.set(projectId, value);
@@ -283,15 +296,15 @@ export function viewWindowTitle(s: Pick<IdxState, 'projects' | 'sessions'>, v: V
  */
 export function otherChatWorking(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string | null, sessionId: string | null): boolean {
   if (!projectId) return false;
-  return Object.values(s.sessions).some((x) => x.projectId === projectId && x.id !== sessionId && x.kind === 'claude' && x.status === 'working' && !x.archived && !s.pendingArchive[x.id] && !isTryLane(x.id));
+  return ofProject(s.sessions, projectId).some((x) => x.id !== sessionId && x.kind === 'claude' && x.status === 'working' && !x.archived && !s.pendingArchive[x.id] && !isTryLane(x.id));
 }
 
 // ---- ticket 66 project-first navigation ----
 
 /** A project's chats as the sidebar lists them: conversations (no terminals), not archived or mid-Undo; pinned, then newest first. */
 export function projectChats(s: Pick<IdxState, 'sessions' | 'pendingArchive'>, projectId: string): Session[] {
-  return Object.values(s.sessions)
-    .filter((x) => x.projectId === projectId && !x.archived && !s.pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id))
+  return ofProject(s.sessions, projectId)
+    .filter((x) => !x.archived && !s.pendingArchive[x.id] && x.kind !== 'shell' && !isTryLane(x.id))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || activityAt(b) - activityAt(a) || b.createdAt - a.createdAt);
 }
 

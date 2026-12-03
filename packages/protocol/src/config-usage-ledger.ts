@@ -82,6 +82,12 @@ export const USAGE_LEDGER_STORE = {
   reset: { sameWindowToleranceMs: 5 * 60_000, atLeastAfterMs: 60 * 60_000, listLimit: 500 },
   /** `usage.messages.activity`: one question is read in slices of replies; its answer is kept this long (and dropped at once when a reply is written). */
   activity: { sliceReplies: 2_000, cacheMs: 30_000, cacheEntries: 8, rowsDefault: 500, labelsMax: 1000 },
+  /**
+   * IDX-1622: the usage rollup (two small tables kept by triggers; see `apps/host/src/usage/usage-rollup-sql.ts`). A database that held replies before it existed is
+   * filled in chunks of `chunkIds` reply ids after `startMs`, a turn given back between chunks. Lifetime reads it in pages of `pageRows` rows / one month of days.
+   * Budgets (tests): Lifetime under `budget.lifetimeHostMs` in the host and no pause over `budget.pauseMs`.
+   */
+  rollup: { startMs: 3_000, chunkIds: 4_000, pauseMs: 2, busyPauseMs: 500, pageRows: 4_000, budget: { lifetimeHostMs: 300, pauseMs: 100 } },
   copy: {
     capReached: (usedGb: string, capGb: number): string => `The archive of agent chat files holds ${usedGb} GB and has reached its ${capGb} GB limit, so new files are not copied. Raise the limit to keep more.`,
     unknownModel: 'No price on file for this model: no estimate is shown.',

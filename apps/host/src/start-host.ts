@@ -95,6 +95,7 @@ import { UsageResets } from './usage/usage-resets.js';
 import { FileScan } from './usage/file-scan.js';
 import { FileArchive } from './usage/file-archive.js';
 import { LastingUsage } from './usage/lasting-usage.js';
+import { UsageRollup } from './usage/usage-rollup.js';
 import { USAGE_LEDGER_STORE } from '@idx/protocol/config-usage-ledger';
 import { SupervisorService } from './supervisor/supervisor-service.js';
 import { SUPERVISOR } from '@idx/protocol/config-supervisor';
@@ -1157,7 +1158,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     enabled: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off',
     capBytes: () => (settings.get().usageArchiveCapGb ?? USAGE_LEDGER_STORE.capGb.default) * 1e9,
   });
-  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
+  const usageRollup = new UsageRollup({ db, now, log });
+  const lastingUsage = new LastingUsage({ ledger: msgLedger, scan: usageScan, archive: usageArchive, resets: usageResets, rollup: usageRollup, now, archiveOn: () => usage.enabled() && labs.state(USAGE_LEDGER_STORE.archiveLabId) !== 'off', exportDir: options.usageExportDir ?? (() => join(homedir(), USAGE_LEDGER.exportDir)),
     // IDX-1595: the Usage tab's one question asks the older source only for what the ledger does not cover.
     activity: {
       metered: (id) => { try { return profiles.isMetered(id); } catch { return undefined; } },
@@ -1318,7 +1320,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return m;
     },
     finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
-    chats: (projectId) => snoozeStore.listSessions({ projectId: projectId ?? undefined }),
+    chats: (projectId) => snoozeStore.listWorkSessions(projectId ?? undefined),
     // What runs inside a chat now, from the same counts the Agents panel and the sidebar badge read: detached agents and jobs (the chat-agents scan), the chat's own background jobs, and the workers it leads.
     // The three sources are read ONCE per second for the whole host (never once per chat, never once per event): the work list asks per chat, the answer is a map lookup.
     busy: (() => {

@@ -2,6 +2,7 @@ import { USAGE_LEDGER_STORE, USAGE_PRICES } from '@idx/protocol/config-usage-led
 import type { ActivityQuery, ActivityResult, ActivityRow, ActivityTotals } from '@idx/protocol/observability';
 import type { UsageLedgerActivity, UsageLedgerActivityParams } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { rollupReady } from './usage-rollup.js';
 
 /**
  * IDX-1595: the Activity > Usage tab's one question over the per-reply ledger (`usage_messages`): grouped rows, totals, per-day bars and what the ledger
@@ -22,6 +23,8 @@ export interface LedgerActivityDeps {
   older?: ((q: ActivityQuery) => ActivityResult) | undefined;
   /** A saved chat outside the app: its Past chats id and title, when the reader has met it. */
   describeOutside?: ((agent: string, nativeId: string) => { id: string; title: string } | undefined) | undefined;
+  /** IDX-1622: false reads every reply (tests compare the two; the answer must be the same). Default: the rollup when it is complete and the range holds the whole ledger. */
+  rollup?: boolean | undefined;
 }
 
 type Num = number | null;
@@ -83,40 +86,50 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
   let firstDay: string | null = null;
   let lastDay: string | null = null;
 
+  const takeGroup = (r: Record<string, unknown>): void => {
+    const gk = (r['k'] as string | null) ?? '';
+    let g = groups.get(gk);
+    if (!g) { g = blank(); groups.set(gk, g); }
+    const n = Number(r['replies']);
+    const tracked = Number(r['tracked'] ?? 0);
+    for (const a of [g, all]) {
+      a.replies += n; a.tracked += tracked; a.i = add(a.i, r['i']); a.o = add(a.o, r['o']); a.cw = add(a.cw, r['cw']); a.cr = add(a.cr, r['cr']); a.est = add(a.est, r['est']);
+      a.unpriced += Number(r['unpriced'] ?? 0);
+      if (typeof r['ck'] === 'string') a.chats.add(r['ck']);
+    }
+    const last = Number(r['last']);
+    if (last > g.lastTs) { g.lastTs = last; g.model = (r['md'] as string | null) ?? g.model; }
+    g.project ??= (r['pj'] as string | null) ?? null;
+    g.agent ??= String(r['agent']);
+    if (typeof r['ck'] === 'string' && (r['ck'] as string).startsWith('outside:')) g.outside = true;
+    const ag = String(r['agent']);
+    const as = agents.get(ag) ?? { replies: 0, tracked: 0 };
+    as.replies += n; as.tracked += tracked; agents.set(ag, as);
+    const ak = (r['acct'] as string | null) ?? null;
+    accounts.set(ak, (accounts.get(ak) ?? 0) + n);
+  };
+  const takeDay = (day: string, ag: string, out: unknown, n: number, est: unknown): void => {
+    const dk = `${day}|${ag}`;
+    const dd = days.get(dk) ?? { day, cli: ag, out: null, turns: 0, est: null };
+    dd.out = add(dd.out, out); dd.turns += n; dd.est = add(dd.est, est);
+    days.set(dk, dd);
+    if (firstDay === null || day < firstDay) firstDay = day;
+    if (lastDay === null || day > lastDay) lastDay = day;
+  };
+  const takeRaw = (r: Record<string, unknown>): void => { takeGroup(r); takeDay(String(r['day']), String(r['agent']), r['o'], Number(r['replies']), r['est']); };
+
+  // IDX-1622: the rollup answers a range that holds the whole ledger (Lifetime) once it is complete; every other range reads the replies themselves.
+  const firstTs = (d.db.prepare('SELECT MIN(ts) AS t FROM usage_messages').get() as { t: number | null }).t;
+  const useRollup = d.rollup !== false && firstTs !== null && p.from <= firstTs && rollupReady(d.db)
+    && d.db.prepare('SELECT 1 AS x FROM usage_messages INDEXED BY usage_messages_ts WHERE ts >= ? LIMIT 1').get(p.to) === undefined;
+  if (useRollup) await readRollup(d.db, args, p.groupBy, takeGroup, takeDay);
+
   let from = p.from;
-  for (;;) {
+  for (; !useRollup;) {
     // The next slice ends where the `sliceReplies`th reply after `from` begins (replies may share a millisecond: the edge reply starts the next slice).
     const e = edge.get({ ...args, from, end: p.to, skip: S.sliceReplies }) as { ts: number } | undefined;
     const to = e && e.ts > from ? e.ts : p.to;
-    for (const r of stmt.all({ ...args, from, to }) as Array<Record<string, unknown>>) {
-      const gk = (r['k'] as string | null) ?? '';
-      let g = groups.get(gk);
-      if (!g) { g = blank(); groups.set(gk, g); }
-      const n = Number(r['replies']);
-      const tracked = Number(r['tracked'] ?? 0);
-      for (const a of [g, all]) {
-        a.replies += n; a.tracked += tracked; a.i = add(a.i, r['i']); a.o = add(a.o, r['o']); a.cw = add(a.cw, r['cw']); a.cr = add(a.cr, r['cr']); a.est = add(a.est, r['est']);
-        a.unpriced += Number(r['unpriced'] ?? 0);
-        if (typeof r['ck'] === 'string') a.chats.add(r['ck']);
-      }
-      const last = Number(r['last']);
-      if (last > g.lastTs) { g.lastTs = last; g.model = (r['md'] as string | null) ?? g.model; }
-      g.project ??= (r['pj'] as string | null) ?? null;
-      g.agent ??= String(r['agent']);
-      if (typeof r['ck'] === 'string' && (r['ck'] as string).startsWith('outside:')) g.outside = true;
-      const ag = String(r['agent']);
-      const as = agents.get(ag) ?? { replies: 0, tracked: 0 };
-      as.replies += n; as.tracked += tracked; agents.set(ag, as);
-      const ak = (r['acct'] as string | null) ?? null;
-      accounts.set(ak, (accounts.get(ak) ?? 0) + n);
-      const day = String(r['day']);
-      const dk = `${day}|${ag}`;
-      const dd = days.get(dk) ?? { day, cli: ag, out: null, turns: 0, est: null };
-      dd.out = add(dd.out, r['o']); dd.turns += n; dd.est = add(dd.est, r['est']);
-      days.set(dk, dd);
-      if (firstDay === null || day < firstDay) firstDay = day;
-      if (lastDay === null || day > lastDay) lastDay = day;
-    }
+    for (const r of stmt.all({ ...args, from, to }) as Array<Record<string, unknown>>) takeRaw(r);
     if (to >= p.to) break;
     from = to;
     await yieldTurn();
@@ -156,7 +169,7 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
   let meteredReplies = 0;
   for (const [id, n] of accounts) { if (id !== null && d.metered?.(id) === true) meteredReplies += n; else planReplies += n; }
 
-  const first = (d.db.prepare('SELECT MIN(ts) AS t FROM usage_messages').get() as { t: number | null }).t;
+  const first = firstTs;
   const firstLedgerDay = first === null ? null : (d.db.prepare('SELECT day FROM usage_messages INDEXED BY usage_messages_ts WHERE ts = ? LIMIT 1').get(first) as { day: string } | undefined)?.day ?? null;
   const cut = firstLedgerDay === null ? Number.NaN : dayStart(firstLedgerDay);
   const notRecordedBefore = firstLedgerDay !== null && p.from < cut ? firstLedgerDay : null;
@@ -171,6 +184,74 @@ export async function ledgerActivity(d: LedgerActivityDeps, p: UsageLedgerActivi
       older, priceVersion: USAGE_PRICES.version, generatedAt: d.now(), truncated: ordered.length > limit,
     },
   };
+}
+
+/** The same filters as the replies' own, over the rollup's columns (a null dimension is stored as ''). */
+const ROLLUP_WHERE = `(@app = 0 OR app = 1)
+    AND (@cliOn = 0 OR agent IN (SELECT value FROM json_each(@cli)))
+    AND (@projOn = 0 OR project_id IN (SELECT value FROM json_each(@proj)) OR (@projNone = 1 AND project_id = ''))
+    AND (@modelOn = 0 OR model IN (SELECT value FROM json_each(@model)) OR (@modelNone = 1 AND model = ''))
+    AND (@acctOn = 0 OR account_id IN (SELECT value FROM json_each(@acct)) OR (@acctNone = 1 AND account_id = ''))`;
+
+const ROLLUP_KEY: Record<(typeof USAGE_LEDGER_STORE.activityGroups)[number], string> = {
+  account: 'account_id',
+  cli: 'agent',
+  model: 'model',
+  project: 'project_id',
+  chat: 'chat_key',
+  work: "COALESCE(NULLIF(work_item_id, ''), (SELECT c.work_item_id FROM work_item_chats c WHERE c.session_id = usage_rollup_chat.chat_key ORDER BY (c.role = 'owner') DESC LIMIT 1), '')",
+};
+
+const nz = (n: unknown, sum: unknown): number | null => (Number(n) > 0 ? Number(sum) : null);
+const empty = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+
+/**
+ * IDX-1622: the whole-ledger question from the rollup: the groups (and distinct chats) from `usage_rollup_chat`, the per-day bars from `usage_rollup_day`.
+ * Read in pages (a few thousand rows, then a turn back to the event loop). The rows it hands over are shaped like the replies' own, so the one builder
+ * after it is shared and the two ways give the same answer (tested).
+ */
+async function readRollup(
+  db: Db, args: Record<string, unknown>, groupBy: UsageLedgerActivityParams['groupBy'],
+  takeGroup: (r: Record<string, unknown>) => void, takeDay: (day: string, agent: string, out: unknown, n: number, est: unknown) => void,
+): Promise<void> {
+  const R = USAGE_LEDGER_STORE.rollup;
+  const page = db.prepare(`SELECT ${ROLLUP_KEY[groupBy]} AS k, chat_key, agent, account_id, model, project_id, work_item_id, replies, tracked, n_in, s_in, n_out, s_out, n_cw, s_cw, n_cr, s_cr, n_est, s_est, unpriced, last_ts
+    FROM usage_rollup_chat WHERE ${ROLLUP_WHERE} AND (chat_key, agent, account_id, model, project_id, work_item_id) > (@a, @b, @c, @d, @e, @f)
+    ORDER BY chat_key, agent, account_id, model, project_id, work_item_id LIMIT @n`);
+  let cur = ['', '', '', '', '', ''];
+  for (;;) {
+    const rows = page.all({ ...args, a: cur[0], b: cur[1], c: cur[2], d: cur[3], e: cur[4], f: cur[5], n: R.pageRows }) as Array<Record<string, unknown>>;
+    for (const r of rows) {
+      takeGroup({
+        k: r['k'], ck: empty(r['chat_key']), acct: empty(r['account_id']), agent: r['agent'], last: r['last_ts'], pj: empty(r['project_id']), md: empty(r['model']),
+        replies: r['replies'], tracked: r['tracked'], i: nz(r['n_in'], r['s_in']), o: nz(r['n_out'], r['s_out']), cw: nz(r['n_cw'], r['s_cw']), cr: nz(r['n_cr'], r['s_cr']),
+        est: nz(r['n_est'], r['s_est']), unpriced: r['unpriced'],
+      });
+    }
+    if (rows.length < R.pageRows) break;
+    const l = rows[rows.length - 1]!;
+    cur = [l['chat_key'], l['agent'], l['account_id'], l['model'], l['project_id'], l['work_item_id']] as string[];
+    await yieldTurn();
+  }
+  // The days, a month of them at a time (the table is ordered by day).
+  const span = db.prepare('SELECT MIN(day) AS a, MAX(day) AS b FROM usage_rollup_day').get() as { a: string | null; b: string | null };
+  if (span.a === null || span.b === null) return;
+  const dayStmt = db.prepare(`SELECT day, agent, SUM(replies) AS replies, SUM(n_out) AS n_out, SUM(s_out) AS s_out, SUM(n_est) AS n_est, SUM(s_est) AS s_est
+    FROM usage_rollup_day WHERE ${ROLLUP_WHERE} AND day >= @lo AND day < @hi GROUP BY day, agent`);
+  let y = Number(span.a.slice(0, 4));
+  let m = Number(span.a.slice(5, 7));
+  const endKey = span.b.slice(0, 7);
+  for (;;) {
+    const mk = `${y}-${String(m).padStart(2, '0')}`;
+    const ny = m === 12 ? y + 1 : y;
+    const nm = m === 12 ? 1 : m + 1;
+    for (const r of dayStmt.all({ ...args, lo: `${mk}-01`, hi: `${ny}-${String(nm).padStart(2, '0')}-01` }) as Array<Record<string, unknown>>) {
+      takeDay(String(r['day']), String(r['agent']), nz(r['n_out'], r['s_out']), Number(r['replies']), nz(r['n_est'], r['s_est']));
+    }
+    if (mk >= endKey) break;
+    y = ny; m = nm;
+    await yieldTurn();
+  }
 }
 
 /**

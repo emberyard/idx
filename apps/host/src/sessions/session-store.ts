@@ -189,8 +189,12 @@ export class SessionStore {
     try { this.onCreated?.(s); } catch { /* a count must never break a chat */ }
   }
 
+  private sessionStmt: ReturnType<Db['prepare']> | undefined;
+  private masterLinkStmt: ReturnType<Db['prepare']> | undefined;
+
   getSession(id: string): Session | undefined {
-    const row = this.db.prepare('SELECT * FROM sessions WHERE id = ?').get(id) as SessionRow | undefined;
+    this.sessionStmt ??= this.db.prepare('SELECT * FROM sessions WHERE id = ?'); // IDX-1622: prepared once (read once per chat on every look at the work list)
+    const row = this.sessionStmt.get(id) as SessionRow | undefined;
     if (!row) return undefined;
     const s = toSession(row);
     const m = this.masterLink(id);
@@ -209,7 +213,7 @@ export class SessionStore {
 
   /** IDX-1587 (rename): the link with the person's own name for the coordinator (null = the default name). */
   private masterLink(id: string): { key: string; name: string | null } | undefined {
-    try { const r = this.db.prepare('SELECT project_id AS k, name AS n FROM master_chats WHERE session_id = ?').get(id) as { k: string; n: string | null } | undefined; return r === undefined ? undefined : { key: r.k, name: r.n }; } catch { return undefined; }
+    try { this.masterLinkStmt ??= this.db.prepare('SELECT project_id AS k, name AS n FROM master_chats WHERE session_id = ?'); const r = this.masterLinkStmt.get(id) as { k: string; n: string | null } | undefined; return r === undefined ? undefined : { key: r.k, name: r.n }; } catch { return undefined; }
   }
 
   private masterLinks(): ReadonlyMap<string, { key: string; name: string | null }> {
@@ -226,6 +230,22 @@ export class SessionStore {
     for (const r of rows) if (r.preview === null || r.preview === undefined) r.preview = this.backfillPreview(r.id);
     const masters = this.masterLinks();
     return rows.map((r) => { const m = masters.get(r.id); return m === undefined ? toSession(r) : { ...toSession(r), role: 'master' as const, ...(m.key === APP_MASTER_KEY ? { masterScope: 'all' as const } : {}), ...(m.name === null ? {} : { masterName: m.name }) }; });
+  }
+
+  /**
+   * IDX-1622: the chats the work list reads (not archived), with only the columns it uses: no preview backfill, no JSON columns, one read of the master links.
+   * `listSessions` builds a whole session per chat (about 20 fields, several JSON parses); the work list needs 11 and asks on every look.
+   */
+  listWorkSessions(projectId?: string): Array<Pick<Session, 'id' | 'projectId' | 'title' | 'kind' | 'status' | 'archived' | 'createdAt' | 'lastEventAt'> & Partial<Pick<Session, 'model' | 'lastActivityAt' | 'role'>>> {
+    const rows = (projectId === undefined
+      ? this.db.prepare('SELECT id, project_id, title, kind, status, created_at, last_event_at, last_activity_at, model FROM sessions WHERE archived = 0 ORDER BY last_event_at DESC, rowid DESC').all()
+      : this.db.prepare('SELECT id, project_id, title, kind, status, created_at, last_event_at, last_activity_at, model FROM sessions WHERE archived = 0 AND project_id = ? ORDER BY last_event_at DESC, rowid DESC').all(projectId)) as Array<Pick<SessionRow, 'id' | 'project_id' | 'title' | 'kind' | 'status' | 'created_at' | 'last_event_at' | 'last_activity_at' | 'model'>>;
+    const masters = this.masterLinks();
+    return rows.map((r) => ({
+      id: r.id, projectId: r.project_id, title: r.title, kind: r.kind, status: r.status, archived: false, createdAt: r.created_at, lastEventAt: r.last_event_at,
+      ...(r.model === null ? {} : { model: r.model }), ...(typeof r.last_activity_at === 'number' ? { lastActivityAt: r.last_activity_at } : {}),
+      ...(masters.has(r.id) ? { role: 'master' as const } : {}),
+    }));
   }
 
   /** IDX-76: records a chat's preview (its first prompt). Empty text leaves it unset. */

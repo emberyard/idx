@@ -75,6 +75,9 @@ export class WorkService {
   private looks = new Map<string, string>();
   private seeded = false;
   private pending = new Set<string>();
+  /** IDX-1622: moves on every event that changes what the chat rows are made of (a chat's status or row, attention, a work write); the kept rows below are valid while it has not. */
+  private rev = 0;
+  private kept = new Map<string, { rev: number; at: number; rows: WorkRow[] }>();
 
   constructor(private readonly d: WorkDeps) {}
 
@@ -100,10 +103,14 @@ export class WorkService {
   /** The host's broadcast tap: a status change or an attention change of a linked chat looks again. Cheap for every other event. */
   observe(event: string, payload: unknown): void {
     try {
-      if (event === 'attention.changed') { this.sync(); return; }
+      if (event === 'attention.changed') { this.rev++; this.sync(); return; }
+      if (event === 'project.changed' || event === 'project.removed') { this.rev++; return; }
       if (event !== 'session.event') return;
       const p = payload as { sessionId?: string; event?: { type?: string } };
+      // A streamed word changes nothing here; a stored message moves the chat's last activity, a status or row change moves its state, title or archive.
+      if (p.event?.type === 'message' || p.event?.type === 'message_removed' || p.event?.type === 'message_returned') this.rev++;
       if (!p.sessionId || (p.event?.type !== 'status' && p.event?.type !== 'session')) return;
+      this.rev++;
       if (!this.d.db.prepare('SELECT 1 FROM work_item_chats WHERE session_id = ? LIMIT 1').get(p.sessionId)) return;
       this.sync();
     } catch (err) {
@@ -133,8 +140,11 @@ export class WorkService {
     try { return this.d.busy?.(id) ?? { ...NO_RUNNING }; } catch { return { ...NO_RUNNING }; }
   }
 
+  private linksStmt: ReturnType<Db['prepare']> | undefined;
   private links(itemId: string): LinkRow[] {
-    return this.d.db.prepare("SELECT * FROM work_item_chats WHERE work_item_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END, added_at ASC, session_id ASC").all(itemId) as LinkRow[];
+    // IDX-1622: prepared once (a row of the list asks for its links, 200 rows, on every look).
+    this.linksStmt ??= this.d.db.prepare("SELECT * FROM work_item_chats WHERE work_item_id = ? ORDER BY CASE role WHEN 'owner' THEN 0 ELSE 1 END, added_at ASC, session_id ASC");
+    return this.linksStmt.all(itemId) as LinkRow[];
   }
 
   private activityOf(s: WorkSession): number { return s.lastActivityAt ?? s.lastEventAt; }
@@ -229,6 +239,18 @@ export class WorkService {
    * master chat (the asking one included), never a shell, never an archived chat.
    */
   private activityRows(scope: string | null | undefined, needs: ReadonlyMap<string, WorkNeed>, fin: ReadonlySet<string>, now: number, except?: string): WorkRow[] {
+    // IDX-1622: several calls land together (the list, the counts, the project cards), each reading every chat. One kept answer serves them while no event
+    // has changed its parts and not longer than `chatRowsKeepMs` (the clock matters: Stuck, and the active-days window).
+    const key = `${scope === undefined ? '*' : scope}|${except ?? ''}`;
+    const hit = this.kept.get(key);
+    if (hit && hit.rev === this.rev && now - hit.at >= 0 && now - hit.at < M.chatRowsKeepMs) return hit.rows;
+    const rev = this.rev;
+    const rows = this.buildActivityRows(scope, needs, fin, now, except);
+    if (this.rev === rev) { this.kept.set(key, { rev, at: now, rows }); while (this.kept.size > M.chatRowsKeepEntries) this.kept.delete(this.kept.keys().next().value!); }
+    return rows;
+  }
+
+  private buildActivityRows(scope: string | null | undefined, needs: ReadonlyMap<string, WorkNeed>, fin: ReadonlySet<string>, now: number, except?: string): WorkRow[] {
     if (!this.d.chats || scope === null) return [];
     const onList = new Set((this.d.db.prepare('SELECT DISTINCT c.session_id AS id FROM work_item_chats c JOIN work_items i ON i.id = c.work_item_id WHERE i.closed = 0').all() as Array<{ id: string }>).map((r) => r.id));
     const since = now - M.activeDays * 24 * 60 * 60 * 1000;
@@ -519,6 +541,7 @@ export class WorkService {
    * The first pass after start (or after the switch came back on) seeds what is already true and records nothing.
    */
   private sync(opts: { silent?: ReadonlySet<string> } = {}): void {
+    this.rev++;
     if (!this.on()) { this.seeded = false; this.kinds.clear(); this.looks.clear(); return; }
     const now = this.d.now();
     const needs = this.d.needs();
@@ -550,6 +573,7 @@ export class WorkService {
 
   /** After a write: resync, announce the item, and return its row. */
   private after(id: string, opts: { silent?: boolean } = {}): WorkRow {
+    this.rev++;
     this.pending.add(id);
     try { this.sync(opts.silent ? { silent: new Set([id]) } : {}); } catch (err) { this.d.log('work list sync failed', err); }
     this.schedule();

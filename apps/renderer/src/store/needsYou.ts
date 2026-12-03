@@ -1,5 +1,5 @@
 import { URGENT_ATTENTION_KINDS } from '#config';
-import { isTryLane } from '../compare/tryHide';
+import { isTryLane, tryHideRev } from '../compare/tryHide';
 import type { AttentionItem, Permission, Session } from '../host/rpc';
 import type { IdxState } from './store';
 
@@ -73,17 +73,33 @@ export function waitCauseOf(s: OneChatFacts, session: Session): WaitCause | null
   return waitOf(session, items, s.permissions?.[session.id] ?? [])?.cause ?? null;
 }
 
-/** Every chat waiting on you, oldest first. `projectIds` limits it to those projects. */
-export function waitingChats(s: WaitFacts, projectIds?: readonly string[]): WaitingChat[] {
+/**
+ * the whole list, worked out once for the same store slices. A page with 60 open projects and 3,000 chats asked for it hundreds of times per change
+ * (each project row, each section, each count), each time reading every chat. Same inputs (the very same objects, and the same hidden Try lanes) = the same answer.
+ */
+let kept: { sessions: WaitFacts['sessions']; attention: WaitFacts['attention']; permissions: WaitFacts['permissions']; pendingArchive: WaitFacts['pendingArchive']; hide: number; list: readonly WaitingChat[] } | null = null;
+function allWaiting(s: WaitFacts): readonly WaitingChat[] {
+  const hide = tryHideRev();
+  if (kept && kept.sessions === s.sessions && kept.attention === s.attention && kept.permissions === s.permissions && kept.pendingArchive === s.pendingArchive && kept.hide === hide) return kept.list;
   const urgent = new Map<string, AttentionItem[]>();
   for (const a of s.attention) if (isUrgentAttention(a)) (urgent.get(a.sessionId) ?? urgent.set(a.sessionId, []).get(a.sessionId)!).push(a);
   const out: WaitingChat[] = [];
   for (const session of Object.values(s.sessions)) {
-    if (!listed(session, s.pendingArchive ?? {}) || (projectIds && !projectIds.includes(session.projectId))) continue;
+    if (!listed(session, s.pendingArchive ?? {})) continue;
     const w = waitOf(session, urgent.get(session.id) ?? [], s.permissions?.[session.id] ?? []);
     if (w) out.push({ session, sessionId: session.id, projectId: session.projectId, ...w });
   }
-  return out.sort((a, b) => a.since - b.since || a.sessionId.localeCompare(b.sessionId));
+  const list = out.sort((a, b) => a.since - b.since || a.sessionId.localeCompare(b.sessionId));
+  kept = { sessions: s.sessions, attention: s.attention, permissions: s.permissions, pendingArchive: s.pendingArchive, hide, list };
+  return list;
+}
+
+/** Every chat waiting on you, oldest first. `projectIds` limits it to those projects. */
+export function waitingChats(s: WaitFacts, projectIds?: readonly string[]): WaitingChat[] {
+  const all = allWaiting(s);
+  if (!projectIds) return [...all];
+  const only = new Set(projectIds);
+  return all.filter((w) => only.has(w.projectId));
 }
 
 /** How many chats wait on you (all, or in `projectIds`). */

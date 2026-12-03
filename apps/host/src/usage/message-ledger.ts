@@ -2,6 +2,7 @@ import { estimateMicros, USAGE_LEDGER_STORE, USAGE_PRICES, type PriceFlag } from
 import { localDay } from '@idx/protocol/observability';
 import type { UsageTotals, UsageTotalsGroup, UsageTotalsParams } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
+import { rollupMarkEmpty } from './usage-rollup.js';
 
 /**
  * IDX-1595: the lasting per-reply usage record (`usage_messages`), the source of truth for "how much did AI use". One row per model reply,
@@ -146,6 +147,7 @@ export class MessageLedger {
   async reset(): Promise<number> {
     let n = 0;
     this.#revision++;
+    rollupMarkEmpty(this.d.db); // IDX-1622: the rollup is emptied first and the triggers ignore the rows going; the fill brings it back for whatever is written meanwhile
     const del = this.d.db.prepare('DELETE FROM usage_messages WHERE id IN (SELECT id FROM usage_messages LIMIT ?)');
     for (;;) {
       const c = del.run(5000).changes;
