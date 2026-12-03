@@ -64,6 +64,13 @@ export const MASTER_CHAT = {
   refreshMs: 20_000,
   /** IDX-1587: a chat's state or attention changed: the counts and rows that include chats on no work item look again after this pause (the timer above is the fallback). */
   chatChangeDebounceMs: 400,
+  /**
+   * IDX-1622: the rows of the chats on no work item are kept this long (and dropped at once by any event that changes a chat, attention or a work item), up to this many
+   * scopes: the list, the counts and the project cards ask together, and each read every chat. The host's own view of what runs in a chat is refreshed every second, so the
+   * kept rows are never older than that answer.
+   */
+  chatRowsKeepMs: 1000,
+  chatRowsKeepEntries: 8,
   /** `work.changed` is sent at most once per this long (changes inside it are folded into one event). */
   changedDebounceMs: 250,
   /** How often the host looks again for the one state that depends on the clock (Stuck). */

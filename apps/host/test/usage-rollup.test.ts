@@ -47,7 +47,7 @@ function fixture(n: number, seed = 1): MessageRowInput[] {
 // A chat row's `model`: the replies' way takes the largest model name among the newest day's replies, the rollup the model of the newest reply (the
 // better answer when a chat used two models on one day). A chat row's `cli` and project are the first seen, which is not defined when a chat holds replies of
 // several agents or projects (a real chat holds one): the fixture mixes them on purpose, so the two are compared without these.
-const strip = <T extends { ledger: { generatedAt: number }; rows: Array<{ model?: string | null; cli?: string | null; projectId?: string | null }> }>(x: T): unknown => ({ ...x, rows: x.rows.map(({ model: _m, cli: _c, projectId: _p, ...r }) => r), ledger: { ...x.ledger, generatedAt: 0 } });
+const strip = <T extends { ledger: { generatedAt: number }; rows: Array<{ model?: string | null | undefined; cli?: string | null | undefined; projectId?: string | null | undefined }> }>(x: T): unknown => ({ ...x, rows: x.rows.map(({ model: _m, cli: _c, projectId: _p, ...r }) => r), ledger: { ...x.ledger, generatedAt: 0 } });
 const FROM = T0 - 5 * DAY;
 const TO = T0 + 70 * DAY;
 

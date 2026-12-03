@@ -648,6 +648,41 @@ describe('WorkService', () => {
       expect(svc.counts({ projectId: 'p1', withChats: true })).toEqual({ open: 5, needsYou: 1, done: 0 });
     });
 
+    it('IDX-1622: the rows of the chats on no item are read once for calls that land together, and again after an event, a work write or the keep time', () => {
+      const { svc, chat, sessions, needs, finished, busy } = make();
+      const now = env.deps.now();
+      chat('a', { lastEventAt: now });
+      chat('b', { status: 'working', lastEventAt: now });
+      const reads = vi.spyOn(sessions, 'values');
+      const ids = (): string[] => svc.list({ projectId: 'p1', withChats: true }).map((r) => r.id).sort();
+      expect(ids()).toEqual(['chat:a', 'chat:b']);
+      svc.counts({ projectId: 'p1', withChats: true });
+      svc.list({ projectId: 'p1', withChats: true });
+      expect(reads).toHaveBeenCalledTimes(1);                                    // the list, the counts and the list again: one read of the chats
+      // a chat that waits on the person, a finished reply and a job that starts are seen once the host says so (attention, status), never later than that
+      needs.set('a', 'answer'); finished.add('b'); busy.set('a', { helpers: 1, jobs: 0 });
+      svc.observe('attention.changed', {});
+      const rows = svc.list({ projectId: 'p1', withChats: true });
+      expect(reads).toHaveBeenCalledTimes(2);
+      expect(rows.find((r) => r.id === 'chat:a')).toMatchObject({ state: 'needs_you', needs: 'answer' });
+      expect(rows.find((r) => r.id === 'chat:b')).toMatchObject({ state: 'working', newReply: false });   // still working: not "New reply"
+      // a chat's status or row changing drops them; a streamed word does not
+      sessions.get('b')!.status = 'idle';
+      svc.observe('session.event', { sessionId: 'b', event: { type: 'delta' } });
+      svc.list({ projectId: 'p1', withChats: true });
+      expect(reads).toHaveBeenCalledTimes(2);
+      svc.observe('session.event', { sessionId: 'b', event: { type: 'status', status: 'idle' } });
+      expect(svc.list({ projectId: 'p1', withChats: true }).find((r) => r.id === 'chat:b')).toMatchObject({ state: 'open', newReply: true }); // finished and unseen
+      expect(reads).toHaveBeenCalledTimes(3);
+      // the keep time (the clock matters for Stuck and the active-days window)
+      env.tick(M.chatRowsKeepMs + 1);
+      svc.list({ projectId: 'p1', withChats: true });
+      expect(reads).toHaveBeenCalledTimes(4);
+      // a different scope or asking chat is its own answer
+      svc.list({ projectId: 'p1', withChats: true, exceptChatId: 'a' });
+      expect(reads).toHaveBeenCalledTimes(5);
+    });
+
     it('IDX-1587: a job record nothing confirms never makes a chat Working; it is a separate count. A live job still does', () => {
       const { svc, chat, busy } = make();
       const now = env.deps.now();

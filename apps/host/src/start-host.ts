@@ -1320,7 +1320,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       return m;
     },
     finished: () => new Set(attention.list().filter((a) => a.kind === 'done').map((a) => a.sessionId)),
-    chats: (projectId) => snoozeStore.listSessions({ projectId: projectId ?? undefined }),
+    chats: (projectId) => snoozeStore.listWorkSessions(projectId ?? undefined),
     // What runs inside a chat now, from the same counts the Agents panel and the sidebar badge read: detached agents and jobs (the chat-agents scan), the chat's own background jobs, and the workers it leads.
     // The three sources are read ONCE per second for the whole host (never once per chat, never once per event): the work list asks per chat, the answer is a map lookup.
     busy: (() => {
