@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED } from '#config';
+import { ACCOUNTS, AGENT_ACTIVITY, CLI_MARK, LIMIT_CARD, LIMIT_REACHED, MODELS, modelLimitOfNotice, modelScopeKey, modelScopeOf } from '#config';
 import { create } from 'zustand';
 import { latestLimit } from '../chat/timeline';
 import type { AccountUsage, Message, Profile } from '../host/rpc';
@@ -16,9 +16,15 @@ export { isLimitText, limitTextReset, whenText };
  * ticket 314: "is this account's plan limit reached right now, which one, and when does it reset": from the usage the CLI last
  * reported (rate_limit_event, the same data as the composer chip) and, for a chat, from the chat's own limit notice.
  */
-export interface LimitReach { windowId: string | null; /** "Weekly", "5-hour"… */ name: string; resetsAt: number | undefined }
+export interface LimitReach { windowId: string | null; /** "Weekly", "5-hour"… */ name: string; resetsAt: number | undefined; /** ticket 1661: set when only this one model is capped ("Fable"); the account's other models still work. */ model?: string }
 
-export const windowNameOf = (id: string | null | undefined): string => (id ? LIMIT_REACHED.windowName[id] : undefined) ?? LIMIT_REACHED.fallbackName;
+const capitalise = (w: string): string => w.charAt(0).toUpperCase() + w.slice(1);
+/** ticket 1661: the model a per-model window binds ("Fable" for `seven_day_model_fable`), or undefined for a whole-account window. */
+export const modelOfWindow = (id: string | null | undefined): string | undefined => {
+  const scope = id ? modelScopeOf(id) : undefined;
+  return scope === undefined ? undefined : scope.split(' ').map(capitalise).join(' ');
+};
+export const windowNameOf = (id: string | null | undefined): string => (id ? LIMIT_REACHED.windowName[id] : undefined) ?? modelOfWindow(id) ?? LIMIT_REACHED.fallbackName;
 
 /** The window a limit notice's title is about ("Usage limit reached · weekly limit"). */
 export function nameFromText(text: string): string {
@@ -28,7 +34,8 @@ export function nameFromText(text: string): string {
   if (/weekly|7-day|seven/.test(t)) return LIMIT_REACHED.windowName.seven_day!;
   if (/5-hour|five.hour|session/.test(t)) return LIMIT_REACHED.windowName.five_hour!;
   if (/extra usage|overage/.test(t)) return LIMIT_REACHED.windowName.overage!;
-  return LIMIT_REACHED.fallbackName;
+  // ticket 1661: any other model's own cap ("You've hit your Fable limit") is named by the model.
+  return modelLimitOfNotice(text) ?? LIMIT_REACHED.fallbackName;
 }
 /** The reached window that stays blocked longest (a weekly beats a session), from an account's last usage report. */
 export function reachFromUsage(u: AccountUsage | undefined, now = Date.now(), model?: string | null): LimitReach | null {
@@ -36,7 +43,8 @@ export function reachFromUsage(u: AccountUsage | undefined, now = Date.now(), mo
   const reached = u.windows.filter((w) => isReached(w, now, model));
   if (reached.length === 0) return null;
   const top = [...reached].sort((a, b) => (b.resetsAt ?? Infinity) - (a.resetsAt ?? Infinity))[0]!;
-  return { windowId: top.id, name: windowNameOf(top.id), resetsAt: top.resetsAt };
+  const only = modelOfWindow(top.id);
+  return { windowId: top.id, name: windowNameOf(top.id), resetsAt: top.resetsAt, ...(only ? { model: only } : {}) };
 }
 
 /** The chat's newest limit notice, when it says reached and its reset has not passed. */
@@ -48,6 +56,10 @@ export function reachFromMessages(messages: readonly Message[], now = Date.now()
   // The same scope rule as the usage report: the extra-usage budget alone never blocks, an Opus / Sonnet window binds only that model.
   const name = nameFromText(n.title);
   if (name === LIMIT_REACHED.windowName.overage) return null;
+  // ticket 1661: a cap on one model. It binds this chat only while the chat runs on that model (or on "default", which may resolve to it); a chat
+  // moved to another model is not stopped by it.
+  const capped = modelLimitOfNotice(n.title, n.detail);
+  if (capped && model && model !== MODELS.defaultAlias && model !== MODELS.autoAlias && !model.toLowerCase().includes(modelScopeKey(capped))) return null;
   const scoped = Object.entries(ACCOUNTS.usage.modelScoped).find(([id]) => LIMIT_REACHED.windowName[id] === name);
   if (scoped && !windowApplies(scoped[0], model)) return null;
   if (n.resetsAt !== undefined && n.resetsAt <= now) return null;
@@ -65,7 +77,7 @@ export function reachFromMessages(messages: readonly Message[], now = Date.now()
   if (n.resetsAt === undefined && (at === undefined || now - at >= ACCOUNTS.usage.rejectionNoResetMs)) return null;
   // ticket 728: a real answer after the notice means sending worked (a CLI's limit failure has no reset time to expire on).
   if (at !== undefined && answeredAfter(messages, at)) return null;
-  return { windowId: null, name: nameFromText(n.title), resetsAt: n.resetsAt };
+  return { windowId: null, name: capped ?? nameFromText(n.title), resetsAt: n.resetsAt, ...(capped ? { model: capped } : {}) };
 }
 
 /** A good assistant reply (real text that is not itself a limit message) written after `at`. */

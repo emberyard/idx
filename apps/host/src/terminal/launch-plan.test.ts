@@ -95,13 +95,14 @@ describe('planLaunch', () => {
         { pauseChatForHandoff: async () => ({ providerSessionId: 'x-1', cwd: '/p', permissionMode: 'accept-edits' }), claudeSettings: () => '/s.json' })
       expect(p.launchLine).toBe("command claude --settings '/s.json' --resume x-1 --permission-mode acceptEdits --remote-control")
     })
-    it('ticket 330: a fresh chat also gets its model and effort; a resumed one keeps its own', async () => {
+    it('ticket 330: a fresh chat also gets its model and effort; a resumed one gets the model', async () => {
       const fresh = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
         { pauseChatForHandoff: async () => ({ providerSessionId: 'new-1', cwd: '/p', fresh: true, permissionMode: 'plan', model: 'opus', effort: 'high' }) })
       expect(fresh.launchLine).toBe("command claude --session-id new-1 --permission-mode plan --model 'opus' --effort high")
       const resumed = await planLaunch({ ...base, launch: { type: 'claude-handoff', sessionId: 's1' } },
         { pauseChatForHandoff: async () => ({ providerSessionId: 'old-1', cwd: '/p', permissionMode: 'plan', model: 'opus', effort: 'high' }) })
-      expect(resumed.launchLine).toBe('command claude --resume old-1 --permission-mode plan')
+      // ticket 1661: the model of the chat goes on a resume as well (the CLI's own default can be the model at its limit); effort stays fresh-only.
+      expect(resumed.launchLine).toBe("command claude --resume old-1 --permission-mode plan --model 'opus'")
     })
     it('no known mode: no flag (the CLI keeps the user\'s own default)', async () => {
       expect((await handoff(undefined, 'prov-1')).launchLine).toBe('command claude --resume prov-1')

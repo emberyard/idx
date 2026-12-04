@@ -27,7 +27,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -2119,7 +2119,8 @@ export class SessionService {
       const hit = detectLimitMessage(text, this.deps.now());
       if (!hit) return;
       if (this.recentRejectedLimit(sessionId)) return;
-      const title = hit.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : LIMIT_CARD.noticeTitle;
+      // ticket 1661: a cap on one model names that model in the title (the card reads it back); the account's other models still work.
+      const title = hit.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : hit.model ? LIMIT_REACHED.copy.modelTitle(hit.model, null) : LIMIT_CARD.noticeTitle;
       const notice: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
@@ -2143,7 +2144,7 @@ export class SessionService {
       if (!this.deps.labs?.allows(LIMIT_CARD.labId)) return;
       if (this.recentRejectedLimit(sessionId)) return;
       const hit = detectLimitMessage(f.message, this.deps.now());
-      const title = hit?.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : LIMIT_CARD.noticeTitle;
+      const title = hit?.kind === 'extra' ? LIMIT_CONTINUE_COPY.extraTitle : hit?.model ? LIMIT_REACHED.copy.modelTitle(hit.model, null) : LIMIT_CARD.noticeTitle;
       const message: Message = {
         id: `limit:${randomUUID()}`, sessionId, role: 'system', ts: this.deps.now(),
         parts: [{
@@ -2860,7 +2861,13 @@ export class SessionService {
     const cur = this.get(id);
     const mode = cur.permissionMode;
     const withMode = mode ? { ...target, permissionMode: mode } : target;
-    return target.fresh && cur.kind === 'claude' ? { ...withMode, ...(cur.model ? { model: cur.model } : {}), ...(cur.chatOptions?.effort ? { effort: cur.chatOptions.effort } : {}) } : withMode;
+    if (cur.kind !== 'claude') return withMode;
+    if (target.fresh) return { ...withMode, ...(cur.model ? { model: cur.model } : {}), ...(cur.chatOptions?.effort ? { effort: cur.chatOptions.effort } : {}) };
+    // ticket 1661: a resumed terminal also starts on the model the chat uses. `claude --resume` with no `--model` opens on the CLI's own
+    // default, which can be the very model that is at its limit (the person moved the chat to another model with "Continue on <model>").
+    // An alias ("default", "auto") means "the CLI picks": no flag.
+    const m = cur.model;
+    return m && m !== MODELS.defaultAlias && m !== MODELS.autoAlias ? { ...withMode, model: m } : withMode;
   }
 
   /** IDX-422: Continue on a chat marked "Interrupted by restart" (the note is sent once; see RestartService). */

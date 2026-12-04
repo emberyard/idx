@@ -14,9 +14,13 @@ import { kindInfo } from '../store/profiles';
 import { useIdx } from '../store/context';
 import { useLab } from '../store/labs';
 import { Button, Notice, Segmented, toast, Tooltip } from '../ui';
+import { errorMessage } from '../lib/useAsync';
 import { ContinueWithAccount } from './ContinueWithAccount';
 import { useAccountCapabilities } from './capabilities';
 import { reminderKey, switchTargets, useChatLimit, useLimitReminders, whenText } from './limit';
+import { cappedScopes, continueTargets, type ContinueTarget } from './modelLimit';
+import { useChatModels } from '../composer/models';
+import { useSessionActions } from '../store/sessionActions';
 
 const L = LIMIT_CARD.copy;
 const C = { ...LIMIT_REACHED.copy, fallbackAccount: LIMIT_REACHED.fallbackAccount };
@@ -56,6 +60,9 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
   const client = useClient();
   const store = useIdxStore();
   const resume = useIdx((s) => s.resumeAt[sessionId]);
+  const sa = useSessionActions();
+  const { models } = useChatModels();
+  const [busy, setBusy] = useState(false);
   if (!reach || !session) return null;
   const accountName = account?.label ?? C.fallbackAccount;
   const key = `${reach.name}:${reach.resetsAt ?? ''}`;
@@ -100,9 +107,32 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
     if (v === choice) { if (v === 'continue') undoResume(); else cancel(); return; }
     if (v === 'continue') { if (waiting) cancel(); armResume(); } else { if (armed) undoResume(); wait(); }
   };
+  // ticket 1661: a cap on ONE model. The same account's other models still answer: offer them, never switch by ourselves. One press sets the
+  // chat's model and sends the last message again (Continue for Claude, whose CLI keeps the refused prompt; the prompt itself for the rest).
+  const targets: ContinueTarget[] = reach.model && account ? continueTargets(models, cappedScopes(usageAll[account.id], now, reach.model)) : [];
+  const continueOn = async (t: ContinueTarget): Promise<void> => {
+    setBusy(true);
+    try {
+      await client.call('session.setModel', { sessionId, model: t.value });
+      const last = [...(messagesAll[sessionId] ?? [])].reverse().find((m) => m.role === 'user' && m.parentToolUseId === undefined);
+      const sent = session.kind === 'claude' || !last ? await sa.continueTurn(sessionId) : await sa.retryPrompt(sessionId, last.id);
+      if (sent) toast({ title: C.continuing(t.label) });
+    } catch (e) {
+      toast({ title: C.continueFailed, description: errorMessage(e), tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const modelContinue = targets.length > 0 ? (
+    <span data-testid="limit-continue-model" className="flex flex-wrap items-center gap-2">
+      {targets.slice(0, 3).map((t, i) => (
+        <Button key={t.value} size="sm" variant={i === 0 ? 'primary' : 'ghost'} disabled={busy} data-testid="limit-continue-on" data-model={t.value} onClick={() => void continueOn(t)}>{C.continueOn(t.label)}</Button>
+      ))}
+    </span>
+  ) : null;
   // ticket 1328: the single place to act on a limit, two rows at most. Row 1: who hit the limit and when it resets, with the one filled action
   // (Switch agent; Switch account when no other agent can take the chat). Row 2: the quiet ways to wait. The amber glyph is the only colour.
-  const primary = canHandOff || roomy ? (
+  const primary = modelContinue ? modelContinue : canHandOff || roomy ? (
     <Tooltip label={roomy ? `${L.continueTip} ${L.suggestFirst(suggestedLabel(roomy))}` : L.continueTip}><Button size="sm" variant="primary" data-testid="limit-handoff" data-suggest={roomy?.id} onClick={() => openFork(sessionId, roomy?.id ?? null)}><ArrowRightLeft />{L.continueElsewhere}</Button></Tooltip>
   ) : canSwitch ? <ContinueWithAccount sessionId={sessionId} label={C.switchAccount} signInOnly variant="primary" /> : null;
   return (
@@ -110,9 +140,10 @@ function LimitReachedCard({ sessionId, dismissed, setDismissed }: { sessionId: s
       <Notice variant="action" onDismiss={() => setDismissed(key)} dismissLabel={C.dismiss} {...(primary ? { className: '[&>svg]:mt-1.5' } : {})}>
         <span className="flex min-w-0 flex-col gap-1">
           <span data-testid="limit-row-main" className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined, noTime)}</span>
+            <span data-testid="limit-title" className="min-w-0 flex-1 basis-48 font-medium text-foreground-strong">{reach.model ? C.modelTitle(reach.model, resets) : LIMIT_CONTINUE_COPY.cardTitle(cli, accountName, resets ?? undefined, noTime)}</span>
             {primary ? <span data-testid="limit-continue-now" className="flex shrink-0 items-center gap-2">{primary}</span> : null}
           </span>
+          {modelContinue ? <span data-testid="limit-model-note" className="type-meta text-muted-foreground">{`${C.modelOnly(reach.model!)} ${C.samePool}`}</span> : null}
           {/* What happens next, for a screen reader (the title and the tick's own words say it on screen). */}
           <span data-testid="limit-next" className="sr-only">{card && session.kind !== 'claude' ? L.next(cli, resets) : C.next(resets)}</span>
           {/* Row 2, all quiet. ticket 1328: ONE choice for the reset, nothing picked until the person picks: the host continues the chat once by itself, or
