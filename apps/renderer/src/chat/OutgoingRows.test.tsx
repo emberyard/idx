@@ -52,4 +52,38 @@ describe('ticket 663: the bubble of a message on its way', () => {
     expect(screen.queryByText('What should we work on?')).toBeNull();
     expect(screen.getByText('deploy it')).toBeInTheDocument();
   });
+
+  it('ticket 1659: a failed bubble with a newer chat row folds above the last turn, counted, and Show opens it', async () => {
+    const msgs = [
+      makeMessage({ id: 'u0', sessionId: 's1', role: 'user', ts: 1, parts: [textPart('earlier')] }),
+      makeMessage({ id: 'a1', sessionId: 's1', role: 'assistant', ts: 5000, parts: [textPart('a day later answer')] }),
+    ];
+    const old = (id: string, text: string) => out({ id, text, state: 'failed', at: 2000, starting: false, error: 'no' });
+    const { user, container } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([old('o1', 'night one'), old('o2', 'night two')], msgs) });
+    expect(container.querySelector('[data-outgoing]')).toBeNull();
+    expect(screen.getByText(SEND_LATENCY.copy.staleFold(2))).toBeInTheDocument();
+    // Above the last turn, not under the answer.
+    const fold = screen.getByTestId('stale-not-sent');
+    const answer = screen.getByText('a day later answer');
+    expect(fold.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(screen.getByTestId('stale-not-sent-toggle'));
+    expect(container.querySelectorAll('[data-outgoing=failed]')).toHaveLength(2);
+    expect(screen.getByText('night one')).toBeInTheDocument();
+  });
+
+  it('ticket 1659: Discard removes the bubble from the store and from local storage; nothing is sent', async () => {
+    const { user, store, client } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([out({ state: 'failed', error: 'no', starting: false })]) });
+    await user.click(screen.getByRole('button', { name: SEND_LATENCY.copy.discard }));
+    expect(store.getState().outgoing['s1']).toBeUndefined();
+    expect(localStorage.getItem(`idx.outgoing.failed.${store.getState().windowId}`)).toBeNull();
+    expect(client.calls.some((c) => c.method === 'session.send')).toBe(false);
+    expect(document.querySelector('[data-outgoing]')).toBeNull();
+  });
+
+  it('ticket 1659: a fresh failed bubble stays at the bottom with Retry, Edit and Discard', () => {
+    const { container } = renderWithIdx(<Transcript sessionId="s1" />, { state: state([out({ state: 'failed', error: 'no', at: Date.now() + 10_000 })]) });
+    expect(screen.queryByTestId('stale-not-sent')).toBeNull();
+    expect(container.querySelector('[data-outgoing=failed]')).not.toBeNull();
+    for (const n of [SEND_LATENCY.copy.retry, SEND_LATENCY.copy.edit, SEND_LATENCY.copy.discard]) expect(screen.getByRole('button', { name: n })).toBeInTheDocument();
+  });
 });

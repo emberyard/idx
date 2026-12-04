@@ -5,20 +5,45 @@ import { useEffect, useMemo, useState } from 'react';
 import { cn } from '../lib/cn';
 import { useActions, useIdx } from '../store/context';
 import { EMPTY_MESSAGES } from '../store/store';
-import { NO_OUTGOING, type Outgoing, visibleOutgoing } from '../store/outgoing';
+import { NO_OUTGOING, type Outgoing, splitStale, visibleOutgoing } from '../store/outgoing';
 import { Button, Tooltip } from '../ui';
 import { BubbleAttachments } from './BubbleAttachments';
 import { SentText } from './SentText';
 
-/** ticket 663: the window's own copies of messages on their way (`outKey`: the chat id, or the draft's key), in the chat's own bubble style. */
-export function OutgoingRows({ outKey, sessionId }: { outKey: string; sessionId: string | null }) {
+/** Ticket 1659: the copies still worth showing, split into old failures (folded above the last turn) and the rest (at the bottom). */
+function useOutgoingSplit(outKey: string, sessionId: string | null) {
   const list = useIdx((s) => s.outgoing[outKey] ?? NO_OUTGOING);
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
-  const shown = useMemo(() => visibleOutgoing(list, messages), [list, messages]);
-  if (shown.length === 0) return null;
-  // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.
-  const retryId = shown.find((o) => o.state === 'failed')?.id ?? null;
-  return <>{shown.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} retry={o.id === retryId} />)}</>;
+  return useMemo(() => {
+    const shown = visibleOutgoing(list, messages);
+    // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.
+    return { ...splitStale(shown, messages), retryId: shown.find((o) => o.state === 'failed')?.id ?? null };
+  }, [list, messages]);
+}
+
+/** ticket 663: the window's own copies of messages on their way (`outKey`: the chat id, or the draft's key), in the chat's own bubble style. */
+export function OutgoingRows({ outKey, sessionId }: { outKey: string; sessionId: string | null }) {
+  const { fresh, retryId } = useOutgoingSplit(outKey, sessionId);
+  if (fresh.length === 0) return null;
+  return <>{fresh.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} retry={o.id === retryId} />)}</>;
+}
+
+/** Ticket 1659: one quiet line for failed sends the chat has moved past; Show opens them in place with Retry, Edit and Discard. */
+export function StaleNotSent({ outKey, sessionId }: { outKey: string; sessionId: string | null }) {
+  const { stale, retryId } = useOutgoingSplit(outKey, sessionId);
+  const [open, setOpen] = useState(false);
+  if (stale.length === 0) return null;
+  return (
+    <div data-testid="stale-not-sent" className="flex flex-col gap-3">
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span>{SEND_LATENCY.copy.staleFold(stale.length)}</span>
+        <Button data-testid="stale-not-sent-toggle" size="sm" variant="quiet" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? SEND_LATENCY.copy.staleHide : SEND_LATENCY.copy.staleShow}
+        </Button>
+      </div>
+      {open ? stale.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} retry={o.id === retryId} />) : null}
+    </div>
+  );
 }
 
 /** True while this key has a copy on its way or one that did not go (the chat is not empty). */
@@ -57,6 +82,9 @@ function OutgoingBubble({ outKey, out, retry }: { outKey: string; out: Outgoing;
             </Tooltip> : null}
             <Tooltip label={SEND_LATENCY.copy.editHint}>
               <Button data-outgoing-edit size="sm" variant="ghost" onClick={() => actions.editOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.edit}</Button>
+            </Tooltip>
+            <Tooltip label={SEND_LATENCY.copy.discardHint}>
+              <Button data-outgoing-discard size="sm" variant="ghost" onClick={() => actions.discardOutgoing(outKey, out.id)}>{SEND_LATENCY.copy.discard}</Button>
             </Tooltip>
           </div>
         ) : slow ? (
