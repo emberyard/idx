@@ -74,6 +74,9 @@ export class RestartService {
 
   constructor(private readonly p: RestartPorts) {}
 
+  /** IDX-1662: the CLI in this terminal tab said it started (SessionStart), so it is past any trust screen. */
+  cliUp(terminalId: string): boolean { return this.claudeUp.has(terminalId); }
+
   // ---- marking ----
 
   /** Marks one chat (once). Returns true when it was newly marked. */

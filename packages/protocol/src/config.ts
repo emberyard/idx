@@ -1336,6 +1336,21 @@ export const CHAT_SYNC = {
   bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its replies here.',
   /** Host refusal when something tries to write while the terminal holds the chat. */
   lockedMessage: 'This chat is continuing in the terminal. Return to chat first.',
+  /**
+   * IDX-1662: a message from a phone to a chat open as a CLAUDE terminal is typed into that terminal (one paste, then Return) once Claude's hooks
+   * say it is idle; otherwise it is held and typed when it goes idle. Every other CLI's terminal has no reliable idle signal: refused.
+   */
+  phoneTerminal: {
+    /** Outbox mark on a message held for the terminal (like `RESTART_RESUME.agentQueueMark`). */
+    queueMark: 'phone:terminal',
+    waiting: 'Waiting for the terminal',
+    /** After typing, the next held message waits this long for Claude's own 'working' hook (it can arrive a moment after Return). */
+    settleMs: 2500,
+    closed: "This chat's terminal is closed. Open the chat on the Mac and return it to the chat view, then send again.",
+    noPictures: 'Pictures cannot be sent to a chat that is open as a terminal. Send the words only.',
+    notReturned: 'The terminal closed before this message was typed.',
+    notClaude: (agent: string): string => `${agent} in a terminal cannot take messages from a phone. Return the chat to the chat view on the Mac, then send again.`,
+  },
   composerPlaceholder: 'Continuing in terminal',
   /** Marker copy (renderer): `Updated from terminal · N new messages`. */
   markerPrefix: 'Updated from terminal',

@@ -27,6 +27,7 @@ import { isRouterModel, listModelsInline, pickIncludedModel } from '@idx/adapter
 import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } from './transcript-file.js';
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
+import { pastePayload } from './terminal-paste.js';
 import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
@@ -592,6 +593,11 @@ export class SessionService {
   /** IDX-77: a mark being recorded after IDX's own turn; a sync waits for it (IDX's turn is never read back as new). */
   private readonly marking = new Map<string, Promise<void>>();
   private terminals: HandoffTerminals | undefined;
+  /** IDX-1662: chats whose held phone message is being typed into their terminal right now, and the gap between its text and Return. */
+  private readonly terminalTyping = new Set<string>();
+  private readonly terminalTypedAt = new Map<string, number>();
+  private readonly terminalTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly terminalTypeDelayMs = RESTART_RESUME.terminalTypeDelayMs;
   /** IDX-77 live follow: rows read back during the current handoff (refreshed in place as the terminal finishes them). */
   private readonly followed = new Map<string, Set<string>>();
   private readonly followTimers = new Map<string, ReturnType<typeof setInterval>>();
@@ -1338,7 +1344,11 @@ export class SessionService {
     else this.turnOrigins.set(id, 'auto');
     if (session.archived) throw conflict('Session is archived');
     // IDX-77: one writer at a time: while the chat continues in a terminal, IDX never writes to it.
-    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage);
+    // IDX-1662: a phone may type into a CLAUDE terminal (below); every other writer stays locked out.
+    if (session.handoff) {
+      if (input.via === 'phone') return this.sendToTerminal(session, input);
+      throw conflict(CHAT_SYNC.lockedMessage);
+    }
     // IDX-1564: one compaction at a time. A second /compact while one runs fails in the CLI and wipes the first one's "Compacting" line.
     if (this.compacting.has(id) && COMPACT_ROW.command.test(input.text.trim())) throw conflict(COMPACT_ROW.alreadyRunning);
     const off = this.agentOffFor(session); // Ticket 1387: a chat on a switched-off agent stays readable; nothing is sent
@@ -1529,8 +1539,80 @@ export class SessionService {
   private queuedMessage(e: OutboxEntry): Message {
     return {
       id: e.id, sessionId: e.sessionId, role: 'user', ts: e.createdAt, queued: true, queuedAs: e.delivery === 'now' ? 'now' : 'next', heldBy: e.heldBy,
-      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path })), ...this.reviewParts(e.sessionId, e.id)],
+      parts: [...(e.text.length > 0 ? [{ type: 'text' as const, text: e.text }] : []), ...e.images.map((path) => ({ type: 'image' as const, path })), ...this.reviewParts(e.sessionId, e.id),
+        // IDX-1662: a message held for a terminal says why it waits (the phone shows this notice under the bubble).
+        ...(e.reason === CHAT_SYNC.phoneTerminal.queueMark ? [{ type: 'notice' as const, kind: 'info' as const, title: CHAT_SYNC.phoneTerminal.waiting, tone: 'info' as const }] : [])],
     };
+  }
+
+  /**
+   * IDX-1662: a message from a phone to a chat open as a Claude terminal. Typed into the running CLI (one paste, then Return) only when its
+   * hooks say it is idle and it has started; otherwise held (outbox, `phone:terminal`) and typed when it goes idle. The chat's own (SDK)
+   * path stays locked: the terminal is the only writer. Any other CLI, a closed terminal and pictures are refused in plain words.
+   */
+  private async sendToTerminal(session: Session, input: HostSendInput): Promise<{ messageId: string }> {
+    const id = session.id;
+    if (session.kind !== 'claude') throw conflict(CHAT_SYNC.phoneTerminal.notClaude(CHAT_TERMINAL.name[session.kind] ?? 'This agent'));
+    const tid = session.handoff?.terminalId;
+    if (!tid || !this.terminals?.write || !this.terminals.has(tid)) throw conflict(CHAT_SYNC.phoneTerminal.closed);
+    if (input.images && input.images.length > 0) throw conflict(CHAT_SYNC.phoneTerminal.noPictures);
+    if (pastePayload(input.text) === null) throw invalid('Message is empty');
+    const waiting = this.store.outboxQueued(id, 'host').length > 0;
+    if (!waiting && this.terminalIdle(session, tid)) {
+      const messageId = randomUUID();
+      this.touch(id);
+      await this.typeIntoTerminal(id, tid, input.text);
+      return { messageId };
+    }
+    const messageId = randomUUID();
+    this.store.outboxAdd({ id: messageId, sessionId: id, text: input.text, images: [], delivery: 'queue', heldBy: 'host', state: 'queued', reason: CHAT_SYNC.phoneTerminal.queueMark, createdAt: this.deps.now() });
+    this.emit(id, { type: 'message', message: this.queuedMessage(this.store.outboxGet(messageId)!) });
+    return { messageId };
+  }
+
+  /** IDX-1662: Claude in this tab has started (past the trust screen) and its hooks say no turn runs and nothing waits on the person. */
+  private terminalIdle(session: Session, terminalId: string): boolean {
+    if (!this.restart.cliUp(terminalId) || !(session.status === 'idle' || session.status === 'done')) return false;
+    // Just typed: the CLI's own 'working' hook may not have arrived yet; a second message waits for it (or for the settle time).
+    const left = (this.terminalTypedAt.get(session.id) ?? -Infinity) + CHAT_SYNC.phoneTerminal.settleMs - this.deps.now();
+    if (left > 0) { this.scheduleTerminalDelivery(session.id, left); return false; }
+    return true;
+  }
+
+  private scheduleTerminalDelivery(id: string, ms: number): void {
+    if (this.terminalTimers.has(id)) return;
+    const t = setTimeout(() => { this.terminalTimers.delete(id); void this.deliverToTerminal(id).catch((err: unknown) => this.deps.log(`session ${id}: delivery to its terminal failed`, err)); }, ms + 20);
+    t.unref?.();
+    this.terminalTimers.set(id, t);
+  }
+
+  /** IDX-1662: text and Return written apart, as the restart note is (Claude Code reads one chunk as a paste). */
+  private async typeIntoTerminal(id: string, terminalId: string, text: string): Promise<void> {
+    const payload = pastePayload(text);
+    const write = this.terminals?.write;
+    if (payload === null || !write) return;
+    this.terminalTypedAt.set(id, this.deps.now());
+    write(terminalId, payload);
+    await new Promise<void>((r) => { setTimeout(r, this.terminalTypeDelayMs).unref?.(); });
+    if (this.terminals?.has(terminalId)) write(terminalId, '\r');
+  }
+
+  /** IDX-1662: the terminal went idle (or its CLI started): type the oldest held message; the next goes when that turn ends. */
+  private async deliverToTerminal(id: string): Promise<void> {
+    if (this.terminalTyping.has(id)) return;
+    const s = this.store.getSession(id);
+    const tid = s?.handoff?.terminalId;
+    if (!s || !tid || s.kind !== 'claude' || !this.terminalIdle(s, tid)) return;
+    const next = this.store.outboxQueued(id, 'host').find((e) => e.reason === CHAT_SYNC.phoneTerminal.queueMark);
+    if (!next) return;
+    this.terminalTyping.add(id);
+    try {
+      this.store.outboxRemove(next.id); // taken before typing: at most once
+      this.emit(id, { type: 'message_removed', messageId: next.id });
+      await this.typeIntoTerminal(id, tid, next.text);
+    } catch (err) {
+      this.deps.log(`session ${id}: typing a held phone message into its terminal failed`, err);
+    } finally { this.terminalTyping.delete(id); }
   }
 
   /** IDX-1166: the `review_comments` part of a user message that carried line comments (none for any other message). */
@@ -1573,6 +1655,7 @@ export class SessionService {
 
   /** IDX-199: the turn is over: send the next message IDX held, if any. The one after it goes when that turn ends. */
   private async dispatchHeld(id: string): Promise<void> {
+    if (this.store.getSession(id)?.handoff) { await this.deliverToTerminal(id); return; } // IDX-1662: the terminal holds the chat
     if (this.dispatching.has(id) || this.holdDispatch.has(id)) return;
     const next = this.store.outboxQueued(id, 'host')[0];
     const driver = this.usableDriver(id);
@@ -2911,6 +2994,15 @@ export class SessionService {
       if (h.terminalId && !opts.terminalClosed) {
         try { this.terminals?.close(h.terminalId); } catch (err) { this.deps.log(`closing terminal ${h.terminalId} failed`, err); }
       }
+      // IDX-1662: phone messages still waiting for the terminal never reached it; they go back to the message box with the reason.
+      for (const e of this.store.outboxQueued(id, 'host')) {
+        if (e.reason !== CHAT_SYNC.phoneTerminal.queueMark || !this.store.outboxReturn(e.id, CHAT_SYNC.phoneTerminal.notReturned)) continue;
+        this.emit(id, { type: 'message_removed', messageId: e.id });
+        this.giveBack(id, e.id);
+      }
+      this.terminalTypedAt.delete(id);
+      const timer = this.terminalTimers.get(id);
+      if (timer) { clearTimeout(timer); this.terminalTimers.delete(id); }
       this.deps.log(`session ${id}: back from terminal`);
       // ticket 476: a Grok terminal that never stored its conversation leaves an id Grok cannot load: the chat starts fresh instead.
       if (session.kind === 'grok' && session.providerSessionId && !this.store.hasUserMessage(id) && !grokSessionExists(session.providerSessionId)) this.update(id, { providerSessionId: undefined });
@@ -2986,16 +3078,17 @@ export class SessionService {
             this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
             this.update(s.id, { providerSessionId: signal.providerSessionId });
           }
+          void this.deliverToTerminal(s.id); // IDX-1662: a phone message held while the CLI started
           return;
         case 'working': if (s.status !== 'working') this.setStatus(s.id, 'working'); return;
         case 'permission': this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return;
         case 'question': this.setStatus(s.id, 'needs_you', { attention: 'question' }); return;
-        case 'done': if (s.status !== 'done') this.setStatus(s.id, 'done'); return;
+        case 'done': if (s.status !== 'done') this.setStatus(s.id, 'done'); void this.deliverToTerminal(s.id); return;
         case 'error': this.setStatus(s.id, 'error', { attention: 'error', error: signal.message ?? 'Claude Code stopped with an error' }); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
-        case 'seen': if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); return;
+        case 'seen': if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); void this.deliverToTerminal(s.id); return;
         // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
-        case 'interrupted': if (s.status === 'working' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); return;
+        case 'interrupted': if (s.status === 'working' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); void this.deliverToTerminal(s.id); return;
       }
     } catch (err) {
       this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);
@@ -3487,6 +3580,8 @@ export class SessionService {
     this.stopLifecycle();
     if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     this.watchdogTimer = null;
+    for (const t of this.terminalTimers.values()) clearTimeout(t); // IDX-1662
+    this.terminalTimers.clear();
     for (const id of [...this.followTimers.keys()]) this.stopFollow(id);
     this.stopWakePoll();
     await this.shellRuns.stopSession(); // IDX-357
