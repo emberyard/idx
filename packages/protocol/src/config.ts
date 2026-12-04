@@ -1286,6 +1286,13 @@ export const SEND_LATENCY = {
     retryHint: 'Send the messages that did not go, in order',
     edit: 'Edit',
     editHint: 'Put it back in the message box',
+    /** Ticket 1659: a failed send removed for good. Nothing is sent. */
+    discard: 'Discard',
+    discardHint: 'Remove this message. Nothing is sent.',
+    /** Ticket 1659: failed sends older than a newer row of the chat fold into one quiet line above the last turn. */
+    staleFold: (n: number): string => (n === 1 ? '1 message not sent earlier' : `${n} messages not sent earlier`),
+    staleShow: 'Show',
+    staleHide: 'Hide',
   },
 } as const;
 

@@ -274,6 +274,8 @@ export interface Actions {
   retryOutgoing(key: string, id: string): Promise<SendResult>;
   /** ticket 663: a bubble that did not go back into the message box (text and files); the bubble goes. */
   editOutgoing(key: string, id: string): void;
+  /** ticket 1659: remove a bubble that did not go (store and local storage). Nothing is sent. */
+  discardOutgoing(key: string, id: string): void;
   interrupt(): Promise<void>;
   /**
    * ticket 63: withdraw a queued message (sent mid-turn, not yet delivered). `edit` puts its text back into that chat's
@@ -2300,6 +2302,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } finally {
         inSend -= 1;
       }
+    },
+    discardOutgoing(key, id) {
+      set((s) => ({ outgoing: removeOutgoing(s.outgoing, key, id) }));
     },
     editOutgoing(key, id) {
       const out = get().outgoing[key]?.find((o) => o.id === id);
