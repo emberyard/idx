@@ -127,6 +127,8 @@ export interface LimitSimLine {
 export const LIMIT_SIM_LINES: Record<string, LimitSimLine> = {
   claude: { text: "You've hit your weekly limit · resets 3:30pm (Asia/Calcutta)", spoken: true },
   'claude tool': { text: "You've hit your weekly limit · resets 3:30pm (Asia/Calcutta)", spoken: true, tool: true },
+  'claude fable': { text: "You've hit your Fable limit · resets Dec 11 at 3:30am (Asia/Calcutta). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.", spoken: true },
+  'claude fable soon': { text: "You've hit your Fable limit · resets in 2 seconds", spoken: false },
   'claude notime': { text: "You've hit your session limit", spoken: true },
   'claude soon': { text: "You've hit your session limit · resets in 2 seconds", spoken: false },
   codex: { text: "You've hit your usage limit. Try again in 4 days 2 hours 46 minutes.", spoken: true, code: 'rate_limit' },
@@ -165,8 +167,43 @@ const PLAN = [
   /add a payment method to continue/i,
 ];
 
+/**
+ * ticket 1661: a cap on ONE model of an account ("You've hit your Fable limit", "weekly Opus limit reached"). The other models of the same
+ * account still answer. Any model name counts; the generic window words are not model names.
+ */
+const MODEL_LIMIT = [
+  /you(?:'|’)?(?:ve| have) hit your (?:weekly |7-day )?([A-Za-z][\w.-]*(?: \d[\w.]*)?) limit\b/i,
+  /\bweekly ([A-Za-z][\w.-]*(?: \d[\w.]*)?) limit (?:reached|hit|exceeded)\b/i,
+];
+/** The notice title the host writes for it ("Fable limit reached"). Read only on a stored title, never on an agent's prose. */
+const MODEL_TITLE = /^\s*([A-Za-z][\w.-]*(?: \d[\w.]*)?) limit reached\b/i;
+const NOT_A_MODEL = new Set(['usage', 'session', 'weekly', 'daily', 'hourly', 'monthly', 'extra', 'rate', 'spend', 'individual', 'plan', 'token', 'tokens', 'the', 'a', 'your']);
+
+/** The model a limit sentence names, as written ("Fable"), or undefined for a whole-account limit. */
+export function modelLimitOf(text: string): string | undefined {
+  for (const re of MODEL_LIMIT) {
+    const m = re.exec(text);
+    const name = m?.[1]?.trim();
+    if (name && !NOT_A_MODEL.has(name.split(' ')[0]!.toLowerCase())) return name;
+  }
+  return undefined;
+}
+
+/** The model a stored limit notice names: its sentence, else its title ("Fable limit reached"). */
+export function modelLimitOfNotice(title: string, detail?: string): string | undefined {
+  const fromText = modelLimitOf(`${title}\n${detail ?? ''}`);
+  if (fromText) return fromText;
+  const name = MODEL_TITLE.exec(title)?.[1]?.trim();
+  return name && !NOT_A_MODEL.has(name.split(' ')[0]!.toLowerCase()) ? name : undefined;
+}
+
+/** The lowercase family word a model limit is matched on ("Opus 4" -> "opus"): a substring of the model's id or name. */
+export const modelScopeKey = (model: string): string => model.trim().split(/\s+/)[0]!.toLowerCase();
+
 export interface LimitPhrase {
   kind: 'plan' | 'extra';
+  /** ticket 1661: set when the sentence names one model ("Fable"): only that model is capped. */
+  model?: string;
   /** Epoch ms the sentence itself states. Absent when it states none. Never invented. */
   resetsAt?: number;
   excerpt: string;
@@ -251,6 +288,18 @@ export function parseLimitReset(text: string, now: number): number | undefined {
     const offset = sign * (Number(gmt[5]) * 60 + (gmt[6] ? Number(gmt[6]) : 0));
     return nextGmt(now, c.h, c.m, offset);
   }
+  // ticket 1661: "resets Dec 11 at 3:30am (Asia/Calcutta)": a date and a clock. The zone name is display; the clock reads as local.
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  const md = text.match(/resets\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i);
+  if (md) {
+    const c = clock(Number(md[3]), md[4] ? Number(md[4]) : 0, md[5]!);
+    const month = MONTHS.indexOf(md[1]!.toLowerCase());
+    if (!c || month < 0) return undefined;
+    const year = new Date(now).getFullYear();
+    let at = new Date(year, month, Number(md[2]), c.h, c.m, 0, 0).getTime();
+    if (at < now - 36 * 3_600_000) at = new Date(year + 1, month, Number(md[2]), c.h, c.m, 0, 0).getTime();
+    return at;
+  }
   const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
   const wd = text.match(/resets\s+(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i);
   if (wd) {
@@ -286,9 +335,10 @@ export function detectLimitMessage(text: string, now: number): LimitPhrase | nul
     const resetsAt = parseLimitReset(body, now);
     return { kind: 'extra', excerpt, ...(resetsAt !== undefined ? { resetsAt } : {}) };
   }
-  if (!PLAN.some((re) => re.test(body))) return null;
+  const model = modelLimitOf(body);
+  if (!model && !PLAN.some((re) => re.test(body))) return null;
   const resetsAt = parseLimitReset(body, now);
-  return { kind: 'plan', excerpt, ...(resetsAt !== undefined ? { resetsAt } : {}) };
+  return { kind: 'plan', excerpt, ...(model ? { model } : {}), ...(resetsAt !== undefined ? { resetsAt } : {}) };
 }
 
 export interface LimitAccount {

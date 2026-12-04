@@ -18,6 +18,10 @@ import { startFork, useForkTo } from './ForkToCli';
 import { errorMessage } from '../lib/useAsync';
 import { SMART_TITLES } from '@idx/protocol/config';
 import { toast } from '../ui';
+import { LIMIT_REACHED } from '#config';
+import { chatReach } from '../accounts/limit';
+import { useAccountMeta } from '../accounts/meta';
+import { cappedScopes, continueTargets } from '../accounts/modelLimit';
 
 /**
  * ticket 529: what the chat actions DO, once, for every surface (header, sidebar row, palette, menu bar). A surface adds only what is
@@ -65,9 +69,29 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       goToWindow: (viewId) => void preload().views.focus(viewId),
       // The Chat | Terminal switch: a started chat asks once before the CLI takes it (one writer at a time).
       showTerminal: () => {
+        const open = (): void => {
+          const s = session();
+          if (s?.providerSessionId !== undefined && s.handoff === undefined) confirm(() => void actions.openChatTerminal(sessionId));
+          else void actions.openChatTerminal(sessionId);
+        };
+        // ticket 1661: the terminal starts on the model this chat uses. When that model is at its own cap, the same offer as the limit card comes
+        // first (Continue on another model), or Open anyway; the terminal never opens on the capped model without the person seeing it.
         const s = session();
-        if (s?.providerSessionId !== undefined && s.handoff === undefined) confirm(() => void actions.openChatTerminal(sessionId));
-        else void actions.openChatTerminal(sessionId);
+        if (!s || s.kind !== 'claude' || s.handoff !== undefined) { open(); return; }
+        const usage = useAccountMeta.getState().usage[s.profileId];
+        const reach = chatReach(usage, store.getState().messages[sessionId] ?? [], Date.now(), s.model ?? null, s.profileId);
+        if (!reach?.model) { open(); return; }
+        const C = LIMIT_REACHED.copy;
+        const model = reach.model;
+        void client.call('account.models', { id: s.profileId }).catch(() => null).then((res) => {
+          const target = continueTargets(res?.models ?? [], cappedScopes(usage, Date.now(), model))[0];
+          if (!target) { open(); return; }
+          toast({
+            title: C.terminalCapped(model), tone: 'attn', durationMs: 20_000,
+            action: { label: C.continueOn(target.label), onClick: () => void client.call('session.setModel', { sessionId, model: target.value }).then(open, () => toast({ title: C.continueFailed, tone: 'error' })) },
+            secondaryAction: { label: C.terminalAnyway, onClick: open },
+          });
+        });
       },
       showChat: () => void actions.returnToChat(sessionId),
       // ticket 1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.

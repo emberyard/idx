@@ -11318,6 +11318,10 @@ export const HOOK_BLOCK = {
  * sending stays allowed (the CLI answers with its own limit message); every next step is the user's own press (switching
  * account is never automatic). All wording here.
  */
+/** ticket 1661: a window word is lower-cased in a sentence ("the weekly limit"); a model's name ("Fable") keeps its capital. */
+const WINDOW_WORDS = new Set(['5-hour', 'weekly', 'weekly opus', 'weekly sonnet', 'extra usage', 'usage']);
+const windowWord = (w: string): string => (WINDOW_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w);
+
 export const LIMIT_REACHED = {
   /** Window ids as Claude reports them (rateLimitType) -> the plain name. */
   windowName: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly Opus', seven_day_sonnet: 'Weekly Sonnet', seven_day_overage_included: 'Weekly', overage: 'Extra usage' } as Readonly<Record<string, string>>,
@@ -11341,9 +11345,9 @@ export const LIMIT_REACHED = {
     openUsage: 'Usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-926: names the limit (the reset time, Switch account and Wait live in the banner above the message box while it is on). */
-    stopped: (window: string) => `Stopped at the ${window.toLowerCase()} limit`,
+    stopped: (window: string) => `Stopped at the ${windowWord(window)} limit`,
     /** IDX-1328: the one line a limit leaves in the chat: what stopped it and, when known, the reset time. */
-    stoppedLine: (window: string, resets: string | null) => `Stopped at the ${window.toLowerCase()} limit${resets ? ` · resets ${resets}` : ''}`,
+    stoppedLine: (window: string, resets: string | null) => `Stopped at the ${windowWord(window)} limit${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-1328: the inbox card of a chat stopped at a limit. */
     inboxChip: 'Limit reached',
     inboxLine: (resets: string | null) => (resets ? `Resets ${resets}` : 'The agent did not say when it resets.'),
@@ -11353,6 +11357,18 @@ export const LIMIT_REACHED = {
     notifyTitle: (account: string) => `${account} is available again`,
     notifyBody: (window: string) => `Your ${window.toLowerCase()} limit has reset. Open ${PRODUCT_NAME} to carry on.`,
     dismiss: 'Dismiss',
+    /** ticket 1661: a cap on one model only. The notice title and the card title name the model; the account's other models still work. */
+    modelTitle: (model: string, resets: string | null) => `${model} limit reached${resets ? ` · resets ${resets}` : ''}`,
+    /** ticket 1661: one press sets this chat's model and sends the last message again. Never automatic. */
+    continueOn: (model: string) => `Continue on ${model}`,
+    /** ticket 1661: one plain line under the offer. */
+    samePool: 'Other models draw on the same weekly usage.',
+    modelOnly: (model: string) => `Only ${model} is at its limit. Your other models still work.`,
+    continuing: (model: string) => `Continuing on ${model}`,
+    continueFailed: "Couldn't continue on that model",
+    /** ticket 1661: Show terminal on a chat whose model is at its limit: the terminal starts on that model, so the same offer is made first. */
+    terminalCapped: (model: string) => `${model} is at its limit, and the terminal starts on the model this chat uses.`,
+    terminalAnyway: 'Open anyway',
   },
 } as const;
 
@@ -12796,7 +12812,7 @@ export const ACCOUNTS = {
      */
     /** How many of an account's newest assistant texts are looked at to find its last real reply. */
     answerScanRows: 20,
-    limitText: /hit your (usage |session |weekly |5-hour )?limit|\b(usage|weekly|session|5-hour|weekly opus|weekly sonnet) limit (reached|hit|exceeded)|limit reached ·|out of (extra )?usage/i,
+    limitText: /hit your (usage |session |weekly |5-hour )?limit|hit your (weekly )?[A-Za-z][\w.-]*( \d[\w.]*)? limit\b|\b(usage|weekly|session|5-hour|weekly opus|weekly sonnet) limit (reached|hit|exceeded)|\bweekly [A-Za-z][\w.-]*( \d[\w.]*)? limit (reached|hit|exceeded)|limit reached ·|out of (extra )?usage/i,
     /** Windows that only bind one model family: window id -> a lowercase substring of the model id/name. */
     modelScoped: { seven_day_opus: 'opus', seven_day_sonnet: 'sonnet' } as Readonly<Record<string, string>>,
     /** Window ids that are information only and never block by themselves (extra usage budget). */
