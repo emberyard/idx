@@ -7,7 +7,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
-import { eventAllowed } from '../src/phone/guard.js';
+import { eventAllowed, guardCall } from '../src/phone/guard.js';
 import { waitFor, makeTestEnv, unlockedSecrets, type TestEnv } from './helpers.js';
 
 /** IDX-1662: a phone's message to a chat open as a Claude terminal is typed into that terminal (paste, then Return) only when it is idle. */
@@ -24,6 +24,9 @@ let sessions: SessionService;
 let writes: Array<[string, string]>;
 let live: Set<string>;
 let made: FakeDriver[];
+let quiet: number; // ms since a person last typed in the tab
+let paste: boolean; // the CLI turned on bracketed paste
+let screen: string;
 let transcript: { info: SDKSessionInfo; rows: SessionMessage[] } | undefined;
 afterEach(async () => { await sessions.stopAll(); env.cleanup(); });
 
@@ -32,7 +35,7 @@ const phone = { text: 'from the phone', via: 'phone' as const };
 
 function setup(kind: 'claude' | 'gemini' = 'claude') {
   env = makeTestEnv();
-  writes = []; made = []; live = new Set(['t1']); transcript = undefined;
+  writes = []; made = []; quiet = Infinity; paste = true; screen = ''; live = new Set(['t1']); transcript = undefined;
   const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
   const projects = new ProjectService(env.deps);
   const attention = new AttentionService(env.deps);
@@ -47,7 +50,8 @@ function setup(kind: 'claude' | 'gemini' = 'claude') {
   });
   sessions.setHandoffTerminals({
     close: (id) => { live.delete(id); }, has: (id) => live.has(id),
-    write: (id, d) => { writes.push([id, d]); }, restoredPending: () => false, rerun: async () => undefined, listen: () => () => undefined,
+    write: (id, d) => { writes.push([id, d]); }, writeAgent: (id, d) => { writes.push([id, d]); },
+    acceptsPaste: () => paste, quietMs: () => quiet, text: () => screen, restoredPending: () => false, rerun: async () => undefined, listen: () => () => undefined,
   });
   return { projectId: projects.create({ path: env.root }).id, kind };
 }
@@ -147,6 +151,75 @@ describe('IDX-1662 phone to a Claude terminal chat', () => {
   it('a Gemini chat in a terminal (no reliable idle signal) is still refused, naming the agent', async () => {
     const id = await handedOff('gemini');
     await expect(sessions.send(id, phone)).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: CHAT_SYNC.phoneTerminal.notClaude('Gemini') });
+    expect(typed()).toEqual([]);
+  });
+
+  it.each(['!ls', '/clear', '# remember this', '&go', '@secret.txt', '?', '\\', '  /model', '！ls', '\n!ls'])('text starting with %j is refused in words, in the guard and at the host, and nothing is typed', async (text) => {
+    const id = await handedOff();
+    const ctx = { folders: async () => [], terminalChat: (sid: string) => sessions.terminalFacts(sid) };
+    const g = await guardCall('session.send', { id, input: { text } }, ctx);
+    expect(g).toMatchObject({ ok: false, message: expect.stringContaining('cannot start with') });
+    await expect(sessions.send(id, { text, via: 'phone' })).rejects.toMatchObject({ code: RpcErrorCode.Conflict, message: expect.stringContaining('cannot start with') });
+    expect(typed()).toEqual([]);
+    // The same words are fine when they are not first.
+    await sessions.send(id, { text: 'what does /clear do? ! # @', via: 'phone' });
+    expect(typed()[0]).toBe(PASTE('what does /clear do? ! # @'));
+  });
+
+  it('a terminal in Run without asking, Don\'t ask or Auto (stored or on its screen), or on a billed account, is refused', async () => {
+    const id = await handedOff();
+    const ctx = { folders: async () => [], terminalChat: (sid: string) => sessions.terminalFacts(sid) };
+    env.deps.db.prepare("UPDATE sessions SET permission_mode = 'bypass' WHERE id = ?").run(id);
+    expect(await guardCall('session.send', { id, input: { text: 'hi' } }, ctx)).toMatchObject({ ok: false, message: CHAT_SYNC.phoneTerminal.mode });
+    await expect(sessions.send(id, phone)).rejects.toMatchObject({ message: CHAT_SYNC.phoneTerminal.mode });
+    env.deps.db.prepare("UPDATE sessions SET permission_mode = 'auto' WHERE id = ?").run(id);
+    await expect(sessions.send(id, phone)).rejects.toMatchObject({ message: CHAT_SYNC.phoneTerminal.mode });
+    env.deps.db.prepare("UPDATE sessions SET permission_mode = 'ask' WHERE id = ?").run(id);
+    screen = 'x\n  ⏵⏵ bypass permissions on (shift+tab to cycle)';  // the person switched the terminal itself
+    await expect(sessions.send(id, phone)).rejects.toMatchObject({ message: CHAT_SYNC.phoneTerminal.mode });
+    screen = 'Bypass Permissions mode\n 1. No, exit\n 2. Yes, I accept';
+    await expect(sessions.send(id, phone)).rejects.toMatchObject({ message: CHAT_SYNC.phoneTerminal.mode });
+    screen = '  ⏵⏵ accept edits on';
+    await sessions.send(id, phone); // a mode a phone may set is fine
+    expect(typed()).toEqual([PASTE('from the phone'), '\r']);
+    const billed = { ...ctx, terminalChat: () => ({ mode: null, screenMode: null, bypassPrompt: false, metered: true }) };
+    expect(await guardCall('session.send', { id, input: { text: 'hi' } }, billed)).toMatchObject({ ok: false, message: CHAT_SYNC.phoneTerminal.metered });
+  });
+
+  it('a chat that is not a terminal chat gets no terminal rules from the guard', async () => {
+    const id = await handedOff();
+    const ctx = { folders: async () => [], terminalChat: () => null };
+    expect(await guardCall('session.send', { id, input: { text: '/help' } }, ctx)).toMatchObject({ ok: true });
+  });
+
+  it('a recent keystroke in the tab holds the message; it is typed once, after the quiet time, never over the person', async () => {
+    const id = await handedOff();
+    quiet = 1000;
+    await sessions.send(id, phone);
+    expect(typed()).toEqual([]);
+    sessions.terminalSignal('t1', { kind: 'done' }); // Claude says idle, but the person was typing a second ago
+    expect(typed()).toEqual([]);
+    quiet = CHAT_SYNC.phoneTerminal.quietMs + 1;
+    sessions.terminalSignal('t1', { kind: 'done' });
+    await waitFor(() => (typed().length === 2 ? true : undefined));
+    sessions.terminalSignal('t1', { kind: 'done' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(typed()).toEqual([PASTE('from the phone'), '\r']); // exactly once, and no key sent to clear a line
+  });
+
+  it('no ready word from the hooks (nothing since a screen that may be a menu) means nothing is typed', async () => {
+    const id = await handedOff();
+    sessions.terminalSignal('t1', { kind: 'seen' }); // the person pressed a key: not a ready signal
+    await sessions.send(id, phone);
+    expect(typed()).toEqual([]);
+    sessions.terminalSignal('t1', { kind: 'done' });
+    await waitFor(() => (typed().length === 2 ? true : undefined));
+  });
+
+  it('a terminal that has not turned on bracketed paste is refused', async () => {
+    const id = await handedOff();
+    paste = false;
+    await expect(sessions.send(id, phone)).rejects.toMatchObject({ message: CHAT_SYNC.phoneTerminal.noPaste });
     expect(typed()).toEqual([]);
   });
 

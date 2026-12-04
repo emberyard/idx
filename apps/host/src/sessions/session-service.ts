@@ -28,6 +28,7 @@ import { decideTerminalLaunch, transcriptFileState, transcriptPermissionMode } f
 import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokRecords, readGrokSnapshot } from '@idx/adapter-grok';
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
+import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
 import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
@@ -318,6 +319,10 @@ export interface HandoffTerminals {
   listen?(terminalId: string, cb: () => void): () => void;
   /** ticket 178: the tab's screen, read before Return to chat closes it. */
   text?(terminalId: string): string;
+  /** IDX-1662: the program turned on bracketed paste; ms since a person last typed in the tab; IDX's own typing (never counts as a person). */
+  acceptsPaste?(terminalId: string): boolean;
+  quietMs?(terminalId: string): number;
+  writeAgent?(terminalId: string, data: string): void;
 }
 
 const NO_CLAUDE_DEFAULTS: ClaudeDefaults = { permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true };
@@ -596,6 +601,8 @@ export class SessionService {
   /** IDX-1662: chats whose held phone message is being typed into their terminal right now, and the gap between its text and Return. */
   private readonly terminalTyping = new Set<string>();
   private readonly terminalTypedAt = new Map<string, number>();
+  /** Chats whose Claude terminal is at a prompt by its hooks' own word (Stop / SessionStart / interrupt), until something starts or asks. */
+  private readonly terminalReady = new Set<string>();
   private readonly terminalTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly terminalTypeDelayMs = RESTART_RESUME.terminalTypeDelayMs;
   /** IDX-77 live follow: rows read back during the current handoff (refreshed in place as the terminal finishes them). */
@@ -1557,6 +1564,11 @@ export class SessionService {
     if (!tid || !this.terminals?.write || !this.terminals.has(tid)) throw conflict(CHAT_SYNC.phoneTerminal.closed);
     if (input.images && input.images.length > 0) throw conflict(CHAT_SYNC.phoneTerminal.noPictures);
     if (pastePayload(input.text) === null) throw invalid('Message is empty');
+    // The phone guard checked these already; they are checked again here, so no other route to this method can skip them.
+    const facts = this.terminalFacts(id);
+    const why = facts ? terminalSendRefusal(input.text, facts) : null;
+    if (why) throw conflict(why);
+    if (this.restart.cliUp(tid) && this.terminals.acceptsPaste && !this.terminals.acceptsPaste(tid)) throw conflict(CHAT_SYNC.phoneTerminal.noPaste);
     const waiting = this.store.outboxQueued(id, 'host').length > 0;
     if (!waiting && this.terminalIdle(session, tid)) {
       const messageId = randomUUID();
@@ -1572,11 +1584,26 @@ export class SessionService {
 
   /** IDX-1662: Claude in this tab has started (past the trust screen) and its hooks say no turn runs and nothing waits on the person. */
   private terminalIdle(session: Session, terminalId: string): boolean {
-    if (!this.restart.cliUp(terminalId) || !(session.status === 'idle' || session.status === 'done')) return false;
+    // A positive ready signal from Claude's hooks (Stop, SessionStart or an interrupt), with nothing pending since: never inferred from silence.
+    if (!this.restart.cliUp(terminalId) || !this.terminalReady.has(session.id) || !(session.status === 'idle' || session.status === 'done')) return false;
     // Just typed: the CLI's own 'working' hook may not have arrived yet; a second message waits for it (or for the settle time).
     const left = (this.terminalTypedAt.get(session.id) ?? -Infinity) + CHAT_SYNC.phoneTerminal.settleMs - this.deps.now();
     if (left > 0) { this.scheduleTerminalDelivery(session.id, left); return false; }
+    // A person typed in this tab a moment ago: their line may be open. Held; checked again when the quiet time is over. IDX never clears their line.
+    const quiet = this.terminals?.quietMs?.(terminalId) ?? Infinity;
+    if (quiet < CHAT_SYNC.phoneTerminal.quietMs) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs - quiet); return false; }
     return true;
+  }
+
+  /** IDX-1662: the facts the terminal rules need (null = not a Claude terminal chat). Used by the phone guard and again at the moment of typing. */
+  terminalFacts(sessionId: string): TerminalFacts | null {
+    const s = this.store.getSession(sessionId);
+    const tid = s?.handoff?.terminalId;
+    if (!s || !tid || s.kind !== 'claude') return null;
+    const screen = this.terminals?.text?.(tid) ?? '';
+    let metered = false;
+    try { metered = this.deps.profiles.isMetered(s.profileId); } catch { /* unknown account: treated as not billed here; the host's own start rules still apply */ }
+    return { mode: s.permissionMode ?? null, screenMode: screenModeOf(screen), bypassPrompt: modeFromCliSurface(screen).bypassPrompt, metered };
   }
 
   private scheduleTerminalDelivery(id: string, ms: number): void {
@@ -1589,12 +1616,13 @@ export class SessionService {
   /** IDX-1662: text and Return written apart, as the restart note is (Claude Code reads one chunk as a paste). */
   private async typeIntoTerminal(id: string, terminalId: string, text: string): Promise<void> {
     const payload = pastePayload(text);
-    const write = this.terminals?.write;
+    const write = this.terminals?.writeAgent ?? this.terminals?.write;
     if (payload === null || !write) return;
     this.terminalTypedAt.set(id, this.deps.now());
     write(terminalId, payload);
     await new Promise<void>((r) => { setTimeout(r, this.terminalTypeDelayMs).unref?.(); });
     if (this.terminals?.has(terminalId)) write(terminalId, '\r');
+    this.terminalReady.delete(id); // typed: ready again only on the CLI's next Stop
   }
 
   /** IDX-1662: the terminal went idle (or its CLI started): type the oldest held message; the next goes when that turn ends. */
@@ -1605,6 +1633,12 @@ export class SessionService {
     if (!s || !tid || s.kind !== 'claude' || !this.terminalIdle(s, tid)) return;
     const next = this.store.outboxQueued(id, 'host').find((e) => e.reason === CHAT_SYNC.phoneTerminal.queueMark);
     if (!next) return;
+    const facts = this.terminalFacts(id);
+    const why = facts ? terminalSendRefusal(next.text, facts) : null;
+    if (why || (this.terminals?.acceptsPaste && !this.terminals.acceptsPaste(tid))) { // the mode or the screen changed while it waited: back to the message box, with the reason
+      if (this.store.outboxReturn(next.id, why ?? CHAT_SYNC.phoneTerminal.noPaste)) { this.emit(id, { type: 'message_removed', messageId: next.id }); this.giveBack(id, next.id); }
+      return;
+    }
     this.terminalTyping.add(id);
     try {
       this.store.outboxRemove(next.id); // taken before typing: at most once
@@ -3001,6 +3035,7 @@ export class SessionService {
         this.giveBack(id, e.id);
       }
       this.terminalTypedAt.delete(id);
+      this.terminalReady.delete(id);
       const timer = this.terminalTimers.get(id);
       if (timer) { clearTimeout(timer); this.terminalTimers.delete(id); }
       this.deps.log(`session ${id}: back from terminal`);
@@ -3078,17 +3113,17 @@ export class SessionService {
             this.store.setTranscriptMark(s.id, { lastModified: 0, fileSize: 0, leaf: null, rows: 0, ids: [] });
             this.update(s.id, { providerSessionId: signal.providerSessionId });
           }
-          void this.deliverToTerminal(s.id); // IDX-1662: a phone message held while the CLI started
+          this.terminalReady.add(s.id); void this.deliverToTerminal(s.id); // IDX-1662: SessionStart = a fresh prompt; a phone message held while the CLI started goes now
           return;
-        case 'working': if (s.status !== 'working') this.setStatus(s.id, 'working'); return;
-        case 'permission': this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return;
-        case 'question': this.setStatus(s.id, 'needs_you', { attention: 'question' }); return;
-        case 'done': if (s.status !== 'done') this.setStatus(s.id, 'done'); void this.deliverToTerminal(s.id); return;
-        case 'error': this.setStatus(s.id, 'error', { attention: 'error', error: signal.message ?? 'Claude Code stopped with an error' }); return;
+        case 'working': this.terminalReady.delete(s.id); if (s.status !== 'working') this.setStatus(s.id, 'working'); return;
+        case 'permission': this.terminalReady.delete(s.id); this.setStatus(s.id, 'needs_you', { attention: 'permission' }); return;
+        case 'question': this.terminalReady.delete(s.id); this.setStatus(s.id, 'needs_you', { attention: 'question' }); return;
+        case 'done': this.terminalReady.add(s.id); if (s.status !== 'done') this.setStatus(s.id, 'done'); void this.deliverToTerminal(s.id); return;
+        case 'error': this.terminalReady.delete(s.id); this.setStatus(s.id, 'error', { attention: 'error', error: signal.message ?? 'Claude Code stopped with an error' }); return;
         // Typing in the tab: the prompt or finished turn there has been seen (an Esc'd prompt sends no later hook).
-        case 'seen': if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); void this.deliverToTerminal(s.id); return;
+        case 'seen': this.terminalReady.delete(s.id); if (s.status === 'done' || s.status === 'error' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); void this.deliverToTerminal(s.id); return;
         // IDX-416: Esc / Ctrl-C ended the turn and Claude Code sends no Stop for that.
-        case 'interrupted': if (s.status === 'working' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); void this.deliverToTerminal(s.id); return;
+        case 'interrupted': this.terminalReady.add(s.id); if (s.status === 'working' || s.status === 'needs_you') this.setStatus(s.id, 'idle'); void this.deliverToTerminal(s.id); return;
       }
     } catch (err) {
       this.deps.log(`terminal signal ${signal.kind} for ${terminalId} failed`, err);

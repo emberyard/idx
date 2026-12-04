@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isTyping } from './claude-hooks.js'
 import { loginEnvReady } from '../env/login-shell.js'
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -124,6 +125,9 @@ interface Entry {
   /** Last probe said the tty is reading a secret (echo off, canonical): the quit flush skips scrollback too. */
   secret: boolean
   closed: boolean
+  /** IDX-1662: the program asked for bracketed paste (ESC[?2004h) and has not turned it off, and when a person last typed in this tab. */
+  bracketed?: boolean | undefined
+  lastKeyAt?: number | undefined
   dataL: Set<(d: string) => void>
   inputL: Set<(d: string) => void>
   exitL: Set<(e: PtyExit) => void>
@@ -150,6 +154,18 @@ export class TerminalService {
 
   /** ticket 178: plain text of the tab, so Return to chat can read a mode or a prompt before the tab closes. */
   text(id: string): string { return this.#terms.get(id)?.scrollback.snapshot() ?? '' }
+
+  /** IDX-1662: the program in the tab has turned on bracketed paste (the last `ESC[?2004h` / `ESC[?2004l` it printed). */
+  acceptsPaste(id: string): boolean { return this.#terms.get(id)?.bracketed === true }
+
+  /** IDX-1662: ms since a person last typed in this tab (a window's keystroke; IDX's own typing and terminal replies do not count); Infinity = never. */
+  quietMs(id: string): number {
+    const at = this.#terms.get(id)?.lastKeyAt
+    return at === undefined ? Infinity : this.#now() - at
+  }
+
+  /** IDX-1662: write on behalf of IDX (a phone message). Same path as `write`, but it never counts as the person typing here. */
+  writeAgent(id: string, data: string): void { this.#writeTo(id, data, false) }
 
   /** IDX-422: the tab came back from a relaunch as a plain shell and has not run its saved command yet (Resume would). */
   restoredPending(id: string): boolean { return this.#terms.get(id)?.restored?.launch !== undefined }
@@ -246,9 +262,12 @@ export class TerminalService {
     }
   }
 
-  write(id: string, data: string): void {
+  write(id: string, data: string): void { this.#writeTo(id, data, true) }
+
+  #writeTo(id: string, data: string, person: boolean): void {
     const e = this.#terms.get(id)
     if (!e) return
+    if (person && isTyping(data)) e.lastKeyAt = this.#now()
     writeChunked(e.pty, data)
     for (const l of e.inputL) l(data)
     this.#deps.hooks?.input(id, data)
@@ -416,6 +435,7 @@ export class TerminalService {
   #push(e: Entry, d: string): void {
     const offset = e.total
     e.total += d.length
+    for (const m of d.matchAll(/\x1b\[\?2004([hl])/g)) e.bracketed = m[1] === 'h'
     e.scrollback.append(d)
     for (const l of e.dataL) l(d)
     const p = this.#pending.get(e.id)

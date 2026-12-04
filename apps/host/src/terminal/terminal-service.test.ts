@@ -33,6 +33,27 @@ const last = () => { const p = FakePty.spawned.at(-1); if (!p) throw new Error('
 beforeEach(() => { FakePty.reset(); events = []; clock = 1_000 })
 
 describe('TerminalService', () => {
+  it('IDX-1662: bracketed paste is known from the program\'s own mode switch; only a person\'s keystroke (not IDX typing or a terminal reply) counts as typing', async () => {
+    const svc = make(); await svc.open(params)
+    expect(svc.acceptsPaste('t1')).toBe(false)
+    last().emitData('\x1b[?2004h')
+    expect(svc.acceptsPaste('t1')).toBe(true)
+    last().emitData('\x1b[?2004l\x1b[?2004h')
+    expect(svc.acceptsPaste('t1')).toBe(true)
+    last().emitData('\x1b[?2004l')
+    expect(svc.acceptsPaste('t1')).toBe(false)
+    expect(svc.quietMs('t1')).toBe(Infinity)
+    svc.writeAgent('t1', 'phone text')
+    svc.write('t1', '\x1b[I') // focus report: the window's reply, not the person
+    expect(svc.quietMs('t1')).toBe(Infinity)
+    svc.write('t1', 'a')
+    clock += 3000
+    expect(svc.quietMs('t1')).toBe(3000)
+    await new Promise((r) => setTimeout(r, 30)) // let the output flush before the next test
+    svc.close('t1')
+    events = []
+  })
+
   it('IDX-1446: agentTabs lists the open tabs that run a Claude terminal chat or a handoff, not plain shells or closed tabs', async () => {
     const svc = make()
     await svc.open({ ...params, terminalId: 'shell' })
