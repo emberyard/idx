@@ -12481,6 +12481,11 @@ export const CAPABILITY_COPY = {
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
     /** Ticket 1649: the chat already holds more than the target's window (both figures are the app's own readings). */
     contextTooBig: (used: string, window: string, to: string): string => `This chat holds about ${used} tokens, more than ${to} can take here (${window}). The first reply may fail with "Prompt is too long". Compact the chat first.`,
+    /** Ticket 1660: Claude to another Claude account (the organization is not known, so every such switch). `tokens` is the chat's own context reading, or null when unknown. */
+    otherClaude: (tokens: string | null): string => `Claude's earlier private thinking was written on the other account and may not be usable on this one. Nothing is deleted. The first reply rereads the whole chat${tokens ? ` (about ${tokens} tokens)` : ''}, so it may be slower and use more tokens.`,
+    /** Ticket 1660: above this many tokens of context the confirm also offers a hand-off to a fresh chat. */
+    handoffAboveTokens: 100_000,
+    handoff: 'Hand off to a fresh chat instead',
     limits: (from: string, to: string) => `Limits differ: from now on this chat counts against ${to}'s limits, not ${from}'s.`,
     historyAdopted: (from: string, to: string) => `The history is kept in a folder ${from} and ${to} do not share, so ${to} may not be able to continue this conversation.`,
     heading: 'Switch this chat to',
