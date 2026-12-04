@@ -187,7 +187,7 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
-    // ticket 563: the same choices for the chats under every project and under Chats. IDX-1650: no Manual for chats; Pin is the only hand control.
+    // ticket 563: the same choices for the chats under every project and under Chats. ticket 1650: no Manual for chats; Pin is the only hand control.
     // ticket 617: Newest first (creation time) is the default: no row ever moves. Recent first and Your turn first are opt-in.
     { kind: 'item', id: 'chat-sort-created', label: CHAT_LIST.copy.sortCreated, icon: ListStart, checked: chatSort === 'created', onSelect: () => actions.setNav({ chatSort: 'created' }) },
     { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },

@@ -1514,7 +1514,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const chats = { ...s.nav.order.chats, [bucket]: pruned };
         const keys = Object.keys(chats);
         for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];
-        // IDX-1650: only pinned chats are placed by hand (the sidebar offers a hand-move on pinned rows only); the window's chat sort is never changed.
+        // ticket 1650: only pinned chats are placed by hand (the sidebar offers a hand-move on pinned rows only); the window's chat sort is never changed.
         return { nav: { ...s.nav, order: { ...s.nav.order, chats } } };
       });
     },

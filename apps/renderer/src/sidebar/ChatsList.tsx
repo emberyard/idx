@@ -159,7 +159,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const fallback = usePrefs((p) => p.chatOrder);
   const sort = useIdx((s) => effectiveChatSort(s.nav, 'quick', fallback));
   const set = useIdx((s) => s.nav.order.chats.quick);
-  // IDX-1650: the list follows the chosen sort; only a pinned chat keeps a hand-set place (Pin is the only hand control). A move shows at once.
+  // ticket 1650: the list follows the chosen sort; only a pinned chat keeps a hand-set place (Pin is the only hand control). A move shows at once.
   const manual = set;
   const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
   const { cap: perProjectCap, chatsShown } = useChatListLimits();
