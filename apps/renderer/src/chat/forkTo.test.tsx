@@ -57,6 +57,16 @@ describe('Fork to another CLI', () => {
     expect(screen.getByRole('button', { name: CHAT_FORK.copy.useNative })).toBeInTheDocument();
   });
 
+  it('ticket 1660: a hand-off opened from the account switch packs a Claude target instead of the native Fork', async () => {
+    const two = [makeProfile(), makeProfile({ id: 'work', label: 'Work' })];
+    const client = createFakeHost({ 'account.models': () => ({ models: [], source: 'none' }) });
+    renderWithIdx(<ForkToCli />, { client, state: { sessions: { s1: parent }, profiles: two, activeProjectId: P } });
+    act(() => useForkTo.getState().open('s1', { handoff: true, profileId: 'work' }));
+    await waitFor(() => expect((document.querySelector('[data-fork-account="work"] input') as HTMLInputElement).checked).toBe(true));
+    expect(document.querySelector('[data-fork-native]')).toBeNull();
+    expect(screen.getByRole('button', { name: CHAT_FORK.copy.confirm })).toBeInTheDocument();
+  });
+
   it('the chat menus offer it only while Labs allows the project, and only once something was said', () => {
     const st = createIdxStore('w1', { sessions: { s1: parent }, profiles }).getState();
     const ops = { rename() {}, pin() {}, fork() {}, forkTo() {}, retry() {}, rewind() {}, stop() {}, archive() {}, popOut() {}, dockBack() {}, showTerminal() {}, showChat() {} };

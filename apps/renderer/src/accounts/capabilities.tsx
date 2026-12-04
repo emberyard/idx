@@ -48,7 +48,7 @@ export function useAccountCapabilities(accountId: string | undefined): { caps: A
  * The four lines of the per-chat switch warning (design 6): billing change, features that go away, where the history lives, and
  * that the first reply may be slower. Pure so it is tested per pair of kinds.
  */
-export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'>, to: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'>): string[] {
+export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'> & { id?: string }, to: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'> & { id?: string }, usedTokens?: number): string[] {
   const a = capabilitiesOf(from);
   const b = capabilitiesOf(to);
   const S = CAPABILITY_COPY.switch;
@@ -58,8 +58,12 @@ export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 
   lines.push(gone.length ? S.features(gone.join(', ')) : S.noFeatures, S.limits(from.label, to.label));
   // History is shared between the default setup and every folder the app made; a folder the person brought (adopted) keeps its own.
   lines.push(from.folderOrigin === 'adopted' || to.folderOrigin === 'adopted' ? S.historyAdopted(from.label, to.label) : S.history, S.slower);
+  if (isClaudeToOtherClaude(from, to)) lines.push(S.otherClaude(usedTokens !== undefined && usedTokens > 0 ? formatTokens(usedTokens) : null));
   return lines;
 }
+
+/** Ticket 1660: two different Claude accounts (the organization is not exposed, so any such pair counts). */
+export const isClaudeToOtherClaude = (from: { provider: string; id?: string }, to: { provider: string; id?: string }): boolean => from.provider === 'claude' && to.provider === 'claude' && from.id !== to.id;
 
 /**
  * Ticket 1649: the one extra line of the switch confirm when the chat already holds more context than the target's window. Both figures
