@@ -4,8 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { Sidebar } from './Sidebar';
-import { moveInList, reorderTargetNow } from './reorder';
-import { createActions } from '../store/actions';
+import { reorderTargetNow } from './reorder';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 
 function Probe() { useGlobalShortcuts(); return null; }
@@ -44,62 +43,35 @@ const drag = (from: HTMLElement, onto: HTMLElement, y: number) => {
 };
 
 describe('ticket 298 reordering', () => {
-  it('Move to top in a chat menu puts it first, shows at once and is saved in this window\'s nav; the others keep their order', async () => {
+  // IDX-1650: the chat list is always by the chosen sort and Pin is the only hand control, so an unpinned chat row has no hand-move.
+  // (Before: Move to top / up / down, drag and ⌥⇧⌘ arrows placed unpinned chats and switched the window to Manual, which stopped them following activity.)
+  it('IDX-1650: an unpinned chat row has no Move to top / up / down in its menu and no reorder target', async () => {
     const { user, store } = renderWithIdx(<Sidebar />, { state: state() });
-    expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
+    expect(rows('chats:p1:recent')).toEqual([]);
     const row = document.querySelector('[data-chat-row="c"]') as HTMLElement;
     fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
-    await user.click(screen.getByRole('menuitem', { name: /^All actions/ })); // ticket 1600: Move to top / up / down are rows of All actions
-    await user.click(await screen.findByRole('option', { name: /^Move to top/ }));
-    expect(rows('chats:p1:recent')).toEqual(['c', 'a', 'b']);
-    expect(store.getState().nav.order.chats.p1).toEqual(['c']);
-    expect(Object.values(store.getState().sessions).every((s) => !s.archived)).toBe(true);
-  });
-
-  // ticket 632: was "disabled" (ticket 473); the first row simply has no Move to top / Move up.
-  it('the first row cannot move up or to the top: those menu items are left out', async () => {
-    const { user } = renderWithIdx(<Sidebar />, { state: state() });
-    const row = document.querySelector('[data-chat-row="a"]') as HTMLElement;
-    fireEvent.click(within(row).getByRole('button', { name: 'Chat actions' }));
     await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
-    expect(await screen.findByRole('option', { name: /^Move down/ })).not.toHaveAttribute('aria-disabled', 'true');
-    expect(screen.queryByRole('option', { name: /^Move to top/ })).toBeNull();
-    expect(screen.queryByRole('option', { name: /^Move up/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /^Move (to top|up|down)/ })).toBeNull();
+    expect(store.getState().nav.chatSort).toBeNull();
   });
 
-  it('drag a chat onto the lower half of another: it lands after it; a row of another group is not a target', () => {
+  it('IDX-1650: dragging an unpinned chat onto another changes nothing and sets no sort', () => {
     const { store } = renderWithIdx(<Sidebar />, { state: state() });
-    const a = document.querySelector('[data-chat-row="a"]') as HTMLElement;
-    const c = document.querySelector('[data-chat-row="c"]') as HTMLElement;
-    drag(a, c, 30);
-    expect(rows('chats:p1:recent')).toEqual(['b', 'c', 'a']);
-    expect(store.getState().nav.order.chats.p1).toEqual(['b', 'c', 'a']);
-    // a project line is another group: dropping a chat on it changes nothing
-    const p2 = document.querySelector('[data-project-row="p2"] .group') as HTMLElement;
-    drag(document.querySelector('[data-chat-row="b"]') as HTMLElement, p2, 5);
-    expect(rows('chats:p1:recent')).toEqual(['b', 'c', 'a']);
+    const before = [...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'));
+    drag(document.querySelector('[data-chat-row="a"]') as HTMLElement, document.querySelector('[data-chat-row="c"]') as HTMLElement, 30);
+    expect([...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row'))).toEqual(before);
+    expect(store.getState().nav.order.chats.p1).toBeUndefined();
+    expect(store.getState().nav.chatSort).toBeNull();
   });
 
-  it('the keyboard moves the focused row, else the chat in front, inside its group', () => {
-    const { store } = renderWithIdx(<Sidebar />, { state: state() });
-    const actions = createActions(renderWithIdx(<div />).client, store);
-    (document.querySelector('[data-chat-row="b"] button') as HTMLElement).focus();
-    const t = reorderTargetNow('a')!;
-    expect(t).toMatchObject({ list: 'chats:p1:recent', id: 'b', visible: ['a', 'b', 'c'] });
-    act(() => moveInList(actions, t.list, t.visible, t.id, 'up'));
-    expect(rows('chats:p1:recent')).toEqual(['b', 'a', 'c']);
-    (document.activeElement as HTMLElement).blur();
-    expect(reorderTargetNow('a')).toMatchObject({ id: 'a' });
-    actions.dispose();
-  });
-
-  it('⌥⇧⌘↓ / ⌥⇧⌘↑ move the chat in front when nothing in the sidebar has focus; the plain ⌥⌘ arrows still step through chats', () => {
+  it('IDX-1650: the keyboard has no target on an unpinned chat row, and ⌥⇧⌘ arrows move nothing; the plain ⌥⌘ arrows still step through chats', () => {
     const { store } = renderWithIdx(<><Probe /><Sidebar /></>, { state: state() });
+    (document.querySelector('[data-chat-row="b"] button') as HTMLElement).focus();
+    expect(reorderTargetNow('a')).toBeNull();
+    (document.activeElement as HTMLElement).blur();
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true, shiftKey: true });
-    expect(rows('chats:p1:recent')).toEqual(['b', 'a', 'c']);
-    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true, shiftKey: true });
-    expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
-    expect(store.getState().activeSessionByProject.p1).toBe('a');
+    expect(store.getState().nav.order.chats.p1).toBeUndefined();
+    expect(store.getState().nav.chatSort).toBeNull();
   });
 
   it('active projects: Move to top and drag reorder the other projects; pinned projects keep their own manual order', async () => {
@@ -173,7 +145,6 @@ describe('IDX-603: a press that wobbles on a sidebar row is a click, not a lost 
     const a = document.querySelector('[data-chat-row="a"]') as HTMLElement;
     const c = document.querySelector('[data-chat-row="c"]') as HTMLElement;
     wobble(a.querySelector('button')!, 5, c);
-    expect(rows('chats:p1:recent')).toEqual(['a', 'b', 'c']);
     expect(store.getState().nav.order.chats.p1).toBeUndefined();
   });
 });

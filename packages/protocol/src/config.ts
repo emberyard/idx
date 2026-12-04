@@ -9563,8 +9563,8 @@ export const SHORTCUTS = [
   // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
   // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
   // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
-  { id: 'sidebar.moveUp', keys: ['mod+alt+shift+up'], label: 'Move the project or chat up in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Up in Sidebar', command: 'sidebar-move-up' },
-  { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
+  { id: 'sidebar.moveUp', keys: ['mod+alt+shift+up'], label: 'Move the project or pinned chat up in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Up in Sidebar', command: 'sidebar-move-up' },
+  { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or pinned chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
   { id: 'tab.moveLeft', keys: ['mod+alt+shift+left'], label: 'Move the column or tab one place left', scope: 'app', menu: 'go', menuLabel: 'Move Tab Left', command: 'move-tab-left' },
   { id: 'tab.moveRight', keys: ['mod+alt+shift+right'], label: 'Move the column or tab one place right', scope: 'app', menu: 'go', menuLabel: 'Move Tab Right', command: 'move-tab-right' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go', menuLabel: 'Project' },
