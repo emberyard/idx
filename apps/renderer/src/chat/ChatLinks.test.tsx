@@ -55,10 +55,10 @@ describe('IDX-151 web links in the chat', () => {
   it('ticket 1339: hover shows the link bar (the address, Open outside, Copy link); nothing is drawn beside the link at rest', async () => {
     const { user } = renderChat('[x](https://example.com/a)');
     expect(screen.queryByRole('button', { name: /^Copy link/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Open outside: / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Open in my browser: / })).toBeNull();
     await user.hover(screen.getByRole('link', { name: 'x' }));
     expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /^Open outside: / }));
+    await user.click(screen.getByRole('button', { name: /^Open in my browser: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/a');
     expect(pm().browser.newTab).not.toHaveBeenCalled();
   });

@@ -52,7 +52,7 @@ describe('the link bar', () => {
     expect(para.contains(bar)).toBe(false);
     expect(bar.className).toContain('layer-menu');
     expect(bar.querySelector('[data-link-tip]')).toHaveTextContent('1129');
-    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open outside', 'Copy link']);
+    expect([...bar.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Open in my browser', 'Copy link']);
     expect(CSS).not.toContain('[data-link-out]');
     expect(LINK_PARTS).not.toMatch(/LINK_TIP_GAP|linkActionsAlign|w-control-xs/);
   });
@@ -73,7 +73,7 @@ describe('the link bar', () => {
     const plain = screen.getByRole('link', { name: 'the notes' });
     await user.keyboard('{Shift}');
     plain.focus();
-    const out = await screen.findByRole('button', { name: /^Open outside: / });
+    const out = await screen.findByRole('button', { name: /^Open in my browser: / });
     await user.tab();
     expect(out).toHaveFocus();
     await user.tab();
@@ -102,8 +102,8 @@ describe('the link bar', () => {
   it('the bar opens the other way', async () => {
     const { user } = renderReply('[doc](https://example.com/docs)');
     await user.hover(screen.getByRole('link', { name: 'doc' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Open outside: / })).toBeInTheDocument());
-    await user.click(screen.getByRole('button', { name: /^Open outside: / }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Open in my browser: / })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /^Open in my browser: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/docs');
     expect(pm().browser.newTab).not.toHaveBeenCalled();
   });

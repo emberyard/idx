@@ -156,7 +156,7 @@ import { useReconnectNotice } from './useReconnectNotice';
 import { productName } from '../lib/productName';
 
 import { LinkBridge, LinkChooser } from '../links/LinkChooser';
-import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
+import { setHoveredTerminalLink, openTerminalLink, TerminalLinkMenu, TerminalLinkTip, TerminalFileLinkHost, terminalFileLinks } from '../links/TerminalLinks';
 import { DevTestHook } from './DevTestHook';
 import { runShortcut, shortcutForKey, shortcutForMenuCommand, type ShortcutId } from '../keys/shortcuts';
 import { useDisplaySize } from '../display/useDisplaySize';
@@ -377,6 +377,7 @@ function Root({ queued }: { queued?: Queued[] | undefined }) {
       <LinkBridge />
       <LinkChooser />
       <TerminalLinkMenu />
+      <TerminalLinkTip />
       <HostsDialog />
       <CloneDialog />
     </>
