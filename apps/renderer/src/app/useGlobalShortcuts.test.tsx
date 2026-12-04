@@ -109,15 +109,13 @@ describe('⌘⌥↑ / ⌘⌥↓ walk the chats the way "This project" lists them
     fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
     expect(active(store)).toBe('s2'); // wrapped to the bottom
   });
-  it('follows the order you set by hand', () => {
+  // IDX-1650: a hand-set order of unpinned chats is ignored (Pin is the only hand control), so the walk is the same as with no stored order.
+  it('ignores a stored hand-set order of unpinned chats', () => {
     const base = st();
     const { store } = renderWithIdx(<Probe />, { state: { ...base, nav: { ...DEFAULT_NAV, order: { ...DEFAULT_NAV.order, chats: { p1: ['s3', 's2'] } } } } });
-    // rows: s4 (pinned), then your order (s3 waits, so it is not a row) s2, then the rest by activity: s1
     fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s1');
-    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
-    expect(active(store)).toBe('s2');
-    fireEvent.keyDown(window, { key: 'ArrowUp', metaKey: true, altKey: true });
+    expect(active(store)).toBe('s3'); // s2 was last: wrapped to the Needs you group, as with no stored order
+    fireEvent.keyDown(window, { key: 'ArrowDown', metaKey: true, altKey: true });
     expect(active(store)).toBe('s4');
   });
   it('the Go > Previous / Next Chat menu items do the same', () => {

@@ -134,7 +134,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
   const chatOrder = list.order;
-  const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: chatOrder.recent }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
+  // ticket 1650: an unpinned chat has no hand-move (group undefined); Pin is the only hand control.
+  const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: undefined as RowReorder | undefined }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
   // ticket 653: a re-sort slides the rows into place.
   const listRef = useRef<HTMLDivElement | null>(null);
   useRowFlip(listRef, shown.map(({ x }) => x.id).join('\n'));

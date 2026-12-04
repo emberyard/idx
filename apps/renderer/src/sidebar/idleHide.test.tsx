@@ -173,16 +173,16 @@ describe('IDX-1571 the sidebar list', () => {
     expect(rows()).toEqual(['fresh', 'old']);
   });
 
-  it('an explicit stored choice is kept: Newest created (setting) and a window sort still win; Manual order is untouched', async () => {
+  it('an explicit stored choice is kept: Newest created (setting) and a window sort still win; a stored manual sort reads as the default (IDX-1650)', async () => {
     const sessions = byId([chat('a', 30 * MIN, { createdAt: now - 10 * MIN }), chat('b', 5 * MIN, { createdAt: now - 20 * MIN })]);
     act(() => usePrefs.getState().update({ chatOrder: 'created' }));
     const { store } = renderWithIdx(<Sidebar />, { client: hostWith(emptyRuns), state: state(sessions) });
     await answered();
     expect(rows()).toEqual(['a', 'b']);
     act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'manual', order: { ...st.nav.order, chats: { p1: ['b', 'a'] } } } })));
-    expect(rows()).toEqual(['b', 'a']);
+    expect(rows()).toEqual(['a', 'b']); // IDX-1650: manual is no longer a sort; it reads as the default (here the Newest created setting) and the hand-set order is ignored
     act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'recent' } })));
-    expect(rows()).toEqual(['b', 'a']);
+    expect(rows()).toEqual(['b', 'a']); // latest activity
   });
 
   it('a chat that has a pointer on the sidebar does not leave under it: a chat that goes idle waits until the pointer is gone, a chat that gets activity comes back at once', async () => {
