@@ -132,7 +132,7 @@ describe('ticket 294 a click follows the setting, the other way is one step', ()
     setMode('panel');
     const { user } = renderChat(`[doc](${PLAIN})`);
     await user.hover(screen.getByRole('link', { name: 'doc' }));
-    const btn = await screen.findByRole('button', { name: /^Open outside: / });
+    const btn = await screen.findByRole('button', { name: /^Open in my browser: / });
     expect(btn).toHaveAttribute('data-other-way', 'outside');
     await user.click(btn);
     expect(pm().openExternal).toHaveBeenCalledWith(PLAIN);
