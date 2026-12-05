@@ -337,6 +337,20 @@ describe('TerminalService persistence (IDX-69)', () => {
     expect(last().written).toHaveLength(1)
   })
 
+  it('IDX-1665: a restored terminal chat resumes under the chat\'s own account (its profile), not the default one the tab was spawned with', async () => {
+    const store = newStore()
+    const profileEnv = async (id: string | undefined): Promise<Record<string, string>> => (id === 'acct' ? { CLAUDE_CONFIG_DIR: '/accounts/second' } : {})
+    const first = make({ store, profileEnv })
+    await first.open({ ...params, launch: handoff }, { persist: true })
+    await new Promise((r) => setTimeout(r, 10))
+    first.shutdown()
+    const second = make({ store, profileEnv, pauseChatForHandoff: async () => ({ providerSessionId: 'prov-1', cwd: '/proj', profileId: 'acct' }) })
+    await second.open({ ...params, launch: handoff }, { persist: true }) // restore: no account on the open call
+    await second.rerun('t1')
+    expect(last().written).toHaveLength(1)
+    expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/second') // the shell that runs it is the chat's account, not the default
+  })
+
   it('ticket 375: a LIVE chat tab can be launched again (Start this chat over), planned afresh each time', async () => {
     const ids = ['prov-old', 'prov-new']
     const pause = vi.fn(async () => ({ providerSessionId: ids.shift()!, cwd: '/proj', fresh: true }))

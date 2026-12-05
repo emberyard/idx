@@ -78,14 +78,23 @@ describe('SessionService.pauseForHandoff', () => {
     expect(made[0]?.pauses).toBe(1); // already paused: no second pause, still hands off
   });
 
-  it('ticket 1661: a resumed terminal starts on the model the chat uses (never silently on the CLI default, which may be the capped model)', async () => {
+  it('ticket 1661: a resumed terminal starts on the model IDX moved the chat to (never silently on the CLI default, which may be the capped model)', async () => {
     const { projectId } = setup();
     const s = await sessions.create({ projectId, kind: 'claude' });
-    (sessions as unknown as { update(id: string, p: object): void }).update(s.id, { model: 'opus' });
+    await sessions.setModel(s.id, 'opus');
     expect(await sessions.pauseForHandoff(s.id)).toMatchObject({ providerSessionId: `fake-${s.id}`, model: 'opus' });
     const d = await sessions.create({ projectId, kind: 'claude' });
-    (sessions as unknown as { update(id: string, p: object): void }).update(d.id, { model: 'default' });
+    await sessions.setModel(d.id, 'default');
     expect(await sessions.pauseForHandoff(d.id)).not.toHaveProperty('model');
+  });
+
+  it('IDX-1665: a stored model IDX did not change (the person used /model in the terminal) is not forced on a resume', async () => {
+    const { projectId } = setup();
+    const s = await sessions.create({ projectId, kind: 'claude' });
+    (sessions as unknown as { update(id: string, p: object): void }).update(s.id, { model: 'fable' });
+    expect(await sessions.pauseForHandoff(s.id)).not.toHaveProperty('model');
+    await sessions.setModel(s.id, 'opus');
+    expect(await sessions.pauseForHandoff(s.id)).toMatchObject({ model: 'opus' });
   });
 
   it('a paused session comes back to chat through returnToChat() (IDX-77: resume is refused while handed off)', async () => {
