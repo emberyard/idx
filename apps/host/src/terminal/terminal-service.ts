@@ -230,6 +230,17 @@ export class TerminalService {
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)
     if (plan.launchLine === undefined || this.#terms.get(id) !== e) return false
     e.agentAt = this.#now()
+    // IDX-1665: a restored tab's shell was spawned before the chat was known (its plan names no account), so it carries the default
+    // sign-in. The launch plan knows the chat's own account (its profile): the shell is replaced by one started with that account's env.
+    if (plan.profileId !== e.plan.profileId) {
+      e.env = await this.#deps.profileEnv(plan.profileId)
+      e.unset = await this.#deps.profileEnvUnset?.(plan.profileId) ?? []
+      e.plan = { ...e.plan, profileId: plan.profileId }
+      const old = e.pty
+      if (this.#terms.get(id) !== e) return false
+      this.#spawn(e.id, e.projectId, e.plan, e.env, e.unset, e.cols, e.rows, e)
+      old.kill()
+    }
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
     e.pty.write(`${line}\r`)

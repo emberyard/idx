@@ -566,6 +566,8 @@ export class SessionService {
    * ticket 1380: what the chat's turn was started with (its model chip and Claude options), recorded when the turn begins. The turn's
    * record is stamped from this, so a model picked while the turn ran (or after it) never names the reply that was already being written.
    */
+  /** IDX-1665: chats whose model IDX itself changed (chip, Continue on <model>) since a terminal last took them. Only these pass `--model` on a resume. */
+  private readonly modelChangedInIdx = new Set<string>();
   private readonly turnRanWith = new Map<string, { model: string | undefined; chatOptions: Session['chatOptions'] }>();
   /** IDX-67: completed message ids already counted (a re-delivered message is never counted twice). */
   private readonly counted = new Set<string>();
@@ -2460,6 +2462,7 @@ export class SessionService {
     const before = this.get(id);
     await this.usableDriver(id)?.setModel(model);
     const after = this.update(id, { model });
+    this.modelChangedInIdx.add(id);
     if (!isAgentDefault(model)) this.rememberLastUsed(before.kind, { model });
     return after;
   }
@@ -2980,11 +2983,13 @@ export class SessionService {
     const withMode = mode ? { ...target, permissionMode: mode } : target;
     if (cur.kind !== 'claude') return withMode;
     if (target.fresh) return { ...withMode, ...(cur.model ? { model: cur.model } : {}), ...(cur.chatOptions?.effort ? { effort: cur.chatOptions.effort } : {}) };
-    // ticket 1661: a resumed terminal also starts on the model the chat uses. `claude --resume` with no `--model` opens on the CLI's own
-    // default, which can be the very model that is at its limit (the person moved the chat to another model with "Continue on <model>").
+    // ticket 1661 / IDX-1665: a resumed terminal starts on the model IDX moved the chat to ("Continue on <model>", the chip), because
+    // `claude --resume` alone opens on the CLI's own default, which can be the capped model. When IDX changed nothing, the stored model
+    // may be stale (the person used /model inside the terminal): pass no flag and the conversation keeps the model it last ran on.
     // An alias ("default", "auto") means "the CLI picks": no flag.
     const m = cur.model;
-    return m && m !== MODELS.defaultAlias && m !== MODELS.autoAlias ? { ...withMode, model: m } : withMode;
+    const changed = this.modelChangedInIdx.delete(id);
+    return changed && m && !isAgentDefault(m) ? { ...withMode, model: m } : withMode;
   }
 
   /** IDX-422: Continue on a chat marked "Interrupted by restart" (the note is sent once; see RestartService). */
