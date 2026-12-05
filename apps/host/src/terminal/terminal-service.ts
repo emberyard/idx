@@ -203,8 +203,7 @@ export class TerminalService {
     let e: Entry
     try {
       if (o.env === undefined) this.#deps.checkConsent?.(plan.profileId, p.projectId)
-      const env = o.env ?? await this.#deps.profileEnv(plan.profileId)
-      const unset = o.env !== undefined ? (o.envUnset ?? []) : (await this.#deps.profileEnvUnset?.(plan.profileId) ?? [])
+      const { env, unset } = o.env !== undefined ? { env: o.env, unset: o.envUnset ?? [] } : await this.#profileLaunchEnv(plan.profileId)
       const raced = this.#terms.get(id)
       if (raced) return this.#result(raced, true)
       e = this.#spawn(id, p.projectId, plan, env, unset, p.cols, p.rows, undefined, { persist, launch, saved })
@@ -230,20 +229,38 @@ export class TerminalService {
     const plan = await planLaunch({ terminalId: id, projectId: e.projectId, cwd: e.cwd, cols: e.cols, rows: e.rows, launch }, this.#launchDeps(), id)
     if (plan.launchLine === undefined || this.#terms.get(id) !== e) return false
     e.agentAt = this.#now()
-    // IDX-1665: a restored tab's shell was spawned before the chat was known (its plan names no account), so it carries the default
-    // sign-in. The launch plan knows the chat's own account (its profile): the shell is replaced by one started with that account's env.
-    if (plan.profileId !== e.plan.profileId) {
-      e.env = await this.#deps.profileEnv(plan.profileId)
-      e.unset = await this.#deps.profileEnvUnset?.(plan.profileId) ?? []
-      e.plan = { ...e.plan, profileId: plan.profileId }
-      const old = e.pty
-      if (this.#terms.get(id) !== e) return false
-      this.#spawn(e.id, e.projectId, e.plan, e.env, e.unset, e.cols, e.rows, e)
-      old.kill()
-    }
+    // IDX-1665 / IDX-1667: a restored tab's shell was spawned before the chat was known, or the chat moved to another account since. The shell
+    // that types the launch line always has the chat profile's env; one that does not is replaced first.
+    if (!(await this.#ensureProfileShell(e, plan.profileId))) return false
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
     e.pty.write(`${line}\r`)
+    return true
+  }
+
+  /** IDX-1667: THE one place a tab's shell env for a chat's profile is resolved (the profile's env, and the inherited vars it removes). */
+  async #profileLaunchEnv(profileId: string | undefined): Promise<{ env: Record<string, string>; unset: readonly string[] }> {
+    const env = await this.#deps.profileEnv(profileId)
+    const unset = await this.#deps.profileEnvUnset?.(profileId) ?? []
+    return { env, unset }
+  }
+
+  /**
+   * IDX-1667: before an agent CLI line is typed into a live tab, the tab's shell must have the profile's env. If its env (or removed vars)
+   * differ, the shell is replaced by one started with them (same tab id, same scrollback). False = the tab went away meanwhile.
+   */
+  async #ensureProfileShell(e: Entry, profileId: string | undefined): Promise<boolean> {
+    const want = await this.#profileLaunchEnv(profileId)
+    if (this.#terms.get(e.id) !== e) return false
+    const key = (r: Record<string, string>): string => JSON.stringify(Object.entries(r).sort())
+    const same = key(want.env) === key(e.env) && JSON.stringify([...want.unset].sort()) === JSON.stringify([...e.unset].sort())
+    if (same) { e.plan = { ...e.plan, profileId }; return true }
+    e.env = want.env
+    e.unset = want.unset
+    e.plan = { ...e.plan, profileId }
+    const old = e.pty
+    this.#spawn(e.id, e.projectId, e.plan, e.env, e.unset, e.cols, e.rows, e)
+    old.kill()
     return true
   }
 

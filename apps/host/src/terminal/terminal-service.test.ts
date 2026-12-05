@@ -372,6 +372,54 @@ describe('TerminalService persistence (IDX-69)', () => {
     expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/second') // the shell that runs it is the chat's account, not the default
   })
 
+  describe('IDX-1667: every Claude launch path runs in a shell with the chat profile\'s env', () => {
+    const profileEnv = async (id: string | undefined): Promise<Record<string, string>> => (id === 'acct' ? { CLAUDE_CONFIG_DIR: '/accounts/second' } : id === 'acct2' ? { CLAUDE_CONFIG_DIR: '/accounts/third' } : {})
+    const onAcct = (id = 'acct') => async () => ({ providerSessionId: 'prov-1', cwd: '/proj', profileId: id })
+
+    it('new terminal chat (Start / Chat to Terminal switch): the shell is spawned with the chat\'s account, and the line pins it too', async () => {
+      const svc = make({ profileEnv, pauseChatForHandoff: onAcct() })
+      await svc.open({ ...params, launch: handoff })
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/second')
+      await vi.waitFor(() => expect(last().written).toHaveLength(1))
+      expect(last().written[0]).toContain("CLAUDE_CONFIG_DIR='/accounts/second' command claude")
+    })
+
+    it('restore after relaunch: Resume replaces the plain shell with one on the chat\'s account, and a second Resume does not respawn again', async () => {
+      const store = newStore()
+      const first = make({ store, profileEnv })
+      await first.open({ ...params, launch: handoff }, { persist: true })
+      await new Promise((r) => setTimeout(r, 10))
+      first.shutdown()
+      const second = make({ store, profileEnv, pauseChatForHandoff: onAcct() })
+      await second.open({ ...params, launch: handoff }, { persist: true })
+      const before = FakePty.spawned.length
+      await second.rerun('t1')
+      expect(FakePty.spawned.length).toBe(before + 1)
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/second')
+      expect(last().written[0]).toContain("CLAUDE_CONFIG_DIR='/accounts/second' command claude")
+    })
+
+    it('Start this chat over after the chat moved to another account: the live shell is replaced before `claude` is typed', async () => {
+      let profile = 'acct'
+      const svc = make({ profileEnv, pauseChatForHandoff: async () => ({ providerSessionId: 'prov-1', cwd: '/proj', profileId: profile, fresh: true }) })
+      await svc.open({ ...params, launch: handoff }, { persist: true })
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/second')
+      profile = 'acct2'
+      await svc.rerun('t1', true)
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/third')
+      expect(last().written.join('')).toContain("CLAUDE_CONFIG_DIR='/accounts/third' command claude")
+    })
+
+    it('a shell whose profile env changed under the same account id is replaced too (compares the env, not only the id)', async () => {
+      let dir = '/accounts/second'
+      const svc = make({ profileEnv: async () => ({ CLAUDE_CONFIG_DIR: dir }), pauseChatForHandoff: onAcct() })
+      await svc.open({ ...params, launch: handoff }, { persist: true })
+      dir = '/accounts/moved'
+      await svc.rerun('t1', true)
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/moved')
+    })
+  })
+
   it('ticket 375: a LIVE chat tab can be launched again (Start this chat over), planned afresh each time', async () => {
     const ids = ['prov-old', 'prov-new']
     const pause = vi.fn(async () => ({ providerSessionId: ids.shift()!, cwd: '/proj', fresh: true }))

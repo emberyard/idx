@@ -27,30 +27,32 @@ function make(env: Record<string, string>) {
   const log = () => readFileSync(logFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>)
   return { dir, d, failures, log }
 }
-const withWait = async <T>(f: () => Promise<T>): Promise<T> => {
+const withWait = async <T>(f: () => Promise<T>, ms = 1500): Promise<T> => {
   const prev = process.env.IDX_START_NO_OUTPUT_MS
-  process.env.IDX_START_NO_OUTPUT_MS = '1500'
+  process.env.IDX_START_NO_OUTPUT_MS = String(ms)
   try { return await f() } finally { if (prev === undefined) delete process.env.IDX_START_NO_OUTPUT_MS; else process.env.IDX_START_NO_OUTPUT_MS = prev }
 }
-const startWith = async (mode: string) => {
+const startWith = async (mode: string, waitMs = 1500) => {
   const t = make({ FAKE_GEMINI_START: mode })
   const t0 = Date.now()
-  const error = await withWait(() => t.d.start({ cwd: tmpdir(), mode: 'ask', profileEnv: {} }).then(() => { throw new Error('the start should have failed') }, (e: Error) => e.message))
+  const error = await withWait(() => t.d.start({ cwd: tmpdir(), mode: 'ask', profileEnv: {} }).then(() => { throw new Error('the start should have failed') }, (e: Error) => e.message), waitMs)
   return { ...t, error, ms: Date.now() - t0 }
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
 
 describe('IDX-713: Gemini start faults', () => {
   it('a hung CLI: stopped after the wait with a plain sentence, and no process is left', async () => {
-    const t = await startWith('hang')
-    expect(t.error).toBe('Gemini did not answer within 2 seconds, so IDX stopped it.')
-    expect(t.ms).toBeLessThan(6000)
+    // The wait runs from the spawn, and on a loaded Mac the fake's own Node boot can use a 1.5 s window before it writes its first
+    // log line (no pid to check, so the "no process left" proof read nothing). 4 s is longer than any boot seen under load.
+    const t = await startWith('hang', 4000)
+    expect(t.error).toBe('Gemini did not answer within 4 seconds, so IDX stopped it.')
+    expect(t.ms).toBeLessThan(9000)
     expect(t.failures.at(-1)?.message).toBe(t.error)
     const pids = t.log().filter((l) => l.event === 'parent' || l.event === 'start_fault').flatMap((l) => [l.pid, l.childPid]).filter((p): p is number => typeof p === 'number')
     expect(pids.length).toBeGreaterThan(0)
     await new Promise((r) => setTimeout(r, 800))
     expect(pids.filter(alive)).toEqual([])
-  })
+  }, 20_000) // the wait is 4 s here, so the default 5 s test limit is too short by design
   it('garbage on stdout: names what it printed and shows the last lines', async () => {
     const t = await startWith('garbage')
     expect(t.error.split('\n')[0]).toBe('Gemini printed something IDX could not read: "Welcome to Gemini CLI v9.9 (fake)"')

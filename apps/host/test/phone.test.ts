@@ -602,8 +602,11 @@ describe('phone gateway end to end', () => {
   });
 
   async function enable(): Promise<number> {
-    const port = await freePort();
-    const s = await desk!.call('phone.configure', { enabled: true, port });
+    // freePort() closes its probe before the host binds, so under load another test file can take that port in between and the host
+    // (correctly) falls back to the next one. Ask again with a fresh port; the strict check below still runs on the port that stuck.
+    let port = 0;
+    let s = await desk!.call('phone.configure', { enabled: true, port: (port = await freePort()) });
+    for (let tries = 0; s.port !== port && tries < 8; tries += 1) s = await desk!.call('phone.configure', { enabled: true, port: (port = await freePort()) });
     expect(s).toMatchObject({ enabled: true, lan: false, listening: 'loopback', port, lanUrls: [] });
     return port;
   }
