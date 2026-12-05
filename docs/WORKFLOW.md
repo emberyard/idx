@@ -45,9 +45,9 @@ GitHub Actions is off, so no check named `gate` can appear on a commit. `scripts
 | Step | Needs | Where |
 | --- | --- | --- |
 | Merge the bump pull request | `full-gate` on the PR head | `release.mjs` step 6 runs the gate itself when there is no record |
-| Tag (`--serial`) and publish (`promote.sh`, `release-watch.sh`) | `pretag` on the tagged commit | `release.mjs` step 7c checks out the merge commit, then runs `pretag-check.mjs` there |
+| Tag (`--serial`) and publish (`promote.sh`, `release-watch.sh`) | `full-gate` on the tagged commit (IDX-1638: no `pretag` while the live switch is off; with it on, `pretag` too) | `release.mjs` step 7c checks out the merge commit; with the switch on it also runs `pretag-check.mjs` there |
 
-`release/regression` is a commit status, not an Action, and is still required before promotion. After promotion, `scripts/release/release-watch.sh <version> --feed-only` verifies the published feed, the DMG and ZIP hashes, staple, Gatekeeper and signature without any GitHub run.
+**Live suites are switched off (IDX-1638, 3 Dec 2026).** One switch, `LIVE_SUITES_REQUIRED` in `scripts/live-switch.mjs`; set it to `true` to bring the old requirement back (`IDX_LIVE_SUITES_REQUIRED=1|0` overrides it for one run). While it is `false`, promotion needs the draft's 5 assets and the `full-gate` record only: `pretag-check.mjs` and `regression.sh` print `live suites are switched off (IDX-1638)` and exit 0, `release.mjs` skips step 7c and 8b, and `promote.sh`, `publish-draft.sh` and `release-watch.sh` neither read nor wait for `release/regression`. With the switch on again, `release/regression` is a commit status, not an Action, and is required before promotion. After promotion, `scripts/release/release-watch.sh <version> --feed-only` verifies the published feed, the DMG and ZIP hashes, staple, Gatekeeper and signature without any GitHub run.
 
 ## IDX Nightly
 

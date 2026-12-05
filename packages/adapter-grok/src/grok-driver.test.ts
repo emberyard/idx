@@ -712,6 +712,11 @@ describe('GrokDriver over the fake CLI', () => {
     const first = t.messages.filter((m) => m.role !== 'user').flatMap((m) => m.parts)
     expect(first.find((p) => p.type === 'tool_use')).toMatchObject({ name: 'Bash', input: { command: 'echo hi' } })
     expect(first.find((p) => p.type === 'tool_result')).toMatchObject({ output: 'hi\n', isError: false })
+    // IDX-1656: the in-progress update carried the output so far: it is sent as a partial, streaming result under the same message id as the real one.
+    const live = t.messages.find((m) => m.partial === true && m.parts.some((p) => p.type === 'tool_result' && p.streaming === true))
+    expect(live?.parts[0]).toMatchObject({ type: 'tool_result', output: 'hi\n', streaming: true, isError: false })
+    const real = t.messages.find((m) => m.partial !== true && m.parts.some((p) => p.type === 'tool_result'))
+    expect(real?.id).toBe(live?.id)
     expect(first.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('')).toContain('exited with code 0')
     // The turn made two model calls: the usage line is the aggregate, the context meter is the last call (26,585), not 52,955.
     expect(first.find((p) => p.type === 'usage')).toMatchObject({ inputTokens: 52955, outputTokens: 90 })

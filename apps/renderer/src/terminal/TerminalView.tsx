@@ -38,7 +38,7 @@ export interface TerminalViewProps {
    * ticket 375: a chat held by this terminal can be started over (a fresh provider session id for the same chat). When the CLI
    * refuses the chat ("already in use", "No conversation found"), one calm line offers it; the terminal then starts again.
    */
-  recovery?: { startOver(): Promise<void> } | undefined
+  recovery?: { startOver(): Promise<void>; /** ticket 1667: leave the terminal for the chat view. */ backToChat?: (() => void) | undefined } | undefined
   /** ticket 531: the terminal attached (the CLI started). A chat marks its account as working here. */
   onReady?: (() => void) | undefined
   /**
@@ -125,6 +125,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     const refit = (): void => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => registry.fitAndSync(terminalId)) }
     const ro = new ResizeObserver(refit)
     ro.observe(el)
+    // ticket 1663: the whole view too: a sibling above the terminal that grows takes height without the terminal's own box changing first.
+    if (viewRef.current) ro.observe(viewRef.current)
     window.addEventListener('focus', refit)
     document.addEventListener('visibilitychange', refit)
     return () => {
@@ -147,16 +149,17 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     } else setAttempt((a) => a + 1)
   }
   return (
-    <div ref={viewRef} className="relative flex h-full w-full flex-col bg-well" data-testid="terminal-view" data-terminal-id={terminalId}>
+    <div ref={viewRef} className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-well" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
       {refused !== null && visible ? (
         <div role="status" data-testid="terminal-start-over" className="flex shrink-0 items-center gap-2 px-2 pb-1 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{START_OVER.copy[refused]}</span>
           <button
             type="button"
-            disabled={startingOver}
+            disabled={refused !== 'otherAccount' && startingOver}
             className="h-control-xs shrink-0 rounded-md border border-border px-2 text-foreground state-fill focus-ring disabled:text-muted-foreground"
             onClick={() => {
+              if (refused === 'otherAccount') { recoveryRef.current?.backToChat?.(); return }
               setStartingOver(true)
               void (recoveryRef.current?.startOver() ?? Promise.reject(new Error('no recovery')))
                 .then(() => registry.rerun(terminalId, true))
@@ -164,7 +167,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
                 .finally(() => setStartingOver(false))
             }}
           >
-            {startingOver ? START_OVER.copy.working : START_OVER.copy.action}
+            {refused === 'otherAccount' ? START_OVER.copy.backToChat : startingOver ? START_OVER.copy.working : START_OVER.copy.action}
           </button>
         </div>
       ) : null}

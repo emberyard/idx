@@ -17,6 +17,8 @@ for a in "$@"; do
   esac
 done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: regression-start.sh <version> <40-char merge sha> [--background] [--dry-run]" >&2; exit 2; }
+# IDX-1638: switched off (scripts/live-switch.mjs): start nothing, make no worktree.
+if [ "$(node "$(dirname "$0")/../live-switch.mjs")" != true ]; then echo "live suites are switched off (IDX-1638)"; exit 0; fi
 S8="${SHA:0:8}"; HERE="$(cd "$(dirname "$0")/../.." && pwd)"
 WT="${IDX_REGRESSION_WT:-$HOME/idx-wt/regression-$S8}"; LOG="${IDX_REGRESSION_LOG_DIR:-/tmp}/idx-regression-$VERSION.log"
 if [ "$DRY" = 1 ]; then echo "would run in $WT at $SHA: scripts/release/regression.sh $VERSION (never --waive); log $LOG, result $LOG.result"; exit 0; fi

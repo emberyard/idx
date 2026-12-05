@@ -66,11 +66,11 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
   const list = useProjectChatList(projectId, chats, activeSession, now);
   const { sections } = list;
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
-  const { pinnedIds, recentIds: order, pinned: pinnedGroup, recent: recentGroup } = list.order;
+  const { pinnedIds, recentIds: order, pinned: pinnedGroup } = list.order;
   // ticket 653: a re-sort slides the rows into place.
   const listRef = useRef<HTMLDivElement | null>(null);
   useRowFlip(listRef, [...pinnedIds, ...order].join('\n'));
-  const row = (group: RowReorder) => (id: string) => {
+  const row = (group: RowReorder | undefined) => (id: string) => {
     const x = byId.get(id);
     return x ? <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} reorder={group} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} /> : null;
   };
@@ -115,8 +115,8 @@ export function ThisProject({ projectId, header = true }: { projectId: string; h
         <MasterRow projectId={projectId} nested={tree} />
         <TryRows projectId={projectId} nested={tree} />
         {pinnedIds.map(row(pinnedGroup))}
-        {chats.length === 0 ? null : order.map(row(recentGroup))}
-        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={tree}
+        {chats.length === 0 ? null : order.map(row(undefined))}
+        <ChatListTail projectId={projectId} listed={pinnedIds.length + order.length} total={chats.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested={tree}
           renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested={tree} active={activeSession === x.id} onSelect={() => { if (activeSession !== x.id) hintSwitch('chat'); void actions.openChat(projectId, x.id); }} />} />
         {/* ticket 716: chats for this folder started outside the app (Labs: Chats started elsewhere). */}
         <StartedElsewhereRow projectId={projectId} nested={tree} />

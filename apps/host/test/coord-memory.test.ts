@@ -48,6 +48,7 @@ describe('AsksService', () => {
     return new AsksService({
       db: env.deps.db, now: env.deps.now, allowed: () => allowed,
       scopeOf: (id) => (id === 'tl' ? P1 : id === 'ceo' ? '*' : null),
+      ordinaryScopeOf: (id) => (id === 'w1' ? P1 : null),
       projectName: (id) => (id === P1 ? 'Alpha' : id),
       messages: (id) => chats[id] ?? [],
       item: (id) => items.get(id),
@@ -132,14 +133,25 @@ describe('AsksService', () => {
     expect(a.note({ sessionId: 'tl', text: 'x', projectId: 'p9' }).row.projectId).toBe(P1);
   });
 
-  it('Off answers empty, refuses writes and deletes nothing', () => {
+  it('IDX-1646 Off: the tools still read and write the asks and decisions, nothing is deleted', () => {
     const a = make();
     a.note({ sessionId: 'tl' });
     allowed = false;
-    expect(a.list({ sessionId: 'tl' })).toEqual({ rows: [], answeredCount: 0, droppedCount: 0 });
-    expect(() => a.note({ sessionId: 'tl', text: 'x' })).toThrow(/switched off/);
+    expect(a.list({ sessionId: 'tl' }).rows).toHaveLength(1); // the owner's open items stay readable
+    expect(a.note({ sessionId: 'tl', text: 'y' }).row.text).toBeTruthy();
+    expect(a.decisionNote({ sessionId: 'tl', text: 'Ship on Mondays', who: 'person_said' }).text).toBe('Ship on Mondays');
+    expect(a.decisionsList({ sessionId: 'tl' }).project).toHaveLength(1);
     allowed = true;
-    expect(a.list({ sessionId: 'tl' }).rows).toHaveLength(1);
+    expect(a.list({ sessionId: 'tl' }).rows.length).toBeGreaterThan(0);
+  });
+
+  it('IDX-1646: an ordinary chat keeps asks under its own project, with the switch Off; a chat with no scope is refused', () => {
+    const a = make();
+    allowed = false;
+    chats.w1 = [msg('w1u', 'user', 'Check the logs', 12)];
+    expect(a.note({ sessionId: 'w1' }).row).toMatchObject({ text: 'Check the logs', projectId: P1 });
+    expect(a.list({ sessionId: 'w1' }).rows).toHaveLength(1);
+    expect(() => a.list({ sessionId: 'w2' })).toThrow(/keeps a list of asks/);
   });
 
   it('Undo of a new ask removes it', () => {

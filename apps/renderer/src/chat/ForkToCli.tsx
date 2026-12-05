@@ -16,10 +16,16 @@ import { Button, Dialog, Radio, RadioGroup, Select, toast } from '../ui';
  * account with the pack in the message box. Nothing is created or sent until Enter (ticket 423 draft rule); the first send links the new
  * chat and this one both ways. Claude to Claude offers the native Fork instead (the whole history).
  */
-export const useForkTo = create<{ sessionId: string | null; open(sessionId: string): void; close(): void }>((set) => ({
+/**
+ * Ticket 1660: `open(id, { handoff: true, profileId })` is the account-switch confirm's cheaper path: the pack hand-off even for a Claude
+ * target (a fresh chat with the recorded summary, not the whole history), with that account picked.
+ */
+export const useForkTo = create<{ sessionId: string | null; handoff: boolean; profileId: string | null; open(sessionId: string, opts?: { handoff?: boolean; profileId?: string }): void; close(): void }>((set) => ({
   sessionId: null,
-  open: (sessionId) => set({ sessionId }),
-  close: () => set({ sessionId: null }),
+  handoff: false,
+  profileId: null,
+  open: (sessionId, opts) => set({ sessionId, handoff: opts?.handoff === true, profileId: opts?.profileId ?? null }),
+  close: () => set({ sessionId: null, handoff: false, profileId: null }),
 }));
 
 /** The accounts a chat can be handed to: every chat-view account (Antigravity runs only in a terminal: no box to put a pack in). */
@@ -50,6 +56,8 @@ export async function startFork(client: { call: (m: 'context.pack', p: { chatId:
 export function ForkToCli() {
   const sessionId = useForkTo((s) => s.sessionId);
   const close = useForkTo((s) => s.close);
+  const handoff = useForkTo((s) => s.handoff);
+  const preferred = useForkTo((s) => s.profileId);
   const client = useClient();
   const actions = useActions();
   const sa = useSessionActions();
@@ -66,7 +74,7 @@ export function ForkToCli() {
   // The first account of another CLI is picked by default; the dialog opens fresh each time.
   useEffect(() => {
     if (!sessionId || !parent) return;
-    const other = targets.find((p) => p.provider !== parent.kind) ?? targets[0];
+    const other = (preferred ? targets.find((p) => p.id === preferred) : undefined) ?? targets.find((p) => p.provider !== parent.kind) ?? targets[0];
     setProfileId(other?.id ?? null); setModel(''); setBusy(false);
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -76,7 +84,7 @@ export function ForkToCli() {
     return () => { live = false; };
   }, [client, profileId]);
   const target = targets.find((p) => p.id === profileId);
-  const native = parent?.kind === 'claude' && target?.provider === 'claude';
+  const native = !handoff && parent?.kind === 'claude' && target?.provider === 'claude';
   const done = (): void => { setBusy(false); close(); };
   const go = async (): Promise<void> => {
     if (!sessionId || !target) return;

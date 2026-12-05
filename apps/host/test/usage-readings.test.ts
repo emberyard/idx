@@ -138,6 +138,33 @@ describe('AccountService readings (IDX-747)', () => {
     expect(fresh.windows).toEqual([]);
     expect(r.samples.list()).toHaveLength(1); // a failure writes no sample
   });
+  it('ticket 1647: a reading whose reset time differs replaces a chat event\'s figure for that window (never kept beside it)', () => {
+    const event = mergeRateLimit(undefined, 'a', { unifiedWindows: { seven_day: { utilization: 0.98, resetsAt: (T0 + 3_600_000) / 1000 } } }, T0)!;
+    const reading = mergeRateLimit(event, 'a', { unifiedWindows: { seven_day: { utilization: 0.67, resetsAt: (T0 + 5 * 86_400_000) / 1000 } } }, T0 + 60_000)!;
+    expect(reading.windows.find((w) => w.id === 'seven_day')).toMatchObject({ percent: 67, resetsAt: T0 + 5 * 86_400_000 });
+  });
+
+  it('ticket 1648: a reading drops a window it does not report when a chat event wrote it earlier (the other account\'s weekly figure), and replaces the ones it does', () => {
+    const DAY = 86_400_000;
+    // Account B's weekly window (100% used, resets in 2.5 h) was saved under account A by a mis-attributed chat event.
+    const poisoned = mergeRateLimit(undefined, 'a', { status: 'rejected', rateLimitType: 'seven_day', utilization: 1, resetsAt: (T0 + 2.5 * 3_600_000) / 1000 }, T0 - 600_000)!;
+    expect(poisoned.windows.find((w) => w.id === 'seven_day')).toMatchObject({ status: 'rejected' });
+    // A's own reading: this week 57% (extra-usage window) and Fable 58%, resets Sunday; it carries no `seven_day`.
+    const reading = mergeRateLimit(poisoned, 'a', { unifiedWindows: {
+      seven_day_overage_included: { utilization: 0.57, resetsAt: (T0 + 3 * DAY) / 1000 },
+      seven_day_model_fable: { utilization: 0.58, resetsAt: (T0 + 3 * DAY) / 1000 },
+    } }, T0, { reading: true })!;
+    expect(reading.windows.map((w) => w.id).sort()).toEqual(['seven_day_model_fable', 'seven_day_overage_included']);
+    expect(reading.status).toBeUndefined();
+    expect(reading.windows.every((w) => w.status === undefined)).toBe(true);
+    // A reading that does report `seven_day` replaces it whole, even with no reset time of its own: nothing of B's carries over.
+    const again = mergeRateLimit(poisoned, 'a', { unifiedWindows: { seven_day: { utilization: 0.69 } } }, T0, { reading: true })!;
+    expect(again.windows.find((w) => w.id === 'seven_day')).toEqual({ id: 'seven_day', percent: 69, at: T0 });
+    // A chat event (not a reading) never drops what it does not mention.
+    const event = mergeRateLimit(poisoned, 'a', { unifiedWindows: { five_hour: { utilization: 0.1 } } }, T0)!;
+    expect(event.windows.map((w) => w.id).sort()).toEqual(['five_hour', 'seven_day']);
+  });
+
   it('mergeRateLimit carries the check across a later event merge', () => {
     const prev = { accountId: 'a1', windows: [], updatedAt: T0, check: { at: T0, source: 'sdk-usage' as const, basis: 'measured' as const, ok: true } };
     expect(mergeRateLimit(prev, 'a1', { status: 'allowed', rateLimitType: 'five_hour', utilization: 0.1 }, T0)?.check).toEqual(prev.check);

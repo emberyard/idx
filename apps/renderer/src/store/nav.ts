@@ -53,8 +53,12 @@ export const effectiveProjectSort = (nav: Pick<NavState, 'projectSort' | 'order'
 /** ticket 653: `fallback` is Settings ▸ Sidebar chats ▸ Chat order (prefs.chatOrder), used while this window has not picked its own. */
 /** ticket 737 (Simpler layout): "Your turn first" is gone; a stored `turn` choice is kept but reads as Latest activity. */
 const unturn = (s: ChatListSort): ChatListSort => (s === 'turn' ? CHAT_LIST.defaultSort : s);
-export const effectiveChatSort = (nav: Pick<NavState, 'chatSort' | 'order'>, bucket: string, fallback: ChatListSort | null = null): ChatListSort =>
-  unturn(nav.chatSort ?? ((nav.order.chats[bucket]?.length ?? 0) > 0 ? 'manual' : fallback ?? CHAT_LIST.defaultSort));
+/**
+ * ticket 1650: `manual` is no longer a chat sort a person can choose: a stored `chatSort: 'manual'` (or none) reads as the default, and a hand-set order of unpinned chats is never read.
+ * The list is always by the chosen sort; Pin is the only hand control (pinned chats keep the order they were moved into).
+ */
+const plain = (s: ChatListSort | null, fallback: ChatListSort | null): ChatListSort => (s === null || s === 'manual' ? unturn(fallback ?? CHAT_LIST.defaultSort) : unturn(s));
+export const effectiveChatSort = (nav: Pick<NavState, 'chatSort' | 'order'>, _bucket: string, fallback: ChatListSort | null = null): ChatListSort => plain(nav.chatSort, fallback);
 /** ticket 563: the chat order to show as chosen in a menu (no list in mind): the one chosen, else manual once any list was moved by hand, else recent. */
 export const chatSortChoice = (nav: Pick<NavState, 'chatSort' | 'order'>, fallback: ChatListSort | null = null): ChatListSort =>
-  unturn(nav.chatSort ?? (Object.values(nav.order.chats).some((l) => l.length > 0) ? 'manual' : fallback ?? CHAT_LIST.defaultSort));
+  plain(nav.chatSort, fallback);

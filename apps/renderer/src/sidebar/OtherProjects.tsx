@@ -17,6 +17,7 @@ import { reorderKeys } from './reorder';
 import { ParkOldChats } from './ParkOldChats';
 import { sectionOps } from './sections';
 import { sharedProjectOrder } from './projectOrder';
+import { useIdleSystem } from './useIdleHide';
 import { SectionFold } from './SectionFold';
 import { useSectionOpen } from './columnSections';
 import { useNeedsYouList } from '../store/attention';
@@ -60,6 +61,11 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
   const anyProject = useIdx((s) => Object.values(s.projects).some(isListedProject));
   const anyWorking = useIdx((s) => Object.values(s.sessions).some((x) => x.status === 'working' && !x.archived));
   const closed = useClosedRunning(here, labelled ? null : currentId);
+  // ticket 1571: a project with no chat activity for a while (and nothing running, waiting or open in it) folds into one closed group at the bottom of the list.
+  const idleSystem = useIdleSystem(now);
+  const quietIds = idleSystem.quiet(active);
+  const loud = active.filter((p) => !quietIds.has(p.id));
+  const quiet = active.filter((p) => quietIds.has(p.id));
   // Design v5: the project holding the chat on screen is open (a deliberate fold of it holds until another chat comes to the front).
   const frontProject = useIdx((s) => (s.activeProjectId && ordered.includes(s.activeProjectId) ? s.activeProjectId : null));
   const frontChat = useIdx((s) => (frontProject ? selectActiveSessionId(s) : null));
@@ -78,10 +84,18 @@ export function OtherProjects({ currentId, labelled = false }: { currentId: stri
           {pinned.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.pinnedProjects, visible: pinnedIds }} />)}
         </ul>
       ) : null}
-      {active.length > 0 ? (
+      {loud.length > 0 ? (
         <ul aria-label={label} className="flex flex-col gap-0">
-          {active.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
+          {loud.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
         </ul>
+      ) : null}
+      {quiet.length > 0 ? (
+        <Fold defaultOpen={false} data-testid="quiet-projects" title={CHAT_LIST.copy.quietHint} headerClassName={cn(LABEL_PAD, 'type-meta text-sidebar-subtle-foreground hover:text-sidebar-foreground')}
+          label={<span data-quiet-count={quiet.length}>{CHAT_LIST.copy.quietGroup(quiet.length)}</span>}>
+          <ul aria-label={CHAT_LIST.copy.quietGroup(quiet.length)} className="flex flex-col gap-0">
+            {quiet.map((p) => <ProjectRow key={p.id} project={p} now={now} reorder={{ list: reorderKeys.activeProjects, visible: active.map((a) => a.id) }} />)}
+          </ul>
+        </Fold>
       ) : null}
       {/* ticket 817: with a project in front, an empty Other projects list says nothing (Projects above and ⌘P open more); with none, it says how to open one. */}
       {/* ticket 1259: the empty note says what will appear and offers the way to make it appear (Projects), not only a how-to sentence. */}
@@ -173,11 +187,10 @@ function HeaderActions({ ids = [], expandedCount = 0, sort }: { ids?: string[]; 
     // ticket 383: two choices only; the order is one per window, the tab strip follows it.
     { kind: 'item', id: 'sort-recent', label: SIDEBAR_NAV.copy.sortRecent, icon: Clock, checked: sort === 'recent', onSelect: () => actions.setNav({ projectSort: 'recent' }) },
     { kind: 'item', id: 'sort-manual', label: SIDEBAR_NAV.copy.sortManual, icon: GripVertical, checked: sort === 'manual', onSelect: () => actions.setNav({ projectSort: 'manual' }) },
-    // ticket 563: the same choices for the chats under every project and under Chats; moving a chat by hand switches to Manual.
+    // ticket 563: the same choices for the chats under every project and under Chats. ticket 1650: no Manual for chats; Pin is the only hand control.
     // ticket 617: Newest first (creation time) is the default: no row ever moves. Recent first and Your turn first are opt-in.
     { kind: 'item', id: 'chat-sort-created', label: CHAT_LIST.copy.sortCreated, icon: ListStart, checked: chatSort === 'created', onSelect: () => actions.setNav({ chatSort: 'created' }) },
     { kind: 'item', id: 'chat-sort-recent', label: CHAT_LIST.copy.sortRecent, icon: Clock, checked: chatSort === 'recent', onSelect: () => actions.setNav({ chatSort: 'recent' }) },
-    { kind: 'item', id: 'chat-sort-manual', label: CHAT_LIST.copy.sortManual, icon: GripVertical, checked: chatSort === 'manual', onSelect: () => actions.setNav({ chatSort: 'manual' }) },
     // ticket 737 (Simpler layout): no "Your turn first": Needs you lists those chats; a stored choice reads as Latest activity (effectiveChatSort).
     ...(simpler ? [] : [{ kind: 'item', id: 'chat-sort-turn', label: CHAT_LIST.copy.sortTurn, icon: Bell, checked: chatSort === 'turn', onSelect: () => actions.setNav({ chatSort: 'turn' }) } satisfies MenuEntry]),
     { kind: 'separator', id: 'sep-sort' },

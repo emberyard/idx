@@ -34,6 +34,14 @@ const codeModeEnv = (on: boolean): { env?: Record<string, string> } => (on ? { e
  * (or no account change) pass through.
  */
 export function withAccountEnv(line: string, unset: readonly string[], assign: Record<string, string>): string {
+  // IDX-1667: a Claude line (`[NAME='v' ]command claude …`) is typed into the login shell, whose rc files run after the PTY env was set and
+  // can re-export CLAUDE_CONFIG_DIR. The account's own vars go in front of the command (and removed ones are unset first), so the CLI
+  // always signs in as the chat's account and writes its transcript under that account's folder.
+  if (/^(?:[A-Z][A-Z0-9_]*='[^']*' )*command claude(?: |$)/.test(line)) {
+    const sets = Object.entries(assign).filter(([k]) => /^[A-Z][A-Z0-9_]*$/.test(k)).map(([k, v]) => `${k}=${shellQuote(v)} `).join('')
+    const drops = unset.filter((k) => /^[A-Z][A-Z0-9_]*$/.test(k))
+    return `${drops.length > 0 ? `unset ${drops.join(' ')}; ` : ''}${sets}${line}`
+  }
   const prefix = 'exec command '
   if (!line.startsWith(prefix) || line.startsWith(`${prefix}${shellQuote('/usr/bin/env')}`)) return line
   const flags = [...unset.flatMap((k) => ['-u', k]), ...Object.entries(assign).map(([k, v]) => `${k}=${v}`)]
@@ -122,7 +130,7 @@ export async function planLaunch(p: TerminalOpenParams, deps: LaunchDeps, termin
       return {
         cwd: t.cwd, profileId: t.profileId ?? p.profileId,
         // IDX-115: a chat with nothing said yet starts its conversation under the id IDX picked.
-        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.fresh && t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...codeModeEnv(t.codeMode === true), ...chromeFlag(deps), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
+        launchLine: buildClaudeLaunchCommand({ ...(t.fresh ? { sessionId: t.providerSessionId } : { resumeId: t.providerSessionId }), remoteControl: launch.remoteControl, settingsPath, ...(t.permissionMode ? { permissionMode: CLAUDE_TERMINAL_MODE[t.permissionMode] } : {}), ...(t.model ? { model: t.model } : {}), ...(t.fresh && t.effort ? { effort: t.effort } : {}), ...codeModeEnv(t.codeMode === true), ...chromeFlag(deps), ...mcp(await deps.claudeMcpConfig?.(t.profileId ?? p.profileId)) }),
         captureClaude: false,
       }
     }

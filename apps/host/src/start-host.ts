@@ -952,6 +952,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         if (u) deps.broadcast('account.usage', u);
         void onAccountAnswered(profileId);
       },
+      refused: (profileId, reason) => { deps.broadcast('account.usage', accounts.recordRefused(profileId, reason)); },
       account: (profileId, info) => { accounts.recordAccountInfo(profileId, info); },
       models: (profileId, list, source, modes) => { accounts.recordModels(profileId, list, source, modes); },
     },
@@ -1353,7 +1354,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // IDX-1591 / IDX-1608: the asks list and decisions note of the coordinator chats, and their fresh starts. Rules only; the coordinator writes through its tools.
   const asks = new AsksService({
     db, now, allowed: () => labs.allows(MASTER_CHAT.labId),
-    scopeOf: (id) => master.scopeOf(id),
+    // IDX-1646: the asks and decisions tools answer for any chat whatever the Labs switch says; the switch gates only what runs by itself (the fresh brief).
+    scopeOf: (id) => master.storedScopeOf(id),
+    ordinaryScopeOf: (id) => snoozeStore.getSession(id)?.projectId ?? null,
     projectName: (id) => projects.get(id).name,
     messages: (id, limit) => { try { return sessions.messages(id, { limit }).messages; } catch { return []; } },
     item: (id) => {
@@ -1480,6 +1483,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       confirm: (projectId) => { safety.set({ bypassConfirmed: { [projectId]: true } }); },
       projectOf: (sessionId) => { try { return sessions.get(sessionId).projectId; } catch { return null; } },
     },
+    terminalChat: (sessionId) => sessions.terminalFacts(sessionId), // IDX-1662
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
@@ -1674,6 +1678,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
+    acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
   });
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).
   if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });

@@ -1,4 +1,4 @@
-import { createReadStream, realpathSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -88,4 +88,30 @@ export async function transcriptPermissionMode(configDir: string, cwd: string, p
     stream.destroy();
   }
   return last;
+}
+
+/**
+ * IDX-1667: the Agent SDK's session readers take no config folder: they read `CLAUDE_CONFIG_DIR` (else ~/.claude) of the host process
+ * at the moment of the call (resolved before the call's first await). These fns run each call with that variable set to `configDir`
+ * and put it back before any await, so nothing else in the host ever sees the changed value. Read-only.
+ */
+export function scopedSessionFns<T extends object>(base: T, configDir: string): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, fn] of Object.entries(base)) {
+    if (typeof fn !== 'function') continue;
+    out[k] = (...args: unknown[]) => {
+      const had = Object.prototype.hasOwnProperty.call(process.env, 'CLAUDE_CONFIG_DIR');
+      const prev = process.env.CLAUDE_CONFIG_DIR;
+      process.env.CLAUDE_CONFIG_DIR = configDir;
+      try { return (fn as (...a: unknown[]) => unknown)(...args); } finally {
+        if (had) process.env.CLAUDE_CONFIG_DIR = prev; else delete process.env.CLAUDE_CONFIG_DIR;
+      }
+    };
+  }
+  return out as T;
+}
+
+/** IDX-1667: the first of `dirs` (the chat's own account first) that holds `<id>.jsonl` for this folder, or undefined. Read-only. */
+export function findTranscriptDir(dirs: readonly string[], cwd: string, providerSessionId: string): string | undefined {
+  return dirs.find((d) => existsSync(transcriptFilePath(d, cwd, providerSessionId)));
 }

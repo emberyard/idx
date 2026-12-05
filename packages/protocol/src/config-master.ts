@@ -114,8 +114,8 @@ export const MASTER_CHAT = {
    * alerts stay behind the person's switch as for any chat. A switch the person set (on or off) always wins, and `chatText` (titles) is never
    * overridden. Groups touched: `chats` (idx_chat_send, idx_chat_create), `orchestrate` (worker and work tools), `read` (default On anyway).
    */
-  /** ticket 1628: the tools that exist only for the coordinators and the work list. With Labs `master.chat` Off they are not offered and refuse a call (the rest of `toolNames` are ordinary tools). */
-  offTools: ['idx_work_list', 'idx_work_find', 'idx_work_add', 'idx_work_update', 'idx_ask_note', 'idx_ask_update', 'idx_asks_list', 'idx_decision_note', 'idx_team_lead'] as readonly string[],
+  /** ticket 1628, IDX-1646: the one tool that makes a coordinator chat. With Labs `master.chat` Off it is not offered and refuses a call; the work, asks and decisions tools work for any chat. */
+  offTools: ['idx_team_lead'] as readonly string[],
   toolNames: [
     'idx_chat_send', 'idx_chat_create',
     'idx_worker_start', 'idx_worker_note', 'idx_worker_stop', 'idx_worker_set', 'idx_worker_review', 'idx_workers', 'idx_my_attachments',

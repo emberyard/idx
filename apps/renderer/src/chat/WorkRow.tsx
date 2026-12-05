@@ -92,6 +92,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
   const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
   const level = useDetailLevelInForce();
+  // ticket 1656: thoughts listed beside the steps are counted apart, so "3 steps" is never over six rows.
+  const thoughts = steps > 0 && !hidesThinking(level) ? item.entries.filter((e) => e.kind === 'thinking').length : 0;
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
   const modelLabel = useTurnModelLabel(item.usage);
@@ -115,6 +117,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const verbLine = !item.live && !thoughtOnly && steps > 0 ? workVerbLine({ ...verbs, changed: files }) : '';
   const lines = useMemo(() => (verbLine ? editedLines(item.entries) : null), [verbLine, item.entries]);
   if (empty && item.live && !exp) return null;
+  // ticket 1643: a live run with no tool step yet (only a thought) has no label to show: a fold with a bare chevron says nothing. The live line says Thinking.
+  if (item.live && steps === 0 && files === 0 && !exp) return null;
   const usageTitle = item.usage && !item.live ? usageLine(item.usage, { metered, modelLabel }) : '';
   const expectedTitle = exp ? (exp.live ? TURN_ACTUALS.expected.titleLive(exp.label) : TURN_ACTUALS.expected.title(exp.label, formatDuration(exp.actualMs), exp.over)) : '';
   // v5: a running block never names its step: the one running line at the foot of the thread says it. The dot between parts: none before the first.
@@ -159,6 +163,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
             {item.live ? null : lead}
             {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
             {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
+            {thoughts > 0 ? <span data-thought-count>{`${sep(steps > 0)}${WORK_ROW.thoughts(thoughts)}`}</span> : null}
             {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
             {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
             {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}

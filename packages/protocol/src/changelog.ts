@@ -216,6 +216,43 @@ export function fragmentProblems(items: readonly { key: string; fragment: unknow
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    version: '0.1.97', date: '2026-12-05',
+    headlines: [
+      'Plan limits are counted for the right account, and a limit on one model offers to continue on another.',
+      'A working chat always says what it is doing, and the sidebar keeps recent chats first.',
+    ],
+    new: [
+      'When one model reaches its limit, the chat offers Continue on another model of the same account. One click sets the model and sends Continue; it never happens by itself.',
+      'The phone can send to and read a chat that is open as a Claude terminal.',
+      'Any chat can start, message and stop other chats. The CEO and Team Lead rows are off in every build; a choice you made in Settings > Labs is kept.',
+      'Old messages that were not sent fold into one line above the last turn, and a not-sent message can be discarded.',
+    ],
+    improved: [
+      'A working chat always shows what it is doing, and names a helper or background job that still runs after the reply ends.',
+      'A running command shows its newest output when the agent streams it, else says when the output arrives. Finished commands get useful names.',
+      'Chat lists follow latest activity. Pin is the only way to hold a chat in place. Idle chats and quiet projects move out of the sidebar and stay in All chats.',
+      'Switching a chat to another Claude account warns that the first reply rereads the whole chat, and can hand off to a fresh chat instead.',
+      'An account that cannot use its plan shows as Not usable, with the agent\'s own words.',
+      'The update card and the quit guard count helpers and background jobs that still run.',
+      'Chats cut off by restarts carry on once the app has stayed up, and the restart note names unfinished helpers and jobs.',
+      'Fewer questions from the default working rules, no false warning for read-only commands, and a calm note when your own rule pauses a step.',
+      'The model chip names the model that really ran when it differs from the one asked for.',
+    ],
+    fixed: [
+      'A plan limit report was sometimes saved under the wrong account after a switch. Each account is now marked at its limit only by its own reports.',
+      'A message sent after a failed turn no longer fails with "the chat is running".',
+      'A restored terminal chat resumes on its own account and keeps the model it ran.',
+      'Every Claude terminal chat now starts under its own account, and the chat view finds its conversation in whichever account folder holds it.',
+      'Links in a terminal open without a warning box and follow your link settings, and the bottom rows of a terminal are never cut off.',
+      'Start-up hook output is one quiet row, never raw tags. The "New since you left" line shows once.',
+      'A very busy app no longer pauses its background service while it looks for merged work.',
+    ],
+    behind: [
+      'The live window checks are switched off for now; type checks, unit tests and the build still run before every release.',
+    ],
+    switches: ['CEO and Team Lead'],
+  },
+  {
     version: '0.1.96', date: '2026-12-03',
     headlines: [
       'A new Home page, Activity in three tabs (Usage, Limits, Time) and one sidebar for chats and projects.',

@@ -142,3 +142,27 @@ export function restartAbility(s: Pick<Session, 'kind' | 'handoff'>, o: { antigr
   if (s.handoff) return s.kind === 'claude' ? { resume: true, type: true } : { resume: true, type: false, held: 'terminal' };
   return { resume: true, type: true };
 }
+
+/** IDX-1644: a helper or background job of a chat, kept so a restart can name what it cut off. Name and time only. */
+export interface CutTask { name: string; kind: 'helper' | 'job'; startedAt: number | null }
+
+export function parseCutTasks(raw: string | undefined): CutTask[] {
+  if (!raw) return [];
+  try {
+    const v = JSON.parse(raw) as unknown;
+    if (!Array.isArray(v)) return [];
+    return v.filter((x): x is CutTask => typeof x === 'object' && x !== null && typeof (x as CutTask).name === 'string' && ((x as CutTask).kind === 'helper' || (x as CutTask).kind === 'job'));
+  } catch { return []; }
+}
+
+/** The restart note, with one short block naming the helpers and jobs a restart cut off. No tasks: the note is unchanged. */
+export function restartNoteFor(cut: readonly CutTask[]): string {
+  if (cut.length === 0) return RESTART_RESUME.note;
+  const { maxNames, nameChars } = RESTART_RESUME.cutTasks;
+  const names = cut.slice(0, maxNames).map((t) => t.name.replace(/\s+/g, ' ').trim().slice(0, nameChars)).filter((n) => n !== '');
+  if (names.length === 0) return RESTART_RESUME.note;
+  return `${RESTART_RESUME.note} ${RESTART_RESUME.cutTasks.block(names, cut.length - names.length)}`;
+}
+
+/** IDX-1644: whether a chat held for this reason becomes a Needs you item (everything except switched off, stopped by you, or waiting for a limit reset). */
+export const heldNeedsYou = (held: RestartHeld | undefined): held is RestartHeld => held !== undefined && !RESTART_RESUME.needsYouSkip.includes(held);

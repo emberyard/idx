@@ -1105,7 +1105,7 @@ export class CliBridge {
       // The newest rows tell what it is doing and whether a usage limit stopped it (read only for chats that could be either).
       const recent = working || x.status === 'error' || x.status === 'idle' || x.status === 'done'
         ? (await rpc('session.messages', { id: x.id, limit: L.swarmScanRows }).catch(() => ({ messages: [] }))).messages : [];
-      const limitAt = x.status !== 'working' ? limitOf(recent, now) : null;
+      const limitAt = x.status !== 'working' ? limitOf(recent, now, x.profileId) : null;
       const state = need ? 'needs_you' : working ? 'working' : limitAt !== null ? 'limit' : x.status === 'error' ? 'failed' : 'idle';
       if (typeof a.state === 'string' && a.state !== state) continue;
       const A = ORCH_MCP.activity;
@@ -1679,9 +1679,9 @@ export class CliBridge {
 
   // ── IDX-1591 / IDX-1608: asks and decisions ───────────────────────────────────────────────────────────────────────────────────
 
-  /** Only a verified CEO or Team Lead chat keeps asks and decisions; any other caller is refused. */
+  /** IDX-1646: any verified chat keeps asks and decisions (a coordinator under its own scope, others under their project); an unknown caller is refused. */
   private coordinator(caller: string | undefined): string {
-    if (!caller || !this.d.masterOf?.(caller)) throw new ControlError('not_allowed', MASTER_CHAT.asks.copy.notCoordinator);
+    if (!caller) throw new ControlError('not_verified', ORCH_MCP.notVerified);
     return caller;
   }
 

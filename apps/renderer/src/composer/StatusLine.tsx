@@ -1,7 +1,8 @@
 import { STEP_ROWS } from '#config';
 import { Layers } from 'lucide-react';
 import { openWork } from '../agentruns/agentsMemory';
-import { hasRosterWork, rosterLine } from '../agentruns/roster';
+import { hasRosterWork, idleBehindLine, rosterLine } from '../agentruns/roster';
+import { useIdx } from '../store/context';
 import { useChatRoster } from '../agentruns/useRoster';
 import { usePaneCommands } from '../panel/RightPanel';
 import { Button } from '../ui';
@@ -14,15 +15,18 @@ import { RosterLine } from '../agentruns/AgentsRoster';
  * runs and nothing needs the person. The plan-limit warning is the account chip's own amber text, not a line here.
  */
 export function StatusLine({ sessionId }: { sessionId: string }) {
-  const { counts } = useChatRoster(sessionId);
+  const { counts, entries, extraHelper } = useChatRoster(sessionId);
+  const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const panes = usePaneCommands();
   if (!hasRosterWork(counts)) return null;
-  const label = rosterLine(counts);
+  // ticket 1643: the reply has ended but work still runs behind the chat (and nothing needs the person): say what, in words, calmly.
+  const behind = !working && counts.needs === 0 ? idleBehindLine(entries, counts, extraHelper) : null;
+  const label = behind ?? rosterLine(counts);
   const open = () => openWork({ openPanel: (t) => panes.open(t) }, sessionId);
   return (
     <div role="status" data-testid="status-line" aria-label={label} className="mb-1 flex w-full min-w-0 items-center gap-2 rounded-lg bg-muted px-3 py-1.5 type-meta text-muted-foreground">
       <Layers aria-hidden className="size-icon-sm shrink-0" />
-      <RosterLine counts={counts} className="min-w-0 flex-1 truncate" />
+      {behind ? <span data-roster-line data-behind className="min-w-0 flex-1 truncate">{behind}</span> : <RosterLine counts={counts} className="min-w-0 flex-1 truncate" />}
       <Button look="text" variant="quiet" size="sm" data-status-open aria-label={STEP_ROWS.status.openLabel} onClick={open} className="shrink-0">{STEP_ROWS.status.open}</Button>
     </div>
   );

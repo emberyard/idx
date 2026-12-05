@@ -80,6 +80,17 @@ export function visibleOutgoing(list: readonly Outgoing[] | undefined, messages:
 }
 
 /**
+ * Ticket 1659: a failed copy is old once the chat has a user or assistant row stamped after it was sent: the chat moved on without it.
+ * Old copies fold into one line above the last turn; the rest (sending ones, fresh failures) stay at the bottom.
+ */
+export function splitStale(shown: readonly Outgoing[], messages: readonly Message[]): { stale: readonly Outgoing[]; fresh: readonly Outgoing[] } {
+  const newest = messages.reduce((t, m) => (m.role === 'user' || m.role === 'assistant') && m.ts > t ? m.ts : t, 0);
+  const stale = shown.filter((o) => o.state === 'failed' && newest > o.at);
+  if (stale.length === 0) return { stale: NO_OUTGOING, fresh: shown };
+  return { stale, fresh: shown.filter((o) => !stale.includes(o)) };
+}
+
+/**
  * A bubble that did not go survives a reload or a quit (nothing typed is ever silently lost): the failed ones are kept per window in
  * local storage and come back as they were. A sending one is the host's business by then (it either has the row or it failed).
  */

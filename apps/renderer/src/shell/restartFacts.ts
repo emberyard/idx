@@ -1,3 +1,4 @@
+import { restartCuts, type RunList } from '@idx/protocol/run-watch';
 import type { Message } from '../host/rpc';
 import type { IdxState } from '../store/store';
 import { chatTasks } from '../chat/timeline';
@@ -39,4 +40,16 @@ export function restartFacts(s: Pick<IdxState, 'sessions' | 'messages' | 'live'>
     if (s.live[x.id] === true) { const m = s.messages[x.id]; if (m) jobsStop += stoppingJobs(m); }
   }
   return { working, waiting, jobsStop };
+}
+
+/**
+ * ticket 1644: live helpers (sub-agents) and background jobs from the host's one running list: what a restart cuts even when no chat is mid-turn.
+ * `null` = the list has not answered yet or failed: never read as "nothing is running". A Run watch switched Off lists nothing: 0, and the job
+ * count the window derives from its own messages stays as the fallback.
+ */
+export interface RunCuts { helpers: number; jobs: number }
+export function runCuts(list: RunList | null): RunCuts | null {
+  if (list === null) return null;
+  if (!list.enabled) return { helpers: 0, jobs: 0 };
+  return restartCuts(list.items).reduce<RunCuts>((a, c) => ({ helpers: a.helpers + c.helpers, jobs: a.jobs + c.jobs }), { helpers: 0, jobs: 0 });
 }

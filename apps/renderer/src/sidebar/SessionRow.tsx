@@ -93,7 +93,7 @@ export function sessionRowEntries(a: {
  * `reorder` (ticket 298): the group this row sits in and the group as shown; without it the row is not movable (Home, search results).
  * `nested`: under a project row (its glyph lines up under the project's icon).
  */
-export function SessionRow({ session, active: activeIn, slim = false, nested = false, leaf = false, now, onSelect, reorder, place }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; /** ticket 1329: a row already listed under its lead; it has no rows under it. */ leaf?: boolean; now: number; onSelect: () => void; reorder?: RowReorder; /** ticket 1264: the chat's project, quiet at the right (a row out of its project group: Pinned). */ place?: string | undefined }) {
+export function SessionRow({ session, active: activeIn, slim = false, nested = false, leaf = false, now, onSelect, reorder, place }: { session: Session; active: boolean; slim?: boolean; nested?: boolean; /** ticket 1329: a row already listed under its lead; it has no rows under it. */ leaf?: boolean; now: number; onSelect: () => void; reorder?: RowReorder | undefined; /** ticket 1264: the chat's project, quiet at the right (a row out of its project group: Pinned). */ place?: string | undefined }) {
   // The same open chat can also sit in Needs you. Both rows may look selected; only the Needs you row is current.
   // ticket 1259: on Inbox, Projects, Activity or Settings the nav row is the selection; no chat row stays selected under it.
   const onChat = useIdx((s) => s.view === 'chat');

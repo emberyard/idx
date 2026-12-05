@@ -120,6 +120,20 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
     expect(notices(run([sys('informational', { content: 'Something else', level: 'notice' })], m))).toHaveLength(1);
   });
 
+  it('ticket 1651: "SessionStart:compact says: <persisted-output>" is one quiet hook row, never raw tags', () => {
+    const evs = notices(run([sys('informational', { content: 'SessionStart:compact says: <persisted-output>\n</persisted-output>', level: 'notice' })]));
+    expect(evs).toHaveLength(1);
+    expect(evs[0]!.deferred).toBe(true);
+    expect(evs[0]!.part).toMatchObject({ kind: 'hook', tone: 'info', title: 'SessionStart:compact hook' });
+    expect(JSON.stringify(evs[0]!.part)).not.toContain('<persisted-output>');
+  });
+
+  it('ticket 1651: a hook line with real text is a hook row titled by its first line (heading mark and tags removed)', () => {
+    const evs = notices(run([sys('informational', { content: 'SessionStart:startup says: # [proj/main] recent context, 2026-01-02\n<persisted-output>notes</persisted-output>', level: 'notice' })]));
+    expect(evs[0]!.part).toMatchObject({ kind: 'hook', title: '[proj/main] recent context, 2026-01-02' });
+    expect(evs[0]!.part.detail).not.toContain('<');
+  });
+
   it('drops terminal colour codes from hook text', () => {
     const evs = run([sys('hook_response', { hook_id: 'h2', hook_name: 'SessionStart:startup', hook_event: 'SessionStart', output: JSON.stringify({ systemMessage: '\u001b[1m\u001b[36m[proj] recent context\u001b[0m' }), stdout: '', stderr: '', exit_code: 0, outcome: 'success' })]);
     expect(notices(evs)[0]!.part.title).toBe('[proj] recent context');

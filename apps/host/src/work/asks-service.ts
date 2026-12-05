@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { RpcError, RpcErrorCode } from '@idx/protocol/rpc';
-import { MASTER_CHAT as M } from '@idx/protocol/config-master';
 import { MASTER_ASKS as A, MASTER_DECISIONS as D, type AskState } from '@idx/protocol/config-master-memory';
 import type { AskRow, DecisionRow, MethodParams, Message } from '@idx/protocol/schemas';
 import type { Db } from '../db/database.js';
@@ -8,7 +7,7 @@ import type { Db } from '../db/database.js';
 /**
  * IDX-1591 (asks list) and IDX-1608 (decisions note): rows the COORDINATOR writes through its tools (or the person from the window). The app parses nothing and
  * makes no model call. The one text kept is the person's own words, clipped; their whole message is already stored in the chat, and a row links to it.
- * Tables `asks` and `decision_notes` (additive, no foreign keys). Off (Labs `master.chat`) answers empty and refuses writes; no row is deleted.
+ * Tables `asks` and `decision_notes` (additive, no foreign keys). IDX-1646: the tools answer for any chat whatever Labs `master.chat` says; no row is deleted.
  */
 export interface AsksDeps {
   db: Db;
@@ -16,6 +15,8 @@ export interface AsksDeps {
   allowed: () => boolean;
   /** The chat's coordinator scope: a project id, the all-projects key, or null when it is not a coordinator chat. */
   scopeOf: (sessionId: string) => string | null;
+  /** IDX-1646: the scope of a chat that is not a coordinator: its project id, or the all-projects key; null when the chat is unknown. */
+  ordinaryScopeOf?: (sessionId: string) => string | null;
   projectName?: ((projectId: string) => string) | undefined;
   /** The chat's messages, oldest first (the newest `limit`). */
   messages: (sessionId: string, limit: number) => Message[];
@@ -43,11 +44,11 @@ export class AsksService {
   constructor(private readonly d: AsksDeps) {}
 
   private on(): boolean { return this.d.allowed(); }
-  private need(): void { if (!this.on()) throw conflict(M.copy.notEnabled); }
 
   /** The scope key of a coordinator chat (a project id or the all-projects key); refuses any other chat. */
   private scope(sessionId: string): string {
-    const s = this.d.scopeOf(sessionId);
+    // IDX-1646: a coordinator keeps its own scope; any other chat uses the scope of its own project (the all-projects key when it has none).
+    const s = this.d.scopeOf(sessionId) ?? this.d.ordinaryScopeOf?.(sessionId) ?? null;
     if (s === null) throw conflict(A.copy.notCoordinator);
     return s;
   }
@@ -96,7 +97,6 @@ export class AsksService {
   }
 
   list(p: MethodParams<'asks.list'>): { rows: AskRow[]; answeredCount: number; droppedCount: number } {
-    if (!this.on()) return { rows: [], answeredCount: 0, droppedCount: 0 };
     this.scope(p.sessionId);
     const limit = Math.min(p.limit ?? A.listDefault, A.listMax);
     const all = this.d.db.prepare('SELECT * FROM asks WHERE session_id = ? ORDER BY created_at DESC, rowid DESC').all(p.sessionId) as AskDb[];
@@ -118,7 +118,6 @@ export class AsksService {
   }
 
   note(p: MethodParams<'asks.note'>): { row: AskRow; repeated: boolean; before: { repeatCount: number; lastAskedAt: number } | null } {
-    this.need();
     const key = this.scope(p.sessionId);
     const now = this.d.now();
     const person = this.latestPersonMessage(p.sessionId);
@@ -142,7 +141,6 @@ export class AsksService {
   }
 
   update(p: MethodParams<'asks.update'>): { row: AskRow; before: AskRow } {
-    this.need();
     const cur = this.get(p.id);
     this.scope(cur.session_id);
     const before = this.row(cur);
@@ -177,7 +175,6 @@ export class AsksService {
 
   /** Puts an ask back as it was (Undo): `remove` deletes a row a note made, otherwise every field of `before` is written back. */
   restore(p: MethodParams<'asks.restore'>): { ok: true } {
-    this.need();
     const b = p.before;
     this.scope(b.sessionId);
     if (p.remove === true) { this.d.db.prepare('DELETE FROM asks WHERE id = ?').run(b.id); this.d.changed(); return { ok: true }; }
@@ -195,12 +192,10 @@ export class AsksService {
 
   /** The lines of one scope, newest first. */
   decisionsOf(scope: string): DecisionRow[] {
-    if (!this.on()) return [];
     return (this.d.db.prepare('SELECT * FROM decision_notes WHERE scope = ? ORDER BY created_at DESC, rowid DESC').all(scope) as DecisionDb[]).map((r) => this.decision(r));
   }
 
   decisionsList(p: MethodParams<'decisions.list'>): { project: DecisionRow[]; all: DecisionRow[]; projectName: string | null } {
-    if (!this.on()) return { project: [], all: [], projectName: null };
     const key = this.scope(p.sessionId);
     const isAll = key === D.allKey;
     let name: string | null = null;
@@ -209,7 +204,6 @@ export class AsksService {
   }
 
   decisionNote(p: MethodParams<'decisions.note'>): DecisionRow {
-    this.need();
     const key = this.scope(p.sessionId);
     const scope = key === D.allKey || p.scope === 'all' ? D.allKey : key;
     const text = clip(p.text, D.textChars);
@@ -224,7 +218,6 @@ export class AsksService {
   }
 
   decisionRemove(id: string): { removed: DecisionRow | null } {
-    this.need();
     const r = this.d.db.prepare('SELECT * FROM decision_notes WHERE id = ?').get(id) as DecisionDb | undefined;
     if (!r) return { removed: null };
     this.d.db.prepare('DELETE FROM decision_notes WHERE id = ?').run(id);

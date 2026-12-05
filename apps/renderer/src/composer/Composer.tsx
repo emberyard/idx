@@ -166,6 +166,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   // ticket 314: a reached plan limit: sending stays allowed, the box says so quietly.
   const chatLimit = useChatLimit(sessionId ?? null);
   const limitReached = chatLimit.reach !== null;
+  const limitHeldFor = useRef<string | null>(null);
   const accountId = useIdx((s) => (sessionId ? s.sessions[sessionId]?.profileId : null) ?? s.draft.profileId ?? null);
   // Ticket 1387: a chat on an agent that is switched off or not installed shows one plain line, never the start error.
   const allOff = useIdx((s) => everyAgentOff(s.profiles));
@@ -629,8 +630,11 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       }
       return;
     }
-    const held = chatLimit.reach;
+    // ticket 1648: the person can always send. The first Enter on a held message sets the reminder and says so; Enter again with the same text sends it.
+    const held = chatLimit.reach && limitHeldFor.current !== body ? chatLimit.reach : null;
+    if (held && sessionId && projectId) limitHeldFor.current = body;
     if (held && sessionId && projectId && held.resetsAt !== undefined) {
+      toast({ title: LIMIT_REACHED.copy.sendAgain });
       await armLimitReminder({
         profileId: chatLimit.account?.id ?? sessionId, accountLabel: chatLimit.account?.label ?? LIMIT_REACHED.fallbackAccount,
         windowName: held.name, resetsAt: held.resetsAt, projectId, sessionId,

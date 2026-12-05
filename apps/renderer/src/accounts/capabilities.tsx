@@ -2,6 +2,7 @@ import { ACCOUNT_CAPABILITIES, CAPABILITY_COPY, CAPABILITY_IDS, CAPABILITY_LABEL
 import { usageWhy } from '@idx/protocol/config-acp-agents';
 import { useState, type ReactNode } from 'react';
 import type { Profile } from '../host/rpc';
+import { formatTokens } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { useClient, useIdx } from '../store/context';
 import { accountKind } from './parts';
@@ -47,7 +48,7 @@ export function useAccountCapabilities(accountId: string | undefined): { caps: A
  * The four lines of the per-chat switch warning (design 6): billing change, features that go away, where the history lives, and
  * that the first reply may be slower. Pure so it is tested per pair of kinds.
  */
-export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'>, to: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'>): string[] {
+export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'> & { id?: string }, to: Pick<Profile, 'kind' | 'provider' | 'label' | 'folderOrigin'> & { id?: string }, usedTokens?: number): string[] {
   const a = capabilitiesOf(from);
   const b = capabilitiesOf(to);
   const S = CAPABILITY_COPY.switch;
@@ -57,7 +58,20 @@ export function switchLines(from: Pick<Profile, 'kind' | 'provider' | 'label' | 
   lines.push(gone.length ? S.features(gone.join(', ')) : S.noFeatures, S.limits(from.label, to.label));
   // History is shared between the default setup and every folder the app made; a folder the person brought (adopted) keeps its own.
   lines.push(from.folderOrigin === 'adopted' || to.folderOrigin === 'adopted' ? S.historyAdopted(from.label, to.label) : S.history, S.slower);
+  if (isClaudeToOtherClaude(from, to)) lines.push(S.otherClaude(usedTokens !== undefined && usedTokens > 0 ? formatTokens(usedTokens) : null));
   return lines;
+}
+
+/** Ticket 1660: two different Claude accounts (the organization is not exposed, so any such pair counts). */
+export const isClaudeToOtherClaude = (from: { provider: string; id?: string }, to: { provider: string; id?: string }): boolean => from.provider === 'claude' && to.provider === 'claude' && from.id !== to.id;
+
+/**
+ * Ticket 1649: the one extra line of the switch confirm when the chat already holds more context than the target's window. Both figures
+ * must be readings the app holds (the chat's context meter, the target's model list); either unknown = no line, never a guess.
+ */
+export function switchContextLine(usedTokens: number | undefined, windowTokens: number | undefined, to: string): string | null {
+  if (usedTokens === undefined || windowTokens === undefined || !(usedTokens > 0) || !(windowTokens > 0) || usedTokens <= windowTokens) return null;
+  return CAPABILITY_COPY.switch.contextTooBig(formatTokens(usedTokens), formatTokens(windowTokens), to);
 }
 
 /** The usage area adapts to the account (design 6): plan meters, or a tokens-and-cost line, or "not reported". */

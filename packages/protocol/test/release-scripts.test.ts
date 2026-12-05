@@ -36,8 +36,9 @@ exit 0
   for (const [k, v] of Object.entries(fixtures)) writeFileSync(join(dir, k), v);
   return dir;
 }
-const run = (dir: string, args: string[], script = PROMOTE) => {
-  const r = spawnSync('bash', [script, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed', IDX_RELEASE_GATE: 'github' }, encoding: 'utf8' });
+// IDX-1638: the live switch is on for the existing gate tests (they test the requirement itself); the off state has its own tests below.
+const run = (dir: string, args: string[], script = PROMOTE, extra: Record<string, string> = {}) => {
+  const r = spawnSync('bash', [script, ...args], { env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, IDX_REPO: 'o/idx', IDX_FEED_REPO: 'o/feed', IDX_RELEASE_GATE: 'github', IDX_LIVE_SUITES_REQUIRED: '1', ...extra }, encoding: 'utf8' });
   const out = `${r.stdout}${r.stderr}`;
   return { code: r.status, out, result: /RESULT: (.*)/.exec(out)?.[1] ?? '', calls: existsSync(join(dir, 'calls.log')) ? readFileSync(join(dir, 'calls.log'), 'utf8') : '' };
 };
@@ -186,5 +187,28 @@ describe('publish-draft.sh regression gate (IDX-1136)', { timeout: 20_000 }, () 
     expect(r.result).toBe('PROMOTED');
     expect(r.calls).toMatch(/release\/regression-waiver/);
     expect(r.calls).toMatch(/-X PATCH repos\/o\/feed\/releases\/77/);
+  });
+});
+
+describe('live suites switched off (IDX-1638)', { timeout: 20_000 }, () => {
+  const OFF = { IDX_LIVE_SUITES_REQUIRED: '0' };
+  it('promote.sh does not read or require release/regression', () => {
+    for (const st of ['pending', 'failure', '']) {
+      const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': st, 'repos_o_feed_releases_latest.after': 'v0.1.42' }));
+      const r = run(d, ['0.1.42'], PROMOTE, OFF);
+      expect(r.result).toBe('PROMOTED');
+      expect(r.out).toContain('live suites are switched off (IDX-1638)');
+      expect(r.calls).not.toMatch(/statuses/);
+    }
+  });
+  it('promote.sh still needs the CI gate', () => {
+    const d = setup(base({ 'repos_o_idx_commits_abc1234567890_check-runs_per_page_100': 'completed failure' }));
+    expect(run(d, ['0.1.42'], PROMOTE, OFF).result).toMatch(/^REFUSED/);
+  });
+  it('publish-draft.sh publishes on a green gate with a failed regression status', () => {
+    const d = setup(base({ 'repos_o_idx_commits_abc1234567890_statuses_per_page_100': 'failure', 'repos_o_feed_releases_latest.after': 'v0.1.42' }));
+    const r = run(d, ['0.1.42'], PUBLISH, OFF);
+    expect(r.result).toBe('PROMOTED');
+    expect(r.out).toContain('live suites are switched off (IDX-1638)');
   });
 });

@@ -75,7 +75,7 @@ export interface ToolCardData { id: string; name: string; input: unknown; state:
 /** Every tool call in a message list with its result (the result row is a later `tool` message, matched by id). */
 export function toolCardsOf(messages: readonly Message[]): Map<string, ToolCardData> {
   const results = new Map<string, { output: string; isError: boolean }>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') results.set(p.id, { output: p.output, isError: p.isError });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) results.set(p.id, { output: p.output, isError: p.isError });
   const out = new Map<string, ToolCardData>();
   for (const m of messages) {
     for (const p of m.parts) {

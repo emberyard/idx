@@ -2,7 +2,7 @@ import { MODELS } from '#config';
 import { describe, expect, it } from 'vitest';
 import type { ModelInfo } from '../host/rpc';
 import { nextCustomList } from './CustomModelDialog';
-import { buildModelMenu, geminiModelName, isAutoChoice, modelLabel, parseModelId, tierHint, turnModelText } from './models';
+import { buildModelMenu, geminiModelName, isAutoChoice, modelLabel, parseModelId, modelInUseSwap, tierHint, turnModelText } from './models';
 
 /** The brand word from config (IDX-92 names come from the id's shape, never a list). */
 const B = MODELS.gemini.brands[0]![0];
@@ -211,5 +211,21 @@ describe('Cursor model menu', () => {
     expect(menu.auto.description).toBe(MODELS.autoHint.cursor('Composer X'));
     expect(menu.rows.map((r) => r.value)).toEqual(['composer-x', 'gpt-x']);
     expect(menu.rows[1]).toMatchObject({ billing: 'billed', description: `\`gpt-x\` · ${MODELS.noCliDescription(MODELS.providerLabel.cursor)}`, unsourced: true });
+  });
+});
+
+describe('ticket 1651 the chip names the model that ran', () => {
+  const usage = { model: 'fam-b-5-1', requestedModel: 'fam-a-5-1' };
+  it('claude: the CLI answered on another model than the chat asks for', () => {
+    expect(modelInUseSwap('claude', 'fam-a-5-1', usage, LIST)).toEqual({ asked: 'Fam A 5.1', ran: 'Fam B 5.1' });
+  });
+  it('claude: a model picked after that reply is the chip\'s word, not the old fallback', () => {
+    expect(modelInUseSwap('claude', 'fam-c-4-6', usage, LIST)).toBeNull();
+  });
+  it('the default alias and the same model are never a swap; other agents are left alone', () => {
+    expect(modelInUseSwap('claude', MODELS.defaultAlias, { model: 'fam-b-5-1', requestedModel: MODELS.defaultAlias }, LIST)).toBeNull();
+    expect(modelInUseSwap('claude', 'fam-a-5-1', { model: 'fam-a-5-1', requestedModel: 'fam-a-5-1' }, LIST)).toBeNull();
+    expect(modelInUseSwap('grok', 'fam-a-5-1', usage, LIST)).toBeNull();
+    expect(modelInUseSwap('claude', 'fam-a-5-1', { requestedModel: 'fam-a-5-1' }, LIST)).toBeNull();
   });
 });

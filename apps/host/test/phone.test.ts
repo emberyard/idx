@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
-import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE } from '@idx/protocol/config';
+import { ENV_PHONE_LOOPBACK_PAIRING, PHONE_REMOTE, SEND_LATENCY } from '@idx/protocol/config';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { validate } from '@idx/protocol/compat-snapshot';
 import { RpcErrorCode, createRpcClient, type RpcClient } from '@idx/protocol/rpc';
@@ -221,6 +221,12 @@ describe('phone guard', () => {
   it('never passes a Mac file path from a phone', async () => {
     expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: ['/etc/passwd'] } }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.images });
     expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: [] } }, noFolders)).toEqual({ ok: true, params: { id: 's', input: { text: 'hi', via: 'phone' } } }); // ticket 823: marked as typed on the phone
+    // IDX-1662: a send is always marked as typed on the phone (a phone cannot claim another origin), and the guard's picture, length and path rules are the ones a terminal chat's send sees too.
+    expect(await guardCall('session.send', { id: 's', input: { text: 'hi', via: 'desktop' } }, noFolders)).toEqual({ ok: true, params: { id: 's', input: { text: 'hi', via: 'phone' } } });
+    expect(await guardCall('session.send', { id: 's', input: { text: 'x'.repeat(SEND_LATENCY.phoneMaxChars + 1) } }, noFolders)).toMatchObject({ ok: false });
+    expect(await guardCall('session.send', { id: 's', input: { text: 'hi', images: ['/Users/me/a.png'] } }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.images });
+    expect(await guardCall('session.send', { id: 's', input: { text: 'hi', attachments: ['x'] } }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.attachments }); // no picture store in this context
+    expect(await guardCall('session.setMode', { id: 's', mode: 'auto' }, noFolders)).toMatchObject({ ok: false, message: GUARD_COPY.mode }); // a terminal chat gains no mode a phone could not set
     const folders = { folders: async () => ['/Users/me/code/app'] };
     expect(await guardCall('project.create', { path: '/etc' }, folders)).toMatchObject({ ok: false, message: GUARD_COPY.folder });
     expect(await guardCall('project.create', { path: '/Users/me/code/app' }, folders)).toMatchObject({ ok: true });
@@ -596,8 +602,11 @@ describe('phone gateway end to end', () => {
   });
 
   async function enable(): Promise<number> {
-    const port = await freePort();
-    const s = await desk!.call('phone.configure', { enabled: true, port });
+    // freePort() closes its probe before the host binds, so under load another test file can take that port in between and the host
+    // (correctly) falls back to the next one. Ask again with a fresh port; the strict check below still runs on the port that stuck.
+    let port = 0;
+    let s = await desk!.call('phone.configure', { enabled: true, port: (port = await freePort()) });
+    for (let tries = 0; s.port !== port && tries < 8; tries += 1) s = await desk!.call('phone.configure', { enabled: true, port: (port = await freePort()) });
     expect(s).toMatchObject({ enabled: true, lan: false, listening: 'loopback', port, lanUrls: [] });
     return port;
   }

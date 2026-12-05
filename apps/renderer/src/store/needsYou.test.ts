@@ -22,7 +22,7 @@ describe('what waits on you', () => {
     expect(waitingChats({ ...base, attention }).map((w) => [w.sessionId, w.cause])).toEqual([['b', 'error'], ['c', 'question'], ['a', 'permission']]);
   });
   it('IDX-1481: a question asked with the question tool waits on you even in Run without asking; the same question as plain reply text does not', () => {
-    // The working rule "Ask with the question tool" relies on this: the card is what Needs you, the Dock badge and banners count.
+    // The working rule "Do not interrupt with questions" relies on this: the card is what Needs you, the Dock badge and banners count.
     const sessions = { ...base.sessions, r: makeSession({ id: 'r', projectId: 'p1', status: 'working', permissionMode: 'bypassPermissions' } as never), t: makeSession({ id: 't', projectId: 'p1', status: 'done' }) };
     const permissions = { r: [makePermission({ id: 'q1', sessionId: 'r', ts: 7, tool: 'AskUserQuestion', isQuestion: true, input: { questions: [] } })] };
     // 't' ended its reply with "Which port should I use?": a finished reply (IDX-101), never parsed.
@@ -109,5 +109,13 @@ describe('every surface agrees (sidebar badge, tab, Projects page, rail, window 
     const title = (ids: string[]) => windowTitle({ ...state, activeProjectId: 'p1', activeSessionByProject: {}, windowProjectIds: ids }, 'App');
     expect(title(['p1', 'p2'])).toMatch(/^\(2\) alpha/);
     expect(title(['p1'])).toMatch(/^\(2\) alpha/);
+  });
+});
+
+describe('IDX-1644: a chat a restart cut off and did not carry on waits for you', () => {
+  const held = (id: string, h: string, status = 'idle') => makeSession({ id, projectId: 'p1', status, restartInterrupt: { at: 9, was: 'working', held: h } } as never);
+  it('counts for every reason except off, stopped by you and a limit wait; never while working', () => {
+    const sessions = { ...base.sessions, l: held('l', 'app-loop'), f: held('f', 'failed'), o: held('o', 'off'), s: held('s', 'stopped'), m: held('m', 'limit'), w: held('w', 'app-loop', 'working') };
+    expect(waitingChats({ ...base, sessions, attention: [] }).map((w) => [w.sessionId, w.cause]).sort()).toEqual([['f', 'error'], ['l', 'error']]);
   });
 });

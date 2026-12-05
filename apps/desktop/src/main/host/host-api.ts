@@ -1,7 +1,7 @@
 import { ATTENTION_INBOX } from '@idx/protocol/config-attention-inbox';
 import { DEFAULT_SESSION_TITLE } from '@idx/protocol/config';
 import { QUIT_GUARD } from '@idx/protocol/config-desktop';
-import { keepsRunningLabels, type RunItem } from '@idx/protocol/run-watch';
+import { keepsRunningLabels, restartCuts, type RunItem } from '@idx/protocol/run-watch';
 import type { KeepAwakeWork } from '@idx/protocol/config';
 import { BrowserDriveEvent, type BrowserDriveResult } from '@idx/protocol/browser-drive';
 import { KeepAwakeWorkSchema, SecretsStatus, type EventName, type MethodName } from '@idx/protocol/schemas';
@@ -116,6 +116,14 @@ export function toPhoneFindAsk(raw: unknown): PhoneFindAsk | null {
   const r = isObj(raw) ? raw['findRequest'] : undefined;
   if (!isObj(r) || typeof r['id'] !== 'string' || !r['id'] || typeof r['name'] !== 'string' || typeof r['expiresAt'] !== 'number') return null;
   return { id: r['id'], name: r['name'], expiresAt: r['expiresAt'] };
+}
+/** The running list's rows with only the fields the guard reads (a row of the wrong shape is skipped). */
+function toRunFacts(items: unknown[]): Array<{ kind: RunItem['kind']; alive: RunItem['alive']; sessionId: string | null; startedBy: { chatName: string | null } }> {
+  return items.flatMap((i) => {
+    if (!isObj(i) || typeof i['kind'] !== 'string' || (i['alive'] !== 'proven' && i['alive'] !== 'record')) return [];
+    const by = isObj(i['startedBy']) ? i['startedBy'] : {};
+    return [{ kind: i['kind'] as RunItem['kind'], alive: i['alive'] as RunItem['alive'], sessionId: typeof i['sessionId'] === 'string' ? i['sessionId'] : null, startedBy: { chatName: typeof by['chatName'] === 'string' ? by['chatName'] : null } }];
+  });
 }
 const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const isRect = (v: unknown): v is SavedWindow['bounds'] =>
@@ -408,15 +416,35 @@ export class HostConnection implements HostApi {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
     return Object.fromEntries(rows.flatMap((r) => (isObj(r) && typeof r['id'] === 'string' && typeof r['title'] === 'string' ? [[r['id'], r['title']]] : [])));
   }
-  /** ticket 385: every chat a quit or restart would cut off, one label each: mid-turn ("working") or paused on you ("needs_you"). */
+  /**
+   * ticket 385: every chat a quit or restart would cut off, one label each: mid-turn ("working"), paused on you ("needs_you"), or (IDX-1644) idle
+   * with helpers or background jobs still running. The quit guard and the updater both ask this one answer. A failed or empty-shaped answer from the
+   * host's running list throws, so the callers read it as "could not check", never as "nothing is running". A Run watch that is switched Off adds nothing.
+   */
   async activeChatLabels(): Promise<string[]> {
     const rows = listFrom(await this.call('session.list', {}), 'sessions');
-    return rows.flatMap((r) => {
-      if (!isObj(r) || r['archived'] === true) return [];
+    const run = await this.call('running.list', {});
+    if (!isObj(run) || !Array.isArray(run['items'])) throw new Error('running.list gave no list');
+    const labels: string[] = [];
+    const listed = new Set<string>();
+    const titles = new Map<string, string>();
+    for (const r of rows) {
+      if (!isObj(r) || r['archived'] === true) continue;
+      const title = typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE;
+      if (typeof r['id'] === 'string') titles.set(r['id'], title);
       const state = r['status'] === 'working' ? QUIT_GUARD.stateWorking : r['status'] === 'needs_you' ? QUIT_GUARD.stateWaiting : null;
-      if (state === null) return [];
-      return [`${typeof r['title'] === 'string' && r['title'] ? r['title'] : DEFAULT_SESSION_TITLE} (${state})`];
-    });
+      if (state === null) continue;
+      if (typeof r['id'] === 'string') listed.add(r['id']);
+      labels.push(`${title} (${state})`);
+    }
+    if (run['enabled'] !== false) {
+      for (const c of restartCuts(toRunFacts(run['items']))) {
+        if (c.sessionId !== null && listed.has(c.sessionId)) continue;
+        const title = (c.sessionId !== null ? titles.get(c.sessionId) : undefined) ?? c.chatName ?? DEFAULT_SESSION_TITLE;
+        labels.push(`${title} (${QUIT_GUARD.stateHelpers(c.helpers, c.jobs)})`);
+      }
+    }
+    return labels;
   }
   /** IDX-1604: detached jobs and agents a quit or restart will NOT stop, one label each. Empty when the host cannot say (never blocks a quit). */
   async keepsRunningLabels(): Promise<string[]> {

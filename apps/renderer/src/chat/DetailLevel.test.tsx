@@ -32,7 +32,7 @@ const state = () => ({
 /** The turn's work line reads as verbs now; it is found by place. */
 const workLine = (): HTMLElement => document.querySelector<HTMLElement>('[data-work-head] button')!;
 const expanded = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
-const steps = () => [...document.querySelectorAll('[data-tool-step]')].map((d) => `${d.getAttribute('data-tool-step')} ${d.querySelector('[data-tool-summary]')?.textContent}:${d.querySelector('button')?.getAttribute('aria-expanded')}`);
+const steps = () => [...document.querySelectorAll('[data-tool-step]')].map((d) => `${d.getAttribute('data-tool-step')} ${(d.querySelector('[data-tool-summary]') ?? d.querySelector('[data-step-label]'))?.textContent}:${d.querySelector('button')?.getAttribute('aria-expanded')}`);
 
 describe('Detail level defaults (ticket 247)', () => {
   it('Summary and Normal keep blocks closed; Everything opens all; a failed step is open at every level', () => {
@@ -61,14 +61,14 @@ describe('Detail level in the transcript', () => {
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     expect(workLine().getAttribute('aria-expanded')).toBe('false');
     await user.click(workLine());
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
+    expect(steps()).toEqual(['Bash Ran ls:false', 'Bash Ran pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Summary: thinking is out of the opened block; only the failed step is open', async () => {
     usePrefs.getState().update({ detailLevel: 'summary' });
     const { user } = renderWithIdx(<Transcript sessionId="s1" />, { state: state() });
     await user.click(workLine());
     expect(screen.queryByRole('button', { name: /^Thought/ })).toBeNull();
-    expect(steps()).toEqual(['Bash ls:false', 'Bash pnpm test:true', 'Edit /r/a.ts:false']);
+    expect(steps()).toEqual(['Bash Ran ls:false', 'Bash Ran pnpm test:true', 'Edit /r/a.ts:false']);
   });
   it('Everything: the block, thinking and every step are open', () => {
     usePrefs.getState().update({ detailLevel: 'everything' });

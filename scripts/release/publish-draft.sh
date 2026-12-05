@@ -62,6 +62,8 @@ ST="$(gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" --jq "[.[] | selec
 say "$CONTEXT on ${SHA:0:8}: ${ST:-unreadable}"
 SKIP_ARG=()
 [ "$SKIP_REG" = 1 ] && SKIP_ARG=(--skip-regression)
+# IDX-1638: with the live switch off the status is not required (parallel-policy.mjs reads the switch and says so).
+if [ "$(node "$HERE/../live-switch.mjs" 2>/dev/null)" != true ]; then say "live suites are switched off (IDX-1638): $CONTEXT is not required"; fi
 DEC="$(node "$HERE/parallel-policy.mjs" may-publish "$GATE_V" "${ST:-pending}" ${SKIP_ARG[@]+"${SKIP_ARG[@]}"} 2>/dev/null)"; DEC_EC=$?
 KIND="$(printf '%s\n' "$DEC" | head -n1)"
 WHY="$(printf '%s\n' "$DEC" | tail -n +2)"

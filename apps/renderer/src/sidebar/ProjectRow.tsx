@@ -134,7 +134,8 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
   const byId = useMemo(() => new Map(chats.map((x) => [x.id, x])), [chats]);
   // Pin / Unpin is a deliberate move (applies at once); activity re-sorts wait (stableOrder).
   const chatOrder = list.order;
-  const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: chatOrder.recent }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
+  // ticket 1650: an unpinned chat has no hand-move (group undefined); Pin is the only hand control.
+  const shown = [...chatOrder.pinnedIds.map((id) => ({ id, group: chatOrder.pinned })), ...chatOrder.recentIds.map((id) => ({ id, group: undefined as RowReorder | undefined }))].flatMap(({ id, group }) => { const x = byId.get(id); return x ? [{ x, group }] : []; });
   // ticket 653: a re-sort slides the rows into place.
   const listRef = useRef<HTMLDivElement | null>(null);
   useRowFlip(listRef, shown.map(({ x }) => x.id).join('\n'));
@@ -227,7 +228,7 @@ function ProjectRowView({ project, now, reorder }: ProjectRowProps) {
             <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} reorder={group}
               onSelect={() => void actions.openChat(project.id, x.id)} />
           ))}
-          <ChatListTail projectId={project.id} listed={shown.length} total={shown.length + sections.snoozed.length + sections.parked.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
+          <ChatListTail projectId={project.id} listed={shown.length} total={shown.length + sections.snoozed.length + sections.parked.length} moreCount={sections.more.length} older={sections.parked} snoozed={sections.snoozed} idle={sections.idle.length} extra={list.extra} setExtra={list.setExtra} olderOpen={list.olderOpen} setOlderOpen={list.setOlderOpen} cap={list.cap} nested
             renderRow={(x) => <SessionRow key={x.id} session={x} now={now} nested active={active && activeSession === x.id} onSelect={() => void actions.openChat(project.id, x.id)} />} />
           {chats.length === 0 && triesFor(project.id).length === 0 ? (
             <Row variant="list" size="sm" title={SIDEBAR_NAV.copy.noChatsNewChat} leading={<span aria-hidden />}

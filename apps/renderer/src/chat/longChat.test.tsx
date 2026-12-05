@@ -144,6 +144,22 @@ describe('IDX-802 divider in the transcript', () => {
     const row = [...document.querySelectorAll('[data-user-row], [data-answer], [data-streaming]')].find((el) => el.textContent?.includes('while you were away'));
     expect(sep && row && (sep.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)).toBeTruthy();
   });
+  it('ticket 1659: the divider shows once even when the first new message is split into several rows', async () => {
+    const { store } = renderWithIdx(<Transcript sessionId="s1" />, { state: state(['hello', 'there']) });
+    await act(async () => { window.dispatchEvent(new Event('blur')); });
+    act(() => {
+      store.setState((s) => ({
+        messages: { ...s.messages, s1: [...s.messages.s1!, makeMessage({ id: 'm2', role: 'assistant', ts: 9, parts: [
+          textPart('before the tool'),
+          { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } },
+          textPart('after the tool'),
+        ] })] },
+      }));
+    });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(await screen.findByText('New since you left')).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-new-since]')).toHaveLength(1);
+  });
   it('coming back never scrolls the reader (the divider only marks the spot)', async () => {
     const { store } = renderWithIdx(<div data-transcript-scroller><Transcript sessionId="s1" /></div>, { state: state(['hello', 'there']) });
     const scroller = document.querySelector<HTMLElement>('[data-transcript-scroller]')!;

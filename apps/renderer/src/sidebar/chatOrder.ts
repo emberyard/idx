@@ -11,6 +11,7 @@ import { waitingChats } from '../store/needsYou';
 import { sortByTurn, turnRanks } from './turnSort';
 import { keepListed } from './listKeep';
 import { orderedActive } from './useChatOrder';
+import { idleCheckNow } from './useIdleHide';
 
 /**
  * ticket 339: the chats of a project in the order the sidebar's "This project" lists them: pinned chats first, then the recent ones,
@@ -28,12 +29,11 @@ export function visibleChatIds(st: IdxState, projectId: string, now: number): st
   const chats = projectChats(st, projectId).filter((c) => !c.pinned && !settled.has(c.id) && !sectioned.has(c.id));
   const current = st.activeProjectId === projectId ? selectActiveSessionId(st) : null;
   const { cap } = chatListLimits();
-  void now;
-  // ticket 563: Recent ignores the hand-set order, Manual applies it (the same rule as the sidebar list).
+  // ticket 1650: unpinned chats follow the sort; pinned chats keep the order they were moved into (the same rule as the sidebar list).
   const sort = effectiveChatSort(st.nav, projectId, usePrefs.getState().chatOrder);
-  const sections = chatSections(chats, st, current, { cap, parked: usePrefs.getState().parked, snoozed: st.snoozes, keep: keepListed(projectId, chats, st, current), sort });
-  const manual = sort === 'manual' ? st.nav.order.chats[projectId] : undefined;
-  const recent = applyManualOrder(orderedActive(sections.active, sort), manual);
+  const sections = chatSections(chats, st, current, { cap, parked: usePrefs.getState().parked, snoozed: st.snoozes, keep: keepListed(projectId, chats, st, current), sort, ...idleCheckNow(st, projectId, now) });
+  const manual = st.nav.order.chats[projectId]; // ticket 1650: read for the pinned group only
+  const recent = orderedActive(sections.active, sort);
   // ticket 599: the same "Your turn first" order the list shows.
   const ordered = sort === 'turn' ? sortByTurn(recent, turnRanks(recent, st, usePrefs.getState().turnMarks)) : recent;
   return [...applyManualOrder(sections.pinned.map((x) => x.id), manual), ...ordered];

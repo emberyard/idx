@@ -26,7 +26,7 @@ export { CAPABILITIES, CAPABILITIES_PAGE, CAPABILITIES_REVISION, CAPABILITIES_SE
 export { APPROVAL_CONTROL } from '@idx/protocol/config-approval-control';
 export { USAGE_TIMELINE, shortcutFeatureId, menuFeatureId, pageFeatureId, settingsFeatureId, panelFeatureId } from '@idx/protocol/config-usage-timeline';
 export { PROJECT_MENU, WINDOW_PLACE, USAGE_STRIP, STATUS_STRIP, SIDEBAR_FOOTER, PHONE_ENTRY, DEVICES, USAGE_BAR, USAGE_PAGE, USAGE_ACTIVITY, MAC_ACTIVITY, ACTIVITY_TEACH, CHART_AXIS, USAGE_SAMPLES, USAGE_ABSENT, CLI_PATH, CACHE_WARM, COST_BAR, CHAT_HEADER_METER, CHAT_TOTALS, PRICE_TABLE, usagePercent, usageLimitLabel, usageAbsentCommand, USAGE_LIMIT_LABELS, modelScopeOf, MODEL_WINDOW_PREFIX } from '@idx/protocol/config';
-export { HEADLESS, CLI_BRIDGE } from '@idx/protocol/config';
+export { HEADLESS, CLI_BRIDGE, ACCOUNT_REFUSED } from '@idx/protocol/config';
 export { MOTION_RULES } from '@idx/protocol/config';
 export type { ProjectMenuCommand } from '@idx/protocol/config';
 export type { CliId, StartCliId } from '@idx/protocol/config';
@@ -79,7 +79,7 @@ export { projectSlotKeys } from '@idx/protocol/config';
 export { TURN } from '@idx/protocol/config';
 export type { TurnId, TurnCause, TurnSignal, ObserverRuleId } from '@idx/protocol/config';
 export { OBSERVER, observerRuleOn, resolveObserverLimit } from '@idx/protocol/config';
-export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatsSectionShown } from '@idx/protocol/config';
+export { CHAT_IDENTITY, CHAT_LIST, resolveAboutChars, resolveChatListPerProject, resolveChatsSectionShown, resolveChatIdleHideHours, resolveProjectQuietDays } from '@idx/protocol/config';
 export { ALL_CHATS, CHAT_SECTIONS, SIDEBAR_COLUMN, type SidebarSection } from '@idx/protocol/config';
 export type { AllChatsFilter, AllChatsSort } from '@idx/protocol/config';
 export { END_OF_TURN, resolveEndOfTurnSeconds, resolveEndOfTurnSteps, resolveEndOfTurnLimits } from '@idx/protocol/config';
@@ -111,7 +111,7 @@ export { LAST_USED } from '@idx/protocol/config';
 // ticket 920: Past chats (every CLI's saved chats on this Mac, read-only).
 export { PALETTE_MATCH, PALETTE_VIEW, SETTINGS_SEARCH, type PaletteKind } from '@idx/protocol/config-settings-search';
 export { SETTING_HOMES, homeKeys, settingsOf, type Home, type HomePlace, type SettingsEntryId } from '@idx/protocol/config-settings-homes';
-export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessage, LIMIT_SENTENCE } from '@idx/protocol/config-limit-continue';
+export { LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, agentAccountName, detectLimitMessage, modelLimitOf, modelLimitOfNotice, modelScopeKey, LIMIT_SENTENCE } from '@idx/protocol/config-limit-continue';
 export { CONTEXT_METER, LIMIT_VIEW, LIMITS_TABLE } from '@idx/protocol/config-limits';
 export { RECALL, RECALL_CLI_NAMES, RECALL_CLIS, recallWords, isRecallTool, type RecallCliId } from '@idx/protocol/config-recall';
 // ticket 1497: one chat link form (idx://chat/<id>) for answers, tools and the phone.

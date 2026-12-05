@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ACCOUNT_KIND_INFO, CLI_MARK, type AccountKindId } from '@idx/protocol/config';
 import {
-  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM, detectLimitMessage, limitWhenLabel, resolveLimitAction,
+  LIMIT_CONTINUE, LIMIT_CONTINUE_COPY, LIMIT_SIM, detectLimitMessage, limitWhenLabel, modelLimitOfNotice, resolveLimitAction,
   type LimitAccount, type LimitDecision, type LimitStep,
 } from '@idx/protocol/config-limit-continue';
 import type { Message, PermissionMode, Session, SessionKind } from '@idx/protocol/schemas';
@@ -173,11 +173,16 @@ export class LimitContinueService {
     const notice = [...messages].reverse().find((m) => m.parts.some((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected' && !/extra usage|overage/i.test(p.title)));
     const part = notice?.parts.find((p) => p.type === 'notice' && p.kind === 'limit' && p.limitStatus === 'rejected');
     if (!notice || !part || part.type !== 'notice') return;
+    // ticket 1648: a notice written for another account than the chat's own is not this chat's limit.
+    if (part.accountId !== undefined && part.accountId !== session.profileId) return;
     if (this.seen.has(notice.id)) return;
     this.seen.add(notice.id);
     const settings = this.d.settings();
     const accounts = accountsOf(this.d.profiles());
-    const order = (settings.limitFallbackByProject?.[session.projectId] ?? []).slice(0, LIMIT_CONTINUE.maxSteps);
+    // ticket 1661: a cap on ONE model never moves the chat to another account or agent by itself (the same account's other models work):
+    // only the wait is automatic; the person picks "Continue on <model>" on the card.
+    const modelOnly = modelLimitOfNotice(part.title, part.detail) !== undefined;
+    const order = modelOnly ? [] : (settings.limitFallbackByProject?.[session.projectId] ?? []).slice(0, LIMIT_CONTINUE.maxSteps);
     const now = this.d.now();
     const windowKey = part.resetsAt !== undefined ? String(part.resetsAt) : 'unknown';
     const until = part.resetsAt !== undefined && part.resetsAt > now ? part.resetsAt : now + LIMIT_CONTINUE.claimTtlMs;

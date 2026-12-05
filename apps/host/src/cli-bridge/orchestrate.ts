@@ -135,10 +135,11 @@ export function activityOf(messages: readonly Message[]): string {
 }
 
 /** The newest usage-limit notice of a chat that is still in force (rejected and not reset yet). */
-export function limitOf(messages: readonly Message[], now: number): number | null {
+export function limitOf(messages: readonly Message[], now: number, accountId?: string): number | null {
   for (let i = messages.length - 1; i >= 0; i--) {
     for (const p of messages[i]!.parts) {
-      if (p.type === 'notice' && p.limitStatus === 'rejected') return p.resetsAt !== undefined && p.resetsAt > now ? p.resetsAt : null;
+      // ticket 1648: a notice written for another account is not this chat's limit.
+      if (p.type === 'notice' && p.limitStatus === 'rejected') return (p.accountId !== undefined && accountId !== undefined && p.accountId !== accountId) ? null : p.resetsAt !== undefined && p.resetsAt > now ? p.resetsAt : null;
     }
   }
   return null;

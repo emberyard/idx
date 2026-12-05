@@ -15,7 +15,7 @@ import { PermissionCard } from './PermissionCard';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { MemorySuggestions } from '../memory/Suggestions';
 import { ChatLinksProvider } from './ChatLinks';
-import { ProjectRootContext } from './ToolStep';
+import { ChatKindContext, ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -27,7 +27,7 @@ import { buildTimeline } from './timeline';
 import { useRawTranscript } from './replayRepair';
 import { usePrefs } from '../theme/prefs';
 import { TranscriptRow } from './TranscriptRow';
-import { OutgoingRows, useHasOutgoing } from './OutgoingRows';
+import { OutgoingRows, StaleNotSent, useHasOutgoing } from './OutgoingRows';
 import { TranscriptStopError } from './StopErrorCard';
 import { useDelayedFlag, useHistoryPaging } from './useHistoryPaging';
 import { chatSwitchPainted } from '../obs/obs';
@@ -57,6 +57,7 @@ const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'Ar
 
 /** Ticket 1259: rows that read the store by session id. The transcript renders on every streamed token; these skip it. */
 const OutgoingRowsMemo = memo(OutgoingRows);
+const StaleNotSentMemo = memo(StaleNotSent);
 const WorkflowRowsMemo = memo(WorkflowRows);
 const ScheduledWorkMemo = memo(ScheduledWork);
 const TranscriptStopErrorMemo = memo(TranscriptStopError);
@@ -65,6 +66,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
   const store = useIdxStore();
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
+  const chatKind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const load = useIdx((s) => (sessionId ? s.messagesLoad[sessionId] : undefined));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
@@ -272,6 +274,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </div>
       ) : null}
       <ProjectRootContext.Provider value={project?.path ?? ''}>
+      <ChatKindContext.Provider value={chatKind}>
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
@@ -295,9 +298,14 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
             // Queued messages are always the trailing items; the live line sits between the steps and them.
             const firstQueued = windowed.findIndex((it) => it.kind === 'user' && it.queued);
             const split = firstQueued < 0 ? windowed.length : firstQueued;
+            // Ticket 1659: the fold of old failed sends sits directly above the last user row of the host's turns.
+            const lastUserId = windowed.findLast((it) => it.kind === 'user' && !it.queued)?.id ?? null;
+            // Ticket 1659: one divider per chat view, at the first row that owns the message (a compaction row splits one message into two).
+            const dividerItemId = mark?.dividerId ? windowed.find((it) => itemOwnsMessage(it.id, mark.dividerId!))?.id ?? null : null;
             const row = (item: (typeof windowed)[number], i: number) => noteIds.has(item.id) ? null : (
               <div key={item.id} data-row-id={item.id} className={cn(i > 0 && INSIDE_TURN.has(item.kind) && INSIDE_TURN.has(windowed[i - 1]!.kind) && !hasAnswerActions(windowed[i - 1]!) && '-mt-3')}>
-                {mark?.dividerId && itemOwnsMessage(item.id, mark.dividerId) ? <NewSinceDivider /> : null}
+                {item.id === lastUserId ? <StaleNotSentMemo outKey={sessionId} sessionId={sessionId} /> : null}
+                {item.id === dividerItemId ? <NewSinceDivider /> : null}
                 {item.kind === 'agents-block'
                   ? <AgentsBlock items={item.items} sessionId={sessionId} />
                   : <TranscriptRow item={item} sessionId={sessionId} latest={item.id === lastAnswerId} actionsInFlow={windowed[i + 1] !== undefined && windowed[i + 1]!.kind !== 'user'} enter={seen !== null && !seen.has(item.id)} />}
@@ -335,6 +343,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       </ChatLinksProvider>
       </DetailLevelContext.Provider>
       </FoldScopeContext.Provider>
+      </ChatKindContext.Provider>
       </ProjectRootContext.Provider>
     </AsyncBoundary>
   );

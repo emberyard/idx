@@ -720,6 +720,8 @@ export const TextPart = z.object({ type: z.literal('text'), text: z.string(),
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
+  /** IDX-1656: the output so far of a command still running (never stored); the real result replaces it. */
+  streaming: z.boolean().optional(),
   /** ticket 243: the tool's structured result when it holds task facts (Claude TaskCreate / TaskList / TaskGet / TaskUpdate), small. */
   data: z.unknown().optional(),
   /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), as files in IDX's image folder. */
@@ -955,6 +957,8 @@ export const NoticePart = z.object({
   postTokens: z.number().int().nonnegative().optional(),
   /** limit: allowed | allowed_warning | rejected, and when the window resets (epoch ms). */
   limitStatus: z.string().optional(),
+  /** ticket 1648: on a limit notice, the account the CLI that reported it was started with (absent on older notices). */
+  accountId: z.string().max(200).optional(),
   resetsAt: Timestamp.optional(),
   /** ticket 1380: on a "Model changed to …" notice, the model id the chat changed to, so replies after it can be named. Absent on older notices. */
   switchedModel: z.string().min(1).optional(),

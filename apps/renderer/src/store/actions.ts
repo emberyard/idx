@@ -274,6 +274,8 @@ export interface Actions {
   retryOutgoing(key: string, id: string): Promise<SendResult>;
   /** ticket 663: a bubble that did not go back into the message box (text and files); the bubble goes. */
   editOutgoing(key: string, id: string): void;
+  /** ticket 1659: remove a bubble that did not go (store and local storage). Nothing is sent. */
+  discardOutgoing(key: string, id: string): void;
   interrupt(): Promise<void>;
   /**
    * ticket 63: withdraw a queued message (sent mid-turn, not yet delivered). `edit` puts its text back into that chat's
@@ -1514,8 +1516,8 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const chats = { ...s.nav.order.chats, [bucket]: pruned };
         const keys = Object.keys(chats);
         for (const k of keys.slice(0, Math.max(0, keys.length - SIDEBAR_NAV.manualProjectsMax))) delete chats[k];
-        // ticket 563: moving a chat by hand means "my order": chats switch to Manual (Recent is the default).
-        return { nav: { ...s.nav, chatSort: 'manual', order: { ...s.nav.order, chats } } };
+        // ticket 1650: only pinned chats are placed by hand (the sidebar offers a hand-move on pinned rows only); the window's chat sort is never changed.
+        return { nav: { ...s.nav, order: { ...s.nav.order, chats } } };
       });
     },
     async openMaster(projectId) {
@@ -2300,6 +2302,9 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       } finally {
         inSend -= 1;
       }
+    },
+    discardOutgoing(key, id) {
+      set((s) => ({ outgoing: removeOutgoing(s.outgoing, key, id) }));
     },
     editOutgoing(key, id) {
       const out = get().outgoing[key]?.find((o) => o.id === id);

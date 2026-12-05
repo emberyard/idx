@@ -37,6 +37,7 @@ import { moveEntries } from './moveEntries';
 import { DROP_LINE, moveInList, reorderDrag, reorderKeys, type RowReorder, useReorderTarget } from './reorder';
 import { useStableOrder } from './stableOrder';
 import { keepIds } from './listKeep';
+import { useIdleSystem } from './useIdleHide';
 import { usePrefs } from '../theme/prefs';
 import { glyphFor } from './status';
 import { glyphOfRisk, worstRisk } from '../chat/risk';
@@ -51,7 +52,7 @@ import { useSectionOpen } from './columnSections';
  * One quick chat. ticket 113: it is a place like any project: the same ⋯ / right-click menu (placeMenu), "Open in new window"
  * opens its own project window, and dragging the row out of the window does the same (main tracks the drop like a tab).
  */
-function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: ChatRow; active: boolean; now: number; onOpen: () => void; duplicate: boolean; reorder?: RowReorder }) {
+function ChatRowView({ row, active, now, onOpen, duplicate, reorder }: { row: ChatRow; active: boolean; now: number; onOpen: () => void; duplicate: boolean; reorder?: RowReorder | undefined }) {
   const actions = useActions();
   const store = useIdxStore();
   const openIn = useOpenInEntries();
@@ -158,8 +159,8 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const fallback = usePrefs((p) => p.chatOrder);
   const sort = useIdx((s) => effectiveChatSort(s.nav, 'quick', fallback));
   const set = useIdx((s) => s.nav.order.chats.quick);
-  // ticket 563: Recent (default) = the chat last sent to or answered in is first; Manual = the order you set. Switching shows at once.
-  const manual = sort === 'manual' ? set : undefined;
+  // ticket 1650: the list follows the chosen sort; only a pinned chat keeps a hand-set place (Pin is the only hand control). A move shows at once.
+  const manual = set;
   const manualKey = `${sort}:${manual ? manual.join('\n') : ''}`;
   const { cap: perProjectCap, chatsShown } = useChatListLimits();
   // ticket 1580: on the Chats side the per-project number does not apply: first page, then a page more each time the end of the list nears the edge.
@@ -171,11 +172,14 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const snoozeIds = useIdx((s) => s.snoozes);
   // ticket 298: the quick chats you moved come first (Manual), then the rest. ticket 617: newest-created first (Recent = newest activity, opt-in).
   const hideRev = useTryHideRev();
+  // ticket 1571: an idle chat (nothing exempting it) is left out of the short lists; the scrolling Chats column (`fill`) lists them all, that is where you browse.
+  const idleSystem = useIdleSystem(now);
   const rows = useMemo(() => {
     const byActivity = sidebarChats({ projects, sessions, pendingArchive: hidden });
     const all = sort === 'recent' ? byActivity : [...byActivity].sort((a, b) => b.project.createdAt - a.project.createdAt || a.project.id.localeCompare(b.project.id));
     const by = new Map(all.map((r) => [r.project.id, r]));
-    return applyManualOrder(all.map((r) => r.project.id), manual).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
+    const pinnedIds = new Set(all.filter((r) => r.project.pinned).map((r) => r.project.id));
+    return applyManualOrder(all.map((r) => r.project.id), manual?.filter((id) => pinnedIds.has(id))).flatMap((id) => { const r = by.get(id); return r ? [r] : []; });
   }, [projects, sessions, hidden, manualKey, sort, hideRev]); // eslint-disable-line react-hooks/exhaustive-deps -- `manualKey` is `manual` by value
   // ticket 410: "waiting" is the one selector's list (`store/needsYou.ts`), the same chats the Needs you rail lists.
   const urgent = useMemo(() => new Set(waitingAll.map((w) => w.projectId)), [waitingAll]);
@@ -183,7 +187,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
   const byProject = useAttentionByProject();
   // ticket 76 / 563 / ticket 617: the newest-created up to the cap (See more adds a page); the one in front, working and waiting ones always listed (and
   // kept for the window's life); parked chats are one "N parked" row; the rest is "View all". No row ever moves. (ticket 110: a pinned quick chat is a sandbox project.)
-  const { wanted, moreCount, older, snoozedRows } = useMemo(() => {
+  const { wanted, moreCount, older, snoozedRows, idleCount } = useMemo(() => {
     // Design v5: a chat that waits on you stays in this list and wears the amber dot.
     const calls = (r: ChatRow) => r.session?.status === 'working';
     const keep = keepIds('quick', rows.flatMap((r) => (calls(r) || r.project.id === activeId || urgent.has(r.project.id) ? [r.project.id] : [])));
@@ -193,22 +197,27 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     const isSnoozed = (r: ChatRow) => r.session !== undefined && snoozeIds[r.session.id] !== undefined && !urgent.has(r.project.id);
     const isParked = (r: ChatRow) => r.session !== undefined && parkedIds[r.session.id] !== undefined && !calls(r) && !isSnoozed(r);
     const snoozedRows = rows.filter(isSnoozed);
-    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r));
+    const isIdle = (r: ChatRow) => !fill && r.session !== undefined && !r.project.pinned && !must(r) && idleSystem.isIdle(r.session, 'quick');
+    // ticket 1571: a chat with a live helper or background job, or an unsent draft, is listed even past the number.
+    const isLive = (r: ChatRow) => r.session !== undefined && idleSystem.isLive(r.session, 'quick');
+    const idleRows = rows.filter((r) => !isParked(r) && !isSnoozed(r) && isIdle(r));
+    const idleIds = new Set(idleRows.map((r) => r.project.id));
+    const listed = rows.filter((r) => !isParked(r) && !isSnoozed(r) && !idleIds.has(r.project.id));
     const olderRows = rows.filter(isParked);
-    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[] };
+    if (!open) return { wanted: rows.filter((r) => calls(r) || r.project.id === activeId || urgent.has(r.project.id)).map((r) => r.project.id), moreCount: 0, older: [] as ChatRow[], snoozedRows: [] as ChatRow[], idleCount: 0 };
     // ticket 1563: the Chats section lists the newest `cap` by the configured sort, plus any that work, wait on you or are in front (they do not use up the number).
     let room = Math.max(0, cap + extra - listed.filter(must).length);
-    const ids = section && !fill ? listed.filter((r, i) => must(r) || i < cap + extra).map((r) => r.project.id) : listed.filter((r) => must(r) || room-- > 0).map((r) => r.project.id);
-    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows };
-  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds, section, fill]);
+    const ids = section && !fill ? listed.filter((r, i) => must(r) || i < cap + extra || isLive(r)).map((r) => r.project.id) : listed.filter((r) => must(r) || room-- > 0 || isLive(r)).map((r) => r.project.id);
+    return { wanted: ids, moreCount: listed.length - ids.length, older: olderRows, snoozedRows, idleCount: idleRows.length };
+  }, [rows, urgent, activeId, open, cap, extra, parkedIds, snoozeIds, section, fill, idleSystem]);
   // ticket 617: parking or bringing back is a deliberate move: it shows at once, in place.
   const order = useStableOrder(wanted, `${manualKey}|${older.map((r) => r.project.id).join('\n')}|${section && !fill ? chatsShown : ''}`, { newOnTop: true });
   const byId = useMemo(() => new Map(rows.map((r) => [r.project.id, r])), [rows]);
   const shown = order.flatMap((id) => { const r = byId.get(id); return r ? [r] : []; });
-  const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.map((r) => r.project.id) };
+  const quickGroup: RowReorder = { list: reorderKeys.quick, visible: shown.filter((r) => r.project.pinned).map((r) => r.project.id) };
   // ticket 653: a re-sort slides the rows into place.
   const listRef = useRef<HTMLUListElement | null>(null);
-  useRowFlip(listRef, quickGroup.visible.join('\n'), 'quickChat');
+  useRowFlip(listRef, shown.map((r) => r.project.id).join('\n'), 'quickChat');
   const titleCount = useMemo(() => { const m = new Map<string, number>(); for (const r of rows) { const t = chatTitle(r); m.set(t, (m.get(t) ?? 0) + 1); } return m; }, [rows]);
   const total = useMemo(() => Object.values(sessions).filter((x) => !x.archived && x.kind !== 'shell' && !isTryLane(x.id)).length, [sessions, hideRev]);
   const allCount = useAllChatsCount(null, true);
@@ -227,11 +236,11 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
     return (
       <SectionFold id="chats" label={SIDEBAR_COLUMN.chats} count={allCount > 0 ? allCount : rows.length} needs={waiting} open={open} onOpenChange={sectionOpen.set} testId="recents-head"
         actions={allCount > 0 ? (
-          <Button size="xs" variant="quiet" aria-description={SIDEBAR_COLUMN.copy.allHint} data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{SIDEBAR_COLUMN.copy.all}</Button>
+          <Button size="xs" variant="quiet" aria-description={idleCount > 0 ? `${SIDEBAR_COLUMN.copy.allHint} \u00b7 ${CHAT_LIST.copy.idleCount(idleCount)}` : SIDEBAR_COLUMN.copy.allHint} data-testid="chats-head-all-chats" onClick={() => actions.openAllChats(null, undefined, { noProject: true })}>{SIDEBAR_COLUMN.copy.all}</Button>
         ) : null}>
         <ul ref={listRef} aria-label={SIDEBAR_COLUMN.chats} className="flex flex-col gap-0">
           {shown.map((row) => (
-            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={row.project.pinned ? quickGroup : undefined}
               onOpen={() => void actions.openChat(row.project.id)} />
           ))}
           {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
@@ -251,13 +260,13 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
         ) : <div aria-hidden className="mt-3" />}
         <ul ref={listRef} aria-label={ALL_CHATS.copy.recentsGroup} className="flex flex-col gap-0">
           {shown.map((row) => (
-            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={row.project.pinned ? quickGroup : undefined}
               onOpen={() => void actions.openChat(row.project.id)} />
           ))}
           {moreRows ? <li ref={endRef} aria-hidden data-chats-more-sentinel className="h-px" /> : null}
         </ul>
         {/* ticket 1580: the one plain line after the newest few: every chat, the ones started outside the app included when known. */}
-        <AllChatsLine projectId={null} noProject />
+        <AllChatsLine projectId={null} noProject idle={idleCount} />
       </section>
     );
   }
@@ -277,13 +286,13 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
         {shown.length > 0 ? (
           <ul ref={listRef} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
             {shown.map((row) => (
-              <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+              <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={row.project.pinned ? quickGroup : undefined}
                 onOpen={() => void actions.openChat(row.project.id)} />
             ))}
           </ul>
         ) : null}
         {open ? (
-          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
+          <ChatListTail projectId={null} listed={shown.length} total={rows.length} moreCount={moreCount} older={older} extra={extra} setExtra={setExtra} olderOpen={olderOpen} setOlderOpen={setOlderOpen} cap={cap} idle={idleCount} snoozed={snoozedRows} snoozedId={(r) => r.session?.id ?? r.project.id}
             renderRow={(row) => <ul key={row.project.id} aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
               <ChatRowView row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} onOpen={() => void actions.openChat(row.project.id)} />
             </ul>} />
@@ -293,7 +302,7 @@ export function ChatsList({ labelled = false, fill = false, section = false }: {
       {!open && shown.length > 0 ? (
         <ul aria-label={GLOSSARY.chats} className="flex flex-col gap-px">
           {shown.map((row) => (
-            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={quickGroup}
+            <ChatRowView key={row.project.id} row={row} now={now} active={row.project.id === activeId} duplicate={(titleCount.get(chatTitle(row)) ?? 0) > 1} reorder={row.project.pinned ? quickGroup : undefined}
               onOpen={() => void actions.openChat(row.project.id)} />
           ))}
         </ul>

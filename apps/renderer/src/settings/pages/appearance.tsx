@@ -77,6 +77,8 @@ export function Appearance() {
         <SwitchRow k="sidebarItems.projectsSection" />
         <NumberRow k="chatListPerProject" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.perProject.min} max={CHAT_LIST.limits.perProject.max} placeholder={String(CHAT_LIST.perProject)} />
         <NumberRow k="chatsSectionShown" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.chatsSection.min} max={CHAT_LIST.limits.chatsSection.max} placeholder={String(CHAT_LIST.chatsSection.shown)} />
+        <NumberRow k="chatIdleHideHours" enc={PER_PROJECT} unit={CHAT_LIST.copy.idleHideUnit} min={CHAT_LIST.limits.idleHideHours.min} max={CHAT_LIST.limits.idleHideHours.max} placeholder={String(CHAT_LIST.idleHideHours)} />
+        <NumberRow k="projectQuietDays" enc={PER_PROJECT} unit={CHAT_LIST.copy.quietUnit} min={CHAT_LIST.limits.projectQuietDays.min} max={CHAT_LIST.limits.projectQuietDays.max} placeholder={String(CHAT_LIST.projectQuietDays)} />
         <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
       </Section>
       <Section name="Window">

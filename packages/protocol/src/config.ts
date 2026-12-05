@@ -1286,6 +1286,13 @@ export const SEND_LATENCY = {
     retryHint: 'Send the messages that did not go, in order',
     edit: 'Edit',
     editHint: 'Put it back in the message box',
+    /** Ticket 1659: a failed send removed for good. Nothing is sent. */
+    discard: 'Discard',
+    discardHint: 'Remove this message. Nothing is sent.',
+    /** Ticket 1659: failed sends older than a newer row of the chat fold into one quiet line above the last turn. */
+    staleFold: (n: number): string => (n === 1 ? '1 message not sent earlier' : `${n} messages not sent earlier`),
+    staleShow: 'Show',
+    staleHide: 'Hide',
   },
 } as const;
 
@@ -1329,6 +1336,34 @@ export const CHAT_SYNC = {
   bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its replies here.',
   /** Host refusal when something tries to write while the terminal holds the chat. */
   lockedMessage: 'This chat is continuing in the terminal. Return to chat first.',
+  /**
+   * IDX-1662: a message from a phone to a chat open as a CLAUDE terminal is typed into that terminal (one paste, then Return) once Claude's hooks
+   * say it is idle; otherwise it is held and typed when it goes idle. Every other CLI's terminal has no reliable idle signal: refused.
+   */
+  phoneTerminal: {
+    /** Outbox mark on a message held for the terminal (like `RESTART_RESUME.agentQueueMark`). */
+    queueMark: 'phone:terminal',
+    waiting: 'Waiting for the terminal',
+    /** After typing, the next held message waits this long for Claude's own 'working' hook (it can arrive a moment after Return). */
+    settleMs: 2500,
+    closed: "This chat's terminal is closed. Open the chat on the Mac and return it to the chat view, then send again.",
+    noPictures: 'Pictures cannot be sent to a chat that is open as a terminal. Send the words only.',
+    notReturned: 'The terminal closed before this message was typed.',
+    /**
+     * A message typed into a terminal reaches Claude's own input line, where a first character can change what the line does: `!` runs a shell
+     * command, `/` a slash command, `#` writes a memory, `&` starts a background run, `@` reads a file, `?` opens help, `\` continues a line.
+     * A phone message that starts with one is refused, never rewritten.
+     */
+    inputPrefixes: ['!', '/', '#', '&', '@', '?', '\\'] as readonly string[],
+    prefix: (first: string): string => `A message to a terminal cannot start with "${first}" (Claude would run it as a command, not read it as words). Start with a word, or send it from the Mac.`,
+    /** A mode a phone could not set (Run without asking, Don't ask, Auto), seen in the chat or on the terminal's own screen. */
+    mode: 'This terminal runs in a mode a phone cannot send to (Run without asking, Don\'t ask or Auto). Send from the Mac, or change the mode there.',
+    metered: 'This account is billed per token. Send from the Mac.',
+    noPaste: 'This terminal is not ready to take pasted text yet. Try again in a moment, or send from the Mac.',
+    /** After the person types in the terminal, a phone message waits this long without a keystroke there (it is held, never typed over their line). */
+    quietMs: 5000,
+    notClaude: (agent: string): string => `${agent} in a terminal cannot take messages from a phone. Return the chat to the chat view on the Mac, then send again.`,
+  },
   composerPlaceholder: 'Continuing in terminal',
   /** Marker copy (renderer): `Updated from terminal · N new messages`. */
   markerPrefix: 'Updated from terminal',
@@ -4686,9 +4721,10 @@ export const PROJECTS_PAGE = {
 } as const;
 
 /**
- * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then (IDX-617) the
- * newest-created chat first (`created`, the default): nothing that happens to a chat after it exists (a click, a resumed CLI, a new message)
- * moves its row. Manual keeps the order you set by dragging or Move to top (IDX-298); Recent and Your turn first are opt-in sorts.
+ * IDX-563 the chats listed under a project (and under Chats, the ones with no project) in the sidebar. Order: pinned first, then (IDX-653) the chat
+ * with the newest real activity first (`recent`, the default; a click or a status change never moves a row). Newest created (IDX-617), Your turn first
+ * and Manual (the order you set by dragging or Move to top, IDX-298) are choices; an explicit choice is always kept. IDX-1571 adds the idle rule
+ * (`idleHideHours`) and the quiet-project fold (`projectQuietDays`).
  * `perProject` rows are shown (picked by creation time too, so membership is stable), then "See more" adds `pageSize` more, then
  * "View all N chats" opens the full list in the chat browser. A chat you parked ("Done with this", IDX-617) folds into one "N parked" row; it
  * comes back by itself when it needs you or starts working. A chat that works, waits on you, or is in front is always listed, and one listed
@@ -4857,8 +4893,21 @@ export const TAB_CLOSE = {
 export const CHAT_LIST = {
   /** The line under the Chats group when it is empty. */
   noProjectHelp: 'Chats that are not in a project. Start one with New chat.',
-  /** ticket 1580: rows under a project and in the Chats list: the ones that need you, work or are pinned or in front, filled up with the newest to this many (at least 4 show when the project has them). */
-  perProject: 4,
+  /** ticket 1580 / IDX-1571: rows under a project and in the Chats list: the ones that need you, work or are pinned or in front, filled up with the most recently active to this many. */
+  perProject: 5,
+  /**
+   * IDX-1571: a chat with no activity (message sent, reply, or going to work) for this many hours leaves the sidebar lists by itself: it is only in All chats and
+   * search. A display rule only: nothing is archived, parked, snoozed, stored or deleted, and the chat is back the moment it has activity or is opened. Never applied
+   * to a chat that works, waits on you, has a live helper or background job (or the host cannot say), is pinned, is in front, was listed earlier in this window, or has
+   * an unsent draft. Settings ▸ Appearance ▸ Chat list ▸ Hide idle chats after.
+   */
+  idleHideHours: 24,
+  /**
+   * IDX-1571: an open project whose newest chat activity is older than this many days, and none of whose chats is exempt from the rule above, folds into one
+   * closed "Quiet projects" group at the bottom of the projects list (each row still one click to open). It returns by itself on activity or when a chat in it is
+   * opened. Its tab and data are not touched. Settings ▸ Appearance ▸ Chat list ▸ Quiet projects after.
+   */
+  projectQuietDays: 3,
   /** How many more rows one "See more" adds (the settled group). */
   pageSize: 10,
   /** IDX-1580: the Chats side of the sidebar (chats with no project) owns the whole column: it lists `firstPage` rows, then `pageSize` more each time the end of the list nears the visible edge (`rootMargin` early). Not the per-project number. */
@@ -4866,7 +4915,7 @@ export const CHAT_LIST = {
   /** IDX-1563: with both sections of the one sidebar column open, Chats lists the newest `shown` chats (plus any that work, wait on you, are pinned or in front). Settings: "Chats shown under Chats". */
   chatsSection: { shown: 5 },
   /** Settings accept a whole number from min to max; anything else falls back to the default. */
-  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 } },
+  limits: { perProject: { min: 3, max: 100 }, chatsSection: { min: 3, max: 100 }, idleHideHours: { min: 1, max: 2160 }, projectQuietDays: { min: 1, max: 365 } },
   /**
    * IDX-599: `turn` = chats waiting on you first (see CHAT_IDENTITY.turnOrder), then the rest by recency. IDX-617: `created` = newest-created first.
    * IDX-653: `recent` (Activity) is the default: the chat with the newest real activity (a message you sent or a reply with text, the host's
@@ -4910,6 +4959,16 @@ export const CHAT_LIST = {
     settingsTitle: 'Sidebar chats',
     perProjectLabel: 'Chats shown per project',
     perProjectHelp: 'How many chats each project lists in the sidebar before its All chats line. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
+    idleHideLabel: 'Hide idle chats after',
+    idleHideHelp: 'Chats with no activity for this long leave the sidebar and stay in All chats and search. They come back by themselves when something happens in them. Chats that work, wait on you, have a helper or background job running, are pinned, in front or have an unsent draft are never hidden. Nothing is archived or deleted.',
+    idleHideUnit: 'hours',
+    quietLabel: 'Quiet projects after',
+    quietHelp: 'A project with no chat activity for this long moves into one closed Quiet projects group at the bottom of the list. It comes back by itself when something happens in it or when you open a chat in it.',
+    quietUnit: 'days',
+    /** IDX-1571: the closed group at the bottom of the projects list, and the hover text of the All chats line when chats are idle. */
+    quietGroup: (n: number) => `Quiet projects \u00b7 ${n}`,
+    quietHint: 'Projects with no recent activity. Click to show them. Nothing is closed or deleted.',
+    idleCount: (n: number) => (n === 1 ? '1 idle chat is not listed here' : `${n} idle chats are not listed here`),
     chatsSectionLabel: 'Chats shown under Chats',
     chatsSectionHelp: 'How many chats the Chats section lists while Projects is open beside it. With Projects folded or hidden, Chats scrolls and loads more as you go. Pinned chats, chats that work or wait on you, and the one in front are always listed.',
     invalid: (min: number, max: number) => `Enter a whole number from ${min} to ${max}.`,
@@ -5094,6 +5153,8 @@ function chatListNumber(raw: number | null | undefined, def: number, lim: { min:
 }
 export const resolveChatListPerProject = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.perProject, CHAT_LIST.limits.perProject);
 export const resolveChatsSectionShown = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.chatsSection.shown, CHAT_LIST.limits.chatsSection);
+export const resolveChatIdleHideHours = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.idleHideHours, CHAT_LIST.limits.idleHideHours);
+export const resolveProjectQuietDays = (raw: number | null | undefined): number => chatListNumber(raw, CHAT_LIST.projectQuietDays, CHAT_LIST.limits.projectQuietDays);
 
 /**
  * IDX-599 chat identity: with many chats open every row looked alike. A row says what the chat is about (the "about line": cut from the
@@ -6145,6 +6206,8 @@ export const LIVE_STATUS = {
     thinking: 'Thinking',
     writing: 'Writing',
     working: 'Working',
+    /** IDX-1656: a tool is open (a command is running): the line says so, with the time since it began. The silent-agent wording is only for when no tool is open. */
+    runningCommand: 'Running a command',
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
     reconnecting: 'Reconnecting to the app',
@@ -6738,6 +6801,8 @@ export const CHAT_LINKS = {
   barShowMs: 150,
   /** IDX-1339: the bar's group label for screen readers. */
   barLabel: 'Link actions',
+  /** ticket 1658: the line under a web link's address in the bar (and a terminal link's hover): what ⌘-click does. */
+  barHint: '⌘-click opens it the other way',
   /** ticket 1569: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree). A plain click does not leave the app: this note says so and offers Show in Finder (the action beside it). */
   folderOutsideProject: 'This folder is outside the project',
   folderOutsideProjectWhy: 'The Files pane lists this project\'s folder only.',
@@ -9537,8 +9602,8 @@ export const SHORTCUTS = [
   // IDX-298 move things to keep what you work on near the first place. ⌥⇧⌘↑ / ⌥⇧⌘↓ move the sidebar row that has focus (else the chat in front)
   // within its own group; ⌥⇧⌘← / ⌥⇧⌘→ move the focused chat column, else the project tab, one place left or right. The plain ⌥⌘ arrows are
   // taken (Previous / Next Chat, Previous / Next Column), so moving is the same chord plus ⇧ (collision check: free in the app and on macOS).
-  { id: 'sidebar.moveUp', keys: ['mod+alt+shift+up'], label: 'Move the project or chat up in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Up in Sidebar', command: 'sidebar-move-up' },
-  { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
+  { id: 'sidebar.moveUp', keys: ['mod+alt+shift+up'], label: 'Move the project or pinned chat up in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Up in Sidebar', command: 'sidebar-move-up' },
+  { id: 'sidebar.moveDown', keys: ['mod+alt+shift+down'], label: 'Move the project or pinned chat down in the sidebar', scope: 'app', menu: 'go', menuLabel: 'Move Down in Sidebar', command: 'sidebar-move-down' },
   { id: 'tab.moveLeft', keys: ['mod+alt+shift+left'], label: 'Move the column or tab one place left', scope: 'app', menu: 'go', menuLabel: 'Move Tab Left', command: 'move-tab-left' },
   { id: 'tab.moveRight', keys: ['mod+alt+shift+right'], label: 'Move the column or tab one place right', scope: 'app', menu: 'go', menuLabel: 'Move Tab Right', command: 'move-tab-right' },
   { id: 'project.switch', keys: ['mod+1…9'], label: 'Switch to project 1–9', scope: 'app', menu: 'go', menuLabel: 'Project' },
@@ -11216,12 +11281,32 @@ export const QUIET_WORK = {
 export const STEP_ROWS = {
   /** A shell step with no better name (the agent's own description is used when there is one). */
   ranCommand: 'Ran a command',
+  /**
+   * IDX-1656: what an OPEN (running) command step shows. A CLI that streams a tool's output while it runs (checked in the driver code and
+   * the captured fixtures: only Grok sends the text so far on its in-progress updates) shows the newest `liveTailLines` lines; every other CLI
+   * delivers the output with the result, so the open step says so plainly instead of staying empty.
+   */
+  liveOutput: {
+    streams: { claude: false, codex: false, gemini: false, grok: true, cursor: false, kimi: false, opencode: false, dsh: false } as Readonly<Record<string, boolean>>,
+    tailLines: 12,
+    /** The tail is cut to this many characters from its end, so one huge line cannot fill the step. */
+    tailMaxChars: 4000,
+    /** One partial update is kept at most this long in the chat (newest characters). */
+    maxPartialChars: 8000,
+    waiting: 'Output arrives when the command ends.',
+    noneYet: 'Nothing printed yet.',
+  },
+  /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. IDX-1651: a held-list category name never sits on the finished line (it read as if that had happened); only the opened note says what the check matched. */
+  ranLine: (hint: string): string => `Ran: ${hint || 'a command'}`,
   ranBackgroundJob: 'Ran a background job',
   stoppedBackgroundJob: 'Stopped a background job',
   /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
   stoppedByRestart: 'stopped by restart',
   /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
   commandHintMax: 28,
+  /** IDX-1656: a command with no description by the agent is named from its steps (setup like `cd X &&` skipped): at most this many steps, each target at most this long. */
+  commandTitleSteps: 2,
+  commandTitleTargetMax: 36,
   marks: { passed: 'Passed', failed: 'Failed', unknown: 'Result not known' },
   parts: { whatRan: 'What ran', result: 'Result', lastLines: 'Last lines' },
   result: {
@@ -11233,7 +11318,7 @@ export const STEP_ROWS = {
   /** How many of the newest output lines "Last lines" shows. */
   lastLinesCount: 8,
   /** The note that Run without asking let this step run: one quiet line under the step, never its title. */
-  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
+  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 possible match: ${label} \u00b7 ${reason}` : `Run without asking \u00b7 possible match: ${label}`),
   /** A helper's own commands, folded into one line in the lead chat. */
   helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
   helperSee: 'see them in Work',
@@ -11247,6 +11332,11 @@ export const STEP_ROWS = {
     jobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'}`,
     open: 'Open',
     openLabel: 'Open the Work list',
+    /** IDX-1643: the reply has ended but helpers or background jobs of this chat still run. Calm words, never amber; the first helper is named by its current step. */
+    behindHelper: (step: string): string => `Helper: ${step}`,
+    behindHelperMore: (n: number): string => `+${n} more`,
+    behindHelpers: (n: number): string => `${n} ${n === 1 ? 'helper' : 'helpers'} still working`,
+    behindJobs: (n: number): string => `${n} background ${n === 1 ? 'job' : 'jobs'} still running`,
   },
 } as const;
 
@@ -11278,6 +11368,10 @@ export const HOOK_BLOCK = {
  * sending stays allowed (the CLI answers with its own limit message); every next step is the user's own press (switching
  * account is never automatic). All wording here.
  */
+/** ticket 1661: a window word is lower-cased in a sentence ("the weekly limit"); a model's name ("Fable") keeps its capital. */
+const WINDOW_WORDS = new Set(['5-hour', 'weekly', 'weekly opus', 'weekly sonnet', 'extra usage', 'usage']);
+const windowWord = (w: string): string => (WINDOW_WORDS.has(w.toLowerCase()) ? w.toLowerCase() : w);
+
 export const LIMIT_REACHED = {
   /** Window ids as Claude reports them (rateLimitType) -> the plain name. */
   windowName: { five_hour: '5-hour', seven_day: 'Weekly', seven_day_opus: 'Weekly Opus', seven_day_sonnet: 'Weekly Sonnet', seven_day_overage_included: 'Weekly', overage: 'Extra usage' } as Readonly<Record<string, string>>,
@@ -11292,6 +11386,8 @@ export const LIMIT_REACHED = {
     next: (resets: string | null) => (resets ? `This chat waits until ${resets}.` : 'This chat waits until the limit resets.'),
     /** Placeholder of the message box while the limit is reached. Send sets the reminder; it does not send the draft. */
     hint: (when: string | null) => (when ? `Waits until ${when}` : 'Waits until the limit resets'),
+    /** ticket 1648: shown when Enter is pressed on a held message; a second Enter sends it anyway. */
+    sendAgain: 'Press Enter again to send it now',
     switchAccount: 'Switch account',
     waiting: (when: string) => `We will notify you at ${when}`,
     waitingNote: `Works while ${PRODUCT_NAME} is open.`,
@@ -11299,9 +11395,9 @@ export const LIMIT_REACHED = {
     openUsage: 'Usage settings',
     dotTip: (window: string, resets: string | null) => `${window} limit reached${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-926: names the limit (the reset time, Switch account and Wait live in the banner above the message box while it is on). */
-    stopped: (window: string) => `Stopped at the ${window.toLowerCase()} limit`,
+    stopped: (window: string) => `Stopped at the ${windowWord(window)} limit`,
     /** IDX-1328: the one line a limit leaves in the chat: what stopped it and, when known, the reset time. */
-    stoppedLine: (window: string, resets: string | null) => `Stopped at the ${window.toLowerCase()} limit${resets ? ` · resets ${resets}` : ''}`,
+    stoppedLine: (window: string, resets: string | null) => `Stopped at the ${windowWord(window)} limit${resets ? ` · resets ${resets}` : ''}`,
     /** IDX-1328: the inbox card of a chat stopped at a limit. */
     inboxChip: 'Limit reached',
     inboxLine: (resets: string | null) => (resets ? `Resets ${resets}` : 'The agent did not say when it resets.'),
@@ -11311,6 +11407,18 @@ export const LIMIT_REACHED = {
     notifyTitle: (account: string) => `${account} is available again`,
     notifyBody: (window: string) => `Your ${window.toLowerCase()} limit has reset. Open ${PRODUCT_NAME} to carry on.`,
     dismiss: 'Dismiss',
+    /** ticket 1661: a cap on one model only. The notice title and the card title name the model; the account's other models still work. */
+    modelTitle: (model: string, resets: string | null) => `${model} limit reached${resets ? ` · resets ${resets}` : ''}`,
+    /** ticket 1661: one press sets this chat's model and sends the last message again. Never automatic. */
+    continueOn: (model: string) => `Continue on ${model}`,
+    /** ticket 1661: one plain line under the offer. */
+    samePool: 'Other models draw on the same weekly usage.',
+    modelOnly: (model: string) => `Only ${model} is at its limit. Your other models still work.`,
+    continuing: (model: string) => `Continuing on ${model}`,
+    continueFailed: "Couldn't continue on that model",
+    /** ticket 1661: Show terminal on a chat whose model is at its limit: the terminal starts on that model, so the same offer is made first. */
+    terminalCapped: (model: string) => `${model} is at its limit, and the terminal starts on the model this chat uses.`,
+    terminalAnyway: 'Open anyway',
   },
 } as const;
 
@@ -11519,9 +11627,32 @@ export const RESTART_RESUME = {
    * Each of those keeps the "Interrupted by restart" line with Continue and says why in one line.
    */
   autoContinueWindowMs: 24 * 60 * 60 * 1000,
-  loop: { launchWindowMs: 10 * 60 * 1000, maxLaunches: 3, maxAutoWithoutStep: 2 },
+  loop: {
+    launchWindowMs: 10 * 60 * 1000, maxLaunches: 3, maxAutoWithoutStep: 2,
+    /** IDX-1644: a chat held only because the app restarted too often is carried on once the host has stayed up this long (a real crash loop never gets there). */
+    stableAfterMs: 90_000,
+  },
   /** Rows of the settings table (plain key/value) that keep the launch times and each chat's run of auto-continues. */
-  ledger: { launches: 'restart.launches', autoPrefix: 'restart.auto.', stopPrefix: 'restart.stop.' },
+  ledger: {
+    launches: 'restart.launches', autoPrefix: 'restart.auto.', stopPrefix: 'restart.stop.',
+    /** IDX-1644: helpers and background jobs of a chat that run now (liveTasksPrefix) and the ones a restart cut off (cutTasksPrefix). */
+    liveTasksPrefix: 'restart.live.', cutTasksPrefix: 'restart.cut.',
+  },
+  /**
+   * IDX-1644: a chat that was cut off and is NOT carried on by itself asks for the person (Needs you, with Continue), except for the reasons here:
+   * the person switched it off or stopped it, or the usage-limit flow carries it on at the reset.
+   */
+  needsYouSkip: ['off', 'stopped', 'limit'] as readonly string[],
+  /**
+   * IDX-1644: the helpers and background jobs that died with the old agent process are named in the restart note. At most `maxNames` are
+   * listed (each cut to `nameChars`); the rest are counted.
+   */
+  cutTasks: {
+    maxNames: 6,
+    nameChars: 80,
+    block: (names: readonly string[], more: number): string =>
+      `These helpers and background jobs were running when the app restarted and are no longer running: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Check whether each finished; start again the ones that did not; do not repeat steps that already completed.`,
+  },
   /** Ticket 1382 (review K-6): the outbox reason of a message the agent itself held when the app stopped; checked against its own transcript before it is sent again. */
   agentQueueMark: 'restart:agent-queue',
   /** The Settings ▸ Chats row and the per-project choice. */
@@ -12096,7 +12227,7 @@ export const SUBAGENT_BOARD = {
 
 /**
  * IDX-1259: the agents a reply started, as one quiet block in the chat and as one group of panes (a list of every run, one tab per opened run).
- * Colour is for state only: amber = needs you, red = stopped or failed; working and done have none.
+ * Colour is for state only: amber = needs you, red = stopped or failed; working, paused (the person's own rule) and done have none.
  */
 /** IDX-1574: the part of the roster line that waits on you (one function, so the line and its amber part cannot drift). */
 const PANEL_NEEDS = (n: number): string => `${n} needs you`;
@@ -12105,16 +12236,18 @@ export const AGENT_RUNS = {
   name: 'Agents',
   /** A run's state word, as the row and the opened run say it. */
   states: { working: 'Working', needs: 'Needs you', stopped: 'Stopped', failed: 'Failed', done: 'Done' } as const,
-  stoppedByRule: 'Stopped by your rule',
+  /** IDX-1643: the person's own hook blocked a helper. It is a note, not a failure. */
+  pausedByRule: 'Paused by your own rule',
   /** IDX-1605: a run cut by an app restart is never Done: it reads this until it is resumed. `restartReason` is the error the host writes on every task it stops at start-up. */
   stoppedByRestart: 'Stopped by restart',
   restartReason: 'IDX restarted',
   /** The block's header, in two parts: "6 agents" and "2 working \u00b7 1 needs you \u00b7 1 stopped \u00b7 2 done" (a zero part is left out). */
-  header: (c: { total: number; working: number; needs: number; stopped: number; done: number }): { lead: string; rest: string } => {
+  header: (c: { total: number; working: number; needs: number; stopped: number; paused?: number; done: number }): { lead: string; rest: string } => {
     const parts: string[] = [];
     if (c.working > 0) parts.push(`${c.working} working`);
     if (c.needs > 0) parts.push(`${c.needs} needs you`);
     if (c.stopped > 0) parts.push(`${c.stopped} stopped`);
+    if ((c.paused ?? 0) > 0) parts.push(`${c.paused} paused`);
     if (c.done > 0) parts.push(`${c.done} done`);
     return { lead: c.total === 1 ? '1 agent' : `${c.total} agents`, rest: parts.join(' \u00b7 ') };
   },
@@ -12126,13 +12259,13 @@ export const AGENT_RUNS = {
   openRun: (title: string): string => `Open ${title}`,
   /** The one line under a run's title. */
   asks: (what: string): string => `Asks: ${what}`,
-  ruleLine: (message: string): string => `Stopped by your rule: ${message}`,
+  ruleLine: (message: string): string => `Paused by your own rule: ${message}`,
   startingLine: 'Starting',
   /** The chat header's button. */
   button: { label: 'Agents', count: (label: string, n: number): string => `${label}, ${n}` },
   pane: {
     all: (n: number): string => `All \u00b7 ${n}`,
-    filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', working: 'Working', done: 'Done' } as const,
+    filters: { all: 'All', needs: 'Needs you', stopped: 'Stopped', paused: 'Paused', working: 'Working', done: 'Done' } as const,
     filterLabel: 'Show agents',
     stopAll: 'Stop all',
     listLabel: 'Agents in this chat',
@@ -12412,6 +12545,13 @@ export const CAPABILITY_COPY = {
     noFeatures: 'Nothing you use here goes away.',
     history: 'The chat history is shared, so switching back works and nothing is lost.',
     slower: 'The first reply may be slower: the new account re-reads the conversation without its saved speed-up.',
+    /** Ticket 1649: the chat already holds more than the target's window (both figures are the app's own readings). */
+    contextTooBig: (used: string, window: string, to: string): string => `This chat holds about ${used} tokens, more than ${to} can take here (${window}). The first reply may fail with "Prompt is too long". Compact the chat first.`,
+    /** Ticket 1660: Claude to another Claude account (the organization is not known, so every such switch). `tokens` is the chat's own context reading, or null when unknown. */
+    otherClaude: (tokens: string | null): string => `Claude's earlier private thinking was written on the other account and may not be usable on this one. Nothing is deleted. The first reply rereads the whole chat${tokens ? ` (about ${tokens} tokens)` : ''}, so it may be slower and use more tokens.`,
+    /** Ticket 1660: above this many tokens of context the confirm also offers a hand-off to a fresh chat. */
+    handoffAboveTokens: 100_000,
+    handoff: 'Hand off to a fresh chat instead',
     limits: (from: string, to: string) => `Limits differ: from now on this chat counts against ${to}'s limits, not ${from}'s.`,
     historyAdopted: (from: string, to: string) => `The history is kept in a folder ${from} and ${to} do not share, so ${to} may not be able to continue this conversation.`,
     heading: 'Switch this chat to',
@@ -12714,13 +12854,15 @@ export const ACCOUNTS = {
      */
     /** A rejection that carried no reset time expires after this (the CLI re-reports on the next send). */
     rejectionNoResetMs: 30 * 60 * 1000,
+    /** ticket 1648: a limit notice's reset time and a window of the account's own reading are the same window when they differ by less than this. */
+    resetMatchMs: 10 * 60 * 1000,
     /**
      * IDX-370: Claude's own wording of a plan-limit reply ("You've hit your limit", "5-hour limit reached", "out of extra usage"). Shared by the host
      * and the renderer: a reply that is NOT this proves the account answered, which ends any older `rejected` verdict (the CLI sends no event for that).
      */
     /** How many of an account's newest assistant texts are looked at to find its last real reply. */
     answerScanRows: 20,
-    limitText: /hit your (usage |session |weekly |5-hour )?limit|\b(usage|weekly|session|5-hour|weekly opus|weekly sonnet) limit (reached|hit|exceeded)|limit reached ·|out of (extra )?usage/i,
+    limitText: /hit your (usage |session |weekly |5-hour )?limit|hit your (weekly )?[A-Za-z][\w.-]*( \d[\w.]*)? limit\b|\b(usage|weekly|session|5-hour|weekly opus|weekly sonnet) limit (reached|hit|exceeded)|\bweekly [A-Za-z][\w.-]*( \d[\w.]*)? limit (reached|hit|exceeded)|limit reached ·|out of (extra )?usage/i,
     /** Windows that only bind one model family: window id -> a lowercase substring of the model id/name. */
     modelScoped: { seven_day_opus: 'opus', seven_day_sonnet: 'sonnet' } as Readonly<Record<string, string>>,
     /** Window ids that are information only and never block by themselves (extra usage budget). */
@@ -12740,7 +12882,7 @@ export const ACCOUNTS = {
       { id: 'seven_day', label: 'This week', short: 'Weekly' },
       { id: 'seven_day_opus', label: 'This week · Opus', short: 'Weekly Opus' },
       { id: 'seven_day_sonnet', label: 'This week · Sonnet', short: 'Weekly Sonnet' },
-      { id: 'seven_day_overage_included', label: 'This week', short: 'Weekly' },
+      { id: 'seven_day_overage_included', label: 'This week, extra usage', short: 'Weekly, extra usage' }, // ticket 1648: its own name (it sat beside seven_day under the same words)
       { id: 'overage', label: 'Extra usage', short: 'Extra usage' },
     ] as ReadonlyArray<{ id: string; label: string; short: string }>,
     /** Where IDX keeps the last known plan + usage per account (`<data>/accounts/<file>`, 0600; no secrets). */
@@ -13381,9 +13523,26 @@ export const USAGE_SAMPLES = {
       timeout: 'Claude did not answer in time.',
       no_reader: 'This Mac cannot read usage for this account right now.',
       failed: 'Could not check. The last figures stay as they were.',
+      /** Ticket 1649: the CLI itself refused this account's sign-in (the words it printed are shown beside this kind; this is the fallback). */
+      cli_refused: 'The agent cannot use this account right now.',
     } as Readonly<Record<string, string>>,
     checkedAgo: (minutes: number) => (minutes < 1 ? 'Checked just now' : minutes === 1 ? 'Checked 1 min ago' : `Checked ${minutes} min ago`),
   },
+} as const;
+/**
+ * Ticket 1649: an account whose CLI refuses the plan ("Claude Code can't use your Claude subscription, usually because a payment is past due").
+ * Read from the failure of a chat's turn, kept on the account as a failed check of kind `cli_refused` with the CLI's own words, and
+ * ended by that account's next real reply or reading. The account menu and chip show it instead of "N% left".
+ */
+export const ACCOUNT_REFUSED = {
+  kind: 'cli_refused',
+  pattern: /can(?:'|\u2019)?t use your (?:claude )?(?:subscription|plan)|payment is past due|subscription is past due/i,
+  /** The chip's and the menu row's word. */
+  short: 'Not usable',
+  /** The most of the CLI's own sentence kept (the check's message holds 300). */
+  keepChars: 280,
+  /** The chip's hover: the account, then the CLI's own reason. */
+  hover: (name: string, reason: string): string => `${name} · ${reason}`,
 } as const;
 export type UsageSampleSource = (typeof USAGE_SAMPLES.sources)[number];
 export type UsageFailureKind = keyof typeof USAGE_SAMPLES.copy.failure;
@@ -14578,6 +14737,8 @@ export const WORK_ROW = {
   openDiff: `Open ${PANEL_MENU.tabLabel.diff.toLowerCase()}`,
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
+  /** IDX-1656: the header counts tool steps; thoughts listed beside them are counted apart, so the number matches the rows. */
+  thoughts: (n: number): string => `${n} ${n === 1 ? 'thought' : 'thoughts'}`,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
   /** The closed work line says what the turn did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"). */
   verbs: {
@@ -15062,7 +15223,7 @@ export const START_OVER = {
   /** Characters at the end of a terminal's output that are checked for the CLI's refusal (it prints one short line). */
   tailChars: 800,
   /** The CLI's own words (Claude Code 2.1.283 to 2.1.296). */
-  patterns: { inUse: /Session ID [0-9a-f-]+ is already in use/i, noConversation: /No conversation found with session ID/i } as { readonly inUse: RegExp; readonly noConversation: RegExp },
+  patterns: { inUse: /Session ID [0-9a-f-]+ is already in use/i, noConversation: /No conversation found with session ID/i, otherAccount: /This session belongs to another account/i } as { readonly inUse: RegExp; readonly noConversation: RegExp; readonly otherAccount: RegExp },
   copy: {
     action: 'Start this chat over',
     menuHint: 'A new conversation for this chat; the agent has none to continue',
@@ -15070,6 +15231,9 @@ export const START_OVER = {
     inUse: 'Claude cannot open this chat: its saved history is empty. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
     noConversation: 'Claude has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
     working: 'Starting over…',
+    /** IDX-1667: Claude's own screen "This session belongs to another account". IDX never answers it; the note names the cause and the way back. */
+    otherAccount: 'This terminal is signed in to a different Claude account than this chat. IDX did not answer Claude\u2019s screen. Go back to the chat to continue it under its own account.',
+    backToChat: 'Back to chat',
     toast: 'Started this chat over. Earlier history is not carried; the agent had none.',
     // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
     emptyChatTitle: 'What should we work on?',
@@ -15322,13 +15486,14 @@ export const WORKING_RULES = {
       // IDX-739: the shape of a reply (short, result first). Question ordering stays with 'answer-every-question'; time and cost lines with 'expected-vs-actual'.
       id: 'short-answer-first',
       title: 'Short and answer-first',
-      summary: 'Result in the first lines, no recap, tables over prose, at most 3 questions each with your default.',
+      summary: 'Result in the first lines, no recap, tables over prose, no questions at the end of a reply.',
       defaultOn: true,
       text: [
         'Lead with the result or the decision in the first lines, then only the evidence that changes a decision.',
         '- No recap, no restating the request, no warm-up or closing summary.',
         '- Prefer a table or a short list to prose. Bold at most 3 key points.',
-        '- Ask at most 3 questions, each with your default, and recommend one option. A question you must have answered before you can go on uses the question tool (see "Ask with the question tool").',
+        '- Do not end a reply with questions. If something truly blocks you, see "Do not interrupt with questions".',
+        '- When you write without being asked (a background result arrived), start with which task it is about; a late result from an older task is one line with where to find it.',
       ].join('\n'),
     },
     {
@@ -15336,15 +15501,15 @@ export const WORKING_RULES = {
       // away never sees it and the chat sits for hours. A question tool call is a card, and Needs you, the Dock badge, banners, the phone and
       // Answer for me all count a card, in every mode (Run without asking never answers a question).
       id: 'ask-with-question-tool',
-      title: 'Ask with the question tool',
-      summary: 'A question that blocks you goes through the question tool, so it shows as Needs you; otherwise state your default and carry on.',
+      title: 'Do not interrupt with questions',
+      summary: 'Take the sensible default for anything you can undo; ask once, with the question tool, only before an irreversible step they asked for.',
       defaultOn: true,
       text: [
-        'The user often steps away. A question written at the end of a reply looks like a finished reply: nobody sees it, and the chat waits for hours.',
-        '- When you need the user\'s answer before you can go on, ask with your question tool (in Claude: AskUserQuestion). Give options and mark the one you recommend.',
-        '- When a safe, reversible default exists, do not stop: say the default in one line, take it, and carry on.',
-        '- Stop and ask only for what you cannot undo or must not decide alone: spend, deleting, publishing, secrets.',
-        '- If your CLI has no question tool, put the question in the first line of your reply.',
+        'Do not interrupt the user with questions.',
+        '- Never ask whether to start something they did not ask for. When they are discussing or asking, answer and stop.',
+        '- For anything you can undo: take the sensible default, say it in one line, and carry on.',
+        '- Ask only before a step they asked for that cannot be undone: spending money, deleting, publishing or sending to other people, secrets. One question. Never ask again after they answered or declined.',
+        '- For that one question use your question tool (in Claude: AskUserQuestion) so it shows as Needs you. If your CLI has no question tool, put the question in the first line of your reply.',
       ].join('\n'),
     },
     {
@@ -15771,6 +15936,8 @@ export const MODEL_SWITCHER = {
     inUse: 'In use',
     /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
     chipAccount: (account: string): string => `\u00b7 ${account}`,
+    /** ticket 1651: the chip's hover when the CLI answered on another model than the chat asked for. */
+    ranOn: (asked: string, ran: string): string => `${asked} \u2192 ran on ${ran}`,
     /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
     /** IDX-1502: `who` is the agent and account as one name (`agentAccountName`), so a default account is said once. */
     suggested: (who: string, left: string) => `${who}${left ? ` · ${left}` : ''}`,
@@ -16316,6 +16483,8 @@ export const SETTINGS_RESET = {
       { keys: ['chatColumns'], label: 'Chat columns', show: resetOnOff('chatColumns') },
       { keys: ['chatListPerProject'], label: CHAT_LIST.copy.perProjectLabel, show: resetNumber('chatListPerProject', CHAT_LIST.perProject) },
       { keys: ['chatsSectionShown'], label: CHAT_LIST.copy.chatsSectionLabel, show: resetNumber('chatsSectionShown', CHAT_LIST.chatsSection.shown) },
+      { keys: ['chatIdleHideHours'], label: CHAT_LIST.copy.idleHideLabel, show: resetNumber('chatIdleHideHours', CHAT_LIST.idleHideHours) },
+      { keys: ['projectQuietDays'], label: CHAT_LIST.copy.quietLabel, show: resetNumber('projectQuietDays', CHAT_LIST.projectQuietDays) },
       { keys: ['sidebarItems', 'sidebarFolds'], label: SIDEBAR_LAYOUT.copy.title,
         show: (v) => SIDEBAR_ITEMS.map((i) => { const m = (v.sidebarItems ?? {}) as Record<string, boolean>; return `${i.label} ${(m[i.id] ?? i.default) ? 'Shown' : 'Hidden'}`; }).join(', ') },
       { keys: ['infoTabOrder', 'infoTabHidden'], label: INFO_TABS_LAYOUT.copy.settingsLabel,
@@ -16893,14 +17062,14 @@ export const LABS = {
       id: 'master.chat', name: 'CEO and Team Lead',
       what: 'Keeps a list of pieces of work outside any chat\'s memory, each tied to the chats that work on it, with a state read from those chats (needs you, working, stuck, open, done) and a short note when one needs you or ends. Also the CEO chat above all projects and a Team Lead chat for each project, which hand work to Workers.',
       writes: 'Writes only its own rows in the IDX database. Starts nothing and sends nothing to a chat. Switching it off keeps every row.',
-      since: '0.1.86', ships: 'off', shipsOn: ['nightly', 'dev'], limited: { kind: 'projects' }, stage: 'beta',
+      since: '0.1.86', ships: 'off', limited: { kind: 'projects' }, stage: 'beta',
     },
 {
       // IDX-1608: a coordinator chat starts a new provider conversation by rule, handed a brief built from stored rows. Rules only, no model. Off = today's behaviour; no row is deleted.
       id: 'master.fresh', name: 'Fresh starts for the CEO and Team Lead',
       what: 'When a CEO or Team Lead chat gets long, or you come back after a long break, the next message starts a new conversation inside the same chat. It is handed a short brief built from the work list, your asks, the decisions you gave and your last messages word for word. The chat, its name and its history stay; a quiet line marks the switch and shows exactly what was handed over.',
       writes: 'Writes only its own rows in the IDX database (the asks list, the decisions note and the record of each fresh start). Starts the chat\'s agent anew only on the next message. Switching it off keeps every row and the chat carries on as it does today.',
-      since: '0.1.94', ships: 'off', shipsOn: ['nightly', 'dev'], limited: { kind: 'projects' }, stage: 'beta',
+      since: '0.1.94', ships: 'off', limited: { kind: 'projects' }, stage: 'beta',
     },
 {
       // Ticket 1583: one small document of anonymous counts a day to a new host. Owner decision (2 Dec 2026): ships On. The id is SIGNALS.labId (config-signals.ts; a test keeps them equal).
@@ -17195,7 +17364,7 @@ export const ROLLBACK = {
   knownSchemas: {
     '0.1.43': 26, '0.1.44': 26, '0.1.45': 26, '0.1.46': 26, '0.1.47': 26, '0.1.48': 26, '0.1.49': 26,
     '0.1.50': 28, '0.1.51': 28, '0.1.52': 28, '0.1.53': 28, '0.1.54': 28, '0.1.55': 28,
-    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47, '0.1.63': 48, '0.1.64': 49, '0.1.65': 49, '0.1.66': 49, '0.1.67': 49, '0.1.68': 49, '0.1.69': 49, '0.1.70': 49, '0.1.71': 49, '0.1.72': 49, '0.1.73': 49, '0.1.74': 49, '0.1.75': 49, '0.1.76': 49, '0.1.77': 52, '0.1.78': 52, '0.1.79': 52, '0.1.80': 53, '0.1.81': 53, '0.1.82': 56, '0.1.83': 56, '0.1.84': 56, '0.1.85': 56, '0.1.86': 56, '0.1.87': 56, '0.1.88': 56, '0.1.94': 63, '0.1.95': 63,
+    '0.1.56': 30, '0.1.57': 33, '0.1.58': 38, '0.1.59': 38, '0.1.60': 45, '0.1.61': 46, '0.1.62': 47, '0.1.63': 48, '0.1.64': 49, '0.1.65': 49, '0.1.66': 49, '0.1.67': 49, '0.1.68': 49, '0.1.69': 49, '0.1.70': 49, '0.1.71': 49, '0.1.72': 49, '0.1.73': 49, '0.1.74': 49, '0.1.75': 49, '0.1.76': 49, '0.1.77': 52, '0.1.78': 52, '0.1.79': 52, '0.1.80': 53, '0.1.81': 53, '0.1.82': 56, '0.1.83': 56, '0.1.84': 56, '0.1.85': 56, '0.1.86': 56, '0.1.87': 56, '0.1.88': 56, '0.1.94': 63, '0.1.95': 63, '0.1.96': 72,
   } as Readonly<Record<string, number>>,
   /** Beside idx.db: `{ "<version>": <schema> }`, written by the host at each start. */
   versionSchemasFile: 'version-schemas.json',

@@ -158,6 +158,23 @@ export class ChatRecapReader {
   }
 
   /**
+   * IDX-1642: the same answer as `mergedChats()`, but one chat at a time with a turn of the event loop in between, so the host
+   * keeps answering pings while it works. (`mergedChats()` scanned every message of every live chat in one synchronous call: 2 to 7.6 s.)
+   * Stops early and returns what it has when `signal` aborts.
+   */
+  async mergedChatsYielding(signal?: AbortSignal): Promise<MergedChat[]> {
+    const ids = (this.db.prepare('SELECT id FROM sessions WHERE archived = 0').all() as Array<{ id: string }>).map((r) => r.id);
+    const out: MergedChat[] = [];
+    for (const id of ids) {
+      if (signal?.aborted) break;
+      const m = this.merges([id]).get(id);
+      if (m) out.push({ sessionId: id, mergedAt: m.at });
+      await new Promise<void>((r) => setImmediate(r));
+    }
+    return out;
+  }
+
+  /**
    * New chat suggestions: chats of the project (every project when none) active in the last `SUGGEST.windowDays`, not archived,
    * not shells. Ticket first (a chat whose stored ticket label equals the key typed in the box; never a key found in a chat's text or title), then a branch name, then shared words (`ftsReady` = the IDX-700 index can answer; else the
    * words are matched against titles and first prompts only).

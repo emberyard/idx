@@ -28,9 +28,20 @@ const WINDOW_ID = /^[a-z0-9_]{1,60}$/;
  * typed top-level `utilization` / `resetsAt` belong to `rateLimitType`. Unknown or malformed fields are ignored.
  * Returns undefined when the event says nothing usable.
  */
-export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string, info: unknown, now: number): AccountUsage | undefined {
+export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string, info: unknown, now: number, opts: { reading?: boolean } = {}): AccountUsage | undefined {
   if (!isObj(info)) return undefined;
   const windows = new Map<string, UsageWindow>((prev?.windows ?? []).map((w) => [w.id, w]));
+  // ticket 1648: a reading the host asked for is the account's own word. Every window it reports replaces what was stored for that window
+  // (nothing of an older event carries over), and a window it does not report is dropped when it is older than the reading (a chat's event
+  // saved the wrong account's figure once, and nothing ever replaced it).
+  const reported = new Set<string>(isObj(info.unifiedWindows) ? Object.keys(info.unifiedWindows) : []);
+  const reading = opts.reading === true && [...reported].some((id) => id !== 'usage_credits');
+  if (reading) {
+    for (const [id, w] of windows) {
+      if (reported.has(id)) windows.set(id, { id });
+      else if (id !== 'usage_credits' && (w.at ?? prev?.updatedAt ?? 0) < now) windows.delete(id);
+    }
+  }
   // IDX-364: a window past its reset starts over BEFORE the new report merges in. (Merging first let the new reset time hide that the
   // old window had ended, so last week's `rejected` survived into the next week: the false "Weekly limit reached".)
   for (const [id, w] of windows) if (w.resetsAt !== undefined && w.resetsAt <= now) windows.set(id, { id });
@@ -96,7 +107,7 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
   return {
     accountId,
     ...(current ? { current } : prev?.current ? { current: prev.current } : {}),
-    ...(st ? { status: st } : prev?.status ? { status: prev.status } : {}),
+    ...(st ? { status: st } : prev?.status && !(reading && prev.status === 'rejected') ? { status: prev.status } : {}),
     windows: [...windows.values()].sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id)),
     ...(overage ? { overageStatus: overage } : {}),
     ...(st ? { last: {
@@ -106,7 +117,7 @@ export function mergeRateLimit(prev: AccountUsage | undefined, accountId: string
       ...(typeof info.overageStatus === 'string' && info.overageStatus.length <= ACCOUNTS.usage.overageStatusMax ? { overageStatus: info.overageStatus } : {}),
       ...(typeof info.isUsingOverage === 'boolean' ? { isUsingOverage: info.isUsingOverage } : {}),
       at: now,
-    } } : prev?.last ? { last: prev.last } : {}),
+    } } : prev?.last && !(reading && prev.last.status === 'rejected') ? { last: prev.last } : {}),
     ...(prev?.check ? { check: prev.check } : {}),
     updatedAt: now,
   };

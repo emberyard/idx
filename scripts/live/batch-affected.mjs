@@ -11,6 +11,7 @@ import { writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { liveSuitesRequired, LIVE_OFF_LINE } from '../live-switch.mjs';
 import { select, loadCoverageMap, loadSuites } from './select-suites.mjs';
 import { liveBase, acquireRunner, releaseRunner, pidAlive } from './runner-lock.mjs';
 import { runSuitePool, createLoadGate, unregisteredLiveScripts, logUnregistered } from './suite-runner.mjs';
@@ -507,6 +508,7 @@ export function exitCode(result) {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  if (!liveSuitesRequired()) { console.log(LIVE_OFF_LINE); process.exit(0); } // IDX-1638
   try {
     const args = parseArgs(process.argv.slice(2));
     const result = await runBatch(args);

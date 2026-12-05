@@ -26,6 +26,8 @@ while [ $# -gt 0 ]; do
     -h|--help) sed -n 2,19p "$0"; exit 0 ;; *) echo "unknown option $1 (see --help)" >&2; exit 1 ;;
   esac
 done
+# IDX-1638: --live-checks is skipped while the live switch is off (scripts/live-switch.mjs); the manifest then says liveChecks:false.
+if [ $LIVE = 1 ] && [ "$(node "$REPO/scripts/live-switch.mjs")" != true ]; then echo "live suites are switched off (IDX-1638): --live-checks skipped"; LIVE=0; fi
 CACHE="$HOME/Library/Caches/idx-release"; WORK="${IDX_RELEASE_WORK:-$CACHE/work}"
 T0=$(date +%s); STEPS=()
 say() { echo "[local-release $(date +%H:%M:%S)] $*"; }

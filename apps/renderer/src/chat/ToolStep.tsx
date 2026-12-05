@@ -9,6 +9,8 @@ import { useEditor } from '../lib/editor';
 import { lineDiff, trimContext, type DiffLine } from '../panel/diff';
 import { UnifiedLines } from '../panel/DiffLines';
 import { Button, FOLD_HEADER, FoldChevron, IconButton, Reveal, StatusGlyph, Tooltip, Truncate, TruncatePath, useFold } from '../ui';
+import { commandTitle } from './commandTitle';
+import { liveOutputNote, outputTail } from './liveOutput';
 import { commandHint, markedExitCode, stepResult, type StepResult } from './stepResult';
 import { LazyMarkdown as Markdown } from './LazyMarkdown';
 import { Disclosure } from './Disclosure';
@@ -44,6 +46,8 @@ import { outputFacts } from '../details/outputFacts';
 
 /** The project folder, so paths in steps read relative to it (Transcript provides it). */
 export const ProjectRootContext = createContext('');
+/** ticket 1656: the chat's CLI kind, so an open running command can say whether its output streams. */
+export const ChatKindContext = createContext<string | undefined>(undefined);
 /** Tool rows read at foreground/80 (design-language §8 "Tool rows"). */
 const SOFT = 'text-muted-foreground';
 
@@ -314,6 +318,7 @@ export function bashStepResult(call: Pick<ToolCall, 'input' | 'output' | 'isErro
 /** What opens under a step. */
 export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatus }) {
   const { name, input, output, isError } = call;
+  const kind = useContext(ChatKindContext);
   const rel = useRel();
   const err = status === 'error';
   const denied = err && output !== null ? deniedReason(output) : null;
@@ -338,7 +343,13 @@ export function ToolDetail({ call, status }: { call: ToolCall; status: StepStatu
   if (name === 'Bash') {
     const out = bashOutput(output);
     // ticket 1259 polish: while it runs, the row above already names the command; the well shows only what it has printed so far.
-    if (status === 'running') return out.trim() === '' ? null : <OutputBlock text={out.trimEnd()} chipFor={call} lines={QUIET_WORK.stepWellLines} />;
+    // ticket 1656: a CLI that streams shows the newest lines; the others say plainly that the output arrives when the command ends.
+    if (status === 'running') {
+      const shown = out.trim() !== '' ? out : call.partial ?? '';
+      return shown.trim() === ''
+        ? <p data-live-output-note className="text-xs text-muted-foreground">{liveOutputNote(kind)}</p>
+        : <OutputBlock text={outputTail(shown)} fromEnd chipFor={call} lines={QUIET_WORK.stepWellLines} />;
+    }
     const { result, code } = bashStepResult(call);
     // ticket 1599: What ran (once), Result, Last lines. No fold inside the open step.
     return <StepParts command={(str(input, 'command') ?? '').trim() || null} result={result} code={code} reason={result === 'failed' ? failureReason(output) : null} output={out} chipFor={call} unknownWhy={isBackgroundBash(input)} />;
@@ -502,7 +513,8 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   // ticket 400 (Labs Follow mode): in the running block only the followed step opens by itself; a failed one stays open.
   const fold = useFold(call.id, failedStep || followToolDefault(useFollow(), call.id, levelOpen));
   // ticket 1259 polish: a running command with nothing printed yet has nothing to show under it, so it does not read as open.
-  const open = fold.open && !(status === 'running' && (call.output === null || call.output.trim() === ''));
+  // A running shell command opens to its tail or to the plain note; any other running step with nothing to show stays closed.
+  const open = fold.open && !(status === 'running' && call.name !== 'Bash' && (call.output === null || call.output.trim() === ''));
   const rel = useRel();
   const detailsItem = useMemo(() => refOfCall(call), [call.name, call.input, call.output, call.isError]); // eslint-disable-line react-hooks/exhaustive-deps
   const bash = call.name === 'Bash' ? bashTitle(call.input) : null;
@@ -522,8 +534,10 @@ export function ToolStep({ call, live, now }: { call: ToolCall; live: boolean; n
   const bashResult = bashStepResult(call);
   const bgJob = isBackgroundBash(call.input);
   const bgUnknown = plainBash && bashResult.result === 'unknown';
-  const plainName = bash?.described ? bash.title : bgJob ? STEP_ROWS.ranBackgroundJob : STEP_ROWS.ranCommand;
-  const hint = commandHint(str(call.input, 'command') ?? '');
+  // ticket 1656: with no description from the agent the name comes from the command itself (setup like `cd X &&` skipped), so it is never only the first word.
+  const named = bash?.described || bgJob ? null : commandTitle(str(call.input, 'command') ?? '');
+  const plainName = bash?.described ? bash.title : bgJob ? STEP_ROWS.ranBackgroundJob : named ?? STEP_ROWS.ranCommand;
+  const hint = named !== null ? '' : commandHint(str(call.input, 'command') ?? '');
   const head = (
     <>
       {/* ticket 1259 polish: a running step keeps its still icon in primary ink. The live line under the thread ("Working · 13s") is the

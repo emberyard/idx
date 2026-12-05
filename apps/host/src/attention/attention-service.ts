@@ -64,6 +64,23 @@ export class AttentionService {
     return true;
   }
 
+  /** IDX-1644: chats whose error item says a restart cut them off and they were not carried on (ended by Continue or Dismiss, not by status). */
+  private readonly restartItems = new Set<string>();
+
+  /** IDX-1644: a chat a restart cut off that was not carried on by itself asks for the person; the line is the plain reason. */
+  raiseRestart(session: Pick<Session, 'id' | 'projectId' | 'status'>, line: string): boolean {
+    if (session.status === 'working') return false;
+    const ok = this.raise(session, 'error', line);
+    if (ok) this.restartItems.add(session.id);
+    return ok;
+  }
+
+  /** IDX-1644: ends the item raised by `raiseRestart` (nothing else's). */
+  clearRestart(sessionId: string): void {
+    if (!this.restartItems.delete(sessionId)) return;
+    this.remove(sessionId);
+  }
+
   /**
    * Re-derive the attention item for a session. `reported` is the kind the driver attached to its
    * status event (contract `StatusEvent.attention`); it wins over the derived kind, except that

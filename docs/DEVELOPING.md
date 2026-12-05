@@ -450,6 +450,8 @@ The nightly app is "IDX Nightly", bundle id ending in `.nightly`, data folder `I
 
 ## Release
 
+**Live suites are switched off (IDX-1638).** The pre-tag live check (`pretag-check.mjs`) and the release regression (`regression.sh`, `release/regression`) are skipped with one plain line each, and publishing needs the full-gate proof only. See "The gate" and `docs/WORKFLOW.md`.
+
 The version bump is its own small PR, as v0.1.21 and v0.1.22 did (`IDX-194`, `IDX-215`): feature and fix PRs never
 bump the version. When the fixes for a release are merged, one bump PR (titled with its own ticket key, for example
 `IDX-215 Release v0.1.22: version bump`) changes `version` in the files listed in `RELEASE.bumped` inside `scripts/release/release.mjs`,
@@ -594,6 +596,8 @@ The first dry run set the store directory in the environment, and pnpm ignored i
 
 ## The gate
 
+**Live UI suites are switched off (IDX-1638, 3 Dec 2026).** No tier runs them: not per change, not before a release, not nightly. Do not run `pnpm live:*` as a gate and do not add new live harnesses; the per-feature "run it before a release" lines in this file and in CLAUDE.md are history until the suite is reworked (IDX-1635). The one switch is `LIVE_SUITES_REQUIRED` in `scripts/live-switch.mjs`; a script that skips because of it prints `live suites are switched off (IDX-1638)`.
+
 GitHub Actions is off for good (owner's order, 21 Nov 2026); every check runs on our own Macs, in three tiers (see "Lanes" for what each runs):
 
 | Tier | Command | Blocks |
@@ -696,6 +700,8 @@ No unit or e2e test may run a real `claude`, `gemini`, `agy`, `grok` or `cursor-
 A new failure class gets a case here first, then the fix.
 
 ## Live checks (scratch app, fake CLIs)
+
+**Switched off (IDX-1638, 3 Dec 2026).** Nothing here is a gate now; the scripts stay in the repo and run only by hand or after `LIVE_SUITES_REQUIRED` in `scripts/live-switch.mjs` is set back to `true`. The text below is history until the suite is reworked (IDX-1635).
 
 Release-time checks that drive a hidden scratch `IDX Dev` (fresh data dir and HOME, fake drivers, CDP only; never your
 data, Keychain or screen). Run `pnpm build` first, then any of them, each as `pnpm live:<name> [outDir]`. The root

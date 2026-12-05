@@ -1,6 +1,6 @@
 import { DEFAULT_SESSION_TITLE, QUIT_GUARD, UPDATE_RESTART_SHEET } from '#config';
 import { useSyncExternalStore } from 'react';
-import { keepsRunningLabels } from '@idx/protocol/run-watch';
+import { keepsRunningLabels, restartCuts } from '@idx/protocol/run-watch';
 import type { HostClient } from '../host/rpc';
 
 /**
@@ -8,7 +8,8 @@ import type { HostClient } from '../host/rpc';
  * all ask the same way, and the sheet (mounted once per window) answers. Plain data and functions; the screen is `RestartSheet.tsx`.
  */
 
-export interface ActiveChat { id: string; title: string; waiting: boolean }
+/** `cut` (ticket 1644): an idle chat whose helpers or background jobs are still running; a restart cuts them. */
+export interface ActiveChat { id: string; title: string; waiting: boolean; cut?: { helpers: number; jobs: number } }
 export type SheetStage = 'closed' | 'checking' | 'chats' | 'unknown' | 'installing';
 
 export interface SheetState {
@@ -59,27 +60,43 @@ export const showChats = (chats: ActiveChat[], extra: { jobsStop?: number; keeps
 export const showUnknown = (): void => set({ stage: 'unknown', chats: [] });
 export const setInstalling = (): void => set({ stage: 'installing' });
 
-/** Host session rows to the chats a restart would cut off: working, or waiting for the person. Archived chats never count. */
-export function activeChats(rows: readonly { id: string; title?: string; status?: string; archived?: boolean }[]): ActiveChat[] {
+/** Host session rows to the chats a restart would cut off: working, or waiting for the person. Archived chats never count. ticket 1644: plus idle chats with live helpers or jobs (`cuts`). */
+export function activeChats(rows: readonly { id: string; title?: string; status?: string; archived?: boolean }[], cuts: ReturnType<typeof restartCuts> = []): ActiveChat[] {
   const kinds: Record<string, boolean> = { working: false, needs_you: true };
-  return rows.flatMap((r) => {
+  const titleOf = (r: { title?: string }): string => (r.title && r.title.length > 0 ? r.title : DEFAULT_SESSION_TITLE);
+  const out: ActiveChat[] = rows.flatMap((r) => {
     const status = r.status ?? '';
     if (r.archived === true || !Object.hasOwn(kinds, status)) return [];
-    return [{ id: r.id, title: r.title && r.title.length > 0 ? r.title : DEFAULT_SESSION_TITLE, waiting: kinds[status] === true }];
+    return [{ id: r.id, title: titleOf(r), waiting: kinds[status] === true }];
   });
+  const listed = new Set(out.map((c) => c.id));
+  for (const c of cuts) {
+    if (c.sessionId !== null && listed.has(c.sessionId)) continue;
+    const row = c.sessionId === null ? undefined : rows.find((r) => r.id === c.sessionId);
+    if (row?.archived === true) continue;
+    out.push({ id: c.sessionId ?? `cut:${out.length}`, title: row ? titleOf(row) : c.chatName ?? DEFAULT_SESSION_TITLE, waiting: false, cut: { helpers: c.helpers, jobs: c.jobs } });
+  }
+  return out;
 }
 
-/** Asks the host who is working or waiting. `null` = no answer in time or a failure: never read as "nobody". */
+/**
+ * Asks the host who is working or waiting, and who has helpers or background jobs running. `null` = no answer in time or a failure of either
+ * ask: never read as "nobody". A Run watch switched Off adds nothing.
+ */
 export async function checkChats(client: Pick<HostClient, 'call'>, timeoutMs: number = QUIT_GUARD.checkTimeoutMs): Promise<ActiveChat[] | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
   try {
-    const rows = await Promise.race([client.call('session.list', {}).catch(() => null), timeout]);
-    return rows === null || !Array.isArray(rows) ? null : activeChats(rows);
+    const both = Promise.all([client.call('session.list', {}), client.call('running.list', {})]).catch(() => null);
+    const got = await Promise.race([both, timeout]);
+    if (got === null) return null;
+    const [rows, run] = got;
+    if (!Array.isArray(rows) || !run || !Array.isArray(run.items)) return null;
+    return activeChats(rows, run.enabled === false ? [] : restartCuts(run.items));
   } finally { clearTimeout(timer); }
 }
 
-export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
+export const stateWord = (c: ActiveChat, carryOn: boolean): string => (c.cut ? UPDATE_RESTART_SHEET.stateHelpers(c.cut.helpers, c.cut.jobs) : c.waiting ? UPDATE_RESTART_SHEET.stateWaiting : UPDATE_RESTART_SHEET.stateWorking(carryOn));
 
 /** ticket 1604: the detached jobs and agents a restart will not stop, from the host's one running list. A host that cannot say gives none. */
 export async function keepsRunning(client: Pick<HostClient, 'call'>): Promise<string[]> {

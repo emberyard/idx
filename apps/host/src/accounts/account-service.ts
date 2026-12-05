@@ -9,7 +9,7 @@ import { folderExists, folderInUse } from './account-folders.js';
 import { carryGeminiRetention } from './gemini-retention.js';
 import { ensureRetention, inspectRetention, isShort, repairRetention } from './retention.js';
 import { applyGeminiSettings, applyMcp, applyShare, inspectGeminiSettings, inspectShare, itemsOf, pluginSeed, relink as relinkItem, setupGap, syncPlugins, type ShareMode, type ShareProvider, type ShareRow } from './share-setup.js';
-import { ACCOUNT_CAPABILITIES, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
+import { ACCOUNT_CAPABILITIES, ACCOUNT_REFUSED, ACCOUNT_DIAGNOSE, ACCOUNTS, ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CLAUDE_CLI, CLI_MARK, CLI_READINESS, CODEX_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, GROK_CLI, cursorBuildIsOld, DATA_PERMISSIONS, GEMINI_CLI, MODELS, UNITS, USAGE_SAMPLES, type AccountKindId, type UsageSampleSource } from '@idx/protocol/config';
 import { ACP_OWN_FOLDER_KINDS } from '@idx/protocol/config-acp-agents';
 import type { ModelOption } from '@idx/protocol/driver';
 import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@idx/protocol/account-diagnose';
@@ -479,7 +479,7 @@ export class AccountService {
   #record(id: string, info: unknown, source: UsageSampleSource): AccountUsage | undefined {
     const now = this.d.now();
     const prev = this.d.meta?.get(id).usage;
-    const merged = mergeRateLimit(prev, id, info, now);
+    const merged = mergeRateLimit(prev, id, info, now, { reading: source === 'sdk-usage' });
     // A reading that says nothing usable (a poll with no windows) still proves the account was asked: its check moves, its figures stay.
     const base = merged ?? (source === 'sdk-usage' ? prev : undefined);
     if (!base) return undefined;
@@ -519,9 +519,23 @@ export class AccountService {
   /** IDX-370: the account answered at `at`: ends older rejections, stored. Returns the new usage, or undefined when nothing changed. */
   recordAnswered(id: string, at: number): AccountUsage | undefined {
     const prev = this.d.meta?.get(id).usage;
-    const next = prev ? clearAnswered(prev, at) : undefined;
+    let next = prev ? clearAnswered(prev, at) : undefined;
+    // Ticket 1649: a real reply after the CLI refused this account proves it works again.
+    const base = next ?? prev;
+    if (base?.check?.failure?.kind === ACCOUNT_REFUSED.kind && at > base.check.at) {
+      const { failure: _gone, ...check } = base.check;
+      next = { ...base, check: { ...check, ok: true } };
+    }
     if (next && this.d.meta) this.d.meta.patch(id, { usage: next });
     return next;
+  }
+
+  /**
+   * Ticket 1649: the account's CLI refused it (a turn failed with the CLI's own "can't use your subscription" words). The figures stay; the
+   * check says it failed and keeps those words, so the account shows as not usable instead of "N% left" until a later reply or reading.
+   */
+  recordRefused(id: string, reason: string): AccountUsage {
+    return this.recordCheckFailure(id, 'chat-event', ACCOUNT_REFUSED.kind, undefined, reason.replace(/\s+/g, ' ').trim().slice(0, ACCOUNT_REFUSED.keepChars));
   }
 
   /** IDX-78: every account's last known usage (accounts that still exist only). */

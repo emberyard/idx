@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { FSWatcher, watch as fsWatch } from 'node:fs'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { FilesChangedEvent } from '@idx/protocol'
 import { FilesWatcher, WatchRootError } from './files-watcher.js'
@@ -12,25 +14,29 @@ const mkTmp = (prefix: string): string => { const d = mkdtempSync(join(tmpdir(),
 afterAll(() => { for (const d of tmpDirs.splice(0)) { try { chmodSync(d, 0o755) } catch { /* gone */ } rmSync(d, { recursive: true, force: true }) } })
 
 let w: FilesWatcher | undefined
+
+/** A fake platform watch: tests emit the events themselves, so nothing waits on macOS FSEvents. */
+class FakeWatcher extends EventEmitter { closed = false; close(): void { this.closed = true } }
+function fakeWatch(): { watch: typeof fsWatch; byPath: Map<string, FakeWatcher> } {
+  const byPath = new Map<string, FakeWatcher>()
+  const watch = ((p: string) => { const f = new FakeWatcher(); byPath.set(String(p), f); return f as unknown as FSWatcher }) as unknown as typeof fsWatch
+  return { watch, byPath }
+}
 afterEach(async () => { await w?.closeAll() })
 
 describe('FilesWatcher', { timeout: 30_000 }, () => {
   it('emits batched relative changes and skips ignored paths', async () => {
     const root = mkTmp('idx-watch-'); mkdirSync(join(root, 'node_modules'))
     const events: FilesChangedEvent[] = []
-    w = new FilesWatcher((e) => events.push(e), 20)
+    const fw = fakeWatch()
+    w = new FilesWatcher((e) => events.push(e), 20, undefined, { watch: fw.watch })
     expect(await w.set(root, true)).toMatchObject({ watching: true })
-    // A write right after 'ready' can be dropped by macOS fs.watch (see files-watcher.ts), so keep creating
-    // fresh files until one is reported; the assertion is about relative paths and ignore rules, not startup latency.
-    let n = 0
-    const poke = setInterval(() => {
-      writeFileSync(join(root, 'node_modules', `y${n}.js`), 'x')
-      writeFileSync(join(root, `new${n}.txt`), 'x')
-      n++
-    }, 50)
-    try {
-      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && /^new\d+\.txt$/.test(c.path))).toBe(true), { timeout: 18_000 })
-    } finally { clearInterval(poke) }
+    writeFileSync(join(root, 'node_modules', 'y.js'), 'x')
+    writeFileSync(join(root, 'new.txt'), 'x')
+    const rootWatch = fw.byPath.get(root)!
+    rootWatch.emit('change', 'rename', 'new.txt')
+    rootWatch.emit('change', 'rename', 'node_modules')
+    await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add' && c.path === 'new.txt')).toBe(true), { timeout: 10_000 })
     expect(events.every((e) => e.root === root)).toBe(true)
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('node_modules'))).toBe(false)
   }, 30_000)
@@ -52,13 +58,15 @@ describe('FilesWatcher errors', { timeout: 30_000 }, () => {
     process.on('uncaughtException', onUncaught)
     const events: FilesChangedEvent[] = []; const logs: string[] = []
     try {
-      w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m))
+      const fw = fakeWatch()
+      w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { watch: fw.watch })
       expect(await w.set(root, true)).toMatchObject({ watching: true })
-      let n = 0
-      const poke = setInterval(() => { writeFileSync(join(root, `a${n++}.txt`), 'x') }, 50)
-      try {
-        await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add')).toBe(true), { timeout: 18_000 })
-      } finally { clearInterval(poke) }
+      const rootWatch = fw.byPath.get(root)!
+      writeFileSync(join(root, 'a0.txt'), 'x')
+      rootWatch.emit('change', 'rename', 'a0.txt')
+      // The unreadable subfolder: its watcher errors; the host must not throw and the root keeps working.
+      rootWatch.emit('error', Object.assign(new Error('EACCES: permission denied, watch'), { code: 'EACCES' }))
+      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.type === 'add')).toBe(true), { timeout: 10_000 })
       expect(uncaught).toEqual([])
       for (const e of events.filter((x) => x.error !== undefined)) expect(e).toMatchObject({ root, changes: [] })
       expect(logs.length).toBe(events.filter((x) => x.error !== undefined).length)

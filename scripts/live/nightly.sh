@@ -3,6 +3,8 @@
 # Refuses when `uptime` load is above 8. Does not install a scheduler.
 # Hidden windows only (the harness sets IDX_HIDE_WINDOWS). Exit non-zero only when a suite fails alone.
 set -u
+# IDX-1638: live suites are switched off (scripts/live-switch.mjs); nothing to run, nothing to check out.
+if [ "$(node "$(dirname "${BASH_SOURCE[0]}")/../live-switch.mjs")" != true ]; then echo "[nightly] live suites are switched off (IDX-1638)"; exit 0; fi
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(git -C "$HERE/../.." rev-parse --show-toplevel)"
 NIGHTLY="${IDX_NIGHTLY_DIR:-$HOME/idx-nightly}"

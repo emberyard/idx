@@ -8,4 +8,6 @@
 # Heavy steps go through $IDX_SLOT when set (e.g. the heavy-job slot script), so the run keeps the Mac usable.
 set -uo pipefail
 [ -n "${1:-}" ] || { echo "usage: scripts/dev/daily.sh <report file> [--sweep] [--plan] [--only <text>]"; exit 2; }
+# IDX-1638: the daily run never starts a live suite (live:stale is a static scan, not a suite). With the switch off, say so once.
+if [ "$(node "$(dirname "$0")/../live-switch.mjs")" != true ]; then echo "live suites are switched off (IDX-1638): the daily run covers the fast checks only"; fi
 exec node "$(dirname "$0")/daily.mjs" "$@"

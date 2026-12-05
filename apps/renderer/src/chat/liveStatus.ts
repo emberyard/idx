@@ -120,7 +120,8 @@ export function liveUsageText(u: LiveUsage | undefined): string | undefined {
 export function liveStatus(i: LiveStatusInput): LiveStatus | null {
   const s = liveStatusBase(i);
   // Token counts stay off this line. Context, when shown, is the meter's own words.
-  const note = s !== null && s.stoppable && i.activity?.kind === 'note' ? i.activity.text : undefined;
+  // ticket 1656: with a tool open, "has not reported a step; it may still be thinking" would be wrong: the command is running. The note is for a silent agent only.
+  const note = s !== null && s.stoppable && s.kind !== 'tool' && i.activity?.kind === 'note' ? i.activity.text : undefined;
   return s === null ? s : { ...s, ...(note === undefined ? {} : { note }) };
 }
 
@@ -156,7 +157,9 @@ function liveStatusBase(i: LiveStatusInput): LiveStatus | null {
       // ticket 394: a command Claude described reads as that sentence ("Encoding proxies"), not as the shell line.
       const description = call.name === 'Bash' && typeof (call.input as { description?: unknown } | null)?.description === 'string' ? ((call.input as { description: string }).description).trim() : '';
       if (description) return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: description, stepShort: description, sentence: true, since: call.startedAt ?? null };
-      const detail = call.name === 'Bash' ? bashHeadline(call.input) : toolSummary(call.name, call.input).trim();
+      // ticket 1656: a running shell command is named by its own row above, so the line says only that a command runs, and for how long. The raw command is never printed a second time.
+      if (call.name === 'Bash') return { ...base, kind: 'tool', label: LIVE_STATUS.copy.runningCommand, since: call.startedAt ?? null };
+      const detail = toolSummary(call.name, call.input).trim();
       return { ...base, kind: 'tool', label: LIVE_STATUS.copy.working, step: plainMcpStep(call.name) ?? (detail ? `${call.name} ${detail}` : call.name), stepShort: plainMcpStep(call.name) ?? call.name, since: call.startedAt ?? null };
     }
     const agents = liveAgents(i.items);
@@ -198,7 +201,8 @@ export function liveStatusText(s: LiveStatus, level: DetailLevelId, now: number,
 
 /** Where the line sits on the quiet scale: nothing to say, "last output Ns ago", or the plain no-output hint. */
 export function quietLevel(s: LiveStatus): 'none' | 'age' | 'quiet' {
-  if (!s.stoppable || s.quietMs === null) return 'none';
+  // ticket 1656: an open tool is running work, not a silent agent: the line keeps its running words and clock, never "No activity for ...".
+  if (!s.stoppable || s.quietMs === null || s.kind === 'tool') return 'none';
   if (s.quietMs >= LIVE_STATUS.quietHintMs) return 'quiet';
   return s.quietMs >= LIVE_STATUS.signalAfterMs ? 'age' : 'none';
 }

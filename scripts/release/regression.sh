@@ -38,6 +38,8 @@ done
 case "$TIER" in both|gate|full) ;; *) echo "--tier must be both, gate or full" >&2; exit 2 ;; esac
 [ -n "$VERSION" ] || { echo "usage: regression.sh <version> [--tier both|gate|full] [--no-promote] [--dry-run] [--waive reason] [--relates IDX-n]" >&2; exit 2; }
 say() { echo "[regression $(date +%H:%M:%S)] $*"; }
+# IDX-1638: switched off (scripts/live-switch.mjs). Nothing runs and no release/regression status is posted; promote.sh no longer waits for it.
+if [ "$(node "$ROOT/scripts/live-switch.mjs")" != true ]; then echo "live suites are switched off (IDX-1638)"; exit 0; fi
 SHA="$(git -C "$ROOT" rev-parse HEAD)"
 PKG="$(node -p "require('$ROOT/apps/desktop/package.json').version" 2>/dev/null)"
 [ "$PKG" = "$VERSION" ] || { echo "apps/desktop version is '$PKG', not $VERSION: check out the merged release commit first" >&2; exit 2; }
