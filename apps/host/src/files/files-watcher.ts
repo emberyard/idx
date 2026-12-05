@@ -66,6 +66,8 @@ export interface FilesWatcherOptions {
   /** At most one warning per project per this many ms; the next one carries the count swallowed meanwhile. */
   logMinIntervalMs?: number | undefined
   now?: (() => number) | undefined
+  /** The platform watch function. Tests inject a fake emitter so they never wait on macOS FSEvents timing. */
+  watch?: typeof watch | undefined
 }
 
 /**
@@ -85,6 +87,7 @@ export class FilesWatcher {
   readonly #budget: number
   readonly #logMinMs: number
   readonly #now: () => number
+  readonly #watch: typeof watch
   readonly #slots = new Map<string, Slot>()
 
   constructor(
@@ -99,6 +102,7 @@ export class FilesWatcher {
     this.#budget = o.budget ?? FILES.watchDirBudget
     this.#logMinMs = o.logMinIntervalMs ?? FILES.watchLogMinIntervalMs
     this.#now = o.now ?? Date.now
+    this.#watch = o.watch ?? watch
   }
 
   /** Throws (never crashes the host) when the root is relative, missing, unreadable or not a directory. */
@@ -207,7 +211,7 @@ export class FilesWatcher {
   #open(root: string, slot: Slot, dir: string): void {
     let w: FSWatcher
     try {
-      w = watch(dir === '' ? root : join(root, dir), { persistent: false })
+      w = this.#watch(dir === '' ? root : join(root, dir), { persistent: false })
     } catch (err) {
       if (isFdExhaustion(err)) {
         // A burst of watchers (the host test suite, a GUI at its fd limit) can fail the root watch for a moment.
