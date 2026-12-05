@@ -365,6 +365,10 @@ describe('verifier round (ticket 68)', () => {
     const line = withAccountEnv("exec command '/bin/claude' '--resume' 'x'", ['ANTHROPIC_API_KEY'], { CLAUDE_CONFIG_DIR: '/d' });
     expect(line).toBe("exec command '/usr/bin/env' '-u' 'ANTHROPIC_API_KEY' 'CLAUDE_CONFIG_DIR=/d' '/bin/claude' '--resume' 'x'");
     expect(withAccountEnv("exec command '/bin/claude'", [], {})).toBe("exec command '/bin/claude'"); // default: untouched
+    // IDX-1667: a Claude line (plain `command claude`) carries the account's own vars in front, so a shell rc file cannot swap the sign-in.
+    expect(withAccountEnv('command claude --resume x', ['ANTHROPIC_API_KEY'], { CLAUDE_CONFIG_DIR: '/d' })).toBe("unset ANTHROPIC_API_KEY; CLAUDE_CONFIG_DIR='/d' command claude --resume x");
+    expect(withAccountEnv("X_Y='1' command claude", [], { CLAUDE_CONFIG_DIR: '/d' })).toBe("CLAUDE_CONFIG_DIR='/d' X_Y='1' command claude");
+    expect(withAccountEnv('command claude', [], {})).toBe('command claude'); // default account: untouched
     const login = "exec command '/usr/bin/env' '-u' 'A' '/bin/claude' 'auth' 'login'";
     expect(withAccountEnv(login, ['B'], {})).toBe(login); // already wrapped
   });

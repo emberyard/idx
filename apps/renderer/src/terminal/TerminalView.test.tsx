@@ -85,6 +85,18 @@ describe('TerminalView start-over note (ticket 375)', () => {
     expect(rerun).toHaveBeenCalledWith('t1', true)
     expect(screen.queryByTestId('terminal-start-over')).toBeNull()
   })
+  it('IDX-1667: another-account screen shows one note with Back to chat; nothing is answered and Start over is not offered', async () => {
+    const { reg, rerun, fire } = refusal('This session belongs to another account')
+    const backToChat = vi.fn()
+    render(<TerminalRegistryProvider registry={reg}><TerminalView terminalId="t1" open={open} visible recovery={{ startOver: vi.fn(), backToChat }} /></TerminalRegistryProvider>)
+    await screen.findByTestId('terminal-view')
+    await act(async () => { fire() })
+    expect(screen.getByTestId('terminal-start-over').textContent).toMatch(/different Claude account/)
+    expect(screen.queryByRole('button', { name: 'Start this chat over' })).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back to chat' })) })
+    expect(backToChat).toHaveBeenCalledTimes(1)
+    expect(rerun).not.toHaveBeenCalled()
+  })
   it('stays silent for any other exit, and without a recovery (a plain terminal)', async () => {
     const a = refusal('Error: Session ID 0473749d-1bea-40bc-9b7d-d879e7a540a3 is already in use.')
     render(<TerminalRegistryProvider registry={a.reg}><TerminalView terminalId="t1" open={open} visible /></TerminalRegistryProvider>)

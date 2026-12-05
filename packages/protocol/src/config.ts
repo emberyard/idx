@@ -15223,7 +15223,7 @@ export const START_OVER = {
   /** Characters at the end of a terminal's output that are checked for the CLI's refusal (it prints one short line). */
   tailChars: 800,
   /** The CLI's own words (Claude Code 2.1.283 to 2.1.296). */
-  patterns: { inUse: /Session ID [0-9a-f-]+ is already in use/i, noConversation: /No conversation found with session ID/i } as { readonly inUse: RegExp; readonly noConversation: RegExp },
+  patterns: { inUse: /Session ID [0-9a-f-]+ is already in use/i, noConversation: /No conversation found with session ID/i, otherAccount: /This session belongs to another account/i } as { readonly inUse: RegExp; readonly noConversation: RegExp; readonly otherAccount: RegExp },
   copy: {
     action: 'Start this chat over',
     menuHint: 'A new conversation for this chat; the agent has none to continue',
@@ -15231,6 +15231,9 @@ export const START_OVER = {
     inUse: 'Claude cannot open this chat: its saved history is empty. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
     noConversation: 'Claude has no saved conversation for this chat. Starting it over keeps the title and settings but not earlier history, which the agent does not have.',
     working: 'Starting over…',
+    /** IDX-1667: Claude's own screen "This session belongs to another account". IDX never answers it; the note names the cause and the way back. */
+    otherAccount: 'This terminal is signed in to a different Claude account than this chat. IDX did not answer Claude\u2019s screen. Go back to the chat to continue it under its own account.',
+    backToChat: 'Back to chat',
     toast: 'Started this chat over. Earlier history is not carried; the agent had none.',
     // Owner proposal 14 Nov, pending his final word. One constant so a later wording change is one line.
     emptyChatTitle: 'What should we work on?',
