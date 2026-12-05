@@ -117,6 +117,8 @@ function workEntries(parts: readonly { part: Part; ts?: number }[], skip: (p: Pa
       entries.push({ kind: 'tool', call });
     } else if (part.type === 'tool_result') {
       const c = calls.get(part.id);
+      // ticket 1656: the output so far of a command that is still running: kept as `partial`, the step stays open.
+      if (part.streaming === true) { if (c && c.output === null) c.partial = part.output; continue; }
       if (c) { c.output = stringify(part.output); c.isError = part.isError; if (part.images !== undefined && part.images.length > 0) c.images = part.images; if (ts !== undefined) c.endedAt = ts; }
       if (ts !== undefined) lastResultAt = Math.max(lastResultAt, ts);
     } else if (part.type === 'thinking') {
@@ -189,7 +191,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
     // One run of steps (whatever the agent said around it) is the turn's work: its row keeps the turn's time and file count.
     multi = runs > 1;
     const results = new Map<string, Extract<Part, { type: 'tool_result' }>>();
-    for (const { part: p } of workParts) if (p.type === 'tool_result') results.set(p.id, p);
+    for (const { part: p } of workParts) if (p.type === 'tool_result' && p.streaming !== true) results.set(p.id, p);
     const endOf = (k: number): number | null => {
       if (live && k === liveSeg) return null;
       if (k < says.length) return says[k]!.ts;

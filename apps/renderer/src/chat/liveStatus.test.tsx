@@ -32,9 +32,9 @@ describe('ticket 404 live usage stays off the working line', () => {
   it('keeps the step and the clock, and never the token counts', () => {
     const s = liveStatus(input(msgs, { usage: { inputTokens: 20_100, outputTokens: 1_250 } }))!;
     expect(s.usage).toBeUndefined();
-    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Running a command · 42s');
     expect(liveStatusText(s, 'normal', T + 43_000)).not.toMatch(/in context|written so far/);
-    expect(liveStatusText(liveStatus(input(msgs, { usage: { outputTokens: 830 } }))!, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
+    expect(liveStatusText(liveStatus(input(msgs, { usage: { outputTokens: 830 } }))!, 'normal', T + 43_000)).toBe('Running a command · 42s');
     for (const usage of [undefined, {}, { inputTokens: 0, outputTokens: 0 }]) expect(liveStatus(input(msgs, { usage }))!.usage).toBeUndefined();
   });
   it('is not shown before the model answered, or while waiting on the person', () => {
@@ -60,7 +60,7 @@ describe('ticket 404 live usage stays off the working line', () => {
   it('the line follows the store: shown from the host event, gone when the chat stops working', () => {
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' }) }, messages: { s1: msgs }, liveUsage: { s1: { inputTokens: 900, outputTokens: 12 } } } });
     expect(screen.getByTestId('live-status').textContent).not.toMatch(/in context|written so far/);
-    expect(screen.getByTestId('live-status').textContent).toMatch(/Working/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/Running a command/);
     act(() => { store.setState((s) => applySessionEvent(s, { sessionId: 's1', type: 'status', status: 'idle' } as never)); });
     expect(store.getState().liveUsage.s1).toBeUndefined();
   });
@@ -79,15 +79,15 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     const s = liveStatus(input(msgs))!;
     expect(s.kind).toBe('tool');
-    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash npm test · 42s');
-    expect(liveStatusText(s, 'summary', T + 43_000)).toBe('Working · Bash · 42s');
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Running a command · 42s');
+    expect(liveStatusText(s, 'summary', T + 43_000)).toBe('Running a command · 42s');
   });
   it('ticket 394: a command Claude described reads as that sentence, alone; a multi-line script without one reads as its first line', () => {
     const described = liveStatus(input([prompt, use('b1', 'Bash', { command: 'while pgrep ffmpeg; do sleep 2; done\nls', description: 'Encoding proxies' }, T + 1000)]))!;
     expect(liveStatusText(described, 'normal', T + 68_000)).toBe('Encoding proxies · 1m 7s');
     expect(liveStatusText(described, 'summary', T + 68_000)).toBe('Encoding proxies · 1m 7s');
     const bare = liveStatus(input([prompt, use('b2', 'Bash', { command: '#!/bin/bash\nset -e\ncd /repo\nnpm test' }, T + 1000)]))!;
-    expect(liveStatusText(bare, 'normal', T + 43_000)).toBe('Working · Bash cd /repo … · 42s');
+    expect(liveStatusText(bare, 'normal', T + 43_000)).toBe('Running a command · 42s');
   });
   it('ticket 394: the line says how many jobs run in the background behind the step', () => {
     const job = (id: string): Message => makeMessage({ id: `task:${id}`, sessionId: 's1', role: 'system', parts: [task({ taskId: id, description: id })], ts: T });
@@ -149,7 +149,7 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     const queued = makeMessage({ id: 'u2', sessionId: 's1', role: 'user', parts: [textPart('also')], ts: T + 2000, queued: true });
     const s = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000), queued]))!;
     expect(s.extra).toEqual([]);
-    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Bash x · 42s');
+    expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Running a command · 42s');
   });
   it('after the turn: only a running background task keeps a line (and it is not stoppable as a turn)', () => {
     const msgs = [prompt, makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task()], ts: T + 1 })];
@@ -169,8 +169,11 @@ describe('ticket 347 liveStatus: what the chat is doing now', () => {
     expect(liveStatus(input(busyThread, { status: 'error' }))!.label).toBe(LIVE_STATUS.copy.stoppedWaiting);
   });
   it('quiet scale: nothing, quiet age, then the plain no-output hint', () => {
-    const base = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;
+    const base = liveStatus(input([prompt], { lastSignalAt: T + 42_000 - 3000 }))!;
     expect(quietLevel(base)).toBe('none');
+    // ticket 1656: an open tool is running work, never a silent agent: no quiet scale however long it prints nothing.
+    const running = liveStatus(input([prompt, use('b1', 'Bash', { command: 'x' }, T + 1000)], { lastSignalAt: T + 42_000 - 3000 }))!;
+    expect(quietLevel({ ...running, quietMs: LIVE_STATUS.quietHintMs * 10 })).toBe('none');
     expect(quietLevel({ ...base, quietMs: LIVE_STATUS.signalAfterMs })).toBe('age');
     expect(quietLevel({ ...base, quietMs: LIVE_STATUS.quietHintMs })).toBe('quiet');
     expect(quietLevel({ ...base, stoppable: false, quietMs: LIVE_STATUS.quietHintMs })).toBe('none');
@@ -183,15 +186,15 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   const state = (status: SessionStatus, messages: Message[]) => ({ activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status }) }, messages: { s1: messages } });
 
   it('shows the step with its own clock and the age of the last output (ticket 1161), then the no-output hint with Stop; goes away when the chat goes idle', () => {
-    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000), result('b1', T + 2000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store, client } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     const line = () => screen.getByTestId('live-status');
     // v5: the words, then the time it has run in its own mono span.
-    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working · Bash npm test');
-    expect(line().querySelector('[data-live-clock]')?.textContent).toBe('9s');
+    expect(line().querySelector('[data-live-text]')?.textContent).toBe('Working');
+    expect(line().querySelector('[data-live-clock]')?.textContent).toBe('10s');
     act(() => { vi.advanceTimersByTime(5000); });
-    expect(line().querySelector('[data-live-clock]')?.textContent).toBe('14s');
+    expect(line().querySelector('[data-live-clock]')?.textContent).toBe('15s');
     // IDX-1177 T10: no quiet part while the agent spoke 5 s ago; it shows after 30 s of silence, in the same string, joined with " · ".
     expect(line().querySelector('[data-live-age]')).toBeNull();
     act(() => { vi.advanceTimersByTime(25_000); });
@@ -216,10 +219,10 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     const first = spoken.textContent;
     act(() => { vi.advanceTimersByTime(3000); });
     expect(screen.getByRole('status').textContent).toBe(first);
-    expect(first).toBe('Working · Bash npm test');
+    expect(first).toBe('Running a command');
   });
   it('ticket 839 stalled: how long, why (the CLI\'s own note when it gave one), and Keep waiting / Stop / Diagnostics', () => {
-    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000), result('b1', T + 2000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: { ...state('working', msgs), sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working', kind: 'gemini' }) } } });
     act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
@@ -242,7 +245,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     act(() => { vi.advanceTimersByTime(1000); });
   });
   it('the spoken stalled time does not change every second', () => {
-    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000), result('b1', T + 2000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
     act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
@@ -253,10 +256,10 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
   it('a finished tool drops off the line even when the work row is the same length', () => {
     const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
     const view = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state: state('working', msgs) });
-    expect(screen.getByTestId('live-status').textContent).toContain('npm test');
+    expect(screen.getByTestId('live-status').textContent).toContain('Running a command');
     const done = [...msgs, result('b1', T + 2000)];
     view.rerender(<IdxProvider store={view.store} client={view.client}><LiveStatusLine sessionId="s1" items={buildTimeline(done, true)} /></IdxProvider>);
-    expect(screen.queryByTestId('live-status')?.textContent ?? '').not.toContain('npm test');
+    expect(screen.queryByTestId('live-status')?.textContent ?? '').not.toContain('Running a command');
   });
   it('a background job that finishes is no longer counted while the reply is still working', () => {
     const job = makeMessage({ id: 'task:t1', sessionId: 's1', role: 'system', parts: [task({ taskId: 'j1' })], ts: T });
@@ -277,7 +280,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
     expect(after.activity?.s9).toBeUndefined();
   });
   it('ticket 839 a stalled turn is said while the work fold is open', () => {
-    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000)];
+    const msgs = [prompt, use('b1', 'Bash', { command: 'npm test' }, T + 1000), result('b1', T + 2000)];
     noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
     const items = buildTimeline(msgs, true);
     const work = items.find((i) => i.kind === 'work' && i.live);
@@ -302,7 +305,7 @@ describe('ticket 347 LiveStatusLine in the thread', () => {
       { state: state('working', msgs) },
     );
     // v5: the running line is the one place that names the step; the work row does not.
-    expect(screen.getByTestId('live-status').textContent).toMatch(/^Working · Bash npm test/);
+    expect(screen.getByTestId('live-status').textContent).toMatch(/^Running a command/);
   });
   it('ticket 755: a wait is not said again on the thread line', () => {
     renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline([prompt], true)} />, { state: state('needs_you', [prompt]) });
@@ -379,5 +382,42 @@ describe('IDX-1627 no raw tool name reaches a row', () => {
   it('the wait tool reads "Waiting for a chat to finish" on the working line', () => {
     const s = liveStatus(input([prompt, use('m1', 'mcp__idx__idx_chat_wait', { chatId: '13ee', timeoutSec: 120 }, T + 1000)]))!;
     expect(liveStatusText(s, 'normal', T + 43_000)).toBe('Working · Waiting for a chat to finish · 42s');
+  });
+});
+
+describe('ticket 1656: a running command is told apart from a silent agent', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] }); vi.setSystemTime(T + 10_000); });
+  afterEach(() => vi.useRealTimers());
+  const CMD = 'cd /tmp && curl -sL https://example.com/opencode.zip -o opencode.zip && unzip -o opencode.zip';
+  const msgs = [prompt, use('b1', 'Bash', { command: CMD }, T + 1000)];
+  const state = { activeProjectId: 'p1', connection: 'open' as const, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', status: 'working' as SessionStatus, kind: 'opencode' }) }, messages: { s1: msgs } };
+
+  it('an open command says "Running a command" with its time, never "No activity", never the raw command, and drops the CLI quiet note', () => {
+    noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 1000);
+    const { store } = renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(msgs, true)} />, { state });
+    act(() => { store.setState((st) => applySessionEvent(st, { sessionId: 's1', type: 'activity', activity: { kind: 'note', text: 'OpenCode has not reported a step for a while; it may still be thinking.' } } as never)); });
+    act(() => { vi.advanceTimersByTime(144_000); });
+    const line = screen.getByTestId('live-status');
+    expect(line.querySelector('[data-live-text]')?.textContent).toBe('Running a command');
+    expect(line.querySelector('[data-live-clock]')?.textContent).toBe('2m 33s');
+    expect(line).not.toHaveAttribute('data-stalled');
+    expect(line.textContent).not.toMatch(/No activity|has not reported|curl|Bash/);
+    expect(screen.queryByRole('button', { name: LIVE_STATUS.copy.keepWaiting })).toBeNull();
+  });
+  it('the silent-agent wording stays for a turn with no tool open', () => {
+    const quiet = [prompt, use('b1', 'Bash', { command: CMD }, T + 1000), result('b1', T + 2000)];
+    noteSignals([{ sessionId: 's1', type: 'status', status: 'working' }], T + 9000);
+    renderWithIdx(<LiveStatusLine sessionId="s1" items={buildTimeline(quiet, true)} />, { state: { ...state, messages: { s1: quiet } } });
+    act(() => { vi.advanceTimersByTime(LIVE_STATUS.quietHintMs); });
+    expect(screen.getByTestId('live-status')).toHaveAttribute('data-stalled');
+    expect(screen.getByTestId('live-status').textContent).toMatch(/No activity for/);
+  });
+  it('liveStatus: a Bash call with no description is the running label; a described one keeps its sentence', () => {
+    expect(liveStatus(input(msgs))!.label).toBe(LIVE_STATUS.copy.runningCommand);
+    expect(liveStatus(input(msgs))!.step).toBeUndefined();
+    const described = liveStatus(input([prompt, use('b2', 'Bash', { command: CMD, description: 'Fetch the release' }, T + 1000)]))!;
+    expect(liveStatusText(described, 'normal', T + 43_000)).toBe('Fetch the release \u00b7 42s');
+    const note = liveStatus(input(msgs, { activity: { kind: 'note', text: 'quiet' } as Activity }))!;
+    expect(note.note).toBeUndefined();
   });
 });

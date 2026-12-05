@@ -316,3 +316,23 @@ it('the drafts written before a question stay in the thread while the question w
     expect(say, `live=${live}`).toMatchObject({ kind: 'text', text: 'Draft 1: ticket text\n\nDraft 2: email text' });
   }
 });
+
+it('ticket 1656: the output so far of a running command stays a live tail; the step is still open until the real result lands', () => {
+  const partial = makeMessage({ id: 'tool:t1', role: 'tool', parts: [{ type: 'tool_result', id: 't1', output: '1\n2\n', isError: false, streaming: true }], ts: 3 });
+  const live = buildTimeline([
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1')], ts: 2 }),
+    partial,
+  ], true);
+  const row = live.find((i) => i.kind === 'work');
+  const entry = row?.kind === 'work' ? row.entries[0] : undefined;
+  expect(entry?.kind === 'tool' && { output: entry.call.output, partial: entry.call.partial }).toEqual({ output: null, partial: '1\n2\n' });
+  const done = buildTimeline([
+    makeMessage({ id: 'u1', role: 'user', parts: [textPart('go')], ts: 1 }),
+    makeMessage({ id: 'a1', role: 'assistant', parts: [tool('t1')], ts: 2 }),
+    makeMessage({ id: 'tool:t1', role: 'tool', parts: [{ type: 'tool_result', id: 't1', output: '1\n2\n3\n', isError: false }], ts: 4 }),
+  ], true);
+  const row2 = done.find((i) => i.kind === 'work');
+  const e2 = row2?.kind === 'work' ? row2.entries[0] : undefined;
+  expect(e2?.kind === 'tool' && e2.call.output).toBe('1\n2\n3\n');
+});

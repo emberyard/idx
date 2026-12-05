@@ -92,6 +92,8 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
   const stoppedOnError = useIdxOr((s) => (sessionId ? s.sessions[sessionId]?.status === 'error' : false), false);
   const fold = useFold(item.id, followWorkDefault(useFollow(), item.id, useFoldDefault('work') || (stoppedOnError && failed > 0)), { disabled: empty });
   const level = useDetailLevelInForce();
+  // ticket 1656: thoughts listed beside the steps are counted apart, so "3 steps" is never over six rows.
+  const thoughts = steps > 0 && !hidesThinking(level) ? item.entries.filter((e) => e.kind === 'thinking').length : 0;
   // ticket 149: a turn whose only work was thinking "Thought", not "Worked · 1 step".
   const thoughtOnly = item.entries.length > 0 && item.entries.every((e) => e.kind === 'thinking');
   const modelLabel = useTurnModelLabel(item.usage);
@@ -161,6 +163,7 @@ export function WorkRow({ item, now, metered = false, sessionId, ended = false }
             {item.live ? null : lead}
             {!item.live && took ? <span data-work-time className={cn('tabular-nums', ended && 'animate-footer-in')}>{` ${took}`}</span> : null}
             {steps > 0 ? <>{sep(false)}{plural(steps, 'step')}</> : null}
+            {thoughts > 0 ? <span data-thought-count>{`${sep(steps > 0)}${WORK_ROW.thoughts(thoughts)}`}</span> : null}
             {failed > 0 ? <span data-failed-count>{` \u00b7 ${WORK_ROW.failed(failed)}`}</span> : null}
             {fixed > 0 ? <span data-failed-count="fixed">{` \u00b7 ${WORK_ROW.retried(fixed)}`}</span> : null}
             {files > 0 ? <>{sep(steps > 0 || failed > 0 || fixed > 0)}{plural(files, 'file')}</> : null}

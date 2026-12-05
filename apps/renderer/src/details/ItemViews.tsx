@@ -2,6 +2,7 @@ import { DETAILS, CHECKLIST, FILE_OPEN } from '#config';
 import { Code, Copy, Download, Eye } from 'lucide-react';
 import { type ReactNode, useContext, useMemo, useState } from 'react';
 import { ChecklistItemRow } from '../chat/ChatStatus';
+import { liveOutputNote } from '../chat/liveOutput';
 import { LazyMarkdown as Markdown } from '../chat/LazyMarkdown';
 import { chatChecklist } from '../chat/checklist';
 import { projectRelative } from '../chat/paths';
@@ -40,8 +41,9 @@ function Header({ title, status, facts, children }: { title: string; status?: Re
  * under them), Copy and Save a copy (the one place a download makes sense: there is no file). Stack frames fold into one row; the first
  * failing line is tinted. A huge log shows 2,000 lines at a time, so the panel never freezes. Reads from the transcript; no model call.
  */
-export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat: string }) {
+export function OutputView({ call, live, chat }: { call: ToolCall; live: boolean; chat: string }) {
   const root = useContext(ProjectRootContext);
+  const kind = useIdx((s) => s.sessions[chat]?.kind);
   const status = stepStatus(call, live);
   const running = status === 'running';
   const now = useNow(agentTickMs(running));
@@ -66,6 +68,7 @@ export function OutputView({ call, live }: { call: ToolCall; live: boolean; chat
       </Header>
       {facts.failing ? <p data-testid="output-failing" className="rounded-md border border-well-border bg-well px-2 py-1.5 type-code text-danger-text wrap-anywhere">{facts.failing}</p> : null}
       {markdown ? <Button size="sm" variant="secondary" className="self-start" aria-pressed={plain} onClick={() => setPlain(!plain)}>{plain ? DETAILS.copy.formatted : DETAILS.copy.rawText}</Button> : null}
+      {running && text.trim() === '' ? <p data-testid="output-waiting" className="text-sm text-muted-foreground">{liveOutputNote(kind)}</p> : null}
       {markdown && !plain ? <div data-output-markdown className="min-w-0"><Markdown text={text} /></div> : <LinesViewer text={text} failed={failed} saveAs={saveName(call)} running={running} />}
     </div>
   );
