@@ -1,6 +1,7 @@
 import type { TakeResult } from './attachments.js';
 import { nameHintOf } from '@idx/protocol/name-hint';
 import type { StepUpTarget } from './step-up.js';
+import { terminalSendRefusal, type TerminalFacts } from './terminal-send.js';
 import { PHONE_REMOTE, SEND_LATENCY, bypassConfirmedFor, type BypassFacts } from '@idx/protocol/config';
 
 export type GuardResult = { ok: true; params: unknown } | { ok: false; message: string };
@@ -49,6 +50,8 @@ export interface GuardContext {
    */
   stepUp?: { allowed: () => boolean; hasKey: (deviceId: string) => boolean; verify: (deviceId: string, target: StepUpTarget, proof: unknown) => boolean } | undefined;
   caller?: { deviceId: string; origin: string | undefined } | undefined;
+  /** IDX-1662: facts about a chat open as a Claude terminal (null = not one). A send to it gets the terminal rules (first-character commands, modes, billed accounts). */
+  terminalChat?: ((sessionId: string) => TerminalFacts | null) | undefined;
   /** IDX-1113: the pictures this Mac holds for phones. Without it a phone cannot send any. */
   attachments?: { take: (deviceId: string, sessionId: string, ids: readonly unknown[]) => TakeResult } | undefined;
 }
@@ -116,6 +119,12 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
     case 'session.send': {
       const input = record(p.input);
       if (typeof input.text === 'string' && input.text.length > SEND_LATENCY.phoneMaxChars) return refuse(SEND_LATENCY.copy.phoneTooLong(SEND_LATENCY.phoneMaxChars));
+      // IDX-1662: words typed into a terminal reach the CLI's own input line: the same refusals the host repeats at the moment of typing.
+      if (typeof p.id === 'string' && typeof input.text === 'string' && ctx.terminalChat) {
+        const facts = ctx.terminalChat(p.id);
+        const why = facts ? terminalSendRefusal(input.text, facts) : null;
+        if (why) return refuse(why);
+      }
       // A phone never names a file: a raw `images` list is refused, and `attachments` are ids that this phone made.
       if (input.images !== undefined && !(Array.isArray(input.images) && input.images.length === 0)) return refuse(GUARD_COPY.images);
       const { images: _none, attachments, ...inputRest } = input;

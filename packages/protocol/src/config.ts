@@ -1336,6 +1336,34 @@ export const CHAT_SYNC = {
   bannerDetail: 'One place at a time: this chat is open in a terminal tab. Return to chat closes that tab and brings its replies here.',
   /** Host refusal when something tries to write while the terminal holds the chat. */
   lockedMessage: 'This chat is continuing in the terminal. Return to chat first.',
+  /**
+   * IDX-1662: a message from a phone to a chat open as a CLAUDE terminal is typed into that terminal (one paste, then Return) once Claude's hooks
+   * say it is idle; otherwise it is held and typed when it goes idle. Every other CLI's terminal has no reliable idle signal: refused.
+   */
+  phoneTerminal: {
+    /** Outbox mark on a message held for the terminal (like `RESTART_RESUME.agentQueueMark`). */
+    queueMark: 'phone:terminal',
+    waiting: 'Waiting for the terminal',
+    /** After typing, the next held message waits this long for Claude's own 'working' hook (it can arrive a moment after Return). */
+    settleMs: 2500,
+    closed: "This chat's terminal is closed. Open the chat on the Mac and return it to the chat view, then send again.",
+    noPictures: 'Pictures cannot be sent to a chat that is open as a terminal. Send the words only.',
+    notReturned: 'The terminal closed before this message was typed.',
+    /**
+     * A message typed into a terminal reaches Claude's own input line, where a first character can change what the line does: `!` runs a shell
+     * command, `/` a slash command, `#` writes a memory, `&` starts a background run, `@` reads a file, `?` opens help, `\` continues a line.
+     * A phone message that starts with one is refused, never rewritten.
+     */
+    inputPrefixes: ['!', '/', '#', '&', '@', '?', '\\'] as readonly string[],
+    prefix: (first: string): string => `A message to a terminal cannot start with "${first}" (Claude would run it as a command, not read it as words). Start with a word, or send it from the Mac.`,
+    /** A mode a phone could not set (Run without asking, Don't ask, Auto), seen in the chat or on the terminal's own screen. */
+    mode: 'This terminal runs in a mode a phone cannot send to (Run without asking, Don\'t ask or Auto). Send from the Mac, or change the mode there.',
+    metered: 'This account is billed per token. Send from the Mac.',
+    noPaste: 'This terminal is not ready to take pasted text yet. Try again in a moment, or send from the Mac.',
+    /** After the person types in the terminal, a phone message waits this long without a keystroke there (it is held, never typed over their line). */
+    quietMs: 5000,
+    notClaude: (agent: string): string => `${agent} in a terminal cannot take messages from a phone. Return the chat to the chat view on the Mac, then send again.`,
+  },
   composerPlaceholder: 'Continuing in terminal',
   /** Marker copy (renderer): `Updated from terminal · N new messages`. */
   markerPrefix: 'Updated from terminal',

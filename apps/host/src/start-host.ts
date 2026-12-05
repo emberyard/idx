@@ -1483,6 +1483,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       confirm: (projectId) => { safety.set({ bypassConfirmed: { [projectId]: true } }); },
       projectOf: (sessionId) => { try { return sessions.get(sessionId).projectId; } catch { return null; } },
     },
+    terminalChat: (sessionId) => sessions.terminalFacts(sessionId), // IDX-1662
     onAnswer: (permissionId, decision) => approvals.answeredFromPhone(permissionId, decision),
     // IDX-732: a phone call that names a chat (an answer, a send, a stop): a wait that clears right after was answered from the phone.
     onSessionCall: (sessionId) => { time.notePhone(sessionId); },
@@ -1677,6 +1678,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
+    acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
   });
   // IDX-458: Grok chats over ACP, wherever a real CLI runs (the fake-driver host has no Grok).
   if (options.claudePreflight && drivers.grok === undefined) drivers.grok = (sessionId) => new GrokDriver(sessionId, { grokPath: () => grokCli.path(), baseEnv: { ...process.env }, clientVersion: HOST_VERSION, extraEnv: () => (settings.get().grokUseClaudeSetup === true ? {} : { ...GROK_CLI.leanEnv }) });
