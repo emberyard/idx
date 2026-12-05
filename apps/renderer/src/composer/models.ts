@@ -221,7 +221,10 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
  */
 export function shortModelName(name: string): string {
   const slash = name.lastIndexOf('/');
-  return slash > 0 && slash < name.length - 1 && !/\s/.test(name) ? name.slice(slash + 1) : name;
+  if (slash > 0 && slash < name.length - 1 && !/\s/.test(name)) return name.slice(slash + 1);
+  // ticket 1656: a spoken name behind a provider ("Venice/Dolphin 3.0 Uncensored") shows the model's own name; the provider is the part before the first slash, when it is one word.
+  const first = name.indexOf('/');
+  return first > 0 && first < name.length - 1 && !/\s/.test(name.slice(0, first)) ? name.slice(first + 1).trimStart() : name;
 }
 
 /** ticket 1370: "Local · 32B · Q5_K_M · 18 GB · 128k context" from what the server reported; null when it reported nothing. */

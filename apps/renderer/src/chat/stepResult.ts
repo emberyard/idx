@@ -1,4 +1,5 @@
 import { STEP_ROWS } from '#config';
+import { meaningfulSteps } from './commandTitle';
 
 /**
  * ticket 1599: the true result of a command step or a background job, in one place. Three answers, never a tick for "not known".
@@ -35,9 +36,10 @@ export function lastLines(text: string, count: number = STEP_ROWS.lastLinesCount
  * must never be the title and never be long. Empty when nothing plain can be said.
  */
 export function commandHint(command: string): string {
-  const first = command.split('\n').map((l) => l.trim()).find((l) => l !== '' && !l.startsWith('#') && !/^set\s+-/.test(l)) ?? '';
+  // ticket 1656: setup in front (`cd X &&`, `export`, `sudo`, variable assignments) is not the command: the hint names the first step that does something.
+  const first = meaningfulSteps(command)[0] ?? [];
   const words: string[] = [];
-  for (const w of first.split(/\s+/)) {
+  for (const w of first) {
     if (w === '' || w.includes('$') || w.startsWith('-') || /^[|&;<>]/.test(w) || w.includes('=')) { if (words.length > 0) break; else continue; }
     words.push(w);
     if (words.length === 2) break;

@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { QUIET_WORK, WORK_ROW } from '#config';
-import { ProjectRootContext, ToolDetail, ToolStep } from './ToolStep';
+import { ChatKindContext, ProjectRootContext, ToolDetail, ToolStep } from './ToolStep';
 import { WorkRow } from './WorkRow';
 import { fileParts } from './paths';
 import { STEP_GRID } from './stepGrid';
@@ -21,12 +21,13 @@ describe('step rows', () => {
     );
     // IDX-1599: [mark] [plain name] [time]; the command is only quiet secondary text.
     const label = container.querySelector('[data-step-label]') as HTMLElement;
-    expect(label).toHaveTextContent(/^Ran a command$/);
+    // ticket 1656: with no description the name comes from the command itself (program and key target), shown once.
+    expect(label).toHaveTextContent(/^Ran pnpm test$/);
     expect(label.className).toContain('text-foreground');
-    expect(container.querySelector('[data-tool-summary]')).toHaveTextContent(/^pnpm test$/);
+    expect(container.querySelector('[data-tool-summary]')).toBeNull();
     expect(container.querySelector('[class*="type-verb"], [class*="font-semibold"], [class*="font-bold"]')).toBeNull();
     expect(container.querySelector('[data-result-mark]')).not.toBeNull();
-    await user.click(screen.getByRole('button', { name: /Ran a command/ }));
+    await user.click(screen.getByRole('button', { name: /Ran pnpm test/ }));
     expect(screen.queryByRole('button', { name: 'Command' })).toBeNull();
     const out = container.querySelector('[data-step-output]') as HTMLElement;
     expect(out.className).toContain(STEP_GRID.body);
@@ -111,5 +112,31 @@ describe('step rows', () => {
     expect(container.querySelector('[data-counts]')).toHaveAttribute('data-reveal-in'); // ticket 1339: hidden at rest, joins the row on hover or focus
     expect(screen.getByText('Edited')).toBeInTheDocument();
     expect(container.textContent).not.toContain('in this step');
+  });
+
+  it('ticket 1656: an open running command shows the newest lines when its CLI streams, and says when the output arrives when it does not', () => {
+    const running = call({ input: { command: 'sleep 99' }, output: null, partial: Array.from({ length: 30 }, (_, i) => `row ${i + 1}`).join('\n') });
+    const grok = render(<ChatKindContext.Provider value="grok"><ToolDetail call={running} status="running" /></ChatKindContext.Provider>);
+    expect(grok.container.querySelector('pre')?.textContent).toContain('row 30');
+    expect(grok.container.querySelector('pre')?.textContent).not.toContain('row 1\n');
+    grok.unmount();
+    const none = render(<ChatKindContext.Provider value="opencode"><ToolDetail call={call({ input: { command: 'sleep 99' }, output: null })} status="running" /></ChatKindContext.Provider>);
+    expect(none.container.querySelector('[data-live-output-note]')).toHaveTextContent('Output arrives when the command ends.');
+    none.unmount();
+    const unknown = render(<ToolDetail call={call({ input: { command: 'sleep 99' }, output: null })} status="running" />);
+    expect(unknown.container.querySelector('[data-live-output-note]')).toHaveTextContent('Output arrives when the command ends.');
+  });
+
+  it('ticket 1656: finished command rows read from the whole command, never only its first word', () => {
+    const { container } = render(
+      <ProjectRootContext.Provider value="/repo">
+        <ToolStep call={call({ input: { command: 'cd /tmp && curl -sL https://example.com/opencode.zip -o opencode.zip && unzip -o opencode.zip' }, output: 'ok' })} live={false} now={0} />
+        <ToolStep call={call({ id: 't2', input: { command: 'cd /tmp && python3 setup.py' }, output: 'ok' })} live={false} now={0} />
+        <ToolStep call={call({ id: 't3', input: { command: 'cd /tmp' }, output: '' })} live={false} now={0} />
+      </ProjectRootContext.Provider>,
+    );
+    const labels = [...container.querySelectorAll('[data-step-label]')].map((l) => l.textContent);
+    expect(labels).toEqual(['Downloaded opencode.zip, unzipped opencode.zip', 'Ran python3 setup.py', 'Ran a command']);
+    expect(container.textContent).not.toMatch(/cd \/tmp/);
   });
 });

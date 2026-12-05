@@ -5,7 +5,7 @@ import { dirname, extname } from 'node:path'
 import { resolvedChangePath, takeFileMentions } from '@idx/protocol'
 import { unreadablePictures } from '@idx/protocol'
 import { editPathsOf, editsAutoAllowed } from '@idx/protocol/safe-path'
-import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS } from '@idx/protocol/config'
+import { GROK_CLI, GROK_ERRORS, INTERRUPT, MODELS, STEP_ROWS } from '@idx/protocol/config'
 import { AlwaysAllowMemory } from '@idx/protocol/command-steps'
 import { diagnoseStart, startNoOutputMs } from '@idx/protocol/config-start-failure'
 import {
@@ -704,9 +704,33 @@ export class GrokDriver implements SessionDriver {
     return t
   }
 
-  #toolUpdate(turn: Turn, u: AcpToolCall): void {
+  /** IDX-1656: the newest partial output sent per tool call (ms), so a fast printer does not flood the window. */
+  #partialAt = new Map<string, number>()
+
+  /**
+   * IDX-1656: Grok sends the output so far of a running shell command on its `in_progress` updates (captured, grok 1.0.67). It is shown as a live tail
+   * on the open step (`streaming`: shown, never stored) and the `completed` result replaces it. Other tools and an empty update send nothing.
+   */
+  #partialOutput(t: AcpToolCall, u: AcpToolCall & { sessionUpdate: string }): void {
+    if (u.sessionUpdate !== 'tool_call_update' || u.status !== 'in_progress' || t.kind !== 'execute') return
+    const text = toolOutput(u.content)
+    if (text.trim() === '') return
+    const now = this.#d.now ?? Date.now
+    const at = now()
+    if (at - (this.#partialAt.get(t.toolCallId) ?? 0) < 250) return
+    this.#partialAt.set(t.toolCallId, at)
+    const max = STEP_ROWS.liveOutput.maxPartialChars
+    this.events.emit('message', {
+      id: `tool:${t.toolCallId}`, sessionId: this.sessionId, role: 'tool', ts: at, partial: true,
+      parts: [{ type: 'tool_result', id: t.toolCallId, output: text.length > max ? text.slice(-max) : text, isError: false, streaming: true }],
+    })
+  }
+
+  #toolUpdate(turn: Turn, u: AcpToolCall & { sessionUpdate: string }): void {
     const t = this.#trackTool(turn, u)
+    this.#partialOutput(t, u)
     if (u.status !== 'completed' && u.status !== 'failed') return
+    this.#partialAt.delete(t.toolCallId)
     const failed = u.status === 'failed'
     const now = this.#d.now ?? Date.now
     this.events.emit('message', {

@@ -65,9 +65,9 @@ describe('transcript folds (ticket 246)', () => {
     await user.click(workLine());
     expect(screen.getByRole('button', { name: /^Thought/ })).toHaveAttribute('aria-expanded', 'false');
     const steps = document.querySelectorAll<HTMLElement>('[data-tool-step]');
-    const byId = Object.fromEntries([...steps].map((s) => [s.querySelector('[data-command-preview]')?.textContent ?? s.querySelector('[data-tool-summary]')?.textContent, s]));
-    expect(within(byId['ls']!).getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
-    expect(within(byId['pnpm test']!).getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
+    const byId = Object.fromEntries([...steps].map((s) => [s.querySelector('[data-command-preview]')?.textContent ?? s.querySelector('[data-tool-summary]')?.textContent ?? s.querySelector('[data-step-label]')?.textContent, s]));
+    expect(within(byId['Ran ls']!).getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(byId['Ran pnpm test']!).getByRole('button', { name: /Ran/ })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getAllByText(/3 tests failed/).length).toBeGreaterThanOrEqual(1); // the output, and the one-line reason under the header (IDX-392)
   });
   it('Enter and Space on a focused header open and close it', async () => {

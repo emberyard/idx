@@ -25,7 +25,7 @@ export type Part =
   | { type: 'text'; text: string }
   | { type: 'image'; path: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
-  | { type: 'tool_result'; id: string; output: string; isError: boolean; /** ticket 243 */ data?: unknown; /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), saved as files in IDX's image folder. */ images?: ToolImage[] }
+  | { type: 'tool_result'; id: string; output: string; isError: boolean; /** IDX-1656: the output so far of a command that is still running; the step stays open and the real result replaces it. */ streaming?: boolean; /** ticket 243 */ data?: unknown; /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), saved as files in IDX's image folder. */ images?: ToolImage[] }
   | { type: 'thinking'; text: string }
   /** ticket 1380: `model` = the model that ran the turn (stamped by the host; see schemas WorkedPart). */
   | { type: 'worked'; durationMs: number; toolCount: number; model?: string }

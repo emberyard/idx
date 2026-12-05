@@ -184,6 +184,6 @@ export const MessageView = memo(function MessageView({ m, results, hideTools, de
 /** Every tool result in the chat, by its tool call's id (a step shows "failed" and its last lines when its result was an error). */
 export function resultsOf(messages: readonly Msg[]): Map<string, StepResult> {
   const out = new Map<string, StepResult>();
-  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result') out.set(p.id, { isError: p.isError, output: p.output });
+  for (const m of messages) for (const p of m.parts) if (p.type === 'tool_result' && p.streaming !== true) out.set(p.id, { isError: p.isError, output: p.output });
   return out;
 }
