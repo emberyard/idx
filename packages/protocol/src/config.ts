@@ -11268,8 +11268,8 @@ export const STEP_ROWS = {
     waiting: 'Output arrives when the command ends.',
     noneYet: 'Nothing printed yet.',
   },
-  /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. */
-  ranLine: (hint: string, kinds: string): string => `Ran: ${hint || 'a command'} \u00b7 ${kinds}`,
+  /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. IDX-1651: a held-list category name never sits on the finished line (it read as if that had happened); only the opened note says what the check matched. */
+  ranLine: (hint: string): string => `Ran: ${hint || 'a command'}`,
   ranBackgroundJob: 'Ran a background job',
   stoppedBackgroundJob: 'Stopped a background job',
   /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
@@ -11290,7 +11290,7 @@ export const STEP_ROWS = {
   /** How many of the newest output lines "Last lines" shows. */
   lastLinesCount: 8,
   /** The note that Run without asking let this step run: one quiet line under the step, never its title. */
-  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
+  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 possible match: ${label} \u00b7 ${reason}` : `Run without asking \u00b7 possible match: ${label}`),
   /** A helper's own commands, folded into one line in the lead chat. */
   helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
   helperSee: 'see them in Work',
@@ -15905,6 +15905,8 @@ export const MODEL_SWITCHER = {
     inUse: 'In use',
     /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
     chipAccount: (account: string): string => `\u00b7 ${account}`,
+    /** ticket 1651: the chip's hover when the CLI answered on another model than the chat asked for. */
+    ranOn: (asked: string, ran: string): string => `${asked} \u2192 ran on ${ran}`,
     /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
     /** IDX-1502: `who` is the agent and account as one name (`agentAccountName`), so a default account is said once. */
     suggested: (who: string, left: string) => `${who}${left ? ` · ${left}` : ''}`,

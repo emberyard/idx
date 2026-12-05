@@ -34,11 +34,12 @@ describe('ticket 824 approval row', () => {
 });
 
 describe('IDX-1421 a request that ran in Run without asking', () => {
-  it('is ONE neutral line "Ran: <command> · <kind>"; the reason and the undo advice only when it is opened (IDX-1643)', async () => {
+  it('is ONE neutral line "Ran: <command>" with no held-list label (1651); the reason and the undo advice only when it is opened (IDX-1643)', async () => {
     const withUndo = { ...ranPart, bypassRan: { kinds: ['app-data'], undo: 'Restore the file from a backup.' } };
     const { container, user } = renderWithIdx(<ApprovalRow part={withUndo} id="n3" />);
     const row = container.querySelector('[data-approval-row]')!;
-    expect(row.querySelector('[data-step-label]')?.textContent).toBe(`Ran: sqlite3 \u00b7 ${BYPASS_HELD.categories['app-data'].label}`);
+    expect(row.querySelector('[data-step-label]')?.textContent).toBe('Ran: sqlite3');
+    expect(row.textContent).not.toContain(BYPASS_HELD.categories['app-data'].label);
     // Closed: nothing but that line. No reason, no undo, no risk word, no warning colour or icon.
     expect(row.querySelector('[data-safety-note]')).toBeNull();
     expect(row.querySelector('[data-bypass-undo]')).toBeNull();
@@ -48,8 +49,14 @@ describe('IDX-1421 a request that ran in Run without asking', () => {
     expect(row.querySelector('.font-medium')).toBeNull();
     expect(row.querySelector('[data-approval-full]')).toBeNull();
     await user.click(screen.getByRole('button'));
-    expect(row.querySelector('[data-safety-note]')?.textContent).toBe(`Run without asking \u00b7 ${BYPASS_HELD.categories['app-data'].label} \u00b7 Reads IDX's own database`);
+    expect(row.querySelector('[data-safety-note]')?.textContent).toBe(`Run without asking \u00b7 possible match: ${BYPASS_HELD.categories['app-data'].label} \u00b7 Reads IDX's own database`);
     expect(row.querySelector('[data-bypass-undo]')?.textContent).toBe(`${BYPASS_HELD.copy.undoLabel}: Restore the file from a backup.`);
+  });
+  it('ticket 1651: a plain `cat` that ran never carries "Send a secret off this Mac" on its line', () => {
+    const secret = { ...ranPart, bypassRan: { kinds: ['secret'], undo: '' } };
+    const { container } = renderWithIdx(<ApprovalRow part={{ ...secret, approval: { ...secret.approval, command: 'cat notes.txt' } }} id="n5" />);
+    expect(container.querySelector('[data-step-label]')?.textContent).toBe('Ran: cat');
+    expect(container.textContent).not.toContain('Send a secret');
   });
   it('a row after a card the person answered keeps its risk word', () => {
     const answered = { type: 'notice' as const, kind: 'info' as const, title: 'Allowed by you', approval: { command: 'rm -rf build', level: 'serious' as const, reason: 'Deletes files' } };
