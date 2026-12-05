@@ -120,6 +120,16 @@ export function smokeLaunch(baseEnv, data, home) {
   return { env, args: ['--use-mock-keychain'] };
 }
 
+/** IDX-1666: remove a scratch folder; a child of the app may still write into it, so retry (Node's maxRetries / retryDelay) and,
+ *  if it still fails, return a note instead of throwing. Clean-up never changes the smoke result. `rm` is injectable for tests. */
+export function removeScratch(dir, rm = rmSync, tries = 4) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    try { rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); return ''; } catch (e) { last = e; }
+  }
+  return `${dir} kept (${last && last.code ? last.code : 'clean-up failed'})`;
+}
+
 async function smoke(app) {
   const name = app.replace(/\/$/, '').split('/').pop().replace(/\.app$/, '');
   const data = mkdtempSync(join(tmpdir(), 'idx-release-smoke-'));
@@ -136,8 +146,10 @@ async function smoke(app) {
   try { child.kill('SIGTERM'); } catch { /* gone */ }
   for (let i = 0; i < 15 && child.exitCode === null; i++) await new Promise((r) => setTimeout(r, 1000));
   if (child.exitCode === null) { try { child.kill('SIGKILL'); } catch { /* */ } }
-  rmSync(home, { recursive: true, force: true });
-  if (ok) rmSync(data, { recursive: true, force: true }); else why += `; data kept at ${data}`;
+  const notes = [];
+  const homeNote = removeScratch(home); if (homeNote) notes.push(`scratch home ${homeNote}`);
+  if (ok) { const dataNote = removeScratch(data); if (dataNote) notes.push(`data ${dataNote}`); } else why += `; data kept at ${data}`;
+  if (notes.length) why += `; ${notes.join('; ')}`;
   return { ok, why, data };
 }
 
