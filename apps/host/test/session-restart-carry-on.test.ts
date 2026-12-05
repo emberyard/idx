@@ -10,6 +10,9 @@ let settings: Partial<HostSettings> = {};
 const make = (o: Parameters<typeof makeSessionEnv>[0] = {}) => {
   settings = {};
   env = makeSessionEnv({ holdPrefix: '!hold', settings: { get: () => ({ sandboxCleanupDays: 0, ...settings }) as HostSettings }, ...o });
+  // Every send starts a turn-start `git status` (a real subprocess), and stopAll waits for it. Under load that wait, not anything
+  // restart does, ate the 5 s test limit. This file is about carrying chats on, not diffs, so the turn snapshot is left out here.
+  env.sessions.snapshots.beginTurn = () => undefined;
   return env;
 };
 afterEach(async () => { vi.useRealTimers(); await env.sessions.stopAll(); env.cleanup(); });
