@@ -242,6 +242,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'A plan limit report was sometimes saved under the wrong account after a switch. Each account is now marked at its limit only by its own reports.',
       'A message sent after a failed turn no longer fails with "the chat is running".',
       'A restored terminal chat resumes on its own account and keeps the model it ran.',
+      'Every Claude terminal chat now starts under its own account, and the chat view finds its conversation in whichever account folder holds it.',
       'Links in a terminal open without a warning box and follow your link settings, and the bottom rows of a terminal are never cut off.',
       'Start-up hook output is one quiet row, never raw tags. The "New since you left" line shows once.',
       'A very busy app no longer pauses its background service while it looks for merged work.',
