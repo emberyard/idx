@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -134,13 +135,14 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('a change inside an open folder is reported with its project-relative path; a closed folder is silent', async () => {
     const root = tree(3)
     const events: FilesChangedEvent[] = []
-    w = new FilesWatcher((e) => events.push(e), 20)
+    const fakes = new Map<string, EventEmitter>()
+    const watch = ((p: string) => { const f = Object.assign(new EventEmitter(), { close: () => {} }); fakes.set(String(p), f); return f }) as unknown as typeof import('node:fs').watch
+    w = new FilesWatcher((e) => events.push(e), 20, undefined, { watch })
     await w.set(root, true, 'v'); w.setDirs(root, 'v', ['d001'])
-    let n = 0
-    const poke = setInterval(() => { writeFileSync(join(root, 'd001', `f${n}.txt`), 'x'); writeFileSync(join(root, 'd002', `g${n}.txt`), 'x'); n++ }, 150)
-    try {
-      await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => /^d001\/f\d+\.txt$/.test(c.path))).toBe(true), { timeout: 18_000 })
-    } finally { clearInterval(poke) }
+    writeFileSync(join(root, 'd001', 'f0.txt'), 'x'); writeFileSync(join(root, 'd002', 'g0.txt'), 'x')
+    expect(fakes.has(join(root, 'd002'))).toBe(false) // a closed folder has no watcher at all
+    fakes.get(join(root, 'd001'))!.emit('change', 'rename', 'f0.txt')
+    await vi.waitFor(() => expect(events.flatMap((e) => e.changes).some((c) => c.path === 'd001/f0.txt')).toBe(true), { timeout: 10_000 })
     expect(events.flatMap((e) => e.changes).some((c) => c.path.startsWith('d002/'))).toBe(false)
   }, 30_000)
 })
