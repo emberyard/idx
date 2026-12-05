@@ -6206,6 +6206,8 @@ export const LIVE_STATUS = {
     thinking: 'Thinking',
     writing: 'Writing',
     working: 'Working',
+    /** IDX-1656: a tool is open (a command is running): the line says so, with the time since it began. The silent-agent wording is only for when no tool is open. */
+    runningCommand: 'Running a command',
     /** ticket 755: the same word as the header. The thread line does not print it again. */
     waitingYou: NEEDS_YOU.label,
     reconnecting: 'Reconnecting to the app',
@@ -6799,6 +6801,8 @@ export const CHAT_LINKS = {
   barShowMs: 150,
   /** IDX-1339: the bar's group label for screen readers. */
   barLabel: 'Link actions',
+  /** ticket 1658: the line under a web link's address in the bar (and a terminal link's hover): what ⌘-click does. */
+  barHint: '⌘-click opens it the other way',
   /** ticket 1569: a folder outside the chat's project cannot be listed by the Files pane (it lists the project's own tree). A plain click does not leave the app: this note says so and offers Show in Finder (the action beside it). */
   folderOutsideProject: 'This folder is outside the project',
   folderOutsideProjectWhy: 'The Files pane lists this project\'s folder only.',
@@ -11277,14 +11281,32 @@ export const QUIET_WORK = {
 export const STEP_ROWS = {
   /** A shell step with no better name (the agent's own description is used when there is one). */
   ranCommand: 'Ran a command',
-  /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. */
-  ranLine: (hint: string, kinds: string): string => `Ran: ${hint || 'a command'} \u00b7 ${kinds}`,
+  /**
+   * IDX-1656: what an OPEN (running) command step shows. A CLI that streams a tool's output while it runs (checked in the driver code and
+   * the captured fixtures: only Grok sends the text so far on its in-progress updates) shows the newest `liveTailLines` lines; every other CLI
+   * delivers the output with the result, so the open step says so plainly instead of staying empty.
+   */
+  liveOutput: {
+    streams: { claude: false, codex: false, gemini: false, grok: true, cursor: false, kimi: false, opencode: false, dsh: false } as Readonly<Record<string, boolean>>,
+    tailLines: 12,
+    /** The tail is cut to this many characters from its end, so one huge line cannot fill the step. */
+    tailMaxChars: 4000,
+    /** One partial update is kept at most this long in the chat (newest characters). */
+    maxPartialChars: 8000,
+    waiting: 'Output arrives when the command ends.',
+    noneYet: 'Nothing printed yet.',
+  },
+  /** IDX-1643: the one quiet line for a command that ran in Run without asking; the reason and the undo advice sit behind opening it. IDX-1651: a held-list category name never sits on the finished line (it read as if that had happened); only the opened note says what the check matched. */
+  ranLine: (hint: string): string => `Ran: ${hint || 'a command'}`,
   ranBackgroundJob: 'Ran a background job',
   stoppedBackgroundJob: 'Stopped a background job',
   /** IDX-1605: the word beside a job that the app's restart ended (its result was never seen). */
   stoppedByRestart: 'stopped by restart',
   /** The first words of the command as quiet secondary text: at most this many characters, and never a shell variable. */
   commandHintMax: 28,
+  /** IDX-1656: a command with no description by the agent is named from its steps (setup like `cd X &&` skipped): at most this many steps, each target at most this long. */
+  commandTitleSteps: 2,
+  commandTitleTargetMax: 36,
   marks: { passed: 'Passed', failed: 'Failed', unknown: 'Result not known' },
   parts: { whatRan: 'What ran', result: 'Result', lastLines: 'Last lines' },
   result: {
@@ -11296,7 +11318,7 @@ export const STEP_ROWS = {
   /** How many of the newest output lines "Last lines" shows. */
   lastLinesCount: 8,
   /** The note that Run without asking let this step run: one quiet line under the step, never its title. */
-  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 ${label} \u00b7 ${reason}` : `Run without asking \u00b7 ${label}`),
+  safetyNote: (label: string, reason: string): string => (reason ? `Run without asking \u00b7 possible match: ${label} \u00b7 ${reason}` : `Run without asking \u00b7 possible match: ${label}`),
   /** A helper's own commands, folded into one line in the lead chat. */
   helperRan: (name: string, n: number): string => `${name} ran ${n} ${n === 1 ? 'command' : 'commands'}`,
   helperSee: 'see them in Work',
@@ -14715,6 +14737,8 @@ export const WORK_ROW = {
   openDiff: `Open ${PANEL_MENU.tabLabel.diff.toLowerCase()}`,
   /** A live run shows this many newest steps; the rest sit behind one row. */
   liveTail: 6,
+  /** IDX-1656: the header counts tool steps; thoughts listed beside them are counted apart, so the number matches the rows. */
+  thoughts: (n: number): string => `${n} ${n === 1 ? 'thought' : 'thoughts'}`,
   earlierSteps: (n: number): string => `Show ${n} earlier ${n === 1 ? 'step' : 'steps'}`,
   /** The closed work line says what the turn did, in verbs ("Read 3 files · ran 2 commands · edited 2 files"). */
   verbs: {
@@ -15909,6 +15933,8 @@ export const MODEL_SWITCHER = {
     inUse: 'In use',
     /** IDX-1340: after the model on the chip when the agent has several accounts ("Opus · Work"). */
     chipAccount: (account: string): string => `\u00b7 ${account}`,
+    /** ticket 1651: the chip's hover when the CLI answered on another model than the chat asked for. */
+    ranOn: (asked: string, ran: string): string => `${asked} \u2192 ran on ${ran}`,
     /** IDX-1340: the first rail row when the chat's account hit its limit and another account of the same agent has room. */
     /** IDX-1502: `who` is the agent and account as one name (`agentAccountName`), so a default account is said once. */
     suggested: (who: string, left: string) => `${who}${left ? ` · ${left}` : ''}`,

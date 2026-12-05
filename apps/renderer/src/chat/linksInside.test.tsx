@@ -150,7 +150,7 @@ describe('IDX-1331 ⌘-click, the hover button and the menu open outside', () =>
   it('hover on a web link: the same icon opens the default browser', async () => {
     const { user } = answer('[docs](https://example.com/docs)');
     await user.hover(screen.getByRole('link', { name: 'docs' }));
-    await user.click(await screen.findByRole('button', { name: /^Open outside: / }));
+    await user.click(await screen.findByRole('button', { name: /^Open in my browser: / }));
     expect(pm().openExternal).toHaveBeenCalledWith('https://example.com/docs');
   });
 

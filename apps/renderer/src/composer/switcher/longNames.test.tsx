@@ -47,6 +47,9 @@ describe('IDX-1370 long model names', () => {
     expect(modelFactsLine(undefined)).toBeNull();
     expect(shortModelName('hf.co/acme-labs/orchid-coder-32b-instruct-GGUF:Q5_K_M')).toBe('orchid-coder-32b-instruct-GGUF:Q5_K_M');
     expect(shortModelName('Sonnet 5.5')).toBe('Sonnet 5.5');
+    // ticket 1656: a spoken name behind a one-word provider shows the model's own name, never the provider and a cut middle.
+    expect(shortModelName('Venice/Dolphin Mistral 24B Venice Edition - Uncensored')).toBe('Dolphin Mistral 24B Venice Edition - Uncensored');
+    expect(shortModelName('Claude Opus 4.5 / thinking')).toBe('Claude Opus 4.5 / thinking');
   });
 
   it('every row keeps its whole name (accessible) on one line, with the facts that tell local models apart at its end', async () => {

@@ -6,6 +6,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import { SearchAddon } from '@xterm/addon-search'
 import { TERMINAL, TERMINAL_FIND } from '@idx/protocol/config'
+import { oscLinkHandler } from './link-handler.js'
 import { fontsReady } from './fonts-gate.js'
 import { createRendererLoader, webglContextLost } from './renderer-addon.js'
 import { fileLinkProvider, type FileLinkDeps } from './file-links.js'
@@ -57,6 +58,8 @@ export function createDefaultRegistry(client: HostClient, o: DefaultRegistryOpti
         cursorBlink: false,
         // ticket 304: while a program has the mouse (Claude's TUI, tmux, vim) Option-drag still selects text (xterm 6: `shouldForceSelection` = altKey on macOS).
         macOptionClickForcesSelection: true,
+        // ticket 1658: OSC 8 links never reach xterm's native confirm box; they follow the app's link rule.
+        linkHandler: oscLinkHandler(o.openLink, o.onLinkHover),
         scrollback: o.scrollback?.() ?? TERMINAL.scrollbackLines,
         theme: a.theme,
         ...(a.fontFamily !== undefined ? { fontFamily: a.fontFamily } : {}),

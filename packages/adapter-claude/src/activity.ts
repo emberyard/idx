@@ -81,6 +81,11 @@ function hookNotice(m: Obj): NoticePartShape | undefined {
   return undefined;
 }
 
+/** ticket 1651: the CLI's "<Event>[:<matcher>] says: <output>" informational line for a hook. */
+const HOOK_SAYS = /^((?:SessionStart|SessionEnd|Setup|UserPromptSubmit|PreToolUse|PostToolUse|Stop|SubagentStop|PreCompact|Notification)(?::[\w.-]+)?) says: ([\s\S]*)$/;
+/** ticket 1651: hook output with the CLI's own wrapper tags removed (`<persisted-output>`, `<system-reminder>`…). */
+const stripHookTags = (s: string): string => s.replace(/<\/?[a-z][\w-]*(?:\s[^>]*)?>/gi, '').trim();
+
 /** IDX-1564: the CLI's reason for a failed compaction in plain words; an unknown reason is shown as the CLI said it. */
 const failedDetail = (reason: string | undefined): string | undefined => (reason === undefined ? undefined : COMPACT_ROW.failedReasons.find((r) => r.match.test(reason))?.text ?? reason);
 
@@ -135,8 +140,19 @@ export class ActivityMapper {
         // 'info' renders only in the terminal's transcript mode; the rest is shown there inline.
         const content = str(m.content);
         if (!content || m.level === 'info') return [];
-        const said = /^\S+ says: ([\s\S]*)$/.exec(content)?.[1];
+        const hookSays = HOOK_SAYS.exec(content);
+        const said = hookSays?.[2] ?? /^\S+ says: ([\s\S]*)$/.exec(content)?.[1];
         if (said !== undefined && this.#hookMessages.has(clip(firstLine(said).replace(/^#{1,6}\s+/, ''), AGENT_ACTIVITY.taskSummaryMaxChars))) return [];
+        // ticket 1651: "SessionStart:compact says: <persisted-output>…" is a hook's output, not a notice: one quiet hook row,
+        // never raw tags. A body that is only hidden tags says nothing, so the row names the hook.
+        if (hookSays) {
+          const event = hookSays[1]!;
+          const body = stripHookTags(hookSays[2]!);
+          const title = body ? clip(firstLine(body).replace(/^#{1,6}\s+/, ''), AGENT_ACTIVITY.taskSummaryMaxChars) : `${event} hook`;
+          const id = `hook:${this.#scope}:${stableKey(`${event}\n${title}\n${body}`)}`;
+          return [{ kind: 'notice', id, part: { type: 'notice', kind: 'hook', tone: 'info', title, detail: clip(`${event}${body ? `\n${body}` : ''}`, AGENT_ACTIVITY.noticeDetailMaxChars) },
+            ...(event.startsWith('SessionStart') ? { deferred: true } : {}) }];
+        }
         return [{ kind: 'notice', id: `info:${str(m.uuid) ?? this.#now()}`, part: {
           type: 'notice', kind: 'info', title: clip(firstLine(content), AGENT_ACTIVITY.taskSummaryMaxChars),
           ...(content.includes('\n') ? { detail: clip(content, AGENT_ACTIVITY.noticeDetailMaxChars) } : {}),

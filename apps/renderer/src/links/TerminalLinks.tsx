@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { keysFor, TERMINAL_MENU } from '#config';
+import { CHAT_LINKS, keysFor, TERMINAL_MENU } from '#config';
 import { ClipboardPaste, Copy, Eraser, MousePointer2, RotateCcw, Rows3, Search } from 'lucide-react';
 import { useActions, useClient, useIdxStore } from '../store/context';
 import { resolveMentioned } from '../chat/links';
@@ -7,7 +7,7 @@ import { fileMenu, openFile, type FileOpenDeps } from '../files/openFile';
 import { fileExists } from '../chat/ChatLinks';
 import type { FileLinkDeps, TerminalCtx } from '../terminal/file-links';
 import { copyTerminalOutput, openTerminalFind, terminalCopyEntries, useOptionalTerminalRegistry } from '../terminal';
-import { DropdownMenu, type MenuEntry } from '../ui';
+import { DropdownMenu, Portal, type MenuEntry } from '../ui';
 import { redactUrl } from './classify';
 import { useLinkMenuEntries } from './LinkParts';
 import { openLink } from './openLink';
@@ -19,7 +19,33 @@ import { openLink } from './openLink';
  */
 
 let hovered: string | null = null;
-export const setHoveredTerminalLink = (url: string | null): void => { hovered = url; };
+const hoverListeners = new Set<(url: string | null) => void>();
+export const setHoveredTerminalLink = (url: string | null): void => { hovered = url; for (const l of hoverListeners) l(url); };
+
+/**
+ * ticket 1658: the address under the pointer in a terminal, in the app's own tip (never a native one), with what ⌘-click does.
+ * Mounted once next to the terminal menu.
+ */
+export function TerminalLinkTip() {
+  const [url, setUrl] = useState<string | null>(null);
+  const [at, setAt] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  useEffect(() => {
+    hoverListeners.add(setUrl);
+    const move = (e: MouseEvent): void => setAt({ x: e.clientX, y: e.clientY });
+    document.addEventListener('mousemove', move, true);
+    return () => { hoverListeners.delete(setUrl); document.removeEventListener('mousemove', move, true); };
+  }, []);
+  if (!url) return null;
+  return (
+    <Portal>
+      <div role="tooltip" data-terminal-link-tip style={{ left: Math.min(at.x + 12, window.innerWidth - 16), top: at.y + 18, maxWidth: 'min(var(--idx-size-menu-max), 70vw)' }}
+        className="pointer-events-none fixed layer-tooltip flex min-w-0 flex-col rounded-md border border-popover-border bg-popover px-2 py-1 type-caption text-foreground shadow-menu">
+        <span className="wrap-anywhere">{url}</span>
+        <span className="text-muted-foreground">{CHAT_LINKS.barHint}</span>
+      </div>
+    </Portal>
+  );
+}
 
 /** ticket 317: the file under the pointer in a terminal (for the right-click menu), and the host that opens files. */
 let hoveredFile: { abs: string; ctx: TerminalCtx | undefined; line?: number | undefined; col?: number | undefined } | null = null;

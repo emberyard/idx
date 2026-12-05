@@ -720,6 +720,8 @@ export const TextPart = z.object({ type: z.literal('text'), text: z.string(),
 export const ImagePart = z.object({ type: z.literal('image'), path: z.string().min(1) });
 export const ToolUsePart = z.object({ type: z.literal('tool_use'), id: Id, name: z.string().min(1), input: z.unknown() });
 export const ToolResultPart = z.object({ type: z.literal('tool_result'), id: Id, output: z.string(), isError: z.boolean(),
+  /** IDX-1656: the output so far of a command still running (never stored); the real result replaces it. */
+  streaming: z.boolean().optional(),
   /** ticket 243: the tool's structured result when it holds task facts (Claude TaskCreate / TaskList / TaskGet / TaskUpdate), small. */
   data: z.unknown().optional(),
   /** ticket 271: pictures the tool returned (a Read of a PNG, a screenshot), as files in IDX's image folder. */

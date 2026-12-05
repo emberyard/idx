@@ -81,4 +81,14 @@ describe('work row in a narrow chat', () => {
     expect(line.className.split(/\s+/)).toContain('shrink');
     expect(line.className.split(/\s+/)).not.toContain('shrink-0');
   });
+
+  it('ticket 1656: thoughts listed beside the steps are counted apart, so the header never says 3 steps over six rows', () => {
+    const entries: Work['entries'] = [
+      { kind: 'thinking', text: 'a' }, { ...bash('ls'), call: { ...bash('ls').call, id: 'a', output: 'x' } },
+      { kind: 'thinking', text: 'b' }, { ...bash('pwd'), call: { ...bash('pwd').call, id: 'b', output: 'x' } },
+      { kind: 'thinking', text: 'c' }, bash('sleep 9'),
+    ];
+    renderWithIdx(<WorkRow item={work({ entries })} now={1000} />);
+    expect(screen.getByRole('button').textContent).toMatch(/3 steps · 3 thoughts$/);
+  });
 });

@@ -221,7 +221,10 @@ export function buildModelMenu(models: readonly ModelInfo[], provider: ModelProv
  */
 export function shortModelName(name: string): string {
   const slash = name.lastIndexOf('/');
-  return slash > 0 && slash < name.length - 1 && !/\s/.test(name) ? name.slice(slash + 1) : name;
+  if (slash > 0 && slash < name.length - 1 && !/\s/.test(name)) return name.slice(slash + 1);
+  // ticket 1656: a spoken name behind a provider ("Venice/Dolphin 3.0 Uncensored") shows the model's own name; the provider is the part before the first slash, when it is one word.
+  const first = name.indexOf('/');
+  return first > 0 && first < name.length - 1 && !/\s/.test(name.slice(0, first)) ? name.slice(first + 1).trimStart() : name;
 }
 
 /** ticket 1370: "Local · 32B · Q5_K_M · 18 GB · 128k context" from what the server reported; null when it reported nothing. */
@@ -429,6 +432,19 @@ export function substitution(usage: { model?: string | undefined; requestedModel
   const ran = modelLabel(real, models);
   const was = modelLabel(asked, models);
   return was === ran ? null : { asked: was, ran };
+}
+
+/**
+ * ticket 1651: the chip names the model that really answered when the CLI reported another one than the chat asked for (a capped model falls
+ * back; ticket 1661 handles the cap itself). Only the CLI's own report counts, never a guess, and only while the chat still asks for what that
+ * reply asked for: a model picked after the reply is the chip's new word. Claude and Gemini only (the two whose CLI may serve another model).
+ */
+export function modelInUseSwap(kind: string | undefined, current: string | null | undefined, usage: { model?: string | undefined; requestedModel?: string | undefined } | null | undefined, models: readonly ModelInfo[]): { asked: string; ran: string } | null {
+  if (kind !== 'gemini' && kind !== 'claude') return null;
+  const swap = substitution(usage, models);
+  if (!swap) return null;
+  if (kind === 'claude' && current && modelLabel(current, models) !== swap.asked) return null;
+  return swap;
 }
 
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {

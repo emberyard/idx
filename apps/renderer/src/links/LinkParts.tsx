@@ -87,11 +87,15 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => { keyboardLast = false; }, true);
 }
 
-export function LinkWithBar({ tip, other, copy, children }: {
+export function LinkWithBar({ tip, other, extra, hint, copy, children }: {
   /** The bar's first line: the full address or path. */
   tip: string;
   /** The other way than a click (absent when there is none, e.g. no panel). */
   other: LinkBarOther | null;
+  /** ticket 1658: one more way (a web link always offers "Open in my browser", even when a click already goes there). */
+  extra?: LinkBarOther | null;
+  /** ticket 1658: one quiet line under the address (what ⌘-click does). */
+  hint?: string;
   copy: { label: string; text: string; what: string };
   /** The link element (`<a>`); it gets the hover and focus handlers. */
   children: ReactElement<Record<string, unknown>>;
@@ -137,7 +141,6 @@ export function LinkWithBar({ tip, other, copy, children }: {
     if (!e.shiftKey && document.activeElement === bs.at(-1)) { e.preventDefault(); setOpen(false); (after() ?? link.current)?.focus(); }
   };
   const own = children.props as { ref?: Ref<HTMLElement>; onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void; onClick?: (e: MouseEvent<HTMLElement>) => void };
-  const Icon = other?.outside ? ExternalLink : PanelRight;
   return (
     <>
       {cloneElement(children, {
@@ -159,13 +162,14 @@ export function LinkWithBar({ tip, other, copy, children }: {
         onPointerEnter={stay} onPointerLeave={leave} onFocus={stay} onBlur={(e) => { if (!inside(e.relatedTarget)) leave(); }} onKeyDown={onBarKey}>
         <div role="group" aria-label={CHAT_LINKS.barLabel} className="flex min-w-0 flex-col gap-0.5 rounded-md border border-popover-border bg-popover p-1 shadow-menu">
           <span id={tipId} data-link-tip className="min-w-0 px-1.5 pt-0.5 type-caption text-muted-foreground"><TruncatePath path={tip} /></span>
+          {hint ? <span data-link-hint className="min-w-0 px-1.5 type-caption text-muted-foreground">{hint}</span> : null}
           <div className="flex items-center gap-0.5">
-            {other ? (
-              <Button size="sm" variant="quiet" data-other-way={other.outside ? 'outside' : 'here'} aria-label={`${other.label}: ${tip}`}
-                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); other.onOpen(); }}>
-                <Icon aria-hidden />{other.label}
+            {[other, extra].map((o) => o ? (
+              <Button key={o.label} size="sm" variant="quiet" data-other-way={o.outside ? 'outside' : 'here'} aria-label={`${o.label}: ${tip}`}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(false); o.onOpen(); }}>
+                {o.outside ? <ExternalLink aria-hidden /> : <PanelRight aria-hidden />}{o.label}
               </Button>
-            ) : null}
+            ) : null)}
             <Button size="sm" variant="quiet" data-link-copy onClick={(e) => { e.preventDefault(); e.stopPropagation(); void copyText(copy.text, copy.what); }}>
               <Copy aria-hidden />{copy.label}
             </Button>
@@ -181,5 +185,12 @@ export function useWebLinkOther(url: string, openInPanel: OpenInPanel): LinkBarO
   const other = useOtherWay(url);
   const hasPanel = openInPanel !== undefined || canOpenInPanel();
   if (other === 'panel' && !hasPanel) return null;
-  return { label: other === 'browser' ? CHAT_LINKS.openInBrowser : CHAT_LINKS.openInPanel, outside: other === 'browser', onOpen: () => openLink(url, { how: other, openInPanel }) };
+  return { label: other === 'browser' ? OPEN_LINKS.copy.openInBrowser : CHAT_LINKS.openInPanel, outside: other === 'browser', onOpen: () => openLink(url, { how: other, openInPanel }) };
+}
+
+/** ticket 1658: "Open in my browser" for the link bar of a web link, whatever a click does. Null when `other` already is it. */
+export function useWebLinkBrowser(url: string, openInPanel: OpenInPanel, other: LinkBarOther | null): LinkBarOther | null {
+  void openInPanel;
+  if (other?.outside) return null;
+  return { label: OPEN_LINKS.copy.openInBrowser, outside: true, onOpen: () => openLink(url, { how: 'browser' }) };
 }

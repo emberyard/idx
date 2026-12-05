@@ -15,7 +15,7 @@ import { PermissionCard } from './PermissionCard';
 import { NextWaitingRow } from '../approval/NextWaitingRow';
 import { MemorySuggestions } from '../memory/Suggestions';
 import { ChatLinksProvider } from './ChatLinks';
-import { ProjectRootContext } from './ToolStep';
+import { ChatKindContext, ProjectRootContext } from './ToolStep';
 import { FoldScopeContext } from '../ui/Fold';
 import { DetailLevelContext, useChatDetailLevel } from './detailLevel';
 import { useReadingWidth } from '../lib/readingWidth';
@@ -66,6 +66,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
   const client = useClient();
   const store = useIdxStore();
   const project = useIdx((s) => (s.activeProjectId ? s.projects[s.activeProjectId] : undefined));
+  const chatKind = useIdx((s) => (sessionId ? s.sessions[sessionId]?.kind : undefined));
   const messages = useIdx((s) => (sessionId ? s.messages[sessionId] ?? EMPTY_MESSAGES : EMPTY_MESSAGES));
   const load = useIdx((s) => (sessionId ? s.messagesLoad[sessionId] : undefined));
   const pending = useIdx((s) => (sessionId ? s.permissions[sessionId] ?? EMPTY_PERMISSIONS : EMPTY_PERMISSIONS));
@@ -273,6 +274,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
         </div>
       ) : null}
       <ProjectRootContext.Provider value={project?.path ?? ''}>
+      <ChatKindContext.Provider value={chatKind}>
       <FoldScopeContext.Provider value={sessionId}>
       <DetailLevelContext.Provider value={level}>
       <ChatLinksProvider projectId={project?.id ?? null} root={project?.path ?? ''}>
@@ -341,6 +343,7 @@ export function Transcript({ sessionId }: { sessionId: string | null }) {
       </ChatLinksProvider>
       </DetailLevelContext.Provider>
       </FoldScopeContext.Provider>
+      </ChatKindContext.Provider>
       </ProjectRootContext.Provider>
     </AsyncBoundary>
   );

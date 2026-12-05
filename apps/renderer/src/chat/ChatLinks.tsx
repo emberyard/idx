@@ -10,7 +10,7 @@ import { useOptionalTerminalRegistry } from '../terminal/TerminalRegistryContext
 import { sendToTerminal, type NotSent, type SentTo } from '../terminal/sendToTerminal';
 import { DropdownMenu, type MenuEntry } from '../ui';
 import { toast } from '../ui/Toast';
-import { LinkWithBar, onLinkClick, onLinkKeyDown, useLinkMenuEntries, useWebLinkOther } from '../links/LinkParts';
+import { LinkWithBar, onLinkClick, onLinkKeyDown, useLinkMenuEntries, useWebLinkOther, useWebLinkBrowser } from '../links/LinkParts';
 import { fileMenu, openFile, pathWithLine, splitTarget, type OpenOptions } from '../files/openFile';
 import { useFileDeps } from '../files/useFileDeps';
 import { foldMemory } from '../store/foldMemory';
@@ -172,9 +172,10 @@ export function WebLink({ url, children }: { url: string; children: ReactNode; /
   const openInPanel = links?.openInPanel;
   const entries = useLinkMenuEntries(url, openInPanel);
   const other = useWebLinkOther(url, openInPanel);
+  const browser = useWebLinkBrowser(url, openInPanel, other);
   return (
     <>
-      <LinkWithBar tip={url} other={other} copy={{ label: CHAT_LINKS.copyLink, text: url, what: 'Link' }}>
+      <LinkWithBar tip={url} other={other} extra={browser} hint={CHAT_LINKS.barHint} copy={{ label: CHAT_LINKS.copyLink, text: url, what: 'Link' }}>
         <a ref={ref} href={url} data-web-link className={LINK_CLASS} onClick={onLinkClick(url, openInPanel)} onKeyDown={onLinkKeyDown(url, openInPanel)}
           onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
           {children}

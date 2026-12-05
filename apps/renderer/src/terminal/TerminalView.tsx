@@ -125,6 +125,8 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     const refit = (): void => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => registry.fitAndSync(terminalId)) }
     const ro = new ResizeObserver(refit)
     ro.observe(el)
+    // ticket 1663: the whole view too: a sibling above the terminal that grows takes height without the terminal's own box changing first.
+    if (viewRef.current) ro.observe(viewRef.current)
     window.addEventListener('focus', refit)
     document.addEventListener('visibilitychange', refit)
     return () => {
@@ -147,7 +149,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
     } else setAttempt((a) => a + 1)
   }
   return (
-    <div ref={viewRef} className="relative flex h-full w-full flex-col bg-well" data-testid="terminal-view" data-terminal-id={terminalId}>
+    <div ref={viewRef} className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col bg-well" data-testid="terminal-view" data-terminal-id={terminalId}>
       {toolbar && visible ? <TerminalToolbar terminalId={terminalId} ready={state.kind === 'ready'} /> : null}
       {refused !== null && visible ? (
         <div role="status" data-testid="terminal-start-over" className="flex shrink-0 items-center gap-2 px-2 pb-1 text-xs text-muted-foreground">

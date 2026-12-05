@@ -8,11 +8,14 @@ import type { TerminalStreamEvent, TerminalTransport } from './transport.js'
 import type { TerminalCtx } from './file-links.js'
 import type { TerminalAppearance } from './xterm-appearance.js'
 import { shellPayload } from './shell-payload.js'
+import { clampRows, visibleHeight } from './visible-rows.js'
 
 export interface XtermLike {
   readonly cols: number
   readonly rows: number
   readonly element: HTMLElement | undefined
+  /** ticket 1663: lowers the rows when some are out of sight. Optional for test doubles. */
+  resize?(cols: number, rows: number): void
   open(parent: HTMLElement): void
   write(data: string): void
   onData(cb: (d: string) => void): { dispose(): void }
@@ -296,7 +299,23 @@ export class TerminalRegistry {
     const dims = e.fit.proposeDimensions()
     if (!dims || dims.cols < 2 || dims.rows < 1) return
     e.fit.fit()
+    this.#clampRows(e)
     this.#syncPtySize(e)
+  }
+
+  /**
+   * ticket 1663: after a fit, no row may be out of sight. The fit trusts its parent's height; if an ancestor clips lower than that
+   * (a row above took the height, a parent could not shrink), the rows are lowered to what is visible, and the PTY follows
+   * through #syncPtySize (xterm rows always equal PTY rows).
+   */
+  #clampRows(e: Entry): void {
+    const screen = e.term.element?.querySelector<HTMLElement>('.xterm-screen')
+    if (!screen || !e.term.resize || e.term.rows < 1) return
+    const h = screen.getBoundingClientRect().height
+    if (!(h > 0)) return
+    const cell = h / e.term.rows
+    const rows = clampRows(e.term.rows, cell, visibleHeight(screen))
+    if (rows !== e.term.rows) e.term.resize(e.term.cols, rows)
   }
 
   /** Read-only, for live checks (Dev builds expose it as `__idxTerm.inspect`): is xterm's size the PTY's, and what is on screen. */
