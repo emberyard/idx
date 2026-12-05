@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { defaultOutDir, expectedAssets, feedProblems, formatSums, hashFile, isDryRunVersion, parseLatestYml, parseVersion, publishPlan, resolveVersion, smokeLaunch } from './local-release-lib.mjs';
+import { defaultOutDir, expectedAssets, feedProblems, formatSums, hashFile, isDryRunVersion, parseLatestYml, parseVersion, publishPlan, removeScratch, resolveVersion, smokeLaunch } from './local-release-lib.mjs';
 
 const YML = (v, over = {}) => [
   `version: ${v}`, 'files:',
@@ -89,4 +89,13 @@ test('IDX-1390 smoke launch: scratch data and HOME, mock keychain, no inherited 
   const { env, args } = smokeLaunch({ PATH: '/bin', HOME: '/Users/real', CLAUDE_CONFIG_DIR: '/real/claude', IDX_CHAT_TOKEN: 't', CLAUDE_CODE_SESSION_ID: 's', IDX_NIGHTLY_GATE: '1', ELECTRON_RUN_AS_NODE: '1', IDX_DATA_DIR: '/real/data' }, '/tmp/d', '/tmp/h');
   assert.deepEqual(args, ['--use-mock-keychain']);
   assert.deepEqual(env, { PATH: '/bin', HOME: '/tmp/h', IDX_DATA_DIR: '/tmp/d', IDX_HIDE_WINDOWS: '1' });
+});
+
+test('IDX-1666 scratch clean-up never throws: ENOTEMPTY is retried, then reported as a note', () => {
+  let calls = 0;
+  const flaky = () => { calls++; if (calls < 3) throw Object.assign(new Error('not empty'), { code: 'ENOTEMPTY' }); };
+  assert.equal(removeScratch('/tmp/x', flaky), '');
+  assert.equal(calls, 3);
+  const stuck = () => { throw Object.assign(new Error('not empty'), { code: 'ENOTEMPTY' }); };
+  assert.match(removeScratch('/tmp/x', stuck, 2), /kept \(ENOTEMPTY\)/);
 });
