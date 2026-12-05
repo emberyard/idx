@@ -24,14 +24,14 @@ export function ApprovalRow({ part, id, repeat }: { part: NoticePart & { approva
   const noCard = part.title === C.bypassAllowed;
   if (ran !== undefined) {
     // ticket 1643 (owner, 3 Dec: "do not poke and annoy the user"): a command that already ran is ONE neutral line, "Ran: <short command> · <kind>",
-    // never a warning. The reason and how to undo it show only when the row is opened. The classifier and what is held are unchanged.
+    // never a warning. ticket 1651: the held-list category is not on that line (it read as if a secret was sent); only the opened note names it, as a possible match. The reason and how to undo it show only when the row is opened. The classifier and what is held are unchanged.
     const labels = ran.kinds.map((k) => (k in BYPASS_HELD.categories ? BYPASS_HELD.categories[k as keyof typeof BYPASS_HELD.categories].label : k)).join(', ');
     const hint = commandHint(a.command);
     return (
       <div data-approval-row data-level={a.level} data-bypass-ran={ran.kinds.join(' ')} className="text-xs text-muted-foreground">
         <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-expanded={fold.open} className="w-full justify-start gap-1.5 text-muted-foreground">
           <FoldChevron open={fold.open} />
-          <span data-step-label className="type-meta min-w-0 truncate">{STEP_ROWS.ranLine(hint, labels)}</span>
+          <span data-step-label className="type-meta min-w-0 truncate">{STEP_ROWS.ranLine(hint)}</span>
           {repeat && repeat > 1 ? <span data-approval-repeat className="shrink-0 tabular-nums">× {repeat}</span> : null}
         </Button>
         {fold.open ? (

@@ -2,7 +2,7 @@ import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCU
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
-import { Check, ChevronDown, Laptop, SlidersHorizontal, Star } from 'lucide-react';
+import { Check, ChevronDown, CornerDownRight, Laptop, SlidersHorizontal, Star } from 'lucide-react';
 import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ModelInfo, PermissionMode, Profile } from '../../host/rpc';
@@ -25,7 +25,7 @@ import { useCmdHeld } from '../../shell/useCmdHeld';
 import { Button, Dialog, IconButton, limitTextTone, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Tooltip, toast } from '../../ui';
 import { BilledModelConfirm } from '../BilledModelConfirm';
 import { confirmBilledModel, needsBilledConfirm } from '../billedModel';
-import { chipModel, isAutoChoice, substitution, modelChipLabel, savedCustomModels, shortModelName, splitLatest, useChatModels, useModelsSeen } from '../models';
+import { chipModel, isAutoChoice, modelInUseSwap, modelChipLabel, savedCustomModels, shortModelName, splitLatest, useChatModels, useModelsSeen } from '../models';
 const EMPTY_MODELS: readonly ModelInfo[] = [];
 import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
@@ -105,7 +105,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   // The chip names the model the chat runs: when the agent's default has no name yet it says the agent, never "Default model", a raw id or nothing.
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
-  const swapped = session?.kind === 'gemini' ? substitution(usage, models) : null;
+  const swapped = modelInUseSwap(session?.kind, typeof current === 'string' ? current : null, usage, models);
   const label = chipNameOf({ current, menu, models, answered, agentName: cliName, ...(swapped ? { ran: swapped.ran } : {}) });
   // The chip names the effort only when one is set and this model lists it (the agent's default otherwise, never invented).
   const { cli: featureCli, model: info, options: chatOptions, loaded } = useChatOptionsState();
@@ -136,7 +136,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const shown = tag && !accountShown ? `${label} ${MODEL_SWITCHER.copy.chipAccount(tag)}` : label;
   const limitOwn = useLimitChip(profile, answered ?? (typeof current === 'string' ? current : null));
   const limit = accountShown ? undefined : limitOwn;
-  const modelTitle = joinSentences([`Model: ${shown}`, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, limit?.hover ?? null, said]);
+  const modelTitle = joinSentences([`Model: ${shown}`, swapped ? MODEL_SWITCHER.copy.ranOn(swapped.asked, swapped.ran) : null, effort ? MODEL_MENU.copy.effort(effortWord(effort)) : null, agentTitle, limit?.hover ?? null, said]);
   // Ticket 1370: ⌥P (Switch model) opens the picker from anywhere in the chat window, not only from the message box (which handles it
   // itself first). Another text field keeps the key, so ⌥P still types there.
   const activeScope = useIdx((st) => switcherScope(selectActiveSessionId(st), st.activeProjectId));
@@ -161,6 +161,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
         <AgentMark agent={cli} mark={profile?.config?.acpMark} />
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
         <span data-picker-label className="flex min-w-14 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} className="min-w-0" /></span>
+        {/* ticket 1651: a small mark when the CLI answered on another model than this chat asked for (the hover says both). */}
+        {swapped ? <CornerDownRight aria-hidden data-picker-ran className="size-icon-sm shrink-0" /> : null}
         {/* ticket 1402: the model gives way last; the account's short name keeps up to 10rem before it is cut (the hover has both whole). */}
         {tag && !accountShown ? <span data-picker-account className="min-w-10 max-w-40 shrink-[3] truncate whitespace-nowrap text-muted-foreground">{MODEL_SWITCHER.copy.chipAccount(tag)}</span> : null}
         {effort ? <span data-picker-effort className="shrink-0 truncate">{effortWord(effort)}</span> : null}

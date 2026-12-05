@@ -434,6 +434,19 @@ export function substitution(usage: { model?: string | undefined; requestedModel
   return was === ran ? null : { asked: was, ran };
 }
 
+/**
+ * ticket 1651: the chip names the model that really answered when the CLI reported another one than the chat asked for (a capped model falls
+ * back; ticket 1661 handles the cap itself). Only the CLI's own report counts, never a guess, and only while the chat still asks for what that
+ * reply asked for: a model picked after the reply is the chip's new word. Claude and Gemini only (the two whose CLI may serve another model).
+ */
+export function modelInUseSwap(kind: string | undefined, current: string | null | undefined, usage: { model?: string | undefined; requestedModel?: string | undefined } | null | undefined, models: readonly ModelInfo[]): { asked: string; ran: string } | null {
+  if (kind !== 'gemini' && kind !== 'claude') return null;
+  const swap = substitution(usage, models);
+  if (!swap) return null;
+  if (kind === 'claude' && current && modelLabel(current, models) !== swap.asked) return null;
+  return swap;
+}
+
 export function useTurnModelLabel(usage: { model?: string | undefined; requestedModel?: string | undefined; profileId?: string | undefined } | undefined): string | undefined {
   const models = useIdxOr((s) => s.models, NO_MODELS);
   const provider = useIdxOr((s) => s.profiles.find((p) => p.id === usage?.profileId)?.provider, undefined);
