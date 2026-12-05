@@ -5,29 +5,24 @@ import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import type { FilesChangedEvent } from '@idx/protocol'
 
-// IDX-512: fs.watch is wrapped so a test can make it fail with EMFILE after N handles, like a 256-handle GUI process does.
-const gate = vi.hoisted(() => ({ failAfter: Number.POSITIVE_INFINITY, opened: 0, closed: 0 }))
-vi.mock('node:fs', async (orig) => {
-  const real = await orig<typeof import('node:fs')>()
-  return {
-    ...real,
-    watch: ((...args: Parameters<typeof real.watch>) => {
-      if (gate.opened - gate.closed >= gate.failAfter) throw Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' })
-      const w = real.watch(...args)
-      gate.opened++
-      const close = w.close.bind(w)
-      w.close = () => { gate.closed++; close() }
-      return w
-    }) as typeof real.watch,
-  }
-})
+// IDX-512, IDX-1666: a fake `watch` (the FilesWatcher seam) stands in for the OS. Real watchers made 60+ FSEvents streams
+// whose close() could stall past the hook limit on a loaded Mac. The fake fails with EMFILE after N open handles, like a 256-handle process.
+const gate = { failAfter: Number.POSITIVE_INFINITY, opened: 0, closed: 0 }
+const fakes = new Map<string, EventEmitter>()
+const watch = ((p: string) => {
+  if (gate.opened - gate.closed >= gate.failAfter) throw Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' })
+  gate.opened++
+  const f = Object.assign(new EventEmitter(), { close: () => { gate.closed++ } })
+  fakes.set(String(p), f)
+  return f
+}) as unknown as typeof import('node:fs').watch
 const { FilesWatcher } = await import('./files-watcher.js')
 
 const tmpDirs: string[] = []
 const mkTmp = (): string => { const d = mkdtempSync(join(tmpdir(), 'idx-watch512-')); tmpDirs.push(d); return d }
 afterAll(() => { for (const d of tmpDirs.splice(0)) rmSync(d, { recursive: true, force: true }) })
 let w: InstanceType<typeof FilesWatcher> | undefined
-afterEach(async () => { await w?.closeAll(); gate.failAfter = Number.POSITIVE_INFINITY; gate.opened = 0; gate.closed = 0 })
+afterEach(async () => { await w?.closeAll(); gate.failAfter = Number.POSITIVE_INFINITY; gate.opened = 0; gate.closed = 0; fakes.clear() })
 
 const tree = (n: number): string => {
   const root = mkTmp()
@@ -39,7 +34,7 @@ const names = (n: number): string[] => Array.from({ length: n }, (_, i) => `d${S
 describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('watches the root level only until folders are opened: one handle, not one per folder', async () => {
     const root = tree(50)
-    w = new FilesWatcher(() => {}, 20)
+    w = new FilesWatcher(() => {}, 20, undefined, { watch })
     expect(await w.set(root, true)).toMatchObject({ watching: true, watched: 1, fallback: null })
     expect(w.watchedCountForTests(root)).toBe(1)
   })
@@ -47,7 +42,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('watches exactly the open folders, adds and drops them as the view changes', () => {
     return (async () => {
       const root = tree(10)
-      w = new FilesWatcher(() => {}, 20)
+      w = new FilesWatcher(() => {}, 20, undefined, { watch })
       await w.set(root, true, 'v1')
       expect(w.setDirs(root, 'v1', ['d001', 'd002'])).toMatchObject({ watched: 3, fallback: null })
       expect(w.setDirs(root, 'v1', ['d002'])).toMatchObject({ watched: 2 })
@@ -57,7 +52,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
 
   it('unions the open folders of several views and drops a view with its owner release', async () => {
     const root = tree(10)
-    w = new FilesWatcher(() => {}, 20)
+    w = new FilesWatcher(() => {}, 20, undefined, { watch })
     await w.set(root, true, 'a'); await w.set(root, true, 'b')
     w.setDirs(root, 'a', ['d001']); w.setDirs(root, 'b', ['d001', 'd002'])
     expect(w.watchedCountForTests(root)).toBe(3)
@@ -68,7 +63,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('never exceeds the budget; the rest fall back, once', async () => {
     const root = tree(60)
     const events: FilesChangedEvent[] = []; const logs: string[] = []
-    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { budget: 10 })
+    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { budget: 10, watch })
     await w.set(root, true, 'v')
     const st = w.setDirs(root, 'v', names(60))
     expect(st).toMatchObject({ watched: 10, budget: 10, fallback: 'budget' })
@@ -82,7 +77,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('keeps the shallowest folders when over the budget', async () => {
     const root = mkTmp()
     mkdirSync(join(root, 'a', 'b', 'c'), { recursive: true }); mkdirSync(join(root, 'z'))
-    w = new FilesWatcher(() => {}, 20, () => {}, { budget: 3 })
+    w = new FilesWatcher(() => {}, 20, () => {}, { budget: 3, watch })
     await w.set(root, true, 'v')
     const st = w.setDirs(root, 'v', ['a/b/c', 'a/b', 'a', 'z'])
     expect(st).toMatchObject({ watched: 3, fallback: 'budget' }) // budget 3 = root + 'a' + 'z' (a/b and a/b/c are deeper)
@@ -91,7 +86,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('on the first EMFILE: closes the folder watchers, switches to the fallback, tells the panel once and logs ONE line', async () => {
     const root = tree(100)
     const events: FilesChangedEvent[] = []; const logs: string[] = []
-    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { budget: 1000 })
+    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { budget: 1000, watch })
     gate.failAfter = 8 // the process runs out of handles after 8
     await w.set(root, true, 'v')
     const st = w.setDirs(root, 'v', names(100))
@@ -110,7 +105,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
     const root = tree(5)
     const events: FilesChangedEvent[] = []; const logs: string[] = []
     let now = 0
-    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { now: () => now })
+    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { now: () => now, watch })
     await w.set(root, true, 'v'); w.setDirs(root, 'v', ['d001', 'd002'])
     const emfile = Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' })
     for (let i = 0; i < 687; i++) { now += 85; w.injectErrorForTests(root, emfile) } // the real log: 687 warnings, one every ~85 ms
@@ -123,7 +118,7 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
     const root = tree(2)
     const events: FilesChangedEvent[] = []; const logs: string[] = []
     let now = 0
-    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { now: () => now, logMinIntervalMs: 60_000 })
+    w = new FilesWatcher((e) => events.push(e), 20, (m) => logs.push(m), { now: () => now, logMinIntervalMs: 60_000, watch })
     await w.set(root, true)
     const err = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
     for (let i = 0; i < 100; i++) { now += 100; w.injectErrorForTests(root, err) }
@@ -135,8 +130,6 @@ describe('FilesWatcher budget (IDX-512)', { timeout: 30_000 }, () => {
   it('a change inside an open folder is reported with its project-relative path; a closed folder is silent', async () => {
     const root = tree(3)
     const events: FilesChangedEvent[] = []
-    const fakes = new Map<string, EventEmitter>()
-    const watch = ((p: string) => { const f = Object.assign(new EventEmitter(), { close: () => {} }); fakes.set(String(p), f); return f }) as unknown as typeof import('node:fs').watch
     w = new FilesWatcher((e) => events.push(e), 20, undefined, { watch })
     await w.set(root, true, 'v'); w.setDirs(root, 'v', ['d001'])
     writeFileSync(join(root, 'd001', 'f0.txt'), 'x'); writeFileSync(join(root, 'd002', 'g0.txt'), 'x')
