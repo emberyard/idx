@@ -38,7 +38,7 @@ export interface TerminalViewProps {
    * ticket 375: a chat held by this terminal can be started over (a fresh provider session id for the same chat). When the CLI
    * refuses the chat ("already in use", "No conversation found"), one calm line offers it; the terminal then starts again.
    */
-  recovery?: { startOver(): Promise<void> } | undefined
+  recovery?: { startOver(): Promise<void>; /** IDX-1667: leave the terminal for the chat view. */ backToChat?: (() => void) | undefined } | undefined
   /** ticket 531: the terminal attached (the CLI started). A chat marks its account as working here. */
   onReady?: (() => void) | undefined
   /**
@@ -154,6 +154,11 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
       {refused !== null && visible ? (
         <div role="status" data-testid="terminal-start-over" className="flex shrink-0 items-center gap-2 px-2 pb-1 text-xs text-muted-foreground">
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{START_OVER.copy[refused]}</span>
+          {refused === 'otherAccount' ? (
+            <button type="button" className="h-control-xs shrink-0 rounded-md border border-border px-2 text-foreground state-fill focus-ring" onClick={() => recoveryRef.current?.backToChat?.()}>
+              {START_OVER.copy.backToChat}
+            </button>
+          ) : (
           <button
             type="button"
             disabled={startingOver}
@@ -168,6 +173,7 @@ export function TerminalView({ terminalId, open, visible, autoResume = false, to
           >
             {startingOver ? START_OVER.copy.working : START_OVER.copy.action}
           </button>
+          )}
         </div>
       ) : null}
       <div ref={ref} className="min-h-0 w-full flex-1" />

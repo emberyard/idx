@@ -92,7 +92,7 @@ import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-in
 import { ChatRecapReader } from '../recap/chat-recap.js';
 import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
-import { transcriptFilePath } from './transcript-file.js';
+import { findTranscriptDir, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
@@ -1162,7 +1162,7 @@ export class SessionService {
     if (!session?.providerSessionId || session.kind !== 'claude') return null;
     try {
       const dir = this.deps.projects.get(session.projectId).path;
-      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => this.deps.now(), ...(this.deps.claudeSessions ? { fns: this.deps.claudeSessions } : {}) });
+      const history = await loadClaudeHistory(session.providerSessionId, id, { dir, now: () => this.deps.now(), fns: await this.transcriptFns(session) });
       return history.compactSummary;
     } catch {
       return null;
@@ -3257,7 +3257,7 @@ export class SessionService {
       // IDX-375: a transcript file that holds no conversation (the CLI wrote its start-up lines, nothing was typed) makes
       // the id unusable both ways: `--session-id` says "already in use", `--resume` finds nothing. Burn it, mint another.
       const file = await transcriptFileState(await this.claudeConfigDir(latest), cwd, latest.providerSessionId);
-      const decision = decideTerminalLaunch(file, file === 'none' ? await this.transcriptExists(latest.providerSessionId, cwd) : false);
+      const decision = decideTerminalLaunch(file, file === 'none' ? await this.transcriptExists(latest, cwd) : false);
       if (decision === 'start-new-id') {
         const providerSessionId = randomUUID();
         this.deps.log(`terminal open: transcript of chat ${id} has no conversation; new provider session id (old ${latest.providerSessionId} left unused)`);
@@ -3272,9 +3272,9 @@ export class SessionService {
     return { providerSessionId: latest.providerSessionId, cwd, profileId: latest.profileId };
   }
 
-  private async transcriptExists(providerSessionId: string, dir: string): Promise<boolean> {
+  private async transcriptExists(session: Session, dir: string): Promise<boolean> {
     try {
-      return (await (this.deps.claudeSessions ?? realSessionFns).getSessionInfo(providerSessionId, { dir })) !== undefined;
+      return (await (await this.transcriptFns(session)).getSessionInfo(session.providerSessionId!, { dir })) !== undefined;
     } catch {
       return true; // unknown: resume and let the CLI say so, never start a second conversation under the same id
     }
@@ -3410,7 +3410,7 @@ export class SessionService {
 
   /** The newest transcript entry before this prompt on the main chain (where the new chat resumes), undefined for the first prompt. */
   private async rewindResumeAt(session: Session, message: Message): Promise<string | undefined> {
-    const rows = await (this.deps.claudeSessions ?? realSessionFns).getSessionMessages(session.providerSessionId!, { dir: this.cwdFor(session) });
+    const rows = await (await this.transcriptFns(session)).getSessionMessages(session.providerSessionId!, { dir: this.cwdFor(session) });
     const target = message.checkpointId ?? message.id;
     const at = rows.findIndex((r) => r.uuid === target || r.uuid === message.id);
     if (at < 0) throw conflict(REWIND.copy.gonePrompt);
@@ -3610,6 +3610,30 @@ export class SessionService {
     try { ({ env, unset } = await this.deps.profiles.resolveLaunch(session.profileId)); } catch { /* a locked secret store: default */ }
     const own = env.CLAUDE_CONFIG_DIR ?? (unset.includes('CLAUDE_CONFIG_DIR') ? undefined : process.env.CLAUDE_CONFIG_DIR);
     return own || join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir);
+  }
+
+  /** IDX-1667: every Claude config folder IDX knows: the chat's own account first, then the default one and each account folder IDX manages. */
+  private async claudeConfigDirs(session: Session): Promise<string[]> {
+    const dirs = [await this.claudeConfigDir(session), join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir)];
+    try {
+      for (const p of this.deps.profiles.list()) {
+        if (p.provider !== 'claude') continue;
+        const f = this.deps.profiles.folder(p.id);
+        if (f) dirs.push(f);
+      }
+    } catch { /* unknown accounts: the two above */ }
+    return [...new Set(dirs)];
+  }
+
+  /**
+   * IDX-1667: the transcript readers for a chat, pointed at the folder that really holds its `<id>.jsonl`: the chat's own account folder
+   * first; when the file is not there (a terminal whose CLI ran under another sign-in wrote it elsewhere) the other known folders. Read-only.
+   */
+  private async transcriptFns(session: Session): Promise<SessionStoreFns> {
+    const base = this.deps.claudeSessions ?? realSessionFns;
+    const dirs = await this.claudeConfigDirs(session);
+    const found = session.providerSessionId ? findTranscriptDir(dirs, this.cwdFor(session), session.providerSessionId) : undefined;
+    return scopedSessionFns(base, found ?? dirs[0]!);
   }
 
   async stopAll(): Promise<void> {
@@ -3915,7 +3939,7 @@ export class SessionService {
       let raw: string | undefined;
       if (session.kind === 'claude') {
         const dir = this.cwdFor(session);
-        raw = (await (this.deps.claudeSessions ?? realSessionFns).getSessionInfo(session.providerSessionId, { dir }))?.customTitle;
+        raw = (await (await this.transcriptFns(session)).getSessionInfo(session.providerSessionId, { dir }))?.customTitle;
       } else if (session.kind === 'gemini') {
         const { backend, id: uuid } = decodeProviderId(session.providerSessionId);
         if (backend === 'agy') return;
@@ -5333,7 +5357,7 @@ export class SessionService {
     try {
       const dir = this.cwdFor(session);
       const known = this.store.getTranscriptMark(id);
-      const fns = this.deps.claudeSessions;
+      const fns = await this.transcriptFns(session); // IDX-1667: the folder that holds this chat's transcript, whichever sign-in wrote it
       const mark = await transcriptMark(session.providerSessionId, { dir, known, fns });
       if (!mark) return false;
       if (!known || mark === known || mark.leaf === known.leaf) {
