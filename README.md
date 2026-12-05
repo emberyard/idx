@@ -5,7 +5,7 @@
 **A Mac cockpit for people who run agent CLIs all day.**
 One window per project, chat and terminal side by side, every sub-agent one click from full size, and you always choose the account.
 
-&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.96&nbsp;·&nbsp;open source, MIT
+&nbsp;macOS, Apple Silicon&nbsp;·&nbsp;v0.1.97&nbsp;·&nbsp;open source, MIT
 
 [Download](https://github.com/emberyard/idx-releases/releases/latest) · [What's new](https://github.com/emberyard/idx-releases/releases) · [Landing page](https://idx.irahulsoni.com) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
