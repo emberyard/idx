@@ -55,7 +55,7 @@ describe('IDX-1421 a request that ran in Run without asking', () => {
   it('ticket 1651: a plain `cat` that ran never carries "Send a secret off this Mac" on its line', () => {
     const secret = { ...ranPart, bypassRan: { kinds: ['secret'], undo: '' } };
     const { container } = renderWithIdx(<ApprovalRow part={{ ...secret, approval: { ...secret.approval, command: 'cat notes.txt' } }} id="n5" />);
-    expect(container.querySelector('[data-step-label]')?.textContent).toBe('Ran: cat');
+    expect(container.querySelector('[data-step-label]')?.textContent).toBe('Ran: cat notes.txt');
     expect(container.textContent).not.toContain('Send a secret');
   });
   it('a row after a card the person answered keeps its risk word', () => {
