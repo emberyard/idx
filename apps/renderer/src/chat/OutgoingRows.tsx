@@ -17,7 +17,7 @@ function useOutgoingSplit(outKey: string, sessionId: string | null) {
   return useMemo(() => {
     const shown = visibleOutgoing(list, messages);
     // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.
-    // IDX-1668: the oldest can sit in the folded "not sent" line; the bubbles on screen then get their own Retry (on their oldest),
+    // Ticket 1668: the oldest can sit in the folded "not sent" line; the bubbles on screen then get their own Retry (on their oldest),
     // never only Edit and Discard.
     const split = splitStale(shown, messages);
     const firstFailed = (rows: readonly Outgoing[]): string | null => rows.find((o) => o.state === 'failed')?.id ?? null;

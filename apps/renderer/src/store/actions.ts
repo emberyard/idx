@@ -2270,7 +2270,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
       const at0 = list.findIndex((o) => o.id === id);
       const out = list[at0];
       // Ticket 777: Retry sits on the oldest failed copy of a group and sends it and every later failed copy of this chat, in order.
-      // IDX-1668: the bubbles on screen have their own Retry when the oldest is folded away; folded older copies keep theirs.
+      // Ticket 1668: the bubbles on screen have their own Retry when the oldest is folded away; folded older copies keep theirs.
       if (!out || out.state !== 'failed') return { sent: false, cliMissing: false };
       const queue = list.slice(at0).filter((o) => o.state === 'failed').map((o) => o.id);
       inSend += 1;
