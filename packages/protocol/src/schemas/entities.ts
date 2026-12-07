@@ -463,7 +463,7 @@ export const Session = z.object({
    * IDX-77: the chat is continuing in a terminal (one writer at a time). While set, IDX never runs or sends to this
    * chat; Return to chat (or closing that terminal tab) clears it. Survives a relaunch.
    */
-  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp }).optional(),
+  handoff: z.object({ terminalId: z.string().min(1).optional(), since: Timestamp, /** IDX-1669: the CLI typed into the tab: starting until its hooks report it, failed after the wait. */ agent: z.enum(['starting', 'started', 'failed']).optional() }).optional(),
   /**
    * IDX-422: the chat was working or waiting when IDX restarted (update, quit, crash, host restart): "Interrupted by restart" with
    * a Continue action. `was`: 'working' = a turn was running; 'waiting' = it waited on an approval or an answer (asked again, never

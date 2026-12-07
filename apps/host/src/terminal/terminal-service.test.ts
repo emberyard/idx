@@ -15,7 +15,7 @@ type Ev = { name: string; payload: Record<string, unknown> }
 let events: Ev[]
 const of = (name: string) => events.filter((e) => e.name === name).map((e) => e.payload)
 let clock: number
-const timings = { launchDelayMs: 5, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000, persistDebounceMs: 5,
+const timings = { launchDelayMs: 5, launchSettleMs: 1, launchReadyMaxMs: 10, launchPollMs: 1, flushMs: 1, quickDeathMs: 50, scrollbackLines: 5000, persistDebounceMs: 5,
   claudePoll: { initialDelayMs: 0, intervalMs: 5, maxAttempts: 40, startSkewMs: 15_000 } }
 
 function make(over: Partial<TerminalServiceDeps> = {}): TerminalService {

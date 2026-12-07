@@ -6288,6 +6288,17 @@ export const TERMINAL = {
   flushMs: 16,
   quickDeathMs: 3000,
   launchDelayMs: 500,
+  /**
+   * IDX-1669: an agent line is typed once the shell is ready for it (it turned on bracketed paste, or printed and then went quiet for
+   * `launchSettleMs`), never before `launchDelayMs` and at the latest `launchReadyMaxMs` after the shell started. Typed earlier, a slow
+   * login shell echoed it, its line editor drew it again, and a long line was cut (the tty keeps about 1 KB of typed input).
+   */
+  launchSettleMs: 250,
+  launchReadyMaxMs: 6000,
+  launchPollMs: 50,
+  /** IDX-1669: a longer agent line goes into a launch file in IDX's own data folder; the tab shows only `. '<that file>'`. */
+  launchScriptOverChars: 160,
+  launchScriptDirName: 'terminal-launch',
   defaultCols: 80,
   defaultRows: 24,
   defaultShell: '/bin/zsh',
@@ -15063,6 +15074,15 @@ export const OPEN_MODE = {
  * (`grok --help` 1.0.67; the id is the ACP session id, measured). Cursor: `cursor-agent --resume <chat id>` (`--help`; bundle).
  */
 export const CHAT_TERMINAL = {
+  /**
+   * IDX-1669: a Claude terminal chat says it is starting until Claude Code reports through IDX's hooks that it is up; after `startWaitMs`
+   * with no report it shows the failure screen (Retry, Switch to chat). Only where the hooks run (a tab without them never waits).
+   */
+  agentStart: {
+    startWaitMs: 45_000,
+    starting: (cli: string) => `Starting ${cli} in the terminal…`,
+    failed: (cli: string, seconds: number) => `${cli} did not start in the terminal within ${seconds} seconds.`,
+  },
   cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
   name: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,
   /** CLIs whose own terminal can open the same stored session. DeepSeek Harness is absent: it has no resume flag and no session/load. */

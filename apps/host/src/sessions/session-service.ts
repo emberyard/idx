@@ -3108,6 +3108,8 @@ export class SessionService {
     try {
       const s = this.store.findByHandoffTerminal(terminalId);
       if (!s || s.archived) return;
+      // IDX-1669: any report from Claude Code in the tab means it is up: the chat stops saying "Starting" (or the failure it showed).
+      if (s.handoff && s.handoff.agent !== 'started') { this.store.setHandoff(s.id, { ...s.handoff, agent: 'started' }); this.update(s.id, {}); }
       switch (signal.kind) {
         case 'session':
           // IDX-422: the CLI in this tab is up: a pending Continue types its note now.
@@ -3154,6 +3156,33 @@ export class SessionService {
       if (s.status === 'done' || s.status === 'needs_you') this.setStatus(s.id, 'idle');
     } catch (err) {
       this.deps.log(`terminal activity ${kind} for ${terminalId} failed`, err);
+    }
+  }
+
+  /**
+   * IDX-1669: the terminal typed Claude Code's launch line into the tab that holds a chat (only where IDX's hooks run). The chat says
+   * "Starting" until a hook reports from that tab; after CHAT_TERMINAL.agentStart.startWaitMs with no report it says the start failed.
+   * Never throws.
+   */
+  terminalAgentTyped(terminalId: string): void {
+    try {
+      const s = this.store.findByHandoffTerminal(terminalId);
+      if (!s?.handoff || s.kind !== 'claude') return;
+      this.store.setHandoff(s.id, { ...s.handoff, agent: 'starting' });
+      this.update(s.id, {});
+      const since = s.handoff.since;
+      const t = setTimeout(() => {
+        try {
+          const now = this.store.getSession(s.id);
+          if (!now?.handoff || now.handoff.terminalId !== terminalId || now.handoff.since !== since || now.handoff.agent !== 'starting') return;
+          this.deps.log(`session ${s.id}: claude did not report from terminal ${terminalId} within ${CHAT_TERMINAL.agentStart.startWaitMs} ms`);
+          this.store.setHandoff(s.id, { ...now.handoff, agent: 'failed' });
+          this.update(s.id, {});
+        } catch (err) { this.deps.log(`terminal start check for ${s.id} failed`, err); }
+      }, CHAT_TERMINAL.agentStart.startWaitMs);
+      t.unref?.();
+    } catch (err) {
+      this.deps.log(`terminal agent typed for ${terminalId} failed`, err);
     }
   }
 
