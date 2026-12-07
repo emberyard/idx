@@ -106,7 +106,8 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
   const answered = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? [])?.model ?? null : null));
   const usage = useIdx((st) => (chatId ? latestUsage(st.messages[chatId] ?? []) : null));
   const swapped = modelInUseSwap(session?.kind, typeof current === 'string' ? current : null, usage, models);
-  const label = chipNameOf({ current, menu, models, answered, agentName: cliName, ...(swapped ? { ran: swapped.ran } : {}) });
+  // ticket 1671: the chip names the model the person chose (what the next send runs on). For a Claude chat a reply that ran on another model shows as the small mark and the hover only (Gemini's CLI really switches the chat's model).
+  const label = chipNameOf({ current, menu, models, answered, agentName: cliName, ...(swapped && session?.kind !== 'claude' ? { ran: swapped.ran } : {}) });
   // The chip names the effort only when one is set and this model lists it (the agent's default otherwise, never invented).
   const { cli: featureCli, model: info, options: chatOptions, loaded } = useChatOptionsState();
   const effort = effortShown(optionsFor(featureCli, info, loaded), chatOptions.effort);
