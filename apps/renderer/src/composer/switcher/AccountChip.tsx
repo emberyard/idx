@@ -1,10 +1,11 @@
-import { ACCOUNT_REFUSED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
+import { ACCOUNT_REFUSED, LIMIT_REACHED, LIMITS_TABLE, MODEL_SWITCHER, USAGE_STRIP, type AgentChoice } from '#config';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { limitBar, limitBarOf, limitView, type AccountLimitView } from '@idx/protocol/limit-view';
 import { limitsRow, planRank, windowUseFirst } from '@idx/protocol/limit-table';
 import { ChevronDown, Laptop } from 'lucide-react';
 import { type KeyboardEvent, useMemo, useRef, useState } from 'react';
 import { accountTag, agentNameOf } from '../../accounts/shortName';
+import { whenText } from '../../accounts/limit';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { accountRefusal, planOf, useAccountMeta } from '../../accounts/meta';
 import { useSwitchFlow } from '../../accounts/SwitchAccount';
@@ -20,7 +21,7 @@ import { Button, LimitMeter, limitTextTone, Popover, Row, Tooltip } from '../../
 import { CliMark } from '../../ui/CliMark';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { accountControlShown, isLocalAccount } from './accountChoices';
-import { accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccount, type SwitchAccount } from './switcherModel';
+import { accountModelCaps, accountReaches, chatsForReach, pickerProfiles, planSwitch, switchAccount, type SwitchAccount } from './switcherModel';
 
 /**
  * ticket 1573: the account control, its own chip left of the model chip. It shows the agent mark, the account's name and what is left
@@ -51,6 +52,8 @@ interface Entry {
   bar: ReturnType<typeof limitBarOf> | undefined;
   useFirst: boolean;
   note: string | undefined;
+  /** ticket 1672: a cap on one model of this account, said quietly beside the all-models figure. */
+  cap?: string | undefined;
   low: boolean;
   reached: boolean;
   /** Ticket 1649: the CLI's own words when it refused this account. */
@@ -76,6 +79,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
   const sessionsAll = useIdx((s) => s.sessions);
   const messagesAll = useIdx((s) => s.messages);
   const reaches = useMemo(() => accountReaches(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
+  const modelCaps = useMemo(() => accountModelCaps(profiles, usage, chatsForReach(sessionsAll, messagesAll), now, chatId), [profiles, usage, sessionsAll, messagesAll, now, chatId]);
   const [open, setOpen] = useState(false);
   const [askMetered, setAskMetered] = useState<Profile | null>(null);
   const own = useRef<HTMLButtonElement>(null);
@@ -91,7 +95,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
     const pool = chatId ? offered.filter((p) => kindInfo(p).agent === cli && (cli !== 'acp' || (p.config?.acpAgentId ?? p.id) === (profile.config?.acpAgentId ?? profile.id))) : offered;
     const entryOf = (p: Profile): Entry => {
       const planWindows = capabilitiesOf(p).usageStyle === 'plan-windows';
-      const view: AccountLimitView | undefined = planWindows ? limitView(usage[p.id], now, {}) : undefined;
+      const view: AccountLimitView | undefined = planWindows ? limitView(usage[p.id], now, { model: '' }) : undefined;
       const row = limitsRow(p.label, view, now);
       const tight = view?.tightest;
       const useFirst = (view?.windows ?? []).some((w) => windowUseFirst(w, now));
@@ -99,7 +103,9 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
       if (refusal !== undefined) return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: undefined, resetIn: undefined, bar: undefined, useFirst: false, note: undefined, low: false, reached: false, refusal };
       const reach = reaches[p.id] ?? null;
       const note = row.left !== undefined || reach ? undefined : capabilitiesOf(p).billing === 'per-token' ? T.payPerUse : isLocalAccount(p) ? C.localMeta : T.notReported;
-      return { profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
+      // ticket 1672: the row is the all-models figure (model '' binds no per-model window); a model's own cap is the quiet note.
+      const cap = modelCaps[p.id];
+      return { cap: cap?.model ? LIMIT_REACHED.copy.modelTitle(cap.model, cap.resetsAt !== undefined ? whenText(cap.resetsAt, now) : null) : undefined, profile: p, name: accountTag(p, offered) ?? agentNameOf(p), plan: planOf(details[p.id]), left: reach ? 0 : row.left, resetIn: row.resetIn, bar: reach ? limitBar({ percent: 100, reached: true }) : tight && row.left !== undefined ? limitBarOf(tight) : undefined, useFirst: reach ? false : useFirst, note, low: reach ? false : row.low, reached: reach ? true : row.reached, refusal: undefined };
     };
     const by = new Map<string, Group>();
     for (const p of pool) {
@@ -121,7 +127,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
       });
     }
     return order;
-  }, [profiles, profile, chatId, cli, usage, details, now, reaches]);
+  }, [profiles, profile, chatId, cli, usage, details, now, reaches, modelCaps]);
 
   if (!profile || !show) return null;
   const name = accountTag(profile, profiles) ?? agentNameOf(profile);
@@ -183,6 +189,7 @@ export function AccountChip({ scope, anchorRef }: { scope: string; anchorRef?: R
                       {a.bar ? <LimitMeter bar={a.bar} label={`${a.name} ${figure}`} className="w-full" attrs={{ 'data-account-bar': true }} /> : null}
                       <span className="flex min-w-0 flex-wrap items-center gap-x-2">
                         <span data-account-left className={cn('type-meta tabular-nums', toneText)}>{figure}</span>
+                        {a.cap ? <span data-account-model-cap className="type-meta text-muted-foreground">{a.cap}</span> : null}
                         {a.useFirst ? <span data-account-use-first className="rounded-full border border-border px-1.5 type-caption text-foreground">{T.useBefore}</span> : null}
                       </span>
                     </span>}

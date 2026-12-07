@@ -1,14 +1,14 @@
 import { limitBar, limitLeft, limitUsed, limitWindowName } from '@idx/protocol/limit-view';
 import {
-  ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
+  ACCOUNTS, AGENT_CHOICE_LABEL, modelScopeOf, agentAccountName, CHAT_FORK, LIMIT_REACHED, CHAT_OPTIONS, DEFAULT_PERMISSION_MODE, DSH_CLI, MODELS, MODEL_SWITCHER, PERMISSION_MODES,
   agyPermissionModes, codexPermissionModes, cursorPermissionModes, geminiPermissionModes, grokPermissionModes, kimiPermissionModes,
   opencodePermissionModes, permissionModeInfo, type AgentChoice,
 } from '#config';
 import type { AccountUsage, Message, ModelInfo, PermissionMode, Profile, Session } from '../../host/rpc';
 import { capabilitiesOf } from '../../accounts/capabilities';
 import { formatTokens } from '../../lib/format';
-import { chatReach, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
-import { topWindow } from '../../accounts/meta';
+import { chatReach, modelOfWindow, reachFromMessages, reachFromUsage, type LimitReach } from '../../accounts/limit';
+import { isReached, topWindow } from '../../accounts/meta';
 import { chatCli, type ChatCli } from '../../chat/cliFeatures';
 import { isAntigravity, isAntigravityAgent, isMetered, kindInfo } from '../../store/profiles';
 import { effortControl } from '../ChatOptionsPickers';
@@ -39,12 +39,14 @@ export interface LimitState { tone: LimitTone; text: string; percentUsed?: numbe
  */
 export function limitState(account: Pick<Profile, 'kind' | 'provider'>, usage: AccountUsage | undefined, now: number, when: (at: number) => string, known?: LimitReach | null): LimitState {
   // ticket 1340: the caller may pass the reach the limit bar sees (usage plus the chat's own limit notice), so a row never shows room the bar denies.
+  // ticket 1672: a cap on one model (reach.model) is not the account's limit: the row keeps the all-models figure; the cap is a quiet note beside it.
   const reach = known === undefined ? reachFromUsage(usage, now) : known;
-  if (reach) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reach.name === LIMIT_REACHED.fallbackName ? undefined : reach.name), percentUsed: 100 };
+  if (reach && !reach.model) return { tone: 'limited', text: C.limit.limited(reach.resetsAt !== undefined ? when(reach.resetsAt) : null, reach.name === LIMIT_REACHED.fallbackName ? undefined : reach.name), percentUsed: 100 };
   const caps = capabilitiesOf(account);
   if (caps.billing === 'per-token') return { tone: 'pay', text: C.limit.payPerUse };
   if (caps.usageStyle !== 'plan-windows') return { tone: 'none', text: '' };
-  const top = topWindow(usage, now);
+  // ticket 1672: the all-models figure: a per-model window (Fable's own weekly) never stands for the account.
+  const top = topWindow(usage && { ...usage, windows: usage.windows.filter((w) => modelScopeOf(w.id) === undefined) }, now);
   if (!top || top.percent === undefined) return { tone: 'none', text: '', unread: true };
   const used = limitUsed(top.percent)!;
   const text = C.limit.left(limitLeft(used)!, limitWindowName(top.id, top.resetsAt), top.resetsAt !== undefined ? when(top.resetsAt) : null);
@@ -437,19 +439,48 @@ export function accountReaches(
   profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
   chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
 ): Record<string, LimitReach | null> {
-  const out: Record<string, LimitReach | null> = {};
+  return reachesAndCaps(profiles, usage, chats, now, front).reaches;
+}
+
+/** ticket 1672: an account's cap on ONE model ("Fable"), from the same source as `accountReaches`; the account's other models still answer. */
+export function accountModelCaps(
+  profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
+  chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
+): Record<string, LimitReach | null> {
+  return reachesAndCaps(profiles, usage, chats, now, front).caps;
+}
+
+function modelReachFromUsage(u: AccountUsage | undefined, now: number): LimitReach | null {
+  for (const w of u?.windows ?? []) {
+    const scope = modelScopeOf(w.id);
+    const model = modelOfWindow(w.id);
+    if (scope !== undefined && model && isReached(w, now, scope)) return { windowId: w.id, name: model, resetsAt: w.resetsAt, model };
+  }
+  return null;
+}
+
+function reachesAndCaps(
+  profiles: readonly Pick<Profile, 'id'>[], usage: Record<string, AccountUsage | undefined>,
+  chats: readonly { id: string; profileId: string; messages: readonly Message[]; model?: string | null | undefined }[], now: number, front?: string | null,
+): { reaches: Record<string, LimitReach | null>; caps: Record<string, LimitReach | null> } {
+  const reaches: Record<string, LimitReach | null> = {};
+  const caps: Record<string, LimitReach | null> = {};
   for (const p of profiles) {
     const u = usage[p.id];
     // The chat in front first: it is the one whose limit bar the person is looking at.
     const mine = chats.filter((c) => c.profileId === p.id).sort((a, b) => Number(b.id === front) - Number(a.id === front));
     let reach: LimitReach | null = reachFromUsage(u, now);
+    // The account's own report of a per-model window at its cap: a model-only reach, not the account's.
+    if (!reach) reach = modelReachFromUsage(u, now);
     for (const c of mine) {
-      if (reach) break;
-      reach = c.id === front ? chatReach(u, c.messages, now, c.model ?? null, p.id) : reachFromMessages(c.messages, now, u, c.model ?? null, p.id);
+      if (reach && !reach.model) break;
+      const r = c.id === front ? chatReach(u, c.messages, now, c.model ?? null, p.id) : reachFromMessages(c.messages, now, u, c.model ?? null, p.id);
+      if (r && !r.model) reach = r;
+      else if (r && !reach) reach = r;
     }
-    out[p.id] = reach;
+    if (reach?.model) { caps[p.id] = reach; reaches[p.id] = null; } else { reaches[p.id] = reach; caps[p.id] = null; }
   }
-  return out;
+  return { reaches, caps };
 }
 
 /** The chats a picker reads limits from: every loaded chat that has an account. */

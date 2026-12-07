@@ -148,3 +148,33 @@ describe('IDX-155 model and account per turn', () => {
     expect(counts.map(([k]) => k)).not.toContain('tokens.in.m-alias');
   });
 });
+
+describe('ticket 1671: the model the person picked is the model the next send runs on', () => {
+  let env: SessionEnv;
+  afterEach(async () => { await env.sessions.stopAll(); env.cleanup(); });
+
+  it('a pick on a chat whose CLI is not running (after a stop or a compaction restart) is what the resumed CLI is started with', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'fable' });
+    await env.sessions.send(s.id, { text: 'hello' });
+    await env.sessions.stopAll();
+    await env.sessions.setModel(s.id, 'opus');
+    await env.sessions.send(s.id, { text: 'continue' });
+    expect(env.lastDriver().started).toMatchObject({ model: 'opus' });
+    expect(env.sessions.get(s.id).model).toBe('opus');
+  });
+
+  it('a pick on a running CLI is handed to it, and the next reply is stamped with the picked model as requested', async () => {
+    env = makeSessionEnv();
+    const s = await env.sessions.create({ projectId: env.projectId, kind: 'claude', model: 'fable' });
+    await env.sessions.send(s.id, { text: 'hello' });
+    await env.sessions.setModel(s.id, 'opus');
+    expect(env.lastDriver().calls.some((c) => c.method === 'setModel')).toBe(true);
+    const d = env.lastDriver();
+    d.events.emit('status', { status: 'idle' });
+    d.events.emit('status', { status: 'working' });
+    d.events.emit('message', turn('turn:after', s.id, { model: 'fable' }));
+    const u = usageOf(env.sessions.messages(s.id).messages.find((m) => m.id === 'turn:after'));
+    expect(u).toMatchObject({ requestedModel: 'opus', model: 'fable' });
+  });
+});
