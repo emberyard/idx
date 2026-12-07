@@ -199,7 +199,8 @@ describe('ticket 1602: the Usage tab', () => {
     expect(await screen.findByTestId('activity-no-threads')).toBeInTheDocument();
   });
   it('the replies-per-day chart stays under the table; a cost nobody reported is "Not reported", never 0', async () => {
-    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => led(result({ totals: totals({ costCliUsd: null, turns: 30 }), days: [{ day: '2026-12-01', cli: 'claude', out: 10, turns: 3, costCliUsd: null }, { day: '2026-12-02', cli: 'claude', out: 10, turns: 4, costCliUsd: null }] })) }), state });
+    const localDay = (ms: number): string => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => led(result({ totals: totals({ costCliUsd: null, turns: 30 }), days: [{ day: localDay(NOW - 24 * HOUR), cli: 'claude', out: 10, turns: 3, costCliUsd: null }, { day: localDay(NOW), cli: 'claude', out: 10, turns: 4, costCliUsd: null }] })) }), state });
     expect(await screen.findByTestId('activity-daily')).toHaveTextContent('Replies per day');
     expect(screen.getByTestId('activity-number-cost')).toHaveTextContent('Not reported');
     expect(screen.getByTestId('activity-number-cost')).not.toHaveTextContent('$0');
