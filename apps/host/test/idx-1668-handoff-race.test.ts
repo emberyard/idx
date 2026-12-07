@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HandoffInfo, ResumeOptions } from '@idx/protocol/driver';
 import { WORKING_WATCHDOG } from '@idx/protocol/config';
 import { AttentionService } from '../src/attention/attention-service.js';
@@ -13,6 +13,7 @@ class SlowFake extends FakeDriver {
   pauses = 0;
   pauseGate: Promise<void> | null = null;
   resumeGate: Promise<void> | null = null;
+  inResume = false;
   async pause(): Promise<HandoffInfo> {
     this.pauses++;
     if (this.pauseGate) await this.pauseGate;
@@ -21,6 +22,7 @@ class SlowFake extends FakeDriver {
     return info;
   }
   override async resume(opts: ResumeOptions): Promise<void> {
+    this.inResume = true;
     if (this.resumeGate) await this.resumeGate;
     return super.resume(opts);
   }
@@ -74,7 +76,7 @@ describe('IDX-1668: Terminal then Back to chat while a turn runs', () => {
     const g = gate();
     made[0]!.resumeGate = g.p;
     const back = sessions.returnToChat(s.id, { terminalClosed: true });
-    await new Promise((r) => setTimeout(r, 5)); // the resume is now waiting on the CLI
+    await vi.waitFor(() => expect(made[0]!.inResume).toBe(true)); // the resume is now waiting on the CLI
     const again = sessions.pauseForHandoff(s.id, 'term-2');
     g.open();
     await back;
