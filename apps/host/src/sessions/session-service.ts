@@ -406,6 +406,11 @@ export type TerminalClaudeSignal =
   | { kind: 'working' | 'permission' | 'question' | 'done' | 'seen' | 'interrupted' }
   | { kind: 'error'; message?: string | undefined };
 
+/** IDX-1668: a driver refused an action because of its own state ("Cannot resume: the chat is running"), not because the CLI failed. */
+export function isDriverStateError(err: unknown): boolean {
+  return err instanceof Error && /^Cannot [a-z ]+: the chat is (new|running|paused|stopped|dead)\b/.test(err.message);
+}
+
 /** Where a paused chat session continues in a terminal (`claude --resume <providerSessionId>` in `cwd`). */
 export interface HandoffTarget {
   providerSessionId: string; cwd: string; profileId?: string | undefined;
@@ -1383,6 +1388,8 @@ export class SessionService {
       }
       const resumed = await this.resume(id);
       if (this.needsLaunch(id)) {
+        // IDX-1668: no CLI runs a turn for this chat, so it cannot stay Working behind the failed send.
+        if (this.get(id).status === 'working') this.setStatus(id, 'idle');
         const cause = this.launchErrors.get(id);
         if (isClaudeNotFound(cause)) throw cause;
         throw conflict(resumed.lastError ?? 'Session could not be resumed');
@@ -2165,7 +2172,9 @@ export class SessionService {
     const now = this.deps.now();
     const out: string[] = [];
     for (const s of this.store.listSessions({ includeArchived: false })) {
-      if (s.status !== 'working' || s.handoff || (s.kind !== 'grok' && s.kind !== 'gemini' && s.kind !== 'cursor')) continue;
+      // IDX-1668: Claude too: its driver reports turns exactly, so Working with no live driver running a turn is a lost end.
+      if (s.status !== 'working' || s.handoff || (s.kind !== 'grok' && s.kind !== 'gemini' && s.kind !== 'cursor' && s.kind !== 'claude')) continue;
+      if (this.launching.has(s.id)) continue;
       if (this.resuming.has(s.id)) continue;
       const since = this.workingSince.get(s.id);
       if (since === undefined) { this.workingSince.set(s.id, now); continue; } // first sight (host start): the grace begins now
@@ -2956,6 +2965,10 @@ export class SessionService {
   }
 
   private async pauseForHandoffLocked(id: string, terminalId?: string): Promise<HandoffTarget> {
+    // IDX-1668: a resume still starting the chat's CLI (Back to chat a moment ago) is finished first. Its entry still read "paused", so the
+    // terminal was handed the conversation while the chat's own CLI came up beside it (two writers), and the two disagreed afterwards.
+    const starting = this.launching.get(id) ?? this.resuming.get(id);
+    if (starting) await starting.then(() => undefined, () => undefined);
     const held = this.get(id).handoff;
     // One terminal per chat: a second tab on a chat another live tab holds would be a second writer.
     if (held?.terminalId && held.terminalId !== terminalId && this.terminals?.has(held.terminalId)) {
@@ -3022,6 +3035,10 @@ export class SessionService {
    * store behind an "Updated from terminal" marker, and the chat's CLI restarts from that latest state.
    */
   async returnToChat(id: string, opts: { terminalClosed?: boolean } = {}): Promise<Session> {
+    // IDX-1668: a pause still in progress (driver.pause() waits for the interrupt and the turn end) is finished first. Returning before it
+    // ended read "no handoff", did nothing, and then the pause locked the chat to a terminal that was already gone.
+    const pausing = this.handoffChain.get(id);
+    if (pausing) await pausing.catch(() => undefined);
     const session = this.get(id);
     const h = session.handoff;
     const screen = h?.terminalId ? (this.terminals?.text?.(h.terminalId) ?? '') : '';
@@ -4105,7 +4122,16 @@ export class SessionService {
 
   private async launchTracked(session: Session, from: LaunchFrom): Promise<void> {
     try {
-      await this.launchOnce(session, from);
+      try {
+        await this.launchOnce(session, from);
+      } catch (err) {
+        // IDX-1668: the live driver refused because its own state disagrees with the host's ("Cannot resume: the chat is running" after a
+        // terminal handoff raced a turn). That driver is dropped and the chat launches once on a fresh one, instead of failing every send.
+        if (!isDriverStateError(err) || !this.live.has(session.id)) throw err;
+        this.deps.log(`session ${session.id}: driver state disagreed (${errorMessage(err)}); starting a fresh one`);
+        await this.stop(session.id);
+        await this.launchOnce(this.store.getSession(session.id) ?? session, from);
+      }
       this.launchErrors.delete(session.id);
     } catch (err) {
       const cause = this.deps.claudeCli && session.kind === 'claude' && !isClaudeNotFound(err) && SDK_MISSING_BINARY.test(errorMessage(err))

@@ -2267,11 +2267,12 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     },
     async retryOutgoing(key, id) {
       const list = get().outgoing[key] ?? [];
-      const oldest = list.find((o) => o.state === 'failed');
-      const out = list.find((o) => o.id === id);
-      // Ticket 777: only the oldest failed copy has Retry, and it sends every failed copy of this chat, in order.
-      if (!out || out.state !== 'failed' || oldest?.id !== id) return { sent: false, cliMissing: false };
-      const queue = list.filter((o) => o.state === 'failed').map((o) => o.id);
+      const at0 = list.findIndex((o) => o.id === id);
+      const out = list[at0];
+      // Ticket 777: Retry sits on the oldest failed copy of a group and sends it and every later failed copy of this chat, in order.
+      // Ticket 1668: the bubbles on screen have their own Retry when the oldest is folded away; folded older copies keep theirs.
+      if (!out || out.state !== 'failed') return { sent: false, cliMissing: false };
+      const queue = list.slice(at0).filter((o) => o.state === 'failed').map((o) => o.id);
       inSend += 1;
       try {
         let last: SendResult = { sent: true };
