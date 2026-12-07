@@ -17,15 +17,19 @@ function useOutgoingSplit(outKey: string, sessionId: string | null) {
   return useMemo(() => {
     const shown = visibleOutgoing(list, messages);
     // Ticket 777: several copies can be waiting. One Retry, on the oldest, sends them in order.
-    return { ...splitStale(shown, messages), retryId: shown.find((o) => o.state === 'failed')?.id ?? null };
+    // IDX-1668: the oldest can sit in the folded "not sent" line; the bubbles on screen then get their own Retry (on their oldest),
+    // never only Edit and Discard.
+    const split = splitStale(shown, messages);
+    const firstFailed = (rows: readonly Outgoing[]): string | null => rows.find((o) => o.state === 'failed')?.id ?? null;
+    return { ...split, retryId: firstFailed(split.stale), freshRetryId: firstFailed(split.fresh) };
   }, [list, messages]);
 }
 
 /** ticket 663: the window's own copies of messages on their way (`outKey`: the chat id, or the draft's key), in the chat's own bubble style. */
 export function OutgoingRows({ outKey, sessionId }: { outKey: string; sessionId: string | null }) {
-  const { fresh, retryId } = useOutgoingSplit(outKey, sessionId);
+  const { fresh, freshRetryId } = useOutgoingSplit(outKey, sessionId);
   if (fresh.length === 0) return null;
-  return <>{fresh.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} retry={o.id === retryId} />)}</>;
+  return <>{fresh.map((o) => <OutgoingBubble key={o.id} outKey={outKey} out={o} retry={o.id === freshRetryId} />)}</>;
 }
 
 /** Ticket 1659: one quiet line for failed sends the chat has moved past; Show opens them in place with Retry, Edit and Discard. */
