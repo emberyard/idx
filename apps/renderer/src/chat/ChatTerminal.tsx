@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { ATTENTION, keysFor, RENDERER, RESTART_RESUME } from '#config';
+import { ATTENTION, CHAT_TERMINAL, keysFor, RENDERER, RESTART_RESUME } from '#config';
 import { RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useSessionActions } from '../store/sessionActions';
@@ -58,6 +58,11 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
   const autoResume = autoResumePref && session?.kind === 'claude';
   const hookless = session !== undefined && session.kind !== 'claude' && !agy;
   const back = () => { if (sessionId) void actions.returnToChat(sessionId); };
+  // Ticket 1669: the CLI typed into this tab is starting until its hooks report from it; with no report in time, the failure screen.
+  const agent = session?.handoff?.terminalId === tab.id ? session.handoff.agent : undefined;
+  const cliName = CHAT_TERMINAL.name[session?.kind ?? 'claude'] ?? CHAT_TERMINAL.name.claude!;
+  const [retrying, setRetrying] = useState(false);
+  const restart = sessionId ? async () => { await actions.returnToChat(sessionId); actions.closeTerminal(projectId, tab.id); await actions.openChatTerminal(sessionId); } : undefined;
   useShortcuts({ 'chat.back': back }, sessionId !== undefined);
   const open = { projectId, cwd, ...RENDERER.terminalInitial, ...(tab.launch ? { launch: tab.launch } : {}), ...(tab.restored ? { restore: true } : {}) };
   return (
@@ -69,13 +74,21 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
         </div>
       ) : null}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
+      {agent === 'starting' ? <div role="status" data-testid="terminal-agent-starting" className="mb-2 text-xs text-muted-foreground">{CHAT_TERMINAL.agentStart.starting(cliName)}</div> : null}
       {attention ? <WaitingChip terminalId={tab.id} kind={attention} /> : null}
       {/* Mount with the front chat. A lazy view can unmount before terminal.open, so the handoff never gets a terminal id. xterm stays behind createLazyRegistry, same as dev. */}
       <TerminalView key={tab.id} terminalId={tab.id} open={open} visible autoResume={autoResume}
         onReady={() => { if (sessionId && session) markWorking({ sessionId, profileId: session.profileId, surface: 'terminal', mode: session.permissionMode ?? null }); }}
-        restart={sessionId ? async () => { await actions.returnToChat(sessionId); actions.closeTerminal(projectId, tab.id); await actions.openChatTerminal(sessionId); } : undefined}
+        restart={restart}
         renderFailure={(f) => <StartFailure sessionId={sessionId ?? null} message={f.message} surface="terminal" onRetry={f.retry} retrying={f.retrying} />}
         {...(sessionId ? { recovery: { startOver: () => actions.startChatOver(sessionId), backToChat: back } } : {})} />
+      {agent === 'failed' && restart ? (
+        <div data-testid="terminal-agent-failed" className="absolute inset-0 grid place-items-center overflow-auto bg-background">
+          <StartFailure sessionId={sessionId ?? null} surface="terminal" retrying={retrying}
+            message={CHAT_TERMINAL.agentStart.failed(cliName, Math.round(CHAT_TERMINAL.agentStart.startWaitMs / 1000))}
+            onRetry={() => { setRetrying(true); void restart().finally(() => setRetrying(false)); }} />
+        </div>
+      ) : null}
     </div>
   );
 }
