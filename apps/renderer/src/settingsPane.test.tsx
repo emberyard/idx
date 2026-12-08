@@ -33,7 +33,7 @@ describe('settings, projects, usage copy', () => {
   it('plain words for the assistant choice, labs, and a shortened folder', () => {
     const home = SETTING_HOMES.newChatCli;
     expect(home && home.kind === 'setting' ? home.help : '').toMatch(/The agent a new chat starts on/);
-    expect(pageLabel('profiles')).toBe('Agents and accounts');
+    expect(pageLabel('profiles')).toBe('Agents');
     expect(SMART_TITLES.copy.gemini).toBe('Fast online model (Google)');
     expect(LABS.copy.keepsData).toBe('Turning it off keeps what it made.');
     expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');

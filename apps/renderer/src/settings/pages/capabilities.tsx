@@ -8,7 +8,7 @@ import { Section, SettingRow } from '../row';
 import type { SettingsSection } from '../../store/store';
 
 /**
- * IDX-1680: the "What IDX can do" page is gone (every switch on it already lives on the page it names). The rows that have no switch of their
+ * ticket 1680: the "What it can do" page is gone (every switch on it already lives on the page it names). The rows that have no switch of their
  * own (always on, or a note) sit under the section they belong to, in one closed fold: a line and a Show me link.
  */
 function showCapability(cap: Capability, actions: ReturnType<typeof useActions>, projectId: string | null): void {

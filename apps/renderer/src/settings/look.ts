@@ -24,7 +24,7 @@ const byId = new Map<LookId, SettingsLookItem>(SETTINGS_LOOK.items.map((item) =>
 
 export const lookById = (id: LookId): SettingsLookItem => byId.get(id) ?? byId.get('chats')!;
 
-/** The sections in the list (IDX-1680: 8; Diagnostics is a page of its own and is not listed). */
+/** The sections in the list (ticket 1680: 8; Diagnostics is a page of its own and is not listed). */
 export const visibleLooks = (): readonly SettingsLookItem[] => SETTINGS_LOOK.items.filter((item) => !('listed' in item && item.listed === false));
 
 /** The list row a stored page opens on when nothing else was chosen. */

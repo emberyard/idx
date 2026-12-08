@@ -32,7 +32,7 @@ function ReportBody({ which }: { which: 'versions' | 'errors' }) {
 }
 
 /**
- * IDX-1680: what Diagnostics showed that a person reads (versions, recent errors, missing Mac permissions) sits under Data and about > Report a
+ * ticket 1680: what Diagnostics showed that a person reads (versions, recent errors, missing Mac permissions) sits under Data and about > Report a
  * problem and Safety.
  */
 export function ReportProblem() {

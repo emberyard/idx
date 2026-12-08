@@ -137,7 +137,7 @@ export function Diagnostics() {
   );
 }
 
-/** IDX-1680: the Versions rows, for Data and about > Report a problem (they left this page: a person reads them to report a bug). */
+/** ticket 1680: the Versions rows, for Data and about > Report a problem (they left this page: a person reads them to report a bug). */
 export function VersionsRows({ d }: { d: DiagnosticsData }) {
   return (
     <>
@@ -157,7 +157,7 @@ export function VersionsRows({ d }: { d: DiagnosticsData }) {
   );
 }
 
-/** IDX-1680: the recent-errors list, for Data and about > Report a problem. */
+/** ticket 1680: the recent-errors list, for Data and about > Report a problem. */
 export function RecentErrorsList({ d, onCleared }: { d: DiagnosticsData; onCleared: () => void }) {
   return <RecentErrors errors={d.main.errors} onCleared={onCleared} />;
 }

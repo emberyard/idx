@@ -32,7 +32,7 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   labs: { view: 'settings', section: 'labs' },
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
-  // Old ids that became aliases. IDX-1680: the "What it can do" page is gone; its id opens Agents, where the agent switches live.
+  // Old ids that became aliases. ticket 1680: the "What it can do" page is gone; its id opens Agents, where the agent switches live.
   capabilities: { view: 'settings', section: 'profiles' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },
   instructions: { view: 'settings', section: 'rules', reveal: { section: 'Shared instructions' } },
