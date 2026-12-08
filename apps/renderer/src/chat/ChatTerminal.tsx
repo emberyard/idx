@@ -13,6 +13,8 @@ import { markWorking } from '../startfailure/failedStarts';
 import { usePrefs } from '../theme/prefs';
 import { useAttentionFlash, useChatAttention, WaitingChip } from './TerminalAttention';
 import { chatTerminalTab } from './chatTerminalTab';
+import { AccountChip } from '../composer/switcher/AccountChip';
+import { switcherScope } from '../composer/switcher/ModelSwitcher';
 
 export { chatTerminalTab };
 
@@ -69,8 +71,10 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
     <div data-testid="chat-terminal" data-terminal-id={tab.id} data-attention={attention ?? undefined} data-attn-flash={flash ?? undefined}
       style={{ '--attn-flash-ms': `${ATTENTION.flashMs}ms` } as CSSProperties} className="attn-flash relative flex min-h-0 flex-1 flex-col bg-well p-3">
       {sessionId ? (
-        <div className="mb-2 flex">
+        <div className="mb-2 flex items-center justify-between gap-2">
           <Tooltip label="Back to chat" keys={keysFor('chat.back')}><Button size="sm" variant="quiet" data-action="back-to-chat" onClick={back}>Back to chat</Button></Tooltip>
+          {/* ticket 1652: the chat view's own account control; only a Claude terminal chat can move to another Claude account. */}
+          {session?.kind === 'claude' ? <AccountChip scope={switcherScope(sessionId, projectId)} /> : null}
         </div>
       ) : null}
       {sessionId ? <RestartedBanner sessionId={sessionId} agy={agy} hookless={hookless} /> : null}
