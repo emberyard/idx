@@ -35,6 +35,9 @@ export async function probeTailscale(port: number, deps: { exists?: (p: string) 
   if (!cli) return { installed, running: false, serveCommand };
   const status = parse(await run(cli, ['status', '--json'], t.statusTimeoutMs));
   const running = status?.BackendState === 'Running';
+  const backendState = typeof status?.BackendState === 'string' && status.BackendState ? status.BackendState : undefined;
+  // IDX-1684: Tailscale lists the names it can issue HTTPS certificates for; none (null or empty) means HTTPS is off on the tailnet.
+  const httpsCerts = status && 'CertDomains' in status ? Array.isArray(status.CertDomains) && status.CertDomains.length > 0 : undefined;
   const self = status && typeof status.Self === 'object' && status.Self !== null ? (status.Self as Record<string, unknown>) : null;
   const dnsName = typeof self?.DNSName === 'string' && self.DNSName ? self.DNSName.replace(/\.$/, '') : undefined;
   const users = status && typeof status.User === 'object' && status.User !== null ? (status.User as Record<string, unknown>) : null;
@@ -42,7 +45,7 @@ export async function probeTailscale(port: number, deps: { exists?: (p: string) 
   const user = users && (typeof userId === 'number' || typeof userId === 'string') ? users[String(userId)] : null;
   const loginName = user && typeof user === 'object' ? (user as { LoginName?: unknown }).LoginName : undefined;
   const selfLogin = typeof loginName === 'string' && loginName ? loginName : undefined;
-  const identity = { ...(dnsName ? { dnsName } : {}), ...(selfLogin ? { selfLogin } : {}) };
+  const identity = { cliPath: cli, ...(backendState ? { backendState } : {}), ...(httpsCerts !== undefined ? { httpsCerts } : {}), ...(dnsName ? { dnsName } : {}), ...(selfLogin ? { selfLogin } : {}) };
   if (!running) return { installed, running, serveCommand, ...identity };
   const serve = await run(cli, ['serve', 'status', '--json'], t.statusTimeoutMs);
   const serving = serve === null ? undefined : serve.includes(`127.0.0.1:${port}`);

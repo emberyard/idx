@@ -615,6 +615,12 @@ export const PhoneTailscale = z.object({
   selfLogin: z.string().optional(),
   /** `tailscale serve` already forwards HTTPS to the phone port (unknown = absent). */
   serving: z.boolean().optional(),
+  /** IDX-1684: the CLI the probe found (a full path), so the commands Settings shows run as written. Absent when only the app was found. */
+  cliPath: z.string().optional(),
+  /** IDX-1684: Tailscale's own state word (`NeedsLogin`, `Stopped`, `Running`, ...); absent when it did not answer. */
+  backendState: z.string().optional(),
+  /** IDX-1684: the tailnet issues HTTPS certificates (`status --json` CertDomains is not empty); absent when unknown. */
+  httpsCerts: z.boolean().optional(),
   serveCommand: z.string(),
 });
 export type PhoneTailscale = z.infer<typeof PhoneTailscale>;

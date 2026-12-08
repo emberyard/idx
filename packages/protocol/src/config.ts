@@ -1995,7 +1995,15 @@ export const PHONE_REMOTE = {
     refreshMs: 3 * 60_000,
     maxOutputBytes: 4 * 1024 * 1024,
     /** Verified 27 Oct 2026 against tailscale.com/kb/1242/tailscale-serve: `--bg` persists across restarts. */
-    serveCommand: (port: number): string => `tailscale serve --bg --https=443 http://127.0.0.1:${port}`,
+    serveCommand: (port: number, bin = 'tailscale'): string => `${bin} serve --bg --https=443 http://127.0.0.1:${port}`,
+    /** IDX-1684: the sign-in command for the CLI the probe found (the Mac app's sign-in button can fail; the CLI prints a link). */
+    loginCommand: (bin = 'tailscale'): string => `${bin} login`,
+    /** IDX-1684: starts a signed-in but stopped Tailscale (same CLI, run by the person). */
+    upCommand: (bin = 'tailscale'): string => `${bin} up`,
+    /** IDX-1684: a path with a space is quoted so the copied command runs as written. */
+    binWord: (cliPath?: string): string => (cliPath === undefined ? 'tailscale' : /\s/.test(cliPath) ? `"${cliPath}"` : cliPath),
+    /** IDX-1684: where HTTPS certificates are switched on for the tailnet (the same page the old steps named). */
+    adminDnsUrl: 'https://login.tailscale.com/admin/dns',
     serveOffCommand: 'tailscale serve --bg --https=443 off',
     downloadUrl: 'https://tailscale.com/download',
   },
@@ -2047,12 +2055,37 @@ export const PHONE_REMOTE = {
     tailscaleReady: (name: string): string => `Tailscale is connected as ${name}.`,
     /** Connected, but `tailscale serve` is not forwarding the phone port, so a QR must not use the https name yet. */
     tailscaleNeedsServe: (name: string): string => `Tailscale knows this Mac as ${name}. Pairing over Tailscale waits until the Tailscale serve command is running.`,
-    tailscaleSteps: [
-      'Install Tailscale on this Mac and on your iPhone, and sign in to the same account on both.',
-      'In the Tailscale admin console, open DNS and turn on HTTPS certificates.',
-      'On this Mac, copy the serve command (Copy command) and run it once in Terminal. It keeps working after restarts.',
-      'Come back here and pair your phone.',
-    ],
+    /** IDX-1684: the guided checklist (Advanced ▸ Tailscale). One state and one plain next step per line; unknown is never shown as done. */
+    setup: {
+      title: 'Set up Tailscale, step by step',
+      check: 'Check again',
+      checking: 'Checking…',
+      stateWord: { done: 'Done', todo: 'To do', unknown: 'Not sure', waiting: 'Waits for an earlier step', yours: 'Your turn' } as const,
+      stepTitle: {
+        installed: 'Tailscale is on this Mac',
+        signedIn: 'This Mac is signed in to Tailscale',
+        https: 'HTTPS is allowed on your Tailscale network',
+        serving: 'Tailscale forwards to IDX',
+        known: 'IDX knows this Mac’s Tailscale account',
+        phone: 'Your phone joins the same account',
+      } as const,
+      installedTodo: 'Install Tailscale on this Mac, then press Check again.',
+      installedGet: 'Get Tailscale',
+      signedInTodo: 'Copy this command and run it in Terminal. It prints a link; open it and sign in.',
+      signedInStopped: 'Tailscale is signed in but switched off. Turn it on in the Tailscale menu, or copy this command and run it in Terminal.',
+      signedInUnknown: 'Tailscale did not say whether it is signed in. Press Check again.',
+      httpsTodo: 'Open the Tailscale admin page and turn on HTTPS certificates under DNS. If the next step prints a login.tailscale.com link instead, open that link and allow Serve.',
+      httpsOpen: 'Open admin page',
+      httpsUnknown: 'This cannot be read from here yet. Do the next step: if it prints a login.tailscale.com link, open it and allow Serve or HTTPS.',
+      servingTodo: 'Copy this command and run it once in Terminal. It keeps working after restarts. IDX does not run it.',
+      servingUnknown: 'Tailscale did not say whether it forwards. Copy this command and run it once in Terminal, then press Check again.',
+      knownTodo: 'Tailscale has not told IDX the account yet. Finish the earlier steps, then press Check again.',
+      knownDone: (account: string): string => `Signed in as ${account}.`,
+      phoneTodo: (account: string): string => `On your iPhone, install Tailscale and sign in as ${account}. Then scan the pairing code from Pair a phone with the iPhone camera.`,
+      phoneTodoNoAccount: 'On your iPhone, install Tailscale and sign in with the same account as this Mac. Then scan the pairing code from Pair a phone with the iPhone camera.',
+      phoneDone: 'A phone has connected over Tailscale.',
+      copy: 'Copy',
+    },
     copyCommand: 'Copy command',
     pairTitle: 'Pair a phone',
     /** IDX-1344: the same row while a phone is already paired. */

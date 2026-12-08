@@ -288,6 +288,21 @@ describe('phone folders and Tailscale', () => {
     expect(withLogin.selfLogin).toBe('owner@example.com');
     expect(calls).toEqual([['status', '--json'], ['serve', 'status', '--json']]);
   });
+
+  it('IDX-1684: reads the CLI path, Tailscale\'s state word and whether HTTPS certificates exist, without running anything else', async () => {
+    const calls: string[][] = [];
+    const cli = PHONE_REMOTE.tailscale.cliPaths[0]!;
+    const probe = (status: unknown) => probeTailscale(1234, { exists: (p) => p === cli, run: async (_f, args) => { calls.push([...args]); return args[0] === 'status' ? JSON.stringify(status) : ''; } });
+    expect(await probe({ BackendState: 'NeedsLogin', CertDomains: null })).toEqual({ installed: true, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(1234), cliPath: cli, backendState: 'NeedsLogin', httpsCerts: false });
+    expect(await probe({ BackendState: 'Running', CertDomains: ['mac.tail1.ts.net'], Self: { DNSName: 'mac.tail1.ts.net.' } })).toMatchObject({ backendState: 'Running', httpsCerts: true, cliPath: cli });
+    expect(await probe({ BackendState: 'Running', CertDomains: [] })).toMatchObject({ httpsCerts: false });
+    const unknown = await probe({ BackendState: 'Running' });
+    expect(unknown.httpsCerts).toBeUndefined();
+    expect(calls.every((a) => a[0] === 'status' || (a[0] === 'serve' && a[1] === 'status'))).toBe(true);
+    const silent = await probeTailscale(1234, { exists: (p) => p === cli, run: async () => null });
+    expect(silent.backendState).toBeUndefined();
+    expect(silent.httpsCerts).toBeUndefined();
+  });
 });
 
 describe('phone gateway revoke race (review 4)', () => {
