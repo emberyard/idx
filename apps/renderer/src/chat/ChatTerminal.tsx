@@ -73,7 +73,7 @@ export function ChatTerminal({ projectId, tab }: { projectId: string; tab: Termi
       {sessionId ? (
         <div className="mb-2 flex items-center justify-between gap-2">
           <Tooltip label="Back to chat" keys={keysFor('chat.back')}><Button size="sm" variant="quiet" data-action="back-to-chat" onClick={back}>Back to chat</Button></Tooltip>
-          {/* IDX-1652: the chat view's own account control; only a Claude terminal chat can move to another Claude account. */}
+          {/* ticket 1652: the chat view's own account control; only a Claude terminal chat can move to another Claude account. */}
           {session?.kind === 'claude' ? <AccountChip scope={switcherScope(sessionId, projectId)} /> : null}
         </div>
       ) : null}

@@ -5,6 +5,7 @@ import { latestContext } from '../chat/timeline';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useActions, useClient, useIdx } from '../store/context';
 import { consentedIn, isMetered } from '../store/profiles';
+import { isChatWaiting } from '../store/needsYou';
 import { Button, Dialog } from '../ui';
 import { isClaudeToOtherClaude, switchContextLine, switchLines } from './capabilities';
 import { useForkTo } from '../chat/ForkToCli';
@@ -38,8 +39,9 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
     }, () => undefined);
     return () => { live = false; };
   }, [client, warning, model]);
-  // IDX-1652: a Claude terminal chat does not switch while its turn runs or it waits on the person.
-  const busyInTerminal = session?.handoff !== undefined && session.kind === 'claude' && (session.status === 'working' || session.status === 'needs_you');
+  // ticket 1652: a Claude terminal chat does not switch while its turn runs or it waits on the person (the host refuses it too).
+  const waiting = useIdx((s) => (sessionId ? isChatWaiting(s, sessionId) : false));
+  const busyInTerminal = session?.handoff !== undefined && session.kind === 'claude' && (session.status === 'working' || waiting);
   const contextLine = warning ? switchContextLine(used, targetWindow, warning.label) : null;
   const proceed = (p: Profile) => {
     if (!session || !sessionId) return;
