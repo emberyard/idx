@@ -5,7 +5,7 @@ import { DSH_HARNESS } from '@idx/adapter-dsh';
 import { KIMI_HARNESS } from '@idx/adapter-kimi';
 import { OPENCODE_HARNESS } from '@idx/adapter-opencode';
 import {
-  autoContinueOn, classifyInterrupted, crashLoop, heldReason, mayAutoContinue, noteLaunch, progressSince, restartAbility, stoppedByUser, transcriptTail,
+  autoContinueOn, classifyInterrupted, crashLoop, heldReason, mayAutoContinue, noteLaunch, progressSince, restartAbility, restartNoteFor, stoppedByUser, transcriptTail,
 } from './restart-resume.js';
 
 const NOW = 1_000_000_000;
@@ -142,5 +142,25 @@ describe('per agent: what a restart allows (ticket 1382)', () => {
     expect(DSH_HARNESS.capabilities.resume).toBe('none');
     expect(KIMI_HARNESS.capabilities.resume).toBe('session/load');
     expect(OPENCODE_HARNESS.capabilities.resume).toBe('session/load');
+  });
+});
+
+describe('IDX-1644 restartNoteFor', () => {
+  it('names the jobs a restart cut off and, apart, the ones still running', () => {
+    expect(restartNoteFor([])).toBe(RESTART_RESUME.note);
+    const note = restartNoteFor([
+      { name: 'python3 pull2.py', kind: 'job', startedAt: 1 },
+      { name: 'Explore the API', kind: 'helper', startedAt: 2 },
+      { name: 'npm run watch', kind: 'job', startedAt: 3, state: 'running' },
+    ]);
+    expect(note).toContain('"python3 pull2.py", "Explore the API"');
+    expect(note).toContain('still running after the restart');
+    expect(note).toContain('"npm run watch"');
+    expect(note.indexOf('pull2')).toBeLessThan(note.indexOf('npm run watch'));
+  });
+  it('only survivors: no "no longer running" block', () => {
+    const note = restartNoteFor([{ name: 'npm run watch', kind: 'job', startedAt: 3, state: 'running' }]);
+    expect(note).not.toContain('no longer running');
+    expect(note).toContain('do not start them again');
   });
 });

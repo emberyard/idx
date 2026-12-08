@@ -133,6 +133,21 @@ export class RestartService {
     } catch (err) { this.p.log(`recording the live tasks of ${sessionId} failed`, err); }
   }
 
+  /**
+   * IDX-1644: a detached job of a chat that a restart cut off, found again at launch. `running` = its process survived (watched again);
+   * else it died with the restart. Kept for the restart note only; IDX never runs a command by itself. Chats not marked are left alone.
+   */
+  noteAdopted(sessionId: string, task: { name: string; startedAt: number | null }, state: 'cut' | 'running'): void {
+    try {
+      if (!this.p.store.getSession(sessionId)?.restartInterrupt) return;
+      const key = `${RESTART_RESUME.ledger.cutTasksPrefix}${sessionId}`;
+      const list = parseCutTasks(this.p.store.ledgerGet(key));
+      if (list.some((t) => t.kind === 'job' && t.name === task.name && t.startedAt === task.startedAt)) return;
+      list.push({ name: task.name, kind: 'job', startedAt: task.startedAt, ...(state === 'running' ? { state: 'running' as const } : {}) });
+      this.p.store.ledgerSet(key, JSON.stringify(list));
+    } catch (err) { this.p.log(`recording an adopted job of ${sessionId} failed`, err); }
+  }
+
   /** The chat was marked: what ran then is what the restart cut off. Moved to its own row so new tasks cannot overwrite it. */
   private keepCut(sessionId: string): void {
     const live = `${RESTART_RESUME.ledger.liveTasksPrefix}${sessionId}`;
