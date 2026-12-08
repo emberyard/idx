@@ -600,6 +600,7 @@
     {
       "group": "hot-path perf budgets",
       "why": "IDX-1676: the host's hot paths at the owner's scale (60 projects, 3,000 chats, 750,000 ledger rows) against docs/perf/hot-paths-budgets.json; timings are loose multiples so machine load does not fail it, the shapes it guards cost 10x and more",
+      "tests": [],
       "commands": [["node", "--no-warnings", "scripts/bench/host-hot-paths.mjs", "--check"]]
     },
     {
