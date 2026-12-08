@@ -1883,7 +1883,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       } finally {
         // Always, even when a step above throws or a chat never finishes starting.
         try { db.close(); } catch (err) { log('database close failed', err); }
-        recordCleanState(paths.root, migrations.length, now());
+        recordCleanState(paths.root, migrations.length, now(), { stop: true });
         releaseLock(paths.lockfile);
       }
     },

@@ -113,6 +113,13 @@ export const DB_SAFETY = {
   checkEveryMs: 60 * 60 * 1000,
   /** Up to this size the startup check is PRAGMA integrity_check; above it quick_check (a full check of a huge file takes minutes). */
   fullCheckMaxBytes: 128 * 1024 * 1024,
+  /**
+   * IDX-1676: the startup check reads the whole file on the host's one thread before anything else starts (2.3 s at 342 MB, measured 8 Dec 2026; the owner's
+   * file is 894 MB). It is skipped when ALL of these hold: the last stop was clean (the marker says so), idx.db has the same size and modified time it had at that
+   * stop, there is no write-ahead file with content, the schema is the same, and a full check passed less than this long ago. Any doubt = the check runs as before.
+   * 0 turns the shortcut off.
+   */
+  startCheckSkipMs: 24 * 60 * 60 * 1000,
   /** A file under this share of its size at the last clean start, and at least `minBytes` then, is a shrunk file: asked, not trusted. */
   shrunk: { ratio: 0.5, minBytes: 1024 * 1024 },
   /** The host exits with this code (EX_CONFIG) when the database needs the person; the desktop does not restart it blindly. */
