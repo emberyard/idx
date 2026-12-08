@@ -2637,6 +2637,9 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
+  /** IDX-1655: a header narrower than this many px groups the four panel buttons into ONE Panels menu, so the title keeps its room (a 720 px window left "St… running chat"). */
+  panelGroupBelow: 760,
+  panelsMenu: 'Panels',
   /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
   measuredFrom: 560,
   /**
@@ -4459,6 +4462,11 @@ export const RENDERER = {
   paletteMeasureMs: 60,
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
+  /** IDX-1655: a window shorter than this (px) is "short": the job line and Next step share one strip above the box. */
+  shortWindowPx: 600,
+  /** IDX-1655: toasts shown at once also follow the window height: (height - toastRoomPx) / toastEachPx, at least 1, never above toastMax (the rest wait and show as these go). */
+  toastRoomPx: 230,
+  toastEachPx: 130,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
   toastMax: 3,
   /** ticket 388 (audit V2): an error toast stays this long (others: toastDurationMs); hovering or focusing a toast holds it. */

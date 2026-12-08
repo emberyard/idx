@@ -1,6 +1,7 @@
 import { useOverlayStore } from './overlay';
 import { useToastSession } from './toastSession';
 import { tuned } from '../theme/prefs';
+import { useWindowSize } from '../lib/useWindowSize';
 import { RENDERER } from '#config';
 import { size } from '@idx/tokens';
 import { CircleAlert, MoreHorizontal, TriangleAlert, X } from 'lucide-react';
@@ -207,7 +208,14 @@ function useHintSlot(): HTMLElement | null {
   return useHintSlotStore((s) => s.el);
 }
 
+/** IDX-1655: how many toasts a window of this height shows at once (the rest wait): a 480 px window shows one, a tall one `toastMax`. */
+export function toastsVisibleFor(height: number): number {
+  const fit = Math.floor((height - RENDERER.toastRoomPx) / RENDERER.toastEachPx);
+  return Math.max(1, Math.min(tuned('toastMax'), fit));
+}
+
 export function ToastViewport() {
+  const winHeight = useWindowSize().height;
   // Outside IdxProvider (the crash notice) there is no open chat, so every toast shows. Inside, a toast stays with its chat.
   const scope = useToastSession();
   const items = useToasts((s) => s.items).filter((t) => !scope.present || t.sessionId === undefined || t.sessionId === scope.id);
@@ -229,10 +237,21 @@ export function ToastViewport() {
   // right, like a tip); the transcript above is the thing you read, the strip above the message box is the thing you do not. With none (Settings, Inbox) it stays top right.
   const defaultAbove = useAboveComposer(topItems.length > 0);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
-  const topStyle = defaultAbove
+  // IDX-1655 (audit 8): in a short window a toast never sits at the top (over the chat, the New chat heading or the Activity filters): it takes the bottom corner.
+  // A docked composer keeps its own rule (just above it); a centred one (New chat) has the heading above it, so the corner it is.
+  const composerSlot = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-testid=composer-slot]') : null;
+  const centredComposer = composerSlot?.closest('[data-placement="center"]') != null;
+  const shortCorner = winHeight < RENDERER.shortWindowPx && (!defaultAbove || centredComposer);
+  // Under a centred composer the corner stops below it (a taller toast is clipped, never laid over Send).
+  const belowComposer = centredComposer && composerSlot ? Math.round(composerSlot.getBoundingClientRect().bottom) : 0;
+  const topStyle = shortCorner
+    ? { ...style, top: 'auto', bottom: 'calc(var(--spacing) * 3)', ...(belowComposer > 0 ? { maxHeight: `calc(100vh - ${belowComposer}px - var(--spacing) * 4)` } : {}) }
+    : defaultAbove
     ? { top: 'auto', bottom: `calc(${defaultAbove.bottom}px + var(--spacing) * 2)`, right: tipRight(defaultAbove.right, nativeLeft), maxWidth: defaultAbove.width > 0 ? defaultAbove.width : undefined, maxHeight: `calc(100vh - ${defaultAbove.bottom}px - var(--idx-size-topbar) - var(--spacing) * 4)` }
     : topMax === null ? style : { ...style, maxHeight: topMax };
-  const view = (list: ToastItem[]) => list.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} />);
+  // Newest first in the top stack, newest last in the bottom one: either way the newest ones stay on screen.
+  const room = toastsVisibleFor(winHeight);
+  const view = (list: ToastItem[], newestFirst = true) => (list.length > room ? (newestFirst ? list.slice(0, room) : list.slice(list.length - room)) : list).map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} />);
   return (
     <>
       {/* Clear of the window edge and of the header row below the top bar. */}
@@ -245,7 +264,7 @@ export function ToastViewport() {
         // ticket 617: above the composer even while a native browser page is open (the composer sits left of it), so a tip never covers it.
         // ticket 631: and never under the native page itself (it draws over any HTML): `right` is clamped to the page's left edge.
         style={aboveComposer ? { bottom: `calc(${aboveComposer.bottom}px + var(--spacing) * 2)`, right: tipRight(aboveComposer.right, nativeLeft), maxWidth: aboveComposer.width > 0 ? aboveComposer.width : undefined } : style}>
-        {view(bottomItems)}
+        {view(bottomItems, false)}
       </div>
       {hintSlot ? createPortal(tips.map((t) => <ToastCard key={t.id} t={t} onDismiss={dismiss} onHold={hold} inline />), hintSlot) : null}
     </>

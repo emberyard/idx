@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { useOverlayStore } from './overlay';
-import { toast, ToastViewport, useHintSlotStore, useToasts } from './Toast';
+import { toast, ToastViewport, toastsVisibleFor, useHintSlotStore, useToasts } from './Toast';
 
 it('IDX-1191: a one-line toast is centred on the card, Needs you keeps its mark, and a plain save does not', () => {
   useToasts.setState({ items: [] });
@@ -215,4 +215,23 @@ it('a shortcut tip is passive: it sits in the sidebar slot, never in a floating 
   hintSlot.remove(); act(() => { useHintSlotStore.getState().set(null); });
   composer.remove();
   useToasts.setState({ items: [] });
+});
+
+// IDX-1655 (audit 8): a short window shows fewer toasts at once, so they never cover the chat heading or the filters.
+it('a 480 px high window shows one toast at once (the newest); a tall one shows RENDERER.toastMax', () => {
+  const was = window.innerHeight;
+  try {
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 480 });
+    act(() => { useToasts.setState({ items: [] }); });
+    render(<ToastViewport />);
+    act(() => { toast({ title: 'A' }); toast({ title: 'B' }); toast({ title: 'C' }); });
+    expect(useToasts.getState().items).toHaveLength(3);
+    expect(screen.getAllByRole('status').map((n) => n.textContent)).toEqual([expect.stringContaining('C')]);
+    // no docked composer in a short window: the corner, never the top (over the heading and filters)
+    const region = document.querySelector<HTMLElement>('[data-toast-region="top"]')!;
+    expect(region.style.top).toBe('auto');
+    expect(region.style.bottom).not.toBe('');
+    expect(toastsVisibleFor(480)).toBe(1);
+    expect(toastsVisibleFor(2160)).toBe(3);
+  } finally { Object.defineProperty(window, 'innerHeight', { configurable: true, value: was }); act(() => { useToasts.setState({ items: [] }); }); }
 });

@@ -264,7 +264,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
  */
 export function JumpToLatest({ onJump, count = 0 }: { onJump: () => void; /** Messages that arrived since the reader scrolled away. */ count?: number }) {
   return (
-    <div data-jump-band className="pointer-events-none flex h-10 shrink-0 items-center justify-center">
+    // IDX-1655: the pill floats over the transcript's bottom edge (above its soft fade); it no longer takes a band of its own in the column.
+    <div data-jump-band className="pointer-events-none absolute inset-x-0 bottom-2 layer-sticky flex items-center justify-center">
       <div className="flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">
           <ArrowDown aria-hidden />Latest
