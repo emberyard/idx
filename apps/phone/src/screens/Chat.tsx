@@ -394,6 +394,7 @@ export function ChatScreen({ id }: { id: string }) {
   };
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}
+      {...(pending.length > 0 && !replyOpen ? { 'data-asking': '' } : {})}
       {...(keyboardHeight !== null ? { 'data-keyboard': '', style: { '--idx-vv-height': `${keyboardHeight}px` } as React.CSSProperties } : {})}>
       <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
         <>
