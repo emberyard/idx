@@ -9,9 +9,8 @@ describe('IDX-1599 the "Latest" pill has its own space', () => {
     const { container } = renderWithIdx(<JumpToLatest onJump={() => {}} count={4} />);
     const band = container.querySelector('[data-jump-band]') as HTMLElement;
     expect(band).not.toBeNull();
-    expect(band.className).toMatch(/\babsolute\b/);
-    expect(band.className).not.toMatch(/\bh-10\b/);
-    expect(band.className).toMatch(/\bpointer-events-none\b/);
+    expect(band.className).toMatch(/\bh-10\b/);
+    expect(container.querySelector('.absolute, .sticky')).toBeNull();
     expect(screen.getByRole('button', { name: 'Jump to latest' })).toHaveTextContent('4 new');
   });
 });
