@@ -26,23 +26,19 @@ import { SidebarHold, useSidebarHold } from './stableOrder';
 import { IdleRunsFeeder } from './useIdleHide';
 import { useRovingSidebar } from './roving';
 import { ThisProject } from './ThisProject';
-import { TurnFilter, TurnReminders } from './TurnFilter';
+import { TurnReminders } from './TurnFilter';
 import { NeedsYouSection } from './NeedsYouSection';
 import { AppMasterRow } from '../master/AppMasterRow';
 import { useFrontChatOpensSection, useSectionOpen, useSectionOrder, useSectionShown } from './columnSections';
-import { TurnList } from './TurnList';
 import { FrecencyEngine } from './FrecencyEngine';
 import { NestEngine } from './NestRows';
 import { ObserverEngine } from './ObserverEngine';
 import { SupervisorEngine } from './SupervisorEngine';
 import { RunWatchEngine } from '../runwatch/RunWatchEngine';
 import { PinnedSection, SettledSection, UserSections } from './PinnedSection';
-import { useTurnFilter } from './turnFilterStore';
 import { useOpenOnlyMigration } from './openOnlyMigration';
 import { useAutoUnpark } from './park';
-import { useSimpler } from '../store/labs';
 import { usePutAwayArchiveMigration } from '../store/putAway';
-import { useItemShown } from './layout';
 import { usePrefs } from '../theme/prefs';
 import { UpdateCentreEngine } from '../shell/UpdateCentre';
 import { StatusUpdateSlot } from '../shell/StatusUpdateSlot';
@@ -88,10 +84,6 @@ export function Sidebar() {
   const onSettings = useIdx((s) => s.view === 'settings' && s.settingsSection !== 'phone');
   const build = useBuildLabel();
   const onNewChat = useIdx((s) => s.activeProjectId === null && s.view === 'chat');
-  // ticket 737 (Simpler layout): no Your turn filter; its stored switch is kept. (ticket 1163: the Watch list is gone; a stored 'watch' switch is ignored.)
-  const simpler = useSimpler();
-  const showFilter = useItemShown('turnFilter') && !simpler;
-  const turnFiltered = useTurnFilter((t) => t.filter !== 'all') && showFilter;
   // ticket 817: no count on Projects: it read as the number of projects below (Open / Other projects counts its own list); the Projects page counts all.
   // ticket 879: every element earns its place. An empty No project fold is not drawn; the first chat with no project brings it back, in its
   // own place. (Other projects stays: its menu and its Running in closed projects list work with no other project open.)
@@ -129,7 +121,7 @@ export function Sidebar() {
           </div>
         )}
         {/* ticket 617: each optional part can be hidden (Settings ▸ General ▸ Sidebar, or right-click its header); the engine always runs. */}
-        {showFilter ? <TurnFilter /> : <TurnReminders />}
+        <TurnReminders />
         <ObserverEngine />
         <SupervisorEngine />
         <RunWatchEngine />
@@ -141,11 +133,10 @@ export function Sidebar() {
           className="scroll-overlay edge-fade-y min-h-0 flex-1 pt-0 pb-2 pr-2 pl-3 [--spacing-tree-indent:--spacing(5)]">
           {/* ticket 1264: pinned chats from every project, above the project groups (a pinned chat is listed here only). */}
           {/* ticket 1563: Needs you stays at the top on both sides. */}
-          {turnFiltered || focused ? null : <NeedsYouSection />}
-          {turnFiltered ? null : <PinnedSection />}
-          {turnFiltered ? null : <UserSections />}
-          {turnFiltered ? <TurnList /> : null}
-          <div hidden={turnFiltered}>
+          {focused ? null : <NeedsYouSection />}
+          <PinnedSection />
+          <UserSections />
+          <div>
             {focused ? (
               <>
                 {/* A project's own window: the same sections as the main window, scoped to this one project: its chats, then Recents (chats with no project), then All chats. */}

@@ -1,45 +1,9 @@
 import { TURN } from '#config';
-import { Flag } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { cn } from '../lib/cn';
+import { useEffect, useState } from 'react';
 import { useActions, useIdxStore } from '../store/context';
-import { matchesTurnFilter, turnCounts, type TurnFilterId } from '../store/turn';
-import { useTurnFilter } from './turnFilterStore';
 import { useTurnEntries } from './useTurnEntries';
-import { Chip, toast } from '../ui';
+import { toast } from '../ui';
 import { sessionLabel } from '../store/selectors';
-
-const CHOICES: ReadonlyArray<{ id: Exclude<TurnFilterId, 'all'>; label: string }> = [
-  { id: 'you', label: TURN.filter.you }, { id: 'ai', label: TURN.filter.ai }, { id: 'flagged', label: TURN.filter.flagged },
-];
-
-/**
- * ticket 502: "whose turn" in the sidebar: how many chats wait on you, how many the AI is working on, how many you flagged. A choice shows
- * those chats across every open project in place of the sections (see TurnList); the same choice again, or Show all chats, goes back.
- * The row is only there while it has something to say, so a quiet sidebar stays quiet. Also owns the flag reminders (one place per window).
- */
-export function TurnFilter() {
-  const entries = useTurnEntries();
-  const { filter, set } = useTurnFilter();
-  const counts = useMemo(() => turnCounts(entries), [entries]);
-  useTurnReminders(entries);
-  // Nothing left in the chosen view (the last chat was answered): the sections come back by themselves.
-  const left = useMemo(() => entries.filter((e) => matchesTurnFilter(e.info, filter)).length, [entries, filter]);
-  useEffect(() => { if (filter !== 'all' && left === 0) set('all'); }, [filter, left, set]);
-  if (counts.you + counts.ai + counts.flagged === 0 && filter === 'all') return null;
-  return (
-    <div role="group" aria-label={TURN.filter.aria} data-turn-filter={filter} className="flex flex-wrap gap-1 px-2 pt-1.5">
-      {CHOICES.map((c) => {
-        const n = counts[c.id];
-        const on = filter === c.id;
-        return (
-          <Chip key={c.id} variant="filter" size="sm" label={`${c.label} ${TURN.filter.count(n)}`} selected={on} disabled={n === 0 && !on}
-            onClick={() => set(on ? 'all' : c.id)} testId={`turn-choice-${c.id}`} icon={c.id === 'flagged' ? <Flag aria-hidden /> : undefined} />
-        );
-      })}
-    </div>
-  );
-}
 
 /** ticket 617: with the filter row hidden (the default), the flag reminders still fire: this renders nothing and owns them. */
 export function TurnReminders() {

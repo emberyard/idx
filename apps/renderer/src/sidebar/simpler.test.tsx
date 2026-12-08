@@ -42,8 +42,7 @@ const noop = () => undefined;
 const ops = (): ChatActionOps => ({
   rename: noop, pin: noop, fork: noop, retry: noop, rewind: noop, stop: noop, archive: noop, popOut: noop, dockBack: noop, showTerminal: noop, showChat: noop,
   copyAnswer: noop, copyTranscript: noop, copyMarkdown: noop, copyId: noop, copyResume: noop, runShell: noop,
-  comeBack: noop, clearComeBack: noop, markHandled: noop, park: noop, unpark: noop, snoozePreset: noop, wakeNow: noop,
-  snooze: noop, clearSnooze: noop, expectTime: noop, expectCost: noop, clearExpect: noop, putAway: noop, bringBack: noop,
+  bringBack: noop,
 });
 const LEGACY = ['comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'snooze', 'clearSnooze', 'expect'];
 
@@ -151,7 +150,7 @@ describe('Put away in the sidebar', () => {
     expect(screen.getByRole('menuitem', { name: new RegExp(`^${CHAT_ACTIONS.archive.label}`) })).toBeInTheDocument();
     await user.click(screen.getByRole('menuitem', { name: /^All actions/ }));
     await screen.findByRole('textbox', { name: 'Actions for this chat' }, { timeout: 15_000 });
-    for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, CHAT_ACTIONS.park.label, CHAT_ACTIONS.comeBack.label, CHAT_ACTIONS.markHandled.label, CHAT_ACTIONS.snooze.label]) {
+    for (const gone of [PUT_AWAY.copy.menu, SNOOZE.copy.menu, 'Done with this', 'Come back to this', 'Mark as handled', 'Snooze Watch alerts']) {
       expect(screen.queryByRole('option', { name: gone }), gone).toBeNull();
     }
   });

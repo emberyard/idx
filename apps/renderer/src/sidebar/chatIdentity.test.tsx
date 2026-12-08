@@ -8,7 +8,6 @@ import { renderWithIdx } from '../test/render';
 import { sanitizePrefs, usePrefs } from '../theme/prefs';
 import { SimplerSidebarRows } from '../settings/SidebarSettings';
 import { Sidebar } from './Sidebar';
-import { useTurnFilter } from './turnFilterStore';
 
 /* ticket 599: chat identity on the sidebar row: the about line, the state rail, the cause word, the CLI mark, Your turn first. */
 const now = Date.now();
@@ -47,7 +46,6 @@ beforeEach(() => {
   mockMatchMedia(() => true); // a wide window: the about line shows (IDX-608: a narrow one keeps one-line rows)
   localStorage.clear();
   usePrefs.setState({ turnMarks: {}, chatAboutLine: null, chatAboutChars: null, sidebarItems: { cliMark: true, rowMeta: true }, chatListPerProject: 10 }); // ticket 617: these rows' details are off by default; this file tests them shown
-  useTurnFilter.setState({ filter: 'all' });
 });
 
 describe('chat identity row (ticket 599)', () => {

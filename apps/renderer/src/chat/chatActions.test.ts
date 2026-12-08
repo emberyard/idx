@@ -9,7 +9,7 @@ const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
   showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), runShell: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
-  comeBack: vi.fn(), clearComeBack: vi.fn(), markHandled: vi.fn(), putAway: vi.fn(), bringBack: vi.fn(),
+  bringBack: vi.fn(),
 });
 const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = ops()) => {
   const list = buildChatActions(surface, f, o);
@@ -17,6 +17,17 @@ const get = (surface: (typeof CHAT_ACTION_SURFACES)[number], f: ChatFacts, o = o
 };
 
 describe('chat actions builder (ticket 529)', () => {
+  it('IDX-1680: every row of CHAT_ACTIONS is offered by the builder on some surface (no dead rows)', () => {
+    const variants: Partial<ChatFacts>[] = [
+      {}, { chatSnoozed: true }, { parked: true }, { forkToCli: true }, { masterNamed: true }, { poppedViewId: 'v1' }, { inViewWindow: true }, { chatTerm: true },
+      { cli: 'gemini' }, { pinned: true }, { toggle: { state: 'disabled', hint: 'h', reason: 'x' } },
+    ];
+    const offered = new Set<string>();
+    const full = { ...ops(), forkSummary: vi.fn(), forkTo: vi.fn(), useDefaultName: vi.fn(), summarise: vi.fn() };
+    for (const surface of CHAT_ACTION_SURFACES) for (const v of variants) for (const a of buildChatActions(surface, facts(v), full)) offered.add(a.id);
+    const rows = Object.keys(CHAT_ACTIONS).filter((k) => k !== 'reasons');
+    expect(rows.filter((k) => !offered.has(k))).toEqual([]);
+  });
   it('every label comes from CHAT_ACTIONS, and the key from the shortcut table, on every surface', () => {
     for (const surface of CHAT_ACTION_SURFACES) {
       for (const a of buildChatActions(surface, facts(), ops())) {
@@ -92,15 +103,11 @@ describe('chat actions builder (ticket 529)', () => {
   });
   it('Archive is the one way out of view: Put away is never offered, Bring back only for a chat already put away', () => {
     const o = ops();
-    for (const id of ['putAway', 'comeBack', 'clearComeBack', 'markHandled', 'park', 'unpark', 'snoozeChat', 'wakeChat'] as const) expect(get('sidebar', facts(), o)(id)).toBeUndefined();
     expect(get('sidebar', facts(), o)('archive')).toBeDefined();
     expect(get('sidebar', facts(), o)('bringBack')).toBeUndefined();
     const away = get('header', facts({ chatSnoozed: true }), o);
-    expect(away('putAway')).toBeUndefined();
     away('bringBack')?.run();
     expect(o.bringBack).toHaveBeenCalledOnce();
-    expect(get('palette', facts({ turn: 'you', turnCause: 'approval' }))('putAway')).toBeUndefined();
-    expect(get('menubar', facts())('putAway')).toBeUndefined();
   });
   it('menu entries keep the order asked for, skip absent ids and carry key, dimming and reason', () => {
     const list = buildChatActions('header', facts({ started: false }), ops());

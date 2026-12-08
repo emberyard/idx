@@ -10,7 +10,6 @@ import { renderWithIdx } from '../test/render';
 import { usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui/Toast';
 import { Sidebar } from './Sidebar';
-import { useTurnFilter } from './turnFilterStore';
 
 /*
  * IDX-502: whose turn it is. The sidebar names a blocker Needs you (the cause word), never Your turn. The turn filter, Come back and
@@ -34,7 +33,6 @@ const state = () => ({
 beforeEach(() => {
   localStorage.clear();
   usePrefs.setState({ turnMarks: {}, sidebarItems: { turnFilter: true } }); // ticket 617: the filter row is opt-in; this file tests it
-  useTurnFilter.setState({ filter: 'all' });
   useToasts.setState({ items: [] });
 });
 
