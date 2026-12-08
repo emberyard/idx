@@ -16,7 +16,7 @@ const S = q.get('s') ?? 'approval';
 const theme = q.get('theme') === 'light' ? 'light' : 'dark';
 applyTheme(theme);
 useV2.setState({ theme });
-const route = q.get('route') ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
+const route = q.get('route') ?? (S === 'mac-list' ? '/p/p' : S === 'mac-terminal' ? '/c/s3' : S === 'mac-auto' ? '/c/s4' : null) ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
@@ -74,6 +74,16 @@ if (S === 'error') {
   attention = [];
 }
 
+// IDX-1592 (area 4): chats the phone cannot write to. mac-list = the project's chat list; mac-terminal / mac-auto = the chat itself.
+if (S.startsWith('mac-')) {
+  sessions = [
+    sess('s2', { title: 'Fix the login flow', lastEventAt: now - 240_000, preview: 'Done · the form shows the error under the field' }),
+    sess('s3', { title: 'Release notes', lastEventAt: now - 60_000, kind: 'gemini', handoff: { terminalId: 't1', since: now - 100_000 }, preview: 'Reading the merged work…' }),
+    sess('s4', { title: 'Clean the repo', lastEventAt: now - 30_000, permissionMode: 'auto', handoff: { terminalId: 't2', since: now - 100_000 }, preview: 'Working through the old branches…' }),
+    sess('s5', { title: 'Match the mock', lastEventAt: now - 90_000 }),
+  ];
+  attention = [];
+}
 // IDX-1256: a full Inbox (three waiting at three risks, two working, finished chats, long titles) and a long conversation, for the overhaul pictures.
 if (S === 'inbox') {
   sessions = [
@@ -123,6 +133,10 @@ const messages = () => {
     { id: 'q1', sessionId: 's2', role: 'user', ts: now - 40_000, parts: [{ type: 'text', text: 'Crop the hero so a face stays in frame.' }] },
     { id: 'q2', sessionId: 's2', role: 'assistant', ts: now - 20_000, parts: [{ type: 'tool_use', id: 'tu1', name: 'Edit', input: { file_path: 'src/Hero.tsx' } }] },
     { id: 'q3', sessionId: 's2', role: 'user', ts: now - 5_000, queued: true, parts: [{ type: 'text', text: 'Also update the OG image when this finishes.' }] },
+  ];
+  if (S === 'mac-terminal' || S === 'mac-auto') return [
+    { id: 'm1', sessionId: S === 'mac-auto' ? 's4' : 's3', role: 'user', ts: now - 70_000, parts: [{ type: 'text', text: S === 'mac-auto' ? 'Clean the repo.' : 'Draft the release notes.' }] },
+    { id: 'm2', sessionId: S === 'mac-auto' ? 's4' : 's3', role: 'assistant', ts: now - 60_000, parts: [{ type: 'text', text: S === 'mac-auto' ? 'Working through the old branches…' : 'Reading the merged work…' }] },
   ];
   return [
     { id: 'm1', sessionId: 's2', role: 'user', ts: now - 5000, parts: [{ type: 'text', text: 'Resize the hero for a small phone and tell me before you write files.' }] },
@@ -242,7 +256,7 @@ try {
   if (S === 'inbox' && route.startsWith('/c/')) {
     const id = route.slice(3);
     setChat(id, (id === 's5' ? longChat() : messages()) as never, (id === 's2' ? [perm] : id === 's3' ? [permHigh] : id === 's4' ? [permAsk] : []) as never);
-  } else if (route.startsWith('/c/')) setChat('s2', messages() as never, (S === 'approval' || S === 'serious' || S === 'resultfail' || S === 'answered' || SHIP === 'held' ? [perm] : []) as never);
+  } else if (route.startsWith('/c/')) setChat(S.startsWith('mac-') ? route.slice(3) : 's2', messages() as never, (S === 'approval' || S === 'serious' || S === 'resultfail' || S === 'answered' || SHIP === 'held' ? [perm] : []) as never);
   if (S === 'resultfail') markAnswerUnsent('perm1', 'allow');
   if (S === 'answered') markAnsweredElsewhere('perm1');
   if (SHIP && prOf(SHIP)) putPr('s2', { pr: prOf(SHIP) as never, checks: checksOf(SHIP) as never, loaded: true });

@@ -11,6 +11,7 @@ import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
 import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton, useListsKnown } from './Home';
+import { MacRowParts, MacRowTag } from '../parts/MacOnly';
 import { EmptyState, IconButton, RowDetail, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowTitle } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
@@ -77,12 +78,14 @@ export function ProjectScreen({ id }: { id: string }) {
                     <RowMain>
                       <RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
                       <RowMeta>
+                        <MacRowTag session={c} />
                         {st.word ? <span className="word" data-testid="chat-needs">{st.word}</span> : null}
                         {st.flag ? <span className="word word-new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</span> : null}
                         <CliMark session={c} />
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                       </RowMeta>
+                      <MacRowParts session={c} />
                       {waitLine(c, waits) ? <RowDetail data-testid="chat-limit-wait">{waitLine(c, waits)}</RowDetail> : c.preview ? <RowDetail>{c.preview}</RowDetail> : null}
                     </RowMain>
                     {st.flag ? <RowFlag kind="unread" /> : null}
