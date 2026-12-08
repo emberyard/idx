@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { isTyping } from './claude-hooks.js'
+import { emptyLine, lineOpen, trackInputLine, type InputLine } from './input-line.js'
 import { loginEnvReady } from '../env/login-shell.js'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -139,6 +140,8 @@ interface Entry {
   /** IDX-1662: the program asked for bracketed paste (ESC[?2004h) and has not turned it off, and when a person last typed in this tab. */
   bracketed?: boolean | undefined
   lastKeyAt?: number | undefined
+  /** IDX-1675: the person's current input line, from the bytes their window wrote. */
+  line?: InputLine | undefined
   /** IDX-1669: the current shell's readiness for a typed line (ESC[?2004h seen, last output time), and whether the plan's line went in. */
   shellReady?: boolean | undefined
   shellOutAt?: number | undefined
@@ -179,6 +182,12 @@ export class TerminalService {
   quietMs(id: string): number {
     const at = this.#terms.get(id)?.lastKeyAt
     return at === undefined ? Infinity : this.#now() - at
+  }
+
+  /** IDX-1675: a person's half-typed line is open in this tab (conservative: unsure counts as open). */
+  lineOpen(id: string): boolean {
+    const l = this.#terms.get(id)?.line
+    return l !== undefined && lineOpen(l)
   }
 
   /** IDX-1662: write on behalf of IDX (a phone message). Same path as `write`, but it never counts as the person typing here. */
@@ -313,7 +322,7 @@ export class TerminalService {
   #writeTo(id: string, data: string, person: boolean): void {
     const e = this.#terms.get(id)
     if (!e) return
-    if (person && isTyping(data)) e.lastKeyAt = this.#now()
+    if (person && isTyping(data)) { e.lastKeyAt = this.#now(); e.line = trackInputLine(e.line ?? emptyLine(), data) }
     writeChunked(e.pty, data)
     for (const l of e.inputL) l(data)
     this.#deps.hooks?.input(id, data)

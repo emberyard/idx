@@ -166,7 +166,7 @@ export const PHONE_FIND = {
     ignoredHelp: 'These phones asked to connect and were turned away three times. They are not shown again until you clear them.',
     /** Mac: Settings ▸ Phone ▸ Advanced, the one switch for the plain path (`unencryptedHome`). */
     unencrypted: 'Allow unencrypted home Wi-Fi',
-    unencryptedHelp: 'Needed only for older phone apps and the web phone. The current iPhone app is always encrypted.',
+    unencryptedHelp: 'Off by default. Needed only for older phone apps and the web phone. The current iPhone app is always encrypted. Warning: while this is on, anyone on your Wi-Fi network can read what these phones send, including their sign-in token.',
     clear: 'Clear',
   },
 } as const;

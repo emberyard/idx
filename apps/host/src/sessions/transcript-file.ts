@@ -1,6 +1,6 @@
 import { createReadStream, existsSync, realpathSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { CLAUDE_TRANSCRIPT_MODES, KEEP_STORES, type PermissionModeId } from '@idx/protocol/config';
 import { claudeProjectKey } from '../projects/keep-stores.js';
@@ -21,6 +21,18 @@ export function transcriptFilePath(configDir: string, cwd: string, providerSessi
   let real = cwd;
   try { real = realpathSync(cwd); } catch { /* a folder that is gone: the plain path */ }
   return join(configDir, KEEP_STORES.claudeProjectsDir, claudeProjectKey(real.normalize('NFC')), `${providerSessionId}.jsonl`);
+}
+
+/** IDX-1675: a conversation id that is safe to use as a file name: letters, digits, `-` and `_` only (no slash, dot, NUL or space). */
+export function isPlainSessionId(id: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id);
+}
+
+/** IDX-1675: `file` resolves to a place strictly inside `dir`. */
+export function isInsideDir(dir: string, file: string): boolean {
+  const base = resolve(dir);
+  const target = resolve(file);
+  return target.startsWith(base.endsWith(sep) ? base : base + sep);
 }
 
 const CONVERSATION_LINE = /"type"\s*:\s*"(user|assistant)"/;
