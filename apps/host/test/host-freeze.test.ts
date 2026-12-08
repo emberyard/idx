@@ -146,7 +146,7 @@ describe('a stall names itself, while it is still happening', () => {
   it('a second thread writes the name of the call that holds the thread, then how long it held it', async () => {
     const root = mkdtempSync(join(tmpdir(), 'idx-freeze-log-'));
     const file = join(root, 'host.jsonl');
-    const watch = startLoopWatch(file, { blockedMs: 300, pollMs: 50 });
+    const watch = startLoopWatch(file, { blockedMs: 300, pollMs: 50, profile: false });
     await new Promise((r) => setTimeout(r, 400)); // the watch thread starts
     watch.call('usage.activity');
     watch.enter('usage.activity');
@@ -168,7 +168,7 @@ describe('a stall names itself, while it is still happening', () => {
   it('a stall in a timer (no call running) names the last call to start', async () => {
     const root = mkdtempSync(join(tmpdir(), 'idx-freeze-log2-'));
     const file = join(root, 'host.jsonl');
-    const watch = startLoopWatch(file, { blockedMs: 300, pollMs: 50 });
+    const watch = startLoopWatch(file, { blockedMs: 300, pollMs: 50, profile: false });
     await new Promise((r) => setTimeout(r, 400));
     watch.call('recall.folders');
     const until = Date.now() + 900;
