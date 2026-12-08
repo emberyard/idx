@@ -1,7 +1,8 @@
 import { Connection, originOfSocketUrl, pairOutcome, probeHost, socketUrlOf, type Negotiated, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_LINK } from '@idx/protocol/config-phone-link';
 import type { MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
-import { deviceSecurity } from './secure/device';
+import { deviceSecurity, relayRandom } from './secure/device';
+import { openRelaySocket, pairRelay } from '@idx/phone-relay/phone';
 import { linkInfoOf, pairSealed, sealedSocket, signStepUp, stepUpTargetOf } from '@idx/phone-relay/link';
 import { PHONE_COMPAT } from '@idx/protocol/config-compat';
 import { APP_IDENTITY, APP_VERSION } from './appInfo';
@@ -41,8 +42,8 @@ export function cancelPhoneLoads(): void {
 type RNWebSocket = new (url: string, protocols: string[] | undefined, options: { headers: Record<string, string> }) => WebSocketLike;
 
 /**
- * Already closed, and it never sends. A relay address is one of these: this app has no secure random
- * source, so it does not open that socket, and the device token is not offered to the relay.
+ * Already closed, and it never sends. A relay address is one of these when this phone cannot use it (no secure random source in this
+ * binary, or it was not paired through that relay): the device token is not offered to the relay.
  */
 function closedSocket(): WebSocketLike {
   const listeners = new Map<string, Set<(event: unknown) => void>>();
@@ -123,8 +124,10 @@ export function connect(h: PairedHost): PhoneConnection {
     if (ref.unpaired) return false;
     let sawHttp = false;
     let sealedOnly = false;
+    let sawRelay = false;
     for (const o of (conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h))) {
-      if (o.startsWith(PHONE_RELAY.originPrefix)) continue;
+      // The relay has no page to ask: it answers only inside the seal (an unpaired phone learns it there: `ref.unpaired`).
+      if (o.startsWith(PHONE_RELAY.originPrefix)) { sawRelay = sawRelay || h.relay !== undefined; continue; }
       if (sealedPlain(ref, o)) { sealedOnly = true; continue; }
       sawHttp = true;
       try {
@@ -135,12 +138,18 @@ export function connect(h: PairedHost): PhoneConnection {
         return r.status !== PHONE_REMOTE.http.unauthorized;
       } catch { /* this address is not reachable from here */ }
     }
-    if (!sawHttp && !sealedOnly) return false;
+    if (!sawHttp && !sealedOnly && !sawRelay) return false;
     if (sealedOnly) void strandedCheck(conn ? conn.addresses.map(originOfSocketUrl) : originsOf(h));
     throw new Error('unreachable');
   };
   conn = new PhoneConnection(originsOf(h).map(socketUrlOf), probe, (url) => {
-    if (isRelaySocket(url)) return closedSocket();
+    if (isRelaySocket(url)) {
+      // IDX-1685: the encrypted relay, only for a phone that paired through it (it holds the rotated secret) and only with a secure random source.
+      const random = relayRandom();
+      const psk = ref.host.relay?.psk;
+      if (!random || !psk) return closedSocket();
+      return openRelaySocket(originOfSocketUrl(url), { psk, token: ref.host.token, random, onUnpaired: () => { ref.unpaired = true; } }) ?? closedSocket();
+    }
     const origin = originOfSocketUrl(url);
     const sec = deviceSecurity();
     if (sec && sealedPlain(ref, origin)) {
@@ -272,10 +281,29 @@ async function pairInSeal(t: PairTarget, name: string, sec: NonNullable<ReturnTy
   }, ...(before ? { replaced: before.deviceId } : {}) };
 }
 
+/** IDX-1685: pairs through the relay; the code, the token and the rotated secret travel only inside the seal. */
+async function pairViaRelay(t: PairTarget, relay: NonNullable<PairTarget['relay']>, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | PairFailed> {
+  const random = relayRandom();
+  if (!random) return { ok: false, error: 'failed', detail: pairDetail('relay', 'no secure random source in this app', null, false) };
+  const r = await pairRelay({ relay, code: t.code }, { name, appVersion: APP_VERSION, protocol: PHONE_COMPAT.protocol, features: PHONE_COMPAT.features.map((f) => f.id), random, device: { ...deviceInfo() } });
+  if (!r.ok) {
+    const error = (['wrong', 'expired', 'limited', 'full'] as const).find((e) => e === r.error) ?? ('sealRefused' in r && r.sealRefused ? 'sealUsed' : 'macRefused' in r && r.macRefused ? 'qrClosed' : 'failed');
+    return { ok: false, error, detail: pairDetail('relay pairing', r.error, null, true) };
+  }
+  const addresses = keptAddresses(t.origin, r.addresses);
+  const id = r.findId && FIND_ID_RE.test(r.findId) ? r.findId : null;
+  const known = await loadHosts();
+  const before = known.find((h) => h.origin === t.origin);
+  return { ok: true, host: {
+    origin: t.origin, deviceId: r.deviceId, token: r.token, label: new URL(relay.socketUrl).host, pairedAt: Date.now(),
+    ...(addresses.length ? { addresses } : {}), relay: { psk: r.psk }, ...(id ? { find: { id } } : {}),
+  }, ...(before ? { replaced: before.deviceId } : {}) };
+}
+
 /** Pairs with the code from the QR (or typed). The reply's body carries the token; nothing is stored until it is in the Keychain. */
 export async function pair(t: PairTarget, name: string): Promise<{ ok: true; host: PairedHost; replaced?: string } | PairFailed> {
-  // A relay QR needs a secure random source this app does not have. Nothing is sent.
-  if (t.relay) return { ok: false, error: 'failed', detail: pairDetail('relay', 'not in this app', null, deviceSecurity() !== null) };
+  // IDX-1685: a relay QR pairs through the encrypted relay. A binary without a secure random source sends nothing.
+  if (t.relay) return pairViaRelay(t, t.relay, name);
   // IDX-1113: plain http is for the home network and Tailscale only. Nothing is sent (no code, no probe) to any other http address.
   if (addressProblem(t.origin) === 'plain') return { ok: false, error: 'plain' };
   const sec = deviceSecurity();

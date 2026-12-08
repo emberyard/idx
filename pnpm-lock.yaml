@@ -284,6 +284,9 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@idx/phone-core':
+        specifier: workspace:*
+        version: link:../../packages/phone-core
       '@types/better-sqlite3':
         specifier: 9.6.0
         version: 9.6.0
@@ -423,6 +426,9 @@ importers:
       '@idx/phone-core':
         specifier: workspace:*
         version: link:../../packages/phone-core
+      '@idx/phone-relay':
+        specifier: workspace:*
+        version: link:../../packages/phone-relay
       '@idx/protocol':
         specifier: workspace:*
         version: link:../../packages/protocol

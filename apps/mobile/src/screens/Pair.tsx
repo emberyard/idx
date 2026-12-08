@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, type T
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { WAY_COPY, normalizeTypedCode, pairTargetFromTyped, parsePairingUrl, type PairError, type PairTarget } from '@idx/phone-core';
 import { PHONE_REMOTE } from '@idx/protocol/config';
+import { relayRandom } from '../secure/device';
 import { PHONE_RELAY } from '@idx/protocol/config-phone-relay';
 import { PHONE_DEVICE, PHONE_NATIVE } from '@idx/protocol/config-phone-native';
 import { PHONE_COMPAT, featureSince } from '@idx/protocol/config-compat';
@@ -126,7 +127,7 @@ export function PairScreen() {
     setError(null);
     const r = await pair(t, P.defaultName);
     if (!r.ok) {
-      const text = t.relay && r.error === 'failed' ? PHONE_RELAY.copy.phoneUnavailable : ERRORS[r.error];
+      const text = t.relay && r.error === 'failed' && relayRandom() === null ? PHONE_RELAY.copy.phoneUnavailable : ERRORS[r.error];
       setError(problem(r.error, text, r.error === 'outdated' || r.error === 'appOutdated' ? t : undefined, r.detail));
       setBusy(false);
       handled.current = false;
