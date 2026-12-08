@@ -103,8 +103,11 @@ export class FileScan {
     await new Promise<void>((r) => { const t = setTimeout(r, ms); t.unref?.(); });
   }
 
+  /** IDX-1681: prepared once (a pass looks up thousands of files; compiling the statement each time was most of the cost of a skipped file). */
+  #cursorStmt: ReturnType<Db['prepare']> | null = null;
   #cursor(key: string): { size: number; mtime_ms: number; read_offset: number; head_sum: string | null } | undefined {
-    return this.d.db.prepare('SELECT size, mtime_ms, read_offset, head_sum FROM usage_file_cursor WHERE file_key = ?').get(key) as { size: number; mtime_ms: number; read_offset: number; head_sum: string | null } | undefined;
+    this.#cursorStmt ??= this.d.db.prepare('SELECT size, mtime_ms, read_offset, head_sum FROM usage_file_cursor WHERE file_key = ?');
+    return this.#cursorStmt.get(key) as { size: number; mtime_ms: number; read_offset: number; head_sum: string | null } | undefined;
   }
 
   async #pass(): Promise<ScanResult> {
@@ -117,7 +120,11 @@ export class FileScan {
     const busy = this.d.busy ?? defaultBusy;
     let reachedCap = false;
     let pending = 0;
+    // IDX-1681: a file that has not changed costs a hash and a lookup and used to cost no pause at all, so a long list was one unbroken stretch of the host's
+    // thread. The walk now gives the thread back after every `work.sliceMs`, like the reading does.
+    let sliceAt = Date.now();
     for (const f of files) {
+      if (Date.now() - sliceAt >= W.sliceMs) { await this.#pause(busy() ? W.busyPauseMs : W.pauseMs); sliceAt = Date.now(); }
       if (this.#stopped || !this.d.ledger.enabled()) { out.stopped = true; break; }
       const key = keyOf(f.path);
       const cur = this.#cursor(key);
