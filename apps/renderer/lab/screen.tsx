@@ -21,7 +21,7 @@ import { setUsagePanelOpen } from '../src/usage/usagePanel';
 import { usePrefs } from '../src/theme/prefs';
 import { buildPage, isPageScene, placeFor, prepLabStorage, type PageScene } from './seed';
 import { threadMessages } from './threadFixture';
-import { ACROSS_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, LOCAL_SCENES, MISSING_SCENES, missingProfiles, replyModelMessages, switchModels, switchProfiles, switchUsage } from './switchFixture';
+import { ACROSS_SCENES, MANY_SCENES, carriedPack, isSwitchScene, LOCAL_CURRENT, LOCAL_QUERY, LOCAL_SCENES, MISSING_SCENES, missingProfiles, replyModelMessages, switchModels, switchProfiles, switchUsage } from './switchFixture';
 import { CAPABILITIES_REVISION, CAPABILITIES_SEEN_KEY } from '@idx/protocol/config-default-on';
 import { usePaneStore } from '../src/panes/paneStore';
 import { useWorkOpen } from '../src/agentruns/agentsMemory';
@@ -69,6 +69,8 @@ export type LabScene =
   | 'model-search'
   | 'model-carry'
   | 'model-new'
+  | 'model-many'
+  | 'model-many-new'
   | 'missing-new'
   | 'missing-picker'
   | 'missing-capabilities'
@@ -393,6 +395,8 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
       pickerOnlyModels: scene === 'picker-settings' ? { cursor: ['composer', 'claude-sonnet', 'gpt-sol'] } : {},
     });
   }
+  // IDX-1657: a new chat on an agent with very many models starts from known stars and recent picks (invented ids of the many fixture).
+  if (scene === 'model-many-new') usePrefs.getState().update({ pinnedModels: ['nova/nova-3', 'default-claude-pin'], recentModelIds: ['quill/quill-2', 'nova/nova-3', 'opus', 'harbor/harbor-5'], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, defaultAccountByProject: { p1: 'opencode' } });
   useInAppGuide.setState({ open: scene === 'guide' });
   if (isPageScene(scene)) return buildPage(scene);
   const now = Date.now();
@@ -409,10 +413,11 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     : makeProfile({ id: 'personal', label: 'Personal', provider: 'claude', kind: 'claude-subscription' });
   const missing = MISSING_SCENES.includes(scene);
   const offChat = scene === 'off-chat';
-  const fresh = (missing && !offChat) || scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'dictation-new';
+  const fresh = (missing && !offChat) || scene === 'new-chat' || scene === 'claude-missing' || scene === 'agy-new' || scene === 'model-new' || scene === 'model-many-new' || scene === 'dictation-new';
   const sw = isSwitchScene(scene);
   const carried = scene === 'carried' || scene === 'carry-draft';
   const localNames = LOCAL_SCENES.includes(scene);
+  const many = MANY_SCENES.includes(scene);
   // ticket 897: a chat stopped at the 5-hour limit, with another Claude account and another agent to continue on, and the host's wait for the reset.
   const limitWait = scene === 'limit-wait';
   const limitProfiles = [profile, makeProfile({ id: 'work', label: 'Work', provider: 'claude', kind: 'claude-subscription' }), makeProfile({ id: 'gem', label: 'Gemini', provider: 'gemini', kind: 'gemini-google' })];
@@ -477,9 +482,10 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   ] : [];
   const session = makeSession({
     id: 's1', projectId: 'p1', profileId: 'personal', title: thread ? 'Step pictures jump and overlap in the running chat' : labDemo() ? 'Listing page: keep rows still' : 'Composer',
-    kind: offChat ? 'grok' as never : agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
+    kind: offChat ? 'grok' as never : scene === 'model-many' ? 'opencode' as never : agy || carried ? 'gemini' : codex ? 'codex' : 'claude',
     ...(offChat ? { profileId: 'grok', model: 'grok-code', title: 'Tidy the upload tests' } : {}),
     ...(carried ? { profileId: 'gemini', model: 'gemini-argon', title: 'Fix the flaky upload test (continued)' } : localNames ? { profileId: 'ollama', model: LOCAL_CURRENT, title: 'Try the local coder on the upload test' } : sw ? { profileId: 'work', model: scene === 'reply-model' ? 'fable' : 'sonnet', chatOptions: { effort: 'high' as never }, title: 'Fix the flaky upload test' } : {}),
+    ...(scene === 'model-many' ? { profileId: 'opencode', model: 'quill/quill-4', title: 'Tidy the upload tests' } : {}),
     permissionMode: scene === 'bypass' ? 'bypass' : 'accept-edits',
     status: running ? 'working' : 'idle',
     createdAt: now - CAPTURE_FIXTURE.hourMs,
@@ -587,14 +593,14 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const host = createFakeHost({
     'project.list': () => (sidebar || masterScene ? [project, project2] : demo ? Object.values(projects) : [project]),
     ...(missing ? { 'settings.get': () => ({ agentsOff: ['grok'], agentsOffMigrated: true }) as never } : {}),
-    'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : ownerLimits ? ownerLimitProfiles() : [profile]),
+    'profile.list': () => (missing ? missingProfiles() : sw ? switchProfiles(localNames, many) : limitWait ? limitProfiles : ownerLimits ? ownerLimitProfiles() : [profile]),
     ...(sw ? { 'context.pack': () => ({ chatId: 's1', text: carriedPack('s1'), chars: 9_200, budget: 64_000, entries: 0, turns: 7, omittedTurns: 3, transcriptPath: null }) } : {}),
     'limitResume.list': () => (limitWait ? [{ sessionId: 's1', projectId: 'p1', profileId: 'personal', kind: 'claude', at: limitAt, state: 'waiting' as const, source: 'auto' as const, tries: 0, since: now }] : []),
     // ticket 1268: the mic's tooltip names the engine the Mac would use.
     'voice.status': () => ({ ready: true, engine: 'local' as const, reason: null, maxSeconds: 300, maxBytes: 10_485_760, chunkBytes: 524_288 }),
     ...(scene === 'claude-missing' ? { 'claude.check': () => ({ found: false, signedIn: null, tried: Array.from({ length: 20 }, (_, i) => `/opt/tools/place-${i + 1}/bin/claude`), error: 'Claude not found' }) } : {}),
     'account.models': (p: { id: string }) => (sw || missing ? { models: switchModels(p.id), source: 'cli' as const } : { models: [{ value: 'claude-opus', displayName: 'Claude Opus', isDefault: true }], source: 'cli' as const }) as never,
-    ...(sw || missing ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : localNames ? 'ollama' : 'personal')) as never } : {}),
+    ...(sw || missing ? { 'session.models': (p: { sessionId?: string; profileId?: string }) => switchModels(p.profileId ?? (carried ? 'gemini' : localNames ? 'ollama' : many ? 'opencode' : 'personal')) as never } : {}),
     'window.list': () => [{
       id: 'w1', kind: 'project', bounds: { x: 0, y: 0, width: CAPTURE_FIXTURE.width, height: CAPTURE_FIXTURE.height },
       projectIds: winIds, activeProjectId: 'p1',
@@ -636,7 +642,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
   const store = createIdxStore('w1', {
     connection: 'open',
     projects,
-    profiles: missing ? missingProfiles() : sw ? switchProfiles(localNames) : limitWait ? limitProfiles : [profile, ...groups.profiles],
+    profiles: missing ? missingProfiles() : sw ? switchProfiles(localNames, many) : limitWait ? limitProfiles : [profile, ...groups.profiles],
     windowProjectIds: winIds,
     ...(groups.columns ? { columns: { p1: groups.columns } } : {}),
     activeProjectId: 'p1',
@@ -656,7 +662,7 @@ function build(scene: LabScene): { host: HostClient; store: IdxStore } {
     rightPanel: panes ? { open: true, tab: scene === 'panes-opened-empty' || scene === 'panes-opened-only' ? 'details' as const : isAgentsScene(scene) && !isInfoScene(scene) ? 'agents' as const : 'info' as const } : scene === 'turn-empty' || scene === 'changes' || scene === 'changes-one' ? { open: true, tab: 'diff' as const } : scene === 'reports' || scene === 'reports-empty' ? { open: true, tab: 'reports' as const } : { open: scene === 'files-code' || scene === 'files-binary', tab: 'files' as const },
     draft: scene === 'bypass'
       ? { model: null, mode: 'bypass', profileId: 'personal' }
-      : { model: localNames ? LOCAL_CURRENT : sw || missing ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: localNames ? 'ollama' : sw ? 'work' : 'personal' },
+      : { model: localNames ? LOCAL_CURRENT : scene === 'model-many-new' ? 'quill/quill-4' : sw || missing ? 'sonnet' : 'claude-opus', mode: 'ask', profileId: localNames ? 'ollama' : scene === 'model-many-new' ? 'opencode' : sw ? 'work' : 'personal' },
   });
   return { host, store };
 }
@@ -667,7 +673,7 @@ const READY_MS: Partial<Record<LabScene, number>> = {
   inbox: 700, 'home-master': 900, 'inbox-many': 900, 'inbox-empty': 700, archived: 700, 'projects-tiles': 800, 'projects-many': 600, 'whats-new': 700,
   'activity-limits': 900, 'activity-time': 900, 'activity-all': 900, 'activity-today': 800, 'activity-week': 800, 'activity-month': 800, 'activity-custom': 800, 'activity-empty': 800, 'activity-heavy': 900,
   'panes-details': 900, 'panes-details-total': 900, 'panes-info-work': 1400, 'panes-info-work-detail': 1400, 'panes-info-outputs': 1400, 'panes-info-usage': 1400, 'panes-info-context': 1400, 'panes-info-tools': 1400, 'panes-limits': 900, 'panes-two': 1100, 'panes-four': 1300, 'panes-tabs': 1100, 'panes-opened-empty': 1100, 'panes-opened-only': 1100, 'panes-tabs-narrow': 1100, 'panes-agents': 1400, 'panes-agents-run': 1400, 'panes-groups-2': 1400, 'panes-groups-3': 1500, 'panes-groups-4': 1600,
-  labs: 900, remove: 900, model: 1200, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
+  labs: 900, remove: 900, model: 1200, 'model-many': 2200, 'model-many-new': 1400, 'missing-picker': 1400, 'missing-new': 900, 'missing-capabilities': 1000, 'missing-notice': 1200, 'off-accounts': 1400, 'off-chat': 1200, 'off-capabilities': 1000, 'model-search': 1500, 'model-carry': 2000, 'model-new': 1200, 'model-local': 1600, 'model-local-search': 2000, 'model-local-typo': 2000, 'model-local-empty': 2000, 'model-across': 2200, 'model-across-empty': 1800, 'model-scope': 2200, 'picker-settings': 1600, 'chat-options': 900, age: 900, snooze: 700, 'hold-long': 900, 'hold-short': 900,
 };
 
 /** The capture harness seed, one scene at a time, on the real App. */
@@ -739,7 +745,7 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
       }, 100);
       return () => window.clearInterval(t);
     }
-    if (scene !== 'model' && scene !== 'usage' && scene !== 'model-search' && scene !== 'model-carry' && scene !== 'model-new' && scene !== 'missing-picker' && !LOCAL_SCENES.includes(scene)) return undefined;
+    if (scene !== 'model' && scene !== 'usage' && scene !== 'model-search' && scene !== 'model-carry' && scene !== 'model-new' && scene !== 'missing-picker' && !MANY_SCENES.includes(scene) && !LOCAL_SCENES.includes(scene)) return undefined;
     const sel = scene !== 'usage' ? '[data-picker="model"]' : '[data-testid="sidebar-usage"] button, [data-testid="thin-usage-bar"] button, [data-testid="usage-strip"] button, [data-testid="plan-usage"]';
     const id = window.setInterval(() => {
       const el = document.querySelector<HTMLElement>(sel);
@@ -755,6 +761,8 @@ export function LabScreen({ scene }: { scene: LabScene }): ReactNode {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(input, 'flash');
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }, 600);
+      // IDX-1657: a started chat on the big agent opens its whole list (providers, one open).
+      if (scene === 'model-many') window.setTimeout(() => document.querySelector<HTMLElement>('[data-switch-all]')?.click(), 600);
       // IDX-1370: the long-name scenes open the local account's whole list, then type their search.
       if (LOCAL_SCENES.includes(scene)) window.setTimeout(() => {
         if (!ACROSS_SCENES.includes(scene)) document.querySelector<HTMLElement>('[data-switch-all]')?.click();

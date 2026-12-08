@@ -2637,6 +2637,9 @@ export const TOP_BAR = {
    */
   panelToggles: ['info', 'files', 'browser', 'terminal'] as const,
   panelLabelsFrom: 900,
+  /** IDX-1655: a header narrower than this many px groups the four panel buttons into ONE Panels menu, so the title keeps its room (a 720 px window left "St… running chat"). */
+  panelGroupBelow: 760,
+  panelsMenu: 'Panels',
   /** IDX-1570: the chat's measured total (time) sits after the Chat | Terminal switch while the title row (the room the header leaves the title, switch and chip) is at least this wide in px; a narrower row drops it. */
   measuredFrom: 560,
   /**
@@ -4459,6 +4462,11 @@ export const RENDERER = {
   paletteMeasureMs: 60,
   settleAfterMs: 24 * 60 * 60 * 1000,
   toastDurationMs: 5000,
+  /** IDX-1655: a window shorter than this (px) is "short": the job line and Next step share one strip above the box. */
+  shortWindowPx: 600,
+  /** IDX-1655: toasts shown at once also follow the window height: (height - toastRoomPx) / toastEachPx, at least 1, never above toastMax (the rest wait and show as these go). */
+  toastRoomPx: 230,
+  toastEachPx: 130,
   /** ticket 387 (audit V1): most toasts shown at once per corner; a new one pushes the oldest (without an action first) out. */
   toastMax: 3,
   /** ticket 388 (audit V2): an error toast stays this long (others: toastDurationMs); hovering or focusing a toast holds it. */
@@ -10940,6 +10948,21 @@ export const CLI_LOADED = {
 } as const;
 
 /**
+ * IDX-1660: Claude's own notice "Claude can't use thinking from another organization" and IDX's own note after a Claude to Claude
+ * account switch. One calm row, never an error. `match` is tested on the text of an SDK informational message only (never on terminal
+ * screen text). The organization is not known to IDX, so the switch note says "may" through the confirm and states the fact here only
+ * as what the CLI does: the next reply rereads the chat.
+ */
+export const CROSS_ORG_NOTE = {
+  match: /thinking from another organi[sz]ation/i,
+  idPrefix: 'notice:xorg:',
+  title: 'Earlier thinking stays with the other account; the next reply rereads this chat.',
+  detail: 'Nothing is deleted. Switch back to that account to use the earlier thinking again. The next reply may be slower and use more tokens.',
+  /** Usage ledger feature id of the turn that rereads (kind `switch`). */
+  ledgerFeature: 'chat.account-reread',
+} as const;
+
+/**
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {
@@ -12171,6 +12194,16 @@ export const CLI_MARK = {
   fallbackDefault: 'claude' as AgentChoice,
   /** IDX-712: the chat header drops its mark below this row width (the title keeps its room; the composer's CLI chip still names it). */
   headerHideBelow: 420,
+} as const;
+
+/**
+ * IDX-1674: the words behind a company mark on a model or provider line. "OpenAI \u00b7 GPT-5.5"; a model whose company is not known
+ * is named alone (a neutral mark, never a guessed company). Agents that offer other companies' models (their own mark names the program).
+ */
+export const PROVIDER_MARK_COPY = {
+  label: (company: string | null, model: string | null): string => [company, model].filter((x): x is string => !!x).join(' \u00b7 '),
+  /** The agents whose lists hold other companies' models: their rows show the model's company, not the agent. */
+  multiCompanyAgents: ['opencode', 'cursor'] as readonly string[],
 } as const;
 
 /**
@@ -15112,6 +15145,8 @@ export const CHAT_TERMINAL = {
   accountSwitch: {
     busy: 'Wait until Claude has finished this reply (or stop it), then switch the account.',
     noTerminal: 'The terminal for this chat is not open. Open the chat in a terminal first.',
+    /** IDX-1675: the chat's conversation id is not a plain id, so its file is not copied and the account is not switched. */
+    badId: 'This chat\'s conversation id looks wrong, so the account was not switched. Start a new chat instead.',
   },
   cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
   name: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,
@@ -15937,8 +15972,9 @@ export const MODEL_SWITCHER = {
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
   menuMinPx: 440,
   menuMaxPx: 640,
+  /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
-  menuMaxVh: 50,
+  menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
   menuWidthPx: 480,
   /** Space the search, the agent chips and the padding take above the list. */
@@ -15949,8 +15985,8 @@ export const MODEL_SWITCHER = {
   rowChromePx: 112,
   /** Starred models shown above the current agent's models when the search is empty. */
   starredAcross: 3,
-  /** Ticket 1573: the effort panel beside the list (wide windows); under the list when the window is narrower than the menu plus this panel. */
-  effortPanelPx: 176,
+  /** IDX-1657: an agent with more models than this, once opened with "All N models", is listed by provider (Venice, OpenAI...), each provider one line that opens and closes in place. */
+  providerGroupMin: 30,
   /** Ticket 1573: the account menu's width. */
   accountMenuPx: 360,
   /** A row the keyboard is on opens to two lines when its name is at least this long (it may be cut on one line). */
@@ -16054,7 +16090,10 @@ export const MODEL_SWITCHER = {
     },
     /** Ticket 1573: the group of local models in the model list, the effort panel's title and its note. */
     localGroup: 'On this Mac',
-    effortPanel: { title: 'Effort', note: 'Shown only for models that take effort.', for: (model: string): string => model },
+    /** IDX-1657: a provider line in a long list ("Venice · 40 models"), its hover, and the name an agent's own models sit under. */
+    providerRow: (n: number): string => (n === 1 ? '1 model' : `${n} models`),
+    providerOpen: (name: string): string => `Show ${name} models`,
+    providerShut: (name: string): string => `Hide ${name} models`,
     settingsTitle: 'Model picker',
     settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
     settingsShow: 'Show in model picker',

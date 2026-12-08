@@ -102,14 +102,15 @@ describe('search every model, from every agent', () => {
     expect(await within(tray).findByText(new RegExp(C.scopeTyped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
   });
 
-  it('ticket 1573: an empty search opens on Starred (3 at most, from any agent), then every agent as a group; there is no Recent list', async () => {
+  it('ticket 1573: an empty search opens on Starred (3 at most, from any agent), then Recent (3 at most), then every agent as a group', async () => {
     usePrefs.getState().update({ pinnedModels: ['grok-5-heavy'], recentModelIds: ['gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
     const { tray } = await open();
     await waitFor(() => expect(within(tray).getByText(C.starredHeading)).toBeInTheDocument());
-    expect(within(tray).queryByText(C.recentHeading)).toBeNull();
     const heads = within(within(tray).getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(heads[0]).toBe(C.starredHeading);
-    expect(heads.slice(1).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']); // Cursor's price group is its own heading
+    expect(heads.slice(0, 2)).toEqual([C.starredHeading, C.recentHeading]); // IDX-1657: Recent sits under Starred, across agents
+    const recent = within(within(tray).getByRole('listbox')).getByRole('group', { name: C.recentHeading });
+    expect(within(recent).getAllByRole('option').map((o) => o.textContent ?? '')).toHaveLength(MODEL_SWITCHER.recentAcross);
+    expect(heads.slice(2).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']); // Cursor's price group is its own heading
     const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
     expect(names[0]).toContain('grok-5-heavy');
     expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true);

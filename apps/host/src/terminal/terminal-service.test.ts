@@ -54,6 +54,24 @@ describe('TerminalService', () => {
     events = []
   })
 
+  it('IDX-1675: the person\'s open input line is tracked from their own keystrokes: `!rm` is open, Enter or Ctrl-U closes it, IDX typing never counts', async () => {
+    const svc = make(); await svc.open(params)
+    expect(svc.lineOpen('t1')).toBe(false)
+    svc.write('t1', '!rm')
+    expect(svc.lineOpen('t1')).toBe(true)
+    svc.write('t1', '\x1b[I') // a focus report is not typing
+    expect(svc.lineOpen('t1')).toBe(true)
+    svc.write('t1', '\r')
+    expect(svc.lineOpen('t1')).toBe(false)
+    svc.write('t1', 'ab'); svc.write('t1', '\x15')
+    expect(svc.lineOpen('t1')).toBe(false)
+    svc.writeAgent('t1', 'phone text')
+    expect(svc.lineOpen('t1')).toBe(false)
+    await new Promise((r) => setTimeout(r, 30))
+    svc.close('t1')
+    events = []
+  })
+
   it('IDX-1446: agentTabs lists the open tabs that run a Claude terminal chat or a handoff, not plain shells or closed tabs', async () => {
     const svc = make()
     await svc.open({ ...params, terminalId: 'shell' })

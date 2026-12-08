@@ -29,7 +29,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -92,7 +92,7 @@ import { parseSearchQuery, type ChatSearchIndex } from '../search/chat-search-in
 import { ChatRecapReader } from '../recap/chat-recap.js';
 import { SharedResult } from '../recap/merged-cache.js';
 import { ChatResultReader } from '../recap/chat-result.js';
-import { findTranscriptDir, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
+import { findTranscriptDir, isInsideDir, isPlainSessionId, scopedSessionFns, transcriptFilePath } from './transcript-file.js';
 import type { ChatRecap, ChatResult, ChatResultsParams, ChatSuggestion, MergedChat, SuggestParams } from '@idx/protocol/schemas';
 import { isRealReply, SessionStore, type OutboxEntry, type SessionPatch } from './session-store.js';
 import { ShellRuns, shellContextText } from './shell-runs.js';
@@ -324,6 +324,8 @@ export interface HandoffTerminals {
   /** IDX-1662: the program turned on bracketed paste; ms since a person last typed in the tab; IDX's own typing (never counts as a person). */
   acceptsPaste?(terminalId: string): boolean;
   quietMs?(terminalId: string): number;
+  /** IDX-1675: a person has a half-typed line open in the tab (from the keystrokes the host relayed, never the screen). */
+  lineOpen?(terminalId: string): boolean;
   writeAgent?(terminalId: string, data: string): void;
 }
 
@@ -1600,6 +1602,8 @@ export class SessionService {
     // Just typed: the CLI's own 'working' hook may not have arrived yet; a second message waits for it (or for the settle time).
     const left = (this.terminalTypedAt.get(session.id) ?? -Infinity) + CHAT_SYNC.phoneTerminal.settleMs - this.deps.now();
     if (left > 0) { this.scheduleTerminalDelivery(session.id, left); return false; }
+    // IDX-1675: a half-typed line is open (a person's keys, since their last Enter / Ctrl-C / Ctrl-U): held however long it has been quiet, and checked again later.
+    if (this.terminals?.lineOpen?.(terminalId)) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs); return false; }
     // A person typed in this tab a moment ago: their line may be open. Held; checked again when the quiet time is over. IDX never clears their line.
     const quiet = this.terminals?.quietMs?.(terminalId) ?? Infinity;
     if (quiet < CHAT_SYNC.phoneTerminal.quietMs) { this.scheduleTerminalDelivery(session.id, CHAT_SYNC.phoneTerminal.quietMs - quiet); return false; }
@@ -1641,9 +1645,9 @@ export class SessionService {
     if (this.terminalTyping.has(id)) return;
     const s = this.store.getSession(id);
     const tid = s?.handoff?.terminalId;
-    if (!s || !tid || s.kind !== 'claude' || !this.terminalIdle(s, tid)) return;
+    if (!s || !tid || s.kind !== 'claude') return;
     const next = this.store.outboxQueued(id, 'host').find((e) => e.reason === CHAT_SYNC.phoneTerminal.queueMark);
-    if (!next) return;
+    if (!next || !this.terminalIdle(s, tid)) return;
     const facts = this.terminalFacts(id);
     const why = facts ? terminalSendRefusal(next.text, facts) : null;
     if (why || (this.terminals?.acceptsPaste && !this.terminals.acceptsPaste(tid))) { // the mode or the screen changed while it waited: back to the message box, with the reason
@@ -2505,6 +2509,16 @@ export class SessionService {
         parts: [{ type: 'notice', kind: 'info', title, ...(session.model !== undefined && !isAgentDefault(session.model) ? { switchedModel: session.model } : {}), ...(last.model ? { switchedFrom: last.model } : {}) }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      // IDX-1660: a move between two Claude accounts: the next reply rereads the chat. One calm row, and a ledger mark so the cost of the switch can be told apart.
+      const fromProfile = accountMoved && last.profileId ? this.deps.profiles.list().find((p) => p.id === last.profileId) : undefined;
+      if (session.kind === 'claude' && fromProfile?.provider === 'claude' && this.deps.profiles.get(session.profileId).provider === 'claude') {
+        const note: Message = {
+          id: `${CROSS_ORG_NOTE.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
+          parts: [{ type: 'notice', kind: 'info', title: CROSS_ORG_NOTE.title, detail: CROSS_ORG_NOTE.detail, tone: 'info' }],
+        };
+        this.emit(id, { type: 'message', message: this.store.upsertMessage(note) });
+        this.deps.usage?.recordEvent('switch', CROSS_ORG_NOTE.ledgerFeature, { sessionId: id, projectId: session.projectId, cli: session.kind });
+      }
     } catch (err) {
       this.deps.log(`session ${id}: switch notice failed`, err);
     }
@@ -2902,6 +2916,10 @@ export class SessionService {
     const tid = session.handoff?.terminalId;
     if (!tid || !this.terminals?.relaunch || !this.terminals.has(tid)) throw conflict(CHAT_TERMINAL.accountSwitch.noTerminal);
     const cwd = this.cwdFor(session);
+    if (session.providerSessionId && !isPlainSessionId(session.providerSessionId)) {
+      this.deps.log(`session ${id}: account switch refused: the conversation id is not a plain id`);
+      throw conflict(CHAT_TERMINAL.accountSwitch.badId);
+    }
     if (session.providerSessionId) {
       const dirs = await this.claudeConfigDirs(session);
       const from = findTranscriptDir(dirs, cwd, session.providerSessionId);
@@ -2913,6 +2931,10 @@ export class SessionService {
       to ||= join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir);
       if (from && from !== to) {
         const dest = transcriptFilePath(to, cwd, session.providerSessionId);
+        if (!isInsideDir(to, dest)) {
+          this.deps.log(`session ${id}: account switch refused: the copy would land outside the account folder`);
+          throw conflict(CHAT_TERMINAL.accountSwitch.badId);
+        }
         if (!existsSync(dest)) {
           mkdirSync(dirname(dest), { recursive: true });
           copyFileSync(transcriptFilePath(from, cwd, session.providerSessionId), dest);

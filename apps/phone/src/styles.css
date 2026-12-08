@@ -74,7 +74,7 @@ a { color: inherit; text-decoration: none; }
   box-shadow: 0 calc(var(--s) * 2) calc(var(--s) * 3) calc(var(--s) * -2) color-mix(in srgb, var(--idx-foreground) 18%, transparent);
 }
 .bar-title { flex: 1; min-width: 0; }
-.bar-title h1 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-title h1 { margin: 0; font-size: var(--idx-ios-headline); line-height: var(--idx-ios-leading-headline); font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
 .bar-title p { margin: 0; font-size: var(--idx-ios-footnote); line-height: var(--idx-ios-leading-footnote); color: var(--idx-muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-title-center { text-align: center; }
 /* A sheet-style bar (Cancel · title · nothing): the title stays centred and whole. */
@@ -392,7 +392,7 @@ a { color: inherit; text-decoration: none; }
 .question legend { font-weight: 600; margin-bottom: calc(var(--s) * 2); padding: 0; }
 .choices { display: flex; flex-direction: column; gap: calc(var(--s) * 2); }
 .actions { display: flex; flex-wrap: wrap; gap: calc(var(--s) * 2.5); }
-.actions .btn { flex: 1 1 calc(var(--s) * 30); min-height: var(--idx-ios-button); }
+.actions .btn { flex: 1 1 calc(var(--s) * 30); min-width: max-content; white-space: nowrap; min-height: var(--idx-ios-button); }
 .actions .btn-quiet.btn-wide { flex-basis: var(--full); min-height: var(--touch); }
 .undo { display: flex; align-items: center; gap: calc(var(--s) * 3); padding: calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 1) calc(var(--s) * 4); border-radius: var(--idx-radius-xl); background: var(--idx-muted); color: var(--idx-foreground); font-size: var(--idx-ios-subhead); }
 .undo span { flex: 1; }
@@ -909,12 +909,11 @@ b, strong, .rich strong { font-weight: 600; }
 .composer-bar .composer-stop { padding: 0 calc(var(--s) * 3); }
 /* The round buttons and Stop never squeeze: only what the chat runs on gives way. */
 .composer-bar > :not(.composer-runs) { flex-shrink: 0; }
-/* On a narrow phone (320-360) what the chat runs on takes its own row under the field, so no chip or button is ever cut. */
+/* IDX-1592: at 320 the chips share the tool row with + / mic / Send (no second row); only the model name gives way, the mode never. */
 .composer-box { container-type: inline-size; }
 @container (max-width: 340px) {
-  .composer-bar { flex-wrap: wrap; row-gap: 0; }
-  .composer-runs { order: -1; flex: 1 1 100%; padding-left: calc(var(--s) * 1); }
-  .composer-add { margin-right: auto; }
+  .composer-runs .mode-inline:first-child { flex: 0 1 auto; min-width: calc(var(--s) * 8); }
+  .composer-bar { gap: 0; }
 }
 /* IDX-1256: a voice note is a state of the message box, not a second box. The lane covers the box at the same size (nothing jumps):
    Cancel at the left, the dot, timer and level in the middle, Done where Send sits. */
@@ -1087,3 +1086,14 @@ b, strong, .rich strong { font-weight: 600; }
 .screen-form-split .form { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: var(--gap); }
 .screen-form-split .dock { position: static; flex: none; }
 .split-main .screen-form-split { flex: 1; height: auto; min-height: 0; }
+
+/* IDX-1592: a phone on its side while a request waits: the title row shrinks to a slim strip with Back only (a Home Screen app has no browser back), and Deny / Allow stay on a bar
+   at the bottom edge whatever the card's text length. Back returns when the request is answered. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .screen-chat[data-asking] > .bar { height: calc(var(--s) * 8); padding-top: 0; padding-bottom: 0; box-shadow: none; border-bottom: 0; }
+  .screen-chat[data-asking] > .bar > :not(.bar-back) { display: none; }
+  .screen-chat[data-asking] > .bar .bar-back { margin-block: calc(var(--s) * -1.5); }
+  .screen-chat[data-asking] .dock-card { min-height: 0; flex: 1 1 auto; overflow: hidden; padding-top: calc(var(--s) * 1); }
+  .screen-chat[data-asking] .dock-card .card { max-height: 100%; min-height: 0; }
+  .screen-chat[data-asking] .dock-card .card > .actions, .screen-chat[data-asking] .dock-card .card > .actions-row { position: sticky; bottom: 0; background: var(--idx-card); padding-top: calc(var(--s) * 2); z-index: 1; }
+}

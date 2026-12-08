@@ -22,7 +22,7 @@ import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { useV2 } from '../v2';
 import { MacBanner, useMacOnly } from '../parts/MacOnly';
-import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, useCliName, when } from '../parts/ui';
+import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, ModelMark, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
 import { useLeaving } from '../leaving';
@@ -394,6 +394,7 @@ export function ChatScreen({ id }: { id: string }) {
   };
   return (
     <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}
+      {...(pending.length > 0 && !replyOpen ? { 'data-asking': '' } : {})}
       {...(keyboardHeight !== null ? { 'data-keyboard': '', style: { '--idx-vv-height': `${keyboardHeight}px` } as React.CSSProperties } : {})}>
       <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
         <>
@@ -509,6 +510,7 @@ export function ChatScreen({ id }: { id: string }) {
                 {/* IDX-1529: the model of a started chat is shown, not offered: `session.setModel` is not on the phone's list, so a picker here
                     was always refused by the Mac. Change it on the Mac. */}
                 <span className="mode-inline" data-kit="chip" data-variant="value" data-testid="model-button" aria-label={`${PHONE_REMOTE.v2.newChat.model}: ${shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}`}>
+                  <ModelMark session={session} />
                   {shortModel(session.model) ?? PHONE_NATIVE.chat.modelFallback}
                 </span>
                 <Chip inline variant="value" data-testid="mode-button" aria-expanded={picking} aria-label={`${A.changeMode}: ${permissionModeInfo((session.permissionMode ?? 'ask') as PermissionModeId).label}`} onClick={() => setPicking((v) => !v)}>

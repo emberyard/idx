@@ -312,6 +312,23 @@
         ]
       ],
       "tests": []
+    },
+    {
+      "name": "journeys",
+      "why": "IDX-1635: fakes print only sentences the real CLI printed; chat<->terminal handoff, a Claude terminal launch on the chat's own account and a model-only cap run through the real host services",
+      "paths": [
+        "apps/host/src/terminal/",
+        "apps/host/src/sessions/",
+        "packages/protocol/src/config-limit-continue.ts",
+        "packages/protocol/fixtures/real-cli/",
+        "apps/host/test/journeys/"
+      ],
+      "tests": [
+        "packages/protocol/test/real-shapes.test.ts",
+        "apps/host/test/journeys/limit-real-lines.journey.test.ts",
+        "apps/host/test/journeys/handoff-interleavings.journey.test.ts",
+        "apps/host/test/journeys/terminal-launch.journey.test.ts"
+      ]
     }
   ],
   "always": {
