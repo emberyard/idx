@@ -43,7 +43,7 @@ export function StopErrorCard({ sessionId, message, extra }: { sessionId: string
   const store = useIdxStore();
   const sa = useSessionActions();
   const lastPromptId = useIdx((s) => (s.messages[sessionId] ?? EMPTY_MESSAGES).findLast((m) => m.role === 'user')?.id ?? null);
-  // IDX-1688: an account that sends its requests through a gateway names it when the connection fails.
+  // ticket 1688: an account that sends its requests through a gateway names it when the connection fails.
   const gatewayHost = useIdx((st) => {
     const g = st.profiles.find((p) => p.id === st.sessions[sessionId]?.profileId)?.config?.gatewayUrl;
     if (!g) return undefined;

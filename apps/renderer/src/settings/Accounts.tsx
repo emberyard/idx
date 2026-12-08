@@ -185,7 +185,7 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
   );
 }
 
-/** IDX-1688: "Check" for a gateway address: one request with nothing sent along; says Reachable or Not reachable. */
+/** ticket 1688: "Check" for a gateway address: one request with nothing sent along; says Reachable or Not reachable. */
 function GatewayCheck({ url }: { url: string }) {
   const client = useClient();
   const [state, setState] = useState<{ busy: boolean; ok?: boolean; text?: string }>({ busy: false });
