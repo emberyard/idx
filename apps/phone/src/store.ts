@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { attentionLoad, needsYou as coreNeedsYou, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
+import { attentionLoad, needsYou as coreNeedsYou, splitSnoozed, type NeedsYouFacts, type NeedsYouRow } from '@idx/phone-core';
 import { URGENT_ATTENTION_KINDS, type BypassFacts } from '@idx/protocol/config';
 import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { Attention, ChatResult, Message, Permission, Profile, Project, Session, SessionEvent, Snooze, LimitResume } from '@idx/protocol/schemas';
@@ -322,22 +322,7 @@ export function badgeCount(s: Pick<PhoneState, 'attention' | 'sessions' | 'proje
   return attentionLoad(s, facts).count + unreadIds(s).size;
 }
 
-/**
- * IDX-698: the snoozed chats, split off a list of chats. A chat that needs you is never snoozed here (Needs you always overrides snooze),
- * the same rule as the Mac. Returns the chats still listed and the snoozed ones (soonest wake first; "until it replies" last).
- */
-export function splitSnoozed(chats: readonly Session[], s: Pick<PhoneState, 'snoozes' | 'attention'>): { listed: Session[]; snoozed: Array<{ chat: Session; snooze: Snooze }> } {
-  const by = new Map(s.snoozes.map((x) => [x.sessionId, x]));
-  const needs = new Set(s.attention.filter((a) => urgent.has(a.kind)).map((a) => a.sessionId));
-  const listed: Session[] = [];
-  const snoozed: Array<{ chat: Session; snooze: Snooze }> = [];
-  for (const c of chats) {
-    const z = by.get(c.id);
-    if (z && !needs.has(c.id) && c.status !== 'needs_you' && c.status !== 'error') snoozed.push({ chat: c, snooze: z }); else listed.push(c);
-  }
-  snoozed.sort((a, b) => (a.snooze.wakeAt ?? Infinity) - (b.snooze.wakeAt ?? Infinity));
-  return { listed, snoozed };
-}
+export { splitSnoozed };
 
 /**
  * IDX-674 P0: the catch-up rows to show: answers that finished while you were away, minus chats that need you now (Needs you is the
