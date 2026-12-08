@@ -480,6 +480,8 @@ export const NIGHTLY_CHANNEL = {
     changesLabel: 'Changed since the previous Nightly',
     noChanges: 'No list of changes for this build.',
     updateNow: 'Update now',
+    /** IDX-1636: shown on the update card when Restart cannot start the update script. */
+    applyNoScript: 'The update script could not start: this build has no update script. Open the app from its folder, then try again.',
     updateReady: 'Update ready',
     updateReadyHelp: 'A newer Nightly is built. It installs and reopens Nightly.',
     checkNow: 'Check for updates',

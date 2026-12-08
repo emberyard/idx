@@ -1,5 +1,5 @@
 import type { ABOUT, CHAT_STOP, PanelMenuCommand, ProjectMenuCommand, WHATS_NEW, BrowserLoadErrorKind, BrowserThrottleId, ChatMenuCommand, EditorChoice, EditorId, ShortcutMenuCommand } from '@idx/protocol/config';
-import type { DATA_REMOVAL, DOCK_MENU } from '@idx/protocol/config-desktop';
+import type { DATA_REMOVAL, DOCK_MENU, UPDATE_RESTART_SHEET } from '@idx/protocol/config-desktop';
 import type { GUIDE } from '@idx/protocol/config-guide';
 import type { TILES } from '@idx/protocol/config-tiles';
 import type { NightlyAction, NightlyInfo, PermissionStatus } from '@idx/protocol/config';
@@ -168,7 +168,7 @@ export interface BrowserUiRequest { projectId: string; tabId: string; action: 'f
 export type ProjectSlot = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 /** Native menu → renderer commands: one per `SHORTCUTS` row with a `command` (config.ts), plus the project slots. */
 export type TileMenuCommand = (typeof TILES.commands)[keyof typeof TILES.commands];
-export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | `select-project-${ProjectSlot}` | `select-session-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
+export type MenuCommand = ShortcutMenuCommand | ChatMenuCommand | `select-project-${ProjectSlot}` | `select-session-${ProjectSlot}` | (typeof ABOUT)['menuCommand'] | (typeof WHATS_NEW)['menuCommand'] | (typeof DATA_REMOVAL)['menuCommand'] | (typeof OBSERVABILITY)['menuCommand'] | (typeof DOCK_MENU)['yantraCommand'] | (typeof UPDATE_RESTART_SHEET)['menuCommand'] | (typeof CHAT_STOP)['closing']['menuCommand'] | (typeof GUIDE)['menuCommand'] | ProjectMenuCommand | PanelMenuCommand | TileMenuCommand;
 
 /** IDX-67: what main knows for Settings ▸ Diagnostics (the host's own half comes over RPC `diagnostics.info`). */
 export interface MainDiagnostics {
