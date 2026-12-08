@@ -47,8 +47,8 @@ describe('the model panel floats', () => {
     const w = Number(box.getAttribute('data-menu-width'));
     expect(w).toBeGreaterThanOrEqual(MODEL_SWITCHER.menuMinPx);
     expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
-    // ticket 1573: the effort panel sits beside the list in a wide window, so the box is the menu plus that panel.
-    expect(box.getAttribute('style')).toContain(`${w + MODEL_SWITCHER.effortPanelPx}px`);
+    // IDX-1657: one column always; the effort choice is one line under the list, so the box is the menu width.
+    expect(box.getAttribute('style')).toContain(`${w}px`);
     expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 50]);
     expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
     // One column: no account rail; the agents are a row of marks under the search.
@@ -80,35 +80,20 @@ describe('the model panel floats', () => {
     expect(within(tray).getByRole('option', { name: /^Fam A 5\.5/ }).querySelector(`[aria-label="${MODEL_SWITCHER.copy.current}"]`)).not.toBeNull();
   });
 
-  it('ticket 1573: the effort panel is beside the list, for the highlighted model; a model with none shows only the note', async () => {
+  it('IDX-1657: the effort choice is one line under the list, beside the name of the highlighted model; a model with none shows no empty pane', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
-    const panel = tray.querySelector('[data-effort-panel]') as HTMLElement;
-    expect(panel.tagName).toBe('ASIDE');
-    expect(panel.parentElement!.firstElementChild!.contains(tray.querySelector('[data-model-scroll]'))).toBe(true); // the list is the first column
-    const effort = within(panel).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
+    const under = tray.querySelector('[data-switch-options]') as HTMLElement;
+    expect(under.tagName).toBe('DIV');
+    expect(tray.querySelector('aside')).toBeNull();
+    expect(under.compareDocumentPosition(tray.querySelector('[data-model-scroll]') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // the list comes first
+    const effort = within(under).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort });
     expect(within(effort).getAllByRole('radio').map((b) => b.textContent)).toEqual(['Low', 'Medium', 'High', 'Extra high', 'Max']);
     expect(within(effort).getByRole('radio', { name: 'Medium' })).toHaveAttribute('aria-checked', 'true');
-    expect(panel.querySelector('[data-effort-model]')!.textContent).toBe('Fam A 5.5');
+    expect(under.querySelector('[data-effort-model]')!.textContent).toBe('Fam A 5.5');
     await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
-    expect(within(tray).queryByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeNull(); // follows the highlighted model; this one takes no effort
-    expect(tray.querySelector('[data-effort-panel]')!.textContent).toContain(MODEL_SWITCHER.copy.effortPanel.note);
-  });
-
-  it('ticket 1573: in a window too narrow for both, the effort levels sit under the list and only for a model that takes effort', async () => {
-    const was = window.innerWidth;
-    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
-    try {
-      const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
-      const tray = await openModelTray(user);
-      const under = tray.querySelector('[data-switch-options]') as HTMLElement;
-      expect(under.tagName).toBe('DIV');
-      expect(tray.querySelector('aside')).toBeNull();
-      expect(within(under).getByRole('radiogroup', { name: MODEL_SWITCHER.copy.effort })).toBeInTheDocument();
-      expect(under.compareDocumentPosition(tray.querySelector('[data-model-scroll]') as HTMLElement) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // the list comes first
-      await user.hover(within(tray).getByRole('option', { name: /Fam H 5\.5/ }));
-      expect(tray.querySelector('[data-switch-options]')).toBeNull();
-    } finally { Object.defineProperty(window, 'innerWidth', { configurable: true, value: was }); }
+    expect(tray.querySelector('[data-switch-options]')).toBeNull(); // this one takes no effort: nothing is drawn
+    expect(tray.querySelector('[data-effort-panel]')).toBeNull();
   });
 
   it('ticket 1388: picking another model keeps the menu open and moves the tick; a click on the model in use closes', async () => {

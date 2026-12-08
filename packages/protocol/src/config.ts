@@ -15949,8 +15949,8 @@ export const MODEL_SWITCHER = {
   rowChromePx: 112,
   /** Starred models shown above the current agent's models when the search is empty. */
   starredAcross: 3,
-  /** Ticket 1573: the effort panel beside the list (wide windows); under the list when the window is narrower than the menu plus this panel. */
-  effortPanelPx: 176,
+  /** IDX-1657: an agent with more models than this, once opened with "All N models", is listed by provider (Venice, OpenAI...), each provider one line that opens and closes in place. */
+  providerGroupMin: 30,
   /** Ticket 1573: the account menu's width. */
   accountMenuPx: 360,
   /** A row the keyboard is on opens to two lines when its name is at least this long (it may be cut on one line). */
@@ -16054,7 +16054,10 @@ export const MODEL_SWITCHER = {
     },
     /** Ticket 1573: the group of local models in the model list, the effort panel's title and its note. */
     localGroup: 'On this Mac',
-    effortPanel: { title: 'Effort', note: 'Shown only for models that take effort.', for: (model: string): string => model },
+    /** IDX-1657: a provider line in a long list ("Venice · 40 models"), its hover, and the name an agent's own models sit under. */
+    providerRow: (n: number): string => (n === 1 ? '1 model' : `${n} models`),
+    providerOpen: (name: string): string => `Show ${name} models`,
+    providerShut: (name: string): string => `Hide ${name} models`,
     settingsTitle: 'Model picker',
     settingsHelp: 'Choose which agents and accounts the model picker lists. Hide in the picker changes the same switches.',
     settingsShow: 'Show in model picker',

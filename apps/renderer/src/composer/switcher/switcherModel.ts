@@ -135,6 +135,8 @@ export interface PickRow {
   mark?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
+  /** IDX-1657: a provider line of a long list (not a model): picking it opens or closes the provider's models. */
+  header?: { provider: string; count: number; open: boolean };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean }
 
@@ -241,6 +243,60 @@ export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>
       const row = byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto);
       if (row && !out.some((o) => o.key === row.key)) out.push(row);
     }
+  }
+  return out;
+}
+
+/**
+ * IDX-1657: recently used models across agents, newest first, each under the account in front for its agent (like favourites). Starred models
+ * and the keys in `skip` are left out (they are drawn above), and at most `max` are kept.
+ */
+export function recentRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], recent: readonly string[], currentAccountId: string | null, skip: ReadonlySet<string>, max: number): PickRow[] {
+  const out: PickRow[] = [];
+  for (const id of recent) {
+    for (const g of groups) {
+      const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
+      const row = acc ? byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto) : undefined;
+      if (row && !skip.has(row.key) && !out.some((o) => o.key === row.key)) out.push(row);
+    }
+    if (out.length >= max) break;
+  }
+  return out.slice(0, max);
+}
+
+/**
+ * IDX-1657: the provider of a model of an agent that names it in the model's name ("Venice/DeepSeek V4.1" or the id "venice/deepseek-v4"), with the
+ * name that is left. The agent's own prefix ("OpenCode/Beam Free") is the agent, not a provider, and is left as the agent's own models.
+ */
+export function providerSplit(row: Pick<PickRow, 'label' | 'value' | 'cliName'>): { provider: string; name: string } | null {
+  const m = /^([^/]{1,40}?)\s*\/\s*(.+)$/.exec(row.label) ?? /^([^/]{1,40}?)\/(.+)$/.exec(row.value);
+  if (!m) return null;
+  const provider = m[1]!.trim();
+  return provider === '' ? null : { provider, name: m[2]!.trim() };
+}
+
+/**
+ * IDX-1657: one agent's rows by provider (a long list such as OpenCode's: provider, then model). Each provider is a header row followed by its models
+ * when `isOpen(provider)`; models with no provider sit first under the agent's own name, then the provider `first` (the one holding the model in use), then the rest A to Z. Fewer than two providers, or no more models than `min`,
+ * returns the rows as they are (null), so a short list never grows a layer.
+ */
+export function providerRows(rows: readonly PickRow[], agentKey: string, agentName: string, accountId: string, min: number, isOpen: (provider: string) => boolean, first: string | null = null): PickRow[] | null {
+  const models = rows.filter((r) => !r.auto);
+  if (models.length <= min) return null;
+  const by = new Map<string, PickRow[]>();
+  for (const r of models) {
+    const p = providerSplit(r)?.provider ?? agentName;
+    by.set(p, [...(by.get(p) ?? []), r]);
+  }
+  if (by.size < 2) return null;
+  const out: PickRow[] = rows.filter((r) => r.auto);
+  const head = (provider: string, list: PickRow[], open: boolean): PickRow => ({
+    key: `provider:${agentKey}:${provider}`, accountId, agent: list[0]!.agent, cliName: list[0]!.cliName, accountLabel: list[0]!.accountLabel, value: '', label: provider,
+    tags: [], auto: false, custom: false, billed: false, header: { provider, count: list.length, open },
+  });
+  for (const [provider, list] of [...by].sort((a, b) => (a[0] === agentName ? -1 : b[0] === agentName ? 1 : a[0] === first ? -1 : b[0] === first ? 1 : a[0].localeCompare(b[0])))) {
+    const open = isOpen(provider);
+    out.push(head(provider, list, open), ...(open ? list : []));
   }
   return out;
 }
