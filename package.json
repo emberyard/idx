@@ -144,6 +144,7 @@
     "live:permissions": "node scripts/live/permissions-test.mjs",
     "live:sendnow": "node --no-warnings scripts/live/sendnow-check.mjs",
     "live:firstopen": "node --no-warnings scripts/live/chat-first-open.mjs",
+    "live:firstopensteps": "node --no-warnings scripts/live/first-open-steps.mjs",
     "live:latency": "node --no-warnings scripts/live/send-latency-check.mjs",
     "live:links": "node --no-warnings scripts/live/links-check.mjs",
     "live:pagescope": "node --no-warnings scripts/live/local-page-scope-check.mjs",

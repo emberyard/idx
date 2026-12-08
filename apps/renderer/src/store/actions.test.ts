@@ -455,6 +455,24 @@ describe('actions', () => {
     expect(store.getState().activeSessionByProject.p2).toBe('newest');
     expect(host.calls).toContainEqual({ method: 'project.open', params: { projectId: 'p2' } });
   });
+  it('IDX-1572: a chat of a loaded project is selected and its messages asked for before project.open answers', async () => {
+    const { host, store, actions } = setup('idle');
+    store.setState((s) => ({
+      projects: { ...s.projects, p2: makeProject({ id: 'p2', kind: 'repo' }) },
+      windowProjectIds: ['p1', 'p2'],
+      sessions: { s2: makeSession({ id: 's2', projectId: 'p2' }) },
+      sessionsLoad: { p2: { status: 'ready', error: null } },
+    }));
+    let answer: (() => void) | null = null;
+    host.handlers['project.open'] = () => new Promise<void>((resolve) => { answer = () => resolve(); });
+    const pending = actions.openChat('p2', 's2');
+    for (let i = 0; i < 10 && !answer; i++) await Promise.resolve();
+    expect(typeof answer).toBe('function'); // project.open is still waiting ...
+    expect(store.getState().activeSessionByProject.p2).toBe('s2'); // ... and the chat is already in front
+    expect(host.calls.some((c) => c.method === 'session.messages')).toBe(true); // ... and its messages are already asked for
+    answer!();
+    await pending;
+  });
   it('ticket 108: keeping the quick chat in front gives it a strip tab; one kept from the sidebar is listed under Projects (no tab pulled in)', async () => {
     const { host, store, actions } = setup(null);
     store.setState((s) => ({ projects: { ...s.projects, c2: makeProject({ id: 'c2', kind: 'sandbox' }), c3: makeProject({ id: 'c3', kind: 'sandbox' }) } }));

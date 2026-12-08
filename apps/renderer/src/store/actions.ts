@@ -1651,6 +1651,14 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         const r = await preload().openPlace(projectId, { ...(sessionId ? { sessionId } : {}), ...(mode && mode !== 'default' ? { mode } : {}) });
         if (!r.here) return;
       }
+      // IDX-1572: a chat of a project this window already holds is selected AT ONCE (its messages are asked for now), while the host
+      // records the open; before, the click waited for the project.open round trip (240 ms on a busy window) before asking for the chat.
+      if (sessionId && get().sessions[sessionId] && get().sessionsLoad[projectId]) {
+        const opening = openProject(projectId);
+        selectSession(projectId, sessionId);
+        await opening;
+        return;
+      }
       await openProject(projectId);
       const st = get();
       const target = sessionId ?? (st.activeSessionByProject[projectId] ? undefined
