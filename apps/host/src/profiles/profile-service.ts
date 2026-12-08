@@ -169,10 +169,12 @@ export class ProfileService {
   /** What `profile.list` sends to windows. A missing callback keeps the account listed. */
   listPublic(): Profile[] {
     let rows = this.list();
-    // Codex stays off the picker while its switch is Off.
-    if (this.opts.codexOffered && !this.opts.codexOffered()) rows = rows.filter((p) => p.provider !== 'codex');
-    if (this.opts.kimiEnabled && !this.opts.kimiEnabled()) rows = rows.filter((p) => p.provider !== 'kimi');
-    if (this.opts.opencodeEnabled && !this.opts.opencodeEnabled()) rows = rows.filter((p) => p.provider !== 'opencode');
+    // IDX-1447 / IDX-1387: the old Codex (Labs), Kimi and OpenCode switches count as off. The account stays listed, marked off, so its chats keep their name.
+    const legacyOff = (p: Profile): boolean =>
+      (p.provider === 'codex' && this.opts.codexOffered !== undefined && !this.opts.codexOffered())
+      || (p.provider === 'kimi' && this.opts.kimiEnabled !== undefined && !this.opts.kimiEnabled())
+      || (p.provider === 'opencode' && this.opts.opencodeEnabled !== undefined && !this.opts.opencodeEnabled());
+    rows = rows.map((p) => (legacyOff(p) ? { ...p, available: false, off: true } : p));
     // Ticket 1384: an account of an agent that cannot run here is still listed (its chats keep their name), marked so no window offers it.
     const usable = this.opts.agentUsable;
     const off = this.opts.agentOff;

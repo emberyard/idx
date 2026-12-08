@@ -210,6 +210,8 @@ export const BYPASS_HELD = {
     logTitle: 'What Run without asking did',
     logEmpty: 'Run without asking has not run anything risky yet.',
     logSent: (how: string) => `Told you: ${how}`,
+    /** IDX-1512: the part of the command that named IDX's own data. */
+    logMatched: (line: string) => `Matched: ${line}`,
     /** The CLI that cannot be told about (terminal-only). */
     agyNote: 'Antigravity decides its own approvals; IDX cannot see or report what it runs in its terminal.',
     terminalNote: 'In a terminal chat the agent decides its own approvals; Run without asking notices cover the chat view.',
