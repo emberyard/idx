@@ -310,6 +310,8 @@ const helpersJobsWords = (helpers: number, jobs: number): string =>
  * show a native Mac box). Words only here; the chat list and the "could not check" lines come from QUIT_GUARD.
  */
 export const UPDATE_RESTART_SHEET = {
+  /** IDX-1636: the menu command the Restart to Update menu item and the ready notification send, so the window's own sheet answers (never a native box). */
+  menuCommand: 'update-restart-sheet',
   label: 'Restart to update',
   checking: 'Checking chats\u2026',
   /** IDX-1597: one word for the act, everywhere: Restart. */
@@ -352,9 +354,9 @@ export const UPDATE_READY = {
   whenFinish: 'When they finish',
   chats: (working: number, waiting: number): string => {
     const part = (n: number, what: string): string => `${n} ${n === 1 ? 'chat' : 'chats'} ${what}`;
-    return [working > 0 ? part(working, 'working') : '', waiting > 0 ? part(waiting, 'waiting for you') : ''].filter(Boolean).join(' and ');
+    return [working > 0 ? part(working, 'to finish') : '', waiting > 0 ? part(waiting, 'for your answer') : ''].filter(Boolean).join(' and ');
   },
-  waiting: (chats: string, jobs: string): string => [chats ? `Waiting: ${chats}.` : '', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
+  waiting: (chats: string, jobs: string): string => [chats ? `Waiting for ${chats}.` : '', jobs ? `${jobs}.` : ''].filter(Boolean).join(' '),
   /** IDX-1644: helpers (sub-agents) and background jobs still live; a restart cuts them. */
   helpersJobs: (helpers: number, jobs: number): string => {
     return `${helpersJobsWords(helpers, jobs)} ${helpers + jobs === 1 ? 'is' : 'are'} still working`;
