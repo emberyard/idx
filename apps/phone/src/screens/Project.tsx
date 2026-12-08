@@ -8,7 +8,7 @@ import { PHONE_WEB } from '@idx/protocol/config-phone-web';
 import type { LimitResume, Session } from '@idx/protocol/schemas';
 import { go, hrefOf } from '../app';
 import { chatsOf, splitSnoozed, unreadIds, usePhone } from '../store';
-import { CliMark, Header, ModeBadge, SnoozedList, when } from '../parts/ui';
+import { CliMark, Header, ModelMark, ModeBadge, SnoozedList, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton, useListsKnown } from './Home';
 import { MacRowParts, MacRowTag } from '../parts/MacOnly';
@@ -81,7 +81,7 @@ export function ProjectScreen({ id }: { id: string }) {
                         <MacRowTag session={c} />
                         {st.word ? <span className="word" data-testid="chat-needs">{st.word}</span> : null}
                         {st.flag ? <span className="word word-new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</span> : null}
-                        <CliMark session={c} />
+                        <CliMark session={c} /><ModelMark session={c} />
                         <span>{when(c.lastEventAt)}</span>
                         <ModeBadge mode={c.permissionMode} projectId={c.projectId} />
                       </RowMeta>

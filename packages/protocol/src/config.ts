@@ -12219,6 +12219,16 @@ export const CLI_MARK = {
 } as const;
 
 /**
+ * IDX-1674: the words behind a company mark on a model or provider line. "OpenAI \u00b7 GPT-5.5"; a model whose company is not known
+ * is named alone (a neutral mark, never a guessed company). Agents that offer other companies' models (their own mark names the program).
+ */
+export const PROVIDER_MARK_COPY = {
+  label: (company: string | null, model: string | null): string => [company, model].filter((x): x is string => !!x).join(' \u00b7 '),
+  /** The agents whose lists hold other companies' models: their rows show the model's company, not the agent. */
+  multiCompanyAgents: ['opencode', 'cursor'] as readonly string[],
+} as const;
+
+/**
  * ticket 823: who wrote each message. The first reply of a turn names the CLI (its mark) and the model that answered; a reply the CLI began
  * on its own (a timer or background job, no prompt from the person) says so. Your own prompt says where it was typed. Quiet text, no repeat
  * within a turn; the window label shows on hover, the phone label always.
@@ -15157,6 +15167,8 @@ export const CHAT_TERMINAL = {
   accountSwitch: {
     busy: 'Wait until Claude has finished this reply (or stop it), then switch the account.',
     noTerminal: 'The terminal for this chat is not open. Open the chat in a terminal first.',
+    /** IDX-1675: the chat's conversation id is not a plain id, so its file is not copied and the account is not switched. */
+    badId: 'This chat\'s conversation id looks wrong, so the account was not switched. Start a new chat instead.',
   },
   cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
   name: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,

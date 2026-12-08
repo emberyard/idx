@@ -9,4 +9,6 @@ export const NOTICES_EXTRA = ['electron'] as const;
 export const NOTICES_VENDORED = [
   { name: 'Inter (font)', version: '4.1', license: 'OFL-1.1', repository: 'https://github.com/rsms/inter', dir: '../renderer/src/assets/fonts/inter' },
   { name: 'JetBrains Mono (font)', version: '2.304', license: 'OFL-1.1', repository: 'https://github.com/JetBrains/JetBrainsMono', dir: '../renderer/src/assets/fonts/jetbrains-mono' },
+  // IDX-1674: the company marks bundled in packages/protocol/src/brand-icons.ts (Claude, Cursor, Mistral AI, Qwen, Meta and others). CC0 asks for nothing; the text travels with them anyway.
+  { name: 'simple-icons (company marks)', version: '16.40.0', license: 'CC0-1.0', repository: 'https://github.com/simple-icons/simple-icons', dir: '../renderer/src/assets/marks/simple-icons' },
 ] as const;

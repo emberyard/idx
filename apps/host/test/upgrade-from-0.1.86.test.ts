@@ -183,7 +183,7 @@ describe('upgrade from the stable 0.1.86 file (schema 56) to this build', () => 
     expect(settings.sandboxCleanupDays).toBe(14);
     const phone = new PhoneStore(db, 47624, null, true);
     expect(phone.config()).toMatchObject({ enabled: true, lan: true, port: 47624 });
-    expect(phone.config().plainHome).toBeUndefined(); // an old phone on home Wi-Fi is still let in
+    expect(phone.config().plainHome).toBe(true); // an owner who already had home Wi-Fi on keeps plain access (IDX-1675)
     expect(phone.damaged()).toBe(false);
   });
 
