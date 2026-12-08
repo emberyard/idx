@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defaultClientConditions } from 'vite';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RENDERER_DEV_PORT } from '../../packages/protocol/src/config.ts';
@@ -42,5 +42,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // IDX-1635: the renderer journeys start the real host and need their own config (vitest.journeys.config.ts); `pnpm check:journeys` runs them.
+    exclude: [...configDefaults.exclude, 'journeys/**'],
   },
 });
