@@ -347,11 +347,11 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       const [first, ...rest] = locals;
       if (first) out.push({ key: 'local', label: C.localGroup, local: true, account: first, extra: rest, mark: first });
     }
-    // IDX-1657: the agent in use is listed first (its models are what a person came for), the others follow in rail order.
+    // the agent in use is listed first (its models are what a person came for), the others follow in rail order.
     const own = (v: { account: SwitchAccount; extra: SwitchAccount[] }) => [v.account, ...v.extra].some((a) => a.id === currentId);
     return [...out.filter(own), ...out.filter((v) => !own(v))];
   }, [groups, chatId, currentId, hiddenPref, suggested, acctSig]); // eslint-disable-line react-hooks/exhaustive-deps
-  // IDX-1657: with an empty search the list opens on Starred, then Recent (both across the agents listed: a started chat lists its own agent only), then one group per agent.
+  // with an empty search the list opens on Starred, then Recent (both across the agents listed: a started chat lists its own agent only), then one group per agent.
   const topSections: RowSection[] = useMemo(() => {
     if (searching) return [];
     const keep = (r: PickRow) => passes(r, { include: [], hidden: hiddenPref }, accountOf);
@@ -361,7 +361,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const lately = recentRows(rowsBy, listed, recent, currentId, new Set(starred.map((r) => r.key)), MODEL_SWITCHER.recentAcross + starred.length).filter(keep).slice(0, MODEL_SWITCHER.recentAcross);
     return [...(starred.length > 0 ? [{ id: 'starred', label: C.starredHeading, rows: starred }] : []), ...(lately.length > 0 ? [{ id: 'recent', label: C.recentHeading, rows: lately }] : [])];
   }, [searching, hiddenPref, rowsBy, groups, agentViews, pinned, recent, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
-  // IDX-1657: a long agent list (OpenCode) is provider, then model: each provider is one line that opens in place; the one holding the model in use starts open.
+  // a long agent list (OpenCode) is provider, then model: each provider is one line that opens in place; the one holding the model in use starts open.
   const [providerToggled, setProviderToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const toggleProvider = (key: string, to: boolean) => setProviderToggled((m) => new Map(m).set(key, to));
   /** Cursor's own price groups stay headings of their own (Included in your plan, Billed per token); every other section is one list under the agent. */
@@ -385,7 +385,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
         first = false;
       };
       if (compact) { add(v.label, accts.flatMap((a) => compactRows(viewRows(a), menus.get(a.id)!, isCur, COMPACT_MAX)), true); continue; }
-      // IDX-1657: a long list, opened, reads provider then model (collapsed providers are one line each).
+      // a long list, opened, reads provider then model (collapsed providers are one line each).
       const long = accts.length === 1 && !v.local ? providerRows(viewRows(accts[0]!).filter((r) => !above.has(r.key) || isCur(r)), v.key, v.label, accts[0]!.id, MODEL_SWITCHER.providerGroupMin,
         (provider) => { const hk = `provider:${v.key}:${provider}`; return providerToggled.get(hk) ?? viewRows(accts[0]!).some((r) => isCur(r) && (providerSplit(r)?.provider ?? v.label) === provider); },
         (() => { const c = viewRows(accts[0]!).find((r) => isCur(r)); return c ? providerSplit(c)?.provider ?? null : null; })()) : null;
@@ -497,7 +497,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setKeyNav(true); setTouched(true); setActive(moveHighlight(visible, active, e.key === 'ArrowDown' ? 1 : -1)); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (activeRow) choose(activeRow); return; }
-    // IDX-1657: on a provider line, → opens and ← closes it (only while the search is empty, so the caret keeps its keys).
+    // on a provider line, → opens and ← closes it (only while the search is empty, so the caret keeps its keys).
     if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && query === '' && activeRow?.header) { e.preventDefault(); toggleProvider(activeRow.key, e.key === 'ArrowRight'); return; }
     if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) { e.preventDefault(); e.stopPropagation(); const r = modelRows[Number(e.key) - 1]; if (r) choose(r, null, true); return; }
   };
@@ -558,7 +558,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const starred = !r.auto && pinned.includes(r.value);
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
     const ownSection = !searching && section !== undefined && section.id.startsWith('agent:');
-    // IDX-1657: under its provider line a model is named without the provider.
+    // under its provider line a model is named without the provider.
     const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = ownSection && section?.rows.some((x) => x.header !== undefined) ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
     const label = shortName(rowLabel(r, section?.compact === true));
     const meta = factsOf(r);
@@ -592,7 +592,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const levels = effortOptions.kind === 'effort' ? effortOptions.levels : [];
   const effortBody: ReactNode = levels.length > 0 && effortRow ? (
     <>
-      {/* IDX-1657: the variant choice is one line under the list, beside the name of the model it is for. */}
+      {/* the variant choice is one line under the list, beside the name of the model it is for. */}
       <span className="flex min-w-0 shrink items-baseline gap-1"><span>{C.effort}</span><span data-effort-model className="max-w-40 truncate font-medium text-foreground">{effortRow.label}</span></span>
       <div role="radiogroup" aria-label={C.effort} className="flex flex-row items-center gap-1">
         {levels.map((l) => (

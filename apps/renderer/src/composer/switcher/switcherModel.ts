@@ -135,7 +135,7 @@ export interface PickRow {
   mark?: string;
   /** ticket 1370: the quiet second line (size, quantisation, context, local), from the agent's own list. */
   facts?: string;
-  /** IDX-1657: a provider line of a long list (not a model): picking it opens or closes the provider's models. */
+  /** a provider line of a long list (not a model): picking it opens or closes the provider's models. */
   header?: { provider: string; count: number; open: boolean };
 }
 export interface RowSection { id: string; label: string; rows: PickRow[]; /** Ticket 1573: only the newest few of a long list are drawn; "All N models" opens the rest. */ compact?: boolean }
@@ -248,7 +248,7 @@ export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>
 }
 
 /**
- * IDX-1657: recently used models across agents, newest first, each under the account in front for its agent (like favourites). Starred models
+ * recently used models across agents, newest first, each under the account in front for its agent (like favourites). Starred models
  * and the keys in `skip` are left out (they are drawn above), and at most `max` are kept.
  */
 export function recentRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], recent: readonly string[], currentAccountId: string | null, skip: ReadonlySet<string>, max: number): PickRow[] {
@@ -265,7 +265,7 @@ export function recentRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, g
 }
 
 /**
- * IDX-1657: the provider of a model of an agent that names it in the model's name ("Venice/DeepSeek V4.1" or the id "venice/deepseek-v4"), with the
+ * the provider of a model of an agent that names it in the model's name ("Venice/DeepSeek V4.1" or the id "venice/deepseek-v4"), with the
  * name that is left. The agent's own prefix ("OpenCode/Beam Free") is the agent, not a provider, and is left as the agent's own models.
  */
 export function providerSplit(row: Pick<PickRow, 'label' | 'value' | 'cliName'>): { provider: string; name: string } | null {
@@ -276,7 +276,7 @@ export function providerSplit(row: Pick<PickRow, 'label' | 'value' | 'cliName'>)
 }
 
 /**
- * IDX-1657: one agent's rows by provider (a long list such as OpenCode's: provider, then model). Each provider is a header row followed by its models
+ * one agent's rows by provider (a long list such as OpenCode's: provider, then model). Each provider is a header row followed by its models
  * when `isOpen(provider)`; models with no provider sit first under the agent's own name, then the provider `first` (the one holding the model in use), then the rest A to Z. Fewer than two providers, or no more models than `min`,
  * returns the rows as they are (null), so a short list never grows a layer.
  */
