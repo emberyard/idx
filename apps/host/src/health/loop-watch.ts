@@ -28,13 +28,56 @@ export interface LoopWatch {
 const WORKER = `
 const { workerData } = require('node:worker_threads');
 const fs = require('node:fs');
-const { sab, file, blockedMs, pollMs, nameAt, slot } = workerData;
+const { sab, file, blockedMs, pollMs, nameAt, slot, profile } = workerData;
 const f = new Float64Array(sab, 0, 4);
 const b = new Uint8Array(sab);
 const read = (i) => { const o = nameAt + i * slot; const n = b[o]; return Buffer.from(b.subarray(o + 1, o + 1 + n)).toString('utf8'); };
 const line = (level, msg) => { try { fs.appendFileSync(file, JSON.stringify({ ts: new Date().toISOString(), level, component: 'host', msg }) + '\\n'); } catch {} };
 const secs = (ms) => (ms / 1000).toFixed(1) + ' s';
 let reported = false; let since = 0; let names = new Set();
+// IDX-1670: a stall inside no named call or timer (a promise step, an I/O callback) is named by the V8 sampling profiler. It runs all the time at a coarse
+// interval (it samples from its own thread, so a held main thread is still sampled), is cut and thrown away every cycleMs, and when a stall ends it is cut
+// once more and the samples of the stall are read: the busiest call chains by self time. Function names and file:line only, never a value or a text.
+const inspector = require('node:inspector');
+let ps = null; let cutting = false;
+const base = (u) => { const i = Math.max(u.lastIndexOf('/'), u.lastIndexOf(String.fromCharCode(92))); return i >= 0 ? u.slice(i + 1) : u; };
+const post = (method, params) => new Promise((res, rej) => { ps.post(method, params, (e, r) => (e ? rej(e) : res(r))); });
+async function profStart() {
+  ps = new inspector.Session(); ps.connectToMainThread();
+  await post('Profiler.enable'); await post('Profiler.setSamplingInterval', { interval: profile.sampleUs }); await post('Profiler.start');
+}
+async function cut() { const r = await post('Profiler.stop'); const at = Date.now(); await post('Profiler.start'); return { p: r.profile, at }; }
+function label(nodes, id) {
+  const out = [];
+  for (let n = nodes.get(id); n && out.length < profile.frames; n = nodes.get(n.parent)) {
+    const c = n.callFrame; if (c.functionName === '(root)') break;
+    out.push((c.functionName || 'anonymous') + (c.url ? ' (' + base(c.url) + ':' + (c.lineNumber + 1) + ')' : ''));
+  }
+  return out.join(' < ');
+}
+function describe(p, at, from, to) {
+  const nodes = new Map(p.nodes.map((n) => [n.id, n]));
+  for (const n of p.nodes) for (const c of n.children || []) nodes.get(c).parent = n.id;
+  const hits = new Map(); let total = 0; let t = p.startTime;
+  for (let i = 0; i < p.samples.length; i++) {
+    t += p.timeDeltas[i];
+    const wall = at - (p.endTime - t) / 1000;
+    if (wall < from || wall > to) continue;
+    total++; const k = label(nodes, p.samples[i]); hits.set(k, (hits.get(k) || 0) + 1);
+  }
+  if (total === 0) return 'no profile samples fell inside the stall';
+  const top = [...hits].filter(([k]) => k !== '(idle)').sort((a, b) => b[1] - a[1]).slice(0, profile.lines);
+  return 'busiest code (' + total + ' samples): ' + top.map(([k, n]) => Math.round((100 * n) / total) + '% ' + k).join('; ');
+}
+async function afterStall(from, to) {
+  if (!ps || cutting) return; cutting = true;
+  try { const { p, at } = await cut(); line('warn', 'event loop stall profile: ' + describe(p, at, from - 250, to + 250)); } catch {} finally { cutting = false; }
+}
+if (profile.sampleUs > 0) {
+  profStart().then(() => {
+    setInterval(() => { if (reported || cutting) return; cutting = true; cut().catch(() => {}).finally(() => { cutting = false; }); }, profile.cycleMs).unref();
+  }).catch(() => { ps = null; });
+}
 setInterval(() => {
   const now = Date.now(); const beat = f[0]; if (beat === 0) return;
   const late = now - beat;
@@ -48,8 +91,10 @@ setInterval(() => {
     }
   } else if (reported) {
     reported = false;
+    const from = since; const to = now;
     line('warn', 'event loop was blocked for ' + secs(now - since) + (names.size ? ' inside ' + [...names].join(', ') : ' (no named task)'));
     names = new Set();
+    void afterStall(from, to);
   }
 }, pollMs);
 `;
@@ -62,14 +107,14 @@ function put(view: Uint8Array, slot: number, name: string): void {
 }
 
 /** `file` is the host log (`host.jsonl`). Returns a no-op watch when threads are not available. */
-export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) => void; blockedMs?: number; pollMs?: number } = {}): LoopWatch {
+export function startLoopWatch(file: string, hooks: { onError?: (err: unknown) => void; blockedMs?: number; pollMs?: number; profile?: Partial<typeof L.profile> | false } = {}): LoopWatch {
   const sab = new SharedArrayBuffer(SIZE);
   const f = new Float64Array(sab, 0, 4);
   const b = new Uint8Array(sab);
   f[0] = Date.now();
   let worker: Worker | null = null;
   try {
-    worker = new Worker(WORKER, { eval: true, workerData: { sab, file, blockedMs: hooks.blockedMs ?? L.blockedMs, pollMs: hooks.pollMs ?? L.pollMs, nameAt: NAME_AT, slot: SLOT } });
+    worker = new Worker(WORKER, { eval: true, workerData: { sab, file, blockedMs: hooks.blockedMs ?? L.blockedMs, pollMs: hooks.pollMs ?? L.pollMs, nameAt: NAME_AT, slot: SLOT, profile: hooks.profile === false ? { ...L.profile, sampleUs: 0 } : { ...L.profile, ...hooks.profile } } });
     worker.on('error', (err) => { hooks.onError?.(err); });
     worker.unref();
   } catch (err) { hooks.onError?.(err); }

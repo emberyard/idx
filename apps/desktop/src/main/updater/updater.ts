@@ -224,7 +224,12 @@ export class UpdaterController {
 
   /** IDX-1558: `confirmed` = the window's own sheet already asked about running chats, so no native question follows. */
   async install(opts?: { confirmed?: boolean }): Promise<void> {
-    if (this.paused || this.status.phase !== 'ready' || this.confirming) return;
+    // IDX-1636: every click is logged, and so is every reason it does nothing.
+    this.d.log('info', `update restart requested (confirmed=${opts?.confirmed === true}, phase=${this.status.phase})`);
+    if (this.paused || this.status.phase !== 'ready' || this.confirming) {
+      this.d.log('warn', `update restart ignored: ${this.paused ? 'updater paused (rollback)' : this.confirming ? 'a restart question is already open' : `update is not ready (phase ${this.status.phase})`}`);
+      return;
+    }
     if (this.d.confirmRestart && opts?.confirmed !== true) {
       this.confirming = true;
       let ok = false;

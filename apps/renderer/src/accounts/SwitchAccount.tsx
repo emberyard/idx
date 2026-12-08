@@ -1,10 +1,11 @@
-import { CAPABILITY_COPY } from '#config';
+import { CAPABILITY_COPY, CHAT_TERMINAL } from '#config';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Profile } from '../host/rpc';
 import { latestContext } from '../chat/timeline';
 import { EMPTY_MESSAGES } from '../store/store';
 import { useActions, useClient, useIdx } from '../store/context';
 import { consentedIn, isMetered } from '../store/profiles';
+import { isChatWaiting } from '../store/needsYou';
 import { Button, Dialog } from '../ui';
 import { isClaudeToOtherClaude, switchContextLine, switchLines } from './capabilities';
 import { useForkTo } from '../chat/ForkToCli';
@@ -38,6 +39,9 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
     }, () => undefined);
     return () => { live = false; };
   }, [client, warning, model]);
+  // ticket 1652: a Claude terminal chat does not switch while its turn runs or it waits on the person (the host refuses it too).
+  const waiting = useIdx((s) => (sessionId ? isChatWaiting(s, sessionId) : false));
+  const busyInTerminal = session?.handoff !== undefined && session.kind === 'claude' && (session.status === 'working' || waiting);
   const contextLine = warning ? switchContextLine(used, targetWindow, warning.label) : null;
   const proceed = (p: Profile) => {
     if (!session || !sessionId) return;
@@ -50,14 +54,14 @@ export function useSwitchFlow(sessionId: string | null): { ask(to: Profile): voi
         <Dialog open onOpenChange={(o) => { if (!o) setWarning(null); }} title={CAPABILITY_COPY.switch.title(from.label, warning.label)}>
           <div className="flex flex-col gap-3 p-4">
             <ul data-testid="switch-warning" className="flex list-disc flex-col gap-1 pl-4 text-sm">
-              {[...switchLines(from, warning, used), ...(contextLine ? [contextLine] : [])].map((l) => <li key={l}>{l}</li>)}
+              {[...switchLines(from, warning, used), ...(contextLine ? [contextLine] : []), ...(busyInTerminal ? [CHAT_TERMINAL.accountSwitch.busy] : [])].map((l) => <li key={l}>{l}</li>)}
             </ul>
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={() => setWarning(null)}>{CAPABILITY_COPY.switch.cancel}</Button>
               {sessionId && isClaudeToOtherClaude(from, warning) && used !== undefined && used > CAPABILITY_COPY.switch.handoffAboveTokens ? (
                 <Button variant="secondary" data-testid="switch-handoff" onClick={() => { const p = warning; setWarning(null); useForkTo.getState().open(sessionId, { handoff: true, profileId: p.id }); }}>{CAPABILITY_COPY.switch.handoff}</Button>
               ) : null}
-              <Button onClick={() => { const p = warning; setWarning(null); proceed(p); }}>{CAPABILITY_COPY.switch.confirm}</Button>
+              <Button disabled={busyInTerminal} onClick={() => { const p = warning; setWarning(null); proceed(p); }}>{CAPABILITY_COPY.switch.confirm}</Button>
             </div>
           </div>
         </Dialog>

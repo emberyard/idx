@@ -46,7 +46,7 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
     const user = userEvent.setup();
     const all = { a: sess('a', 'working'), b: sess('b', 'working'), c: sess('c', 'needs_you'), d: sess('d', 'idle'), e: sess('e', 'working', { archived: true }) };
     setup({ sessions: all, permissions: { c: [{ id: 'p', sessionId: 'c', tool: 'Bash', input: {}, suggestions: [], ts: 1 }] } }, [all.a, all.b, all.c]);
-    expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent('Waiting: 2 chats working and 1 chat waiting for you.');
+    expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent('Waiting for 2 chats to finish and 1 chat for your answer.');
     expect(screen.getByRole('button', { name: UPDATE_READY.restartNow })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: UPDATE_READY.whenFinish }));
     expect(sheetState().armed).toBe(true);
@@ -56,7 +56,7 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
 
   it('updates as the work changes (live): the reason follows the store', async () => {
     const { ui } = setup({ sessions: { a: sess('a', 'working') } });
-    expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent('Waiting: 1 chat working.');
+    expect(await screen.findByTestId('update-ready-reason')).toHaveTextContent('Waiting for 1 chat to finish.');
     await act(async () => { ui.store.setState({ sessions: {} }); });
     expect(screen.getByTestId('update-ready-reason')).toHaveTextContent(UPDATE_READY.nothing);
   });
@@ -69,7 +69,7 @@ describe('IDX-1597: the update card says what is ready and why it waits', () => 
     expect(stoppingJobs(messages.a)).toBe(1); // t2 only: t1 later ended
     const f = restartFacts({ sessions: { a: sess('a', 'working'), b: sess('b', 'idle') } as never, messages, live: { a: true }, attention: [] });
     expect(f).toEqual({ working: 1, waiting: 0, jobsStop: 1 }); // b is not live: its job is gone
-    expect(reasonOf(f)).toBe('Waiting: 1 chat working. 1 background job will stop.');
+    expect(reasonOf(f)).toBe('Waiting for 1 chat to finish. 1 background job will stop.');
     expect(reasonOf({ working: 0, waiting: 0, jobsStop: 3 })).toBe('3 background jobs will stop.');
   });
 });

@@ -339,6 +339,18 @@ describe('UpdaterController restart guard (IDX-48)', () => {
     expect(order).toEqual(['confirm', 'prepare', 'quitAndInstall']);
   });
 
+  it('IDX-1636: every Restart click is logged, and a click that does nothing says why', async () => {
+    const { c, deps } = await ready(async () => false);
+    const run = c.install({ confirmed: true });
+    await vi.advanceTimersByTimeAsync(3000);
+    await run;
+    expect(deps.log).toHaveBeenCalledWith('info', expect.stringContaining('update restart requested (confirmed=true, phase=ready)'));
+    const s2 = setup();
+    const idle = new UpdaterController({ ...s2.deps });
+    await idle.install();
+    expect(s2.deps.log).toHaveBeenCalledWith('warn', expect.stringContaining('update restart ignored: update is not ready'));
+  });
+
   it('a second click while the dialog is up does not ask twice', async () => {
     let answer: (ok: boolean) => void = () => {};
     const confirm = vi.fn(() => new Promise<boolean>((r) => { answer = r; }));

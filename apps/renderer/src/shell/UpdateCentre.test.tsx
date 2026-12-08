@@ -222,7 +222,7 @@ describe('update centre: screens (IDX-1113)', () => {
     await act(async () => {});
     await act(async () => { setCentre({ phase: 'app-wait', withApp: true }); });
     expect(await screen.findByTestId('update-ready-title')).toHaveTextContent(UPDATE_READY.title('0.9.2'));
-    expect(screen.getByTestId('update-ready-reason')).toHaveTextContent('Waiting: 1 chat working.');
+    expect(screen.getByTestId('update-ready-reason')).toHaveTextContent('Waiting for 1 chat to finish.');
     expect(screen.queryByText('Updating…')).toBeNull();
     expect(p.update.install).not.toHaveBeenCalled();
     await act(async () => { ui.store.setState({ sessions: {} }); });
