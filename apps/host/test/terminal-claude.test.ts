@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLAUDE_HOOKS } from '@idx/protocol/config';
@@ -8,6 +9,7 @@ import { ProfileService } from '../src/profiles/profile-service.js';
 import { ProjectService } from '../src/projects/project-service.js';
 import { FakeDriver } from '../src/sessions/fake-driver.js';
 import { SessionService } from '../src/sessions/session-service.js';
+import { transcriptFilePath } from '../src/sessions/transcript-file.js';
 import { ClaudeHookServer, HookSignals, hookSettings, isTyping, parseHookBody, type ClaudeHookEvent, type HookSignal } from '../src/terminal/claude-hooks.js';
 import { planLaunch } from '../src/terminal/launch-plan.js';
 import { writeChunked } from '../src/terminal/terminal-service.js';
@@ -243,5 +245,54 @@ describe('IDX-115 large paste', () => {
     expect(writes[0]).toBe('a'.repeat(9));
     writeChunked({ write: (d) => writes.push(d) }, 'small', 10);
     expect(writes.at(-1)).toBe('small');
+  });
+});
+
+describe('IDX-1652 a Claude terminal chat continues on another Claude account', () => {
+  let env: TestEnv;
+  let sessions: SessionService;
+  afterEach(async () => { await sessions.stopAll(); env.cleanup(); });
+  const setup = async () => {
+    env = makeTestEnv();
+    const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
+    const projects = new ProjectService(env.deps);
+    sessions = new SessionService({
+      ...env.deps, projects, profiles, attention: new AttentionService(env.deps),
+      claudeSessions: { listSessions: (async () => []) as never, getSessionInfo: (async () => undefined) as never, getSessionMessages: (async () => []) as never },
+      drivers: { claude: (id) => new FakeDriver(id, { now: env.deps.now }) },
+    });
+    const relaunch = vi.fn(async (_id: string) => true);
+    sessions.setHandoffTerminals({ close: () => undefined, has: (id) => id === 'term-1', relaunch });
+    const a = await profiles.create('claude-subscription', 'First');
+    const b = await profiles.create('claude-subscription', 'Second');
+    const projectId = projects.create({ path: env.root }).id;
+    const s = await sessions.create({ projectId, kind: 'claude', deferStart: true });
+    await sessions.setAccount(s.id, a.id);
+    const t = await sessions.pauseForHandoff(s.id, 'term-1');
+    const dir = async (id: string) => (await profiles.resolveLaunch(id)).env.CLAUDE_CONFIG_DIR!;
+    return { s, a, b, relaunch, id: t.providerSessionId, dirA: await dir(a.id), dirB: await dir(b.id) };
+  };
+
+  it('sets the account, copies the conversation file into the new account folder, and relaunches the same tab once', async () => {
+    const { s, a, b, relaunch, id, dirA, dirB } = await setup();
+    const src = transcriptFilePath(dirA, env.root, id);
+    mkdirSync(dirname(src), { recursive: true });
+    writeFileSync(src, '{"type":"user","message":{"content":"hi"}}\n');
+    expect(sessions.get(s.id).profileId).toBe(a.id);
+    await sessions.setAccount(s.id, b.id);
+    expect(sessions.get(s.id).profileId).toBe(b.id);
+    expect(sessions.get(s.id).providerSessionId).toBe(id); // the same conversation id
+    expect(relaunch).toHaveBeenCalledTimes(1);
+    expect(relaunch).toHaveBeenCalledWith('term-1');
+    expect(readFileSync(transcriptFilePath(dirB, env.root, id), 'utf8')).toContain('"hi"');
+    expect(existsSync(src)).toBe(true); // copied, never moved
+  });
+
+  it('is refused while a turn runs: nothing changes, nothing is relaunched', async () => {
+    const { s, a, b, relaunch } = await setup();
+    sessions.terminalSignal('term-1', { kind: 'working' });
+    await expect(sessions.setAccount(s.id, b.id)).rejects.toThrow(/finished this reply/);
+    expect(sessions.get(s.id).profileId).toBe(a.id);
+    expect(relaunch).not.toHaveBeenCalled();
   });
 });
