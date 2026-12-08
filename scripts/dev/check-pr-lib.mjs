@@ -60,6 +60,8 @@ export function plan(files) {
     kt: files.some((f) => f === 'docs/KT.md' || /^apps\/renderer\/src\//.test(f) || f === 'packages/protocol/src/config.ts'),
     notices: files.some((f) => f === 'pnpm-lock.yaml' || /(^|\/)package\.json$/.test(f) || /^apps\/desktop\/src\/notices\//.test(f)),
     rendererGuards: rendererOrShared,
+    // IDX-1513: words a person reads: protocol config text, renderer, phone and native source. The glossary and plain-wording guards scan them all.
+    wording: files.some((f) => /^(packages\/protocol\/src\/(config[^/]*|glossary[^/]*|changelog)\.ts|apps\/(renderer|phone|mobile)\/src\/)/.test(f) && !isTest(f) && !f.includes('/changelog.d/')),
     versionBump: files.includes('package.json'),
     host: files.some((f) => /^(apps\/host|packages\/(acp|adapter-[a-z]+|protocol))\//.test(f) && !isTest(f) && !f.includes("/changelog.d/")),
     scripts: files.some((f) => /^scripts\/(release-notes|check-)/.test(f) || f === 'scripts/personal-strings.allow.json'),

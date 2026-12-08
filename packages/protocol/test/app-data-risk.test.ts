@@ -207,3 +207,16 @@ describe('IDX-1411 a here-doc script that is run is judged on its content', () =
     expect(Date.now() - t).toBeLessThan(1000);
   });
 });
+
+describe('IDX-1512 the notice names the line that matched', () => {
+  const multi = ['echo start', "sqlite3 -readonly ~/Library/Application\\ Support/IDX/idx.db 'select 1'", 'echo done'].join('\n');
+  it('a run with the notice carries the matching line, and a read says Reads', () => {
+    const v = bypassVerdict('Bash', { command: multi }, byDefault);
+    expect(v.held).toBe(false);
+    const n = v.notices?.find((x) => x.category === 'app-data');
+    expect(n?.reason).toMatch(/^Reads /);
+    expect(n?.line).toContain('sqlite3 -readonly');
+    expect(n?.line).toContain('idx.db');
+    expect(n?.line).not.toContain('echo');
+  });
+});

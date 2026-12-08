@@ -1,6 +1,6 @@
 import { APPROVALS, type ApprovalLevel } from './config.js';
 import { BYPASS_HELD, type HeldCategory } from './config-bypass.js';
-import { APP_DATA_REASON, judgeSegment, judgeTool, namesAppData, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
+import { APP_DATA_REASON, appDataLine, judgeSegment, judgeTool, namesAppData, normalize, secretSend, splitCommand, UNKNOWN_DIR, zoneOf, type JudgeContext, type Judgement, type Segment } from './approvals.js';
 import { isHelpOnly, splitSteps, wordsOf } from './command-steps.js';
 
 /**
@@ -26,6 +26,8 @@ export interface BypassVerdict {
   key?: string | undefined;
   /** "Stop asking for this in this project" may be offered for it. */
   learnable: boolean;
+  /** IDX-1512: for an app-data step, the line that named IDX's own data. */
+  line?: string | undefined;
   /**
    * IDX-1002: the CLI asked before it sent the command (Kimi `title: "Bash"`, OpenCode `title: "shell"`).
    * Caution, not held: Bypass still runs it (4 Nov: Bypass does not ask) and the chat says so. The real command replaces this later.
@@ -39,7 +41,7 @@ export interface BypassVerdict {
 }
 
 /** IDX-916: one risky thing a Bypass request does that runs and is reported. */
-export interface BypassNotice { category: HeldCategory; key: string; reason: string; ruleId: string }
+export interface BypassNotice { category: HeldCategory; key: string; reason: string; ruleId: string; line?: string | undefined }
 
 export interface BypassContext extends JudgeContext {
   /** Setting `approvalBypassAskSecrets` (default on): a secret sent off the Mac is held. */
@@ -84,7 +86,7 @@ export function bypassVerdict(rawTool: string, rawInput: unknown, ctx: BypassCon
   if (v.held && holds(v, ctx)) return v;
   if (v.held) found.push(v);
   const notices: BypassNotice[] = [];
-  for (const f of found) if (f.category !== undefined && f.key !== undefined && !notices.some((n) => n.category === f.category)) notices.push({ category: f.category, key: f.key, reason: f.reason, ruleId: f.ruleId });
+  for (const f of found) if (f.category !== undefined && f.key !== undefined && !notices.some((n) => n.category === f.category)) notices.push({ category: f.category, key: f.key, reason: f.reason, ruleId: f.ruleId, ...(f.line !== undefined ? { line: f.line } : {}) });
   if (notices.length === 0) return v;
   const first = found[0]!;
   return { held: false, ruleId: first.ruleId, level: first.level, reason: first.reason, learnable: false, notices };
@@ -136,7 +138,7 @@ function bashVerdict(raw: string, outer: WalkContext, depth: number): BypassVerd
   // comments) is the app-data kind: held only when the person chose it, otherwise it runs and is reported like any risky kind.
   if (namesAppData(command)) {
     if ((ctx.alwaysAsk ?? []).includes('app.data')) return held('always-ask', 'app.data', 'You asked to always be asked for this kind', { ruleId: 'app.data', level: 'serious' });
-    const v = held('app-data', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' });
+    const v = { ...held('app-data', 'app data', APP_DATA_REASON(command), { ruleId: 'app.data', level: 'serious' }), line: appDataLine(command) };
     if (stopAt(v, ctx)) return v;
   }
   // IDX-916: a here-doc body fed to a program (`python3 - <<'PY'`, `cat > f <<EOF`) is text for it, not shell steps; a shell's body is kept.

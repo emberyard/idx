@@ -51,7 +51,7 @@ export interface ProjectMap { byPath(folder: string): { id: string; name: string
 
 export type Describe = (cli: string, nativeId: string) => { id: string; title: string } | undefined;
 
-export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityResult, projectsIn: ProjectMap, q: ActivityQuery, now: number, describe?: Describe): ActivityResult {
+export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityResult, projectsIn: ProjectMap, q: ActivityQuery, now: number, describe?: Describe, lean = false): ActivityResult {
   // IDX-1601: a folder is looked up once per question (the host's lookup reads the project list each time, and a question asks it once per saved chat day).
   const seenFolders = new Map<string, { id: string; name: string } | undefined>();
   const projects: ProjectMap = { byPath: (folder) => { if (!seenFolders.has(folder)) seenFolders.set(folder, projectsIn.byPath(folder)); return seenFolders.get(folder); } };
@@ -77,8 +77,11 @@ export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityR
   const turnsOf = (r: Row, groupBy: ActivityQuery['groupBy']): number => (groupBy === 'model' ? r.replies ?? 0 : r.turns ?? 0);
   const totalsOf = (rows: Row[]): ActivityTotals => { const a = new Acc(); for (const r of rows) a.take(r, r.turns ?? 0); return rows.length === 0 ? emptyTotals() : a.totals(); };
 
+  // IDX-1575: the lean per-agent answer (the "older estimate" line) is summed by the database: one row per agent instead of one object per saved chat day
+  // (measured: 120,000 chat days took about 270 ms of the host's one thread as objects, about 100 ms as one grouped statement).
+  if (lean && q.groupBy === 'cli' && !narrowed && !q.projectId?.length) return leanByAgent(db, base, q, until);
   const rows = fetch(q.sinceMs, until);
-  const prevRows = fetch(q.sinceMs - span, q.sinceMs);
+  const prevRows = lean ? [] : fetch(q.sinceMs - span, q.sinceMs);
 
   // The groups.
   const keyOf = (r: Row): { key: string; label: string | null; projectId?: string | null; projectName?: string | null } => {
@@ -125,6 +128,9 @@ export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityR
   const totals = addTotals(base.totals, totalsOf(rows));
   const prev = base.previous ? addTotals(base.previous, totalsOf(prevRows)) : (() => { const t = totalsOf(prevRows); return t.turns === 0 ? null : t; })();
 
+  // IDX-1575: a lean answer is the merged rows and totals only (the "older estimate" line); the days, filter menus and the not-reported list are not built.
+  if (lean) return { ...base, rows: merged.slice(0, limit), rowCount: merged.length, totals, previous: null, days: [], options: { cli: [], project: [], model: [] } };
+
   // Daily bars: output tokens and turns per day and agent.
   const dayMap = new Map<string, { day: string; cli: string; out: number | null; turns: number; costCliUsd: number | null }>(base.days.map((d) => [`${d.day}|${d.cli}`, { ...d }]));
   for (const r of rows) {
@@ -166,4 +172,27 @@ export function queryMacActivity(db: Db, ledger: (q: ActivityQuery) => ActivityR
     options: { cli: [...cliSet].sort(), project: projectList, model: [...modelSet].sort() },
     mac: { outsideChats: totalsOf(rows).chats, withoutTokens },
   };
+}
+
+/** The lean whole-Mac answer by agent: the ledger's rows plus one grouped read of the saved chats (never `held` ones, which the ledger counts). Same figures as the full path. */
+function leanByAgent(db: Db, base: ActivityResult, q: ActivityQuery, until: number): ActivityResult {
+  const where = ['f.held = 0', 'd.day >= ?', 'd.day <= ?'];
+  const args: Array<string | number> = [localDay(q.sinceMs), localDay(Math.max(q.sinceMs, until - 1))];
+  if (q.cli?.length) { where.push(`f.cli IN (${q.cli.map(() => '?').join(', ')})`); args.push(...q.cli); }
+  if (q.model?.length) { where.push(`d.model IN (${q.model.map(() => '?').join(', ')})`); args.push(...q.model); }
+  const got = db.prepare(`SELECT f.cli AS cli, COUNT(DISTINCT f.key) AS chats, SUM(d.turns) AS turns, SUM(d.in_total) AS in_total, SUM(d.cache_read) AS cache_read, SUM(d.cache_write) AS cache_write,
+      SUM(d.out) AS out, SUM(d.reasoning) AS reasoning, MAX(f.last_ts) AS last_ts
+    FROM mac_days d JOIN mac_files f ON f.path = d.path WHERE ${where.join(' AND ')} GROUP BY f.cli`).all(...args) as Array<{ cli: string; chats: number; turns: number | null; in_total: number | null; cache_read: number | null; cache_write: number | null; out: number | null; reasoning: number | null; last_ts: number }>;
+  const out = new Map<string, ActivityRow>(base.rows.map((r) => [r.key, r]));
+  let saved = emptyTotals();
+  for (const r of got) {
+    const t: ActivityTotals = { turns: r.turns ?? 0, chats: r.chats, inTotal: r.in_total, cacheRead: r.cache_read, cacheWrite: r.cache_write, out: r.out, reasoning: r.reasoning, costCliUsd: null, unpricedTurns: r.turns ?? 0, durationMs: null, errorChats: 0, outsideChats: r.chats };
+    saved = addTotals(saved, t);
+    const cur = out.get(r.cli);
+    if (cur) out.set(r.cli, { ...cur, ...addTotals(cur, t), lastTs: Math.max(cur.lastTs, r.last_ts) });
+    else out.set(r.cli, { ...t, key: r.cli, label: null, lastTs: r.last_ts, outside: true, folder: null });
+  }
+  const limit = Math.min(q.limit ?? USAGE_ACTIVITY.rowsMax, USAGE_ACTIVITY.rowsMax);
+  const merged = [...out.values()].sort((a, b) => (b.out ?? -1) - (a.out ?? -1) || b.turns - a.turns);
+  return { ...base, rows: merged.slice(0, limit), rowCount: merged.length, totals: got.length === 0 ? base.totals : addTotals(base.totals, saved), previous: null, days: [], options: { cli: [], project: [], model: [] } };
 }

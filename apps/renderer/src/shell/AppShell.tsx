@@ -2,7 +2,7 @@ import { MASTER_CHAT } from '@idx/protocol/config-master';
 import { focusedProjectId, selectPanelOpen } from '../store/selectors';
 import { LAYOUT, PANES, RENDERER } from '#config';
 import { paneKey, useDetailsWidth, usePaneStore } from '../panes/paneStore';
-import { hasPane } from '../panes/paneLayout';
+import { closePane, hasPane } from '../panes/paneLayout';
 import { groupKinds } from '../panes/tiling';
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '../lib/useMediaQuery';
@@ -101,6 +101,7 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
   const panelDefault = undraggedPaneWidth(windowWidth - docked, detailsPx, onlyFiles ? filesWant : null, pb);
   // ticket 1331: the rule asks "would the panes fit beside the chat?", whether or not they are open now. Asked of the open state alone,
   // putting the panel away made room (so it came back), which took the room away (so it left again): a loop that blanked the app.
+  useNewestPaneWins({ open: rightOpen, wantsDetails: wantsDetails && !!details, wantsGroups, windowWidth, docked, detailsW, key: paneLayout });
   useNarrowKeepsChat(panePlacement(windowWidth, docked, wantsDetails && !!details, wantsGroups, detailsW), panelOpen, `${windowWidth}|${docked}`);
   const panelWidth = clamp(savedWidth ?? sizes.panel ?? panelDefault, pb);
   // ticket 1181 (1b-5..7): the width snaps once; whatever moved because of it (the chat column and its box, the header's left group) slides from
@@ -183,6 +184,37 @@ export function AppShell({ topBar, sidebar, main, panel, details, overlay, side 
 }
 
 /**
+ * ticket 1614: opening Details beside a leftover pane (or a pane beside Details) must never swap the chat for a "Chat" bar when the window can show the chat
+ * and ONE pane side by side. The pane asked for last wins; the older one is put away (closed in this chat's layout, reopenable from its button), so the
+ * chat stays. When even the chat and the newest pane alone do not fit, nothing is closed: the panel still opens in the chat's place with its way back
+ * (ticket 1352). Only a change of what is wanted counts as an ask; a window that gets narrower is `useNarrowKeepsChat`'s job.
+ */
+function useNewestPaneWins(a: { open: boolean; wantsDetails: boolean; wantsGroups: boolean; windowWidth: number; docked: number; detailsW: number; key: string | null }) {
+  const actions = useActions();
+  const was = useRef<{ details: boolean; groups: boolean } | null>(null);
+  useEffect(() => {
+    const before = was.current;
+    was.current = { details: a.wantsDetails, groups: a.wantsGroups };
+    if (!before || !a.open || !a.key || !a.wantsDetails || !a.wantsGroups) return;
+    const detailsNew = !before.details;
+    const groupsNew = !before.groups;
+    if (detailsNew === groupsNew) return; // nothing new, or both at once: no way to tell which is older
+    if (panePlacement(a.windowWidth, a.docked, true, true, a.detailsW) === 'dock') return; // both fit already
+    const l = usePaneStore.getState().get(a.key);
+    if (detailsNew) {
+      if (panePlacement(a.windowWidth, a.docked, true, false, a.detailsW) !== 'dock') return;
+      let next = l;
+      for (const k of groupKinds(l)) next = closePane(next, k);
+      usePaneStore.getState().set(a.key, next);
+      actions.openPanel('info');
+    } else {
+      if (panePlacement(a.windowWidth, a.docked, false, true, a.detailsW) !== 'dock') return;
+      usePaneStore.getState().set(a.key, closePane(l, 'info'));
+    }
+  }, [a.open, a.wantsDetails, a.wantsGroups, a.windowWidth, a.docked, a.detailsW, a.key, actions]);
+}
+
+/**
  * ticket 1274 (real-app sweep 18): a window too narrow for the chat and a pane side by side shows the chat. A panel that was open when the
  * window got that narrow (or at launch) is put away, not left covering the chat, and comes back when the window is wide again. Asking for a
  * pane while narrow still opens it in the chat's place, with its way back.
@@ -195,8 +227,9 @@ function useNarrowKeepsChat(/** Where the panes would go if they were open: it m
     const was = seen.current;
     seen.current = { placement, room };
     if (was?.placement === placement) return;
-    // ticket 1352: only a change of room (the window or the sidebar) puts the panel away. Asking for one more pane (Details beside three panes at 1280)
-    // also flips the placement; that is an ask, so it opens in the chat's place with its way back, never closing every pane while its button lights.
+    // ticket 1352: only a change of room (the window or the sidebar) puts the panel away. Asking for one more pane also flips the placement; that is an ask,
+    // never closing every pane while its button lights. ticket 1614 changed what the ask does: while the chat and the newest pane fit side by side,
+    // `useNewestPaneWins` closes the older pane so the chat stays; only when even those two do not fit does it open in the chat's place with its way back.
     if (was && was.room === room) return;
     if (placement === 'replace' && open) { putAway.current = true; actions.closePanel(); }
     else if (placement === 'dock' && putAway.current) { putAway.current = false; if (!open) actions.togglePanel(); }

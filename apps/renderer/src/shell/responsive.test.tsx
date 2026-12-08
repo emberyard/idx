@@ -8,13 +8,13 @@ import { RightPanel } from '../panel/RightPanel';
 import { SettingsView } from '../settings/SettingsView';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { usePaneStore } from '../panes/paneStore';
-import { EMPTY_LAYOUT, openPane } from '../panes/paneLayout';
+import { EMPTY_LAYOUT, hasPane, openPane } from '../panes/paneLayout';
 import { mockMatchMedia } from '../test/media';
 import { renderWithIdx } from '../test/render';
 import { installResizeObserver } from '../test/resizeObserver';
 import { usePrefs } from '../theme/prefs';
 import { AppShell, useShell } from './AppShell';
-import { clamp, paneAreaBounds } from './layout';
+import { clamp, DEFAULT_SIZES, paneAreaBounds } from './layout';
 
 /**
  * One test per breakpoint class (responsive size matrix): each layout decision is driven by a measured width
@@ -118,23 +118,50 @@ describe('shell: panel docks or floats by window width', () => {
     expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
   });
 
-  it('ticket 1352: asking for Details beside three panes on a 1280 window opens it (in the chat\'s place) instead of putting every pane away', () => {
+  // IDX-1614 (changes the ticket 1352 case, which pinned 'replace'): the pane asked for last wins and the older one is put away, so the chat stays.
+  const withDetails = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details</div>} />;
+  const lim = { cols: 4, rows: 4 };
+  const sidebar280 = { sizes: { ...DEFAULT_SIZES, sidebar: 280 } };
+  it('IDX-1614: at 1280 (sidebar 280) with the pane open, opening Details keeps the chat and closes the pane; reopening the pane closes Details', () => {
     mockMatchMedia(() => true);
     setWindow(1280);
-    const lim = { cols: 4, rows: 4 };
-    usePaneStore.getState().set('chat:s1', openPane(openPane(openPane(EMPTY_LAYOUT, 'browser', lim), 'diff', lim), 'files', lim));
-    const withDetails = <AppShell topBar={<div>top</div>} sidebar={<nav aria-label="Sessions">side</nav>} main={<div>chat</div>} panel={<div>panel</div>} details={<div>details</div>} />;
-    const { store } = renderWithIdx(withDetails, { state: { ...ready, ...chat, rightPanel: { open: true, tab: 'browser' as const } } });
+    usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'browser', lim));
+    const { store } = renderWithIdx(withDetails, { state: { ...ready, ...chat, ...sidebar280, rightPanel: { open: true, tab: 'browser' as const } } });
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
     act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'info', lim)); store.setState({ rightPanel: { open: true, tab: 'info' } }); });
-    // The ask is kept: the panel is open (so the Details button is pressed) and it is on screen, in the chat's place with its way back.
-    expect(store.getState().rightPanel.open).toBe(true);
-    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'replace');
-    // Widening the window gives Details its column beside the chat again, with every pane still open.
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
+    expect(screen.queryByRole('complementary', { name: 'Panel' })).toBeNull(); // Details is its own column, the pane is closed
+    expect(screen.getByText('details')).toBeInTheDocument();
+    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'browser')).toBe(false);
+    // the pane asked for again: Details goes, the chat stays.
+    act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'browser', lim)); store.setState({ rightPanel: { open: true, tab: 'browser' } }); });
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
+    expect(screen.queryByText('details')).toBeNull();
+    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'info')).toBe(false);
+    usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
+  });
+  it('IDX-1614: where the chat, Details and the pane all fit (1920), both stay open', () => {
+    mockMatchMedia(() => true);
     setWindow(1920);
-    expect(store.getState().rightPanel.open).toBe(true);
+    usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'browser', lim));
+    const { store } = renderWithIdx(withDetails, { state: { ...ready, ...chat, ...sidebar280, rightPanel: { open: true, tab: 'browser' as const } } });
+    act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'info', lim)); store.setState({ rightPanel: { open: true, tab: 'info' } }); });
+    expect(screen.getByText('chat').closest('main')).not.toHaveAttribute('hidden');
     expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'dock');
     expect(screen.getByText('details')).toBeInTheDocument();
+    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'browser')).toBe(true);
+    usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
+  });
+  it('ticket 1352 (kept by IDX-1614): where even the chat and one pane do not fit, an ask still opens in the chat\'s place with its way back', () => {
+    mockMatchMedia(() => true);
+    setWindow(1000);
+    usePaneStore.getState().set('chat:s1', openPane(EMPTY_LAYOUT, 'browser', lim));
+    const { store } = renderWithIdx(withDetails, { state: { ...ready, ...chat, rightPanel: { open: true, tab: 'browser' as const } } });
+    act(() => { usePaneStore.getState().set('chat:s1', openPane(usePaneStore.getState().get('chat:s1'), 'info', lim)); store.setState({ rightPanel: { open: true, tab: 'info' } }); });
+    expect(store.getState().rightPanel.open).toBe(true);
+    expect(screen.getByRole('complementary', { name: 'Panel' })).toHaveAttribute('data-placement', 'replace');
+    expect(hasPane(usePaneStore.getState().get('chat:s1'), 'browser')).toBe(true);
     usePaneStore.getState().set('chat:s1', EMPTY_LAYOUT);
   });
 
