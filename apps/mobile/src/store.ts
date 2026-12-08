@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { applySessionEvent, emptyCore, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
+import { applySessionEvent, emptyCore, mergeSnapshot, type ConnState, type CoreState, type Negotiated } from '@idx/phone-core';
 import type { Way } from '@idx/protocol/phone-ways';
 import type { AccountUsage, Message, Permission, PhoneUsage, Project, ProjectCard, Session, SessionEvent } from '@idx/protocol/schemas';
 import type { PairedHost } from './hosts';
@@ -125,7 +125,7 @@ export function setHome(d: Pick<CoreState, 'projects' | 'attention' | 'profiles'
 
 export function setChat(id: string, messages: Message[], pending: Permission[]): void {
   // A snapshot refresh replaces messages. Live tokens are not in that snapshot; wiping them hid an open fence (IDX-807 + chat v2).
-  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages, pending: pending.filter((p) => !p.resolvedAs), streaming: keepStreaming(s.chats[id]?.streaming, messages, s.sessions[id]?.status), loaded: true } } }));
+  useApp.setState((s) => ({ chats: { ...s.chats, [id]: { messages: mergeSnapshot(s.chats[id]?.messages ?? [], messages), pending: pending.filter((p) => !p.resolvedAs), streaming: keepStreaming(s.chats[id]?.streaming, messages, s.sessions[id]?.status), loaded: true } } }));
 }
 
 export const onSessionEvent = (sessionId: string, e: SessionEvent): void => useApp.setState((s) => applySessionEvent(s, sessionId, e));

@@ -159,6 +159,23 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(client.calls.filter((c) => c.method === 'phone.configure').map((c) => c.params)).toContainEqual({ findPair: true });
   });
 
+  it('IDX-1682: turning phone access on shows the Tailscale QR only when Serve forwards it; Tailscale running without Serve starts the Wi-Fi QR', async () => {
+    for (const [serving, want] of [[true, 'tailscale'], [false, 'lan']] as const) {
+      let status = on({ enabled: false, listening: 'off' });
+      const client = createFakeHost({
+        'phone.status': () => status,
+        'phone.configure': () => { status = on({ lan: false, listening: 'loopback', lanUrls: ['http://192.168.1.5:47624'], tailscale: { installed: true, running: true, dnsName: 'studio.tail1.ts.net', serving, serveCommand: PHONE_REMOTE.tailscale.serveCommand(47624) } }); return status; },
+        'phone.startPairing': () => ({ code: 'ABCD2345', url: 'https://studio.tail1.ts.net/pair', expiresAt: Date.now() + 60_000, qr: [[true]] }) as never,
+      });
+      const { user, unmount } = renderWithIdx(ui, { ...phone, client });
+      await openMore();
+      await user.click(await screen.findByTestId('phone-pair-off'));
+      await waitFor(() => expect(client.calls.some((c) => c.method === 'phone.startPairing')).toBe(true));
+      expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: want });
+      unmount();
+    }
+  });
+
   it('ticket 1362: "Let phones on this Wi-Fi find this Mac" is the one off-switch, in Advanced ▸ Home Wi-Fi, and writes find; Tailscale is named once', async () => {
     const client = createFakeHost({ 'phone.status': () => on({ lan: false, listening: 'loopback', findOn: true }), 'phone.configure': (p: { find?: boolean | null }) => on({ lan: false, listening: 'loopback', findOn: p.find !== false }) });
     const { user } = renderWithIdx(ui, { ...phone, client });

@@ -1991,6 +1991,8 @@ export const PHONE_REMOTE = {
     statusTimeoutMs: 3000,
     /** Settings reads Tailscale at most this often (the CLI takes a moment). */
     cacheMs: 15_000,
+    /** IDX-1683: while the phone feature is on, the Mac's Tailscale facts are read again this often (a Tailscale installed or signed in later is picked up without opening Settings). */
+    refreshMs: 3 * 60_000,
     maxOutputBytes: 4 * 1024 * 1024,
     /** Verified 27 Oct 2026 against tailscale.com/kb/1242/tailscale-serve: `--bg` persists across restarts. */
     serveCommand: (port: number): string => `tailscale serve --bg --https=443 http://127.0.0.1:${port}`,

@@ -2,7 +2,7 @@ import { createContext, useContext, useCallback, useEffect, useMemo, useRef, use
 import { reportMeasure } from '../truncation';
 import { memo } from 'react';
 import { PERF_ON, perfCount } from '../perfCount';
-import { Animated, FlatList, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, View } from 'react-native';
+import { Animated, AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, RefreshControl, Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { File, Paths } from 'expo-file-system';
 import { agentLineFor, commentRef, foldLabel, isReachabilityError, rpcReason, repairReplays, modelLabel, phoneCard, stepTitle, sticksToEnd, stepTitleNow, threadItems, toolCardsOf, pxFromEnd, type Connection, type RowPiece, type ThreadItem, type ToolCardData } from '@idx/phone-core';
@@ -22,7 +22,9 @@ import { ToolCard } from '../chat/ToolCard';
 import { VoiceMic, VoiceNotice, VoiceRow } from '../chat/VoiceNote';
 import { loadSpeech, sendStraightAway, useMacVoice, useVoiceNote } from '../chat/voice';
 import { joinVoiceText } from '@idx/protocol/config-voice';
-import { bypassFlag, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { alreadyDelivered, bypassFlag, phoneTooLong, voiceStatusWords, type SessionImageParams } from '@idx/phone-core';
+import { ChatMenu, type ChatMenuOpen } from '../chat/ChatMenu';
+import { ReplyPin } from '../chat/ReplyPin';
 import { loadChat, loadSafety } from '../net';
 import { sendHaptic } from '../haptic';
 import { afterOpen, SEEN_ON_OPEN } from '../attention';
@@ -100,7 +102,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const pictureCtx = useMemo(() => ({ sessionId: id, call: (p: SessionImageParams) => conn.call('session.image', p) }), [conn, id]);
   const [settings, setSettings] = useState<DetailsPage | null>(() => (useShotMenu.getState().modeSheet ? 'mode' : useShotMenu.getState().page));
   const [scrolled, setScrolled] = useState(false);
+  const [menu, setMenu] = useState<ChatMenuOpen>(null);
+  // IDX-1592: the person is typing in the message box (so a waiting request is pinned above it while the keyboard is up).
+  const [typing, setTyping] = useState(false);
+  const win = useWindowDimensions();
   const shotFocus = useShotFocus((x) => x.focus);
+  // Bumped on every (re)connect so a queued line is tried again even when the store already reads online.
+  const [reconnects, setReconnects] = useState(0);
   const [queued, setQueued] = useState<readonly string[]>(() => phoneOutbox.replay(id));
   const [refreshing, setRefreshing] = useState(false);
   const remember = (t: string) => { phoneOutbox.enqueue(id, t); setQueued(phoneOutbox.replay(id)); };
@@ -112,6 +120,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // at offset 0 must not unpin before the user has dragged, or scroll-to-end never runs.
   const dragged = useRef(false);
   const flushing = useRef(false);
+  // A send cut by a drop may have reached the Mac first: remember what and when, so the reconnect checks before it sends the line again.
+  const maybeSent = useRef<{ text: string; at: number } | null>(null);
   const list = useRef<FlatList<ThreadItem>>(null);
   // IDX-1343: the list's own scrollToEnd uses its cached content length, which misses a footer that grew after it was counted (the decision
   // card's row below it): measured 48 pt short on the simulator, so the end of the thread sat under the message box. The native scroll view
@@ -148,6 +158,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (!online) return;
     void loadChat(conn, id).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   }, [conn, id, online]);
+  // IDX-1592: a reconnect (the socket replaced while the app was away) and the app coming to the front both reload this chat, because events
+  // were missed in between. `loadChat` merges, so a message that arrived during the load stays and none shows twice.
+  useEffect(() => {
+    const again = () => { void loadChat(conn, id).catch(() => undefined); setReconnects((n) => n + 1); };
+    const off = conn.onOnline?.(again) ?? (() => undefined);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active' && useApp.getState().conn === 'online') again(); });
+    return () => { off(); sub.remove(); };
+  }, [conn, id]);
   useEffect(() => {
     if (!online || !unread) return;
     void conn.call('attention.dismiss', { sessionId: id }).then(() => useApp.setState((s) => ({ attention: afterOpen(s.attention, id) })), () => undefined);
@@ -181,6 +199,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   const items = useMemo(() => threadItems(messages, threadCards, streaming, !!working), [messages, threadCards, streaming, working]);
   const pending = chat?.pending ?? [];
   const first = pending[0];
+  // IDX-1592 (as the web phone app): on its side with a request waiting, the title row shrinks to Back only so the request keeps the room. Back returns once it is answered.
+  const landscapeAsking = win.width > win.height && win.height <= 500 && !!first;
+  // IDX-1592: replying in the message box with the keyboard up: the request's words (and Deny / Allow where one tap is safe) move above the box.
+  const pinned = keyboardUp && typing && !!first;
   // A request was waiting in this chat while it was open: once it is answered, "next waiting" may show.
   const answeredHere = useRef(false);
   if (first) answeredHere.current = true;
@@ -237,13 +259,14 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     if (tooLong) { setError(tooLong); return false; }
     setSending(true);
     setError(null);
+    const sentAt = Date.now();
     try {
       await conn.call('session.send', { id, input: { text: t, ...(ids.length > 0 ? { attachments: [...ids] } : {}) } });
       phoneOutbox.clearFailed(id);
       return true;
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
-      if (isReachabilityError(raw)) remember(t);
+      if (isReachabilityError(raw)) { if (online) maybeSent.current = { text: t, at: sentAt }; remember(t); }
       else { setError(raw); phoneOutbox.markFailed(id); }
       return false;
     } finally {
@@ -280,18 +303,23 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     flushing.current = true;
     setSending(true);
     setError(null);
-    void conn.call('session.send', { id: sessionId, input: { text: next } }).then(
+    const cut = maybeSent.current?.text === next ? maybeSent.current : null;
+    // A line whose send was cut: look at the chat first. Delivered = done. Cannot look = still unknown, so it stays queued (a second copy is worse than a short wait).
+    const delivered: Promise<'yes' | 'no' | 'unknown'> = cut ? loadChat(conn, sessionId).then(() => (alreadyDelivered(useApp.getState().chats[sessionId]?.messages ?? [], next, cut.at) ? 'yes' : 'no'), () => 'unknown') : Promise.resolve('no');
+    void delivered.then((done) => (done === 'yes' ? Promise.resolve(null) : done === 'unknown' ? Promise.resolve('offline') : conn.call('session.send', { id: sessionId, input: { text: next } }).then(
       () => { phoneOutbox.clearFailed(sessionId); return null; },
       (e: unknown) => (e instanceof Error ? e.message : String(e)),
-    ).then((raw) => {
+    )
+    )).then((raw) => {
       if (raw !== null && isReachabilityError(raw)) return; // still offline: it stays first and the next reconnect sends it
       if (phoneOutbox.replay(sessionId)[0] === next) phoneOutbox.shift(sessionId);
+      maybeSent.current = null;
       if (raw !== null) { setError(raw); phoneOutbox.markFailed(sessionId); }
       setQueued(phoneOutbox.replay(sessionId));
     }).finally(() => { flushing.current = false; setSending(false); });
     // the queue length, the chat and being online are the triggers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [online, queued.length, id]);
+  }, [online, queued.length, id, reconnects]);
   // A failed run: the plain sentence is on the failed step above; here are the two ways on.
   const failed = session?.status === 'error' && !working;
   const retry = () => {
@@ -354,8 +382,8 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
     <Screen testID="screen-chat" edges={['top', 'left', 'right']}>
       <View>
         {/* IDX-1113 look pass, ticket 1375: Back (to the Inbox) at the left, the title with the project under it, and at the right one glass capsule: the agent's mark and the ⋯ that opens "This chat". */}
-        <NavBar title={session?.title || GLOSSARY.newChat} subtitle={working ? liveSub : project?.name || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
-          right={<Press onPress={() => setSettings('root')} testID="chat-details" label={C.detailsOpen} hitSlop={0} style={[st.capsule, { backgroundColor: c.fill }]}>
+        <NavBar title={landscapeAsking ? '' : session?.title || GLOSSARY.newChat} titleLines={2} subtitle={landscapeAsking ? undefined : working ? liveSub : project?.name || undefined} onBack={back} backLabel={A.back} scrolled={scrolled}
+          right={landscapeAsking ? undefined : <Press onPress={() => setMenu('menu')} testID="chat-menu-open" label={PHONE_WEB.copy.chatMenu.open} hitSlop={0} style={[st.capsule, { backgroundColor: c.fill }]}>
             {session?.kind && isBrandIcon(session.kind) ? <BrandMark id={session.kind} size={16} /> : null}
             <Icon name="more" color={c['foreground-strong']} size={SPACE.lg + SPACE.xs} />
           </Press>} />
@@ -368,7 +396,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
         <View style={[s.fill, { overflow: 'hidden' }]}>
           <FlatList ref={list} style={s.fill} data={listItems} keyExtractor={(item) => item.key} renderItem={renderItem}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadChat(conn, id).finally(() => setRefreshing(false)); }} tintColor={c['ink-2']} />}
-            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
+            ListFooterComponent={<View style={st.footer} onLayout={(e) => { box.current.footerH = e.nativeEvent.layout.height; }}>{working ? <LiveLine messages={messages} cards={cardList} /> : null}{items.some((item) => item.kind === 'user' && item.queued) || queued.length > 0 ? <T style={[TYPE.meta, { color: c['ink-3'] }]}>{PHONE_WEB.copy.willSend}</T> : null}{items.filter((item) => item.kind === 'user' && item.queued).map((item) => <ThreadRow key={item.key} item={item} />)}{queued.map((q, i) => <View key={`${i}:${q}`} style={st.userWrap} testID="queued-bubble"><T style={[TYPE.meta, { color: c['ink-3'] }]}>Queued</T><Bubble testID="queued-bubble-text"><Prose text={q} color={c['foreground-strong']} /></Bubble></View>)}{failed ? <RunFailed onRetry={retry} onAskFix={askFix} /> : null}{first ? null : <ShipCard id={id} conn={conn} working={!!working} result={result} noHead={lastChanged} />}{first && !pinned ? <View ref={cardRef} style={st.flowCard} testID="flow-approval" onLayout={(e) => { box.current.cardY = e.nativeEvent.layout.y; box.current.cardH = e.nativeEvent.layout.height; showDecision(); measureCardGap(); }}><Approval key={first.id} p={first} sessionId={id} conn={conn} more={pending.length - 1} /></View> : null}{first && !pinned ? <ShipCard id={id} conn={conn} working={!!working} result={result} compact /> : first ? null : answeredHere.current ? <NextWaiting sessionId={id} /> : null}</View>}
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
@@ -397,8 +425,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             onContentSizeChange={(_w, h) => { box.current.contentH = h; followIfStuck(); }} />
           <JumpButton visible={showJump} label={C.jumpLatest} bottom={SPACE.md} onPress={() => { stick.current = true; setShowJump(false); toEnd(true); }} />
         </View>
+        {pinned && first ? <ReplyPin p={first} sessionId={id} conn={conn} onReview={() => Keyboard.dismiss()} /> : null}
         <View ref={composerRef} onLayout={measureCardGap} style={{ paddingBottom: keyboardUp ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }}>
-          {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} /> : <Composer compact autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
+          {agentLine ? <AgentLine line={agentLine.line} state={agentLine.state} /> : <Composer compact keyboardUp={keyboardUp} onFocusChange={setTyping} autoFocus={shotFocus} value={text} onChangeText={setText} placeholder={A.messagePlaceholder}
             onSend={() => void send()} sendEnabled={sendEnabled} sendLabel={offline ? CN.offline : A.send}
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={attach.items} notice={attach.notice} onRemove={attach.remove} />}
             chips={[
@@ -414,6 +443,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
       </KeyboardAvoidingView>
       </AgentWho.Provider>
       </PictureCtx.Provider>
+      <ChatMenu id={id} conn={conn} session={session} messages={messages} online={online} open={menu} onOpen={setMenu} onSettings={() => setSettings('root')} onStopError={setError} />
       <AttachSheet visible={attachOpen} onClose={() => setAttachOpen(false)} reads={agentReadsImages(session?.kind)} atMax={attach.items.length >= ATTACH.max} onLibrary={() => void pickLibrary()} onCamera={() => void pickCamera()} onOptions={() => setSettings('root')} />
       <SettingsSheet visible={settings !== null} page={settings ?? 'root'} onClose={() => { setSettings(null); setSheetError(null); }} session={session} safety={safety} changes={changesLine}
         modelName={label.full} models={Object.entries(names).map(([modelId, modelLabelText]) => ({ id: modelId, label: modelLabelText }))}

@@ -15,6 +15,7 @@ jest.mock('expo-secure-store', () => ({
 const mockUpdates = {
   isEnabled: true, isEmbeddedLaunch: true, updateId: 'embedded', manifest: {},
   setUpdateRequestHeadersOverride: jest.fn(),
+  setUpdateURLAndRequestHeadersOverride: jest.fn(),
   checkForUpdateAsync: jest.fn(async (): Promise<unknown> => ({ isAvailable: false })),
   fetchUpdateAsync: jest.fn(async (): Promise<unknown> => ({ isNew: true, manifest: { id: 'u2' } })),
   reloadAsync: jest.fn(async () => undefined),
@@ -86,6 +87,64 @@ describe('IDX Nightly (IDX-1113)', () => {
     mockUpdates.checkForUpdateAsync.mockRejectedValueOnce(new Error('offline'));
     await u.checkNow(host);
     expect(u.useNightly.getState().phase).toBe('unreachable');
+  });
+});
+
+describe('updates from any network (IDX-1682)', () => {
+  beforeEach(() => { require('../src/nightly/updates').useNightly.setState({ phase: 'idle', pending: null, rolledBackFrom: null, refusedProtocol: null, checkedAt: null }); jest.clearAllMocks(); });
+  const ts = 'https://mac.tail1.ts.net';
+  const away = (token: string) => ({ ...host, token, origin: ts, label: 'mac.tail1.ts.net' });
+  const withHome = (token: string) => ({ ...host, token, origin: 'http://mac.local:47625', addresses: [ts] });
+
+  it('over Tailscale the update address is the Mac\'s own https origin, with the update key', () => {
+    const { u } = load('nightly');
+    expect(u.updateUrlFor(away('1'.repeat(64)), 'tailscale')).toBe(`${ts}/nightly/phone/manifest`);
+    // The phone was paired at home but knows the Tailscale name: used when it is away.
+    expect(u.updateUrlFor(withHome('2'.repeat(64)), 'tailscale')).toBe(`${ts}/nightly/phone/manifest`);
+    expect(u.updateUrlFor(withHome('2'.repeat(64)), 'relay')).toBe(`${ts}/nightly/phone/manifest`);
+  });
+
+  it('at home, or with no https address, the address built into the app stays', () => {
+    const { u } = load('nightly');
+    expect(u.updateUrlFor(withHome('3'.repeat(64)), 'home')).toBeNull();
+    expect(u.updateUrlFor(withHome('3'.repeat(64)), null)).toBeNull();
+    expect(u.updateUrlFor({ ...host, origin: 'http://100.101.2.3:47625' }, 'tailscale')).toBeNull();
+  });
+
+  it('a check made away from home sets the override first, then asks; coming home clears it', async () => {
+    const { u, app } = load('nightly');
+    const h = away('4'.repeat(64));
+    app.useApp.setState({ way: 'tailscale' });
+    await u.checkNow(h);
+    expect(mockUpdates.setUpdateURLAndRequestHeadersOverride).toHaveBeenCalledWith({ updateUrl: `${ts}/nightly/phone/manifest`, requestHeaders: { 'idx-update-key': u.updateKey(h.token) } });
+    expect(mockUpdates.setUpdateURLAndRequestHeadersOverride.mock.invocationCallOrder[0]!).toBeLessThan(mockUpdates.checkForUpdateAsync.mock.invocationCallOrder[0]!);
+    // Back home: the override is undone, the key header is set again.
+    const home = withHome('4'.repeat(64));
+    app.useApp.setState({ way: 'home' });
+    u.useNightly.setState({ phase: 'idle' });
+    await u.checkNow(home);
+    expect(mockUpdates.setUpdateURLAndRequestHeadersOverride).toHaveBeenLastCalledWith(null);
+    expect(mockUpdates.setUpdateRequestHeadersOverride).toHaveBeenLastCalledWith({ 'idx-update-key': u.updateKey(h.token) });
+  });
+
+  it('a build that cannot change its update address says so plainly and does not ask', async () => {
+    const { u, app } = load('nightly');
+    mockUpdates.setUpdateURLAndRequestHeadersOverride.mockImplementationOnce(() => { throw new Error('Must set disableAntiBrickingMeasures configuration to use updates overriding'); });
+    app.useApp.setState({ way: 'tailscale' });
+    await u.checkNow(away('5'.repeat(64)));
+    expect(u.useNightly.getState().phase).toBe('needsBuild');
+    expect(mockUpdates.checkForUpdateAsync).not.toHaveBeenCalled();
+  });
+
+  it('Nightly is built so the override is allowed', () => {
+    const cfg = (require('../app.config.js') as (a: { config: object }) => { updates?: { disableAntiBrickingMeasures?: boolean } });
+    const prev = process.env.IDX_PHONE_VARIANT;
+    process.env.IDX_PHONE_VARIANT = 'nightly';
+    try {
+      const out = cfg({ config: {} });
+      // Without keys on this machine the Nightly config has updates off; with them it must carry the switch.
+      if ((out.updates as { enabled?: boolean } | undefined)?.enabled) expect(out.updates?.disableAntiBrickingMeasures).toBe(true);
+    } finally { if (prev === undefined) delete process.env.IDX_PHONE_VARIANT; else process.env.IDX_PHONE_VARIANT = prev; }
   });
 });
 

@@ -315,7 +315,7 @@ export function PhoneSettings() {
       // Turned on here, in the form this page shows: encrypted, on this Wi-Fi (finding included; Advanced has its off-switch).
       const next = await client.call('phone.configure', { enabled: true, find: true });
       setStatus(next);
-      const via = next.tailscale.running && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
+      const via = next.tailscale.running && next.tailscale.serving === true && next.tailscale.dnsName ? 'tailscale' : next.lanUrls.length > 0 || (next.sealedUrls ?? []).length > 0 ? 'lan' : null;
       if (via && next.listening !== 'off') {
         setPairVia(via);
         setPairing(await client.call('phone.startPairing', { via }));

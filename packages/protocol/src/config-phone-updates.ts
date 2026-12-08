@@ -58,6 +58,8 @@ export const PHONE_UPDATES = {
     reopenNow: 'Restart Nightly now',
     unreachable: 'Your Mac did not answer. Nightly checks again when it is back.',
     notPaired: 'Pair with your Mac first.',
+    /** IDX-1682: this build cannot change its update address, so away from home it cannot update until a newer build is installed once. */
+    needsBuild: 'To update away from home, install the newest IDX Nightly build once (TestFlight or cable). Updates keep working on home Wi-Fi.',
     refused: (phone: number, mac: string) => `The newest update speaks version ${phone}, which your Mac (${mac}) does not. Update the Mac first.`,
     rolledBack: (short: string) => `The last update did not start, so Nightly went back to ${short}.`,
     changesLabel: 'What changed',
@@ -111,4 +113,18 @@ export function nightlyPhoneLine(short: string, at: string, locale?: string): st
   const d = new Date(at);
   const built = Number.isNaN(d.getTime()) ? at : `${d.toLocaleDateString(locale ?? 'en-GB', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString(locale ?? 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`;
   return PHONE_UPDATES.words.line(short, built);
+}
+
+/**
+ * IDX-1682: where a phone asks for updates when it reaches its Mac over Tailscale or an away address: that address's own
+ * `/nightly/phone/manifest`. Only https qualifies (the baked home address is plain http to `<mac>.local`, which iOS allows only on the local network).
+ * Anything else is null: the phone keeps the address built into the app.
+ */
+export function phoneUpdateUrl(origin: string): string | null {
+  try {
+    const u = new URL(origin);
+    return u.protocol === 'https:' && u.pathname === '/' && !u.search && !u.hash && !u.username ? `${u.origin}${PHONE_UPDATES.manifestPath}` : null;
+  } catch {
+    return null;
+  }
 }
