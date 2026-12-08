@@ -126,7 +126,7 @@ describe('the Changes screen and the chat (iPhone app)', () => {
       chats: { s: { messages: [], pending: [], streaming: {}, loaded: true } } });
     putPr('s', { pr: pr(), checks: [chk('build', 'fail')], loaded: true });
     await wrap(<ChatV2 id="s" conn={conn} />);
-    await fireEvent.press(await screen.findByTestId('chat-details'));
+    await fireEvent.press(await screen.findByTestId('chat-menu-open')); await fireEvent.press(await screen.findByTestId('chat-menu-settings'));
     expect(within(await screen.findByTestId('sheet-pr')).getByText(/#894/)).toBeTruthy();
   });
 });

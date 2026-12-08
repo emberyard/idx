@@ -42,7 +42,8 @@ export function Grouped({ children, style, testID }: { children: ReactNode; styl
  * The compact bar of a pushed screen: chevron back (44 pt, no word), the title on one line (middle truncation) with a quiet subtitle, and up to
  * two actions at the right. The hairline under it shows only once the content has scrolled (`scrolled`).
  */
-export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, left, right, scrolled: _scrolled, truncate = 'tail', testID = 'nav-bar' }: {
+export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, left, right, scrolled: _scrolled, truncate = 'tail', titleLines = 1, testID = 'nav-bar' }: {
+  /** IDX-1592: how many lines a long title may take before it is cut (the chat uses 2). */ titleLines?: number;
   /** `tail` (default): one line, cut at the end. `middle` keeps both ends of a path-like title. */ truncate?: 'tail' | 'middle'; title: string; subtitle?: string | undefined; /** The agent's own mark, drawn before the subtitle. */ subtitleMark?: string | undefined; onBack?: (() => void) | undefined; backLabel: string;
   /** Replaces the back button (the list's menu button). */ left?: ReactNode; right?: ReactNode; scrolled?: boolean; testID?: string;
 }) {
@@ -53,7 +54,7 @@ export function NavBar({ title, subtitle, subtitleMark, onBack, backLabel, left,
   return (
     <View ref={probe} style={st.bar} testID={testID}><ProbeLayer.Provider value={layer}>
       <View style={st.barTitle} pointerEvents="none">
-        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={1} ellipsizeMode={truncate} cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
+        <T style={[TYPE.navTitle, { color: c['foreground-strong'] }]} numberOfLines={titleLines} ellipsizeMode={truncate} cutOk accessibilityRole="header" accessibilityLabel={title} maxFontSizeMultiplier={CHROME_SCALE}>{title}</T>
         {subtitle ? (
           <View style={st.subRow}>
             {subtitleMark && isBrandIcon(subtitleMark) ? <BrandMark id={subtitleMark} size={14} mono={c['ink-3']} /> : null}
