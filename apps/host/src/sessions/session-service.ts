@@ -798,6 +798,7 @@ export class SessionService {
           .filter((j) => j.sessionId === sessionId && j.kind === 'sdk' && j.proven)
           .map((j) => ({ name: j.name, kind: j.helper ? 'helper' as const : 'job' as const, startedAt: j.startedAt })));
       },
+      adopted: (sessionId, task, state) => { this.restart.noteAdopted(sessionId, task, state); },
       isLive: (id) => this.isLive(id),
       history: deps.jobHistory,
       ledger: this.jobLedger,

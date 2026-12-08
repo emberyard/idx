@@ -144,7 +144,7 @@ export function restartAbility(s: Pick<Session, 'kind' | 'handoff'>, o: { antigr
 }
 
 /** IDX-1644: a helper or background job of a chat, kept so a restart can name what it cut off. Name and time only. */
-export interface CutTask { name: string; kind: 'helper' | 'job'; startedAt: number | null }
+export interface CutTask { name: string; kind: 'helper' | 'job'; startedAt: number | null; /** 'running' = a detached job whose process survived; absent = it died with the restart. */ state?: 'running' }
 
 export function parseCutTasks(raw: string | undefined): CutTask[] {
   if (!raw) return [];
@@ -155,13 +155,18 @@ export function parseCutTasks(raw: string | undefined): CutTask[] {
   } catch { return []; }
 }
 
-/** The restart note, with one short block naming the helpers and jobs a restart cut off. No tasks: the note is unchanged. */
+/** The restart note, with short blocks naming the helpers and jobs a restart cut off, and the jobs that survived. Neither: the note is unchanged. */
 export function restartNoteFor(cut: readonly CutTask[]): string {
-  if (cut.length === 0) return RESTART_RESUME.note;
   const { maxNames, nameChars } = RESTART_RESUME.cutTasks;
-  const names = cut.slice(0, maxNames).map((t) => t.name.replace(/\s+/g, ' ').trim().slice(0, nameChars)).filter((n) => n !== '');
-  if (names.length === 0) return RESTART_RESUME.note;
-  return `${RESTART_RESUME.note} ${RESTART_RESUME.cutTasks.block(names, cut.length - names.length)}`;
+  const clean = (list: readonly CutTask[]): string[] => list.slice(0, maxNames).map((t) => t.name.replace(/\s+/g, ' ').trim().slice(0, nameChars)).filter((n) => n !== '');
+  const dead = cut.filter((t) => t.state !== 'running');
+  const alive = cut.filter((t) => t.state === 'running');
+  const parts: string[] = [RESTART_RESUME.note];
+  const dn = clean(dead);
+  if (dn.length > 0) parts.push(RESTART_RESUME.cutTasks.block(dn, dead.length - dn.length));
+  const an = clean(alive);
+  if (an.length > 0) parts.push(RESTART_RESUME.cutTasks.runningBlock(an, alive.length - an.length));
+  return parts.join(' ');
 }
 
 /** IDX-1644: whether a chat held for this reason becomes a Needs you item (everything except switched off, stopped by you, or waiting for a limit reset). */

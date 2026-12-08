@@ -11730,6 +11730,9 @@ export const RESTART_RESUME = {
     nameChars: 80,
     block: (names: readonly string[], more: number): string =>
       `These helpers and background jobs were running when the app restarted and are no longer running: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}. Check whether each finished; start again the ones that did not; do not repeat steps that already completed.`,
+    /** IDX-1644: detached jobs whose process survived the restart (IDX watches them again): the agent must not start them a second time. */
+    runningBlock: (names: readonly string[], more: number): string =>
+      `These background jobs are still running after the restart (IDX is watching them again); do not start them again: ${names.map((n) => `"${n}"`).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`,
   },
   /** Ticket 1382 (review K-6): the outbox reason of a message the agent itself held when the app stopped; checked against its own transcript before it is sent again. */
   agentQueueMark: 'restart:agent-queue',
