@@ -29,3 +29,5 @@ export * from './mac-only.ts';
 export * from './keyboard.ts';
 export * from '@idx/protocol/phone-ways';
 export * from './chatMenu.ts';
+export * from './chatSync.ts';
+export * from './answerLayout.ts';
