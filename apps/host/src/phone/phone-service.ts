@@ -402,6 +402,7 @@ export class PhoneService {
       ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
       ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
       stepUpMacId: () => this.store.stepUpMacId(),
+      relayBase: () => { const r = this.store.config().relay; return r ? cleanRelayBase(r) : null; },
       plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome === true; },
       onPairRefused: (reason) => this.noteRefusal(reason),
       onCodeExposed: () => { this.dropCode(); this.codeEndedAt = this.deps.now(); this.changed(); },

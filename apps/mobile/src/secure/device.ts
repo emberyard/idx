@@ -71,3 +71,32 @@ export function deviceSecurity(): DeviceSecurity | null {
   if (cached === undefined) cached = nativeSecurity();
   return cached;
 }
+
+/**
+ * IDX-1685: the encrypted relay needs only a secure random source, not the device key. `expo-crypto`'s `getRandomValues` is already in
+ * every binary that has the sealed home path; a binary from before it has no `ExpoCrypto` module, so this is null there (nothing new
+ * is used, and a relay QR says the app must be updated). No native module is added for this.
+ */
+let cachedRandom: ((n: number) => Uint8Array) | null | undefined;
+export const relayRandomOverride: { current: ((n: number) => Uint8Array) | null | undefined } = { current: undefined };
+
+export function relayRandom(): ((n: number) => Uint8Array) | null {
+  if (relayRandomOverride.current !== undefined) return relayRandomOverride.current;
+  const sec = deviceSecurity();
+  if (sec) return (n) => sec.random(n);
+  if (cachedRandom === undefined) {
+    cachedRandom = null;
+    try {
+      if (requireOptionalNativeModule('ExpoCrypto')) {
+        const fill = (require('expo-crypto') as { getRandomValues: (a: Uint8Array) => Uint8Array }).getRandomValues;
+        cachedRandom = (n) => {
+          const out = new Uint8Array(n);
+          fill(out);
+          if (n >= 16 && out.every((b) => b === 0)) throw new Error('random');
+          return out;
+        };
+      }
+    } catch { cachedRandom = null; }
+  }
+  return cachedRandom;
+}
