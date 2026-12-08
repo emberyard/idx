@@ -298,7 +298,7 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       'The database is backed up before the update changes it.',
       'The automatic checks can also run on OVH machines, and checks for the public repository are ready for GitHub-hosted machines with no secrets.',
     ],
-    switches: ['Anonymous usage counts', 'Keep a copy of agents\' chat files', 'Run watch', 'CEO and Team Lead', 'Fresh starts for the CEO and Team Lead'],
+    switches: ['Anonymous usage counts', 'Keep a copy of agents\' chat files', 'Watch running work', 'Chats that hand out work', 'Restart long coordinator chats with a brief'],
   },
   {
     version: '0.1.95', date: '2026-11-30',

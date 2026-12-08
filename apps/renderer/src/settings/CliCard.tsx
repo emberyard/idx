@@ -6,7 +6,7 @@ import { resetCliMemory } from '../composer/cliMemory';
 import { agentOf } from '../store/modes';
 import { Button, DropdownMenu, FoldToggle, IconButton, type MenuEntry, Card as KitCard } from '../ui';
 import { BrandIcon } from '../ui/BrandIcon';
-import { type AnyCliPath, CliPathLine } from './CliPathField';
+import { type AnyCliPath, pathStatus } from './CliPathField';
 import { useSettingReveal } from './reveal';
 
 const C = SETTINGS_NAV.copy;
@@ -81,7 +81,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
   const entries: MenuEntry[] = [
     ...(cli ? [
       { kind: 'item' as const, id: 'detect', label: cli.detecting ? 'Detecting…' : 'Detect', description: 'Looks for the command and saves where it is', disabled: cli.detecting, onSelect: () => void cli.detect() },
-      { kind: 'item' as const, id: 'set-path', label: 'Set path…', onSelect: () => { cli.setEditing(true); setTimeout(() => box.current?.querySelector<HTMLInputElement>('[data-settings-row] input')?.focus(), 0); } },
+      { kind: 'item' as const, id: 'set-path', label: 'Set path…', onSelect: () => { cli.setEditing(true); useSettingReveal.getState().show({ page: 'profiles', title: cli.spec.pathKey, key: cli.spec.pathKey, fold: true }); } },
     ] : []),
     ...(forget ? [{ kind: 'item' as const, id: 'forget', label: forgetLabel, onSelect: () => setConfirming(true) }] : []),
   ];
@@ -106,7 +106,7 @@ export function CliCard({ id, title, brand, mark, cli, forget, rows, more, moreK
         </header>
       )}
       {confirming && forget ? <ForgetConfirm cli={forget} name={title} onDone={() => setConfirming(false)} /> : null}
-      {cli ? <CliPathLine cli={cli} /> : null}
+      {cli && cli.check && !cli.check.found ? <p role="status" data-testid={cli.spec.statusTestId} data-found="false" className="border-b border-border/70 px-4 py-2 type-meta text-muted-foreground">{pathStatus(cli)}</p> : null}
       {rows ? <div data-cli-card-rows>{rows}</div> : null}
       {children}
       {more ? <CardMore keys={moreKeys}>{more}</CardMore> : null}

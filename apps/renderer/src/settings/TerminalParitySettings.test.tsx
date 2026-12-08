@@ -89,12 +89,12 @@ describe('Settings ▸ Accounts: extra environment variables of a Claude account
   });
 });
 
-describe('ticket 316: Settings ▸ General ▸ Terminal scrollback', () => {
+describe('ticket 316: Settings ▸ General ▸ Terminal history', () => {
   it('offers 5,000 / 20,000 / 50,000 with the memory note, and remembers the pick', async () => {
     const client = createFakeHost({ 'claude.defaults': () => ({ permissionMode: null, remoteControlAtStartup: false, showThinkingSummaries: true }), 'settings.get': () => ({ sandboxCleanupDays: 14 }) });
     const { user } = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: 'general' } });
     await openAdvanced(user);
-    await user.click(await screen.findByRole('button', { name: 'Terminal scrollback: 5,000' }));
+    await user.click(await screen.findByRole('button', { name: 'Terminal history: 5,000' }));
     expect(screen.getAllByRole('menuitemcheckbox').map((t) => t.textContent)).toEqual(['5,000', '20,000', '50,000']);
     await user.click(screen.getByRole('menuitemcheckbox', { name: '20,000' }));
     expect(usePrefs.getState().terminalScrollback).toBe(20000);

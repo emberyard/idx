@@ -48,7 +48,7 @@ export const JIRA_LINKS = {
     remove: 'Remove Jira',
     connected: (site: string, email: string): string => `Connected: ${email} at ${site}`,
     notConnected: 'Not connected.',
-    switchOff: 'Turn on Settings ▸ Data and about ▸ Labs ▸ Jira and PR beside the chat to use this.',
+    switchOff: 'Turn on Settings ▸ Chats ▸ Beta features ▸ Jira and PR beside the chat to use this.',
     badSite: 'The site must be an https address, like https://your-team.atlassian.net.',
     badEmail: 'Enter the email of your Atlassian account.',
     badToken: 'Paste the API token.',

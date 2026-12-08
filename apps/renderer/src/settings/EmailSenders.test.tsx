@@ -4,29 +4,13 @@ import { EMAIL, EMAIL_COLORS } from '@idx/protocol/config-email';
 import { colors, parseColor, rgbaToHex } from '@idx/tokens';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
-import { EmailRows, EmailSendingRows } from './EmailRows';
+import { EmailRows } from './EmailRows';
 import { HostSettingsProvider } from './row';
-const NotificationsEmail = () => <HostSettingsProvider><EmailRows /><EmailSendingRows /></HostSettingsProvider>;
+const NotificationsEmail = () => <HostSettingsProvider><EmailRows /></HostSettingsProvider>;
 
 const S = EMAIL.copy.settings;
 
 describe('IDX-933 email senders in Settings ▸ Notifications ▸ Email sending', () => {
-  it('each sender shows its default for the domain; an own sender saves when you leave the box and the row reset brings the default back', async () => {
-    let stored: Record<string, unknown> = { emailDomain: 'example.com' };
-    const sets: Array<Record<string, unknown>> = [];
-    const client = createFakeHost({ 'settings.get': () => stored, 'settings.set': (p: Record<string, unknown>) => { sets.push(p); stored = { ...stored, ...p }; return stored; } } as never);
-    const { user } = renderWithIdx(<NotificationsEmail />, { client });
-    await screen.findByTestId('bypass-email');
-    const alerts = await screen.findByTestId('email-sender-alerts');
-    await waitFor(() => expect(alerts).toHaveAttribute('placeholder', 'IDX Alerts <alerts@example.com>'));
-    expect(screen.getByTestId('email-sender-activity')).toHaveAttribute('placeholder', 'IDX Activity <activity@example.com>');
-    await user.type(alerts, 'Ops <ops@example.com>');
-    expect(sets).toEqual([]);
-    await user.tab();
-    await waitFor(() => expect(sets.at(-1)).toEqual({ emailSenders: { alerts: 'Ops <ops@example.com>' } }));
-    await user.click(await screen.findByRole('button', { name: /Reset to default: Sender for alerts/ }));
-    await waitFor(() => expect(sets.at(-1)).toEqual({ emailSenders: { alerts: undefined } }));
-  });
   it('an address is saved when you leave the box; one that is not an address is refused', async () => {
     let stored: Record<string, unknown> = {};
     const sets: Array<Record<string, unknown>> = [];

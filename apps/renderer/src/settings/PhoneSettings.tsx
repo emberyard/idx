@@ -379,7 +379,7 @@ export function PhoneSettings() {
     </SettingRow>
   ) : null;
   const tailscaleRows = s.tailscale.serving ? 1 : 2;
-  const advancedCount = 1 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
+  const advancedCount = 3 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   const inUse = waysInUse(s, unencrypted);
   const withAlerts = s.devices.filter((d) => d.alerts);
@@ -428,15 +428,6 @@ export function PhoneSettings() {
           </Section>
         ) : null}
 
-      {s.enabled ? (
-        <Section name="Run without asking" heading={false}>
-          {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
-          <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
-            <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
-          </SettingRow>
-        </Section>
-      ) : null}
-
       {/* ticket 1356: phones turned away three times from the Wi-Fi prompt; Clear lets one ask again. */}
       {findPairingOn() && s.findIgnored && s.findIgnored.length > 0 ? (
         <Section name="Turned away" title={PHONE_FIND.copy.ignoredTitle} more={PHONE_FIND.copy.ignoredHelp}>
@@ -450,6 +441,16 @@ export function PhoneSettings() {
         </Section>
       ) : null}
 
+      <AdvancedFold count={advancedCount}>
+      {s.enabled ? (
+  <Section name="Run without asking" heading={false}>
+    {/* ticket 1335 (finding 5): on by default (absent = on); off means only this Mac can turn on Run without asking. */}
+    <SettingRow label={C.bypassFromPhone} help={C.bypassFromPhoneHelp}>
+      <Switch aria-label={C.bypassFromPhone} data-testid="phone-bypass-from-phone" checked={s.bypassFromPhone !== false} disabled={busy} onChange={(e) => void configure({ bypassFromPhone: e.target.checked })} />
+    </SettingRow>
+  </Section>
+) : null}
+
       <Section name="New chats" title="New chats">
         <PhoneAccessDefault />
       </Section>
@@ -458,8 +459,9 @@ export function PhoneSettings() {
       <VoiceNotesCard />
       <PlacedLabs home="phone" name="From the phone" />
 
-      {s.enabled ? (
-        <AdvancedFold count={advancedCount}>
+
+          {s.enabled ? (
+          <>
           {/* ticket 1356: ONE switch for the plain path (was "Also allow home Wi-Fi" and "Plain home Wi-Fi"). Sealed home Wi-Fi and finding the
               Mac follow phone access and need no switch. */}
           <Section name="Home Wi-Fi" title={PHONE_FIND.copy.homeTitle}>
@@ -534,8 +536,9 @@ export function PhoneSettings() {
               </SettingRow>
             )}
           </Section>
+          </>
+          ) : null}
         </AdvancedFold>
-      ) : null}
       </MoreFold>
 
       <Dialog open={removing !== null} onOpenChange={(o) => { if (!o) setRemoving(null); }} title={`${C.revoke} ${removing?.name ?? ''}`} description={C.revokeConfirm} severity="danger">

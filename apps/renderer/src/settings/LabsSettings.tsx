@@ -13,7 +13,7 @@ import { BetaMark, Check, EmptyState, Switch, TextLink, Truncate } from '../ui';
 import { Section, Sections, SettingRow } from './row';
 
 /**
- * ticket 708 / ticket 1165 Settings ▸ Data and about ▸ Labs: one line per registered feature: its name, one line of help, and the Off / Limited / On switch. What it writes and the
+ * ticket 708 / ticket 1165 Settings ▸ Chats ▸ Beta features: one line per registered feature: its name, one line of help, and the Off / Limited / On switch. What it writes and the
  * long words sit behind More. "Limited means…" is said once at the top. The host owns the answer; a flip reaches every window at once (`labs.changed`) and never
  * deletes the feature's data. Words: `LABS.copy`.
  * ticket 1440: Labs lists EVERY switchable Labs feature, so it is never an empty page while its switches sit elsewhere. A feature that also sits on the page it

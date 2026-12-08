@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DICTATION } from '@idx/protocol/config-voice';
 import { createFakeHost } from '../test/fakeHost';
 import { getPreloadMock } from '../test/preloadMock';
 import { renderWithIdx } from '../test/render';
@@ -35,9 +36,10 @@ describe('Settings list', () => {
     await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-key', 'spendAlerts.dayUsd'));
   });
 
-  it('a changed row shows Reset to default', () => {
+  it('a changed row shows Reset to default', async () => {
     usePrefs.getState().update({ chatColumns: false });
-    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
+    for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]')) await user.click(t); // IDX-1680: Chat columns sits in the closed Advanced fold
     const row = document.querySelector('[data-setting-key="chatColumns"]') as HTMLElement;
     const reset = within(row).getByRole('button', { name: 'Reset to default: Chat columns' });
     expect(reset).toHaveTextContent('Reset to default');
@@ -49,18 +51,22 @@ describe('Settings list', () => {
     expect(document.querySelector('[data-setting-key="action:removeAllData"]')?.querySelector('[data-danger-mark]')).toHaveTextContent('Dangerous');
   });
 
-  it('money and undo kinds are marked; a kind that only reaches outside is not', () => {
-    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'permissions' } });
+  it('money and undo kinds are marked; a kind that only reaches outside is not', async () => {
+    const { user } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'permissions' } });
+    await user.click(document.querySelector('[data-list-toggle="held"]')!); // IDX-1680: the kinds are the list of "What still asks me"
     expect(document.querySelector('[data-held-category="spend"]')?.querySelector('[data-danger-mark]')).toHaveTextContent('Dangerous');
     expect(document.querySelector('[data-held-category="force-push"]')?.querySelector('[data-danger-mark]')).toHaveTextContent('Dangerous');
     expect(document.querySelector('[data-held-category="write-outside"]')?.querySelector('[data-danger-mark]')).toBeNull();
   });
 
   it('IDX-1680: dictation is a section of Chats, with the rest of Chats beside it', async () => {
-    const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
+    const client = createFakeHost({ 'voice.config': () => ({ enabled: true, engine: 'auto', keyHint: null, modelPath: null, status: { ready: false, engine: null, reason: 'noEngine', maxSeconds: 300, maxBytes: 1, chunkBytes: 1 }, local: { binary: null, model: null } }) as never });
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings' } });
     await user.click(screen.getByRole('button', { name: 'Chats' }));
     expect(screen.getByRole('heading', { name: 'Chats', level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'New chats' })).toBeInTheDocument();
+    for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]')) await user.click(t); // IDX-1680: Dictation and Terminals sit in the Advanced fold
+    expect(await screen.findByRole('heading', { name: DICTATION.copy.settings.title })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Terminals' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Voice' })).toBeNull();
   });
 

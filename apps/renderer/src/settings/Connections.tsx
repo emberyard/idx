@@ -6,7 +6,6 @@ import { useIdx } from '../store/context';
 import { selectActiveSessionId } from '../store/selectors';
 import { Button } from '../ui';
 import { CliBridge } from './CliBridge';
-import { PlacedLabs } from './LabsSettings';
 import { ConnectionsOverview } from './ConnectionsOverview';
 import { JiraCard } from './JiraCard';
 import { McpServers } from './McpServers';
@@ -39,7 +38,6 @@ export function Connections() {
       <Section name={LEAD.workersTitle} title={LEAD.workersTitle}>
         <NumberRow k="workersAtOnce" min={LEAD.capMin} max={LEAD.capMax} />
       </Section>
-      <PlacedLabs home="connections" name="Project search" />
       <PastChatsToolsCard />
     </Sections>
   );

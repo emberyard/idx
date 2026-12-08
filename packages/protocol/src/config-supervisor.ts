@@ -68,7 +68,7 @@ export const SUPERVISOR = {
   /** Characters of a tool name and its input kept in a reason. */
   maxCallChars: 80,
   copy: {
-    section: 'Supervisor',
+    section: 'Chat flags',
     hint: 'Watches every working chat by rules, with no model and no cost. A flag says what it saw and the numbers behind it; it never stops or changes a chat.',
     empty: 'No flags. Every working chat looks fine.',
     off: 'The Supervisor is off.',

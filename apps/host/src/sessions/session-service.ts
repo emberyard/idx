@@ -127,7 +127,7 @@ export interface SessionServiceDeps extends HostDeps {
     installed(agent: string): string | undefined;
     state(agent: string, started: { version: string; at: number } | undefined): { started: string | null; newer: string | null };
   } | undefined;
-  /** IDX-708: Settings ▸ Data and about ▸ Labs (IDX-625 turn snapshots ask it at the moment they act). Absent = every Labs feature Off. */
+  /** IDX-708: Settings ▸ Chats ▸ Beta features (IDX-625 turn snapshots ask it at the moment they act). Absent = every Labs feature Off. */
   readonly labs?: { allows(id: string, ctx?: { projectId?: string | null }): boolean } | undefined;
   /** IDX-702: reads the branch of a chat's folder for its labels (default: git). Tests pass a fake. */
   readonly labelBranch?: ((folder: string) => Promise<string | undefined>) | undefined;
@@ -641,7 +641,7 @@ export class SessionService {
   /** ticket 823: chats whose next user message was typed on the paired phone (the phone gateway marks the input). */
   private readonly phonePrompt = new Set<string>();
   readonly snapshots: TurnSnapshots;
-  /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Data and about ▸ Labs ▸ Turn snapshots). */
+  /** IDX-625 P1: shadow snapshots of the chat's folder at every turn edge, for every CLI (Settings ▸ Chats ▸ Beta features ▸ Turn snapshots). */
   readonly turnSnaps: SnapshotService;
   /** IDX-1166 (wave 5 lane B): review of what the agent changed: scopes, reverts and their undo, accepted marks, line comments, the note after a revert. */
   readonly review: ReviewService;
@@ -4138,7 +4138,7 @@ export class SessionService {
   }
 
   /**
-   * IDX-1167: Codex is an agent only while Settings > Data and about > Labs > "Codex as an agent" is on (or Limited to this project). No Labs service = refused:
+   * IDX-1167: Codex is an agent only while Settings > Chats > Beta features > "Codex as an agent" is on (or Limited to this project). No Labs service = refused:
    * the adapter has never run against a real Codex, so nothing unproven starts by default.
    */
   private requireCodex(projectId: string): void {

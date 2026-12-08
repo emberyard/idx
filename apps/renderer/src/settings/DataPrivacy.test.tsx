@@ -12,12 +12,14 @@ import { ToastViewport } from '../ui';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 
 const ui = <><SettingsNav /><SettingsView /></>;
+const openFolds = async (user: { click: (e: Element) => Promise<void> }) => { for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]')) await user.click(t); };
 const data = { state: { view: 'settings' as const, settingsSection: 'data' as const } };
 
 describe('Settings ▸ Data & privacy (IDX-51)', () => {
   it('lists every IDX location from main, with Show in Finder for the ones that exist, and the Keychain item', async () => {
     const { user } = renderWithIdx(ui, data);
     expect(screen.getByRole('heading', { name: 'Data and about' })).toBeInTheDocument();
+    await openFolds(user);
     expect(await screen.findByText('/Users/r/Library/Application Support/IDX')).toBeInTheDocument();
     expect(screen.getByText('/Users/r/Library/Caches/@idxdesktop-updater')).toBeInTheDocument();
     expect(screen.getByText('Not created')).toBeInTheDocument();
@@ -97,7 +99,8 @@ describe('Settings ▸ Data & privacy (IDX-51)', () => {
 
   it('a folder the app cannot list says what to do next, not the raw path', async () => {
     vi.spyOn(pm(), 'dataPlan').mockRejectedValueOnce(new Error('not an IDX Dev path: /private/tmp/scratch'));
-    renderWithIdx(ui, data);
+    const { user } = renderWithIdx(ui, data);
+    await openFolds(user);
     expect(await screen.findByText(DATA_REMOVAL.copy.listFailedTitle)).toBeInTheDocument();
     expect(screen.getByText(DATA_REMOVAL.copy.listFailedBody)).toBeInTheDocument();
     expect(screen.queryByText(/not an IDX Dev path/)).toBeNull();

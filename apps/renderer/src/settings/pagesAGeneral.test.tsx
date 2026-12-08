@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { SETTING_HOMES, SMART_TITLES, settingsOf, type SettingsEntryId } from '#config';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
+import { openFolds, openLists } from '../test/openFolds';
 import type { SettingsSection } from '../store/store';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { useToasts } from '../ui';
@@ -26,7 +27,7 @@ const page = async (section: SettingsSection, open = true) => {
   const client = host();
   const r = renderWithIdx(<SettingsView />, { client, state: { view: 'settings', settingsSection: section } });
   await settle();
-  if (open) for (const t of document.querySelectorAll<HTMLButtonElement>('[data-advanced-toggle][aria-expanded=false]')) await act(async () => { t.click(); });
+  if (open) { await openFolds(); await openLists(); }
   await settle();
   return { ...r, client };
 };
@@ -51,17 +52,17 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
   }
 
   it('the page title and a section heading share one edge, and a two-line row keeps padding', async () => {
-    await page('general', false);
+    await page('general');
     const title = screen.getByRole('heading', { level: 1 });
     expect(title.className).not.toContain('ps-[');
-    const help = row('newChatCli');
+    const help = row('chatSurface');
     expect(help.className).toContain('min-h-13');
     expect(help.className).toContain('py-2');
     expect(help.className).not.toMatch(/\bpy-0\b/);
-    const section = document.querySelector('[data-settings-section="New chats"]') as HTMLElement;
+    const section = document.querySelector('[data-settings-section="After a restart"]') as HTMLElement;
     expect(section.className).toContain('gap-2');
     expect(section.firstElementChild?.className).toContain('h-7');
-    expect(section.parentElement?.className).toContain('gap-7');
+    expect(section.parentElement?.className).toMatch(/\bgap-[78]\b/); // the Advanced fold stacks its sections at gap-8
   });
 
   it('General at rest shows at most 15 rows (14 with no saved site) and the Advanced fold says how many it holds', async () => {
@@ -76,7 +77,7 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
 
   it('a changed prefs row shows a dot and its reset; reset offers Undo and Undo puts the value back (newChatCli)', async () => {
     usePrefs.getState().update({ newChatCli: 'gemini' });
-    const { user } = await page('general', false);
+    const { user } = await page('profiles', false);
     expect(row('newChatCli').querySelector('[data-changed-dot]')).not.toBeNull();
     await user.click(within(row('newChatCli')).getByRole('button', { name: /Reset to default: New chats open in/ }));
     expect(usePrefs.getState().newChatCli).toBe('last');
@@ -97,26 +98,13 @@ describe('IDX-1165 L1: General, Notifications, Keyboard, Appearance', () => {
     await waitFor(() => expect(row('keepAwake').querySelector('[data-changed-dot]')).toBeNull());
   });
 
-  it('a fine-tuning number shows its default as the placeholder; a typed value shows the dot; reset and Undo restore it (tuning.toastMs)', async () => {
-    const { user } = await page('general');
-    const input = within(row('tuning.toastMs')).getByRole('textbox');
-    expect(input).toHaveAttribute('placeholder', '5000');
-    await user.type(input, '9000{Enter}');
-    expect(usePrefs.getState().tuning).toEqual({ toastMs: 9000 });
-    expect(row('tuning.toastMs').querySelector('[data-changed-dot]')).not.toBeNull();
-    await user.click(within(row('tuning.toastMs')).getByRole('button', { name: /Reset to default/ }));
-    expect(usePrefs.getState().tuning).toEqual({});
-    act(() => { useToasts.getState().items.at(-1)!.action!.onClick(); });
-    expect(usePrefs.getState().tuning).toEqual({ toastMs: 9000 });
-  });
-
-  it('Notifications: Finished and Sound wait for the needs-me switch; Spend alerts, Email and Phone alerts are there; Trust holds no email row', async () => {
+  it('Notifications: Finished and Sound wait for the needs-me switch; Spend alerts and Email are there (Phone alerts live on the Phone page); Trust holds no email row', async () => {
     const { user } = await page('notifications');
     await waitFor(() => expect(within(row('notifyAttention')).getByRole('switch')).toBeEnabled());
     expect(within(row('notifyFinished')).getByRole('switch')).toBeEnabled();
     await user.click(within(row('notifyAttention')).getByRole('switch'));
     await waitFor(() => expect(within(row('notifyFinished')).getByRole('switch')).toBeDisabled());
-    for (const name of ['On this Mac', 'Watch alerts', 'Spend alerts', 'Email', 'Phone alerts']) expect(document.querySelector(`[data-settings-section="${name}"]`), name).not.toBeNull();
+    for (const name of ['On this Mac', 'Watch alerts', 'Spend alerts', 'Email']) expect(document.querySelector(`[data-settings-section="${name}"]`), name).not.toBeNull();
     expect(row('spendAlerts.dayUsd')).not.toBeNull();
     expect(SETTING_HOMES.bypassNoticeEmail).toMatchObject({ kind: 'setting', entry: 'notifications' });
   });

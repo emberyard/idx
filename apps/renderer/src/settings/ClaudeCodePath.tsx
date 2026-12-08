@@ -26,7 +26,7 @@ export function shellEnvLine(e: ShellEnvStatus): string {
 
 /**
  * ticket 47, ticket 1165: the Claude card's path line. Empty = find it automatically (shell PATH, then the usual install locations). Detect (card menu) fills in
- * what the app finds on its own; the line under the field always says what will actually run. "Refresh login shell" and the Tools PATH list moved to Diagnostics.
+ * what the app finds on its own; the line under the field always says what will actually run. "Refresh tool paths" and the Tools PATH list moved to Diagnostics.
  */
 export const CLAUDE_SPEC: CliSpec<ClaudeCheck> = {
   id: 'claude', pathKey: 'claudePath', maxLength: CLAUDE_CLI.pathMaxLength, statusTestId: 'claude-path-status',

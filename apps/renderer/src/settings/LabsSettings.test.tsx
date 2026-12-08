@@ -12,6 +12,7 @@ import { labs, startLabsFeed, useLab, useLabsStore } from '../store/labs';
 import { ToastViewport } from '../ui';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
+import { LabsSettings } from './LabsSettings';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
 
@@ -47,15 +48,17 @@ function labsHost(initial: LabRow[]): FakeHost {
 }
 
 const ui = <><SettingsNav /><SettingsView /><ToastViewport /></>;
+// IDX-1680: the Labs page is gone; its rows sit on their home pages (Beta features in Chats). The list itself is drawn directly here.
+const labsUi = <><LabsSettings /><ToastViewport /></>;
+const openFolds = async (user: { click: (e: Element) => Promise<void> }) => { for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]')) await user.click(t); };
 let stop: (() => void) | undefined;
 afterEach(() => { stop?.(); stop = undefined; useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('Settings ▸ Labs (IDX-708)', () => {
-  it('is in the Settings list and says plainly when no feature is registered', async () => {
+  it('says plainly when no feature is registered', async () => {
     const client = labsHost([]);
     stop = startLabsFeed(client);
-    renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
-    expect(screen.getByRole('heading', { level: 1, name: LABS.section })).toBeInTheDocument();
+    renderWithIdx(labsUi, { client, state: { view: 'settings', settingsSection: 'labs' } });
     expect(await screen.findByText(LABS.copy.empty)).toBeInTheDocument();
     expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
   });
@@ -65,7 +68,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     const base = fromFeature(LABS.features.find((f) => !f.retired && f.id !== CLI_BRIDGE.labId)!);
     const client = labsHost([{ ...base, id: 'test.links', what: 'Moved to Settings > Safety > Answer for me. A note stays in Settings > Diagnostics.' }]);
     stop = startLabsFeed(client);
-    const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    const { user, store } = renderWithIdx(labsUi, { client, state: { view: 'settings', settingsSection: 'labs' } });
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more); // the words with the links sit behind More
     const trust = await screen.findByRole('button', { name: 'Settings > Safety' });
     const diagnostics = screen.getAllByRole('button', { name: 'Settings > Diagnostics' });
@@ -74,11 +77,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(screen.queryByText(/Diagnostics > Supervisor/)).toBeNull();
     await user.click(diagnostics[0]!);
     expect(store.getState().settingsSection).toBe('diagnostics');
-    store.setState({ settingsSection: 'labs' });
-    await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
-    for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Safety' }).length).toBeGreaterThan(0));
-    await user.click(screen.getAllByRole('button', { name: 'Settings > Safety' })[0]!);
+    await user.click(trust);
     expect(store.getState().settingsSection).toBe('permissions');
     expect(trust).toBeTruthy();
   });
@@ -86,7 +85,7 @@ describe('Settings ▸ Labs (IDX-708)', () => {
   it('a row shows what it writes and since when; Off / Limited / On goes to the host and the answer comes back', async () => {
     const client = labsHost([row()]);
     stop = startLabsFeed(client);
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs', projects: { p1: { id: 'p1', name: 'Alpha', path: '/a', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as never } } });
+    const { user } = renderWithIdx(labsUi, { client, state: { view: 'settings', settingsSection: 'labs', projects: { p1: { id: 'p1', name: 'Alpha', path: '/a', kind: 'repo', createdAt: 1, lastOpenedAt: 1, pinned: false, archived: false } as never } } });
     const item = await screen.findByText('Test switch');
     const li = item.closest('li')!;
     // Limited is explained once, at the top; no Since / Ships lines; what it writes sits behind More.
@@ -142,6 +141,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     vi.mocked(pm().rollback.info).mockResolvedValue(ready());
     const client = createFakeHost({ 'rollback.losses': () => ({ chatsStarted: 2, chatsWithNewMessages: 1, titles: ['Fix login', 'Plan W2', 'Old chat'] }) });
     const { user } = renderWithIdx(ui, { ...about, client });
+    await openFolds(user);
     await user.click(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') }));
     const dialog = await screen.findByRole('dialog', { name: ROLLBACK.copy.title('0.1.55') });
     expect(within(dialog).getByText(ROLLBACK.copy.lostChats(2))).toBeInTheDocument();
@@ -157,6 +157,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     vi.mocked(pm().rollback.info).mockResolvedValue(ready());
     vi.mocked(pm().rollback.install).mockResolvedValue({ ok: false, fallback: true, message: ROLLBACK.copy.updaterFailed('boom') });
     const { user } = renderWithIdx(ui, { ...about, client: createFakeHost() });
+    await openFolds(user);
     await user.click(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') }));
     await user.click(await screen.findByTestId('rollback-confirm-button'));
     await waitFor(() => expect(pm().rollback.install).toHaveBeenCalledWith('0.1.55'));
@@ -170,7 +171,8 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
 
   it('no backup the older version can open = the button is off and the row says why', async () => {
     vi.mocked(pm().rollback.info).mockResolvedValue(ready({ restore: { kind: 'no-backup' } }));
-    renderWithIdx(ui, { ...about, client: createFakeHost() });
+    const { user } = renderWithIdx(ui, { ...about, client: createFakeHost() });
+    await openFolds(user);
     expect(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') })).toBeDisabled();
     expect(screen.getByTestId('rollback-description')).toHaveTextContent(ROLLBACK.copy.noBackupShort('0.1.55'));
   });
@@ -178,6 +180,7 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
   it('same data format: no restore, nothing listed as lost', async () => {
     vi.mocked(pm().rollback.info).mockResolvedValue(ready({ restore: { kind: 'none' }, targetSchema: 29 }));
     const { user } = renderWithIdx(ui, { ...about, client: createFakeHost() });
+    await openFolds(user);
     await user.click(await screen.findByRole('button', { name: ROLLBACK.copy.button('0.1.55') }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(ROLLBACK.copy.noRestore('0.1.55'))).toBeInTheDocument();
@@ -188,10 +191,11 @@ describe('Settings ▸ About ▸ Install previous version (IDX-708)', () => {
     const client = labsHost([row({ id: AUTO_PARK.labId, name: 'Auto-park old chats' })]);
     stop = startLabsFeed(client);
     const old = Date.now() - (AUTO_PARK.idleDays + 1) * DAY_MS;
-    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'data', sessions: {
+    const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'general', sessions: {
       a: makeSession({ id: 'a', title: 'Old chat', lastEventAt: old, lastActivityAt: old }),
       b: makeSession({ id: 'b', title: 'Fresh chat', lastEventAt: Date.now(), lastActivityAt: Date.now() }),
     } } });
+    await openFolds(user);
     expect(await screen.findByText(new RegExp(AUTO_PARK.copy.previewLine(1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Auto-park old chats' }));
     const dlg = await screen.findByRole('dialog');

@@ -47,7 +47,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(screen.queryByText(C.notListening)).toBeNull();
     expect(screen.queryByTestId('phone-turn-off')).toBeNull();
     expect(screen.queryByRole('switch', { name: UN })).toBeNull();
-    expect(document.querySelector('[data-advanced-toggle]')).toBeNull();
+    expect(document.querySelector('[data-advanced-toggle]')).toHaveAttribute('aria-expanded', 'false'); // ticket 1680: always there, closed
     expect(screen.getByText(DEVICES.none)).toBeInTheDocument();
   });
 
@@ -119,8 +119,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(at('Add a device')).toBe(1);
     expect(at('How devices reach this Mac')).toBe(2);
     expect(at('Phone access')).toBe(3);
-    expect(at('Run without asking')).toBe(4);
-    expect(at('Turned away')).toBe(5);
+    expect(at('Turned away')).toBe(4); // ticket 1680: Run without asking moved inside Advanced
     // A new phone pairs by finding here, so Add a device says where the code is instead of showing one.
     expect(screen.getByText(DEVICES.findPairs)).toBeInTheDocument();
     expect(order.at(-1)).toBe('Advanced');
@@ -132,6 +131,7 @@ describe('Settings > Phone (ticket 624)', () => {
     const toggle = document.querySelector('[data-advanced-toggle]') as HTMLElement;
     expect(toggle.textContent).toMatch(/^Advanced · \d+ settings$/);
     await user.click(toggle);
+    expect(document.querySelector('[data-advanced-rows] [data-settings-section="Run without asking"]')).not.toBeNull();
     for (const id of ['phone-unencrypted-home', 'phone-away-input', 'phone-relay-input', 'phone-pair-relay', 'phone-pair-lan', 'phone-serve-command']) {
       expect(document.querySelector(`[data-advanced-rows] [data-testid="${id}"]`), id).not.toBeNull();
     }
@@ -240,6 +240,7 @@ describe('Settings > Phone (ticket 624)', () => {
     });
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
+    await openAdvanced(user);
     const sw = await screen.findByRole('switch', { name: C.bypassFromPhone });
     expect(sw).toBeChecked();
     expect(screen.getByText(C.bypassFromPhoneHelp)).toBeInTheDocument();
@@ -504,6 +505,7 @@ describe('Settings > Phone (ticket 624)', () => {
     const { user } = renderWithIdx(ui, { ...phone, client });
     await openMore();
     await screen.findByTestId('phone-pair-off');
+    await user.click(document.querySelector('[data-advanced-toggle]') as HTMLElement);
     expect(document.querySelectorAll('[data-setting-key="phoneAccessDefault"]')).toHaveLength(1);
     const trigger = await screen.findByRole('button', { name: 'Claude Remote Control for new chats: Off' });
     await waitFor(() => expect(trigger).toBeEnabled());

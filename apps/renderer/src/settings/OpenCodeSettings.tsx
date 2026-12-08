@@ -4,7 +4,6 @@ import type { CursorCheck } from '../host/rpc';
 import { useAsync } from '../lib/useAsync';
 import { useClient } from '../store/context';
 import type { CliSpec } from './CliPathField';
-import { SwitchRow } from './row';
 import { Input, Button } from '../ui';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
@@ -23,11 +22,6 @@ export const OPENCODE_SPEC: CliSpec<CursorCheck> = {
   check: (client, p) => client.call('opencode.check', p ?? {}), statusLine: opencodeStatusLine,
   notFound: OPENCODE_CLI.notFoundMessage, detectFailed: "Couldn't detect OpenCode",
 };
-
-/** The "Offer in the CLI picker" switch. It writes `opencodeEnabled` and nothing else. */
-export function OpenCodeSettingsRows() {
-  return <SwitchRow k="opencodeEnabled" />;
-}
 
 /** Settings section: one custom provider written into OpenCode's config. The key field is a variable name. */
 export function OpenCodeCustomForm() {

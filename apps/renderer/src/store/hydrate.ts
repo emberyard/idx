@@ -374,7 +374,7 @@ export async function hydrate(client: HostClient, store: IdxStore): Promise<() =
   // ticket 412: the safety prefs come from the host; a new chat's mode is picked only after the first answer (or its failure: the most careful values).
   const safety = startSafetyFeed(client);
   offs.push(safety.off);
-  // ticket 708: Settings ▸ Data and about ▸ Labs switches (host-owned, broadcast to every window).
+  // ticket 708: Settings ▸ Chats ▸ Beta features switches (host-owned, broadcast to every window).
   offs.push(startLabsFeed(client));
   set({ boot: LOADING });
   // ticket 1399: an older host has no such method: nothing is listed then.

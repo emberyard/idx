@@ -53,7 +53,7 @@ describe('one Settings list (IDX-1441)', () => {
     expect(settingsPageLabel('diagnostics')).toBe('Diagnostics');
     expect(lookLabelOf('about')).toBe('Data and about');
     expect(settingsPath('about')).toBe('Settings > Data and about > About and updates');
-    expect(settingsPath('labs')).toBe('Settings > Data and about > Labs');
+    expect(settingsPath('labs')).toBe('Settings > Chats > Beta features');
   });
 
   it('Labs links name pages that are on screen, spelled as the list spells them', () => {
@@ -126,7 +126,7 @@ describe('Settings in 8 sections (IDX-1680)', () => {
     expect(SETTING_HOMES).toBeDefined();
     expect(listed.map((item) => item.id)).not.toContain('diagnostics');
     expect(SETTINGS_PAGES.diagnostics.look).toBe('diagnostics');
-    expect(SETTINGS_PAGES.labs.look).toBe('data');
+    expect(SETTINGS_PAGES.labs.look).toBe('chats');
     expect(Object.keys(SETTINGS_PAGES)).not.toContain('capabilities');
   });
   it('every stored setting home lands on a stored page that a listed section (or Diagnostics) draws', () => {

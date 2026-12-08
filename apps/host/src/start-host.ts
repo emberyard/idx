@@ -627,7 +627,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }, now, log });
   if (!options.noSmokeScheduler) smokeScheduler.start();
   const safety = new SafetyPrefsService({ db, now, changed: (snap) => deps.broadcast('safety.changed', snap) });
-  // IDX-708: Settings ▸ Data and about ▸ Labs. The test row exists only when a test asks for it (never in a shipped registry).
+  // IDX-708: Settings ▸ Chats ▸ Beta features. The test row exists only when a test asks for it (never in a shipped registry).
   // IDX-742: first run of a brand-new data folder: Autonomous (Bypass + the held list). An existing install is never changed here (it gets the one-time offer).
   if (options.autonomousDefault === true && !safety.get().imported && (db.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n === 0) {
     safety.set({ alwaysBypass: true, alwaysBypassIntroduced: true });

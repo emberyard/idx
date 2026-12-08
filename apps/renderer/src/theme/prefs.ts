@@ -176,7 +176,7 @@ export interface Prefs {
   terminalCopyOnSelect: boolean;
   /** ticket 320: the terminal's own text size: steps (px) above or below the design size; 0 = as designed. Display size scales the page on top. */
   terminalFontStep: number;
-  /** ticket 316: Settings ▸ General ▸ Terminal scrollback: lines a new terminal tab keeps (one of TERMINAL.scrollbackChoices). */
+  /** ticket 316: Settings ▸ General ▸ Terminal history: lines a new terminal tab keeps (one of TERMINAL.scrollbackChoices). */
   terminalScrollback: number;
   /** ticket 294: Settings ▸ General ▸ Open links in: the built-in Browser panel, the default browser, or ask each time. */
   linkMode: OpenLinkMode;

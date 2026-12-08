@@ -100,10 +100,10 @@ describe('ticket 935: the search box in Settings', () => {
   });
   it('a row folded under Advanced opens its fold and is ringed', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'appearance' } });
-    await user.type(screen.getByRole('combobox', { name: 'Search settings' }), 'scrollback');
+    await user.type(screen.getByRole('combobox', { name: 'Search settings' }), 'terminal history');
     await user.keyboard('{Enter}');
     expect(store.getState().settingsSection).toBe('general');
-    await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-label', 'Terminal scrollback'));
+    await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-label', 'Terminal history'));
     expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-reveal', 'row');
     expect(document.querySelector('[data-advanced-toggle="general"]')).toHaveAttribute('aria-expanded', 'true');
     expect(useSettingReveal.getState().target).toBeNull();

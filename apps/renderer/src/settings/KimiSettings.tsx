@@ -1,7 +1,6 @@
 import { CLI_PATH, KIMI_CLI } from '#config';
 import type { CursorCheck } from '../host/rpc';
 import type { CliSpec } from './CliPathField';
-import { SwitchRow } from './row';
 
 const SOURCE: Record<NonNullable<CursorCheck['source']>, string> = {
   setting: 'this setting', env: KIMI_CLI.envPath, 'login-shell': 'your shell PATH', common: 'a standard install location',
@@ -16,15 +15,10 @@ export function kimiStatusLine(c: CursorCheck): string {
 
 /**
  * Settings > More CLIs > Kimi, ticket 1165. The path is the same as Claude's: the check runs `kimi --version` and looks for a saved sign-in (presence only); it
- * never logs in. Kimi is offered in the CLI picker only when its switch is on (off until then, as it always was).
+ * never logs in. The agent's on/off switch is on the Agents page.
  */
 export const KIMI_SPEC: CliSpec<CursorCheck> = {
   id: 'kimi', pathKey: 'kimiPath', maxLength: KIMI_CLI.pathMaxLength, statusTestId: 'kimi-path-status',
   check: (client, p) => client.call('kimi.check', p ?? {}), statusLine: kimiStatusLine,
   notFound: KIMI_CLI.notFoundMessage, detectFailed: "Couldn't detect Kimi",
 };
-
-/** The "Offer in the CLI picker" switch. It writes `kimiEnabled` and nothing else. */
-export function KimiSettingsRows() {
-  return <><SwitchRow k="kimiEnabled" /><SwitchRow k="readKimiUsage" /></>;
-}

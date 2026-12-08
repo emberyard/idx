@@ -38,7 +38,7 @@ export function IntelSettings() {
 
   return (
     <>
-      <Section name="Context pointers" title="Context pointers" more={INTEL_POINTERS.intro}
+      <Section name="Notes for agents" title="Notes for agents" more={INTEL_POINTERS.intro}
         menu={writtenCount > 0 ? [{ kind: 'item', id: 'turn-off-remove', label: U.resetButton, destructive: true, disabled: busy, onSelect: () => setResetting(true) }] : []}>
         <KeySwitchRow k="intelFilesEnabled" checked={enabled} disabled={!settings.data || busy}
           onChange={(v) => void run(() => client.call('settings.set', { intelFilesEnabled: v }), '')} />

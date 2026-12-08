@@ -14,7 +14,7 @@ const state = (status: 'idle' | 'working' | 'needs_you', extra = {}, kind: Kind 
   messages: { s1: [makeMessage({ sessionId: 's1', role: 'user', parts: [textPart('earlier prompt')] })] },
   ...extra,
 });
-const calls = (c: { method: string }[]) => c.filter((x) => x.method.startsWith('session.') && !x.method.startsWith('session.models'));
+const calls = (c: { method: string }[]) => c.filter((x) => x.method.startsWith('session.') && !x.method.startsWith('session.models') && x.method !== 'session.contextChanges');
 const box = () => screen.getByRole('textbox', { name: 'Message' });
 const waiting = (extra = {}) => ({ permissions: { s1: [makePermission({ id: 'perm1', sessionId: 's1', tool: 'Bash', input: { command: 'rm -rf build' } })] }, ...extra });
 const question = () => ({

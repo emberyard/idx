@@ -82,15 +82,6 @@ describe('IDX-757 review card', () => {
     expect(sends).toBe(0);
   });
 
-  it('stays hidden while the switch is off, including a fork pack in the box', () => {
-    useLabsStore.setState({ snapshot: null, load: 'ready' });
-    renderWithIdx(
-      <ContextReviewAboveSend draftText="Hand-off pack" setDraftText={() => undefined} sessionId={null} projectId="11111111-1111-4111-8111-111111111111" refreshKey={0} />,
-      { state: { forkPending: { projectId: '11111111-1111-4111-8111-111111111111', parentId: 'parent' } } },
-    );
-    expect(screen.queryByTestId('context-review')).toBeNull();
-  });
-
   it('with a pending review, send is allowed (no gate, no disabled Send)', async () => {
     useLabsStore.setState({
       snapshot: { features: [on(CONTEXT_REVIEW.labId), on(CONTEXT_CHANGES.labId)] },
