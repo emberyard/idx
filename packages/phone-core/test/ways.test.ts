@@ -115,6 +115,22 @@ describe('a Mac with a home and an away address', () => {
     c.stop();
   });
 
+  it('Wi-Fi to mobile data: the home socket drops, home does not answer any more, Tailscale takes over (IDX-1682)', async () => {
+    const ts = ['ws://192.168.1.4:47624/ws', 'wss://mac.tail1.ts.net/ws'];
+    const alive = new Set(ts);
+    const sockets: FakeSocket[] = [];
+    const c = new Connection(ts, async () => true, (u) => { const s = new FakeSocket(u); sockets.push(s); if (alive.has(u)) queueMicrotask(() => s.open()); else queueMicrotask(() => s.close()); return s; });
+    c.start();
+    await tick(10);
+    expect(c.activeIndex).toBe(0);
+    alive.delete(ts[0]!); // the phone left the Wi-Fi: only the Tailscale name answers now
+    sockets.at(-1)!.close();
+    await tick(retryDelay(0) + 80);
+    expect(c.state).toBe('online');
+    expect(c.activeUrl).toBe(ts[1]);
+    c.stop();
+  });
+
   it('one address behaves as before', () => {
     const c = new Connection('wss://x/ws', async () => true, (u) => new FakeSocket(u));
     expect(c.activeUrl).toBe('wss://x/ws');

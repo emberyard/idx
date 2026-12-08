@@ -10,7 +10,7 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 // eslint-disable-next-line import/first -- after the mock
-import { addHost, forgetHost, loadHosts, type PairedHost } from '../src/hosts';
+import { addHost, forgetHost, hasAwayAddress, loadHosts, type PairedHost } from '../src/hosts';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 
 const host = (origin: string, token = 'a'.repeat(64)): PairedHost => ({ origin, deviceId: 'd', token, label: origin, pairedAt: 1 });
@@ -41,5 +41,13 @@ describe('device token in the Keychain', () => {
     expect(await loadHosts()).toEqual([]);
     mockStore.set(PHONE_REMOTE.native.secureKeys.hosts, JSON.stringify([{ origin: 'x', token: 'short' }, host('https://ok.ts.net')]));
     expect((await loadHosts()).map((h) => h.origin)).toEqual(['https://ok.ts.net']);
+  });
+});
+
+describe('an address that works away from home (IDX-1682)', () => {
+  it('is known from the Tailscale or away address, not from home addresses alone', () => {
+    expect(hasAwayAddress(host('https://mac.tail1.ts.net'))).toBe(true);
+    expect(hasAwayAddress({ ...host('http://mac.local:47625'), addresses: ['https://mac.tail1.ts.net'] })).toBe(true);
+    expect(hasAwayAddress(host('http://mac.local:47625'))).toBe(false);
   });
 });

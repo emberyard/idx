@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import * as Updates from 'expo-updates';
 import { create } from 'zustand';
 import type { PhoneUpdateExtra } from '@idx/protocol/config-phone-updates';
-import { PHONE_UPDATES } from '@idx/protocol/config-phone-updates';
-import type { PairedHost } from '../hosts';
+import { PHONE_UPDATES, phoneUpdateUrl } from '@idx/protocol/config-phone-updates';
+import { wayOf, type Way } from '@idx/protocol/phone-ways';
+import { originsOf, type PairedHost } from '../hosts';
 import { useApp } from '../store';
 import { sha256Hex } from './sha256';
 
@@ -21,7 +22,7 @@ export const isNightly = (): boolean => process.env.EXPO_PUBLIC_IDX_VARIANT === 
 /** This bundle's own stamp (set when it was built: the binary's own bundle or an update). */
 export const build = (): { sha: string; builtAt: string } => ({ sha: process.env.EXPO_PUBLIC_IDX_SHA ?? '', builtAt: process.env.EXPO_PUBLIC_IDX_BUILT_AT ?? '' });
 
-export type Phase = 'idle' | 'checking' | 'downloading' | 'ready' | 'upToDate' | 'unreachable' | 'refused' | 'notPaired' | 'off';
+export type Phase = 'idle' | 'checking' | 'downloading' | 'ready' | 'upToDate' | 'unreachable' | 'needsBuild' | 'refused' | 'notPaired' | 'off';
 export interface NightlyState {
   phase: Phase;
   /** The downloaded update waiting for the next launch. */
@@ -56,11 +57,46 @@ export function updateKey(token: string): string {
   return sha256Hex(token);
 }
 
-let keyed: string | null = null;
-function useKey(host: PairedHost): void {
-  if (keyed === host.token) return;
-  Updates.setUpdateRequestHeadersOverride({ [PHONE_UPDATES.keyHeader]: updateKey(host.token) });
-  keyed = host.token;
+/**
+ * IDX-1682: where to ask for updates right now. At home (or with no https address) null: the address built into the app
+ * (`http://<mac>.local:47625/...`). Over Tailscale or an away address, that address's own manifest, so updates arrive from any
+ * network. Pure (tested).
+ */
+export function updateUrlFor(host: PairedHost, way: Way | null): string | null {
+  if (way === null || way === 'home') return null;
+  const https = originsOf(host).filter((o) => o.startsWith('https://'));
+  const origin = https.find((o) => wayOf(o) === way) ?? https.find((o) => wayOf(o) === 'tailscale') ?? https.find((o) => wayOf(o) === 'away');
+  return origin ? phoneUpdateUrl(origin) : null;
+}
+
+/** What was last handed to expo-updates (so the same route is not set twice), and whether the address was ever overridden. */
+let routed: string | null = null;
+let urlOverridden = false;
+
+/**
+ * Point expo-updates at the route for `way`, with this phone's update key. The signing certificate stays: a manifest from any
+ * other signer is refused whichever address it came from. False = this build cannot change its update address (it was built
+ * without `disableAntiBrickingMeasures`); a newer build is needed for updates away from home.
+ */
+export function routeUpdates(host: PairedHost, way: Way | null): boolean {
+  const url = updateUrlFor(host, way);
+  const headers = { [PHONE_UPDATES.keyHeader]: updateKey(host.token) };
+  const sig = `${url ?? ''}|${headers[PHONE_UPDATES.keyHeader]}`;
+  if (routed === sig) return true;
+  try {
+    if (url) {
+      Updates.setUpdateURLAndRequestHeadersOverride({ updateUrl: url, requestHeaders: headers });
+      urlOverridden = true;
+    } else {
+      // Only undo an override this run made (a build without the switch would refuse even the undo).
+      if (urlOverridden) { Updates.setUpdateURLAndRequestHeadersOverride(null); urlOverridden = false; }
+      Updates.setUpdateRequestHeadersOverride(headers);
+    }
+    routed = sig;
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Ask the Mac for a newer Nightly bundle and download it. Never throws; the state says what happened. */
@@ -71,7 +107,7 @@ export async function checkNow(host: PairedHost | null): Promise<void> {
   if (!host) { useNightly.setState({ phase: 'notPaired' }); return; }
   useNightly.setState({ phase: 'checking', refusedProtocol: null });
   try {
-    useKey(host);
+    if (!routeUpdates(host, useApp.getState().way)) { useNightly.setState({ phase: 'needsBuild', checkedAt: Date.now() }); return; }
     const r = await Updates.checkForUpdateAsync();
     if (!r.isAvailable) { useNightly.setState({ phase: useNightly.getState().pending ? 'ready' : 'upToDate', checkedAt: Date.now() }); return; }
     const extra = (r.manifest as { extra?: { idx?: PhoneUpdateExtra } }).extra?.idx;
@@ -117,9 +153,18 @@ export function useNightlyUpdates(host: PairedHost | null): void {
     launched = true;
     void noteLaunch();
   }, []);
+  const way = useApp((x) => x.way);
   useEffect(() => {
     if (!isNightly() || !online) return;
     if (useNightly.getState().checkedAt !== null) return;
     void checkNow(host);
   }, [online, host]);
+  // IDX-1682: the phone left home (or came back): ask again by the route that works now, unless an update is already waiting.
+  const lastWay = useRef<Way | null>(way);
+  useEffect(() => {
+    const was = lastWay.current;
+    lastWay.current = way;
+    if (!isNightly() || !online || was === way || useNightly.getState().checkedAt === null || useNightly.getState().phase === 'ready') return;
+    void checkNow(host);
+  }, [way, online, host]);
 }

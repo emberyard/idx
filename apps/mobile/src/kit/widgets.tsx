@@ -8,6 +8,7 @@ import type { Session } from '@idx/protocol/schemas';
 import { STATUS_RULE, WIDGETS, statusIdForSession } from '@idx/tokens';
 import { stopIsRetryable } from '@idx/protocol/config';
 import { useApp } from '../store';
+import { hasAwayAddress } from '../hosts';
 import { CHROME_SCALE, HAIRLINE, RADIUS, SEMIBOLD, SPACE, TYPE, useTheme } from '../theme';
 import { Chevron, T } from './base';
 import { Button } from './Button';
@@ -70,6 +71,8 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
   const stranded = useApp((x) => x.sealedStranded === true);
   const plainOff = useApp((x) => x.plainOffAtHome === true);
   const notKnown = useApp((x) => x.sealNotKnown === true);
+  // IDX-1682: with a Tailscale or away address the likely causes are Tailscale off on the phone or the Mac asleep.
+  const away = host !== null && hasAwayAddress(host);
   const name = host?.label ? host.label.replace(/:\d+$/, '') : M.fallbackName;
   const online = conn === 'online';
   const removed = conn === 'unpaired';
@@ -90,7 +93,7 @@ export function MacCard({ onRetry, onPairAgain, onOpen }: { onRetry: () => void;
           <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-state">{state}</T>
           {seen ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-seen">{seen}</T> : null}
           {lists ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID="mac-card-lists">{lists}</T> : null}
-          {!online && !removed && conn !== 'connecting' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={stranded ? 'mac-reconnect' : plainOff ? 'mac-plain-off' : notKnown ? 'mac-not-known' : 'mac-asleep'}>{stranded ? PHONE_LINK.copy.reconnect : plainOff ? PHONE_LINK.copy.plainOffPhone : notKnown ? PHONE_LINK.copy.notKnown : M.asleep}</T> : null}
+          {!online && !removed && conn !== 'connecting' ? <T style={[TYPE.footnote, { color: c['muted-foreground'] }]} testID={stranded ? 'mac-reconnect' : plainOff ? 'mac-plain-off' : notKnown ? 'mac-not-known' : 'mac-asleep'}>{stranded ? PHONE_LINK.copy.reconnect : plainOff ? PHONE_LINK.copy.plainOffPhone : notKnown ? PHONE_LINK.copy.notKnown : away ? M.awayUnreachable : M.asleep}</T> : null}
         </View>
         {conn === 'offline' ? <Button variant="secondary" label={M.retry} onPress={onRetry} testID="mac-card-retry" /> : null}
         {removed ? <Button variant="primary" label={M.pairAgain} onPress={onPairAgain} testID="pair-again" /> : null}

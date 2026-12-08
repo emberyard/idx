@@ -37,6 +37,9 @@ export const originsOf = (h: PairedHost): string[] => {
   return orderedOrigins(told[0]!, [...told.slice(1), h.origin]);
 };
 
+/** IDX-1682: this phone has an address for the Mac that works away from home (Tailscale or an away address). */
+export const hasAwayAddress = (h: PairedHost): boolean => originsOf(h).some((o) => { const w = wayOf(o); return w === 'tailscale' || w === 'away'; });
+
 /**
  * IDX-1344: the Mac's addresses as this app keeps them: well formed, allowed, at most `maxAddresses`. At pairing the pairing address
  * itself is left out; on a connect it is kept where the Mac listed it (so a still-current pairing address keeps its place).
