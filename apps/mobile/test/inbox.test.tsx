@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { Attention, Session } from '@idx/protocol/schemas';
 import { PHONE_REMOTE } from '@idx/protocol/config';
@@ -24,6 +24,9 @@ describe('Inbox screen', () => {
       homeLoaded: true,
     });
     await render(<SafeAreaProvider initialMetrics={frame}><InboxScreen /></SafeAreaProvider>);
+    // IDX-1592: the put-away chats wait in one closed fold; opening it lists them last.
+    expect(screen.queryByTestId('away-z')).toBeNull();
+    await fireEvent.press(screen.getByTestId('putaway-fold'));
     const order = screen.getAllByTestId(/^(needs|chat|away)-(?!open|command)/).map((n) => String(n.props.testID));
     expect(order.indexOf('needs-b')).toBeLessThan(order.indexOf('chat-a'));
     // IDX-1214: an unread reply is marked on its own row (once) and adds nothing to Needs you.
