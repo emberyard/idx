@@ -77,7 +77,7 @@ export function ProjectScreen({ id }: { id: string }) {
                     {st.glyph ? <RowLead aria-hidden><StatusGlyph kind={st.glyph} /></RowLead> : null}
                     <RowMain>
                       <RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
-                      <RowMeta>
+                      <RowMeta wrap>
                         <MacRowTag session={c} />
                         {st.word ? <span className="word" data-testid="chat-needs">{st.word}</span> : null}
                         {st.flag ? <span className="word word-new" data-testid="chat-unread">{PHONE_WORDS.state.new_reply}</span> : null}

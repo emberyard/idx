@@ -94,7 +94,7 @@ if (S === 'inbox') {
     sess('s2', { title: 'Allow the resize script', status: 'needs_you', lastEventAt: now - 120_000, preview: 'Resize the hero for a small phone' }),
     sess('s3', { title: 'Release v0.1.89 and push the tag to the remote so the update feed picks it up', status: 'needs_you', lastEventAt: now - 300_000 }),
     sess('s4', { title: 'Pick a caching strategy', status: 'needs_you', lastEventAt: now - 50_000 }),
-    sess('s5', { title: 'Two-pane layout for the phone web app', status: 'working', lastEventAt: now - 20_000, preview: 'From 768 wide the list sits beside the chat' }),
+    sess('s5', { title: 'Two-pane layout for the phone web app', status: 'working', permissionMode: 'auto', lastEventAt: now - 20_000, preview: 'From 768 wide the list sits beside the chat' }),
     sess('s6', { title: 'Fix the flaky relay test', status: 'working', lastEventAt: now - 70_000, kind: 'codex' }),
     sess('s7', { title: 'Add an is_sorted helper', lastEventAt: now - 900_000 }),
     sess('s8', { title: 'Write the 0.1.88 release notes', lastEventAt: now - 3_600_000 }),
