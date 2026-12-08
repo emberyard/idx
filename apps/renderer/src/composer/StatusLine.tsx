@@ -15,7 +15,7 @@ import { RosterLine } from '../agentruns/AgentsRoster';
  * The numbers come from `useChatRoster` (`rosterCounts`), the same function the panel header and the sidebar badge read. Hidden when nothing
  * runs and nothing needs the person. The plan-limit warning is the account chip's own amber text, not a line here.
  */
-export function StatusLine({ sessionId, inline = false }: { sessionId: string; /** IDX-1655: in a short window the line shares a strip with Next step: no row of its own. */ inline?: boolean }) {
+export function StatusLine({ sessionId, inline = false }: { sessionId: string; /** ticket 1655: in a short window the line shares a strip with Next step: no row of its own. */ inline?: boolean }) {
   const { counts, entries, extraHelper } = useChatRoster(sessionId);
   const working = useIdx((s) => s.sessions[sessionId]?.status === 'working');
   const panes = usePaneCommands();

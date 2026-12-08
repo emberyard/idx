@@ -208,7 +208,7 @@ function useHintSlot(): HTMLElement | null {
   return useHintSlotStore((s) => s.el);
 }
 
-/** IDX-1655: how many toasts a window of this height shows at once (the rest wait): a 480 px window shows one, a tall one `toastMax`. */
+/** ticket 1655: how many toasts a window of this height shows at once (the rest wait): a 480 px window shows one, a tall one `toastMax`. */
 export function toastsVisibleFor(height: number): number {
   const fit = Math.floor((height - RENDERER.toastRoomPx) / RENDERER.toastEachPx);
   return Math.max(1, Math.min(tuned('toastMax'), fit));
@@ -237,7 +237,7 @@ export function ToastViewport() {
   // right, like a tip); the transcript above is the thing you read, the strip above the message box is the thing you do not. With none (Settings, Inbox) it stays top right.
   const defaultAbove = useAboveComposer(topItems.length > 0);
   const style = nativeLeft !== null ? { right: `calc(100vw - ${nativeLeft}px + var(--spacing) * 3)` } : undefined;
-  // IDX-1655 (audit 8): in a short window a toast never sits at the top (over the chat, the New chat heading or the Activity filters): it takes the bottom corner.
+  // ticket 1655 (audit 8): in a short window a toast never sits at the top (over the chat, the New chat heading or the Activity filters): it takes the bottom corner.
   // A docked composer keeps its own rule (just above it); a centred one (New chat) has the heading above it, so the corner it is.
   const composerSlot = typeof document !== 'undefined' ? document.querySelector<HTMLElement>('[data-testid=composer-slot]') : null;
   const centredComposer = composerSlot?.closest('[data-placement="center"]') != null;

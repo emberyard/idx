@@ -95,7 +95,7 @@ export function PanelToggles() {
   const root = useRef<HTMLDivElement>(null);
   const headerW = useHeaderWidth(root);
   const labelled = headerW === null || headerW >= TOP_BAR.panelLabelsFrom;
-  // IDX-1655: a very narrow header (a 720 px window) keeps ONE button; the four panels are its menu rows, so the title keeps its room.
+  // ticket 1655: a very narrow header (a 720 px window) keeps ONE button; the four panels are its menu rows, so the title keeps its room.
   const oneMenu = headerW !== null && headerW < TOP_BAR.panelGroupBelow;
   const chat = useChatSessionId();
   const needs = useIdx((s) => { const x = chat ? s.sessions[chat] : undefined; return chat && x && waitCauseOf(s, x) !== null ? Math.max(1, s.permissions[chat]?.length ?? 0) : 0; });

@@ -264,7 +264,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const nextStepsLab = useLab(NEXT_STEPS.labId);
   const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
   const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
-  // IDX-1655: a short window folds the job line and Next step into one strip (see below).
+  // ticket 1655: a short window folds the job line and Next step into one strip (see below).
   const shortWindow = useWindowSize().height < RENDERER.shortWindowPx;
   const nextStepChips = (inline: boolean) => <NextStepChips inline={inline} steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} />;
   // ticket 909: a suggestion put in the box is unread text. The first Enter on it, unedited, only shows a note; the second sends.
@@ -1012,7 +1012,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
-      {/* IDX-1655: in a short window (under RENDERER.shortWindowPx high) the job line and Next step share ONE strip, so the stack above the box takes one row, not two. */}
+      {/* ticket 1655: in a short window (under RENDERER.shortWindowPx high) the job line and Next step share ONE strip, so the stack above the box takes one row, not two. */}
       {sessionId && !shell && shortWindow ? (
         <div data-testid="compact-strip" className="flex min-w-0 items-center gap-2 [&:empty]:hidden [&>:only-child]:w-full">
           <StatusLine sessionId={sessionId} inline />

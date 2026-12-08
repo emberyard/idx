@@ -7,7 +7,7 @@ import { cn } from '../lib/cn';
  * ticket 401: the CLI's predicted next messages, one calm line above the message box (Labs ▸ Next-step chips). A click puts the text
  * in the box and focuses it; Tab in the empty box does the same for the first one (Composer). Nothing here ever sends.
  */
-export function NextStepChips({ steps, onPick, onHide, inline = false }: { steps: readonly string[]; onPick: (text: string) => void; onHide: () => void; /** IDX-1655: shares one strip with the job line in a short window. */ inline?: boolean }) {
+export function NextStepChips({ steps, onPick, onHide, inline = false }: { steps: readonly string[]; onPick: (text: string) => void; onHide: () => void; /** ticket 1655: shares one strip with the job line in a short window. */ inline?: boolean }) {
   if (steps.length === 0) return null;
   return (
     <div data-reveal-group="" role="group" aria-label={NEXT_STEPS.copy.group} data-testid="next-steps" className={cn('group/next flex min-w-0 items-center gap-2 px-1 text-xs', inline ? 'flex-1' : 'mb-2')}>
