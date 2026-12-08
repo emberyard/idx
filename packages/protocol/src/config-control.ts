@@ -345,7 +345,7 @@ export const CONTROL_SETTINGS: Readonly<Record<string, SettingRow>> = {
   workingRulesByProject: { access: 'dangerous', default: null, help: 'Per project edits to the working rules.' },
   layeredDefaults: { access: 'dangerous', default: null, help: 'Your templates and instructions (item id -> text). Sent to chats.' },
   layeredDefaultsByProject: { access: 'dangerous', default: null, help: 'Per project templates and instructions.' },
-  intelFilesEnabled: { access: 'dangerous', default: false, help: 'Write context pointers into project folders.' },
+  intelFilesEnabled: { access: 'dangerous', default: false, help: 'Write notes for agents into project folders.' },
   intelFiles: { access: 'hidden', default: null, help: '' },
 };
 

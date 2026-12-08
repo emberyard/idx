@@ -169,7 +169,7 @@ export const MASTER_CHAT = {
       panelHead: (open: number, needsYou: number): string => (needsYou > 0 ? `${open} open · ${needsYou} need you` : `${open} open`),
       doneOf: (done: number, total: number): string => `Done ${done} of ${total}`,
       panelEmpty: `Nothing on the list yet. Ask the ${R.teamLead} to start work.`,
-      panelOff: 'The work list is switched off in Settings > Data and about > Labs.',
+      panelOff: 'The work list is switched off in Settings > Beta features.',
       panelLoadFailed: 'The work list could not be read. Try again.',
       priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
       /** What runs inside a chat now: "2 helpers · 1 job". */
@@ -317,7 +317,7 @@ export const MASTER_CHAT = {
     },
   },
   copy: {
-    notEnabled: 'CEO and Team Lead is switched off in Settings > Data and about > Labs. Switch it on to use it.',
+    notEnabled: 'CEO and Team Lead is switched off in Settings > Beta features. Switch it on to use it.',
     notFound: 'That item is not in the work list.',
     chatNotFound: 'That chat is not here any more.',
     titleBlank: 'Give the item a title.',

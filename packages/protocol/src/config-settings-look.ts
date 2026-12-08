@@ -64,7 +64,7 @@ export const SETTINGS_LOOK = {
     { id: 'appearance', label: 'Appearance', section: 'appearance', also: ['shortcuts'], words: 'look theme colours colors dark light display size zoom font keyboard shortcuts', icon: 'Palette' },
     { id: 'tools', label: 'Tools and memory', section: 'connections', also: ['rules'], notes: ['workers', 'subagents'], words: 'connections tools jira integrations mcp toolbox memory instructions rules lessons context', icon: 'Plug' },
     { id: 'phone', label: 'Phone', section: 'phone', words: 'mobile iphone remote pair voice notes', icon: 'Smartphone' },
-    { id: 'data', label: 'Data and about', section: 'data', also: ['about', 'labs'], closedPages: ['labs'], extras: ['report'], words: 'storage backups disk delete uninstall privacy archive version updates licence notices report problem labs experiments beta features', icon: 'HardDrive' },
+    { id: 'data', label: 'Data and about', section: 'data', also: ['about'], extras: ['report'], words: 'storage backups disk delete uninstall privacy archive version updates licence notices report problem', icon: 'HardDrive' },
     { id: 'diagnostics', label: 'Diagnostics', section: 'diagnostics', listed: false, words: 'health logs errors debug versions running supervisor approvals log', icon: 'Activity' },
   ] satisfies readonly SettingsLookItem[],
 } as const;
@@ -86,7 +86,7 @@ export const SETTINGS_PAGES: Readonly<Record<SettingsEntryId, SettingsPageSpec>>
   rules: { look: 'tools', part: 'Memory and instructions', words: 'memory instructions rules lessons context working rules shared instructions' },
   permissions: { look: 'safety' },
   data: { look: 'data' },
-  labs: { look: 'data', part: 'Labs', words: 'experiments beta features labs' },
+  labs: { look: 'chats', part: 'Beta features', words: 'experiments beta features labs' },
   diagnostics: { look: 'diagnostics' },
   about: { look: 'data', part: 'About and updates', words: 'version updates licence notices about' },
 };
