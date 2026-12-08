@@ -132,7 +132,7 @@ describe('Settings > Phone (ticket 624)', () => {
     expect(toggle.textContent).toMatch(/^Advanced · \d+ settings$/);
     await user.click(toggle);
     expect(document.querySelector('[data-advanced-rows] [data-settings-section="Run without asking"]')).not.toBeNull();
-    for (const id of ['phone-unencrypted-home', 'phone-away-input', 'phone-relay-input', 'phone-pair-relay', 'phone-pair-lan', 'phone-serve-command']) {
+    for (const id of ['phone-unencrypted-home', 'phone-away-input', 'phone-relay-input', 'phone-pair-relay', 'phone-pair-lan', 'phone-setup-installed']) {
       expect(document.querySelector(`[data-advanced-rows] [data-testid="${id}"]`), id).not.toBeNull();
     }
     expect(screen.getByText(C.pairAnother)).toBeInTheDocument();
@@ -174,6 +174,24 @@ describe('Settings > Phone (ticket 624)', () => {
       expect(client.calls.find((c) => c.method === 'phone.startPairing')?.params).toEqual({ via: want });
       unmount();
     }
+  });
+
+  it('IDX-1684: Check again reads Tailscale again and the steps follow it (installed, then signed in, then serving)', async () => {
+    let ts: PhoneRemoteStatus['tailscale'] = base().tailscale;
+    const client = createFakeHost({ 'phone.status': () => on({ tailscale: ts }) });
+    const { user } = renderWithIdx(ui, { ...phone, client });
+    await openMore();
+    await openAdvanced(user);
+    expect(await screen.findByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'todo');
+    ts = { installed: true, running: false, backendState: 'NeedsLogin', cliPath: '/Applications/Tailscale.app/Contents/MacOS/Tailscale', serveCommand: '' };
+    await user.click(screen.getByTestId('phone-setup-check'));
+    await waitFor(() => expect(screen.getByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'done'));
+    expect(screen.getByTestId('phone-setup-signedIn-command')).toHaveTextContent('/Applications/Tailscale.app/Contents/MacOS/Tailscale login');
+    ts = { ...ts, running: true, backendState: 'Running', dnsName: 'studio.tail1.ts.net', selfLogin: 'ada@example.com', httpsCerts: true, serving: false };
+    await user.click(screen.getByTestId('phone-setup-check'));
+    await waitFor(() => expect(screen.getByTestId('phone-setup-signedIn')).toHaveAttribute('data-state', 'done'));
+    expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
+    expect(screen.getByTestId('phone-setup-phone')).toHaveTextContent('ada@example.com');
   });
 
   it('ticket 1362: "Let phones on this Wi-Fi find this Mac" is the one off-switch, in Advanced ▸ Home Wi-Fi, and writes find; Tailscale is named once', async () => {
@@ -337,8 +355,8 @@ describe('Settings > Phone (ticket 624)', () => {
     await openAdvanced(user);
     expect(await screen.findByText(new RegExp(C.tailscaleMissing))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Get Tailscale' })).toBeInTheDocument();
-    expect(screen.getByTestId('phone-serve-command')).toHaveTextContent(`tailscale serve --bg --https=443 http://127.0.0.1:${PHONE_REMOTE.defaultPort}`);
-    for (const step of C.tailscaleSteps) expect(screen.getByText(step)).toBeInTheDocument();
+    expect(screen.getByTestId('phone-setup-installed')).toHaveAttribute('data-state', 'todo');
+    expect(screen.getByTestId('phone-setup-signedIn')).toHaveAttribute('data-state', 'waiting');
     expect(screen.queryByTestId('phone-pair-tailscale')).toBeNull();
     expect(screen.getByTestId('phone-pair-lan')).toBeDisabled();
     expect(screen.getByText(C.pairNeedsAddress)).toBeInTheDocument();

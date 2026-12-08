@@ -16,6 +16,7 @@ import { DeviceList, HowCards, waysInUse } from './Devices';
 import { useSettingReveal } from './reveal';
 import { PlacedLabs } from './LabsSettings';
 import { PhoneAccessDefault } from './PhoneAccessDefault';
+import { PhoneTailscaleSetup } from './PhoneTailscaleSetup';
 import { VoiceNotesCard } from './VoiceNotesCard';
 import { Row } from './parts';
 import { AdvancedFold, Section, SettingRow } from './row';
@@ -378,7 +379,7 @@ export function PhoneSettings() {
         : <Button size="sm" variant="primary" disabled={!canPair} data-testid={tailscaleReady ? 'phone-pair-tailscale' : 'phone-pair-lan'} onClick={() => void pair(tailscaleReady ? 'tailscale' : 'lan')}>{tailscaleReady ? C.pairViaTailscale : C.pairViaLan}</Button>}
     </SettingRow>
   ) : null;
-  const tailscaleRows = s.tailscale.serving ? 1 : 2;
+  const tailscaleRows = 1;
   const advancedCount = 3 + (s.findOn === undefined ? 0 : 1) + (findPairingOn() && s.findPair !== undefined ? 1 : 0) + 2 + 1 + (awayPairRow && !pairAtTop ? 1 : 0) + (pairRow && !pairAtTop ? 1 : 0) + tailscaleRows;
 
   const inUse = waysInUse(s, unencrypted);
@@ -519,22 +520,8 @@ export function PhoneSettings() {
           {pairAtTop || !pairRow ? null : <Section name="Another phone" heading={false}>{pairRow}</Section>}
           {/* One "Tailscale (recommended)": the row's label, no section heading repeating it. */}
           <Section name="Tailscale setup" heading={false}>
-            <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}>
-              {!s.tailscale.installed ? <Tooltip label={PHONE_REMOTE.tailscale.downloadUrl}><Button size="sm" variant="secondary" onClick={() => void openLink(PHONE_REMOTE.tailscale.downloadUrl)}>Get Tailscale</Button></Tooltip> : null}
-            </SettingRow>
-            {s.tailscale.serving ? null : (
-              <SettingRow label={C.copyCommand}
-                below={(
-                  <div className="flex flex-col gap-2">
-                    <code data-testid="phone-serve-command" className="min-w-0 overflow-x-auto rounded-md bg-muted px-2 py-1 type-code whitespace-nowrap">{s.tailscale.serveCommand}</code>
-                    <ol className="list-decimal space-y-1 pl-5 type-meta text-muted-foreground">
-                      {C.tailscaleSteps.map((step) => <li key={step}>{step}</li>)}
-                    </ol>
-                  </div>
-                )}>
-                <Button size="sm" variant="secondary" onClick={() => copy(s.tailscale.serveCommand)}><Copy aria-hidden className="size-icon" />{C.copyCommand}</Button>
-              </SettingRow>
-            )}
+            <SettingRow label={C.tailscaleTitle} legacyHelp={`${C.tailscaleWhy} ${tailscaleLine(s)}`}
+              below={<PhoneTailscaleSetup status={s} onCheck={async () => { setStatus(await client.call('phone.status', {})); }} />} />
           </Section>
           </>
           ) : null}
