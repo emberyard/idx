@@ -263,7 +263,7 @@ export function AnsweredNotice({ sessionId, requestId }: { sessionId: string; re
  * Review instead of Allow, which opens "Read this before you allow it" with a one-tap Allow (in the Inbox, Review opens the chat).
  * Deny and Always allow are one tap (IDX-1343, the Mac's rule).
  */
-export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null }) {
+export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = null, primaryOnly = false }: { p: Permission; sessionId: string; variant: 'chat' | 'inbox'; onLater?: () => void; onReview?: () => void; ctx?: JudgeContext | null; /** IDX-1592: a compact Inbox row shows the one primary button (Allow, or Review for high risk); Deny stays in the full card. */ primaryOnly?: boolean }) {
   void onLater;
   const conn = useConn();
   const online = usePhone((s) => s.conn === 'online');
@@ -336,12 +336,12 @@ export function ToolActions({ p, sessionId, variant, onLater, onReview, ctx = nu
       ) : error ? <p className="error-text" role="alert">{error}</p> : null}
       {missed || elsewhere ? null : armed ? (hosted ? null : <PendingAllowToasts only={p.id} />) : (
         <div className={`actions${variant === 'inbox' ? ' actions-row' : ''}`}>
-          <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
+          {primaryOnly ? null : <Button data-testid={APPROVAL_TEST_IDS.deny} disabled={busy || !online}
             onClick={() => { pendingAllows.undo(p.id); bumpAllows(); void answer('deny'); }}
             onContextMenu={(e) => { e.preventDefault(); openNote(); }}
             onPointerDown={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = setTimeout(openNote, 450); }}
             onPointerUp={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}
-            onPointerLeave={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}>{PHONE_WORDS.buttons.deny}</Button>
+            onPointerLeave={() => { if (holdNote.current) clearTimeout(holdNote.current); holdNote.current = null; }}>{PHONE_WORDS.buttons.deny}</Button>}
           {high
             ? <Button variant="primary" data-testid={APPROVAL_TEST_IDS.review} disabled={busy || (!online && variant === 'chat')} onClick={() => request('allow')}>{PHONE_WORDS.buttons.review}</Button>
             : <Button variant="primary" data-testid={APPROVAL_TEST_IDS.allow} disabled={busy || !online} onClick={() => request('allow')}>{PHONE_WORDS.buttons.allow}</Button>}

@@ -16,11 +16,12 @@ import { phoneShip } from '@idx/phone-core';
 import { filesLine } from './ResultCard';
 import { RiskPill, RiskReason, ToolActions } from './Approve';
 import { CliMark, when } from './ui';
-import { Button, Notice, RiskChip, RowMeta } from '../kit';
+import { BareButton, Button, Notice, RiskChip, RowMeta } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 
 const A = PHONE_REMOTE.app;
 const N = PHONE_WEB.copy.needs;
+const A2 = PHONE_REMOTE.app.triage;
 /** How many of a question's options its Inbox card lists (the rest are "+N more"; the chat has them all). */
 const QUESTION_OPTIONS_SHOWN = 3;
 
@@ -30,7 +31,7 @@ const QUESTION_OPTIONS_SHOWN = 3;
  * in the chat: Undo for low, a confirm sheet for medium). High risk shows Review, which opens the chat to read the whole command first.
  * A question says Answer, a plan or a form says Open, and a chat that stopped with an error says Open. Later snoozes until it replies.
  */
-export function NeedsCard({ row, now, quiet = false, current = false, result }: { row: NeedsYouRow; now: number; quiet?: boolean; current?: boolean; result?: ChatResult | undefined }) {
+export function NeedsCard({ row, now, quiet = false, current = false, result, compact = false, onExpand, onCollapse }: { row: NeedsYouRow; now: number; quiet?: boolean; current?: boolean; result?: ChatResult | undefined; /** IDX-1592: with 2+ waiting, one row: badge, one line, one primary button. A tap on the row opens the full card (`onExpand`). */ compact?: boolean; onExpand?: () => void; onCollapse?: () => void }) {
   const conn = useConn();
   const prState = usePr(null, row.why === 'checks' || row.why === 'reply' ? row.session.id : null, false);
   const ship = prState.pr ? phoneShip(prState.pr, prState.checks) : null;
@@ -64,15 +65,31 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
   const options = firstQuestion?.options ?? [];
   const shown = options.slice(0, QUESTION_OPTIONS_SHOWN);
   const lead = <p className="needs-ask needs-ask-lead" dir="auto" style={{ WebkitLineClamp: 2 }}>{headline}</p>;
-  const actions = quiet ? null : restart ? <RestartContinue sessionId={row.session.id} online={online} /> : reasonLead ? null : p && clipped && swipeApprovable(p) && kind !== 'high'
-    ? <div className="actions actions-row"><Button variant="primary" data-testid="review" disabled={!online} onClick={open}>{PHONE_WORDS.buttons.review}</Button></div>
+  // IDX-1592: in a compact row Review (high risk, or a command the row cuts) opens the full card here, never a one-tap Allow.
+  const review = compact && onExpand ? onExpand : open;
+  const actions = quiet ? null : restart ? <RestartContinue sessionId={row.session.id} online={online} /> : reasonLead ? (compact ? <div className="actions actions-row"><Button variant="primary" data-testid="open" onClick={open}>{N.open}</Button></div> : null) : p && clipped && swipeApprovable(p) && kind !== 'high'
+    ? <div className="actions actions-row"><Button variant="primary" data-testid="review" disabled={!online} onClick={review}>{PHONE_WORDS.buttons.review}</Button></div>
     : p && (swipeApprovable(p) || (kind === 'high' && !p.isQuestion && !p.elicitation))
-    ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={open} />
+    ? <ToolActions p={p} sessionId={row.session.id} variant="inbox" onReview={review} primaryOnly={compact} />
     : failed || kind === 'question' || kind === 'plan' ? (
       <div className="actions actions-row">
-        <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
+        <Button variant="primary" data-testid="open" disabled={!online && !failed} onClick={kind === 'question' && compact && onExpand ? onExpand : open}>{kind === 'question' ? PHONE_WORDS.buttons.answer : N.open}</Button>
       </div>
-    ) : null;
+    ) : compact ? <div className="actions actions-row"><Button variant="primary" data-testid="open" onClick={open}>{N.open}</Button></div> : null;
+  const badge = failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
+    : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
+      : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null;
+  if (compact && !quiet) {
+    return (
+      <article className="needs-card needs-compact" data-kind={row.item.kind} data-risk={kind ?? undefined} data-testid="needs-card" data-compact="">
+        <BareButton className="needs-compact-main" aria-expanded="false" aria-label={A2.show(headline)} data-testid="needs-expand" onClick={onExpand}>
+          <span className="needs-compact-top">{badge}<span className="needs-compact-when">{when(row.item.since, now)}</span></span>
+          <span className="needs-compact-title" dir="auto">{headline}</span>
+        </BareButton>
+        <div className="needs-compact-act">{actions}</div>
+      </article>
+    );
+  }
   return (
     <SwipeLater onLater={later} show={!failed && !quiet} className="needs-card" data-kind={row.item.kind} data-risk={kind ?? undefined} data-open={current ? '' : undefined} aria-current={current ? 'true' : undefined} data-testid="needs-card">
         <div className="needs-top">
@@ -82,9 +99,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
             <span>{when(row.item.since, now)}</span>
             {row.why === 'reply' ? <span className="word word-new">{PHONE_WORDS.state.new_reply}</span> : null}
           </RowMeta>
-          {failed ? <RiskChip risk="high">{PHONE_WORDS.state.failed}</RiskChip>
-            : kind === 'low' || kind === 'medium' || kind === 'high' ? <RiskPill risk={kind} />
-              : kind === 'question' || kind === 'plan' ? <RiskChip risk="quiet">{PHONE_WORDS.risk[kind]}</RiskChip> : null}
+          {badge}
         </div>
         {quiet ? lead : <a className="needs-link" href={hrefOf({ name: 'chat', id: row.session.id })} aria-label={identify ? chatName : `${ask}. ${chatName}`}>{lead}</a>}
         {ship && ship.kind === 'failing' ? <p className="needs-ask"><PrChip ship={ship} plain short={row.why !== 'checks'} /></p> : null}
@@ -99,6 +114,7 @@ export function NeedsCard({ row, now, quiet = false, current = false, result }: 
         {p && (kind === 'low' || kind === 'medium' || kind === 'high') ? <RiskReason p={p} risk={kind} /> : null}
         {command ? <pre className="cmd-text cmd-compact" style={{ WebkitLineClamp: 3 }}><code>{command}</code></pre> : null}
         {actions}
+        {onCollapse ? <Button variant="quiet" small data-testid="needs-collapse" onClick={onCollapse}>{A2.less}</Button> : null}
     </SwipeLater>
   );
 }

@@ -2162,6 +2162,16 @@ export const PHONE_REMOTE = {
     pageSize: 80,
     gitFolder: 'git',
     formOnMac: 'This asks for a form. Answer it on your Mac.',
+    /** IDX-1592 (area 4): a chat the phone's guard would refuse is marked in the list and in the chat, instead of failing on send. The reason words are CHAT_SYNC.phoneTerminal's, the same the Mac says. */
+    needsMac: {
+      tag: 'Mac',
+      heading: 'Needs the Mac',
+      /** The short part of the list line, "Needs the Mac · terminal chat". */
+      short: { terminal: 'terminal chat', mode: 'runs without asking', metered: 'billed per token' } as const,
+      line: (short: string): string => `Needs the Mac · ${short}`,
+    },
+    /** IDX-1592 (area 2): with this many waiting the Inbox shows one compact row per request; a tap opens that one as the full card. */
+    triage: { compactMin: 2, show: (title: string): string => `Show details: ${title}`, less: 'Show less' },
     /** IDX-624 S2: unread replies and the Alerts screen. */
     newReply: 'New reply',
     unreadCount: (n: number): string => `${n} new`,

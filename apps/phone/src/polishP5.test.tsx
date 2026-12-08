@@ -61,6 +61,8 @@ describe('Inbox: every waiting request, most urgent first', () => {
   it('a question card says the question and its first three options, and counts the rest', () => {
     seed();
     withConn(<Home />);
+    // IDX-1592: with several waiting a row is compact; a tap opens the full card.
+    fireEvent.click(within(screen.getAllByTestId('needs-card').find((c) => c.getAttribute('data-risk') === 'question')!).getByTestId('needs-expand'));
     const q = screen.getAllByTestId('needs-card').find((c) => c.getAttribute('data-risk') === 'question')!;
     expect(within(q).getByText('Which crop should I use?')).toBeInTheDocument();
     const options = within(q).getByTestId('needs-options');
@@ -73,6 +75,7 @@ describe('Inbox: every waiting request, most urgent first', () => {
   it('a request card does not print the chat name next to the request, and shows the command on one line', () => {
     seed();
     withConn(<Home />);
+    fireEvent.click(within(screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!).getByTestId('needs-expand'));
     const c = screen.getAllByTestId('needs-card').find((x) => x.getAttribute('data-risk') === 'high')!;
     expect(c.textContent).not.toContain('Chat c');
     // A serious card says why in words, above the command (the owner's rule).

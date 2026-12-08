@@ -1037,3 +1037,18 @@ b, strong, .rich strong { font-weight: 600; }
 
 /* IDX-1343: Always allow is one tap, so it sits a clear gap below Deny and Allow (a thumb on either cannot reach it). */
 .always-allow { margin-top: calc(var(--s) * 2); }
+
+/* IDX-1592 (area 2): with two or more waiting, one compact row per request: badge and age, one line, one primary button. */
+.needs-compact { flex-direction: row; align-items: center; gap: calc(var(--s) * 3); padding: calc(var(--s) * 2.5) calc(var(--s) * 3) calc(var(--s) * 2.5) calc(var(--s) * 4); }
+.needs-compact-main { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: calc(var(--s) * 1); flex: 1 1 auto; min-width: 0; min-height: var(--touch); padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.needs-compact-top { display: flex; align-items: center; gap: calc(var(--s) * 2); font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.needs-compact-title { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--idx-ios-subhead); font-weight: 600; color: var(--idx-foreground); }
+.needs-compact-act { flex: none; }
+.needs-compact-act .actions, .needs-compact-act .actions-row { flex-wrap: nowrap; gap: 0; }
+.needs-compact-act .btn { flex: 0 0 auto; min-width: calc(var(--s) * 20); min-height: var(--touch); }
+.needs-compact .pill { flex: none; }
+
+/* IDX-1592 (area 4): a chat the phone cannot write to says why, above a dimmed message box. */
+.mac-banner { display: flex; flex-direction: column; gap: calc(var(--s) * 1); margin: 0 var(--pad-x-right) 0 var(--pad-x-left); }
+.mac-banner b { color: var(--idx-foreground); }
+.composer-dim { opacity: 0.45; }
