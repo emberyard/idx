@@ -78,6 +78,7 @@ describe('the picker with an agent of very many models', () => {
   it('"All models" lists providers with counts, collapsed except the one holding the model in use; a click opens one in place', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
     const tray = await openModelTray(user);
+    expect((tray.querySelector('[data-model-tray]') as HTMLElement).getAttribute('style')).toMatch(/\bheight: min\(\d+px, 70vh/); // a long list has the whole room from the start (not the few rows it opened with)
     const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
     expect(names.some((t) => /^Venus/.test(t) && t.includes('200 models'))).toBe(true);
     expect(names.some((t) => /^Lumen/.test(t) && t.includes('4 models'))).toBe(true);

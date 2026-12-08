@@ -15937,8 +15937,9 @@ export const MODEL_SWITCHER = {
    * `menuMinPx` and `menuMaxPx`; it is at most `menuMaxHeightPx` tall and never more than `menuMaxVh` of the window; the list scrolls inside. */
   menuMinPx: 440,
   menuMaxPx: 640,
+  /** The height when the room beside the chip is unknown; otherwise the menu takes that room (the search and the effort line stay, the list scrolls), at most `menuMaxVh` of the window, never under the floor of the chrome plus a few rows. */
   menuMaxHeightPx: 440,
-  menuMaxVh: 50,
+  menuMaxVh: 70,
   /** Ticket 1388: the menu never changes size while it is open: one width (between the two above) and one height, fixed when it opens. */
   menuWidthPx: 480,
   /** Space the search, the agent chips and the padding take above the list. */

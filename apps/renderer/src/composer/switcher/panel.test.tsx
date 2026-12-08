@@ -40,7 +40,7 @@ describe('the model panel floats', () => {
     });
   }
 
-  it('ticket 1379: a menu, not a panel: 440 to 640 px wide, at most 440 px tall and half the window, one column; agents are group headings with their mark, no row of agent marks', async () => {
+  it('ticket 1379: a menu, not a panel: 440 to 640 px wide, at most 70% of the window tall, one column; agents are group headings with their mark, no row of agent marks', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const tray = await openModelTray(user);
     const box = tray.querySelector('[data-model-tray]') as HTMLElement;
@@ -49,7 +49,7 @@ describe('the model panel floats', () => {
     expect(w).toBeLessThanOrEqual(MODEL_SWITCHER.menuMaxPx);
     // IDX-1657: one column always; the effort choice is one line under the list, so the box is the menu width.
     expect(box.getAttribute('style')).toContain(`${w}px`);
-    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 50]);
+    expect([MODEL_SWITCHER.menuMinPx, MODEL_SWITCHER.menuMaxPx, MODEL_SWITCHER.menuMaxHeightPx, MODEL_SWITCHER.menuMaxVh]).toEqual([440, 640, 440, 70]);
     expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`); // ticket 1388: the whole menu has the fixed height; the list scrolls inside it
     // One column: no account rail; the agents are a row of marks under the search.
     expect(within(tray).queryByRole('navigation')).toBeNull();
@@ -95,6 +95,33 @@ describe('the model panel floats', () => {
     expect(tray.querySelector('[data-switch-options]')).toBeNull(); // this one takes no effort: nothing is drawn
     expect(tray.querySelector('[data-effort-panel]')).toBeNull();
   });
+
+  for (const [win, chipTop, minListRows] of [[900, 830, 12], [480, 440, 0]] as const) {
+    it(`the list follows the room: a ${win} px window (composer box at ${chipTop - 60}) gives a tall list, never under the floor, never over ${MODEL_SWITCHER.menuMaxVh}% of the window`, async () => {
+      const was = window.innerHeight;
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: win });
+      const formTop = chipTop - 60;
+      const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const chip = this.getAttribute?.('data-picker') === 'model';
+        if (this.tagName === 'FORM') return { x: 0, y: formTop, top: formTop, bottom: formTop + 120, left: 0, right: 400, width: 400, height: 120, toJSON: () => ({}) } as DOMRect; // the composer box: the menu opens above it
+        return { x: 0, y: chip ? chipTop : 0, top: chip ? chipTop : 0, bottom: chip ? chipTop + 28 : 0, left: 0, right: 100, width: chip ? 100 : 0, height: chip ? 28 : 0, toJSON: () => ({}) } as DOMRect;
+      });
+      try {
+        const { user } = renderWithIdx(<Composer />, { client: host(), state: started() });
+        const tray = await openModelTray(user);
+        const box = tray.querySelector('[data-model-tray]') as HTMLElement;
+        const asked = Number(box.getAttribute('data-menu-height'));
+        const shown = Math.min(asked, win * MODEL_SWITCHER.menuMaxVh / 100); // what the box's style (min(px, vh)) really gives
+        const floor = MODEL_SWITCHER.menuChromePx + MODEL_SWITCHER.menuEffortPx + 96;
+        expect(asked).toBe(Math.max(floor, formTop - 8)); // the room above the composer box
+        expect(box.getAttribute('style')).toContain(`${MODEL_SWITCHER.menuMaxVh}vh`);
+        expect(shown).toBeGreaterThanOrEqual(Math.min(floor, win * 0.7));
+        const listPx = shown - MODEL_SWITCHER.menuChromePx - MODEL_SWITCHER.menuEffortPx;
+        expect(Math.floor(listPx / 32)).toBeGreaterThanOrEqual(minListRows); // rows are 32 px
+        expect(tray.querySelector('[data-model-scroll]')!.className).toMatch(/overflow-y-auto/); // only the list scrolls
+      } finally { rect.mockRestore(); Object.defineProperty(window, 'innerHeight', { configurable: true, value: was }); }
+    });
+  }
 
   it('ticket 1388: picking another model keeps the menu open and moves the tick; a click on the model in use closes', async () => {
     const client = host();

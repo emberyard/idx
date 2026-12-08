@@ -633,14 +633,23 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const contentW = S.menuWidthPx;
   const panelW = `min(calc(100vw - ${2 * layoutMargin}px), ${contentW}px)`;
   const [boxPx] = useState(() => {
-    const box = anchorRef.current?.getBoundingClientRect();
+    // The menu opens above the composer box (a started chat), so the room is what is above the whole box, not above the chip inside it.
+    const box = (chatId === null ? anchorRef.current : anchorRef.current?.closest('form') ?? anchorRef.current)?.getBoundingClientRect();
     const room = box && typeof window !== 'undefined' ? Math.max(0, chatId === null ? window.innerHeight - box.bottom : box.top) - layoutMargin : null;
-    return Math.max(S.menuChromePx + S.menuEffortPx + 96, Math.min(S.menuMaxHeightPx, room !== null && room > 0 ? room : S.menuMaxHeightPx));
+    // the list grows to the room beside the chip (capped at menuMaxVh of the window below); `menuMaxHeightPx` is only the fallback when the room is unknown
+    return Math.max(S.menuChromePx + S.menuEffortPx + 96, room !== null && room > 0 ? room : S.menuMaxHeightPx);
   });
-  const boxH = `min(${boxPx}px, ${S.menuMaxVh}vh)`;
+  // The popover itself holds the menu to the room it was placed in (below the top bar, above the composer box): the box never asks for more, so the effort line is never cut off.
+  const [fitPx, setFitPx] = useState<number | null>(null);
+  const boxH = `min(${boxPx}px, ${S.menuMaxVh}vh${fitPx !== null ? `, ${fitPx}px` : ''})`;
   // Ticket 1388: the height is the content's (never a blank band under the last row), capped at the maximum, measured once the lists are in (or after a
   // short wait) and then kept while the menu is open: a shorter filter does not shrink it, a longer list scrolls.
   const trayRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (fitPx !== null) return;
+    const mh = parseFloat((trayRef.current?.closest('[data-kit="popover"]') as HTMLElement | null)?.style.maxHeight ?? '');
+    if (Number.isFinite(mh) && mh > 0) setFitPx(Math.floor(mh));
+  });
   const [frozenH, setFrozenH] = useState<number | null>(null);
   const measure = () => { const h = trayRef.current?.getBoundingClientRect().height ?? 0; if (h > 0) setFrozenH(Math.ceil(h)); };
   const everyLoaded = accounts.length > 0 && accounts.every((a) => loadedOf(a.id));
@@ -684,7 +693,9 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMenu(null); search.current?.focus(); }
   };
   // Sizes are measured at open and then frozen, so they are set as styles here, outside the markup.
-  const trayStyle = { width: panelW, ...(frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
+  // A long list (the agent has more models than the opening view shows) gets the whole room at once, so "All N models" never meets a box cut to the few rows it opened with.
+  const roomy = agentViews.some((v) => [v.account, ...v.extra].reduce((n, x) => n + viewRows(x).length, 0) > COMPACT_MAX);
+  const trayStyle = { width: panelW, ...(roomy ? { height: boxH } : frozenH !== null ? { height: `min(${frozenH}px, ${boxH})` } : { maxHeight: boxH }) };
   const effortRowStyle = { height: S.menuEffortPx };
   return (
     <>
