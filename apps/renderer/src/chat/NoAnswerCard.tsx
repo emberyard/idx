@@ -1,0 +1,50 @@
+import { RotateCw } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { NO_ANSWER } from '#config';
+import { useIdx } from '../store/context';
+import { useSessionActions } from '../store/sessionActions';
+import { EMPTY_MESSAGES } from '../store/store';
+import { Button, StatusGlyph, Tooltip } from '../ui';
+import { noAnswerOf } from './noAnswer';
+
+/**
+ * IDX-1642: the last message got no output from the CLI (it ended with nothing, or the agent is silent past `NO_ANSWER.silentMs`).
+ * One plain line with Retry, at the end of the chat, never a silent gap. Retry stops a still-running turn first, then sends the message again.
+ */
+export function NoAnswerCard({ sessionId }: { sessionId: string }) {
+  const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
+  const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
+  const held = useIdx((s) => s.sessions[sessionId]?.restartInterrupt != null);
+  const sa = useSessionActions();
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState(false);
+  const found = held ? null : noAnswerOf(messages, status, now);
+  const last = messages.at(-1);
+  // Re-read the clock while a message is waiting for its answer (or its silence limit), and not otherwise.
+  const waiting = !held && last !== undefined && messages.some((m) => m.role === 'user');
+  useEffect(() => {
+    setNow(Date.now());
+    if (!waiting) return;
+    const t = window.setInterval(() => setNow(Date.now()), NO_ANSWER.tickMs);
+    return () => window.clearInterval(t);
+  }, [waiting, messages, status]);
+  if (!found) return null;
+  const retry = async () => {
+    setBusy(true);
+    try {
+      if (status === 'working') await sa.stopTurn(sessionId);
+      await sa.retryPrompt(sessionId, found.promptId);
+    } finally { setBusy(false); }
+  };
+  return (
+    <div role="status" data-testid="no-answer" data-no-answer={found.kind} className="transcript-card flex items-center gap-2 border-border bg-card p-3 text-sm text-foreground">
+      <StatusGlyph kind="idle" hollow label={NO_ANSWER.copy[found.kind]} />
+      <p className="min-w-0 flex-1">{NO_ANSWER.copy[found.kind]}</p>
+      <Tooltip label={NO_ANSWER.copy.retryHint}>
+        <Button size="sm" variant="primary" disabled={busy} data-no-answer-retry onClick={() => void retry()}>
+          <RotateCw aria-hidden />{busy ? NO_ANSWER.copy.working : NO_ANSWER.copy.retry}
+        </Button>
+      </Tooltip>
+    </div>
+  );
+}

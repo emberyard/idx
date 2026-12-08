@@ -10149,6 +10149,28 @@ export const CHAT_PROCESSES = {
  * "Busy" = working, waiting for you (approval / question), a background task, phone access on, or handed to a terminal.
  */
 /**
+ * IDX-1642: a message must never go quiet. When the last message the person sent has no output from the CLI after it (no reply, no tool step,
+ * no helper line), the chat says so in plain words with Retry, in two cases: the turn ended with nothing (seen in the owner's chats: a
+ * finished turn whose only rows were usage lines), or the CLI is still "working" but has written nothing for `silentMs`. Slash commands
+ * (the CLI answers those with a notice), a stop by the person and a restart marker are not silence.
+ */
+export const NO_ANSWER = {
+  /** A working chat with no CLI output at all since the message, this long, is called silent. */
+  silentMs: 90_000,
+  /** A finished or idle chat with no output after the message shows the line after this short wait (the status can lag a moment). */
+  endedGraceMs: 3_000,
+  /** How often the window re-reads the clock while a message waits. */
+  tickMs: 5_000,
+  copy: {
+    ended: 'No answer came back to your last message.',
+    silent: 'No answer yet. The agent has written nothing since your message.',
+    retry: 'Retry',
+    retryHint: 'Stop this turn if it is still running and send the same message again',
+    working: 'Retrying…',
+  },
+} as const;
+
+/**
  * IDX-926: a chat that stopped with an error says so where the person looks (the end of the chat, above the box): what went wrong in
  * one plain line, the CLI's own words underneath (folded when long), and the ways on: Retry (sends the last message again; that also
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
