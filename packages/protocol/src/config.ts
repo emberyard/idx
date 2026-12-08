@@ -15085,7 +15085,7 @@ export const CHAT_TERMINAL = {
   },
   /** IDX-1652: a Claude terminal chat continues on another Claude account (the confirm is the chat view's own, CAPABILITY_COPY.switch). */
   accountSwitch: {
-    busy: 'Wait until Claude has finished this turn (or stop it), then switch the account.',
+    busy: 'Wait until Claude has finished this reply (or stop it), then switch the account.',
     noTerminal: 'The terminal for this chat is not open. Open the chat in a terminal first.',
   },
   cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,

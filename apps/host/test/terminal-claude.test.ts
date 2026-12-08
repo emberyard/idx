@@ -291,7 +291,7 @@ describe('IDX-1652 a Claude terminal chat continues on another Claude account', 
   it('is refused while a turn runs: nothing changes, nothing is relaunched', async () => {
     const { s, a, b, relaunch } = await setup();
     sessions.terminalSignal('term-1', { kind: 'working' });
-    await expect(sessions.setAccount(s.id, b.id)).rejects.toThrow(/finished this turn/);
+    await expect(sessions.setAccount(s.id, b.id)).rejects.toThrow(/finished this reply/);
     expect(sessions.get(s.id).profileId).toBe(a.id);
     expect(relaunch).not.toHaveBeenCalled();
   });
