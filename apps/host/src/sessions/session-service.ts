@@ -12,7 +12,7 @@ import type { RulesService } from '../rules/rules-service.js';
 import type { MasterService } from '../work/master-service.js';
 import type { MasterFresh } from '../work/master-fresh.js';
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { loginEnvReady } from '../env/login-shell.js';
@@ -315,6 +315,8 @@ export interface HandoffTerminals {
   /** IDX-422: Continue after a restart types into the tab (all absent in tests that only hand off). */
   restoredPending?(terminalId: string): boolean;
   rerun?(terminalId: string): Promise<void>;
+  /** IDX-1652: ends the CLI in the tab (its shell is replaced under the chat's account) and types `claude --resume` again. */
+  relaunch?(terminalId: string): Promise<boolean>;
   write?(terminalId: string, data: string): void;
   listen?(terminalId: string, cb: () => void): () => void;
   /** ticket 178: the tab's screen, read before Return to chat closes it. */
@@ -2862,7 +2864,9 @@ export class SessionService {
    */
   async setAccount(id: string, profileId: string, meteredConsent?: boolean): Promise<Session> {
     const session = this.get(id);
-    if (session.handoff) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
+    // IDX-1652: a Claude chat held by its own terminal can move to another Claude account (below); a chat held by another CLI's terminal cannot.
+    const inTerminal = session.handoff !== undefined && session.kind === 'claude';
+    if (session.handoff && !inTerminal) throw conflict(CHAT_SYNC.lockedMessage); // IDX-77: before anything changes
     const target = this.deps.profiles.get(profileId);
     if (session.kind === 'acp' || target.provider === 'acp') {
       const current = this.deps.profiles.get(session.profileId);
@@ -2877,6 +2881,7 @@ export class SessionService {
     }
     this.deps.profiles.requireConsent(profileId, session.projectId, meteredConsent);
     if (session.profileId === profileId) return session;
+    if (inTerminal) return this.setTerminalAccount(session, profileId);
     // Ticket 1647: the account changes FIRST, so a start that begins from now on uses the new sign-in. A start already running
     // was resolved for the old account: wait for it, then stop that CLI. (Before, the account changed after the stop, so a
     // start or resume racing in that gap launched the old account's CLI and the resume below joined it.)
@@ -2884,6 +2889,41 @@ export class SessionService {
     await Promise.allSettled([this.launching.get(id), this.resuming.get(id)]);
     await this.stop(id);
     return this.resume(id); // ticket 187: the switch line is written once, with the next message (net change)
+  }
+
+  /**
+   * IDX-1652: a Claude terminal chat continues on another Claude account. Never while a turn runs or the CLI waits on the person. The
+   * conversation file is copied (never moved) into the new account's folder when it is not there, the chat's account is set, and the tab's
+   * shell is replaced under the new account's env (that ends the old CLI) and `claude --resume <same id>` is typed again.
+   */
+  private async setTerminalAccount(session: Session, profileId: string): Promise<Session> {
+    const id = session.id;
+    if (session.status === 'working' || session.status === 'needs_you') throw conflict(CHAT_TERMINAL.accountSwitch.busy);
+    const tid = session.handoff?.terminalId;
+    if (!tid || !this.terminals?.relaunch || !this.terminals.has(tid)) throw conflict(CHAT_TERMINAL.accountSwitch.noTerminal);
+    const cwd = this.cwdFor(session);
+    if (session.providerSessionId) {
+      const dirs = await this.claudeConfigDirs(session);
+      const from = findTranscriptDir(dirs, cwd, session.providerSessionId);
+      let to: string | undefined;
+      try {
+        const r = await this.deps.profiles.resolveLaunch(profileId);
+        to = r.env.CLAUDE_CONFIG_DIR ?? (r.unset.includes('CLAUDE_CONFIG_DIR') ? undefined : process.env.CLAUDE_CONFIG_DIR);
+      } catch { /* a locked secret store: the default folder below */ }
+      to ||= join(this.deps.home ?? homedir(), KEEP_STORES.claudeDefaultConfigDir);
+      if (from && from !== to) {
+        const dest = transcriptFilePath(to, cwd, session.providerSessionId);
+        if (!existsSync(dest)) {
+          mkdirSync(dirname(dest), { recursive: true });
+          copyFileSync(transcriptFilePath(from, cwd, session.providerSessionId), dest);
+        }
+      }
+    }
+    this.update(id, { profileId });
+    this.terminalReady.delete(id);
+    this.deps.log(`session ${id}: terminal ${tid} continues on another account`);
+    await this.terminals.relaunch(tid);
+    return this.get(id);
   }
 
   /**

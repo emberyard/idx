@@ -1679,6 +1679,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     close: (id) => subsystemE.terminals.close(id), has: (id) => subsystemE.terminals.has(id),
     // IDX-422: Continue after a restart resumes a restored tab and types the note.
     restoredPending: (id) => subsystemE.terminals.restoredPending(id), rerun: async (id) => { await subsystemE.terminals.rerun(id); },
+    relaunch: (id) => subsystemE.terminals.rerun(id, true, true), // IDX-1652
     write: (id, d) => subsystemE.terminals.write(id, d), listen: (id, cb) => subsystemE.terminals.listen(id, cb),
     text: (id) => subsystemE.terminals.text(id),
     acceptsPaste: (id) => subsystemE.terminals.acceptsPaste(id), quietMs: (id) => subsystemE.terminals.quietMs(id), writeAgent: (id, d) => subsystemE.terminals.writeAgent(id, d), // IDX-1662
