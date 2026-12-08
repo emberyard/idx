@@ -30,6 +30,7 @@ import { back, go, upsertSession, useApp } from '../store';
 import { HIT, MOTION, SPACE, TYPE, useReduceMotion, useTheme } from '../theme';
 import { ConnectionLine, Screen, s, statusWord, useKeyboardUp } from '../ui';
 import { BrandMark, isBrandIcon } from '../BrandMark';
+import { providerMarkFor } from '../ProviderMark';
 import { AttachSheet, AttachStrip } from '../chat/AttachParts';
 import { PictureCtx, ThreadPicture } from '../chat/ThreadPicture';
 import { agentReadsImages, ATTACH, pickers, useAttachments } from '../chat/attach';
@@ -402,7 +403,7 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             working={!!working} onStop={stop} optionsLabel={CN.options} onOptions={() => setAttachOpen(true)} attachments={<AttachStrip items={attach.items} notice={attach.notice} onRemove={attach.remove} />}
             chips={[
               // The agent is its mark (monochrome) and the model is the words, so the chip reads at a glance; VoiceOver hears both.
-              { label: label.chip, ...(session?.kind ? { mark: session.kind } : { label: who ? `${who} \u00b7 ${label.chip}` : label.chip }), a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
+              { label: label.chip, ...(session?.kind ? { mark: providerMarkFor(session.kind, session.model)?.id ?? session.kind } : { label: who ? `${who} \u00b7 ${label.chip}` : label.chip }), a11y: `${C.model}: ${who ? `${who} \u00b7 ` : ''}${providerMarkFor(session?.kind, session?.model)?.label ?? label.full}`, testID: 'chip-model', onPress: () => setSettings('model') },
               { label: modeLabel, a11y: `${C.modeHeading}: ${modeLabel}`, testID: 'chip-mode', onPress: () => setSettings('mode') },
             ]}
             micSlot={macVoice === false ? undefined : <VoiceMic v={voice} />}
