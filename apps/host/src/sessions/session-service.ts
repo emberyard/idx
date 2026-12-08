@@ -29,7 +29,7 @@ import { findGrokSessionFile, grokRecordsToMessages, grokTerminalHolds, newGrokR
 import { agyConversationMark, decodeProviderId, findGeminiSessionFile, geminiRecordsToMessages, newGeminiRecords, readGeminiSnapshot, readGeminiSummary, type StoreMark } from '@idx/adapter-gemini';
 import { pastePayload } from './terminal-paste.js';
 import { screenModeOf, terminalSendRefusal, type TerminalFacts } from '../phone/terminal-send.js';
-import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, type SendingKind } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGY_CHAT, ANTIGRAVITY, CODEX_CLI, agyChatDeclared, REWIND, CHAT_TITLE, CHAT_PROCESSES, ACCOUNTS, KEEP_STORES, CLAUDE_CLI, CLAUDE_PARITY, TRANSCRIPT_CHECK, DAY_MS, PRODUCT_NAME, TERMINAL_CHATS, TERMINAL_START, DEFAULT_PROFILE_ID, DEFAULT_SESSION_TITLE, LEGACY_DEFAULT_SESSION_TITLES, COMPOSER, LAST_USED, WORKING_WATCHDOG, DIFFS, MESSAGE_PAGE_SIZE, MODELS, PERF, PROMPT_HISTORY, SEARCH, GEMINI_CLI, GROK_CLI, CURSOR_CLI, KIMI_CLI, OPENCODE_CLI, DSH_CLI, CHAT_TERMINAL, CHAT_SYNC, UNSEEN_OWN_MAX, PHONE_ACCESS, INTERRUPT, SENDING, SHELL_MODE, sendingCopy, isSendingKind, SEND_MODE, LIMIT_CARD, LIMIT_REACHED, NEXT_STEPS, modeFromCliSurface, CLI_READINESS, AGENT_UPDATES, CROSS_ORG_NOTE, type SendingKind } from '@idx/protocol/config';
 import { ACP_COPY } from '@idx/protocol/config-acp-agents';
 import type {
   ClaudeSessionDriver, DriverEvents, DriverFactory, DriverMessage, DriverPermission, DriverRegistry, SendInput, SessionDriver, StartOptions,
@@ -2505,6 +2505,16 @@ export class SessionService {
         parts: [{ type: 'notice', kind: 'info', title, ...(session.model !== undefined && !isAgentDefault(session.model) ? { switchedModel: session.model } : {}), ...(last.model ? { switchedFrom: last.model } : {}) }],
       };
       this.emit(id, { type: 'message', message: this.store.upsertMessage(message) });
+      // IDX-1660: a move between two Claude accounts: the next reply rereads the chat. One calm row, and a ledger mark so the cost of the switch can be told apart.
+      const fromProfile = accountMoved && last.profileId ? this.deps.profiles.list().find((p) => p.id === last.profileId) : undefined;
+      if (session.kind === 'claude' && fromProfile?.provider === 'claude' && this.deps.profiles.get(session.profileId).provider === 'claude') {
+        const note: Message = {
+          id: `${CROSS_ORG_NOTE.idPrefix}${newId()}`, sessionId: id, role: 'system', ts: this.deps.now(),
+          parts: [{ type: 'notice', kind: 'info', title: CROSS_ORG_NOTE.title, detail: CROSS_ORG_NOTE.detail, tone: 'info' }],
+        };
+        this.emit(id, { type: 'message', message: this.store.upsertMessage(note) });
+        this.deps.usage?.recordEvent('switch', CROSS_ORG_NOTE.ledgerFeature, { sessionId: id, projectId: session.projectId, cli: session.kind });
+      }
     } catch (err) {
       this.deps.log(`session ${id}: switch notice failed`, err);
     }
