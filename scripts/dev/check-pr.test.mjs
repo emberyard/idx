@@ -78,3 +78,14 @@ test('arguments: --base (two spellings), --rebase, --no-fetch, --build, --full; 
   assert.deepEqual(parseArgs(['--build', '--full'], {}).unknown, []);
   assert.deepEqual(parseArgs(['--bogus'], {}).unknown, ['--bogus']);
 });
+
+// IDX-1513: changed words (protocol config text, renderer, phone, native source) run the glossary and plain-wording guards.
+test('wording flag: config text and UI source yes; tests, fragments and host code no', () => {
+  assert.ok(plan(['packages/protocol/src/config.ts']).flags.wording);
+  assert.ok(plan(['packages/protocol/src/config-home.ts']).flags.wording);
+  assert.ok(plan(['apps/renderer/src/home/HomePage.tsx']).flags.wording);
+  assert.ok(plan(['apps/phone/src/parts/ui.tsx']).flags.wording);
+  assert.ok(!plan(['apps/renderer/src/home/HomePage.test.tsx']).flags.wording);
+  assert.ok(!plan(['packages/protocol/changelog.d/IDX-1.json']).flags.wording);
+  assert.ok(!plan(['apps/host/src/db/x.ts']).flags.wording);
+});
