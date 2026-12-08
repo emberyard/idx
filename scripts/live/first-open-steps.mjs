@@ -75,12 +75,13 @@ try {
     await run.main.eval(`__idxWindows.setBounds(${JSON.stringify(first.id)}, {x:0,y:0,width:2560,height:1440})`); await sleep(900);
     await openAllProjects(M).catch(() => undefined);
     host = await hostRpc(DIR);
-    await sleep(8000); // let the start-up passes (search index, scans) settle, so a step is not measured against them
+    for (let i = 0; i < 40; i++) { const st = await host.call('search.status', {}).catch(() => null); if (!st || st.state !== 'building') break; await sleep(500); } // the start-up passes (search index) settle, so a step is not measured against them
+    await sleep(500);
     const ids = round === 0 ? [seeded.bigId, seeded.hugeId] : round === 1 ? [seeded.hugeId, seeded.bigId] : [seeded.bigId, seeded.hugeId];
     await M.eval(HOOK);
     for (const [k, id] of ids.entries()) {
       const pid = (await host.call('session.list', {})).find((s) => s.id === id)?.projectId;
-      await M.eval(`window.__idxTest.actions.openHome()`); await sleep(1200);
+      await M.eval(`window.__idxTest.actions.openHome()`); await until('home', () => M.eval(`!!document.querySelector('[data-home-page], [data-projects-page], [data-new-chat-page]')`), 10000, 50); await sleep(500);
       const timeCall = async (m, p) => { const a = performance.now(); await host.call(m, p); return Math.round(performance.now() - a); };
       const hostOnly = { projectOpen: await timeCall('project.open', { id: pid }), projectOpen2: await timeCall('project.open', { id: pid }), frecency: await timeCall('frecency.record', { kind: 'project', key: pid }), ping: await timeCall('host.ping', {}) };
       // host alone: what the main call costs with no window around it
