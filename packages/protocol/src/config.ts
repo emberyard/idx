@@ -10230,6 +10230,8 @@ export const STOP_ERROR = {
     529: 'The model service is overloaded.',
   } as Readonly<Record<number, string>>,
   network: 'The network connection to the model service failed.',
+  /** IDX-1688: the account sends its requests through a gateway address and the connection failed. */
+  gateway: (host: string): string => `Could not reach the gateway ${host}. Clear the gateway address to go direct.`,
   networkPattern: /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed)\b/i,
   /** A local model server that is not running (Ollama on localhost, a gateway that refused the socket). */
   serverDown: 'The model server is not running. Start it, then try again.',
@@ -10245,7 +10247,7 @@ export const STOP_ERROR = {
 } as const;
 
 /** IDX-926: the stop reason the host stored, split into a plain line and the CLI's own words (when they add something). */
-export function describeStopError(raw: string): { reason: string; detail: string | null; status: number | null; command: string | null } {
+export function describeStopError(raw: string, opts: { gatewayHost?: string | undefined } = {}): { reason: string; detail: string | null; status: number | null; command: string | null } {
   const text = raw.trim().replace(/^(Start|Resume|Send) failed:\s*/, '');
   const api = /API Error:?\s*(\d{3})\b/i.exec(text);
   const status = api ? Number(api[1]) : null;
@@ -10256,6 +10258,7 @@ export function describeStopError(raw: string): { reason: string; detail: string
     const name = named && named !== 'not' ? named : 'the model';
     return { reason: STOP_ERROR.modelMissingFor(name), detail: text, status, command: STOP_ERROR.modelPull(name) };
   }
+  if (opts.gatewayHost && (STOP_ERROR.serverDownPattern.test(text) || STOP_ERROR.networkPattern.test(text))) return { reason: STOP_ERROR.gateway(opts.gatewayHost), detail: text, status, command: null };
   if (STOP_ERROR.serverDownPattern.test(text)) return { reason: STOP_ERROR.serverDown, detail: text, status, command: null };
   if (STOP_ERROR.networkPattern.test(text)) return { reason: STOP_ERROR.network, detail: text, status, command: null };
   if (!text) return { reason: STOP_ERROR.fallback, detail: null, status, command: null };
@@ -12939,6 +12942,29 @@ export const ACCOUNTS = {
         ['bearer', 'Authorization: Bearer', 'ANTHROPIC_AUTH_TOKEN (the default; Ollama and most gateways)'],
         ['x-api-key', 'x-api-key', 'ANTHROPIC_API_KEY'],
       ] as ReadonlyArray<readonly ['bearer' | 'x-api-key', string, string]>,
+    },
+  },
+  /**
+   * IDX-1688: an optional "Gateway address" on a Claude subscription account (Tailscale Aperture in passthrough mode and the like).
+   * Only ANTHROPIC_BASE_URL is set; the sign-in stays the credential, so plan limits and billing are unchanged (code.claude.com
+   * llm-gateway, "Subscriptions and gateways"). No key, token or helper is ever added. Plain http only to this Mac or a tailnet address.
+   */
+  gateway: {
+    kinds: ['claude-subscription', 'claude-keychain'] as readonly string[],
+    key: 'gatewayUrl',
+    /** Plain http is allowed only to these: loopback names, loopback and Tailscale (100.64.0.0/10) addresses, `.ts.net` names. */
+    httpHosts: [/^localhost$/, /\.localhost$/, /^127\./, /^::1$/, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, /\.ts\.net$/] as readonly RegExp[],
+    checkTimeoutMs: 5000,
+    copy: {
+      label: 'Gateway address (optional)',
+      hint: "Send this account's requests through a gateway such as Tailscale Aperture. Your sign-in and plan limits stay the same.",
+      placeholder: 'https://aperture.example.ts.net',
+      check: 'Check',
+      checking: 'Checking…',
+      reachable: 'Reachable',
+      notReachable: 'Not reachable',
+      invalid: 'Enter an https:// address (http:// only for this Mac or a Tailscale address, no user:password).',
+      enterFirst: 'Type an address first.',
     },
   },
   /**

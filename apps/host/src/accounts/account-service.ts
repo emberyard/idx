@@ -16,7 +16,7 @@ import { diagnoseFindings, type DiagnoseFacts, type DiagnoseLinkFact } from '@id
 import type { AccountConfig, AccountDetails, AccountDiagnosis, AccountFolderState, AccountStatus, AccountUsage, ModelInfo, UsageCheck } from '@idx/protocol/schemas';
 import type { Log } from '../context.js';
 import type { ProfileService } from '../profiles/profile-service.js';
-import { customModels, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, probeHomeBlock, type LaunchEnv } from './account-env.js';
+import { customModels, gatewayBase, gatewayUrlProblem, geminiAuthTypeFor, hostOf, isLocalUrl, normalizeBaseUrl, probeHomeBlock, type LaunchEnv } from './account-env.js';
 import { clearAnswered, freshUsage, mergeRateLimit, type AccountMetaStore } from './account-meta.js';
 
 /** IDX-78: what one model probe under an account's env reports (models + the SDK's accountInfo()). */
@@ -1024,6 +1024,25 @@ export class AccountService {
       }
     }
     return last;
+  }
+
+  /**
+   * IDX-1688 "Check" for a gateway address: one GET to the address, nothing sent with it (no token, no key, no login), no redirect
+   * followed, capped at `ACCOUNTS.gateway.checkTimeoutMs`. Any HTTP answer means the gateway is there; only no answer is "Not reachable".
+   */
+  async checkGateway(p: { url: string }): Promise<{ ok: boolean; url: string; status?: number; detail: string }> {
+    const G = ACCOUNTS.gateway.copy;
+    const bad = gatewayUrlProblem(p.url);
+    const url = gatewayBase(p.url);
+    if (url === undefined) return { ok: false, url: p.url, detail: p.url.trim() === '' ? G.enterFirst : bad ?? G.invalid };
+    const doFetch: FetchFn = this.d.fetch ?? ((u, init) => fetch(u, init));
+    try {
+      const r = await doFetch(url, { method: 'GET', headers: { accept: '*/*' }, redirect: 'manual', signal: AbortSignal.timeout(ACCOUNTS.gateway.checkTimeoutMs) });
+      return { ok: true, url, status: r.status, detail: `${G.reachable} (HTTP ${r.status})` };
+    } catch (e) {
+      const why = e instanceof Error ? (e.name === 'TimeoutError' ? 'timed out' : e.message) : String(e);
+      return { ok: false, url, detail: `${G.notReachable} (${why})` };
+    }
   }
 
   private async claudeStatus(launch: LaunchEnv, patient = false): Promise<Pick<AccountStatus, 'state' | 'detail' | 'details' | 'problem' | 'elapsedMs'>> {

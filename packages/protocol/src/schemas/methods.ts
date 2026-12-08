@@ -462,6 +462,11 @@ export const methods = {
     params: z.object({ id: Id.optional(), baseUrl: z.string().max(2048).optional(), authToken: z.string().max(4096).optional(), authHeader: z.string().max(20).optional() }),
     result: z.object({ ok: z.boolean(), url: z.string(), status: z.number().int().optional(), models: z.array(z.string()), detail: z.string() }),
   },
+  /** IDX-1688 "Check" for a gateway address: one GET with nothing sent along; any HTTP answer is Reachable. */
+  'account.checkGateway': {
+    params: z.object({ url: z.string().max(2048) }),
+    result: z.object({ ok: z.boolean(), url: z.string(), status: z.number().int().optional(), detail: z.string() }),
+  },
   /** One-time confirm of a metered account for a project. */
   'account.consent': { params: z.object({ id: Id, projectId: ProjectId }), result: Account },
   /** IDX-68 "Continue with another account…": the chat's next turn runs on this account (never automatic). */

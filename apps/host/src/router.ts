@@ -586,6 +586,10 @@ export function registerCoreHandlers(
     if (!s.accounts) throw new Error('Account checks are not available in this host');
     return s.accounts.checkEndpoint(p);
   });
+  server.handle('account.checkGateway', (p) => {
+    if (!s.accounts) throw new Error('Account checks are not available in this host');
+    return s.accounts.checkGateway(p);
+  });
   server.handle('session.setAccount', (p) => s.sessions.setAccount(p.id, p.profileId, p.meteredConsent));
   server.handle('secrets.status', () => s.secrets.status());
   server.handle('secrets.provide', (p) => {
