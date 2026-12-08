@@ -5,11 +5,12 @@ import { openReport } from '../obs/obs';
 import { hitShortcut, useShortcuts } from '../keys/shortcuts';
 import { useAskStop, useRequestStop } from '../composer/useRequestStop';
 import { useActions, useIdxStore } from '../store/context';
-import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, WHATS_NEW } from '#config';
+import { ABOUT, CHAT_ACTIONS, CHAT_STOP, DATA_REMOVAL, DOCK_MENU, GUIDE, PANEL_MENU, PROJECT_MENU, LAYOUT, RENDERER, OBSERVABILITY, UPDATE_RESTART_SHEET, WHATS_NEW } from '#config';
 import { VIEW_WINDOW } from '@idx/protocol/config-desktop';
 import { placeTargets, runProjectRow } from '../shell/placeMenu';
 import { useClosingHelp } from '../chat/stopChat';
 import { openWhatsNew } from '../shell/WhatsNew';
+import { requestRestart } from '../shell/restartSheetState';
 import { openYantraPicker } from '../yantra-import/YantraPicker';
 import { preload } from '../host/preload';
 import { adjacentStop, walkOrder } from '../sidebar/chatOrder';
@@ -194,6 +195,8 @@ export function useGlobalShortcuts() {
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
     else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');
     else if (c === OBSERVABILITY.menuCommand) openReport();
+    // IDX-1636: Restart to Update (menu, notification) opens the window's own sheet, never a native box.
+    else if (c === UPDATE_RESTART_SHEET.menuCommand) requestRestart();
     // ticket 159: Dock ▸ Add Projects from Yantra… (shown only when Yantra data exists).
     else if (c === DOCK_MENU.yantraCommand) openYantraPicker();
   }), [actions, store, makeChatOps]);
