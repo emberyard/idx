@@ -258,6 +258,8 @@ class RelayLeg {
     this.committed = true;
     deps.store.bindRelay(this.deviceId, this.rotated, keyId);
     this.rotated = null;
+    // IDX-1685: the pairing is committed. A phone that waits for this (`awaitReady`) keeps nothing until it arrives, so a lost `rotated` cannot leave it holding a pairing the Mac undid.
+    this.reply({ t: 'ready' });
     const device = deps.store.devices().find((d) => d.id === this.deviceId);
     this.live = true;
     if (!device || !deps.gateway.adopt(this.link, device, 'relay' satisfies Via)) { this.drop(); return; }

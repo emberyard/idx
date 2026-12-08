@@ -1,7 +1,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { PHONE_REMOTE } from '@idx/protocol/config';
 import { cleanAddress, orderedOrigins, wayOf } from '@idx/protocol/phone-ways';
-import { deviceSecurity } from './secure/device';
+import { deviceSecurity, relayRandom } from './secure/device';
+
+/** IDX-1685: sealed pairings (home seal or relay) live in their own Keychain list, read only by a binary that can use them. */
+const sealable = (): boolean => deviceSecurity() !== null || relayRandom() !== null;
+const isSealed = (h: PairedHost): boolean => h.link !== undefined || h.relay !== undefined;
 
 /** A Mac this phone is paired with. The token is the device token the Mac made at pairing (it keeps only its SHA-256). */
 export interface PairedHost {
@@ -20,6 +24,11 @@ export interface PairedHost {
    * addresses are reached only through the seal, and the token is never sent unsealed on home Wi-Fi. Kept in the Keychain like the token.
    */
   link?: { psk: string; room: string };
+  /**
+   * IDX-1685: paired through the encrypted relay. `psk` is the secret the Mac rotated to at pairing (base64url, 32 bytes); the room is in
+   * the relay address (`origin` or one of `addresses`). Kept in the Keychain like the token. Home and Tailscale are tried before it.
+   */
+  relay?: { psk: string };
   /** IDX-1347: this phone registered its device key with the Mac (`macId` = the Mac's id inside step-up challenges). */
   stepUp?: { macId: string };
   /** IDX-1356: paired by finding the Mac on this Wi-Fi. `id` = the Mac's public id in its Bonjour advert, so the phone can find it again. */
@@ -61,6 +70,7 @@ const valid = (h: unknown): h is PairedHost => {
     && (x.addresses === undefined || (Array.isArray(x.addresses) && x.addresses.every((a) => typeof a === 'string')))
     && (x.addressesAt === undefined || typeof x.addressesAt === 'number')
     && (x.link === undefined || linkOk(x.link))
+    && (x.relay === undefined || (typeof x.relay === 'object' && x.relay !== null && /^[A-Za-z0-9_-]{43}$/.test(String((x.relay as { psk?: unknown }).psk))))
     && (x.stepUp === undefined || (typeof x.stepUp === 'object' && x.stepUp !== null && typeof (x.stepUp as { macId?: unknown }).macId === 'string'))
     && (x.find === undefined || findOk(x.find));
 };
@@ -100,8 +110,8 @@ async function writeList(key: string, hosts: readonly PairedHost[]): Promise<voi
  * pairings are kept under their own Keychain key, read only by a binary with the native parts (an older build never sees them).
  */
 export async function loadHosts(): Promise<PairedHost[]> {
-  const sealed = deviceSecurity() ? (await readList(SEALED_KEY)).filter((h) => h.link !== undefined) : [];
-  const plain = (await readList(KEY)).filter((h) => h.link === undefined && !sealed.some((s) => s.origin === h.origin));
+  const sealed = sealable() ? (await readList(SEALED_KEY)).filter(isSealed) : [];
+  const plain = (await readList(KEY)).filter((h) => !isSealed(h) && !sealed.some((s) => s.origin === h.origin));
   // IDX-1356: one entry per Mac identity. Two lists written by different builds can both hold the same Mac: the latest pairing is shown.
   const all = [...sealed, ...plain];
   return all.filter((h, i) => !all.some((o, j) => j !== i && sameMac(o, h) && (o.pairedAt > h.pairedAt || (o.pairedAt === h.pairedAt && j < i))))
@@ -117,8 +127,8 @@ const sameMac = (a: PairedHost, b: PairedHost): boolean => a.find !== undefined 
 
 async function save(hosts: readonly PairedHost[]): Promise<void> {
   // Without the native parts this build cannot read the sealed list, so it leaves it as it is.
-  if (deviceSecurity()) await writeList(SEALED_KEY, hosts.filter((h) => h.link !== undefined));
-  await writeList(KEY, hosts.filter((h) => h.link === undefined));
+  if (sealable()) await writeList(SEALED_KEY, hosts.filter(isSealed));
+  await writeList(KEY, hosts.filter((h) => !isSealed(h)));
 }
 
 /**

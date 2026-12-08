@@ -1,5 +1,5 @@
 import { PHONE_REMOTE } from '@idx/protocol/config';
-import { createRpcClient, type RpcClient } from '@idx/protocol/rpc';
+import { createRpcClient, type RpcClient, type WebSocketLike } from '@idx/protocol/rpc';
 import type { EventName, EventPayload, MethodName, MethodParams, MethodResult } from '@idx/protocol/schemas';
 
 export type ConnState = 'connecting' | 'online' | 'offline' | 'unpaired';
@@ -27,7 +27,16 @@ export class Connection {
   private readonly liveOff = new Map<string, Map<AnyHandler, () => void>>();
   state: ConnState = 'connecting';
 
-  constructor(private readonly url: string, private readonly probePaired: () => Promise<boolean>, private readonly socket: (url: string) => WebSocket = (u) => new WebSocket(u)) {}
+  /**
+   * `relay` (IDX-1685): a socket over the encrypted relay, or null when this phone has none. The page's own address is tried first; after
+   * it fails, the next attempt goes through the relay, then the page's address again, so a phone away from home keeps trying both.
+   */
+  constructor(
+    private readonly url: string,
+    private readonly probePaired: () => Promise<boolean>,
+    private readonly socket: (url: string) => WebSocketLike = (u) => new WebSocket(u),
+    private readonly relay: () => WebSocketLike | null = () => null,
+  ) {}
 
   start(): void {
     this.stopped = false;
@@ -54,7 +63,8 @@ export class Connection {
       previous.close();
     }
     if (this.state !== 'online') this.set('connecting');
-    const client = createRpcClient(this.socket(this.url));
+    const viaRelay = this.attempt % 2 === 1 ? this.relay() : null;
+    const client = createRpcClient(viaRelay ?? this.socket(this.url));
     this.client = client;
     const attach = client.on.bind(client) as unknown as (event: string, handler: AnyHandler) => () => void;
     this.liveOff.clear();

@@ -84,6 +84,8 @@ export interface GatewayDeps {
   nightly?: NightlyUpdateDeps | undefined;
   /** IDX-1335: this Mac's id in step-up challenges, sent to a native phone that registered a step-up key when it paired. */
   stepUpMacId?: (() => string) | undefined;
+  /** IDX-1685: the relay base (`wss://host`) this Mac is set up with, or null. The web phone app's page may open a socket there. */
+  relayBase?: (() => string | null) | undefined;
   /**
    * IDX-1347: false = unsealed home Wi-Fi connections are refused (only the sealed path, the probe and the Nightly update routes answer a
    * home Wi-Fi address). Absent or true = plain home Wi-Fi works as before.
@@ -386,8 +388,9 @@ function securityHeaders(res: ServerResponse, csp: string): void {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
 }
 
-const appCsp = (req: IncomingMessage): string => {
-  const sockets = namedHosts(req).flatMap((h) => [`ws://${h}`, `wss://${h}`]).join(' ');
+const appCsp = (req: IncomingMessage, relayBase?: string | null): string => {
+  // IDX-1685: the web phone app may open the one relay this Mac is set up with (the sealed socket), and no other address.
+  const sockets = [...namedHosts(req).flatMap((h) => [`ws://${h}`, `wss://${h}`]), ...(relayBase ? [relayBase] : [])].join(' ');
   return `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${sockets}; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'`;
 };
 
@@ -559,7 +562,7 @@ export async function startGateway(host: string, port: number, deps: GatewayDeps
     if (!isFile && extname(pathname) !== '') return send(res, S.notFound, '');
     if (!isFile) file = join(staticRoot, 'index.html');
     const ext = extname(file);
-    securityHeaders(res, appCsp(req));
+    securityHeaders(res, appCsp(req, deps.relayBase?.() ?? null));
     res.statusCode = S.ok;
     res.setHeader('Content-Type', TYPES[ext] ?? 'application/octet-stream');
     res.setHeader('Cache-Control', file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-store');
