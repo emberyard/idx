@@ -15,6 +15,8 @@ import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
+import { ReplyPin } from '../parts/ReplyPin';
+import { useKeyboardHeight } from '../keyboard';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { useV2 } from '../v2';
@@ -115,6 +117,8 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [replyOpen, setReplyOpen] = useState(false);
+  // IDX-1592: the on-screen keyboard is up (visible height), so the message box is one row.
+  const keyboardHeight = useKeyboardHeight();
   const [sending, setSending] = useState(false);
   /** The text of a send that failed, kept so Try again resends exactly that. */
   const [failedText, setFailedText] = useState<string | null>(null);
@@ -204,6 +208,8 @@ export function ChatScreen({ id }: { id: string }) {
   const pending = chat?.pending ?? [];
   // IDX-1256: an answered request fades out of the thread instead of vanishing.
   const leavingPending = useLeaving(pending, (p) => p.id, 220);
+  // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Allow) move above the message box.
+  const pinned = keyboardHeight !== null && replyOpen && pending.length > 0;
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -383,7 +389,8 @@ export function ChatScreen({ id }: { id: string }) {
     requestAnimationFrame(() => formRef.current?.querySelector('textarea')?.focus());
   };
   return (
-    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}>
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}
+      {...(keyboardHeight !== null ? { 'data-keyboard': '', style: { '--idx-vv-height': `${keyboardHeight}px` } as React.CSSProperties } : {})}>
       <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
         <>
           {[project?.name, who].filter(Boolean).join(' · ')}
@@ -473,10 +480,11 @@ export function ChatScreen({ id }: { id: string }) {
           </div>
         ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
-        {leavingPending.length > 0 ? <div className="dock-card dock-flow" data-testid="approval-dock">{leavingPending.map(({ item: p, leaving }) => (leaving ? <div key={`gone-${p.id}`} className="leaving-wrap" data-leaving aria-hidden inert><PermissionCard p={p} sessionId={id} /></div> : <PermissionCard key={p.id} p={p} sessionId={id} />))}</div> : null}
+        {leavingPending.length > 0 && !pinned ? <div className="dock-card dock-flow" data-testid="approval-dock">{leavingPending.map(({ item: p, leaving }) => (leaving ? <div key={`gone-${p.id}`} className="leaving-wrap" data-leaving aria-hidden inert><PermissionCard p={p} sessionId={id} /></div> : <PermissionCard key={p.id} p={p} sessionId={id} />))}</div> : null}
         </div>
       </div>
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
+      {pinned && pending[0] ? <ReplyPin p={pending[0]} sessionId={id} /> : null}
       {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
       {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}
