@@ -10970,6 +10970,21 @@ export const CLI_LOADED = {
 } as const;
 
 /**
+ * IDX-1660: Claude's own notice "Claude can't use thinking from another organization" and IDX's own note after a Claude to Claude
+ * account switch. One calm row, never an error. `match` is tested on the text of an SDK informational message only (never on terminal
+ * screen text). The organization is not known to IDX, so the switch note says "may" through the confirm and states the fact here only
+ * as what the CLI does: the next reply rereads the chat.
+ */
+export const CROSS_ORG_NOTE = {
+  match: /thinking from another organi[sz]ation/i,
+  idPrefix: 'notice:xorg:',
+  title: 'Earlier thinking stays with the other account; the next reply rereads this chat.',
+  detail: 'Nothing is deleted. Switch back to that account to use the earlier thinking again. The next reply may be slower and use more tokens.',
+  /** Usage ledger feature id of the turn that rereads (kind `switch`). */
+  ledgerFeature: 'chat.account-reread',
+} as const;
+
+/**
  * IDX-62: agent activity (subagents, background tasks, context, compaction, retries, limits, hook messages).
  */
 export const AGENT_ACTIVITY = {

@@ -1,6 +1,6 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { classifyUserText } from '@idx/protocol/cli-markup';
-import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, COMPACT_ROW, WORKFLOW_ROWS } from '@idx/protocol/config';
+import { AGENT_ACTIVITY, BACKGROUND_REPLY, CLI_MARKUP, COMPACT_ROW, CROSS_ORG_NOTE, WORKFLOW_ROWS } from '@idx/protocol/config';
 import type { ActivityShape, NoticePartShape, TaskPartShape, TaskStatusShape, WorkflowFactsShape } from '@idx/protocol/driver';
 import { mergeWorkflow, workflowFromInput, workflowFromResult } from './workflow.js';
 
@@ -139,6 +139,10 @@ export class ActivityMapper {
       case 'informational': {
         // 'info' renders only in the terminal's transcript mode; the rest is shown there inline.
         const content = str(m.content);
+        // IDX-1660: the CLI's cross-organization thinking notice is one calm row in IDX's words, whatever level it comes at.
+        if (content && CROSS_ORG_NOTE.match.test(content)) {
+          return [{ kind: 'notice', id: `${CROSS_ORG_NOTE.idPrefix}${this.#scope}:${str(m.uuid) ?? this.#now()}`, part: { type: 'notice', kind: 'info', tone: 'info', title: CROSS_ORG_NOTE.title, detail: CROSS_ORG_NOTE.detail } }];
+        }
         if (!content || m.level === 'info') return [];
         const hookSays = HOOK_SAYS.exec(content);
         const said = hookSays?.[2] ?? /^\S+ says: ([\s\S]*)$/.exec(content)?.[1];
