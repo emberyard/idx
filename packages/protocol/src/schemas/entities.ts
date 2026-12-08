@@ -504,6 +504,8 @@ export type PhoneAlertKind = z.infer<typeof PhoneAlertKind>;
 export const BypassNoticeLogEntry = z.object({
   id: z.string(), ts: Timestamp, sessionId: z.string(), project: z.string(), chat: z.string(), tool: z.string(), command: z.string(),
   kinds: z.array(z.string()), reasons: z.array(z.string()), told: z.array(z.enum(['phone', 'email'])),
+  /** IDX-1512: the step of the command that named IDX's own data. */
+  line: z.string().optional(),
 });
 export type BypassNoticeLogEntry = z.infer<typeof BypassNoticeLogEntry>;
 /** IDX-624 S2: how alerts reach a phone (a subscription is stored per phone and channel). */

@@ -16,9 +16,12 @@ import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
 import { ChatHeaderActions } from '../parts/ChatMenu';
+import { ReplyPin } from '../parts/ReplyPin';
+import { useKeyboardHeight } from '../keyboard';
 import { TurnEndCard } from '../parts/TurnEndCard';
 import { usePr } from '../ship';
 import { useV2 } from '../v2';
+import { MacBanner, useMacOnly } from '../parts/MacOnly';
 import { BypassOnce, BypassSheet, Header, ago, bypassNoticeDismissed, dismissBypassNotice, elapsed, shortModel, useCliName, when } from '../parts/ui';
 import { Icon } from '../parts/icons';
 import { Skeleton } from './Home';
@@ -116,6 +119,8 @@ export function ChatScreen({ id }: { id: string }) {
   const online = usePhone((s) => s.conn === 'online');
   const [text, setText] = useState('');
   const [replyOpen, setReplyOpen] = useState(false);
+  // IDX-1592: the on-screen keyboard is up (visible height), so the message box is one row.
+  const keyboardHeight = useKeyboardHeight();
   const [sending, setSending] = useState(false);
   /** The text of a send that failed, kept so Try again resends exactly that. */
   const [failedText, setFailedText] = useState<string | null>(null);
@@ -137,6 +142,8 @@ export function ChatScreen({ id }: { id: string }) {
   // Ticket 1387: a chat whose agent is switched off on the Mac or not installed there: one plain line instead of a failed send.
   const phoneProfiles = usePhone((s) => s.profiles);
   const agentLine = useMemo(() => agentLineFor(phoneProfiles, accountId), [phoneProfiles, accountId]);
+  // IDX-1592: a chat the phone's guard would refuse says so up front (banner + dimmed box) instead of failing on send.
+  const macOnly = useMacOnly(session);
   useEffect(() => {
     if (!picking) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPicking(false); };
@@ -205,6 +212,8 @@ export function ChatScreen({ id }: { id: string }) {
   const pending = chat?.pending ?? [];
   // IDX-1256: an answered request fades out of the thread instead of vanishing.
   const leavingPending = useLeaving(pending, (p) => p.id, 220);
+  // IDX-1592: replying in free text with the keyboard up: the request's words (and Deny / Allow) move above the message box.
+  const pinned = keyboardHeight !== null && replyOpen && pending.length > 0;
 
   useLayoutEffect(() => {
     const el = list.current;
@@ -288,7 +297,7 @@ export function ChatScreen({ id }: { id: string }) {
   };
   const send = async () => {
     const t = text.trim();
-    if (!t || sending || agentLine) return;
+    if (!t || sending || agentLine || macOnly) return;
     if (!online) {
       const next = enqueue(readOutbox(), id, t);
       if ((next[id]?.length ?? 0) === queued.length) { setError(W.composer.queueFull); return; }
@@ -384,7 +393,8 @@ export function ChatScreen({ id }: { id: string }) {
     requestAnimationFrame(() => formRef.current?.querySelector('textarea')?.focus());
   };
   return (
-    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}>
+    <main className={`screen screen-chat${messages.length <= 4 && streaming.length === 0 ? ' chat-short' : ''}`}
+      {...(keyboardHeight !== null ? { 'data-keyboard': '', style: { '--idx-vv-height': `${keyboardHeight}px` } as React.CSSProperties } : {})}>
       <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
         <>
           {[project?.name, who, session?.archived ? W.chatMenu.archivedTag : undefined].filter(Boolean).join(' · ')}
@@ -474,21 +484,23 @@ export function ChatScreen({ id }: { id: string }) {
           </div>
         ) : null}
         {result && !working && pending.length === 0 ? <TurnEndCard result={result} sessionId={id} working={false} /> : null}
-        {leavingPending.length > 0 ? <div className="dock-card dock-flow" data-testid="approval-dock">{leavingPending.map(({ item: p, leaving }) => (leaving ? <div key={`gone-${p.id}`} className="leaving-wrap" data-leaving aria-hidden inert><PermissionCard p={p} sessionId={id} /></div> : <PermissionCard key={p.id} p={p} sessionId={id} />))}</div> : null}
+        {leavingPending.length > 0 && !pinned ? <div className="dock-card dock-flow" data-testid="approval-dock">{leavingPending.map(({ item: p, leaving }) => (leaving ? <div key={`gone-${p.id}`} className="leaving-wrap" data-leaving aria-hidden inert><PermissionCard p={p} sessionId={id} /></div> : <PermissionCard key={p.id} p={p} sessionId={id} />))}</div> : null}
         </div>
       </div>
       {atEnd ? null : <BareButton className="jump" data-testid="jump-latest" onClick={() => { stick.current = true; setAtEnd(true); list.current?.scrollTo({ top: list.current.scrollHeight }); }}>{W.jumpLatest}</BareButton>}
+      {pinned && pending[0] ? <ReplyPin p={pending[0]} sessionId={id} /> : null}
       {pending.length > 0 && !replyOpen ? <BareButton className="reply-instead" data-testid="reply-instead" onClick={() => setReplyOpen(true)}>{W.composer.replyInstead}</BareButton> : null}
       {session?.permissionMode === 'bypass' && !noticeOff ? <BypassOnce held={safety.bypassHeld} onDismiss={() => { dismissBypassNotice(projectId); setNoticeOff(true); }} /> : null}
       {agentLine ? <p className="agent-line" role="status" data-agent-line={agentLine.state}>{agentLine.line}</p> : null}
-      <form className="composer" ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      {macOnly && !(pending.length > 0 && !replyOpen) ? <MacBanner why={macOnly} /> : null}
+      <form className={`composer${macOnly ? ' composer-dim' : ''}`} ref={formRef} hidden={(pending.length > 0 && !replyOpen) || agentLine !== null} inert={macOnly ? true : undefined} data-mac-only={macOnly?.kind} onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {error ? <RpcNote raw={error} testID="chat-error" /> : null}
         {!online ? <p className="composer-note" role="status" data-testid="composer-offline">{queued.length > 0 ? W.composer.queued(queued.length) : W.composer.offline}</p> : queued.length > 0 ? <p className="composer-note" role="status" data-testid="composer-queued">{W.composer.queued(queued.length)}</p> : null}
         {/* IDX-1256: one raised box. The field on top; the bar under it: + (add) at the left, what the chat runs on, then the mic and Send.
             Recording a voice note is a state of this box: the lane covers it (Cancel at the left, timer and level, Done where Send is). */}
         <div className="composer-box" data-testid="composer-box">
           <VoiceLane v={voice} />
-          <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} data-testid="composer"
+          <Textarea bare aria-label={A.messagePlaceholder} placeholder={A.messagePlaceholder} rows={1} value={text} disabled={macOnly !== null} data-testid="composer"
             onChange={(e) => setText(e.target.value)} enterKeyHint="send" />
           <div className="composer-bar">
             <IconButton round="quiet" className="composer-add" data-testid="composer-add" aria-label={W.composer.add} aria-expanded={adding} onClick={() => setAdding(true)}><Icon name="plus" /></IconButton>
@@ -510,7 +522,7 @@ export function ChatScreen({ id }: { id: string }) {
             </span>
             {working
               ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
-              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim()}><Icon name="up" /></IconButton>}
+              : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim() || macOnly !== null}><Icon name="up" /></IconButton>}
           </div>
         </div>
       </form>

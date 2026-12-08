@@ -92,6 +92,7 @@ export function BypassLog() {
             <span className="shrink-0 text-xs text-muted-foreground">{new Date(e.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}{e.chat ? ` · ${e.project} · ${e.chat}` : ''}</span>
           </div>
           <Tooltip bare label={e.command}><code className="min-w-0 truncate text-xs">{e.command}</code></Tooltip>
+          {e.line !== undefined && e.line !== e.command ? <Tooltip bare label={e.line}><code data-bypass-log-line className="min-w-0 truncate text-xs text-muted-foreground">{BYPASS_HELD.copy.logMatched(e.line)}</code></Tooltip> : null}
           <span className="text-xs text-muted-foreground">{e.reasons[0]}{e.told.length > 0 ? ` · ${BYPASS_HELD.copy.logSent(e.told.join(', '))}` : ''}</span>
         </li>
       ))}

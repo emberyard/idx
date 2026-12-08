@@ -210,6 +210,8 @@ export const BYPASS_HELD = {
     logTitle: 'What Run without asking did',
     logEmpty: 'Run without asking has not run anything risky yet.',
     logSent: (how: string) => `Told you: ${how}`,
+    /** IDX-1512: the part of the command that named IDX's own data. */
+    logMatched: (line: string) => `Matched: ${line}`,
     /** The CLI that cannot be told about (terminal-only). */
     agyNote: 'Antigravity decides its own approvals; IDX cannot see or report what it runs in its terminal.',
     terminalNote: 'In a terminal chat the agent decides its own approvals; Run without asking notices cover the chat view.',
@@ -2167,6 +2169,16 @@ export const PHONE_REMOTE = {
     pageSize: 80,
     gitFolder: 'git',
     formOnMac: 'This asks for a form. Answer it on your Mac.',
+    /** IDX-1592 (area 4): a chat the phone's guard would refuse is marked in the list and in the chat, instead of failing on send. The reason words are CHAT_SYNC.phoneTerminal's, the same the Mac says. */
+    needsMac: {
+      tag: 'Mac',
+      heading: 'Needs the Mac',
+      /** The short part of the list line, "Needs the Mac · terminal chat". */
+      short: { terminal: 'terminal chat', mode: 'runs without asking', metered: 'billed per token' } as const,
+      line: (short: string): string => `Needs the Mac · ${short}`,
+    },
+    /** IDX-1592 (area 2): with this many waiting the Inbox shows one compact row per request; a tap opens that one as the full card. */
+    triage: { compactMin: 2, show: (title: string): string => `Show details: ${title}`, less: 'Show less' },
     /** IDX-624 S2: unread replies and the Alerts screen. */
     newReply: 'New reply',
     unreadCount: (n: number): string => `${n} new`,
@@ -13701,6 +13713,9 @@ export const MAC_ACTIVITY = {
     outside: 'outside', outsideHint: 'Saved by the agent outside this app',
     reading: (done: number, total: number) => `Reading saved chats: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`,
     ready: (n: number) => (n === 1 ? '1 saved chat counted.' : `${n.toLocaleString('en-US')} saved chats counted.`),
+    /** IDX-1629: what the index found, per agent, and which of it the figures count. `parts` are "Claude 700" style, biggest first. */
+    found: (total: number, parts: readonly string[]) => `${total.toLocaleString('en-US')} saved ${total === 1 ? 'chat' : 'chats'} found on this Mac: ${parts.join(', ')}.`,
+    countedIn: 'The figures count each Claude reply once, from the per-reply record. The other agents are in the older estimate under the table; where they record no tokens, tokens read Not reported.',
     labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Labs.', labOffOpen: 'Open Labs',
     unreadable: (names: string) => `Could not read: ${names}.`,
     noTokens: (n: number, names: string) => `${n.toLocaleString('en-US')} saved ${n === 1 ? 'chat' : 'chats'} (${names}) do not record tokens, so tokens read Not reported for them.`,

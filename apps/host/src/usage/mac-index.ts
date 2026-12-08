@@ -33,7 +33,7 @@ export interface MacIndexDeps {
   /** The Labs switch `chats.started-elsewhere` is on for the whole Mac. */
   allowed: () => boolean;
   /** The ledger's own answer (chats run in the app) and the app's projects by folder; the whole-Mac answer is built on both. */
-  ledger: (q: ActivityQuery) => ActivityResult;
+  ledger: (q: ActivityQuery, lean?: boolean) => ActivityResult;
   projects: ProjectMap;
   /** The Past chats id and title of a saved chat, for rows that open it (absent in tests). */
   describe?: Describe | undefined;
@@ -199,7 +199,18 @@ export class MacActivityIndex {
     const total = this.total;
     const done = total === null ? null : Math.max(0, total - this.pending.length);
     const state = !this.started ? 'idle' : total === null || this.pending.length > 0 || this.running ? 'reading' : 'ready';
-    return { state, done, total, lastPassAt: this.lastPassAt, unreadable: this.unreadable };
+    return { state, done, total, lastPassAt: this.lastPassAt, unreadable: this.unreadable, ...this.#facts() };
+  }
+
+  /** IDX-1629: what the index holds, in two small indexed reads (a few hundred agent-days at most): the first day, and the saved chats per agent. */
+  #facts(): Pick<MacActivityStatus, 'firstDay' | 'agents'> {
+    try {
+      const first = this.d.db.prepare('SELECT MIN(day) AS d FROM mac_days').get() as { d: string | null };
+      const per = this.d.db.prepare(`SELECT f.cli AS cli, COUNT(DISTINCT f.key) AS chats, COUNT(DISTINCT CASE WHEN f.held = 1 THEN f.key END) AS held,
+          COUNT(DISTINCT CASE WHEN EXISTS (SELECT 1 FROM mac_days d WHERE d.path = f.path AND (d.out IS NOT NULL OR d.in_total IS NOT NULL)) THEN f.key END) AS tok
+        FROM mac_files f GROUP BY f.cli ORDER BY chats DESC`).all() as Array<{ cli: string; chats: number; held: number | null; tok: number | null }>;
+      return { firstDay: first.d, agents: per.map((r) => ({ cli: r.cli, chats: r.chats, inApp: r.held ?? 0, withTokens: r.tok ?? 0 })) };
+    } catch { return {}; }
   }
 
   /** Tests and the first ask: run ticks until nothing is left to read (one at a time). */
@@ -325,9 +336,9 @@ export class MacActivityIndex {
   }
 
   /** The whole-Mac answer: the ledger plus the saved chats read so far, counted once. */
-  query(q: ActivityQuery): ActivityResult {
+  query(q: ActivityQuery, lean = false): ActivityResult {
     this.markHeld();
-    return queryMacActivity(this.d.db, this.d.ledger, this.d.projects, q, this.d.now(), this.d.describe);
+    return queryMacActivity(this.d.db, (x) => this.d.ledger(x, lean), this.d.projects, q, this.d.now(), this.d.describe, lean);
   }
 
   /** Marks which saved chats an app chat already holds (counted by the usage ledger instead). Cheap: one indexed lookup per saved chat. */

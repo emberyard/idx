@@ -1,0 +1,8 @@
+{
+  "headline": "Activity loads reliably and All time counts every record",
+  "fixed": [
+    "Activity: a call that failed because the connection to the app's background service closed is asked again by itself once the connection is back, instead of waiting for Try again.",
+    "Activity: the older-estimate line under the Usage table is read with one light question, so a large history no longer holds the background service for a second or more.",
+    "Activity: All time starts at the earliest record the app holds (it used to start at the first turn run in the app and cut every older reply), and Whole Mac lists the saved chats found per agent and says which agents record no tokens."
+  ]
+}

@@ -25,5 +25,7 @@ export * from './outbox.ts';
 export * from './voice.ts';
 export * from './attachments.ts';
 export * from './first-send.ts';
+export * from './mac-only.ts';
+export * from './keyboard.ts';
 export * from '@idx/protocol/phone-ways';
 export * from './chatMenu.ts';

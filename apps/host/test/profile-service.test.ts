@@ -28,6 +28,17 @@ describe('ProfileService', () => {
     ]);
   });
 
+  it('IDX-1447: the old Codex, Kimi and OpenCode switches keep the account listed, marked off', () => {
+    env = makeTestEnv();
+    const secrets = unlockedSecrets(env.deps);
+    const profiles = new ProfileService(env.deps, secrets, { codexOffered: () => false, kimiEnabled: () => false, opencodeEnabled: () => false } as never);
+    const pub = profiles.listPublic();
+    for (const id of ['codex', 'kimi', 'opencode']) expect(pub.find((p) => p.id === id)).toMatchObject({ off: true, available: false });
+    expect(pub.find((p) => p.id === 'personal')?.off).not.toBe(true);
+    const on = new ProfileService(env.deps, secrets, { codexOffered: () => true, kimiEnabled: () => true, opencodeEnabled: () => true } as never);
+    expect(on.listPublic().find((p) => p.id === 'kimi')?.off).not.toBe(true);
+  });
+
   it('carries an optional model alias; get/list never return a raw value, resolveEnv does', async () => {
     env = makeTestEnv();
     const profiles = new ProfileService(env.deps, unlockedSecrets(env.deps));
@@ -151,4 +162,5 @@ describe('ProfileService.encryptPlaintext (IDX-34 migration of pre-IDX-34 rows)'
     expect(profiles.encryptPlaintext()).toBe(0); // idempotent
     expect(secrets.status()).toMatchObject({ keyRequested: false, sealed: true });
   });
+
 });
