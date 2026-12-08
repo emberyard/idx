@@ -13893,7 +13893,7 @@ export const HEALTH = {
   /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
   dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
   /** IDX-1601: a second thread watches the host's own heartbeat. A stall this long is written to the host log with the name of the call or task that held the thread (while it is still stuck, so a kill cannot hide it). */
-  loopWatch: { blockedMs: 2_000, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
+  loopWatch: { profile: { sampleUs: 10_000 as number, cycleMs: 60_000 as number, lines: 3 as number, frames: 4 as number }, blockedMs: 2_000, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
   /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
   notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
   /** The two ranges the panel offers. */

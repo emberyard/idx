@@ -169,6 +169,7 @@ import { RecallService } from './recall/recall-service.js';
 import { MacActivityIndex } from './usage/mac-index.js';
 import { warmFixedEvents } from './usage/usage-cost-cache.js';
 import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
+import { nameTimers } from './health/timer-names.js';
 import { recallHomes as defaultRecallHomes } from './recall/sources.js';
 import { samePlace } from './accounts/account-folders.js';
 import type { RecallHomes } from './recall/sources.js';
@@ -501,6 +502,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   const loopWatch: LoopWatch | null = watchOpt === false
     ? null
     : startLoopWatch(join(paths.logs, OBSERVABILITY.log.hostFile), { onError: (err) => { log('the stall watch could not start', err); }, ...(typeof watchOpt === 'object' ? watchOpt : {}) });
+  // IDX-1670: every timer callback is a named section too, so a stall inside a timer names the timer (it read "no named task" before).
+  const unnameTimers = loopWatch ? nameTimers(loopWatch) : null;
   try {
     server = await startRpcServer({
       ...(loopWatch ? { trace: loopWatch } : {}),
@@ -518,7 +521,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
       },
     });
   } catch (err) {
-    loopWatch?.stop();
+    unnameTimers?.(); loopWatch?.stop();
     db.close();
     releaseLock(paths.lockfile);
     throw err;
@@ -1742,7 +1745,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1601: the Activity page's corrected costs are worked out in the background, a chat at a time, so its first question is not the one that pays.
     setTimeout(() => { try { if (db.open) warmFixedEvents(db).catch((err: unknown) => { log('activity cost warm-up failed', err); }); } catch (err) { log('activity cost warm-up failed', err); } }, 20_000).unref();
   } catch (err) {
-    loopWatch?.stop();
+    unnameTimers?.(); loopWatch?.stop();
     toolbox.stop();
     await subsystemE.dispose();
     await server.close();
@@ -1861,7 +1864,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
         copies?.stopSweep();
         orchestration.stop_();
         outside.stop();
-        loopWatch?.stop();
+        unnameTimers?.(); loopWatch?.stop();
         macActivity.stop();
         recall.stop();
         toolbox.stop();
