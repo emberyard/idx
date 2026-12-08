@@ -1800,12 +1800,17 @@ export const PHONE_REMOTE = {
   wsCloseHostGone: 1011,
   /** WebSocket close code when frames queued past the burst while the host socket was still connecting (RFC 6455 policy violation). */
   wsCloseOverflow: 1008,
+  /** IDX-1592: the longest chat name a phone may set (the guard refuses more). */
+  titleMaxChars: 120,
   /** Host methods a phone may call. Everything else is refused before it reaches the host. */
   methods: [
     'host.ping', 'host.version', 'host.hello', 'profile.list', 'project.list', 'session.list', 'session.messages', 'attention.list',
     'session.create', 'session.quickStart', 'session.send', 'session.interrupt', 'session.answerPermission', 'session.archive', 'attention.dismiss',
     // Taking back one's own still-queued message (Edit / Remove). It only withdraws a message this chat has not delivered; it sends and approves nothing.
     'session.cancelQueued',
+    // IDX-1592: the chat menu on the phone. Rename (a title), Pin (a flag) and Bring back (undo of Archive) change only what the chat is called, whether it is pinned,
+    // whether it is hidden: none reaches a file, a mode or money. Archive was already allowed. The guard pins each one's params.
+    'session.rename', 'session.setPinned', 'session.unarchive',
     // Ticket 1382: Continue on a chat a restart cut off. It sends the Mac's fixed restart note once; it approves nothing.
     'session.continueAfterRestart',
     'project.create', 'project.createSandbox', 'phone.folders',

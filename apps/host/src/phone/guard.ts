@@ -28,6 +28,8 @@ export const GUARD_COPY = {
   images: 'Add pictures with the picture button, not from a file path.',
   attachments: 'Pictures could not be added to this message.',
   folder: 'Pick a folder from the list.',
+  /** IDX-1592: a chat name must have words and fit `PHONE_REMOTE.titleMaxChars`. */
+  title: `A chat name needs 1 to ${PHONE_REMOTE.titleMaxChars} characters.`,
   account: 'This account cannot start this kind of chat from a phone.',
 } as const;
 
@@ -195,6 +197,18 @@ export async function guardCall(method: string, raw: unknown, ctx: GuardContext)
         },
       };
     }
+    // IDX-1592: the chat menu. Each case keeps only the named, typed fields, so nothing else can ride along.
+    case 'session.rename': {
+      const title = typeof p.title === 'string' ? p.title.trim() : '';
+      if (typeof p.id !== 'string' || title.length === 0 || title.length > PHONE_REMOTE.titleMaxChars) return refuse(GUARD_COPY.title);
+      return { ok: true, params: { id: p.id, title } };
+    }
+    case 'session.setPinned':
+      if (typeof p.id !== 'string' || typeof p.pinned !== 'boolean') return refuse(GUARD_COPY.method);
+      return { ok: true, params: { id: p.id, pinned: p.pinned } };
+    case 'session.unarchive':
+      if (typeof p.id !== 'string') return refuse(GUARD_COPY.method);
+      return { ok: true, params: { id: p.id } };
     case 'project.createSandbox':
       return { ok: true, params: { ...(typeof p.name === 'string' ? { name: p.name } : {}), asProject: true, gitInit: true } };
     default:

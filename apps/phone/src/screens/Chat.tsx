@@ -15,6 +15,7 @@ import { prependChat, upsertSession, usePhone } from '../store';
 import { MessageView, RichText, resultsOf } from '../parts/Message';
 import { PermissionCard } from '../parts/PermissionCard';
 import { PrChip } from '../parts/PrChip';
+import { ChatHeaderActions } from '../parts/ChatMenu';
 import { ReplyPin } from '../parts/ReplyPin';
 import { useKeyboardHeight } from '../keyboard';
 import { TurnEndCard } from '../parts/TurnEndCard';
@@ -396,10 +397,10 @@ export function ChatScreen({ id }: { id: string }) {
       {...(keyboardHeight !== null ? { 'data-keyboard': '', style: { '--idx-vv-height': `${keyboardHeight}px` } as React.CSSProperties } : {})}>
       <Header back={!split} title={session?.title || GLOSSARY.newChat} subtitle={(
         <>
-          {[project?.name, who].filter(Boolean).join(' · ')}
+          {[project?.name, who, session?.archived ? W.chatMenu.archivedTag : undefined].filter(Boolean).join(' · ')}
           {ship ? <>{(project?.name || who) ? ' · ' : null}<PrChip ship={ship} short={false} /></> : null}
         </>
-      )} />
+      )} action={<ChatHeaderActions id={id} session={session} messages={messages} online={online} />} />
       {adding ? (
         <Sheet variant="action" group onClose={() => setAdding(false)} aria-labelledby="add-title" data-testid="add-sheet">
           <span className="pick-label" id="add-title" data-sheet-title>{W.composer.add}</span>
