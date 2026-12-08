@@ -324,3 +324,23 @@ describe('ticket 294 terminals', () => {
     expect(toasts()[0]?.title).toBe('Opened in your browser because this is a sign-in page');
   });
 });
+
+describe('IDX-1658 sign-in links in chat', () => {
+  const DEVICE = 'https://auth.daytona.io/device';
+  it('Command-click on a sign-in link inside inline code opens the user browser, never the panel', async () => {
+    const panel = vi.fn(() => true);
+    setPanelOpener(panel);
+    const { user } = renderChat(`Sign in at \`${DEVICE}\``);
+    const a = document.querySelector('a[data-web-link]') as HTMLElement;
+    await user.keyboard('{Meta>}');
+    fireEvent.click(a, { metaKey: true });
+    expect(pm().openExternal).toHaveBeenCalledWith(DEVICE);
+    expect(panel).not.toHaveBeenCalled();
+  });
+  it('the hover card offers Open in my browser for it', async () => {
+    renderChat(`Sign in at \`${DEVICE}\``);
+    const a = document.querySelector('a[data-web-link]') as HTMLElement;
+    fireEvent.focus(a);
+    expect(await screen.findByRole('button', { name: /Open in my browser/ })).toBeTruthy();
+  });
+});

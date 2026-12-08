@@ -107,3 +107,8 @@ describe('ticket 294 safety and redaction', () => {
     expect(siteOf('file:///a')).toBeNull();
   });
 });
+
+describe('IDX-1658 device and auth.* sign-in addresses', () => {
+  it.each(['https://auth.daytona.io/device', 'https://auth.example.com/', 'https://login.example.org/x'])('%s is a sign-in page', (u) => expect(isSignInUrl(u)).toBe(true));
+  it('an ordinary host with auth later in the name is not', () => expect(isSignInUrl('https://docs.auth-lib.dev/guide')).toBe(false));
+});

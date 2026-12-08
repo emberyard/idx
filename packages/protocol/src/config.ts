@@ -6990,6 +6990,8 @@ export const OPEN_LINKS = {
     'id.atlassian.com', 'auth.atlassian.com', 'signin.aws.amazon.com', 'amazoncognito.com', 'awsapps.com',
     'okta.com', 'oktapreview.com', 'okta-emea.com', 'auth0.com',
   ],
+  /** IDX-1658: a host whose first label is one of these (auth.daytona.io, login.example.com) is a sign-in site. */
+  signInHostLabels: ['auth', 'login', 'sso', 'signin'],
   /** Host plus the path prefixes on it that are sign-in pages (the rest of the host is ordinary). */
   signInHostPaths: [
     { host: 'github.com', paths: ['/login', '/session', '/sessions'] },
@@ -9070,6 +9072,7 @@ export function isSignInPage(raw: string): boolean {
   const path = u.pathname.toLowerCase();
   const hostIs = (base: string): boolean => host === base || host.endsWith(`.${base}`);
   if (OPEN_LINKS.signInHostSuffixes.some(hostIs)) return true;
+  if (host.includes('.') && (OPEN_LINKS.signInHostLabels as readonly string[]).includes(host.split('.')[0]!)) return true;
   if (OPEN_LINKS.signInHostPaths.some((r) => hostIs(r.host) && r.paths.some((p) => path === p || path.startsWith(`${p}/`)))) return true;
   if (OPEN_LINKS.signInPathPatterns.some((p) => new RegExp(p).test(path))) return true;
   const q = u.searchParams;
