@@ -288,6 +288,15 @@ describe('IDX-1652 a Claude terminal chat continues on another Claude account', 
     expect(existsSync(src)).toBe(true); // copied, never moved
   });
 
+  it.each(['../x', 'a/b', 'x\0y', '..'])('IDX-1675: a conversation id that is not a plain id (%j) is refused before any folder or file is made', async (bad) => {
+    const { s, a, b, relaunch, dirB } = await setup();
+    env.deps.db.prepare('UPDATE sessions SET provider_session_id = ? WHERE id = ?').run(bad, s.id);
+    await expect(sessions.setAccount(s.id, b.id)).rejects.toThrow(/conversation id looks wrong/);
+    expect(sessions.get(s.id).profileId).toBe(a.id);
+    expect(relaunch).not.toHaveBeenCalled();
+    expect(existsSync(join(dirB, 'projects'))).toBe(false);
+  });
+
   it('is refused while a turn runs: nothing changes, nothing is relaunched', async () => {
     const { s, a, b, relaunch } = await setup();
     sessions.terminalSignal('term-1', { kind: 'working' });
