@@ -496,3 +496,15 @@ describe('IDX-1575: the page asks again by itself when the connection to the hos
     expect(calls).toBe(1);
   });
 });
+
+describe('IDX-1674: the By model rows show the model\'s company', () => {
+  it('a known model draws its company mark, an unknown one the neutral mark', async () => {
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': (p) => led(p.groupBy === 'model' ? { ...result(), rows: [row('gpt-5.5', 'gpt-5.5'), row('claude-opus-5', 'claude-opus-5'), row('orb-1', 'orb-1')] } : result()) }), state });
+    await screen.findByTestId('activity-breakdown-table');
+    await user.click(within(screen.getByTestId('activity-group')).getByRole('radio', { name: 'By model' }));
+    const table = await screen.findByTestId('activity-breakdown-table');
+    await waitFor(() => expect(table.querySelector('[data-provider-mark="openai"]')).not.toBeNull());
+    expect(table.querySelector('[data-provider-mark="anthropic"]')).not.toBeNull();
+    expect(table.querySelector('[data-provider-mark="generic"]')).not.toBeNull();
+  });
+});
