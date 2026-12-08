@@ -866,7 +866,7 @@ b, strong, .rich strong { font-weight: 600; }
 /* IDX-1256 round 2: New chat. The ask in the chat's raised box, the suggestions under it, then where and how it runs as one grouped card. */
 .newchat-box textarea { min-height: calc(var(--idx-ios-leading-body) * 4 + var(--s) * 5); max-height: calc(var(--idx-ios-leading-body) * 10); padding: calc(var(--s) * 4); }
 .newchat-templates { margin-top: calc(var(--s) * -2); }
-.newchat-templates .chip { min-height: calc(var(--s) * 9); padding: 0 calc(var(--s) * 3); background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
+.newchat-templates .chip { min-height: var(--touch); padding: 0 calc(var(--s) * 3); background: transparent; color: var(--idx-muted-foreground); font-size: var(--idx-ios-subhead); }
 .newchat-templates .chip:hover { background: var(--idx-hover); color: var(--idx-foreground); }
 .newchat-opts { display: flex; flex-direction: column; border-radius: calc(var(--s) * 3); background: var(--idx-card); border: var(--line); overflow: hidden; }
 .newchat-opts > * { margin: 0; padding: calc(var(--s) * 3.5) calc(var(--s) * 4); }
@@ -1037,3 +1037,28 @@ b, strong, .rich strong { font-weight: 600; }
 
 /* IDX-1343: Always allow is one tap, so it sits a clear gap below Deny and Allow (a thumb on either cannot reach it). */
 .always-allow { margin-top: calc(var(--s) * 2); }
+
+/* IDX-1592 area 1: keyboard open. The screen is the visible height; the message box is one row (input + Send); a request replied to in free text stays above it. */
+.screen-chat[data-keyboard] { height: var(--idx-vv-height); min-height: 0; }
+.screen-chat[data-keyboard] .composer { padding-top: calc(var(--s) * 1); padding-bottom: calc(var(--s) * 2); }
+.screen-chat[data-keyboard] .composer-box { flex-direction: row; align-items: flex-end; }
+.screen-chat[data-keyboard] .composer-box textarea { flex: 1 1 auto; min-height: var(--touch); max-height: calc(var(--idx-ios-leading-body) * 3 + var(--s) * 4); padding: calc(var(--s) * 2.5) calc(var(--s) * 3); }
+.screen-chat[data-keyboard] .composer-bar { flex: none; padding: 0 calc(var(--s) * 1) calc(var(--s) * 0.5) 0; }
+.screen-chat[data-keyboard] :is(.composer-add, .composer-runs, .composer-mic, .bypass-once, .jump, .reply-instead) { display: none; }
+.reply-pin { flex: none; display: flex; flex-direction: column; gap: calc(var(--s) * 1); padding: calc(var(--s) * 2) var(--pad-x-right) calc(var(--s) * 1) var(--pad-x-left); border-top: var(--line); background: var(--idx-background); }
+.reply-pin > * { width: 100%; max-width: var(--read); margin-left: auto; margin-right: auto; min-width: 0; }
+.reply-pin p { margin: 0; }
+.reply-pin-kicker { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.reply-pin-title { font-size: var(--idx-ios-subhead); font-weight: 600; line-height: var(--idx-ios-leading-subhead); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.reply-pin-line { display: flex; align-items: center; gap: calc(var(--s) * 2); min-width: 0; }
+.reply-pin-command { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); }
+.reply-pin-note { font-size: var(--idx-ios-footnote); color: var(--idx-muted-foreground); }
+.reply-pin .actions { margin: 0; }
+.reply-pin .always-allow { display: none; }
+
+/* IDX-1592 area 6: New chat is header, a scrolling form, then the Start bar in the flow. The form ends above the bar, so the bar never covers a section. */
+.screen-form-split { height: calc(var(--idx-size-phone-screen) / var(--text-zoom, 1)); display: flex; flex-direction: column; padding-bottom: 0; }
+.screen-form-split[data-keyboard] { height: var(--idx-vv-height); }
+.screen-form-split .form { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: var(--gap); }
+.screen-form-split .dock { position: static; flex: none; }
+.split-main .screen-form-split { flex: 1; height: auto; min-height: 0; }

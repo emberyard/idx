@@ -39,6 +39,8 @@ export const PHONE_WEB = {
   textScaleMax: 1.6,
   /** The body size the scale is measured against (the iPhone body text, 17 px). */
   textScaleBase: 17,
+  /** IDX-1592 area 1: the on-screen keyboard counts as open when the visible height is this much shorter than the layout height (a pinch zoom or a small browser bar never does). */
+  keyboard: { minShrinkPx: 120, maxScale: 1.05 },
   copy: {
     title: 'Inbox',
     /** Wide window, no chat open: the pane beside the list. */
@@ -162,6 +164,8 @@ export const PHONE_WEB = {
     },
     composer: {
       replyInstead: 'Reply instead…',
+      /** IDX-1592 area 1: under a pinned request while the keyboard is up. */
+      replyingInstead: 'Replying instead of answering. Nothing is allowed yet.',
       send: 'Send',
       stop: 'Stop',
       offline: 'Your Mac is not reachable. A message you send waits here until it is back.',
