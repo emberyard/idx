@@ -24,9 +24,8 @@ const byId = new Map<LookId, SettingsLookItem>(SETTINGS_LOOK.items.map((item) =>
 
 export const lookById = (id: LookId): SettingsLookItem => byId.get(id) ?? byId.get('chats')!;
 
-export const visibleLooks = (dev: boolean): readonly SettingsLookItem[] =>
-  SETTINGS_LOOK.items.filter((item) => dev || !('devOnly' in item && item.devOnly));
-
+/** The sections in the list (IDX-1680: 8; Diagnostics is a page of its own and is not listed). */
+export const visibleLooks = (): readonly SettingsLookItem[] => SETTINGS_LOOK.items.filter((item) => !('listed' in item && item.listed === false));
 
 /** The list row a stored page opens on when nothing else was chosen. */
 export function defaultLook(section: SettingsSection): LookId {
@@ -40,9 +39,7 @@ export function lookFits(id: LookId | null, section: SettingsSection): boolean {
   return spec.section === section || (spec.also?.includes(section) ?? false);
 }
 
-/** The list row a search result should open. A section name wins when the same stored page is split. */
-export function lookForHome(entry: SettingsSection, sectionName?: string): LookId {
-  if (sectionName === 'Spend alerts' || sectionName === 'Usage limits') return 'limits';
-  if (sectionName === 'Dictation') return 'voice';
+/** The list row a search result should open: every stored page is drawn by exactly one row (SETTINGS_PAGES). */
+export function lookForHome(entry: SettingsSection, _sectionName?: string): LookId {
   return defaultLook(entry);
 }

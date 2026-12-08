@@ -376,6 +376,7 @@ export const HELP_MENU = {
   releaseNotes: 'Release Notes',
   releaseNotesUrl: 'https://github.com/emberyard/idx-releases/releases',
   reportIssue: 'Report an Issue…',
+  diagnostics: 'Diagnostics',
 } as const;
 
 /** IDX-41: ⌘Q while chats are mid-turn asks first (quitting stops the host, which ends those turns). */
@@ -404,12 +405,12 @@ export const QUIT_GUARD = {
 } as const;
 
 /**
- * IDX-51: Settings ▸ Data and privacy ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
+ * IDX-51: Settings ▸ Data and about ▸ "Remove all IDX data…" and Help ▸ "Uninstall IDX…". Every place IDX writes
  * on disk, relative to the user's home (`{appId}`, `{productName}` filled in per flavour). The data folder itself
  * (userData) is added at run time, since IDX_DATA_DIR can move it. Sources: docs/uninstall.md.
  */
 export const DATA_REMOVAL = {
-  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data and privacy. */
+  /** Help ▸ Uninstall IDX… → renderer opens Settings ▸ Data and about. */
   menuCommand: 'show-data-settings',
   menuLabel: (name: string) => `Uninstall ${name}…`,
   /** Library paths outside the data folder (home-relative). Absent ones are skipped. */

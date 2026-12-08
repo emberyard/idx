@@ -26,14 +26,14 @@ describe('IDX-1165: the frame', () => {
     renderWithIdx(ui, { state: { view: 'settings' } });
     const nav = screen.getByTestId('settings-nav');
     const order = [...nav.querySelectorAll('[data-testid^="settings-nav-"]')].map((e) => e.getAttribute('data-testid'));
-    expect(order).toEqual(['settings-nav-capabilities', 'settings-nav-agents', 'settings-nav-trust', 'settings-nav-limits', 'settings-nav-chats', 'settings-nav-memory', 'settings-nav-toolbox', 'settings-nav-phone', 'settings-nav-voice', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-privacy', 'settings-nav-labs', 'settings-nav-updates']);
+    expect(order).toEqual(['settings-nav-agents', 'settings-nav-safety', 'settings-nav-chats', 'settings-nav-notifications', 'settings-nav-appearance', 'settings-nav-tools', 'settings-nav-phone', 'settings-nav-data']);
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
     expect(document.querySelector('[data-testid="settings-group-tabs"]')).toBeNull();
   });
-  it('About and updates is current when Diagnostics is the stored page', () => {
+  it('IDX-1680: Diagnostics is a page of its own: no section of the list is current, and its heading says Diagnostics', () => {
     renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
-    expect(screen.getByTestId('settings-nav-updates')).toHaveAttribute('aria-current', 'true');
-    expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
+    expect(document.querySelector('[data-testid^="settings-nav-"][aria-current="true"]')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
   });
   it('Esc from Settings opened from Home returns to Home; Back says where it goes', async () => {
     const { user, store } = renderWithIdx(ui, { state: { view: 'home' } });

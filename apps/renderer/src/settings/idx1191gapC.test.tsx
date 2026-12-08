@@ -24,7 +24,7 @@ describe('IDX-1191 batch C: settings surface', () => {
     renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'appearance' } });
     const nav = screen.getByTestId('settings-nav');
     expect(nav.className).toMatch(/\bbg-transparent\b/);
-    expect(nav.querySelectorAll('[data-row-leading] svg').length).toBeGreaterThanOrEqual(10);
+    expect(nav.querySelectorAll('[data-row-leading] svg').length).toBeGreaterThanOrEqual(8);
     const slot = document.querySelector('[data-settings-nav-slot]') as HTMLElement;
     expect(slot.className).toMatch(/\bbg-sidebar\b/);
     expect(slot.className).toMatch(/\bborder-e\b/);

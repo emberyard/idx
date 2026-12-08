@@ -81,7 +81,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
   t('idx_my_attachments', 'read', 'read', true, 'My chat\'s attachments', 'The pictures and files the person gave THIS chat: id, name, kind, size and when. Pass ids in `attachments` of idx_worker_start, idx_worker_note or idx_chat_send. Only your own chat; never a path.', {
     limit: z.number().int().min(1).max(H.attachments.listMax).optional(),
   }),
-  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Toolbox > Chats can look up past chats.
+  // IDX-920: past chats (any CLI's saved chats on this Mac). Read-only; also needs Settings > Tools and memory > Chats can look up past chats.
   t(RECALL.tools.bridgeSearch, 'read', 'read', true, 'Search past chats', RECALL.copy.toolSearchHelp, {
     query: z.string().min(1).max(RECALL.tools.queryMaxChars).describe('Words you remember from the chat.'),
     cli: z.enum(RECALL_CLIS).optional().describe('Only chats of this tool.'),
@@ -125,7 +125,7 @@ export const CONTROL_TOOLS: readonly ControlTool[] = [
     scope: z.enum(['user', 'project', 'both']).optional().describe('Default both (project = this chat\'s project).'),
     limit: z.number().int().min(1).max(M.listMax).optional(),
   }),
-  t('idx_memory_propose', 'memory', 'change', false, 'Suggest a memory', 'Suggest something the app should remember. Nothing is saved until the person keeps it in Settings > Toolbox. Never include keys or passwords.', {
+  t('idx_memory_propose', 'memory', 'change', false, 'Suggest a memory', 'Suggest something the app should remember. Nothing is saved until the person keeps it in Settings > Tools and memory. Never include keys or passwords.', {
     scope: z.enum(['user', 'project']).describe('user = for the person everywhere; project = this chat\'s project.'),
     text: z.string().min(1).max(L.memoryTextChars), why: z.string().max(L.memoryWhyChars).optional().describe('Where this came from.'),
     expiresInDays: z.number().int().min(1).max(L.memoryExpiryMaxDays).optional(),

@@ -16,7 +16,7 @@ import { useSettingReveal } from './reveal';
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
 
 /** Every page renders inside the frame; the rows that already carry a home key must belong to that page's entry. */
-const PAGES: SettingsSection[] = ['capabilities', 'general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const PAGES: SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
 
 async function keysOf(page: SettingsSection) {
   const client = createFakeHost({ 'mcp.status': () => ({ sessionId: null, servers: [] }) });

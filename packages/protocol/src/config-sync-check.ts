@@ -1,5 +1,5 @@
 /**
- * IDX-520: "Sync check", the first slice of layer sync. A list in Settings ▸ About and updates ▸ Diagnostics of places where the layers (git, chats, the
+ * IDX-520: "Sync check", the first slice of layer sync. A list in Settings ▸ Diagnostics of places where the layers (git, chats, the
  * ticket tracker, the docs) have drifted apart. Read-only and rules only: no model, no write to git or Jira, no credential needed for
  * three of the four rules. One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.
  */
@@ -47,7 +47,7 @@ export const SYNC_CHECK = {
     run: 'Check now',
     again: 'Check again',
     running: 'Checking…',
-    switchOff: 'Turn on Settings ▸ Labs ▸ Sync check to use this.',
+    switchOff: 'Turn on Settings ▸ Data and about ▸ Labs ▸ Sync check to use this.',
     notRun: 'Not checked yet. It reads each project\'s git history of the last 14 days and your chats, and starts only when you ask.',
     clean: 'Nothing has drifted in the last 14 days.',
     checked: (projects: number, commits: number, chats: number): string => `Checked ${projects} project${projects === 1 ? '' : 's'}, ${commits} merged commit${commits === 1 ? '' : 's'} and ${chats} chat${chats === 1 ? '' : 's'}.`,
@@ -70,7 +70,7 @@ export const SYNC_CHECK = {
       docs: (files: number): string => `${files} code file${files === 1 ? '' : 's'} changed`,
     },
     notes: {
-      jiraOff: 'Merged, not marked done: Jira is not connected, so this rule did not run. Settings ▸ Toolbox adds it.',
+      jiraOff: 'Merged, not marked done: Jira is not connected, so this rule did not run. Settings ▸ Tools and memory adds it.',
       jiraFailed: (why: string): string => `Merged, not marked done: stopped early (${why}).`,
       skipped: (n: number): string => `${n} project${n === 1 ? ' was' : 's were'} not checked (no git history to read).`,
       partial: (n: number): string => `Only the first ${n} projects were checked.`,

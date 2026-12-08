@@ -109,7 +109,7 @@ export const MASTER_CHAT = {
    */
   /**
    * IDX-1587: the exact tools a coordinator chat (a project master or the all-projects master) may use while the person has NEVER set the
-   * switch of that tool's group in Settings > Toolbox. Its job is to send notes to chats, start Workers, steer its own Workers, and read and
+   * switch of that tool's group in Settings > Tools and memory. Its job is to send notes to chats, start Workers, steer its own Workers, and read and
    * track work, so it cannot wait on a switch. By tool name, never by group: archive, rename, set, interrupt, stop job, open, settings and
    * alerts stay behind the person's switch as for any chat. A switch the person set (on or off) always wins, and `chatText` (titles) is never
    * overridden. Groups touched: `chats` (idx_chat_send, idx_chat_create), `orchestrate` (worker and work tools), `read` (default On anyway).
@@ -150,7 +150,7 @@ export const MASTER_CHAT = {
       'Keep answers short. Give chat links exactly as the tools return them.',
     ].join('\n'),
     copy: {
-      /** Settings > Toolbox, under the group switches. */
+      /** Settings > Tools and memory, under the group switches. */
       toolboxNote: `${R.teamLead} and ${R.ceo} chats can always do this; it is their job. Only a switch you turned off yourself stops them.`,
       rowLabel: R.teamLead,
       headerTitle: R.teamLead,
@@ -169,7 +169,7 @@ export const MASTER_CHAT = {
       panelHead: (open: number, needsYou: number): string => (needsYou > 0 ? `${open} open · ${needsYou} need you` : `${open} open`),
       doneOf: (done: number, total: number): string => `Done ${done} of ${total}`,
       panelEmpty: `Nothing on the list yet. Ask the ${R.teamLead} to start work.`,
-      panelOff: 'The work list is switched off in Settings > Labs.',
+      panelOff: 'The work list is switched off in Settings > Data and about > Labs.',
       panelLoadFailed: 'The work list could not be read. Try again.',
       priority: { high: 'High', normal: 'Normal', low: 'Low' } as Readonly<Record<WorkPriority, string>>,
       /** What runs inside a chat now: "2 helpers · 1 job". */
@@ -317,7 +317,7 @@ export const MASTER_CHAT = {
     },
   },
   copy: {
-    notEnabled: 'CEO and Team Lead is switched off in Settings > Labs. Switch it on to use it.',
+    notEnabled: 'CEO and Team Lead is switched off in Settings > Data and about > Labs. Switch it on to use it.',
     notFound: 'That item is not in the work list.',
     chatNotFound: 'That chat is not here any more.',
     titleBlank: 'Give the item a title.',

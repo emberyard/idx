@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { LABS } from '../src/config.js';
 import { SETTINGS_LOOK, SETTINGS_PAGES, TRUST_LABEL, lookLabelOf, settingsPageLabel, settingsPath } from '../src/config-settings-look.js';
+import { SETTING_HOMES } from '../src/config-settings-homes.js';
+import { SIMPLER } from '../src/config.js';
 
 /**
  * IDX-1441: one Settings list. Every stored page belongs to a row of `SETTINGS_LOOK`, and every "Settings > X" a person reads names a row that
@@ -49,8 +51,9 @@ describe('one Settings list (IDX-1441)', () => {
     expect(settingsPageLabel('permissions')).toBe(TRUST_LABEL);
     expect(settingsPageLabel('general')).toBe('Chats');
     expect(settingsPageLabel('diagnostics')).toBe('Diagnostics');
-    expect(lookLabelOf('diagnostics')).toBe('About and updates');
-    expect(settingsPath('diagnostics')).toBe('Settings > About and updates > Diagnostics');
+    expect(lookLabelOf('about')).toBe('Data and about');
+    expect(settingsPath('about')).toBe('Settings > Data and about > About and updates');
+    expect(settingsPath('labs')).toBe('Settings > Data and about > Labs');
   });
 
   it('Labs links name pages that are on screen, spelled as the list spells them', () => {
@@ -110,13 +113,30 @@ describe('one Settings list in the apps (IDX-1441)', () => {
   });
 });
 
-describe('Trust and permissions has its own row (IDX-1439)', () => {
-  it('sits near the top, and Data and privacy no longer draws it', () => {
-    const order = SETTINGS_LOOK.items.map((item) => item.id);
-    expect(order.indexOf('trust')).toBeGreaterThanOrEqual(0);
-    expect(order.indexOf('trust')).toBeLessThanOrEqual(2);
-    const privacy = SETTINGS_LOOK.items.find((item) => item.id === 'privacy')!;
-    expect('also' in privacy ? privacy.also : []).not.toContain('permissions');
-    expect(SETTINGS_PAGES.permissions.look).toBe('trust');
+describe('Settings in 8 sections (IDX-1680)', () => {
+  const listed = SETTINGS_LOOK.items.filter((item) => !('listed' in item && item.listed === false));
+  it('the list has exactly 8 sections, named as the audit named them, and says so in its copy', () => {
+    expect(listed.map((item) => item.label)).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(SIMPLER.copy.wayBackBody).toContain('Settings in 8 sections');
+  });
+  it('Safety sits near the top; Diagnostics, Labs and What it can do are not sections of the list', () => {
+    const order = listed.map((item) => item.id);
+    expect(order.indexOf('safety')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('safety')).toBeLessThanOrEqual(2);
+    expect(SETTING_HOMES).toBeDefined();
+    expect(listed.map((item) => item.id)).not.toContain('diagnostics');
+    expect(SETTINGS_PAGES.diagnostics.look).toBe('diagnostics');
+    expect(SETTINGS_PAGES.labs.look).toBe('data');
+    expect(Object.keys(SETTINGS_PAGES)).not.toContain('capabilities');
+  });
+  it('every stored setting home lands on a stored page that a listed section (or Diagnostics) draws', () => {
+    const drawn = new Set<string>();
+    for (const item of SETTINGS_LOOK.items) { drawn.add(item.section); for (const p of 'also' in item ? item.also : []) drawn.add(p); }
+    const lost: string[] = [];
+    for (const [key, home] of Object.entries(SETTING_HOMES)) {
+      if (home.kind !== 'setting') continue;
+      if (!Object.hasOwn(SETTINGS_PAGES, home.entry) || !drawn.has(home.entry)) lost.push(`${key} -> ${home.entry}`);
+    }
+    expect(lost).toEqual([]);
   });
 });

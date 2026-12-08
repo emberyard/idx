@@ -19,6 +19,8 @@ export const CAPABILITIES_PAGE = {
   icon: 'ListChecks',
   palette: `What ${PRODUCT_NAME} can do`,
   intro: 'Everything that works is on. A switch you turned off stays off.',
+  /** IDX-1680: the heading of the closed fold that holds the rows with no switch of their own. */
+  notesSection: 'Always on',
   showMe: 'Show me',
   groups: {
     agents: 'Agents on this Mac',
@@ -27,8 +29,8 @@ export const CAPABILITIES_PAGE = {
   },
   states: { on: 'On', off: 'Off', needs: 'Needs setup', always: 'Always on' },
   toastTitle: 'New things are on',
-  toastBody: 'Working features are on. Open the list to see each one, and turn any off.',
-  toastAction: 'See the list',
+  toastBody: 'Working features are on. Each one has its switch in Settings, on the page it belongs to.',
+  toastAction: 'Open Settings',
   firstRunHeading: 'On for you',
 } as const;
 

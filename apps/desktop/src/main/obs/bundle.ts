@@ -69,7 +69,7 @@ function readme(when: Date): string {
     'IDX diagnostics bundle',
     `Created ${when.toISOString()}. Nothing was uploaded; this file stays on your Mac until you send it.`,
     '',
-    'Contains: versions, system info, Settings > About and updates > Diagnostics, recent error records, a month of usage counts,',
+    'Contains: versions, system info, Settings > Diagnostics, recent error records, a month of usage counts,',
     'settings with secrets removed, and the newest part of the app logs (home folder shown as ~, secrets removed).',
     'Log lines written by earlier versions of the app are left out.',
     'Does not contain: chats, prompts, answers or file contents. Secrets are removed by pattern matching, which is best effort:',

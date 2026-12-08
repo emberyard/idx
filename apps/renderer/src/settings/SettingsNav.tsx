@@ -1,5 +1,4 @@
 import { ACTION_COPY, keysFor, SETTINGS_NAV } from '#config';
-import { devFlavor } from '../lib/devMarker';
 import { useActions, useIdx } from '../store/context';
 import { Row } from '../ui';
 import { navIcon } from './navIcons';
@@ -28,7 +27,7 @@ export function SettingsNav() {
   const lens = useSettingsLook((s) => s.lens);
   const current = active && lookFits(lens, section) && lens ? lens : defaultLook(section);
   const open = (id: typeof current) => {
-    const spec = visibleLooks(devFlavor()).find((item) => item.id === id);
+    const spec = visibleLooks().find((item) => item.id === id);
     if (!spec) return;
     useSettingsLook.getState().set(spec.id);
     actions.openSettings(spec.section);
@@ -36,7 +35,7 @@ export function SettingsNav() {
   return (
     <nav aria-label="Settings" data-testid="settings-nav" className="flex h-full w-full flex-col gap-0.5 bg-transparent px-1 py-2 text-foreground">
       <div className="flex flex-col px-1 pb-1.5"><SettingsSearch /></div>
-      {visibleLooks(devFlavor()).map((item) => {
+      {visibleLooks().map((item) => {
         const Icon = navIcon(item.icon);
         const on = item.id === current;
         return (

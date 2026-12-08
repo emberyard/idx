@@ -252,6 +252,8 @@ export function buildAppMenuTemplate(d: AppMenuDeps): MenuItemConstructorOptions
         sep,
         // IDX-67: builds a local diagnostics zip (preview first, saved to ~/Downloads); nothing is uploaded.
         { label: HELP_MENU.reportIssue, click: () => d.send(OBSERVABILITY.menuCommand) },
+        // IDX-1680: Diagnostics is not in the Settings list; this and ⌘K open it.
+        { label: HELP_MENU.diagnostics, click: () => d.send(OBSERVABILITY.diagnosticsCommand) },
         sep,
         // IDX-51: opens Settings ▸ Data & privacy, which explains uninstalling and offers Remove all IDX data….
         { label: DATA_REMOVAL.menuLabel(d.appName), click: () => d.send(DATA_REMOVAL.menuCommand) },

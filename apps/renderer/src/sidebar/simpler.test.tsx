@@ -17,6 +17,7 @@ import { usePrefs } from '../theme/prefs';
 import { TurnTag } from '../chat/TurnTag';
 import { SettingsView } from '../settings/SettingsView';
 import { SettingsNav } from '../settings/SettingsNav';
+import { useSettingsLook, visibleLooks } from '../settings/look';
 
 /** ticket 737 S0 (Labs ▸ Simpler layout, ships On): one Put away, one fold, no Watch / Your turn, one vocabulary, a short chat menu, nine Settings sections. */
 const now = Date.now();
@@ -208,12 +209,23 @@ describe('one attention vocabulary', () => {
 
 describe('Settings sections', () => {
   const visibleRows = () => [...document.querySelectorAll('[data-settings-row]')].filter((r) => !r.closest('[data-advanced-rows]')).length;
-  it('the nav lists the sections a person directing agents uses', () => {
+  it('the nav lists 8 sections, in this order; Diagnostics, Labs and What IDX can do are not in it', () => {
     renderWithIdx(<SettingsNav />, { state: { view: 'settings', settingsSection: 'general' } });
     const nav = screen.getByRole('navigation', { name: 'Settings' });
     const labels = within(nav).getAllByRole('button').map((b) => b.textContent);
-    expect(labels).toEqual(['What IDX can do', 'Agents and accounts', 'Trust and permissions', 'Limits', 'Chats', 'Memory and instructions', 'Toolbox', 'Phone', 'Voice', 'Notifications', 'Appearance', 'Data and privacy', 'Labs', 'About and updates']);
+    expect(labels).toEqual(['Agents', 'Safety', 'Chats', 'Notifications', 'Appearance', 'Tools and memory', 'Phone', 'Data and about']);
+    expect(labels).toHaveLength(8);
+    expect(SIMPLER.copy.wayBackBody).toContain('Settings in 8 sections');
     expect(screen.queryByTestId('settings-nav-advanced')).toBeNull();
+    expect(screen.queryByTestId('settings-nav-diagnostics')).toBeNull();
+  });
+  it.each(visibleLooks().map((item) => [item.label, item.id, item.section] as const))('%s shows at most its row budget before Advanced is opened (IDX-1680)', (_label, id, section) => {
+    useSettingsLook.getState().setActive(true);
+    useSettingsLook.getState().set(id);
+    renderWithIdx(<SettingsView />, { client: createFakeHost({ 'mcp.status': () => ({ servers: [], sessionId: null }) } as never), state: { view: 'settings', settingsSection: section } });
+    const n = visibleRows();
+    expect(n).toBeLessThanOrEqual(SIMPLER.maxSectionRows[id]!);
+    useSettingsLook.getState().clear();
   });
   it('General shows a short list before Advanced is opened; Advanced opens the rest', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'general' } });

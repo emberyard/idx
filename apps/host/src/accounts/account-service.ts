@@ -311,7 +311,7 @@ export class AccountService {
     if (info.agent === 'kimi') throw new Error(KIMI_CLI.signInHint('kimi')); // IDX-969: IDX never starts a Kimi sign-in
     if (info.agent === 'codex') throw new Error(CODEX_CLI.signInHint('codex')); // IDX-1167: IDX never starts a Codex sign-in (the owner runs `codex login` in a terminal)
     if (info.agent === 'opencode') throw new Error(OPENCODE_CLI.signInHint('opencode')); // IDX-970: IDX never starts an OpenCode sign-in
-    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Agents and accounts`);
+    if (!info.signIn) throw new Error(`${info.label} has no sign-in; it uses the details saved in Settings ▸ Agents`);
     if (info.agent === 'antigravity') {
       if (logout) throw new Error('Sign out inside agy (its own /logout); IDX does not do it for you');
       if (!this.d.agyPath) throw new Error(ANTIGRAVITY.copy.notFound);
@@ -363,7 +363,7 @@ export class AccountService {
       launch = await this.d.profiles.resolveLaunch(id);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '') };
+      return { ...base, state: 'incomplete', detail: msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents\.$/, '') };
     }
     if (kind === 'claude-custom') {
       const p = this.d.profiles.get(id);
@@ -881,7 +881,7 @@ export class AccountService {
         const host = url ? new URL(url).host : (c.baseUrl ?? '');
         return { models: configured(ids), source: 'configured', detail: ACCOUNTS.custom.discoverCopy.notRunning(host) };
       }
-      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Agents and accounts' }) };
+      return { models: configured(ids), source: 'configured', ...(ids.length ? {} : { detail: 'Add model ids in Settings ▸ Agents' }) };
     }
     if (kind === 'claude-bedrock' || kind === 'claude-vertex') {
       const ids = [...new Set([c.model, c.opusModel, c.sonnetModel, c.haikuModel].filter((v): v is string => typeof v === 'string' && v.trim() !== ''))];
@@ -1177,7 +1177,7 @@ export class AccountService {
     let incomplete: string | undefined;
     try { launch = await this.d.profiles.resolveLaunch(id, { prepare: false }); } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents and accounts\.$/, '');
+      incomplete = msg.replace(/^[^:]*: /, '').replace(/\. Finish it in Settings ▸ Agents\.$/, '');
       lines.push(`Account setup: ${msg}`);
     }
     await loginEnvReady();

@@ -315,7 +315,7 @@ export function ModePicker() {
     void actions.setMode('bypass');
   };
   // ticket 1406: one short line under every mode (Antigravity keeps its own words; Run without asking with kinds held names them). No tooltip
-  // repeats it, and no "Choose what to hold" link: holding is an opt-in in Settings ▸ Data and privacy.
+  // repeats it, and no "Choose what to hold" link: holding is an opt-in in Settings ▸ Data and about.
   const isExtra = (id: string) => (MODE_MENU.extra as readonly string[]).includes(id);
   // Other CLIs keep their own true words for a mode (Cursor's Smart Auto, Gemini's default); Claude reads the short table.
   const lineOf = (id: PermissionMode): string => {

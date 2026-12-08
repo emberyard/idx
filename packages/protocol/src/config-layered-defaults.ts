@@ -58,7 +58,7 @@ export const LAYERED_DEFAULTS = {
     diffAdded: 'Added',
     diffRemoved: 'Removed',
     projectNote: 'Your every-project text is the starting point; a project text replaces it for this project only.',
-    labOffNote: 'Overrides of templates and instructions apply only while Settings ▸ Labs ▸ Layered defaults is on.',
+    labOffNote: 'Overrides of templates and instructions apply only while Settings ▸ Data and about ▸ Labs ▸ Layered defaults is on.',
     notSaved: "Setting wasn't saved",
     loadFailed: "Defaults didn't load",
     loading: 'Loading defaults',

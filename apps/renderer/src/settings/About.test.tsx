@@ -62,7 +62,7 @@ describe('Settings ▸ About (IDX-33)', () => {
     expect(store.getState()).toMatchObject({ settingsSection: 'about', settingsSub: 'notices' });
     expect(screen.getByRole('heading', { name: 'Third-party notices' })).toBeInTheDocument();
     // The nav keeps About selected while its sub-page is open.
-    expect(screen.getByRole('button', { name: 'About and updates' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: 'Data and about' })).toHaveAttribute('aria-current', 'true');
     const list = await screen.findByRole('list', { name: 'Third-party packages' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(notices.packages.length);
     expect(screen.getByText(`${notices.packages.length} packages`)).toBeInTheDocument();

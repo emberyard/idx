@@ -6,7 +6,7 @@ import type { ProjectsTab, SettingsSection } from '../store/store';
  *
  * `reveal` scrolls a section (`section`) or a row (`key`, the `data-setting-key`) into view, ringed, once the page is shown.
  */
-export type SettingsAlias = 'chats' | 'instructions' | 'context' | 'usage' | 'time' | 'archive' | 'notices';
+export type SettingsAlias = 'capabilities' | 'chats' | 'instructions' | 'context' | 'usage' | 'time' | 'archive' | 'notices';
 export type SettingsTarget = SettingsSection | SettingsAlias;
 export interface Reveal { section?: string; key?: string }
 
@@ -16,10 +16,9 @@ export type SettingsRoute =
   | { view: 'projects'; tab: ProjectsTab; query?: string };
 
 /** The ids that are real entries or pages of Settings. */
-const SAME: readonly SettingsSection[] = ['capabilities', 'general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
+const SAME: readonly SettingsSection[] = ['general', 'notifications', 'appearance', 'shortcuts', 'profiles', 'connections', 'phone', 'rules', 'permissions', 'data', 'labs', 'diagnostics', 'about'];
 
 export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = {
-  capabilities: { view: 'settings', section: 'capabilities' },
   general: { view: 'settings', section: 'general' },
   notifications: { view: 'settings', section: 'notifications' },
   appearance: { view: 'settings', section: 'appearance' },
@@ -33,7 +32,8 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   labs: { view: 'settings', section: 'labs' },
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
-  // Old ids that became aliases.
+  // Old ids that became aliases. IDX-1680: the "What IDX can do" page is gone; its id opens Agents, where the agent switches live.
+  capabilities: { view: 'settings', section: 'profiles' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },
   instructions: { view: 'settings', section: 'rules', reveal: { section: 'Shared instructions' } },
   context: { view: 'settings', section: 'rules', reveal: { section: 'Context pointers' } },
