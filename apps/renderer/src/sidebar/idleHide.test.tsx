@@ -6,7 +6,7 @@ import { createFakeHost } from '../test/fakeHost';
 import { makeAttention, makeProject, makeSession } from '../test/fixtures';
 import { renderWithIdx } from '../test/render';
 import { createIdxStore } from '../store/store';
-import { IDLE_RULE, type IdleFacts, isExempt, isIdleChat, isQuietProject, useIdleRuns } from '../store/idleHide';
+import { IDLE_RULE, type IdleFacts, isExempt, isIdleChat, isLiveChat, isQuietProject, useIdleRuns } from '../store/idleHide';
 import { chatSections } from '../store/selectors';
 import { usePrefs } from '../theme/prefs';
 import { SettingsView } from '../settings/SettingsView';
@@ -56,11 +56,24 @@ describe('IDX-1571 the idle rule (pure)', () => {
     ['the host cannot say (unknown)', old, facts({ busy: null })],
     ['pinned', chat('x', 2 * DAY_MS, { pinned: true }), facts()],
     ['in front', old, facts({ front: new Set(['old']) })],
-    ['listed earlier in this window', old, facts({ kept: (l) => (l === 'p1' ? new Set(['old']) : undefined) })],
     ['an unsent draft', old, facts({ draft: (id) => id === 'old' })],
   ])('never idle while it is %s, whatever its age', (_name, c, f) => {
     expect(isExempt(c, f)).toBe(true);
     expect(isIdleChat(c, f)).toBe(false);
+  });
+  it('IDX-1686: being listed earlier in this window (listKeep) never exempts a chat, in a window open for days; it still lifts the cap', () => {
+    const f = facts({ kept: (l) => (l === 'p1' ? new Set(['old']) : undefined) });
+    expect(isIdleChat(old, f)).toBe(true);
+    expect(isExempt(old, f)).toBe(false);
+    expect(isLiveChat(old, f)).toBe(true);
+    const out = chatSections([old], { sessions: byId([old]), attention: [] }, null, { cap: 5, sort: 'recent', keep: new Set(['old']), idle: (x) => isIdleChat(x, f) });
+    expect(out.idle.map((x) => x.id)).toEqual(['old']);
+    expect(out.active).toEqual([]);
+  });
+  it('IDX-1686: a quiet project folds even though its chats were listed earlier in the window', () => {
+    const chats = [chat('a', 4 * DAY_MS), chat('b', 5 * DAY_MS)];
+    const p = { id: 'p1', pinned: false, createdAt: now - 30 * DAY_MS };
+    expect(isQuietProject(p, chats, facts({ kept: () => new Set(['a', 'b']) }), null)).toBe(true);
   });
   it('the whole rule is off when the switch is off in a test, and the hours are the setting', () => {
     IDLE_RULE.on = false;
@@ -139,7 +152,7 @@ describe('IDX-1571 the sidebar list', () => {
     expect(rows()).toEqual(['fresh']);
   });
 
-  it('an old chat stays listed while it works, waits on you, has a live helper, is pinned, is in front, was listed earlier in the window, or has a draft', async () => {
+  it('an old chat stays listed while it works, waits on you, has a live helper, is pinned, is in front, or has a draft (IDX-1686: not because it was listed earlier in the window)', async () => {
     const ago = 5 * DAY_MS;
     const sessions = byId([
       chat('fresh', 1 * MIN),
@@ -161,8 +174,9 @@ describe('IDX-1571 the sidebar list', () => {
     await waitFor(() => expect(useIdleRuns.getState().busy?.has('helped')).toBe(true));
     const listed = [...rows(), ...[...document.querySelectorAll('[data-project-row="p1"] [data-session-pinned], [data-pinned-chats] [data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!)];
     const all = new Set([...listed, ...[...document.querySelectorAll('[data-chat-row]')].map((e) => e.getAttribute('data-chat-row')!)]);
-    for (const id of ['fresh', 'working', 'waiting', 'helped', 'pinned', 'front', 'opened-earlier', 'drafted']) expect(all.has(id), id).toBe(true);
+    for (const id of ['fresh', 'working', 'waiting', 'helped', 'pinned', 'front', 'drafted']) expect(all.has(id), id).toBe(true);
     expect(all.has('plain-old')).toBe(false);
+    expect(all.has('opened-earlier')).toBe(false);
   });
 
   it('when the host cannot say what is running, nothing is treated as idle', async () => {
@@ -183,6 +197,16 @@ describe('IDX-1571 the sidebar list', () => {
     expect(rows()).toEqual(['a', 'b']); // IDX-1650: manual is no longer a sort; it reads as the default (here the Newest created setting) and the hand-set order is ignored
     act(() => store.setState((st) => ({ nav: { ...st.nav, chatSort: 'recent' } })));
     expect(rows()).toEqual(['b', 'a']); // latest activity
+  });
+
+  it('IDX-1686: a chat shown 3 days ago in a window left open leaves the list at the next calm moment, and returns with activity', async () => {
+    const sessions = byId([chat('a', 10 * MIN), chat('shown3d', 2 * DAY_MS)]);
+    keepIds('p1', ['shown3d']); // it was in front or working when the window first listed it
+    const { store } = renderWithIdx(<Sidebar />, { client: hostWith(emptyRuns), state: state(sessions) });
+    await answered();
+    expect(rows()).toEqual(['a']);
+    act(() => store.setState((st) => ({ sessions: { ...st.sessions, shown3d: { ...st.sessions.shown3d!, lastActivityAt: Date.now() } } })));
+    expect(rows()).toContain('shown3d');
   });
 
   it('a chat that has a pointer on the sidebar does not leave under it: a chat that goes idle waits until the pointer is gone, a chat that gets activity comes back at once', async () => {

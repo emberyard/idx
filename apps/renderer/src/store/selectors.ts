@@ -494,8 +494,10 @@ export function chatSections(chats: readonly Session[], s: WaitFacts, current: s
   const more: Session[] = [];
   const idle: Session[] = [];
   for (const x of listed) {
-    if (must(x)) active.push(x);
-    else if (opts.idle?.(x) === true) idle.push(x);
+    // ticket 1686: the idle rule is asked first: `keep` (listed earlier in this window) must not hold a chat that is idle now. Working, waiting, unread and in-front chats are never idle.
+    const now = x.id === current || calls(x) || unread.has(x.id);
+    if (!now && opts.idle?.(x) === true) idle.push(x);
+    else if (must(x)) active.push(x);
     else if (room > 0) { room--; active.push(x); } else if (opts.live?.(x) === true) active.push(x); else more.push(x);
   }
   return { pinned, active, more, parked, snoozed, idle, total: chats.length };
