@@ -10,7 +10,7 @@ const S = PHONE_REMOTE.copy.setup;
 
 const ICON: Record<SetupState, typeof Check> = { done: Check, todo: Circle, unknown: CircleHelp, waiting: Circle, yours: Circle };
 
-/** IDX-1684: Tailscale in six steps, each with its live state and one next step. IDX only reads; the person runs every command. */
+/** Ticket 1684: Tailscale in six steps, each with its live state and one next step. The app only reads; the person runs every command. */
 export function PhoneTailscaleSetup({ status, onCheck }: { status: PhoneRemoteStatus; onCheck: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const copy = (text: string) => {

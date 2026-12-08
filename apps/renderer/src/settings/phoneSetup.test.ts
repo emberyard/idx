@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { PHONE_REMOTE } from '#config';
 import type { PhoneRemoteStatus } from '@idx/protocol/schemas';
-import { setupSteps } from './phoneSetup';
+import { setupSteps, type SetupStep, type SetupStepId } from './phoneSetup';
 
 const CLI = '/Applications/Tailscale.app/Contents/MacOS/Tailscale';
 const make = (ts: Partial<PhoneRemoteStatus['tailscale']>, devices: PhoneRemoteStatus['devices'] = []): PhoneRemoteStatus => ({
   enabled: true, lan: false, port: 47624, listening: 'loopback', lanUrls: [], devices,
   tailscale: { installed: false, running: false, serveCommand: PHONE_REMOTE.tailscale.serveCommand(47624), ...ts },
 });
-const by = (s: PhoneRemoteStatus) => Object.fromEntries(setupSteps(s).map((x) => [x.id, x]));
+const by = (s: PhoneRemoteStatus) => Object.fromEntries(setupSteps(s).map((x) => [x.id, x])) as Record<SetupStepId, SetupStep>;
 const RUNNING = { installed: true, running: true, backendState: 'Running', cliPath: CLI, dnsName: 'mac.tail1.ts.net', selfLogin: 'ada@example.com' };
 
 describe('IDX-1684: the Tailscale checklist reads only the probe', () => {
   it('step 1 installed: todo with the download link, then done', () => {
     const a = by(make({}));
     expect(a.installed).toMatchObject({ state: 'todo', link: { url: PHONE_REMOTE.tailscale.downloadUrl } });
-    expect(['signedIn', 'https', 'serving', 'known', 'phone'].map((k) => a[k]!.state)).toEqual(Array(5).fill('waiting'));
+    expect((['signedIn', 'https', 'serving', 'known', 'phone'] as const).map((k) => a[k].state)).toEqual(Array(5).fill('waiting'));
     expect(by(make({ installed: true })).installed.state).toBe('done');
   });
   it('step 2 signed in: NeedsLogin copies the login command with the found CLI path; Stopped copies up; Running is done; no answer is unknown', () => {

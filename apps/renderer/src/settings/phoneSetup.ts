@@ -11,13 +11,13 @@ export interface SetupStep {
   id: SetupStepId;
   state: SetupState;
   help: string;
-  /** Exact text to copy; IDX never runs it. */
+  /** Exact text to copy; the app never runs it. */
   command?: string;
   link?: { label: string; url: string };
 }
 
 /**
- * IDX-1684: the six steps to use this Mac from a phone away from home, each read from the one read-only Tailscale probe
+ * Ticket 1684: the six steps to use this Mac from a phone away from home, each read from the one read-only Tailscale probe
  * (`status --json`, `serve status --json`). A step the probe could not read is `unknown`, never `done`; a step that needs an
  * earlier one says so (`waiting`). The only step the Mac cannot see is the phone itself: it is done once a phone has connected
  * over Tailscale, else it is `yours`.
