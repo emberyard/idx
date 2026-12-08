@@ -77,10 +77,10 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   const copy = [...pick('copyAnswer', 'copyTranscript', 'copyMarkdown', 'copyId', 'copyResume'), ...(x.copy ?? [])];
   if (x.surface === 'header' || x.surface === 'sidebar') {
     // ticket 1476: Show terminal / Show chat (⌥⌘.) is a top row: under More ▸ the owner could not find how to run a chat in its terminal.
-    const more = [...pick('snooze', 'clearSnooze', 'expect', 'runShell'), ...(x.more ?? [])];
+    const more = [...pick('runShell'), ...(x.more ?? [])];
     const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
-      ...pick('openColumn', 'useDefaultName', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', ...(x.surface === 'sidebar' ? (['fork', 'forkTo'] as const) : (['forkTo'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
+      ...pick('openColumn', 'useDefaultName', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo'] as const) : (['forkTo'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
       ...(x.ship ?? []),
       ...(x.order ?? []),
       ...(x.extra ?? []),
@@ -96,13 +96,13 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   return oneLine(tidyChatMenu([
     ...pick('openColumn'),
     sep('sep-column'),
-    ...pick('rename', 'useDefaultName', 'pin', 'putAway', 'bringBack', 'comeBack', 'clearComeBack', 'park', 'unpark', 'snoozeChat', 'wakeChat', 'markHandled', 'fork', 'forkTo', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
+    ...pick('rename', 'useDefaultName', 'pin', 'bringBack', 'fork', 'forkTo', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
     ...(x.ship && x.ship.length > 0 ? [sep('sep-ship'), ...x.ship] : []),
     sep('sep-groups'),
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },
     ...(x.order && x.order.length > 0 ? [sep('sep-move'), ...x.order] : []),
     sep('sep-more'),
-    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('snooze', 'clearSnooze', 'expect', 'showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])], onSelect: () => undefined },
+    { kind: 'item', id: 'more-group', label: CHAT_MENU.more, icon: Ellipsis, submenu: [...pick('showTerminal', 'showChat', 'runShell'), ...(x.more ?? [])], onSelect: () => undefined },
     ...(x.extra ?? []),
     sep('sep-end'),
     ...pick('stop', ...(x.inFront ? (['rewind'] as const) : []), 'archive'),

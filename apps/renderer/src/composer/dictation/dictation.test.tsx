@@ -300,6 +300,14 @@ describe('the mic in the message box (fake recorder)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
   });
 
+  it('IDX-1680: with dictation switched off the mic is not drawn either; it appears once dictation is set up', async () => {
+    setDictationDeps({ permission: async () => 'granted', open: async () => { throw new Error('unused'); }, transcribe: vi.fn() });
+    const client = createFakeHost({ 'voice.status': () => ({ ready: false, engine: null, reason: 'off', maxSeconds: 300, maxBytes: 1, chunkBytes: 1 }) });
+    renderWithIdx(<Composer />, { client, state: state() });
+    await waitFor(() => expect(client.calls.some((c) => c.method === 'voice.status')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: DICTATION.copy.label })).toBeNull());
+  });
+
   it('Esc cancels a recording and keeps the draft (the box is not cleared)', async () => {
     setDictationDeps({ permission: async () => 'granted', open: async () => ({ level: () => 0, stop: async () => ({ bytes: new Uint8Array(), mime: 'audio/wav', durationMs: 0 }), cancel: () => undefined }), transcribe: vi.fn() });
     const { user } = renderWithIdx(<Composer />, { state: state() });

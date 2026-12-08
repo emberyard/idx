@@ -9,10 +9,6 @@ import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
 import { runLastShell } from './RunShell';
 import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { useStopChat } from './stopChat';
-import { useTurnMarks } from '../store/useTurn';
-import { useObserverMarks } from '../store/useObserverMarks';
-import { parkWithUndo, unparkChats } from '../sidebar/park';
-import { useSnoozeOps } from '../store/useSnooze';
 import { usePutAwayOps } from '../store/putAway';
 import { startFork, useForkTo } from './ForkToCli';
 import { errorMessage } from '../lib/useAsync';
@@ -34,9 +30,6 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
   const sa = useSessionActions();
   const stopChat = useStopChat();
   const store = useIdxStore();
-  const marks = useTurnMarks();
-  const watch = useObserverMarks();
-  const snooze = useSnoozeOps();
   const putAway = usePutAwayOps();
   const { confirm } = handoff;
   return useCallback((sessionId, own) => {
@@ -96,28 +89,11 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       showChat: () => void actions.returnToChat(sessionId),
       // ticket 1587 (rename): back to the default name of a CEO or Team Lead chat; the host sends the chat's update.
       useDefaultName: () => void client.call('master.rename', { sessionId, name: null }).catch(() => undefined),
-      // ticket 502: whose turn it is.
-      comeBack: (reminderId) => marks.flag(sessionId, reminderId),
-      clearComeBack: () => marks.clear(sessionId),
-      markHandled: () => marks.handled(sessionId),
-      // ticket 617: park with an Undo toast; bring back at once.
-      park: () => { const s = session(); if (s) parkWithUndo(s); },
-      unpark: () => unparkChats([sessionId]),
-      // ticket 698: Snooze (a preset; Pick a time opens its dialog) and Wake now.
-      snoozePreset: (id) => snooze.preset(sessionId, id),
-      wakeNow: () => snooze.wake(sessionId),
-      // ticket 737 (Simpler layout): the one lifecycle pair; the builder offers it only with the switch on.
-      putAway: (id) => putAway.preset(sessionId, id),
+      // A chat already put away comes back (nothing new is put away from a menu).
       bringBack: () => putAway.bringBack(sessionId),
-      // ticket 514: Watch alerts of this chat.
-      snooze: (id) => watch.snooze(sessionId, id),
-      clearSnooze: () => watch.clearSnooze(sessionId),
-      expectTime: (minutes) => watch.expect(sessionId, { minutes }),
-      expectCost: (usd) => watch.expect(sessionId, { usd }),
-      clearExpect: () => watch.clearExpect(sessionId),
       // ticket 541: ⌥⌘R / the menus: Run the last shell block of the last answer in a project terminal.
       runShell: () => runLastShell(session()?.projectId ?? null, lastAnswerMarkdown(store.getState().messages[sessionId] ?? [])),
       ...own,
     };
-  }, [actions, client, confirm, marks, watch, snooze, putAway, sa, stopChat, store]);
+  }, [actions, client, confirm, putAway, sa, stopChat, store]);
 }

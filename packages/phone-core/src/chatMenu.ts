@@ -26,8 +26,8 @@ export function chatMenuItems(f: ChatMenuFacts): ChatMenuItem[] {
     { id: 'pin', label: f.pinned ? CHAT_ACTIONS.unpin.label : CHAT_ACTIONS.pin.label, disabled: old },
     { id: 'rename', label: CHAT_ACTIONS.rename.label, disabled: old },
     { id: 'copyAnswer', label: CHAT_ACTIONS.copyAnswer.label, disabled: f.hasAnswer ? undefined : f.noAnswerReason },
-    // Archive is the Mac's own word for hiding a chat; its undo is Bring back (CHAT_ACTIONS.putAway / bringBack).
-    { id: 'archive', label: f.archived ? CHAT_ACTIONS.bringBack.label : CHAT_ACTIONS.putAway.label, disabled: f.archived ? old : undefined },
+    // Archive is the Mac's own word for hiding a chat; its undo is Bring back (CHAT_ACTIONS.archive / bringBack).
+    { id: 'archive', label: f.archived ? CHAT_ACTIONS.bringBack.label : CHAT_ACTIONS.archive.label, disabled: f.archived ? old : undefined },
   ];
   if (f.working && !f.archived) items.push({ id: 'stop', label: CHAT_ACTIONS.stop.label, danger: true });
   return items;

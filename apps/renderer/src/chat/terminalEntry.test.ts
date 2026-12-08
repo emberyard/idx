@@ -15,7 +15,7 @@ const facts = (over: Partial<ChatFacts> = {}): ChatFacts => ({
 const ops = (): ChatActionOps => ({
   rename: vi.fn(), pin: vi.fn(), fork: vi.fn(), retry: vi.fn(), rewind: vi.fn(), stop: vi.fn(), archive: vi.fn(), popOut: vi.fn(), dockBack: vi.fn(), goToWindow: vi.fn(),
   showTerminal: vi.fn(), showChat: vi.fn(), openColumn: vi.fn(), copyAnswer: vi.fn(), runShell: vi.fn(), copyTranscript: vi.fn(), copyMarkdown: vi.fn(), copyId: vi.fn(), copyResume: vi.fn(),
-  comeBack: vi.fn(), clearComeBack: vi.fn(), markHandled: vi.fn(), putAway: vi.fn(), bringBack: vi.fn(),
+  bringBack: vi.fn(),
 });
 const topLabels = (l: MenuEntry[]) => l.flatMap((e) => (e.kind === 'item' ? [e.label] : []));
 const moreLabels = (l: MenuEntry[]) => {
