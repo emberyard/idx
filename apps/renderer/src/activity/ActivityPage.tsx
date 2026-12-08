@@ -68,7 +68,7 @@ export function ActivityPage() {
   }, [client, mac, nonce]);
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
-  // IDX-1575: the two small reads below answer "nothing" on a failure, so after the connection to the host came back they ask again (the tabs do it themselves).
+  // ticket 1575: the two small reads below answer "nothing" on a failure, so after the connection to the host came back they ask again (the tabs do it themselves).
   const connection = useIdx((st) => st.connection);
   const [epoch, setEpoch] = useState(0);
   const wasOpen = useRef(true);
@@ -82,7 +82,7 @@ export function ActivityPage() {
   const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce, epoch]);
   const ledgerFirst = health.data?.firstRowAt == null ? '' : dayString(health.data.firstRowAt);
   useEffect(() => { if (ledgerFirst !== filters.ledgerFirst) setFilters((f) => ({ ...f, ledgerFirst })); }, [ledgerFirst]); // eslint-disable-line react-hooks/exhaustive-deps
-  // ticket 1602 / IDX-1629: All time starts at the earliest record any source holds: the app's own turns, the per-reply record, and (Whole Mac) the saved chats
+  // ticket 1602 / ticket 1629: All time starts at the earliest record any source holds: the app's own turns, the per-reply record, and (Whole Mac) the saved chats
   // the agents wrote. It used to start at the app's first turn, which cut off every older reply the page counts under Lifetime and every older saved chat.
   const first = [ledger.data?.since ?? '', ledgerFirst, mac ? macStatus?.firstDay ?? '' : ''].filter((d) => Number.isFinite(parseDay(d))).sort()[0] ?? '';
   useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -186,7 +186,7 @@ function MacScope({ status }: { status: MacActivityStatus | null }) {
   );
 }
 
-/** IDX-1629: the saved chats found, per agent, and what the figures do and do not count (words from MAC_ACTIVITY.copy). A figure the agent's store does not hold is said, never shown as 0. */
+/** ticket 1629: the saved chats found, per agent, and what the figures do and do not count (words from MAC_ACTIVITY.copy). A figure the agent's store does not hold is said, never shown as 0. */
 function MacFound({ status }: { status: MacActivityStatus }) {
   const agents = (status.agents ?? []).filter((a) => a.chats > 0);
   if (agents.length === 0 || status.total === null) return <p data-testid="activity-mac-ready">{M.ready(status.total ?? 0)}</p>;

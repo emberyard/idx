@@ -6,7 +6,7 @@ import { useIdxOr } from '../store/context';
  * ticket 1602: a query that never blanks its page. The last answer stays while the next one loads (`updating`), and a failed refresh keeps it too
  * (`failed`, with Retry). `data` is null only until the very first answer. A different `key` (a new range or a new breakdown) starts a fresh
  * answer but keeps showing the last figures until it lands.
- * IDX-1575: a call that failed because the connection to the host closed (the host restarted, or the socket dropped) asks again by itself, once, when the
+ * ticket 1575: a call that failed because the connection to the host closed (the host restarted, or the socket dropped) asks again by itself, once, when the
  * connection is back, so the page never waits for a click it should not need. Any other failure stays until the person asks again.
  */
 export interface LiveState<T> { data: T | null; updating: boolean; failed: string | null; retry(): void }
