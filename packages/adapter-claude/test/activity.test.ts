@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 import { describe, expect, it } from 'vitest';
+import { CROSS_ORG_NOTE } from '@idx/protocol/config';
 import { TranscriptMapper, type MapperEvent } from '../src/mapper.js';
 import { assistant, SID } from './fixtures/builders.js';
 
@@ -142,6 +143,15 @@ describe('IDX-62 activity mapping — compaction, retries, limits', () => {
   it('informational lines: info level hidden, notice/warning shown', () => {
     expect(run([sys('informational', { content: 'debug', level: 'info' })])).toEqual([]);
     expect(notices(run([sys('informational', { content: 'Prompt blocked by hook', level: 'warning' })]))[0]!.part).toMatchObject({ kind: 'info', tone: 'warning', title: 'Prompt blocked by hook' });
+  });
+
+  it('IDX-1660: the CLI cross-organization thinking notice is one calm row in IDX words, at any level', () => {
+    const text = "Claude can't use thinking from another organization\nClaude's earlier thinking was written while you were signed in to another organization, so Claude can't use it now.";
+    for (const level of ['notice', 'warning', 'info']) {
+      const n = notices(run([sys('informational', { content: text, level, uuid: `u-${level}` })]));
+      expect(n).toHaveLength(1);
+      expect(n[0]!.part).toMatchObject({ kind: 'info', tone: 'info', title: CROSS_ORG_NOTE.title, detail: CROSS_ORG_NOTE.detail });
+    }
   });
 
   it('IDX-342: a model-written progress line stays until the next one; step descriptions never overwrite it; a background run adopted late gets it too', () => {
