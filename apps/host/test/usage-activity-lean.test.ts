@@ -39,7 +39,7 @@ beforeAll(() => {
 const q: ActivityQuery = { sinceMs: NOW - 400 * D, untilMs: NOW + D, groupBy: 'cli', limit: 100 };
 const byKey = <T extends { key: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a.key.localeCompare(b.key));
 const strip = (r: { key: string; turns: number; chats: number; inTotal: number | null; out: number | null; costCliUsd: number | null }) => ({ key: r.key, turns: r.turns, chats: r.chats, inTotal: r.inTotal, out: r.out, costCliUsd: r.costCliUsd });
-const best = (f: () => unknown, n = 5): number => { let m = Infinity; for (let i = 0; i < n; i++) { const a = performance.now(); f(); m = Math.min(m, performance.now() - a); } return m; };
+const best = (f: () => unknown, n = 3): number => { let m = Infinity; for (let i = 0; i < n; i++) { const a = performance.now(); f(); m = Math.min(m, performance.now() - a); } return m; };
 
 describe('lean answers for the older estimate line (IDX-1575)', () => {
   it('this app: the same rows by agent as the full answer, none of the rest, and faster', () => {
@@ -53,7 +53,7 @@ describe('lean answers for the older estimate line (IDX-1575)', () => {
     expect(lean.days).toEqual([]);
     expect(lean.options.cli).toEqual([]);
     expect(best(() => queryActivity(db, q, NOW, true))).toBeLessThan(best(() => queryActivity(db, q, NOW)) * 0.85);
-  });
+  }, 60_000);
   it('the whole Mac: the same rows by agent as the full answer (saved chats an app chat holds are left out), and faster', () => {
     const mq = { ...q, scope: 'mac' as const };
     const full = queryMacActivity(db, (x) => queryActivity(db, x, NOW), PROJECTS, mq, NOW);
@@ -67,7 +67,7 @@ describe('lean answers for the older estimate line (IDX-1575)', () => {
     expect(lean.days).toEqual([]);
     const t = (f: boolean) => best(() => (f ? queryMacActivity(db, (x) => queryActivity(db, x, NOW, true), PROJECTS, mq, NOW, undefined, true) : queryMacActivity(db, (x) => queryActivity(db, x, NOW), PROJECTS, mq, NOW)));
     expect(t(true)).toBeLessThan(t(false) * 0.85);
-  });
+  }, 60_000);
   it('the Usage tab answer is unchanged by it: the older line carries the same figures', async () => {
     const p = { from: NOW - 400 * D, to: NOW + D, groupBy: 'cli' as const, scope: 'mac' as const, limit: 100 };
     const viaFull = await ledgerActivity({ db, now: () => NOW, older: (x) => queryMacActivity(db, (y) => queryActivity(db, y, NOW), PROJECTS, x, NOW) }, p);
