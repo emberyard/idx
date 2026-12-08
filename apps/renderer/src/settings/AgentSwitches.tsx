@@ -21,7 +21,7 @@ export function lastOneOff(profiles: readonly Profile[], agentsOff: readonly str
   return !switchableAgents(profiles).some(usable);
 }
 
-/** Settings › Agents and accounts: one switch per agent. Off = never looked for, offered or run; its chats stay readable. */
+/** Settings › Agents: one switch per agent. Off = never looked for, offered or run; its chats stay readable. */
 export function AgentSwitches() {
   const host = useHostSettings();
   const actions = useActions();

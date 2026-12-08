@@ -10,7 +10,7 @@
  */
 
 export const VOICE_NOTES = {
-  /** Settings ▸ Labs switch: it starts a process (whisper.cpp) and talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
+  /** Settings ▸ Data and about ▸ Labs switch: it starts a process (whisper.cpp) and talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
   labId: 'phone.voice-notes',
   /** The phone compat feature id (PHONE_COMPAT.features). */
   featureId: 'voice.notes',
@@ -118,10 +118,10 @@ export const VOICE_NOTES = {
       micMissing: 'This browser cannot record audio. Use the iPhone app or Safari.',
       noSpeech: 'No speech heard. Try again a little closer to the phone.',
       unreachable: 'Can\'t reach your Mac, so the note was not turned into text. Try again when it is back.',
-      off: 'Voice notes are off on your Mac. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
-      noEngine: 'Your Mac has no speech key yet. Add one on the Mac in Settings ▸ Voice.',
+      off: 'Voice notes are off on your Mac. Turn on Settings ▸ Data and about ▸ Labs ▸ Voice notes from the phone.',
+      noEngine: 'Your Mac has no speech key yet. Add one on the Mac in Settings ▸ Phone ▸ Voice notes.',
       locked: 'Your Mac\'s saved keys are locked. Open IDX on the Mac, then try again.',
-      keyRefused: 'The speech provider refused the key saved on your Mac. Check the key in Settings ▸ Voice.',
+      keyRefused: 'The speech provider refused the key saved on your Mac. Check the key in Settings ▸ Phone ▸ Voice notes.',
       noCredit: 'The speech provider says the account is out of credit or over its limit. Check it with the provider.',
       tooBig: 'That note is too large. Keep notes under 5 minutes.',
       tooMany: 'Too many voice notes this hour. Try again later.',
@@ -152,7 +152,7 @@ export const VOICE_NOTES = {
       modelUsing: (file: string): string => `Using ${file}. Empty: look in the usual folders.`,
       ready: (engine: string): string => `Ready: ${engine}`,
       notReady: 'Voice is off. It turns on when a speech key is added.',
-      labOff: 'Off. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
+      labOff: 'Off. Turn on Settings ▸ Data and about ▸ Labs ▸ Voice notes from the phone.',
       badKey: 'That does not look like a speech key.',
       badModel: 'Pick a ggml-*.bin model file.',
     },
@@ -254,10 +254,10 @@ export const DICTATION = {
       micDenied: (app: string): string => `The microphone is off for ${app}. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone, then reopen ${app}.`,
       micMissing: 'No microphone found. Connect one, then try again.',
       micBusy: 'The microphone is in use by another app. Close it, then try again.',
-      off: 'Dictation is off. Turn on Settings ▸ Labs ▸ Voice notes from the phone.',
-      noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ Voice.',
+      off: 'Dictation is off. Turn on Settings ▸ Data and about ▸ Labs ▸ Voice notes from the phone.',
+      noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ Chats ▸ Dictation.',
       locked: 'Your saved keys are locked. Try again in a moment.',
-      keyRefused: 'The speech provider refused the saved key. Check it in Settings ▸ Voice.',
+      keyRefused: 'The speech provider refused the saved key. Check it in Settings ▸ Chats ▸ Dictation.',
       noCredit: 'The speech provider says the account is out of credit or over its limit.',
       noSpeech: 'No speech heard. Try again a little closer to the microphone.',
       tooMany: 'Too many dictations this hour. Try again later.',
@@ -279,7 +279,7 @@ export const DICTATION = {
       unreachable: 'Lost the connection. Try again.',
       failed: 'Could not turn that into text.',
     },
-    /** Settings ▸ Voice: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
+    /** Settings ▸ Chats ▸ Dictation: the same card as Settings ▸ Phone ▸ Voice notes (one engine for both). */
     settings: {
       name: 'Dictation',
       title: 'Dictation and voice notes',

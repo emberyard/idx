@@ -195,6 +195,7 @@ export function useGlobalShortcuts() {
     else if (c === WHATS_NEW.menuCommand) openWhatsNew(actions.openSettings);
     else if (c === DATA_REMOVAL.menuCommand) actions.openSettings('data');
     else if (c === OBSERVABILITY.menuCommand) openReport();
+    else if (c === OBSERVABILITY.diagnosticsCommand) actions.openSettings('diagnostics');
     // ticket 1636: Restart to Update (menu, notification) opens the window's own sheet, never a native box.
     else if (c === UPDATE_RESTART_SHEET.menuCommand) requestRestart();
     // ticket 159: Dock ▸ Add Projects from Yantra… (shown only when Yantra data exists).

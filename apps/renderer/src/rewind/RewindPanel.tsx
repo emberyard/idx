@@ -187,7 +187,7 @@ function Detail({ sessionId, messageId, done }: { sessionId: string; messageId: 
         </>
       )}
       {p.provider !== 'claude' ? <RestartHere sessionId={sessionId} messageId={messageId} prompt={p.prompt} onDone={close} /> : null}
-      {/* ticket 625: turn snapshots work for every CLI (Settings ▸ Labs ▸ Turn snapshots). */}
+      {/* ticket 625: turn snapshots work for every CLI (Settings ▸ Data and about ▸ Labs ▸ Turn snapshots). */}
       <SnapshotRestore sessionId={sessionId} messageId={messageId} />
     </div>
   );

@@ -225,7 +225,7 @@ export class ProfileService {
     const kind = kindOf(r);
     const plainConfig = Object.fromEntries(Object.entries(config).map(([k, v]) => [k, open(v)])) as AccountConfig;
     const missing = missingConfig(kind, plainConfig);
-    if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Agents and accounts.`);
+    if (missing) throw conflict(`${r.label}: ${missing}. Finish it in Settings ▸ Agents.`);
     if (opts.prepare !== false) await this.prepare(id); // idempotent: also makes folders for accounts that predate them (migrated rows). Diagnose passes false: it only reads.
     const launch = buildAccountEnv({
       id: r.id, kind, config: plainConfig, dataRoot: this.deps.paths.root,

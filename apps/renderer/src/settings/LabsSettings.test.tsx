@@ -60,15 +60,15 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     expect(screen.getByText(LABS.copy.intro)).toBeInTheDocument();
   });
 
-  it('IDX-785 S4, IDX-1441: a Labs path opens the page that exists (Trust and permissions, and Diagnostics under About and updates)', async () => {
+  it('IDX-785 S4, IDX-1441: a Labs path opens the page that exists (Safety, and Diagnostics)', async () => {
     // No registered lab names a Settings path today, so the row says so itself.
     const base = fromFeature(LABS.features.find((f) => !f.retired && f.id !== CLI_BRIDGE.labId)!);
-    const client = labsHost([{ ...base, id: 'test.links', what: 'Moved to Settings > Trust and permissions > Answer for me. A note stays in Settings > About and updates > Diagnostics.' }]);
+    const client = labsHost([{ ...base, id: 'test.links', what: 'Moved to Settings > Safety > Answer for me. A note stays in Settings > Diagnostics.' }]);
     stop = startLabsFeed(client);
     const { user, store } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'labs' } });
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more); // the words with the links sit behind More
-    const trust = await screen.findByRole('button', { name: 'Settings > Trust and permissions' });
-    const diagnostics = screen.getAllByRole('button', { name: 'Settings > About and updates > Diagnostics' });
+    const trust = await screen.findByRole('button', { name: 'Settings > Safety' });
+    const diagnostics = screen.getAllByRole('button', { name: 'Settings > Diagnostics' });
     expect(diagnostics.length).toBeGreaterThan(0);
     expect(screen.queryByText(/Trust & permissions/)).toBeNull();
     expect(screen.queryByText(/Diagnostics > Supervisor/)).toBeNull();
@@ -77,8 +77,8 @@ describe('Settings ▸ Labs (IDX-708)', () => {
     store.setState({ settingsSection: 'labs' });
     await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
     for (const more of await screen.findAllByRole('button', { name: 'More' })) await user.click(more);
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Trust and permissions' }).length).toBeGreaterThan(0));
-    await user.click(screen.getAllByRole('button', { name: 'Settings > Trust and permissions' })[0]!);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Settings > Safety' }).length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole('button', { name: 'Settings > Safety' })[0]!);
     expect(store.getState().settingsSection).toBe('permissions');
     expect(trust).toBeTruthy();
   });

@@ -5,7 +5,7 @@ import type { LabFeature } from '@idx/protocol/config';
  * `LABS.features`, so no shipped build lists it; nothing reads it.
  */
 export const LAB_TEST_FIXTURE: LabFeature = {
-  id: 'test.fixture', name: 'Test switch', what: 'Used by the tests of Settings ▸ Labs; does nothing.',
+  id: 'test.fixture', name: 'Test switch', what: 'Used by the tests of Settings ▸ Data and about ▸ Labs; does nothing.',
   writes: 'Nothing.', since: '0.1.56', ships: 'off', limited: { kind: 'projects' },
 };
 export const LABS_TEST_ENV = 'IDX_TEST_LABS';

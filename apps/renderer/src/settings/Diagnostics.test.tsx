@@ -8,6 +8,7 @@ import { renderWithIdx } from '../test/render';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { ToastViewport } from '../ui';
+import { ReportProblem } from './LookExtras';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
@@ -35,7 +36,8 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   it('a missing Claude Code lists the places it looked in a fold, not in the notice', async () => {
     const tried = ['/Users/me/.local/bin/claude', '/opt/homebrew/bin/claude'];
     const client = host({ 'claude.check': () => ({ found: false, signedIn: null, tried, error: CLAUDE_CLI.notFoundMessage }) });
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client });
+    const { user } = renderWithIdx(<ReportProblem />, { ...diag, client });
+    await user.click(screen.getByTestId('report-versions')); // IDX-1680: Versions left Diagnostics for Data and about > Report a problem
     const fold = await screen.findByTestId('claude-checked-places');
     expect(fold).toHaveTextContent(CLAUDE_CLI.checkedHeading(2));
     expect(screen.queryByText(tried[0]!)).toBeNull(); // closed until asked for
@@ -45,8 +47,10 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   });
 
   it('shows versions, health, budgets with measured values, disk use and recent errors', async () => {
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ReportProblem /></>, { ...diag, client: host() });
     expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
+    await user.click(screen.getByTestId('report-versions')); // IDX-1680: versions and recent errors sit under Data and about > Report a problem
+    await user.click(screen.getByTestId('report-errors'));
     expect(await screen.findByText('2.1.295')).toBeInTheDocument(); // Claude Code version
     expect(screen.getByText('Not found')).toBeInTheDocument(); // Gemini CLI
     expect(screen.getByText('0.3.296')).toBeInTheDocument(); // SDK
@@ -105,13 +109,15 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
       const h = host();
       return createFakeHost({ ...h.handlers, 'gemini.check': () => ({ found: true, path: '/opt/homebrew/bin/gemini', version, auth: 'api-key', agyFound: false, tried: [] }) });
     };
-    const newer = renderWithIdx(<SettingsView />, { ...diag, client: withGemini('0.66.0') });
+    const newer = renderWithIdx(<ReportProblem />, { ...diag, client: withGemini('0.66.0') });
+    await newer.user.click(screen.getByTestId('report-versions'));
     const row = await screen.findByTestId('gemini-cli-version');
     expect(within(row).getByText('0.66.0')).toBeInTheDocument();
     expect(within(row).getByText('Newer than checked')).toBeInTheDocument();
     expect(screen.getByText(/Newer than the Gemini CLI versions \S+ was checked with \(up to \d+\.\d+\.\d+\)/)).toBeInTheDocument();
     newer.unmount();
-    renderWithIdx(<SettingsView />, { ...diag, client: withGemini(GEMINI_CLI.verified.max) });
+    const again = renderWithIdx(<ReportProblem />, { ...diag, client: withGemini(GEMINI_CLI.verified.max) });
+    await again.user.click(screen.getByTestId('report-versions'));
     const ok = await screen.findByTestId('gemini-cli-version');
     expect(within(ok).getByText(GEMINI_CLI.verified.max)).toBeInTheDocument();
     expect(within(ok).queryByText('Newer than checked')).toBeNull();
@@ -119,7 +125,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
 
   it('the process number sits behind the kit fold, not a raw details element, and the nav indents its Advanced entries', async () => {
     renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
-    await screen.findByText('2.1.295');
+    await screen.findByText('Restarts since launch');
     expect(document.querySelector('details')).toBeNull();
     const row = document.querySelector('[data-settings-section="Health"]')!;
     const fold = row.querySelector('[data-kit="fold"]');
@@ -128,16 +134,14 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     // the stop reason is on the description line itself, not behind Details
     expect(row.textContent).toContain('Last stopped');
     expect(row.textContent).toContain('SIGSEGV');
-    const nav = document.querySelector('[data-testid="settings-nav-updates"]')!;
-    expect(nav).toHaveAttribute('aria-current', 'true');
-    expect(nav.closest('[data-row]')?.className ?? '').not.toContain('ml-3');
+    expect(document.querySelector('[data-testid="settings-nav-updates"]')).toBeNull(); // IDX-1680: Diagnostics is not in the list
   });
 
   it('IDX-1419: Show logs opens the logs here, readable, and never hands the folder to Finder', async () => {
     const line = JSON.stringify({ ts: new Date().toISOString(), level: 'error', component: 'host', msg: 'Background service stopped (SIGSEGV)', pid: 11 });
     vi.mocked(pm().obs.readLog).mockImplementation(async (name: string) => ({ name, text: `${line}\nplain output line\n`, bytes: 2048, found: true, cut: false, files: ['host.jsonl', 'main.jsonl'] }));
     renderWithIdx(<SettingsView />, { ...diag, client: host() });
-    await screen.findByText('2.1.295');
+    await screen.findByText('Restarts since launch');
     const button = screen.getByTestId('diagnostics-show-logs');
     expect(button).toHaveTextContent('Show logs');
     act(() => { button.click(); });
@@ -158,7 +162,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
 
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
     renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
-    await screen.findByText('2.1.295');
+    await screen.findByText('Restarts since launch');
     for (const k of ['approvalAlwaysAsk', 'dailyRealCliCheck', 'supervisorOff', 'supervisorLimits', 'action:refreshLoginShell', 'action:rebuildIndexes']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
@@ -167,12 +171,12 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
     const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Agent processes', 'Supervisor', 'Approvals log', 'Real agent check', 'Versions', 'Recent errors', 'Mac permissions', 'Tools PATH', 'Rebuild indexes'];
+    const order = ['Health', 'Agent processes', 'Supervisor', 'Approvals log', 'Real agent check', 'Tools PATH', 'Rebuild indexes'];
     expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
     expect(screen.queryByText('Account usage')).toBeNull();
     expect(screen.queryByText('Your week')).toBeNull();
     expect(screen.queryByTestId('time-open')).toBeNull();
-    expect(screen.getByText('Background service version')).toBeInTheDocument();
+    expect(screen.queryByText('Background service version')).toBeNull(); // moved to Report a problem
   });
 
   it('IDX-1165: Refresh login shell calls shellEnv.refresh once and shows the new PATH', async () => {
@@ -189,7 +193,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   it('IDX-1165: Rebuild search indexes runs both rebuilds, and leaves an index that is off alone', async () => {
     const h = host();
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
-    await screen.findByText('2.1.295');
+    await screen.findByText('Restarts since launch');
     const row = document.querySelector('[data-setting-key="action:rebuildIndexes"]') as HTMLElement;
     await user.click(within(row).getByRole('button', { name: 'Rebuild' }));
     await waitFor(() => { expect(h.calls.filter((c) => c.method === 'search.rebuild')).toHaveLength(1); });
@@ -266,7 +270,8 @@ describe('renderer error capture (ticket 67)', () => {
     const base = await pm().obs.diagnostics();
     const errors = Array.from({ length: 300 }, (_, i) => ({ ...base.errors[0]!, id: `e${i}`, message: i === 123 ? 'Disk quota exceeded' : `Failure ${i}` }));
     vi.mocked(pm().obs.diagnostics).mockResolvedValue({ ...base, errors });
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
+    const { user } = renderWithIdx(<ReportProblem />, { ...diag, client: host() });
+    await user.click(screen.getByTestId('report-errors'));
     const list = await screen.findByRole('list', { name: 'Recent errors' });
     expect(within(list).getAllByRole('listitem').length).toBeLessThanOrEqual(OBSERVABILITY.errors.maxRecords);
     expect(within(list).getAllByRole('listitem').length).toBeLessThan(30);

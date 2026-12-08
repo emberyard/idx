@@ -1,6 +1,6 @@
 /**
  * IDX-539: frecency ("frequent + recent"). IDX remembers how often and how lately you open each project, chat, file and browser
- * page, on this Mac only, and (behind Settings ▸ Labs ▸ Frecency) uses it to order lists that already exist: ⌘K results, Go to
+ * page, on this Mac only, and (behind Settings ▸ Data and about ▸ Labs ▸ Frecency) uses it to order lists that already exist: ⌘K results, Go to
  * project, the New chat "In:" row. Ids, file paths and page addresses without query or fragment; never a title, prompt or content.
  * Off (the default) records nothing and changes no order; moving the switch Off never deletes what was saved (Forget does).
  * One new file (not config.ts) so parallel work does not collide. Browser-safe: no node built-ins.

@@ -11,7 +11,7 @@ import { normalizeProjectsTab, resolveSettingsTarget, SETTINGS_PAGE_IDS, SETTING
  * `actions.openSettings` reads it, so a call site that compiled before still lands on the right entry.
  */
 const EXPECTED: Record<SettingsTarget, unknown> = {
-  capabilities: { view: 'settings', section: 'capabilities' },
+  capabilities: { view: 'settings', section: 'profiles' },
   general: { view: 'settings', section: 'general' },
   notifications: { view: 'settings', section: 'notifications' },
   appearance: { view: 'settings', section: 'appearance' },

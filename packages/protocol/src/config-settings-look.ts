@@ -1,43 +1,36 @@
-import { CAPABILITIES_PAGE } from './config-default-on.js';
 import type { SettingsEntryId } from './config-settings-homes.js';
 
 /**
- * The Settings list a person sees. Stored pages keep their ids; this catalogue only names, orders and filters them.
- * Search words are not shown. Toolbox stays in the list on every flavour: the page holds the shared tools.
+ * The Settings list a person sees: 8 sections (IDX-1680). Stored pages keep their ids (saved ids, links and `SETTING_HOMES` use them); this catalogue
+ * only names, orders and groups them. A section draws its own stored page first, then the `also` pages under it (one body each). Search words are not shown.
+ * `diagnostics` is not in the list: it is a page of its own, opened from Help, the command palette and the places that link to it.
  */
-export type LookId =
-  | 'capabilities' | 'agents' | 'trust' | 'limits' | 'chats' | 'memory' | 'toolbox' | 'phone' | 'voice'
-  | 'notifications' | 'appearance' | 'privacy' | 'labs' | 'updates';
+export type LookId = 'agents' | 'safety' | 'chats' | 'notifications' | 'appearance' | 'tools' | 'phone' | 'data' | 'diagnostics';
+
+/** Facts that left a developer page for a section that people read (IDX-1680). */
+export type LookExtra = 'report' | 'macPermissions';
 
 export interface SettingsLookItem {
   id: LookId;
   label: string;
   /** The stored page this row opens. */
   section: SettingsEntryId;
-  /** Section titles to keep on `section`. Absent means the whole page. */
-  only?: readonly string[];
-  /** Section titles to leave off `section`. */
-  except?: readonly string[];
   /** More stored pages drawn under the same title. */
   also?: readonly SettingsEntryId[];
-  /**
-   * IDX-1327: the `also` pages sit behind one row each, named after the page, closed until asked for (a click, a search result or a link that
-   * names the page opens it in place). For a long page few people need: Diagnostics made About and updates nine screens tall.
-   */
-  alsoClosed?: boolean;
-  /** Hidden unless the app is the dev flavour. */
-  devOnly?: boolean;
+  /** The `also` pages that sit behind one row each, named after the page, closed until asked for (a click, a search result or a link that names the page opens it in place). */
+  closedPages?: readonly SettingsEntryId[];
+  /** Rows of the old "What it can do" page that have no control of their own (`CAPABILITIES` ids), drawn in one closed fold at the end. */
+  notes?: readonly string[];
+  /** Pieces that moved here from Diagnostics. */
+  extras?: readonly LookExtra[];
+  /** False: the page is not in the list (it opens from Help, ⌘K and links). */
+  listed?: boolean;
   words: string;
   icon: string;
 }
 
 /** IDX-1439: the safety page's name in the list and in copy that points at it. */
-export const TRUST_LABEL = 'Trust and permissions';
-
-const CHATS_SECTIONS = [
-  'New chats', 'Chats', 'Links and files', 'This Mac', 'After a restart',
-  'Terminals', 'Browser', 'Reply summary', 'Fine tuning', 'Sub-agent progress lines',
-] as const;
+export const TRUST_LABEL = 'Safety';
 
 export const SETTINGS_LOOK = {
   copy: {
@@ -46,27 +39,33 @@ export const SETTINGS_LOOK = {
     toolsLoading: 'Loading connected tools',
     envHelp: "Added to this profile's Claude process and the tools it starts. Applies to chats started after you save.",
     envHelpGemini: "Added to this profile's Gemini CLI and the tools it starts. Applies to chats started after you save.",
+    reportTitle: 'Report a problem',
+    reportButton: 'Report an issue\u2026',
+    versionsFold: 'Versions',
+    errorsFold: 'Recent errors',
+    reportHelp: 'Builds a report on this Mac. You see it before anything is saved; nothing is uploaded.',
+    reportLoading: 'Loading\u2026',
+    reportNotLoaded: 'Not loaded.',
+    show: 'Show',
+    hide: 'Hide',
+    macPermissionsFold: 'Mac permissions',
+    diagnosticsOpen: 'Diagnostics',
   },
   /** Rows that delete data, forget secrets, or let an agent act with money. */
   dangerKeys: ['mcpDangerous', 'action:removeAllData', 'action:resetSavedKeys', 'action:forgetCliMemory'] as const,
   /** Held groups that can spend money or cannot be undone. */
   dangerGroups: ['money', 'undo'] as const,
   items: [
-    { id: 'capabilities', label: CAPABILITIES_PAGE.label, section: 'capabilities', words: 'features on off what it can do switches tools', icon: CAPABILITIES_PAGE.icon },
-    { id: 'agents', label: 'Agents and accounts', section: 'profiles', words: 'accounts logins sign in claude gemini grok cursor kimi codex agents', icon: 'UserRound' },
-    // IDX-1439: the safety rows (how new chats start, approvals, Run without asking, held kinds, shell commands, always allowed) have their own page near the top.
-    { id: 'trust', label: TRUST_LABEL, section: 'permissions', words: 'trust approvals approve allow deny ask safety permission permissions run without asking held modes shell commands always allowed away', icon: 'ShieldCheck' },
-    { id: 'limits', label: 'Limits', section: 'notifications', words: 'spend money budget usage cap alerts dollars limits', icon: 'Gauge' },
-    { id: 'chats', label: 'Chats', section: 'general', only: CHATS_SECTIONS, words: 'new chats links files restart terminals browser general', icon: 'MessageSquare' },
-    { id: 'memory', label: 'Memory and instructions', section: 'rules', words: 'memory instructions rules lessons context', icon: 'ListChecks' },
-    { id: 'toolbox', label: 'Toolbox', section: 'connections', words: 'connections tools jira integrations mcp', icon: 'Plug' },
-    { id: 'phone', label: 'Phone', section: 'phone', words: 'mobile iphone remote pair', icon: 'Smartphone' },
-    { id: 'voice', label: 'Voice', section: 'general', only: ['Dictation'], words: 'dictation microphone speech talk voice', icon: 'Mic' },
-    { id: 'notifications', label: 'Notifications', section: 'notifications', except: ['Spend alerts'], words: 'alerts sound banner email watch phone', icon: 'Bell' },
+    { id: 'agents', label: 'Agents', section: 'profiles', notes: ['deepseek'], words: 'accounts logins sign in claude gemini grok cursor kimi codex agents add agent on off', icon: 'UserRound' },
+    // IDX-1439: the safety rows (how new chats start, approvals, Run without asking, held kinds, shell commands, always allowed) have their own section near the top.
+    { id: 'safety', label: TRUST_LABEL, section: 'permissions', extras: ['macPermissions'], words: 'trust approvals approve allow deny ask safety permission permissions run without asking held modes shell commands always allowed away mac permissions', icon: 'ShieldCheck' },
+    { id: 'chats', label: 'Chats', section: 'general', notes: ['try', 'schedule'], words: 'new chats links files restart terminals browser general voice dictation microphone speech usage limit carry on', icon: 'MessageSquare' },
+    { id: 'notifications', label: 'Notifications', section: 'notifications', words: 'alerts sound banner email watch phone spend money budget usage cap dollars limits', icon: 'Bell' },
     { id: 'appearance', label: 'Appearance', section: 'appearance', also: ['shortcuts'], words: 'look theme colours colors dark light display size zoom font keyboard shortcuts', icon: 'Palette' },
-    { id: 'privacy', label: 'Data and privacy', section: 'data', words: 'storage backups disk delete uninstall privacy archive', icon: 'HardDrive' },
-    { id: 'labs', label: 'Labs', section: 'labs', words: 'experiments beta features', icon: 'FlaskConical' },
-    { id: 'updates', label: 'About and updates', section: 'about', also: ['diagnostics'], alsoClosed: true, words: 'version updates licence notices diagnostics health logs', icon: 'Info' },
+    { id: 'tools', label: 'Tools and memory', section: 'connections', also: ['rules'], notes: ['workers', 'subagents'], words: 'connections tools jira integrations mcp toolbox memory instructions rules lessons context', icon: 'Plug' },
+    { id: 'phone', label: 'Phone', section: 'phone', words: 'mobile iphone remote pair voice notes', icon: 'Smartphone' },
+    { id: 'data', label: 'Data and about', section: 'data', also: ['about', 'labs'], closedPages: ['labs'], extras: ['report'], words: 'storage backups disk delete uninstall privacy archive version updates licence notices report problem labs experiments beta features', icon: 'HardDrive' },
+    { id: 'diagnostics', label: 'Diagnostics', section: 'diagnostics', listed: false, words: 'health logs errors debug versions running supervisor approvals log', icon: 'Activity' },
   ] satisfies readonly SettingsLookItem[],
 } as const;
 
@@ -77,20 +76,19 @@ export const SETTINGS_LOOK = {
  */
 export interface SettingsPageSpec { look: LookId; part?: string; words?: string }
 export const SETTINGS_PAGES: Readonly<Record<SettingsEntryId, SettingsPageSpec>> = {
-  capabilities: { look: 'capabilities' },
   general: { look: 'chats' },
   notifications: { look: 'notifications' },
   appearance: { look: 'appearance' },
   shortcuts: { look: 'appearance', part: 'Keyboard shortcuts', words: 'keys keyboard hotkeys keybindings shortcuts hints' },
   profiles: { look: 'agents' },
-  connections: { look: 'toolbox' },
+  connections: { look: 'tools' },
   phone: { look: 'phone' },
-  rules: { look: 'memory' },
-  permissions: { look: 'trust' },
-  data: { look: 'privacy' },
-  labs: { look: 'labs' },
-  diagnostics: { look: 'updates', part: 'Diagnostics', words: 'health logs errors debug versions' },
-  about: { look: 'updates' },
+  rules: { look: 'tools', part: 'Memory and instructions', words: 'memory instructions rules lessons context working rules shared instructions' },
+  permissions: { look: 'safety' },
+  data: { look: 'data' },
+  labs: { look: 'data', part: 'Labs', words: 'experiments beta features labs' },
+  diagnostics: { look: 'diagnostics' },
+  about: { look: 'data', part: 'About and updates', words: 'version updates licence notices about' },
 };
 
 const LOOK_LABELS: Readonly<Record<string, string>> = Object.fromEntries(SETTINGS_LOOK.items.map((item) => [item.id, item.label]));

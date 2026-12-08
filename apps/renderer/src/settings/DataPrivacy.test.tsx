@@ -17,7 +17,7 @@ const data = { state: { view: 'settings' as const, settingsSection: 'data' as co
 describe('Settings ▸ Data & privacy (IDX-51)', () => {
   it('lists every IDX location from main, with Show in Finder for the ones that exist, and the Keychain item', async () => {
     const { user } = renderWithIdx(ui, data);
-    expect(screen.getByRole('heading', { name: 'Data and privacy' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Data and about' })).toBeInTheDocument();
     expect(await screen.findByText('/Users/r/Library/Application Support/IDX')).toBeInTheDocument();
     expect(screen.getByText('/Users/r/Library/Caches/@idxdesktop-updater')).toBeInTheDocument();
     expect(screen.getByText('Not created')).toBeInTheDocument();

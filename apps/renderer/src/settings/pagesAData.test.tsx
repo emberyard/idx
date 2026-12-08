@@ -60,7 +60,7 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     });
   }
 
-  it('IDX-1440: Labs lists every Labs switch; a switch placed on another page sits under that page with a way there (Codex: Agents and accounts)', async () => {
+  it('IDX-1440: Labs lists every Labs switch; a switch placed on another page sits under that page with a way there (Codex: Agents)', async () => {
     const { store } = await page('labs');
     await waitFor(() => expect(document.querySelectorAll('[data-lab]').length).toBeGreaterThan(0));
     const rows = document.querySelectorAll('[data-lab]');
@@ -70,7 +70,7 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
     expect(screen.queryByText(LABS.copy.empty)).toBeNull();
     expect(labStaysInLabs('agents.codex')).toBe(false);
     expect(document.querySelector('[data-lab-home="profiles"] [data-lab="agents.codex"]')).not.toBeNull();
-    expect(screen.getByRole('region', { name: LABS.copy.placedSection('Agents and accounts') })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: LABS.copy.placedSection('Agents') })).toBeInTheDocument();
     expect(screen.getAllByText(LABS.copy.limitedNote)).toHaveLength(1);
     const groups = [...document.querySelectorAll('[data-lab-home]')].map((g) => g.getAttribute('data-lab-home'));
     expect(groups.indexOf('profiles')).toBeLessThan(groups.indexOf('data'));
@@ -81,7 +81,7 @@ describe('IDX-1165 L1: Data, Labs, About', () => {
       const on = (li as HTMLElement).getAttribute('data-lab-state') !== 'off';
       expect(within(li as HTMLElement).queryByRole('button', { name: 'Limited to…' }) !== null).toBe(on);
     }
-    await act(async () => { screen.getByRole('button', { name: LABS.copy.openPage('Agents and accounts') }).click(); });
+    await act(async () => { screen.getByRole('button', { name: LABS.copy.openPage('Agents') }).click(); });
     expect(store.getState().settingsSection).toBe('profiles');
   });
 

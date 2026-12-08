@@ -80,7 +80,7 @@ export class LayeredDefaultsService {
   set(projectId: string | undefined, id: string, text: string | null): LayeredDefaultsState {
     const item = this.known(id);
     const rid = ruleIdOf(id);
-    if (!rid && !this.on(projectId)) throw new Error('Turn on Settings > Labs > Layered defaults to change this item.');
+    if (!rid && !this.on(projectId)) throw new Error('Turn on Settings > Data and about > Labs > Layered defaults to change this item.');
     const next = text === null ? undefined : usableText(text);
     const value = next === undefined || next === item.text ? undefined : next;
     const s = this.deps.settings.get();

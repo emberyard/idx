@@ -37,18 +37,17 @@ describe('Settings', () => {
     await user.click(screen.getByRole('button', { name: 'Back to chats' }));
     expect(store.getState().view).toBe('chat');
   });
-  it('ticket 1327: Diagnostics is one closed row under About and updates; a click or a link to it opens it in place', async () => {
+  it('ticket 1327, IDX-1680: Labs is one closed row under Data and about; a click or a link to it opens it in place', async () => {
     const { user, unmount } = renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'about' } });
-    const toggle = () => document.querySelector('[data-also-toggle="diagnostics"]') as HTMLElement;
+    const toggle = () => document.querySelector('[data-also-toggle="labs"]') as HTMLElement;
     expect(toggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle()).toHaveTextContent('Diagnostics');
-    expect(document.querySelector('[data-settings-section="Health"]')).toBeNull();
+    expect(toggle()).toHaveTextContent('Labs');
+    expect(document.querySelector('[data-also-toggle="diagnostics"]')).toBeNull(); // Diagnostics left the list
     expect(document.querySelector('[data-settings-section="Version and updates"]')).not.toBeNull();
     await user.click(toggle());
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
-    expect(document.querySelector('[data-settings-section="Health"]')).not.toBeNull();
     unmount();
-    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'diagnostics' } });
+    renderWithIdx(ui, { state: { view: 'settings', settingsSection: 'labs' } });
     expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   });
   it('IDX-498: Shortcuts lists the muted hints and "Remind me again" undoes one', async () => {
@@ -110,7 +109,7 @@ describe('Settings', () => {
   });
   it('IDX-786 S1: new chats start in one control, with no second mode switch or dropdown', async () => {
     const { user } = renderWithIdx(ui, { state: { view: 'settings' } });
-    await user.click(screen.getByRole('button', { name: 'Trust and permissions' }));
+    await user.click(screen.getByRole('button', { name: 'Safety' }));
     expect(screen.queryByRole('switch', { name: 'Start new chats in the mode I used last' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Default permission mode/ })).toBeNull();
     const group = screen.getByRole('tablist', { name: 'Trust level' });
@@ -195,7 +194,7 @@ describe('Settings', () => {
         : { id: p.id, state: 'signed-in', detail: 'Claude Max', checkedAt: 1 }),
     });
     const { user } = renderWithIdx(ui, { client, state: { view: 'settings', settingsSection: 'profiles' } });
-    expect(await screen.findByRole('heading', { name: 'Agents and accounts' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agents' })).toBeInTheDocument();
     const bedrock = await screen.findByText('Bedrock', { selector: '[data-testid="account-name"]' }); // the at-a-glance strip names it too
     const row = bedrock.closest('[data-account]') as HTMLElement;
     expect(within(row).getByText('Metered')).toBeInTheDocument();

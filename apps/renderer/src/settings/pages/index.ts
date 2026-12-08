@@ -3,7 +3,6 @@ import type { SettingsSection } from '../../store/store';
 import { About } from './about';
 import { Accounts } from './accounts';
 import { Appearance } from './appearance';
-import { Capabilities } from './capabilities';
 import { Connections } from './connections';
 import { Data } from './data';
 import { Diagnostics } from './diagnostics';
@@ -17,6 +16,6 @@ import { Trust } from './trust';
 
 /** Settings pages: the capability list, 10 entries, and the 3 of Advanced. One body each. */
 export const PAGES: Readonly<Record<SettingsSection, ComponentType>> = {
-  capabilities: Capabilities, general: General, notifications: Notifications, appearance: Appearance, shortcuts: Keyboard, profiles: Accounts, connections: Connections, phone: Phone,
+  general: General, notifications: Notifications, appearance: Appearance, shortcuts: Keyboard, profiles: Accounts, connections: Connections, phone: Phone,
   rules: Rules, permissions: Trust, data: Data, labs: Labs, diagnostics: Diagnostics, about: About,
 };

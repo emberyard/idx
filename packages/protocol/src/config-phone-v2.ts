@@ -135,7 +135,7 @@ export const PHONE_V2 = {
       /** A day count that is not one of the chips above. */
       days: (n: number) => `${n} days`,
       scope: 'Chats and projects match by name. Messages match by their text.',
-      indexOff: 'Message search is off on the Mac (Settings ▸ Data and privacy). Chats and projects still work.',
+      indexOff: 'Message search is off on the Mac (Settings ▸ Data and about). Chats and projects still work.',
       indexBuilding: 'The Mac is still building its message index. Message results may be incomplete.',
       failed: 'Message search did not answer. Chats and projects still work.',
       chatsCount: (n: number) => `Chats · ${n}`, messagesCount: (n: number) => `Messages · ${n}`, projectsCount: (n: number) => `Projects · ${n}`,

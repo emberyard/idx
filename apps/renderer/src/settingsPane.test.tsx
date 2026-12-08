@@ -19,7 +19,7 @@ describe('settings, projects, usage copy', () => {
     expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'content');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
     expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Agents and accounts' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Agents' })).toBeInTheDocument();
     expect(screen.queryByText(/The CLI a new chat/)).toBeNull();
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
   });
@@ -33,7 +33,7 @@ describe('settings, projects, usage copy', () => {
   it('plain words for the assistant choice, labs, and a shortened folder', () => {
     const home = SETTING_HOMES.newChatCli;
     expect(home && home.kind === 'setting' ? home.help : '').toMatch(/The agent a new chat starts on/);
-    expect(pageLabel('profiles')).toBe('Agents and accounts');
+    expect(pageLabel('profiles')).toBe('Agents');
     expect(SMART_TITLES.copy.gemini).toBe('Fast online model (Google)');
     expect(LABS.copy.keepsData).toBe('Turning it off keeps what it made.');
     expect(folderShown('/private/tmp/idx-lab/repo')).toBe('/tmp/idx-lab/repo');
