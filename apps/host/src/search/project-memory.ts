@@ -87,8 +87,9 @@ export class ProjectMemory {
     const from = typeof a.from === 'number' ? a.from : 0;
     const count = typeof a.count === 'number' ? a.count : M.readTurns;
     const maxChars = typeof a.maxChars === 'number' ? a.maxChars : M.readMaxChars;
-    const messages = this.d.db.prepare(`SELECT role, ts, parts FROM messages WHERE session_id = ? AND parent_tool_use_id IS NULL AND role IN ('user', 'assistant') ORDER BY ts`).all(chatId) as Array<{ role: string; ts: number; parts: string }>;
-    const slice = messages.slice(from, from + count);
+    // IDX-1679: only the asked window of turns is read (LIMIT/OFFSET), never every row of a huge chat.
+    const slice = this.d.db.prepare(`SELECT role, ts, parts FROM messages WHERE session_id = ? AND parent_tool_use_id IS NULL AND role IN ('user', 'assistant') ORDER BY ts, rowid LIMIT ? OFFSET ?`)
+      .all(chatId, Math.max(0, Math.floor(count)), Math.max(0, Math.floor(from))) as Array<{ role: string; ts: number; parts: string }>;
     let used = 0;
     const turns: Data[] = [];
     for (let i = 0; i < slice.length; i++) {

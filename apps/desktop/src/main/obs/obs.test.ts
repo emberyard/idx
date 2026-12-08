@@ -57,6 +57,23 @@ describe('MainObservability capture paths', () => {
     expect(obs.diagnostics().errors[0]).toMatchObject({ component: 'renderer.x', context: { windowId: 'w1' } });
   });
 
+  it('IDX-1679: a window error also leaves one line in logs/main.jsonl, once per distinct error per minute, without chat text', () => {
+    let t = 0;
+    const { obs, dataDir } = setup(() => t);
+    const e = { component: 'The transcript', kind: 'boundary', message: `render failed at ${HOME}/x`, stack: `Error: render failed\n    at ${HOME}/y.tsx:1:1` };
+    for (let i = 0; i < 20; i++) obs.rendererError('w1', e, false);
+    const lines = readFileSync(join(dataDir, 'logs', OBSERVABILITY.log.mainFile), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>);
+    const mine = lines.filter((l) => l.component === 'renderer');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ level: 'error' });
+    expect(String(mine[0]!.msg)).toContain('The transcript');
+    expect(JSON.stringify(mine[0])).not.toContain(HOME);
+    t += 61_000;
+    obs.rendererError('w1', e, false);
+    const again = readFileSync(join(dataDir, 'logs', OBSERVABILITY.log.mainFile), 'utf8').trim().split('\n').filter((l) => l.includes('"renderer"'));
+    expect(again).toHaveLength(2);
+  });
+
   it('records each new crash dump once and keeps at most maxDumps', () => {
     const { obs } = setup();
     mkdirSync(join(obs.crashDir, 'completed'), { recursive: true });
