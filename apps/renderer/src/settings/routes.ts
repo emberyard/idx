@@ -29,7 +29,7 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   rules: { view: 'settings', section: 'rules' },
   permissions: { view: 'settings', section: 'permissions' },
   data: { view: 'settings', section: 'data' },
-  // IDX-1680: the Labs page is gone; its switches sit in a Beta fold on the page each belongs to. The id opens Chats at the first Beta fold.
+  // Ticket 1680: the Labs page is gone; its switches sit in a Beta fold on the page each belongs to. The id opens Chats at the first Beta fold.
   labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } },
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
