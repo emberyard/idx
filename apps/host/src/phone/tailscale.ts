@@ -6,8 +6,15 @@ import type { PhoneTailscale } from '@idx/protocol/schemas';
 /** Runs a read-only CLI command; resolves to stdout, or null on any failure or timeout. */
 export type ReadOnlyRun = (file: string, args: readonly string[], timeoutMs: number) => Promise<string | null>;
 
+/**
+ * IDX-1689: the Mac app's own binary (`Tailscale.app/Contents/MacOS/Tailscale`) acts as the CLI only when it sees a terminal
+ * setting (`TERM`) or `TAILSCALE_BE_CLI=1`. The host has neither, so the binary tried to start a second GUI ("Another instance is
+ * already running"), every probe read as not running, the pairing QR fell back to home Wi-Fi and Serve requests got 403.
+ */
+export const tailscaleCliEnv = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...base, TAILSCALE_BE_CLI: '1' });
+
 export const runReadOnly: ReadOnlyRun = (file, args, timeoutMs) => new Promise((resolve) => {
-  execFile(file, [...args], { timeout: timeoutMs, maxBuffer: PHONE_REMOTE.tailscale.maxOutputBytes }, (err, stdout) => resolve(err ? null : stdout));
+  execFile(file, [...args], { timeout: timeoutMs, maxBuffer: PHONE_REMOTE.tailscale.maxOutputBytes, env: tailscaleCliEnv(process.env) }, (err, stdout) => resolve(err ? null : stdout));
 });
 
 const parse = (text: string | null): Record<string, unknown> | null => {
