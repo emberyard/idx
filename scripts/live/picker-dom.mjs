@@ -1,8 +1,8 @@
 // Ticket 1573: the account is its own control and the model picker is one list grouped by agent. What the suites read:
 //   - the model tray, `[data-model-tray]`: a listbox of groups (Starred, then one group per agent with its mark, then "On this Mac");
 //     a model row's DOM id ends in `-opt-<accountId>:<model>`, the chat's current row carries the "In use" check; an agent that is not set up
-//     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (beside the
-//     list, or under it in a narrow window) for the highlighted model, and only models that take effort have them;
+//     says so in `[data-not-ready-agent=<agent>]` ("Cursor: Not set up"); the effort levels are `[data-effort-panel] [role=radio]` (one line under the
+//     list) for the highlighted model, and only models that take effort have them;
 //   - the account control, `[data-account-chip]` (aria-label "Account: <name>, <left>"), only when the agent has several accounts; its menu
 //     `[data-account-menu]` has one `[data-account-row=<id>]` (role radio in a radiogroup, aria-checked = in use, `[data-account-left]` its words)
 //     per account, grouped by agent.
@@ -138,7 +138,8 @@ export function pickInTray(re, account) {
  */
 export function effortRow() {
   const row = document.querySelector('[data-model-tray] [data-effort-panel]');
-  if (!row) return null;
+  // IDX-1657: a model with no effort draws no row at all (no empty pane): the open tray then reads as `none`.
+  if (!row) return document.querySelector('[data-model-tray]') ? { none: true, levels: [], current: null, canReset: false } : null;
   const text = (e) => String(e?.innerText ?? e?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const radios = [...row.querySelectorAll('[role=radio]')];
   return {
