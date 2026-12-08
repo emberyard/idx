@@ -3,7 +3,8 @@ import { relTime } from '@idx/phone-core';
 import { DANGER_DIALOGS, GLOSSARY, PHONE_REMOTE, MODE_BARS, permissionModeDescription, permissionModeInfo, phoneStartMode, type PermissionModeId } from '@idx/protocol/config';
 import type { Session } from '@idx/protocol/schemas';
 import type { Snooze } from '@idx/protocol/schemas';
-import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, SNOOZE, type AgentChoice } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, CHAT_IDENTITY, CLI_MARK, MODELS, PROVIDER_MARK_COPY, SNOOZE, type AgentChoice } from '@idx/protocol/config';
+import { resolveProviderMark } from '@idx/protocol/provider-marks';
 import { BRAND_COLOUR, BRAND_DOMINANT, BRAND_ICONS, brandColourMarkup, type BrandIconId } from '@idx/protocol/brand-icons';
 import { contrast, paint, parseColor, type ThemeName } from '@idx/tokens';
 import { compactModelName } from '@idx/protocol/model-search';
@@ -169,11 +170,14 @@ export function SnoozedList({ items, hrefOf: hrefFor }: { items: ReadonlyArray<{
   );
 }
 
+const PHONE_MARKED: ReadonlySet<string> = new Set(['claude', 'codex', 'gemini', 'grok', 'cursor', 'kimi', 'opencode', 'dsh']);
+
 /** IDX-712: the CLI a chat runs on (a Gemini-family chat on an Antigravity account is Antigravity), as the desktop's `agentOfSession`. */
 export function agentOf(session: Pick<Session, 'kind' | 'profileId'>, profiles: ReadonlyArray<{ id: string; kind?: string | undefined }>): AgentChoice | null {
-  if (session.kind !== 'claude' && session.kind !== 'gemini' && session.kind !== 'grok' && session.kind !== 'cursor') return null;
+  // IDX-1674: every CLI with a bundled company mark (Codex, Kimi, OpenCode and DeepSeek showed their raw name here before).
+  if (!PHONE_MARKED.has(session.kind)) return null;
   const kind = profiles.find((p) => p.id === session.profileId)?.kind;
-  return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : session.kind;
+  return session.kind === 'gemini' && kind !== undefined && ACCOUNT_KIND_INFO[kind as keyof typeof ACCOUNT_KIND_INFO]?.agent === 'antigravity' ? 'antigravity' : (session.kind as AgentChoice);
 }
 
 /** Ticket 1190: colour is the desktop default. A vendor fill that misses 3:1 on the window stays ink. */
@@ -284,6 +288,17 @@ export function CliMark({ session }: { session: Pick<Session, 'kind' | 'profileI
   if (!agent || agent === 'acp') return <span>{session.kind}</span>;
   const label = CLI_MARK.copy.label(CLI_MARK.products[agent]);
   return <span className="cli-mark" data-cli-mark={agent} role="img" aria-label={label} title={label}><BrandIcon id={agent} /></span>;
+}
+
+/**
+ * IDX-1674: the company behind a chat's model, drawn before the model's name on the agents that offer other companies' models (OpenCode, Cursor).
+ * Same resolver and words as the desktop (`PROVIDER_MARK_COPY`); a model nobody can name draws the neutral mark. Nothing on a chat whose own mark already names the company.
+ */
+export function ModelMark({ session }: { session: Pick<Session, 'kind' | 'model'> }) {
+  if (!PROVIDER_MARK_COPY.multiCompanyAgents.includes(session.kind) || !session.model) return null;
+  const r = resolveProviderMark({ model: session.model });
+  const label = PROVIDER_MARK_COPY.label(r.company, shortModel(session.model));
+  return <span className="cli-mark" data-provider-mark={r.known ? r.mark : 'generic'} role="img" aria-label={label} title={label}><BrandIcon id={r.mark} /></span>;
 }
 
 /** IDX-712: the CLI's product name for a header line ("Claude Code"). */

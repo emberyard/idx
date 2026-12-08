@@ -123,7 +123,7 @@ describe('IDX-1347 review attacks (rounds 1 and 2) now fail', { timeout: 120_000
     clients.push(desk);
     await desk.ready;
     const port = await freePort();
-    await desk.call('phone.configure', { enabled: true, lan: true, port });
+    await desk.call('phone.configure', { enabled: true, lan: true, plainHome: true, port });
     const project = await desk.call('project.createSandbox', { name: 'Adv' });
     const chat = await desk.call('session.create', { projectId: project.id, kind: 'claude', title: 'adv chat' });
     const origin = `http://${ADDR}:${port}`;

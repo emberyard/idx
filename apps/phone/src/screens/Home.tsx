@@ -16,7 +16,7 @@ import { Icon } from '../parts/icons';
 import { PrChip } from '../parts/PrChip';
 import { useAttentionLoad, useNeedsFacts } from '../attention';
 import { usePr } from '../ship';
-import { CliMark, Section, SnoozedList, shortModel, when } from '../parts/ui';
+import { CliMark, ModelMark, Section, SnoozedList, shortModel, when } from '../parts/ui';
 import { Badge, Button, ButtonLink, EmptyAction, EmptyBlock, EmptyState, Loader, RowFlag, RowLead, RowLink, RowMain, RowMeta, RowPr, RowSub, RowSummaryText, RowTitle, SearchField, Skeleton as SkeletonRows } from '../kit';
 import { PHONE_WORDS } from '@idx/protocol/config-phone-words';
 import { useV2 } from '../v2';
@@ -86,7 +86,7 @@ function SearchResults({ query, now }: { query: string; now: number }) {
             {hit.chats.slice(0, 50).map((c) => (
               <li key={c.id}><RowLink size="lg" href={hrefOf({ name: 'chat', id: c.id })}>
                 <RowMain><RowTitle dir="auto">{c.title || GLOSSARY.newChat}</RowTitle>
-                  <RowMeta><CliMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></RowMeta></RowMain>
+                  <RowMeta><CliMark session={c} /><ModelMark session={c} />{shortModel(c.model) ? <span>{shortModel(c.model)}</span> : null}<span className="shrink">{projects.find((p) => p.id === c.projectId && !p.quick)?.name ?? GLOSSARY.chats}</span><span>{when(c.lastEventAt, now)}</span></RowMeta></RowMain>
                 <Icon name="chevron" className="chev" /></RowLink></li>
             ))}
           </ul>
@@ -228,6 +228,7 @@ export function Home() {
                       <RowMeta>
                         <MacRowTag session={session} />
                         <CliMark session={session} />
+                        <ModelMark session={session} />
                         {shortModel(session.model) ? <span>{shortModel(session.model)}</span> : null}
                         {projectName(project) ? <span className="shrink">{projectName(project)}</span> : null}
                         <span>{when(session.lastEventAt, now)}</span>
