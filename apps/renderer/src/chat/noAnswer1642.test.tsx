@@ -8,12 +8,12 @@ import { renderWithIdx } from '../test/render';
 import { NoAnswerCard } from './NoAnswerCard';
 import { noAnswerOf } from './noAnswer';
 
-// IDX-1642: a message that gets no output never looks fine. Real shape from the owner's chats: a user row followed only by usage and context rows.
+// ticket 1642: a message that gets no output never looks fine. Real shape from the owner's chats: a user row followed only by usage and context rows.
 const m = (id: string, role: Message['role'], parts: Message['parts'], ts: number): Message => ({ id, sessionId: 's1', role, parts, ts } as Message);
 const user = (text: string, ts = 1000) => m('u1', 'user', [{ type: 'text', text }], ts);
 const usage = m('x1', 'system', [{ type: 'usage', inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 } as never], 1100);
 
-describe('IDX-1642 noAnswerOf', () => {
+describe('ticket 1642 noAnswerOf', () => {
   it('a turn that ended with only usage rows is "ended" after the grace time', () => {
     expect(noAnswerOf([user('hello'), usage], 'idle', 1000 + NO_ANSWER.endedGraceMs + 1)?.kind).toBe('ended');
     expect(noAnswerOf([user('hello'), usage], 'idle', 1000 + 100)).toBeNull();
@@ -32,7 +32,7 @@ describe('IDX-1642 noAnswerOf', () => {
   });
 });
 
-describe('IDX-1642 the card', () => {
+describe('ticket 1642 the card', () => {
   const state = (status: 'idle' | 'working', messages: Message[]) => ({
     activeProjectId: 'p1', activeSessionByProject: { p1: 's1' },
     projects: { p1: makeProject({ id: 'p1', kind: 'repo' }) },

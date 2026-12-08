@@ -6,7 +6,7 @@ export type NoAnswer = { promptId: string; kind: 'ended' | 'silent'; since: numb
 const textOf = (m: Message): string => m.parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n').trim();
 
 /**
- * IDX-1642: the last message the person sent has no CLI output after it. Output = any assistant or tool row, or a helper (task) line.
+ * ticket 1642: the last message the person sent has no CLI output after it. Output = any assistant or tool row, or a helper (task) line.
  * Not silence: a slash command, a stop or restart marker after the message, a message still held in a queue (it is answered later).
  * `status` is the chat's own status; `now` is the window clock. Pure: tested without a window.
  */
@@ -32,6 +32,6 @@ export function noAnswerOf(messages: readonly Message[], status: string, now: nu
   }
   const since = now - prompt.ts;
   if (status === 'working') return since >= NO_ANSWER.silentMs ? { promptId: prompt.id, kind: 'silent', since } : null;
-  if (status === 'needs_you' || status === 'error') return null;
+  if (status !== 'idle' && status !== 'done') return null; // waiting on the person or stopped with an error: those have their own cards
   return since >= NO_ANSWER.endedGraceMs ? { promptId: prompt.id, kind: 'ended', since } : null;
 }

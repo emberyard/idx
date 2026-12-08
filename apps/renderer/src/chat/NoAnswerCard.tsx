@@ -8,7 +8,7 @@ import { Button, StatusGlyph, Tooltip } from '../ui';
 import { noAnswerOf } from './noAnswer';
 
 /**
- * IDX-1642: the last message got no output from the CLI (it ended with nothing, or the agent is silent past `NO_ANSWER.silentMs`).
+ * ticket 1642: the last message got no output from the CLI (it ended with nothing, or the agent is silent past `NO_ANSWER.silentMs`).
  * One plain line with Retry, at the end of the chat, never a silent gap. Retry stops a still-running turn first, then sends the message again.
  */
 export function NoAnswerCard({ sessionId }: { sessionId: string }) {
