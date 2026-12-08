@@ -25,6 +25,7 @@ export function NightlySection() {
     : s.phase === 'ready' ? W.ready
     : s.phase === 'upToDate' ? W.upToDate
     : s.phase === 'unreachable' ? W.unreachable
+    : s.phase === 'needsBuild' ? W.needsBuild
     : s.phase === 'notPaired' ? W.notPaired
     : s.phase === 'refused' ? W.refused(s.refusedProtocol ?? 0, macVersion ?? '?')
     : '';
@@ -48,7 +49,7 @@ export function NightlySection() {
           </Row>
         ) : null}
       </Grouped>
-      {status ? note(status, 'nightly-status', s.phase === 'refused' || s.phase === 'unreachable') : null}
+      {status ? note(status, 'nightly-status', s.phase === 'refused' || s.phase === 'unreachable' || s.phase === 'needsBuild') : null}
       {s.rolledBackFrom ? note(W.rolledBack(run.short), 'nightly-rolled-back', true) : null}
       {changes.length > 0 ? (
         <View style={foot} testID="nightly-changes">

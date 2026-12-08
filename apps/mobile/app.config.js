@@ -71,6 +71,10 @@ module.exports = ({ config }) => {
         codeSigningMetadata: { keyid: NIGHTLY.keyId, alg: NIGHTLY.alg },
         // Declared so the app may set it at run time (setUpdateRequestHeadersOverride only replaces declared headers).
         requestHeaders: { [NIGHTLY.keyHeader]: 'unpaired' },
+        // IDX-1682: lets the app point updates at the Mac's Tailscale address at run time (Updates.setUpdateURLAndRequestHeadersOverride).
+        // Cost: with an override set, the app cannot roll back to the bundle built into it; Nightly is a dev app and the override
+        // is used only away from home. A build without this cannot update away from home.
+        disableAntiBrickingMeasures: true,
       }
     : { enabled: false };
   const out = {

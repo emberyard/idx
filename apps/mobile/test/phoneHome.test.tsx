@@ -78,6 +78,15 @@ describe('Inbox as the app root', () => {
     expect(screen.getByTestId('mac-card-offline')).toBeTruthy();
   });
 
+  it('offline with a Tailscale address, the card asks if Tailscale is on and the Mac awake (IDX-1682)', async () => {
+    const base = useApp.getState().hosts?.[0];
+    useApp.setState({ conn: 'offline', hosts: [{ ...(base ?? { deviceId: 'd', token: 'a'.repeat(64), label: 'Mac', pairedAt: 1 }), origin: 'https://mac.tail1.ts.net' }] });
+    await render(wrap(<InboxV2 />));
+    expect(screen.getByTestId('mac-asleep')).toHaveTextContent(PHONE_NATIVE.mac.awayUnreachable);
+    await act(async () => { useApp.setState({ hosts: [{ ...useApp.getState().hosts![0]!, origin: 'http://mac.local:47625' }] }); });
+    expect(screen.getByTestId('mac-asleep')).toHaveTextContent(PHONE_NATIVE.mac.asleep);
+  });
+
   it('a waiting request is answered on its row: Deny sends a deny without opening the chat', async () => {
     const calls: Array<[string, unknown]> = [];
     const waitingFor = (id: string) => (id === 'new' ? [perm('pn', 'new')] : id === 'old' ? [perm('po', 'old')] : []);
