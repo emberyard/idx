@@ -422,6 +422,17 @@ export async function laterFromInbox(c: Connection, sessionId: string): Promise<
   }
 }
 
+/** IDX-1592: Wake now on a put-away chat (the web phone's Wake). The Mac answers with the new list; an older answer just drops the chat from the local list. */
+export async function wakeFromInbox(c: Connection, sessionId: string): Promise<boolean> {
+  try {
+    const items = await c.call('snooze.wake', { sessionId });
+    useApp.setState((s) => ({ snoozes: Array.isArray(items) ? items : s.snoozes.filter((z) => z.sessionId !== sessionId) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The oldest waiting request of each given chat (for the risk chip). A chat that fails to answer is left without one ("Checking…"). */
 export async function loadWaiting(c: Connection, ids: readonly string[]): Promise<void> {
   const wave = phoneLoadWave;
