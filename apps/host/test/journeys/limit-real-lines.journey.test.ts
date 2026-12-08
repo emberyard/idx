@@ -22,7 +22,7 @@ describe('IDX-1635 journey: every real limit sentence, through the host', () => 
     it(`${l.id}: one limit notice; a one-model cap names the model and never moves the chat to another account`, async () => {
       LIMIT_SIM_LINES[`claude real ${l.id}`] = { text: l.text, spoken: true };
       const box: { steps: LimitStep[] } = { steps: [] };
-      const env = makeSessionEnv({ autoReply: true, labs: { allows: () => true }, wireLimit: true, limitSettings: () => ({ limitContinueMode: 'auto', limitFallbackByProject: { [env.projectId]: box.steps } }) });
+      const env = makeSessionEnv({ autoReply: true, labs: { allows: (id: string) => id !== 'files.turn-snapshots' }, wireLimit: true, limitSettings: () => ({ limitContinueMode: 'auto', limitFallbackByProject: { [env.projectId]: box.steps } }) });
       envs.push(env);
       const work = await env.profiles.create('claude-subscription', 'Work');
       box.steps = [{ kind: 'account', profileId: work.id }];
