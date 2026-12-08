@@ -395,7 +395,7 @@ export class PhoneService {
       ...(this.deps.desktopEnabled ? { desktopEnabled: this.deps.desktopEnabled } : {}),
       ...(this.nightlyDir ? { nightly: this.nightlyUpdates(this.nightlyDir) } : {}),
       stepUpMacId: () => this.store.stepUpMacId(),
-      plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome !== false; },
+      plainHome: () => { const c = this.store.config(); return c.lan && c.plainHome === true; },
       onPairRefused: (reason) => this.noteRefusal(reason),
       onCodeExposed: () => { this.dropCode(); this.codeEndedAt = this.deps.now(); this.changed(); },
       // IDX-1356: the sealed listener and advert, on every network, only where the owner already let phones on his Wi-Fi in, paired one
@@ -517,7 +517,7 @@ export class PhoneService {
     const listening = this.gateway ? (cfg.lan ? 'lan' : 'loopback') : 'off';
     const tailscale = await this.tailscale(port, fresh);
     // IDX-1365: a plain (unsealed) pairing has no way in with unencrypted home Wi-Fi off and no Tailscale or away address.
-    const plainBlocked = !(cfg.lan && cfg.plainHome !== false) && !tailscale.running && !this.awayOrigin();
+    const plainBlocked = !(cfg.lan && cfg.plainHome === true) && !tailscale.running && !this.awayOrigin();
     const refusal = this.refusal && this.deps.now() - this.refusal.at < PAIR_REFUSAL_SHOWN_MS ? this.refusal : null;
     return {
       enabled: cfg.enabled,
@@ -532,8 +532,8 @@ export class PhoneService {
       ...(this.gateway?.sealedPort != null ? { sealedPort: this.gateway.sealedPort, sealedUrls: this.lan().map((ip) => `http://${ip}:${this.gateway!.sealedPort}`) } : {}),
       ...(this.gateway && this.gateway.port !== cfg.port ? { wantedPort: cfg.port } : {}),
       bypassFromPhone: cfg.bypassFromPhone !== false,
-      plainHome: cfg.plainHome !== false,
-      unencryptedHome: cfg.lan && cfg.plainHome !== false,
+      plainHome: cfg.plainHome === true,
+      unencryptedHome: cfg.lan && cfg.plainHome === true,
       findOn: findOnFor(cfg, this.store.enabledChosen()),
       findPair: cfg.findPair === true,
       tailscale,
@@ -614,7 +614,7 @@ export class PhoneService {
     // The advert says whether a new phone may pair by finding (the phone picks Connect or Scan the QR code from it).
     if (!restart && (before.findPair === true) !== (next.findPair === true) && this.advertName) { this.deps.advertiser?.stop(); this.advertName = null; this.startAdvert(); }
     // IDX-1347: plain home Wi-Fi turned off: unsealed home Wi-Fi sockets that are open now end at once.
-    if (before.plainHome !== false && next.plainHome === false) this.gateway?.dropPlainHome();
+    if (before.plainHome === true && next.plainHome !== true) this.gateway?.dropPlainHome();
     const s = await this.status(true);
     this.deps.broadcast('phone.changed', s);
     return s;

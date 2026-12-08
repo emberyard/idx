@@ -53,13 +53,35 @@ describe('IDX-1362 migration (the stored phone settings)', () => {
     const c = s.config();
     expect(c).toMatchObject({ enabled: true, lan: false, port: 47624 });
     expect(c.plainHome).toBeUndefined();
-    expect(c.lan && c.plainHome !== false).toBe(false); // "Allow unencrypted home Wi-Fi" stays off
+    expect(c.lan && c.plainHome === true).toBe(false); // "Allow unencrypted home Wi-Fi" stays off
     expect(findOnFor(c, s.enabledChosen())).toBe(true);
     expect(s.enabledChosen()).toBe(false);
     // Changing something else never writes the owner's choice for him: still following the default.
     s.setConfig({ bypassFromPhone: false });
     expect(s.enabledChosen()).toBe(false);
     expect(s.config().enabled).toBe(true);
+  });
+
+  it('IDX-1675: turning home Wi-Fi on does not turn plain http on; the plain switch is its own, off by default', () => {
+    const s = new PhoneStore(db(), 47624, null, true);
+    s.setConfig({ lan: true });
+    expect(s.config()).toMatchObject({ lan: true, plainHome: false });
+    s.setConfig({ plainHome: true });
+    expect(s.config().plainHome).toBe(true);
+    s.setConfig({ lan: false }); s.setConfig({ lan: true });
+    expect(s.config().plainHome).toBe(true); // an explicit choice stays
+  });
+
+  it('IDX-1675: a store written before, with home Wi-Fi on and no plain value, keeps plain http allowed (that owner\'s choice); with home Wi-Fi off it is off', () => {
+    const d = db();
+    writeRow(d, { enabled: true, lan: true, port: 47700 });
+    const s = new PhoneStore(d, 47624, null, true);
+    expect(s.config().plainHome).toBe(true);
+    s.setConfig({ bypassFromPhone: false }); // an unrelated save keeps it, and writes it down
+    expect(s.config().plainHome).toBe(true);
+    const e = db();
+    writeRow(e, { enabled: true, lan: false, port: 47700 });
+    expect(new PhoneStore(e, 47624, null, true).config().plainHome).toBeUndefined();
   });
 
   it('explicitly off (stored by the owner\'s switch, before or after this change): stays off', () => {

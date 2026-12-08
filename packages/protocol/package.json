@@ -22,6 +22,7 @@
     "./annotate-page": { "@idx/source": "./src/annotate-page.ts", "types": "./dist/annotate-page.d.ts", "default": "./dist/annotate-page.js" },
     "./config": { "@idx/source": "./src/config.ts", "types": "./dist/config.d.ts", "default": "./dist/config.js" },
     "./brand-icons": { "@idx/source": "./src/brand-icons.ts", "types": "./dist/brand-icons.d.ts", "default": "./dist/brand-icons.js" },
+    "./provider-marks": { "@idx/source": "./src/provider-marks.ts", "types": "./dist/provider-marks.d.ts", "default": "./dist/provider-marks.js" },
     "./config-guide": { "@idx/source": "./src/config-guide.ts", "types": "./dist/config-guide.d.ts", "default": "./dist/config-guide.js" },
     "./config-overflow": { "@idx/source": "./src/config-overflow.ts", "types": "./dist/config-overflow.d.ts", "default": "./dist/config-overflow.js" },
     "./config-desktop": { "@idx/source": "./src/config-desktop.ts", "types": "./dist/config-desktop.d.ts", "default": "./dist/config-desktop.js" },

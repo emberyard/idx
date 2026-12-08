@@ -127,6 +127,10 @@ add('third-party notices up to date', flags.notices ? vitest('apps/desktop', ['r
 add('journeys: real CLI shapes + host flows (IDX-1635)', flags.host || files.some((f) => /^(apps\/host\/(src|test\/journeys)\/|packages\/salvage-pty\/|packages\/protocol\/(fixtures\/real-cli|test\/real-shapes))/.test(f))
   ? { seq: [vitest('packages/protocol', ['run', 'test/real-shapes.test.ts']), vitest('apps/host', ['run', 'test/journeys'])] } : 'skip',
   'pnpm check:journeys; a fake printed a sentence the real CLI never did (fix the fake, or add the real line with its source to packages/protocol/fixtures/real-cli), or a flow broke under a slow shell / a late Back to chat');
+// IDX-1635 step 2: the renderer journeys. The real host in-process, the real client and store boot, the real picker and account menu. About 6 s warm, 18 s cold.
+add('journeys: renderer on the real host (IDX-1635)', flags.host || files.some((f) => /^(apps\/renderer\/(journeys\/|vitest\.journeys|src\/(composer|accounts|usage|host|store\/(hydrate|actions|profiles))\b)|apps\/host\/src\/(accounts|sessions)\/|packages\/protocol\/src\/(limit|config-limit))/.test(f))
+  ? vitest('apps/renderer', ['run', '-c', 'vitest.journeys.config.ts']) : 'skip',
+  'pnpm --dir apps/renderer exec vitest run -c vitest.journeys.config.ts; a chip, picker row or account figure disagrees with what the real host holds (fix the component, not the journey)');
 add('fake CLIs match captures', flags.host ? node(['scripts/drift-fakes.mjs']) : 'skip', 'pnpm drift:fakes shows the drift; update the fake or record again');
 add('phone protocol compatible', flags.host ? node(['scripts/compat/snapshot.mjs', '--check']) : 'skip', 'a method/event/field a phone uses was removed or renamed: restore it');
 // IDX-1365: every iPhone app build that is out still pairs with and connects to a Mac from this tree, as a caller on the Wi-Fi (each app's own

@@ -10149,6 +10149,28 @@ export const CHAT_PROCESSES = {
  * "Busy" = working, waiting for you (approval / question), a background task, phone access on, or handed to a terminal.
  */
 /**
+ * IDX-1642: a message must never go quiet. When the last message the person sent has no output from the CLI after it (no reply, no tool step,
+ * no helper line), the chat says so in plain words with Retry, in two cases: the turn ended with nothing (seen in the owner's chats: a
+ * finished turn whose only rows were usage lines), or the CLI is still "working" but has written nothing for `silentMs`. Slash commands
+ * (the CLI answers those with a notice), a stop by the person and a restart marker are not silence.
+ */
+export const NO_ANSWER = {
+  /** A working chat with no CLI output at all since the message, this long, is called silent. */
+  silentMs: 90_000,
+  /** A finished or idle chat with no output after the message shows the line after this short wait (the status can lag a moment). */
+  endedGraceMs: 3_000,
+  /** How often the window re-reads the clock while a message waits. */
+  tickMs: 5_000,
+  copy: {
+    ended: 'No answer came back to your last message.',
+    silent: 'No answer yet. The agent has written nothing since your message.',
+    retry: 'Retry',
+    retryHint: 'Stop the reply if it is still running and send the same message again',
+    working: 'Retrying…',
+  },
+} as const;
+
+/**
  * IDX-926: a chat that stopped with an error says so where the person looks (the end of the chat, above the box): what went wrong in
  * one plain line, the CLI's own words underneath (folded when long), and the ways on: Retry (sends the last message again; that also
  * restarts the chat), Copy error, Diagnostics. It replaces a grey "This chat stopped: <raw text>" line with no action. Pure logic: `describeStopError`.
@@ -12194,6 +12216,16 @@ export const CLI_MARK = {
   fallbackDefault: 'claude' as AgentChoice,
   /** IDX-712: the chat header drops its mark below this row width (the title keeps its room; the composer's CLI chip still names it). */
   headerHideBelow: 420,
+} as const;
+
+/**
+ * IDX-1674: the words behind a company mark on a model or provider line. "OpenAI \u00b7 GPT-5.5"; a model whose company is not known
+ * is named alone (a neutral mark, never a guessed company). Agents that offer other companies' models (their own mark names the program).
+ */
+export const PROVIDER_MARK_COPY = {
+  label: (company: string | null, model: string | null): string => [company, model].filter((x): x is string => !!x).join(' \u00b7 '),
+  /** The agents whose lists hold other companies' models: their rows show the model's company, not the agent. */
+  multiCompanyAgents: ['opencode', 'cursor'] as readonly string[],
 } as const;
 
 /**
@@ -15135,6 +15167,8 @@ export const CHAT_TERMINAL = {
   accountSwitch: {
     busy: 'Wait until Claude has finished this reply (or stop it), then switch the account.',
     noTerminal: 'The terminal for this chat is not open. Open the chat in a terminal first.',
+    /** IDX-1675: the chat's conversation id is not a plain id, so its file is not copied and the account is not switched. */
+    badId: 'This chat\'s conversation id looks wrong, so the account was not switched. Start a new chat instead.',
   },
   cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
   name: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,

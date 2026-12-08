@@ -12,6 +12,7 @@ import { Button, Chevron, GlassButton, Grouped, Icon, LimitRow, MenuRow, Press, 
 import { HAIRLINE, HIT, MEDIUM, SPACE, TYPE, useTheme } from '../theme';
 import { Sheet } from './Sheet';
 import { BrandMark, isBrandIcon } from '../BrandMark';
+import { ProviderMark, providerMarkFor } from '../ProviderMark';
 import { modeChoices, type ModeChoice } from './modes';
 import { BypassConfirmBody } from './BypassConfirm';
 import { prLine } from './ShipCard';
@@ -82,9 +83,9 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
         <Picker footer={error}>
           <Grouped testID="sheet-model">
             {onModel && models.length > 0 ? models.map((m, i) => {
-              const short = compactModelName(m.label, 64); const item: MenuItem = { id: m.id, title: short, ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
+              const short = compactModelName(m.label, 64); const pm = providerMarkFor(session?.kind, m.id); const item: MenuItem = { id: m.id, title: short, ...(pm ? { mark: pm.id, markLabel: pm.label } : {}), ...(/[:/]/.test(m.id) && short !== m.id ? { detail: m.id } : {}), selected: m.label === modelName || m.id === session?.model, onPress: () => onModel(m.id), testID: `sheet-model-${m.id}` };
               return <MenuRow key={m.id} item={item} first={i === 0} onPick={() => item.onPress()} />;
-            }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" />}
+            }) : <Row first variant="setting" title={modelText} testID="sheet-model-current" accessory={<ProviderMark kind={session?.kind} model={session?.model} />} />}
           </Grouped>
         </Picker>
       ) : page === 'mode' ? (
@@ -112,7 +113,7 @@ export function SettingsSheet({ visible, onClose, session, safety, onMode, onMod
               </View>
               {accountLabel ? <T style={[TYPE.secondary, { color: c['ink-2'] }]} numberOfLines={1} testID="sheet-account">{accountLabel}</T> : null}
             </Row>
-            <Row variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} />}>
+            <Row variant="nav" testID="sheet-model" onPress={() => setPage('model')} accessory={<Value text={modelText} mark={<ProviderMark kind={session?.kind} model={session?.model} />} />}>
               <T style={[TYPE.rowTitle, { color: c['foreground-strong'] }]}>{C.model}</T>
             </Row>
           </Section>
@@ -176,10 +177,11 @@ function ChatLimitRow({ w, kind, first }: { w: LimitWindowView; kind: string | u
 }
 
 /** The value at the right of a nav row, then its chevron. */
-function Value({ text }: { text: string }) {
+function Value({ text, mark }: { text: string; mark?: ReactNode }) {
   const { c } = useTheme();
   return (
     <View style={st.value}>
+      {mark}
       <T style={[TYPE.secondary, st.valueText, { color: c['ink-2'] }]} numberOfLines={1} ellipsizeMode="middle" cutOk>{text}</T>
       <Chevron color={c['ink-3']} dir="right" size={SPACE.md} />
     </View>

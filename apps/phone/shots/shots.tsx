@@ -18,7 +18,7 @@ applyTheme(theme);
 useV2.setState({ theme });
 const CM = S === 'menu' || S === 'menu-archived' || S === 'details';
 if (CM && !q.has('open')) history.replaceState(null, '', `${location.pathname}?${q.toString()}&open=${S === 'details' ? 'details' : 'menu'}${location.hash}`);
-const route = q.get('route') ?? (CM ? '/c/s2' : null) ?? (S === 'mac-list' ? '/p/p' : S === 'mac-terminal' ? '/c/s3' : S === 'mac-auto' ? '/c/s4' : null) ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
+const route = q.get('route') ?? (CM ? '/c/s2' : null) ?? (S === 'mac-list' || S === 'providers' ? '/p/p' : S === 'mac-terminal' ? '/c/s3' : S === 'mac-auto' ? '/c/s4' : null) ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
@@ -58,6 +58,13 @@ const diffFiles = [
   { path: 'tests/sort/test_is_sorted.py', kind: 'text', add: 4, del: 0, patch: '@@ -0,0 +1,4 @@\n+from sort import is_sorted\n+\n+def test_empty():\n+    assert is_sorted([])\n' },
 ];
 if (S === 'bare') { sessions = []; attention = []; }
+// IDX-1674: OpenCode chats on models of several companies (and one nobody can name): each shows its model's company mark.
+if (S === 'providers') {
+  const oc = (id: string, title: string, model: string) => sess(id, { kind: 'opencode', title, model, lastEventAt: now - 60_000 * Number(id.slice(1)) });
+  sessions = [oc('s1', 'Port the parser', 'openai/gpt-5.5'), oc('s2', 'Review the diff', 'anthropic/claude-opus-5'), oc('s3', 'Tidy the tests', 'google/gemini-3-pro'),
+    oc('s4', 'Profile the build', 'xai/grok-5'), oc('s5', 'Write the notes', 'mistral/mistral-large-4'), oc('s6', 'Fix the cache', 'deepseek/deepseek-v4'), oc('s7', 'Try a new idea', 'orbit/orb-1')];
+  attention = [];
+}
 if (S === 'running') {
   sessions = [sess('s2', { title: 'Crop the hero', status: 'working', lastEventAt: now - 45_000 })];
   attention = [];
