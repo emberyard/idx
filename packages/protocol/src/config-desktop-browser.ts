@@ -1,6 +1,6 @@
 /**
  * IDX-997: the desktop chat in a normal browser tab.
- * Off until Settings ▸ Beta features ▸ Browser chat is on. The page is served by the phone gateway
+ * Off until Settings ▸ Chats ▸ Beta features ▸ Browser chat is on. The page is served by the phone gateway
  * and uses the pairing cookie. The host's daemon token never reaches the page.
  * Read chats, send a message, and answer a request. Nothing else.
  */

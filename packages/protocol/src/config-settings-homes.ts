@@ -48,7 +48,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   grokPath: set('profiles', 'Grok', 'Grok path', 'Where the grok command is. Automatic finds it.'),
   cursorPath: set('profiles', 'Cursor', 'Cursor path', 'Where cursor-agent is. Automatic finds it.'),
   codexPath: set('profiles', 'Codex', 'Codex path', 'Where the codex command is. Automatic finds it.'),
-  codexEnabled: retired('No control: Codex is switched on in Settings > Beta features > Codex as an agent (IDX-1167). This stored value is never read.'),
+  codexEnabled: retired('No control: Codex is switched on in Settings > Chats > Beta features > Codex as an agent (IDX-1167). This stored value is never read.'),
   agentsOff: state('One switch per agent under Agents on this Mac (Agents and accounts) writes this list (ticket 1387).'),
   agentsOffMigrated: state('Written once when the model picker Hide list moves into agentsOff (ticket 1387).'),
   kimiPath: set('profiles', 'More agents', 'Kimi path', 'Where the kimi command is. Automatic finds it.'),

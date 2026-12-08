@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LABS, SMART_TITLES } from '../src/config.js';
+import { finishedLab, LABS, SMART_TITLES } from '../src/config.js';
 import { LIMIT_CONTINUE } from '../src/config-limit-continue.js';
 import { CONTROL_GROUPS, CONTROL_SETTINGS } from '../src/config-control.js';
 import { CAPABILITIES, CAPABILITIES_REVISION, LAB_HOMES, labHome, labAlreadyDrawn, labStaysInLabs, unsetMeans, agentHeld, heldAgentLab, labHeld } from '../src/config-default-on.js';
@@ -19,8 +19,7 @@ describe('working features are on when unset', () => {
     const cap = CAPABILITIES.find((c) => c.control.kind === 'lab' && c.control.labId === 'agents.codex')!;
     expect(cap.defaultOn).toBe(true);
     expect(cap.group).toBe('agents');
-    expect(labHome('agents.codex')).toBe('profiles');
-    expect(LABS.features.find((f) => f.id === 'agents.codex')?.ships).toBe('on');
+    expect(finishedLab('agents.codex')).toBe(true); // IDX-1680: shipped On for weeks, no switch
     expect(cap.show).toEqual({ kind: 'settings', section: 'profiles' });
     expect(labAlreadyDrawn('settings.cli-bridge')).toBe(true);
   });

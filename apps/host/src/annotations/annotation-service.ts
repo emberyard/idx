@@ -34,7 +34,7 @@ export class AnnotationService {
   }
 
   add(p: { projectId: string; url: string; title: string; kind: Annotation['kind']; note: string; target: AnnotationTarget }): Annotation {
-    if (this.deps.labs && !this.deps.labs.allows(ANNOTATE.labId, { projectId: p.projectId })) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is turned off in Settings > Beta features');
+    if (this.deps.labs && !this.deps.labs.allows(ANNOTATE.labId, { projectId: p.projectId })) throw new RpcError(RpcErrorCode.Conflict, 'Annotate is turned off in Settings > Chats > Beta features');
     const pageKey = annotationPageKey(p.url);
     if (!pageKey) throw new RpcError(RpcErrorCode.InvalidParams, 'Only web and local file pages can be annotated');
     const n = (this.deps.db.prepare('SELECT COUNT(*) AS n FROM page_annotations WHERE project_id = ? AND page_key = ?').get(p.projectId, pageKey) as { n: number }).n;

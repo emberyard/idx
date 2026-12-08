@@ -1567,7 +1567,7 @@ export const PHONE_USAGE = {
   copy: {
     title: 'Usage',
     intro: 'What each account last reported. It updates when a chat on that account runs.',
-    off: 'Usage on the phone is off. On your Mac, turn on Settings > Beta features > Phone usage.',
+    off: 'Usage on the phone is off. On your Mac, turn on Settings > Chats > Beta features > Phone usage.',
     empty: 'No accounts yet.',
     unknown: 'Unknown',
     unknownHint: 'Not reported yet. It shows after a chat on this account runs.',
@@ -5818,7 +5818,7 @@ export const PASTE_CHIP = {
 /**
  * IDX-235: scheduled work. Claude's /loop, CronCreate and ScheduleWakeup (https://code.claude.com/docs/en/scheduled-tasks) keep a job
  * inside the running CLI: it fires only while that CLI is up, so the idle stop must never end a chat that waits for its next fire (the
- * guard, always on, no switch). The list per chat (next fire, prompt, Cancel) is Settings ▸ Beta features ▸ Scheduled work (`labId`, ships On).
+ * guard, always on, no switch). The list per chat (next fire, prompt, Cancel) is Settings ▸ Chats ▸ Beta features ▸ Scheduled work (`labId`, ships On).
  * Read from the chat's own tool calls and results (`@idx/protocol/scheduled`); nothing is polled and nothing is written. Cancel is the
  * CLI's own cancel (CronDelete / ScheduleWakeup stop) sent as a message the person clicked.
  */
@@ -7839,7 +7839,7 @@ export const GEMINI_TERMINAL = {
   /** The chat's context reading row: `<this>:<chat id>` (one per chat; message ids are unique across all chats). */
   contextMessageId: 'gemini-context',
   copy: {
-    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Beta features.',
+    refusedOff: 'Gemini asked IDX to run a command, but "Gemini runs commands through IDX" is off in Settings ▸ Chats ▸ Beta features.',
     tooMany: (n: number) => `Too many commands at once for one chat (limit ${n}).`,
     notAbsolute: (p: string) => `Not an absolute folder: ${p}`,
     unknown: (id: string) => `No such terminal: ${id}`,
@@ -8474,7 +8474,7 @@ export const CODEX_CLI = {
    * check is recorded; a Codex setup that could act with no IDX approval refuses every mode that writes.
    */
   labId: 'agents.codex',
-  /** The one line of help under the switch (Settings > Beta features). */
+  /** The one line of help under the switch (Settings > Chats > Beta features). */
   labHelp: 'Codex as an agent. Ask first and Plan only until you record a live check.',
   /** Offered with no recorded live check. Everything else that Codex can do in IDX waits for `codexVerified`. */
   baselineModes: ['plan', 'ask'] as readonly PermissionModeId[],
@@ -8490,7 +8490,7 @@ export const CODEX_CLI = {
     notVerified: 'Not verified against your Codex version yet',
     rules: 'Your Codex has allow rules (~/.codex/rules) that can run commands without asking IDX.',
     mcp: 'Your Codex has MCP tools set up that it may run without asking IDX.',
-    off: 'Codex is off. Turn on Settings > Beta features > Codex as an agent.',
+    off: 'Codex is off. Turn on Settings > Chats > Beta features > Codex as an agent.',
     modeRefused: (mode: string, why: string): string => `${mode} is not available for Codex: ${why}. Use Plan only.`,
     /** The owner's step, named so the docs and the error text agree. */
     ownerStep: 'Verify Codex on this Mac (docs/adapters/codex.md, "Verify Codex on this Mac")',
@@ -11486,7 +11486,7 @@ export const LIMIT_REACHED = {
 /**
  * IDX-728: the limit card. One calm card in the chat when a CLI says a usage limit or quota is reached: Wait (with the reset time when the
  * CLI gave one), Switch account (same CLI, another sign-in) and Continue in another CLI (the IDX-460 hand-off pack as a draft, never
- * sent). Every press is the person's; nothing is automatic. Switch: Settings ▸ Beta features ▸ Limit card (`labId`, ships On).
+ * sent). Every press is the person's; nothing is automatic. Switch: Settings ▸ Chats ▸ Beta features ▸ Limit card (`labId`, ships On).
  *
  * What each CLI's limit signal is, as its driver reports it (the `failure` event's `code`, set by `classify*Error` in packages/adapter-*):
  * Claude has its own `rate_limit_event` (a `limit` notice, ticket 314); Gemini and Grok report `quota`; Cursor `rate_limit` or
@@ -11872,7 +11872,7 @@ export const REWIND = {
  * IDX-625 P1: turn snapshots. A private git store per project in IDX's data folder (`GIT_DIR` there, `GIT_WORK_TREE` = the
  * project folder), so nothing is written into the folder. A snapshot is taken when a turn starts and ends (every CLI), and
  * before IDX itself changes files (Diff revert, Rewind, a restore, a sandbox delete). Files over `maxFileBytes`, `.env`
- * files and the folder's own gitignored files are left out. Behind Settings ▸ Beta features ▸ Turn snapshots (`labId`).
+ * files and the folder's own gitignored files are left out. Behind Settings ▸ Chats ▸ Beta features ▸ Turn snapshots (`labId`).
  */
 export const SNAPSHOTS = {
   labId: 'files.turn-snapshots',
@@ -13759,7 +13759,7 @@ export const MAC_ACTIVITY = {
     /** IDX-1629: what the index found, per agent, and which of it the figures count. `parts` are "Claude 700" style, biggest first. */
     found: (total: number, parts: readonly string[]) => `${total.toLocaleString('en-US')} saved ${total === 1 ? 'chat' : 'chats'} found on this Mac: ${parts.join(', ')}.`,
     countedIn: 'The figures count each Claude reply once, from the per-reply record. The other agents are in the older estimate under the table; where they record no tokens, tokens read Not reported.',
-    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Beta features.', labOffOpen: 'Open Labs',
+    labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Chats > Beta features.', labOffOpen: 'Open Labs',
     unreadable: (names: string) => `Could not read: ${names}.`,
     noTokens: (n: number, names: string) => `${n.toLocaleString('en-US')} saved ${n === 1 ? 'chat' : 'chats'} (${names}) do not record tokens, so tokens read Not reported for them.`,
     noCost: 'Saved chats do not record a price, so cost counts chats run in this app only.',
@@ -15222,7 +15222,7 @@ export const DISPLAY = {
   /** Auto: the first row whose `minWidth` (unzoomed window width, px) the window reaches. */
   auto: [{ minWidth: 3200, size: 'xlarge' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
   /**
-   * IDX-670: Auto while Settings ▸ Beta features ▸ New look is on. The bundled Inter at 14 px reads bigger than the system font at 13.5, so a
+   * IDX-670: Auto while Settings ▸ Chats ▸ Beta features ▸ New look is on. The bundled Inter at 14 px reads bigger than the system font at 13.5, so a
    * 4K window (3840 at 1x, anything from 3200 px) starts at Large instead of Extra large (plan: "Display size Large default at 3840@1x").
    */
   autoNewLook: [{ minWidth: 3200, size: 'large' }, { minWidth: 2400, size: 'comfortable' }] as readonly { minWidth: number; size: Exclude<DisplaySizeId, 'auto'> }[],
@@ -16828,7 +16828,7 @@ export interface KeepAwakeWork { chats: number; jobs: number; mode: KeepAwakeMod
 export interface KeepAwakeNote { holding: boolean; chats: number; jobs: number }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// IDX-708 "Don't break my main tool": Settings ▸ Beta features and the rollback kit.
+// IDX-708 "Don't break my main tool": Settings ▸ Chats ▸ Beta features and the rollback kit.
 
 /** IDX-708: the three positions of every Labs switch. Limited = only the chosen projects, or up to a cap (the feature says which). */
 /**
@@ -16890,7 +16890,7 @@ export const CODE_MODE = {
 
 export interface LabFeature {
   readonly id: string;
-  /** The switch's name in Settings ▸ Beta features and in the release notes ("Switch: Settings ▸ Beta features ▸ <name>"). */
+  /** The switch's name in Settings ▸ Chats ▸ Beta features and in the release notes ("Switch: Settings ▸ Chats ▸ Beta features ▸ <name>"). */
   readonly name: string;
   /** One line: what it does. */
   readonly what: string;
@@ -17056,7 +17056,7 @@ export const FINISHED_LAB_NAMES = [
   'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
   'Codex as an agent', 'Gemini runs commands through IDX', 'Answer for me when away', 'Agents a chat started', 'Context changes',
   'Review compaction and hand-off', 'Chat memory record', 'Reply snapshots', 'Guide', 'A copy per chat', 'Project memory vectors',
-  'Voice notes from the phone', 'Watch running work',
+  'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead',
 ] as const;
 
 /**
@@ -17260,7 +17260,7 @@ export const BETA_MARK = {
   /** The short form for a narrow sidebar row; the hover text still says it all. */
   short: 'Beta',
   /** Hover text and accessible name. */
-  hover: 'Beta and unstable: still changing, so things here may be wrong or move. You can switch it off in Settings > Beta features.',
+  hover: 'Beta and unstable: still changing, so things here may be wrong or move. You can switch it off in Settings > Chats > Beta features.',
 } as const;
 /** The stage of a Labs feature, or undefined when it has none. */
 export const labStage = (id: string): 'beta' | undefined => LABS.features.find((f) => f.id === id)?.stage;
@@ -17285,7 +17285,7 @@ export const SIMPLER = {
     wayBackTitle: `Simpler ${PRODUCT_NAME} is on`,
     wayBackBody: 'One Archive for every chat you want out of the way, no Watch list, one line under each chat, a shorter chat menu and Settings in 8 sections. Nothing was deleted.',
     wayBack: 'Use the old layout',
-    wayBackDone: `The old layout is back. Settings > Beta features > Simpler ${PRODUCT_NAME} replies it on again.`,
+    wayBackDone: `The old layout is back. Settings > Chats > Beta features > Simpler ${PRODUCT_NAME} replies it on again.`,
     paletteWayBack: `Use the old layout (Simpler ${PRODUCT_NAME} off)`,
     advanced: 'Advanced',
     advancedHint: 'Settings with a default that suits most days.',
@@ -17531,7 +17531,7 @@ export const FIRST_RUN = {
  * IDX-522 Lessons ledger (first slice). A local, CLI-independent ledger of issues, errors and fixes the person chose to keep: title, symptom,
  * fix, project, CLI, date, status and evidence links. Entries are never deleted (a wrong one is marked `false`, an outdated one `superseded`,
  * one a newer entry contradicts becomes `disputed`). Searched on demand only (⌘K "Lessons", the host RPC `lesson.search`); nothing is ever
- * injected into a chat by itself, and no model is called. Switch: Settings ▸ Beta features ▸ Lessons (`labId`, ships Off).
+ * injected into a chat by itself, and no model is called. Switch: Settings ▸ Chats ▸ Beta features ▸ Lessons (`labId`, ships Off).
  */
 export const LESSONS = {
   labId: 'lessons.ledger',

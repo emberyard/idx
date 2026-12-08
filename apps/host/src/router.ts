@@ -273,7 +273,7 @@ export function registerCoreHandlers(
   server.handle('safety.get', () => ({ ...safety().get(), bypassHeld: s.settings.get().approvalBypassHeld ?? [] }));
   server.handle('safety.set', (p) => safety().set(p));
   server.handle('safety.import', (p) => safety().import(p));
-  // IDX-708: Settings ▸ Beta features. Without the service (old test wiring) the list is empty: every feature reads Off.
+  // IDX-708: Settings ▸ Chats ▸ Beta features. Without the service (old test wiring) the list is empty: every feature reads Off.
   server.handle('labs.get', () => s.labs?.get() ?? { features: [] });
   server.handle('labs.set', (p) => {
     if (!s.labs) {
@@ -740,7 +740,7 @@ export function registerCoreHandlers(
   server.handle('session.fork', (p) => s.sessions.fork(p.id));
   server.handle('session.rewindPlan', (p) => { s.signals?.feature('rewind'); return s.sessions.rewindPlan(p.id, p.messageId); }); // ticket 1583: counted when the panel opens
   server.handle('session.rewind', (p) => s.sessions.rewind(p.id, p.messageId, p.mode));
-  // IDX-625 P1: turn snapshots (Settings ▸ Beta features ▸ Turn snapshots).
+  // IDX-625 P1: turn snapshots (Settings ▸ Chats ▸ Beta features ▸ Turn snapshots).
   server.handle('session.snapshotPlan', (p) => { s.signals?.feature('snapshots'); return s.sessions.snapshotPlan(p.id, p.messageId); });
   server.handle('session.snapshotRestore', (p) => s.sessions.snapshotRestore(p.id, p.messageId, p.paths));
   server.handle('session.snapshotFileDiff', (p) => s.sessions.snapshotFileDiff(p.id, p.messageId, p.path));

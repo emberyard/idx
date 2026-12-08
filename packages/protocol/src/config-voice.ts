@@ -10,7 +10,7 @@
  */
 
 export const VOICE_NOTES = {
-  /** Settings ▸ Beta features switch: it starts a process (whisper.cpp) and talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
+  /** Settings ▸ Chats ▸ Beta features switch: it starts a process (whisper.cpp) and talks to a new host (AssemblyAI). Ships On; Off stops both at once. */
   labId: 'phone.voice-notes',
   /** The phone compat feature id (PHONE_COMPAT.features). */
   featureId: 'voice.notes',
@@ -118,7 +118,7 @@ export const VOICE_NOTES = {
       micMissing: 'This browser cannot record audio. Use the iPhone app or Safari.',
       noSpeech: 'No speech heard. Try again a little closer to the phone.',
       unreachable: 'Can\'t reach your Mac, so the note was not turned into text. Try again when it is back.',
-      off: 'Voice notes are off on your Mac. Turn on Settings ▸ Beta features ▸ Voice notes from the phone.',
+      off: 'Voice notes are off on your Mac. Turn on Settings ▸ Chats ▸ Beta features ▸ Voice notes from the phone.',
       noEngine: 'Your Mac has no speech key yet. Add one on the Mac in Settings ▸ Phone ▸ Voice notes.',
       locked: 'Your Mac\'s saved keys are locked. Open IDX on the Mac, then try again.',
       keyRefused: 'The speech provider refused the key saved on your Mac. Check the key in Settings ▸ Phone ▸ Voice notes.',
@@ -152,7 +152,7 @@ export const VOICE_NOTES = {
       modelUsing: (file: string): string => `Using ${file}. Empty: look in the usual folders.`,
       ready: (engine: string): string => `Ready: ${engine}`,
       notReady: 'Voice is off. It turns on when a speech key is added.',
-      labOff: 'Off. Turn on Settings ▸ Beta features ▸ Voice notes from the phone.',
+      labOff: 'Off. Turn on Settings ▸ Chats ▸ Beta features ▸ Voice notes from the phone.',
       badKey: 'That does not look like a speech key.',
       badModel: 'Pick a ggml-*.bin model file.',
     },
@@ -254,7 +254,7 @@ export const DICTATION = {
       micDenied: (app: string): string => `The microphone is off for ${app}. Turn it on in System Settings ▸ Privacy & Security ▸ Microphone, then reopen ${app}.`,
       micMissing: 'No microphone found. Connect one, then try again.',
       micBusy: 'The microphone is in use by another app. Close it, then try again.',
-      off: 'Dictation is off. Turn on Settings ▸ Beta features ▸ Voice notes from the phone.',
+      off: 'Dictation is off. Turn on Settings ▸ Chats ▸ Beta features ▸ Voice notes from the phone.',
       noEngine: 'This Mac cannot turn speech into text yet. Set it up in Settings ▸ Chats ▸ Dictation.',
       locked: 'Your saved keys are locked. Try again in a moment.',
       keyRefused: 'The speech provider refused the saved key. Check it in Settings ▸ Chats ▸ Dictation.',

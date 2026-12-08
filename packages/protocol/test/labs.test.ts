@@ -31,11 +31,9 @@ describe('Labs (IDX-708)', () => {
   });
 
   it('IDX-785 S5: finished features are always on and are not Labs rows', () => {
-    const gone = ['supervisor', 'chats.next-step-chips', 'usage.spend-alerts', 'chats.try-n-ways', 'agents.background', 'projects.found-folders'];
+    const gone = ['supervisor', 'chats.next-step-chips', 'usage.spend-alerts', 'chats.try-n-ways', 'agents.background', 'projects.found-folders', 'approvals.away-answer', 'chats.gemini-terminal', 'agents.codex', 'run.watch', 'phone.voice-notes', 'chats.memory-vectors', 'chats.worktree-per-task', 'help.guide', 'files.turn-snapshots', 'chats.memory-record', 'chats.context-review', 'chats.context-changes', 'chats.started-agents'];
     // Auto-archive moves chats out of the lists on its own, so it ships off: the person turns it on.
-    const stayOff = ['desktop.browser', 'approvals.away-answer', 'chats.auto-park'];
-    // Ticket 1383: Codex ran against a real Codex (#1200), so it ships on like the other graduated agents.
-    const graduatedOn = ['chats.gemini-terminal', 'agents.codex'];
+    const stayOff = ['desktop.browser', 'chats.auto-park'];
     for (const id of gone) {
       expect(finishedLab(id)).toBe(true);
       expect(LABS.features.find((f) => f.id === id)).toBeUndefined();
@@ -43,10 +41,6 @@ describe('Labs (IDX-708)', () => {
     for (const id of stayOff) {
       expect(finishedLab(id)).toBe(false);
       expect(LABS.features.find((f) => f.id === id)?.ships).toBe('off');
-    }
-    for (const id of graduatedOn) {
-      expect(finishedLab(id)).toBe(false);
-      expect(LABS.features.find((f) => f.id === id)?.ships).toBe('on');
     }
     for (const f of LABS.features) expect(f.what).not.toMatch(/Diagnostics > Supervisor|Trust & permissions|Settings ▸ Labs ▸/);
   });
