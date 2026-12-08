@@ -13895,7 +13895,7 @@ export const HEALTH = {
   /** Same message (digits and ids ignored) inside this window = one line plus a count line when the window ends. */
   dedupe: { windowMs: 60_000, sweepMs: 15_000, maxKeys: 500, keyMaxChars: 300 },
   /** IDX-1601: a second thread watches the host's own heartbeat. A stall this long is written to the host log with the name of the call or task that held the thread (while it is still stuck, so a kill cannot hide it). */
-  loopWatch: { blockedMs: 2_000, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
+  loopWatch: { profile: { sampleUs: 10_000 as number, cycleMs: 60_000 as number, lines: 3 as number, frames: 4 as number }, blockedMs: 2_000, pollMs: 250, beatMs: 100, nameBytes: 120, killLookbackMs: 120_000, tailBytes: 65_536 },
   /** A warning or error seen this many times in one window raises one in-app notice, then stays quiet for the cooldown. */
   notice: { afterRepeats: 25, cooldownMs: 60 * 60_000, maxKeys: 200 },
   /** The two ranges the panel offers. */
@@ -15089,6 +15089,11 @@ export const CHAT_TERMINAL = {
     startWaitMs: 45_000,
     starting: (cli: string) => `Starting ${cli} in the terminal…`,
     failed: (cli: string, seconds: number) => `${cli} did not start in the terminal within ${seconds} seconds.`,
+  },
+  /** IDX-1652: a Claude terminal chat continues on another Claude account (the confirm is the chat view's own, CAPABILITY_COPY.switch). */
+  accountSwitch: {
+    busy: 'Wait until Claude has finished this reply (or stop it), then switch the account.',
+    noTerminal: 'The terminal for this chat is not open. Open the chat in a terminal first.',
   },
   cli: { claude: 'claude', codex: 'codex', gemini: 'gemini', grok: 'grok', cursor: 'cursor-agent', kimi: 'kimi', opencode: 'opencode' } as Readonly<Record<string, string>>,
   name: { claude: 'Claude', codex: 'Codex', gemini: 'Gemini', grok: 'Grok', cursor: 'Cursor', kimi: 'Kimi', opencode: 'OpenCode' } as Readonly<Record<string, string>>,

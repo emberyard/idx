@@ -410,6 +410,32 @@ describe('TerminalService persistence (IDX-69)', () => {
       expect(last().written.join('')).toContain("CLAUDE_CONFIG_DIR='/accounts/third' command claude")
     })
 
+    it('IDX-1652 account switch of a live chat tab: the shell (and the CLI in it) is replaced under the new account, then `--resume` of the SAME id is typed', async () => {
+      let profile = 'acct'
+      const svc = make({ profileEnv, pauseChatForHandoff: async () => ({ providerSessionId: 'prov-1', cwd: '/proj', profileId: profile }) })
+      await svc.open({ ...params, launch: handoff }, { persist: true })
+      await vi.waitFor(() => expect(last().written).toHaveLength(1))
+      const old = last()
+      profile = 'acct2'
+      expect(await svc.rerun('t1', true, true)).toBe(true)
+      expect(last()).not.toBe(old)
+      expect(old.killed).toBe(true)
+      expect(last().req.env.CLAUDE_CONFIG_DIR).toBe('/accounts/third')
+      await vi.waitFor(() => expect(last().written).toHaveLength(1))
+      expect(last().written[0]).toContain("CLAUDE_CONFIG_DIR='/accounts/third' command claude")
+      expect(last().written[0]).toContain('--resume prov-1')
+    })
+
+    it('IDX-1652 replaceShell replaces the shell even when the two accounts have the same env (the old CLI must end)', async () => {
+      const svc = make({ profileEnv: async () => ({}), pauseChatForHandoff: onAcct() })
+      await svc.open({ ...params, launch: handoff }, { persist: true })
+      const old = last()
+      const before = FakePty.spawned.length
+      await svc.rerun('t1', true, true)
+      expect(FakePty.spawned.length).toBe(before + 1)
+      expect(old.killed).toBe(true)
+    })
+
     it('a shell whose profile env changed under the same account id is replaced too (compares the env, not only the id)', async () => {
       let dir = '/accounts/second'
       const svc = make({ profileEnv: async () => ({ CLAUDE_CONFIG_DIR: dir }), pauseChatForHandoff: onAcct() })
