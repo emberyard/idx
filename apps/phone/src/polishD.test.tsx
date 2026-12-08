@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Permission, Project, Session } from '@idx/protocol/schemas';
+import { PHONE_REMOTE } from '@idx/protocol/config';
 import { ConnContext } from './app';
 import type { Connection } from './connection';
 import { ChatScreen } from './screens/Chat';
@@ -46,7 +47,11 @@ describe('phone polish, small screens', () => {
     open([tool]);
     const main = screen.getByTestId('composer').closest('main')!;
     expect(main).toHaveAttribute('data-asking');
-    expect(css).toMatch(/\.screen-chat\[data-asking\] > \.bar \{ display: none; \}/);
+    // Landscape: only the Back button stays in the strip, so the chat is never a trap.
+    expect(css).toMatch(/\.screen-chat\[data-asking\] > \.bar > :not\(\.bar-back\) \{ display: none; \}/);
+    expect(css).not.toMatch(/\.screen-chat\[data-asking\] > \.bar \{ display: none; \}/);
+    expect(main.querySelector('.bar-back')).toBeTruthy();
+    expect(screen.getByRole('button', { name: PHONE_REMOTE.app.back })).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('reply-instead'));
     expect(main).not.toHaveAttribute('data-asking');
   });

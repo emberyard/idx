@@ -1087,10 +1087,12 @@ b, strong, .rich strong { font-weight: 600; }
 .screen-form-split .dock { position: static; flex: none; }
 .split-main .screen-form-split { flex: 1; height: auto; min-height: 0; }
 
-/* IDX-1592: a phone on its side while a request waits: the title row goes (the request needs the height), and Deny / Allow stay on a bar
+/* IDX-1592: a phone on its side while a request waits: the title row shrinks to a slim strip with Back only (a Home Screen app has no browser back), and Deny / Allow stay on a bar
    at the bottom edge whatever the card's text length. Back returns when the request is answered. */
 @media (orientation: landscape) and (max-height: 500px) {
-  .screen-chat[data-asking] > .bar { display: none; }
+  .screen-chat[data-asking] > .bar { height: calc(var(--s) * 8); padding-top: 0; padding-bottom: 0; box-shadow: none; border-bottom: 0; }
+  .screen-chat[data-asking] > .bar > :not(.bar-back) { display: none; }
+  .screen-chat[data-asking] > .bar .bar-back { margin-block: calc(var(--s) * -1.5); }
   .screen-chat[data-asking] .dock-card { min-height: 0; flex: 1 1 auto; overflow: hidden; padding-top: calc(var(--s) * 1); }
   .screen-chat[data-asking] .dock-card .card { max-height: 100%; min-height: 0; }
   .screen-chat[data-asking] .dock-card .card > .actions, .screen-chat[data-asking] .dock-card .card > .actions-row { position: sticky; bottom: 0; background: var(--idx-card); padding-top: calc(var(--s) * 2); z-index: 1; }
