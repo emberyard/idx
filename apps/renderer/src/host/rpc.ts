@@ -655,6 +655,7 @@ export interface RpcMap {
     params: { id?: string; baseUrl?: string; authToken?: string; authHeader?: string };
     result: { ok: boolean; url: string; status?: number; models: string[]; detail: string };
   };
+  'account.checkGateway': { params: { url: string }; result: { ok: boolean; url: string; status?: number; detail: string } };
   /** "Continue with another account…": the chat moves to this account (user choice only). */
   'session.setAccount': { params: { sessionId: string; profileId: string; meteredConsent?: boolean }; result: Session };
   'host.version': { params: Empty; result: { version: string } };

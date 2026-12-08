@@ -10,7 +10,7 @@ import type { AccountConfig, ClaudeSignInCandidate, FolderValidation, Profile, P
 import { pluginSeed, type ShareMode } from '../accounts/share-setup.js';
 import { deleteFolderFiles, folderInUse, folderNames, folderSize, plainAbsolute, relation, samePlace, unsafeToDelete } from '../accounts/account-folders.js';
 import { scanClaudeSignIns, validateSlot as validateSlotFolder, type SignInFs, type UsedSlot } from '../accounts/claude-signins.js';
-import { accountFolder, buildAccountEnv, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
+import { accountFolder, buildAccountEnv, gatewayBase, gatewayUrlProblem, geminiAuthTypeFor, meteredAccount, missingConfig, type LaunchEnv } from '../accounts/account-env.js';
 import type { HostDeps } from '../context.js';
 import { conflict, notFound } from '../errors.js';
 import type { SecretStore } from '../secrets/secret-store.js';
@@ -48,11 +48,18 @@ const isSecretField = (k: string): boolean => ACCOUNTS.secretFields.includes(k);
 const CONFIG_KEYS = new Set<string>([
   'configDir', 'secureStorageDir', 'geminiHome', 'apiKey', 'awsProfile', 'awsAccessKeyId', 'awsSecretAccessKey', 'awsSessionToken',
   'awsBearerToken', 'region', 'gcpProject', 'gcpCredentialsFile', 'googleApiKey', 'model', 'opusModel', 'sonnetModel', 'haikuModel',
-  'baseUrl', 'authToken', 'authHeader', 'models', 'endpointMode', 'googleAccountType', 'googleEmail', 'codeAssistLicence',
+  'baseUrl', 'gatewayUrl', 'authToken', 'authHeader', 'models', 'endpointMode', 'googleAccountType', 'googleEmail', 'codeAssistLicence',
   'acpAgentId', 'acpName', 'acpMark', 'acpHomeEnv',
 ]);
 /** IDX-78: config fields with a fixed set of values. */
 const ENUM_KEYS: Record<string, readonly string[]> = { authHeader: ACCOUNTS.custom.authHeaders, endpointMode: ACCOUNTS.custom.modes, googleAccountType: ANTIGRAVITY.googleAccountTypes, codeAssistLicence: [GOOGLE_ROUTES.licenceValue] };
+/** IDX-1688: the gateway address is checked and stored in its normal form (no trailing slash). */
+const checkValue = (k: string, v: string): string => {
+  if (k !== ACCOUNTS.gateway.key) return v;
+  const why = gatewayUrlProblem(v);
+  if (why !== undefined) throw conflict(why);
+  return gatewayBase(v) ?? v;
+};
 const checkEnum = (k: string, v: string): void => {
   const allowed = ENUM_KEYS[k];
   if (allowed && !allowed.includes(v)) throw conflict(`${k} must be one of: ${allowed.join(', ')}`);
@@ -290,7 +297,7 @@ export class ProfileService {
     const config = patch.config ?? {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (v !== null && v.trim() !== '') { checkEnum(k, v.trim()); config[k] = this.plainFolder(k, v.trim()); }
+      if (v !== null && v.trim() !== '') { checkEnum(k, v.trim()); config[k] = this.plainFolder(k, checkValue(k, v.trim())); }
     }
     if (patch.label !== undefined && patch.label.trim() !== '' && patch.label.trim() !== current.label) this.guardLabel(patch.label, id);
     await this.guardFolder(current.provider, Object.fromEntries(Object.entries(config).filter((e): e is [string, string] => e[1] !== null && e[1].trim() !== '').map(([k, v]) => [k, v.trim()])), id);
@@ -728,7 +735,7 @@ export class ProfileService {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(config)) {
       if (!CONFIG_KEYS.has(k)) throw conflict(`Unknown account setting: ${k}`);
-      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = this.plainFolder(k, v.trim()); }
+      if (typeof v === 'string' && v.trim() !== '') { checkEnum(k, v.trim()); out[k] = this.plainFolder(k, checkValue(k, v.trim())); }
     }
     return out;
   }

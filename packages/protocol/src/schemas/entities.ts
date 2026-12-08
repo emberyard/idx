@@ -79,6 +79,8 @@ export const AccountConfig = z.object({
   haikuModel: ConfigText.optional(),
   /** IDX-78 claude-custom: the Anthropic-compatible base URL (ANTHROPIC_BASE_URL). */
   baseUrl: ConfigText.optional(),
+  /** IDX-1688 Claude subscription: optional gateway address (ANTHROPIC_BASE_URL only; the sign-in stays the credential). */
+  gatewayUrl: ConfigText.optional(),
   /** IDX-78 claude-custom: the endpoint's token (secret; ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY per authHeader). */
   authToken: ConfigText.optional(),
   /** IDX-78 claude-custom: `bearer` (ANTHROPIC_AUTH_TOKEN, default) or `x-api-key` (ANTHROPIC_API_KEY). */

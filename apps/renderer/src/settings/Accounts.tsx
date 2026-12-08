@@ -3,7 +3,7 @@ import { plainError, plainText } from '../lib/plainError';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
 import { Check, Circle, Ellipsis, Plus, TriangleAlert, CircleAlert } from 'lucide-react';
-import { createContext, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, Fragment, type FormEvent, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { AccountConfig, AccountDiagnosis, AccountStatus, Profile } from '../host/rpc';
 import { cn } from '../lib/cn';
 import { useActions, useClient, useIdx } from '../store/context';
@@ -32,6 +32,7 @@ import { SecretsNote, canSaveIn, useSecretsStatus } from './GeminiSignIn';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
 
+const GW = ACCOUNTS.gateway.copy;
 type Field = { key: keyof AccountConfig; label: string; placeholder?: string; secret?: boolean; advanced?: boolean; hint?: string; existingOnly?: boolean };
 /** What each account type asks for (ticket 68; env names in ACCOUNTS / account-env.ts). Model ids are typed by the user. */
 const FIELDS: Record<AccountKindId, Field[]> = {
@@ -48,10 +49,12 @@ const FIELDS: Record<AccountKindId, Field[]> = {
   'antigravity-google': [{ key: 'googleEmail', label: 'Google account (a reminder)', placeholder: 'you@example.com', hint: 'Typed by you, never checked. Shown in the account list so two logins are easy to tell apart.' }],
   'claude-subscription': [
     { key: 'secureStorageDir', label: 'Keychain slot (older setting)', placeholder: '~/.claude-o4v', advanced: true, existingOnly: true, hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR. Claude Code already ties the saved login to the folder, so a new account does not need this. Kept only for an account that has it set.' },
+    { key: 'gatewayUrl', label: GW.label, placeholder: GW.placeholder, advanced: true, hint: GW.hint },
   ],
   // ticket 1340: a sign-in already on this Mac that shares the default Claude folder; only its Keychain slot is its own.
   'claude-keychain': [
     { key: 'secureStorageDir', label: 'Keychain slot folder', placeholder: '~/.claude-work', hint: 'CLAUDE_SECURESTORAGE_CONFIG_DIR. It shares your Claude folder, so chats, memory files and settings are the same for both accounts.' },
+    { key: 'gatewayUrl', label: GW.label, placeholder: GW.placeholder, advanced: true, hint: GW.hint },
   ],
   'claude-api-key': [{ key: 'apiKey', label: 'Console API key', placeholder: 'sk-ant-…', secret: true }],
   'claude-bedrock': [
@@ -160,13 +163,16 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
     <div className="flex flex-col gap-2">
       {kind === 'claude-custom' ? <CustomEndpointPresets onChange={onChange} /> : null}
       {visible.map((f) => (
-        <label key={f.key} className="flex flex-col gap-1 text-xs text-muted-foreground">
+        <Fragment key={f.key}>
+        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span className="text-foreground">{f.label}</span>
           <Input aria-label={f.label} type={f.secret ? 'password' : 'text'} autoComplete="off" spellCheck={false}
             placeholder={f.secret && saved?.[f.key] ? `Saved ${saved[f.key]} · type to replace` : f.placeholder}
             value={values[f.key] ?? (f.secret ? '' : (saved?.[f.key] ?? ''))} onChange={(e) => onChange(f.key, e.target.value)} />
           {f.hint ? <span><InlineCode text={f.hint} /></span> : null}
         </label>
+        {f.key === ACCOUNTS.gateway.key ? <GatewayCheck url={values[f.key] ?? saved?.[f.key] ?? ''} /> : null}
+        </Fragment>
       ))}
       {kind === 'claude-custom' ? <CustomEndpointFields values={values} saved={saved} onChange={onChange} accountId={accountId} /> : null}
       {GOOGLE_ROUTES.licenceKinds.includes(kind) ? <LicenceField values={values} saved={saved} onChange={onChange} /> : null}
@@ -175,6 +181,25 @@ function ConfigFields({ kind, values, saved, onChange, accountId }: {
           Advanced…
         </TextLink>
       ) : null}
+    </div>
+  );
+}
+
+/** ticket 1688: "Check" for a gateway address: one request with nothing sent along; says Reachable or Not reachable. */
+function GatewayCheck({ url }: { url: string }) {
+  const client = useClient();
+  const [state, setState] = useState<{ busy: boolean; ok?: boolean; text?: string }>({ busy: false });
+  const run = () => {
+    setState({ busy: true });
+    client.call('account.checkGateway', { url: url.trim() }).then(
+      (r) => setState({ busy: false, ok: r.ok, text: r.detail }),
+      (e: unknown) => setState({ busy: false, ok: false, text: errText(e) }),
+    );
+  };
+  return (
+    <div data-testid="gateway-check" className="flex flex-wrap items-center gap-2 text-xs">
+      <Button size="sm" variant="secondary" disabled={state.busy} onClick={run}>{state.busy ? GW.checking : GW.check}</Button>
+      {state.text ? <span data-testid="gateway-check-result" data-ok={state.ok ? 'true' : 'false'} role="status" className={state.ok ? 'text-muted-foreground' : 'text-danger-text'}>{state.text}</span> : null}
     </div>
   );
 }
