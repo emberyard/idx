@@ -80,6 +80,7 @@ import { applyVimKey, freshVim } from './vim';
 import { useVimSettings } from './vimSettings';
 import { useSimpler } from '../store/labs';
 import { StatusLine } from './StatusLine';
+import { useWindowSize } from '../lib/useWindowSize';
 
 // ticket 221 / ticket 665: the button, ⌘. and Esc all ask "Stop this turn?" first (Esc with messages queued sends them instead).
 const SEND_KEY = formatShortcut(keysFor('composer.send'));
@@ -263,6 +264,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const nextStepsLab = useLab(NEXT_STEPS.labId);
   const stepsRaw = useIdx((s) => (sessionId ? s.nextSteps[sessionId] : undefined));
   const steps = sessionId && stepsRaw && !midTurn && !shell && text === '' && nextStepsLab.allows({ projectId }) ? stepsRaw.slice(0, NEXT_STEPS.maxChips) : [];
+  // ticket 1655: a short window folds the job line and Next step into one strip (see below).
+  const shortWindow = useWindowSize().height < RENDERER.shortWindowPx;
+  const nextStepChips = (inline: boolean) => <NextStepChips inline={inline} steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} />;
   // ticket 909: a suggestion put in the box is unread text. The first Enter on it, unedited, only shows a note; the second sends.
   const [suggested, setSuggested] = useState<{ text: string; held: boolean } | null>(null);
   const takeStep = (t: string): void => { setText(t); textRef.current = t; setSuggested({ text: t, held: false }); focusBox(); };
@@ -974,7 +978,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       {sessionId ? null : <SwitchNote />}
       {editing ? <EditingNote editor={editor.label} onDone={() => { void finishEdit(); }} /> : null}
       {suggested && suggested.held && text === suggested.text ? <p role="status" data-testid="next-step-review" className="mb-2 px-1 text-xs text-muted-foreground">{NEXT_STEPS.copy.reviewNote}</p> : null}
-      {steps.length > 0 && sessionId ? <NextStepChips steps={steps} onPick={takeStep} onHide={() => { idxStore.setState((s) => ({ nextSteps: Object.fromEntries(Object.entries(s.nextSteps).filter(([k]) => k !== sessionId)) })); focusBox(); }} /> : null}
+      {steps.length > 0 && sessionId && !shortWindow ? nextStepChips(false) : null}
       {stash.length > 0 && !editing ? <StashNote list={stash} onRestore={restoreStash} onDrop={() => { stashPop(key); focusBox(); }} /> : null}
       <ContextReviewAboveSend draftText={text} setDraftText={(t) => { setText(t); textRef.current = t; }} sessionId={sessionId} projectId={projectId} refreshKey={messageCount} />
       {explaining && shell ? (
@@ -1008,7 +1012,13 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
       >
       {/* v5: the model panel floats, anchored to the model chip (it is never part of the page flow: opening or closing it moves nothing). */}
       <SwitchTrayMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} typed={text} takeText={() => { setText(''); textRef.current = ''; }} focusComposer={() => box.current?.focus()} />
-      {sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
+      {/* ticket 1655: in a short window (under RENDERER.shortWindowPx high) the job line and Next step share ONE strip, so the stack above the box takes one row, not two. */}
+      {sessionId && !shell && shortWindow ? (
+        <div data-testid="compact-strip" className="flex min-w-0 items-center gap-2 [&:empty]:hidden [&>:only-child]:w-full">
+          <StatusLine sessionId={sessionId} inline />
+          {steps.length > 0 ? nextStepChips(true) : null}
+        </div>
+      ) : sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
       {queuedCount === 0 && !shell && !coordinator ? <ContextStripMemo sessionId={sessionId} /> : null}
       <div

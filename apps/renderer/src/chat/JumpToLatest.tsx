@@ -264,6 +264,7 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
  */
 export function JumpToLatest({ onJump, count = 0 }: { onJump: () => void; /** Messages that arrived since the reader scrolled away. */ count?: number }) {
   return (
+    // ticket 1655: the band is mounted only while the pill shows (scrolled away from the bottom); at the bottom it takes no height at all.
     <div data-jump-band className="pointer-events-none flex h-10 shrink-0 items-center justify-center">
       <div className="flex justify-center">
         <Tooltip label="Jump to latest" keys={keysFor('transcript.jumpLatest')}><Button variant="secondary" size="sm" aria-label="Jump to latest" onClick={onJump} className="pointer-events-auto animate-popup-in shadow-menu">

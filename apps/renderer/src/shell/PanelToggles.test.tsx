@@ -55,6 +55,20 @@ describe('IDX-1570 header panel group', () => {
       expect(screen.queryByTestId('panel-more')).toBeNull();
     });
   });
+  it('IDX-1655: a header under panelGroupBelow groups the four panels into ONE Panels menu', () => {
+    setWidth(720);
+    const proto = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      return { width: this.tagName === 'HEADER' ? TOP_BAR.panelGroupBelow - 60 : 0, height: 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    };
+    try {
+      renderWithIdx(<header><PanelToggles /></header>, { state: base });
+      const group = screen.getByTestId('panel-toggles');
+      expect(group).toHaveAttribute('data-grouped');
+      expect(group.querySelectorAll('button')).toHaveLength(1);
+      expect(screen.getByRole('button', { name: TOP_BAR.panelsMenu })).toHaveAttribute('aria-haspopup', 'menu');
+    } finally { HTMLElement.prototype.getBoundingClientRect = proto; }
+  });
   const withChat = { ...base, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', title: 'x', providerSessionId: 'prov' }) } };
   it('ticket 1600: Changes and the machine row are the chat menu\'s Panels group (no More button); Changes opens and closes its pane', async () => {
     usePaneStore.setState({ byChat: {} });

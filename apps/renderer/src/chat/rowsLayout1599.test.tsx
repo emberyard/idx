@@ -5,7 +5,7 @@ import { HelperJobsLine } from './HelperJobsLine';
 import { JumpToLatest } from './JumpToLatest';
 
 describe('IDX-1599 the "Latest" pill has its own space', () => {
-  it('is a band in the column, not an overlay: no absolute or sticky box over the transcript text', () => {
+  it('IDX-1655: overlays the transcript bottom (no band of its own in the column); the pill still takes clicks', () => {
     const { container } = renderWithIdx(<JumpToLatest onJump={() => {}} count={4} />);
     const band = container.querySelector('[data-jump-band]') as HTMLElement;
     expect(band).not.toBeNull();
