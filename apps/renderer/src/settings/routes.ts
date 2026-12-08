@@ -29,14 +29,15 @@ export const SETTINGS_ROUTES: Readonly<Record<SettingsTarget, SettingsRoute>> = 
   rules: { view: 'settings', section: 'rules' },
   permissions: { view: 'settings', section: 'permissions' },
   data: { view: 'settings', section: 'data' },
-  labs: { view: 'settings', section: 'labs' },
+  // IDX-1680: the Labs page is gone; its switches sit in a Beta fold on the page each belongs to. The id opens Chats at the first Beta fold.
+  labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } },
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
   // Old ids that became aliases. ticket 1680: the "What it can do" page is gone; its id opens Agents, where the agent switches live.
   capabilities: { view: 'settings', section: 'profiles' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },
   instructions: { view: 'settings', section: 'rules', reveal: { section: 'Shared instructions' } },
-  context: { view: 'settings', section: 'rules', reveal: { section: 'Context pointers' } },
+  context: { view: 'settings', section: 'rules', reveal: { section: 'Notes for agents' } },
   notices: { view: 'settings', section: 'about', sub: 'notices' },
   // Places: they leave Settings.
   usage: { view: 'activity' },

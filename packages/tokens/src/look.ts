@@ -3,7 +3,7 @@ import type { Palette } from './contrast.ts';
 import { ansi, type AnsiName, applyAliases, type ColorRole, colors, font, radius, size, text, themed, type ThemeName } from './tokens.ts';
 
 /**
- * IDX-670 "New look" (B revised): the tokens a window uses while Settings ▸ Data and about ▸ Labs ▸ New look is on. They sit ALONGSIDE the current
+ * IDX-670 "New look" (B revised): the tokens a window uses while Settings ▸ Beta features ▸ New look is on. They sit ALONGSIDE the current
  * tokens (`colors`, `text`, `size`, `radius`), which stay the look of every window while the switch is Off. The renderer sets
  * `data-look="v2"` on the root; `css.ts` re-declares the same `--idx-*` names under that attribute, so every component picks the
  * new values without a code change, and later phases (P-A sidebar, P-B approval and composer) switch whole components by the flag.

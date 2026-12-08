@@ -132,7 +132,7 @@ function themeMapping(): string[] {
 }
 
 /**
- * IDX-670: the new look, only while the root carries `data-look="v2"` (Settings ▸ Data and about ▸ Labs ▸ New look). Every selector starts at
+ * IDX-670: the new look, only while the root carries `data-look="v2"` (Settings ▸ Beta features ▸ New look). Every selector starts at
  * `:root[data-look="v2"]`, so with the switch Off none of these rules match and the page is byte-for-byte the old look.
  * A nested `data-theme` (the Appearance previews) keeps working inside a new-look window.
  */

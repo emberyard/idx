@@ -70,7 +70,7 @@ describe('verifier defect 4: a skipped path is named even when nothing is found'
   });
 });
 
-describe('Settings ▸ Claude Code ▸ shell environment (Dock launch fix; Refresh login shell and the PATH list moved to Diagnostics)', () => {
+describe('Settings ▸ Claude Code ▸ shell environment (Dock launch fix; Refresh tool paths and the PATH list moved to Diagnostics)', () => {
   const base = { shell: '/bin/zsh', resolvedAt: 1, imported: ['PATH'] };
   it('line wording', () => {
     expect(shellEnvLine({ ...base, source: 'login-shell', path: '/a', durationMs: 412.4, timedOut: false })).toBe('Tools PATH from your login shell (/bin/zsh, 412 ms)');

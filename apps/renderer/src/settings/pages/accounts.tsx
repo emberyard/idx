@@ -1,4 +1,4 @@
-import { AGENT_CHOICE_LABEL, AGENT_FEATURES, type AccountKindId } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_FEATURES, NEW_CHAT_CLI, type AccountKindId } from '#config';
 import { ACP_ISOLATION } from '@idx/protocol/config-acp-agents';
 import { heldAgentLab } from '@idx/protocol/config-default-on';
 import { useLabsStore } from '../../store/labs';
@@ -11,23 +11,23 @@ import { AnotherAccount } from '../AnotherAccount';
 import { CapabilityTable } from '../CapabilityTable';
 import { CliCard } from '../CliCard';
 import { CLAUDE_SPEC } from '../ClaudeCodePath';
-import { type AnyCliSpec, CliRefreshContext, detectAllClis, useCliPath } from '../CliPathField';
+import { type AnyCliSpec, CliPathLine, CliRefreshContext, detectAllClis, useCliPath } from '../CliPathField';
 import { CURSOR_SPEC } from '../CursorSettings';
 import { DSH_SPEC } from '../DshSettings';
 import { GEMINI_SPEC } from '../GeminiCliPath';
 import { ResetSavedKeys, useSecretsStatus } from '../GeminiSignIn';
-import { GROK_SPEC, GrokClaudeSetupRow, GrokStartRows } from '../GrokCliPath';
-import { KIMI_SPEC, KimiSettingsRows } from '../KimiSettings';
-import { OPENCODE_SPEC, OpenCodeCustomForm, OpenCodeSettingsRows } from '../OpenCodeSettings';
-import { PlacedLabs } from '../LabsSettings';
+import { GROK_SPEC, GrokClaudeSetupRow } from '../GrokCliPath';
+import { KIMI_SPEC } from '../KimiSettings';
+import { OPENCODE_SPEC, OpenCodeCustomForm } from '../OpenCodeSettings';
 import { PickerScopeSettings } from '../PickerScopeSettings';
 import { AgentSwitches } from '../AgentSwitches';
-import { AdvancedFold, Section, Sections, SwitchRow, useHostSettings } from '../row';
+import { AdvancedFold, type Choice, Section, Sections, SelectRow, SwitchRow, useHostSettings } from '../row';
 import { advancedCount } from './count';
 import { PageActions } from './headSlot';
 
 /** Every CLI "Detect all" looks for: the six that had a Detect button, and Cursor. */
 const ALL: readonly AnyCliSpec[] = [CLAUDE_SPEC, GEMINI_SPEC, GROK_SPEC, CURSOR_SPEC, KIMI_SPEC, OPENCODE_SPEC, DSH_SPEC];
+const CLIS: readonly Choice<(typeof NEW_CHAT_CLI.ids)[number]>[] = NEW_CHAT_CLI.ids.map((id) => ({ value: id, label: id === 'last' ? NEW_CHAT_CLI.lastLabel : AGENT_CHOICE_LABEL[id] }));
 const nameOf = (id: string): string => (AGENT_CHOICE_LABEL as Readonly<Record<string, string>>)[id] ?? id;
 
 /** The head's buttons: "Detect all", "Add account", and "Add agent". */
@@ -103,7 +103,6 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   const kimi = useCliPath(KIMI_SPEC);
   const opencode = useCliPath(OPENCODE_SPEC);
   const secrets = useSecretsStatus();
-  const grokGone = grok.check ? !grok.check.found : false;
   // A saved path that does not run stays on the page, so the reason is visible. Only a CLI with no path and no install is folded away.
   const gone = (c: { value: string; check?: { found: boolean } | null }): boolean => Boolean(c.check && !c.check.found && c.value.trim() === '');
   // Ticket 1384: Codex and Antigravity have no path card here; the host's own look says whether they can run on this Mac.
@@ -113,14 +112,14 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
     return mine.length > 0 && mine.every((p) => p.available === false && p.off !== true);
   };
   const main = [
-    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={<><>{ver('claude')}</><SwitchRow k="showLocalModels" /></>}><AccountList provider="claude" /></CliCard> },
+    { id: 'claude', gone: gone(claude), node: <CliCard id="claude" title="Claude" brand="claude" cli={claude} forget="claude" rows={ver('claude')}><AccountList provider="claude" /></CliCard> },
     { id: 'codex', gone: notHere('codex'), node: <CliCard id="codex" title="Codex" brand="codex" rows={ver('codex')} foot={homeFoot('codex-home')}><AccountList provider="codex" /></CliCard> },
     { id: 'gemini', gone: gone(gemini), node: <CliCard id="gemini" title="Gemini" brand="gemini" cli={gemini} forget="gemini" rows={ver('gemini')}><AccountList provider="gemini" /></CliCard> },
-    { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={<><>{ver('grok')}</><SwitchRow k="readGrokUsage" /></>} foot={homeFoot('grok-home')} {...(grokGone ? {} : { more: <><GrokClaudeSetupRow /><GrokStartRows /></>, moreKeys: ['grokUseClaudeSetup', 'grokStart.model', 'grokStart.effort', 'grokContextWindow'] })}><AccountList provider="grok" /></CliCard> },
-    { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={<><>{ver('cursor')}</><SwitchRow k="readCursorUsage" /></>} foot={homeFoot('cursor-home')}><AccountList provider="cursor" /></CliCard> },
-    { id: 'antigravity', gone: notHere('antigravity'), node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={<><>{ver('antigravity')}</><SwitchRow k="readAgyUsage" /></>}><AccountList provider="antigravity" /></CliCard> },
-    { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={<><>{ver('kimi')}</><KimiSettingsRows /></>} foot={homeFoot('kimi-home')}><AccountList provider="kimi" /></CliCard> },
-    { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={<><>{ver('opencode')}</><OpenCodeSettingsRows /></>} foot={homeFoot('opencode-config')} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>}><AccountList provider="opencode" /></CliCard> },
+    { id: 'grok', gone: gone(grok), node: <CliCard id="grok" title="Grok" brand="grok" cli={grok} forget="grok" rows={ver('grok')} foot={homeFoot('grok-home')}><AccountList provider="grok" /></CliCard> },
+    { id: 'cursor', gone: gone(cursor), node: <CliCard id="cursor" title="Cursor" brand="cursor" cli={cursor} forget="cursor" rows={ver('cursor')} foot={homeFoot('cursor-home')}><AccountList provider="cursor" /></CliCard> },
+    { id: 'antigravity', gone: notHere('antigravity'), node: <CliCard id="antigravity" title="Antigravity" brand="antigravity" rows={ver('antigravity')}><AccountList provider="antigravity" /></CliCard> },
+    { id: 'kimi', gone: gone(kimi), node: <CliCard id="kimi" title="Kimi" brand="kimi" cli={kimi} rows={ver('kimi')} foot={homeFoot('kimi-home')}><AccountList provider="kimi" /></CliCard> },
+    { id: 'opencode', gone: gone(opencode), node: <CliCard id="opencode" title="OpenCode" brand="opencode" cli={opencode} rows={ver('opencode')} foot={homeFoot('opencode-config')} more={<div className="px-4 pb-3"><OpenCodeCustomForm /></div>}><AccountList provider="opencode" /></CliCard> },
   ];
   // ticket 1327: an agent the app does not offer yet (HELD_AGENTS) has no card until its switch on the capabilities page is turned on.
   const labsSnapshot = useLabsStore((s) => s.snapshot);
@@ -130,6 +129,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
   return (
     <Sections>
       <AccountsIntro />
+      <Section name="New chats" heading={false}><SelectRow k="newChatCli" options={CLIS} more={NEW_CHAT_CLI.hint} /></Section>
       <AgentSwitches />
       <div className="flex flex-col gap-4">
         {present.map((c) => <div key={c.id}>{c.node}</div>)}
@@ -140,11 +140,20 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
           </Fold>
         ) : null}
       </div>
-      <PickerScopeSettings />
       <Fold id="what-works-with-each-agent" label={AGENT_FEATURES.title}><div className="pt-2"><CapabilityTable /></div></Fold>
       <RetiredAccountFolders />
-      <PlacedLabs home="profiles" name="Gemini" />
       <AdvancedFold count={advancedCount('profiles')}>
+        <Section name="Paths">
+          <CliPathLine cli={claude} /><CliPathLine cli={gemini} /><CliPathLine cli={grok} /><CliPathLine cli={cursor} /><CliPathLine cli={kimi} /><CliPathLine cli={opencode} />
+        </Section>
+        <Section name="Plan usage">
+          <SwitchRow k="readGrokUsage" label="Read Grok plan usage" /><SwitchRow k="readCursorUsage" label="Read Cursor plan usage" />
+          <SwitchRow k="readAgyUsage" label="Read Antigravity plan usage" /><SwitchRow k="readKimiUsage" label="Read Kimi plan usage" />
+        </Section>
+        <Section name="Models and setup">
+          <SwitchRow k="showLocalModels" /><GrokClaudeSetupRow />
+        </Section>
+        <PickerScopeSettings />
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" version={ver('dsh')} />
         <Section name="Share setup"><ShareSetupList /></Section>
         <ResetKeysSection status={secrets} />

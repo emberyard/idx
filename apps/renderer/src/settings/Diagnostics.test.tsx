@@ -179,12 +179,12 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.queryByText('Background service version')).toBeNull(); // moved to Report a problem
   });
 
-  it('IDX-1165: Refresh login shell calls shellEnv.refresh once and shows the new PATH', async () => {
+  it('IDX-1165: Refresh tool paths calls shellEnv.refresh once and shows the new PATH', async () => {
     const h = host();
     h.handlers['shellEnv.refresh'] = () => ({ source: 'login-shell', shell: '/bin/zsh', path: '/new/bin', resolvedAt: 2, durationMs: 120, timedOut: false, imported: ['PATH'] });
     const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
     await screen.findByText('fallback · /bin/zsh · 10000 ms · timed out');
-    await user.click(screen.getByRole('button', { name: 'Refresh login shell' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh tool paths' }));
     expect(await screen.findByText('/new/bin')).toBeInTheDocument();
     expect(h.calls.filter((c) => c.method === 'shellEnv.refresh')).toHaveLength(1);
     expect(screen.getByText('login shell · /bin/zsh · 120 ms')).toBeInTheDocument();

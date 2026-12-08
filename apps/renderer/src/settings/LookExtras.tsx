@@ -36,13 +36,21 @@ function ReportBody({ which }: { which: 'versions' | 'errors' }) {
  * problem and Safety.
  */
 export function ReportProblem() {
-  const [versions, setVersions] = useState(false);
-  const [errors, setErrors] = useState(false);
   return (
     <Section name={C.reportTitle}>
       <SettingRow label={C.reportTitle} help={C.reportHelp}>
         <Button size="sm" variant="secondary" data-testid="report-problem" onClick={openReport}>{C.reportButton}</Button>
       </SettingRow>
+    </Section>
+  );
+}
+
+/** IDX-1680: versions and recent errors, under Advanced on the About page. */
+export function ReportDetails() {
+  const [versions, setVersions] = useState(false);
+  const [errors, setErrors] = useState(false);
+  return (
+    <Section name={C.reportTitle} heading={false}>
       <SettingRow label={C.versionsFold}>
         <Button size="sm" variant="quiet" aria-expanded={versions} data-testid="report-versions" onClick={() => setVersions(!versions)}>{versions ? C.hide : C.show}</Button>
       </SettingRow>

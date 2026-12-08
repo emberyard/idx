@@ -103,7 +103,7 @@ describe('ticket 935: the search box in Settings', () => {
     await user.type(screen.getByRole('combobox', { name: 'Search settings' }), 'scrollback');
     await user.keyboard('{Enter}');
     expect(store.getState().settingsSection).toBe('general');
-    await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-label', 'Terminal scrollback'));
+    await waitFor(() => expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-label', 'Terminal history'));
     expect(document.querySelector('[data-setting-reveal]')).toHaveAttribute('data-setting-reveal', 'row');
     expect(document.querySelector('[data-advanced-toggle="general"]')).toHaveAttribute('aria-expanded', 'true');
     expect(useSettingReveal.getState().target).toBeNull();

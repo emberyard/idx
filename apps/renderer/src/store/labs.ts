@@ -7,7 +7,7 @@ import type { HostClient } from '../host/rpc';
 import { toast } from '../ui/Toast';
 
 /**
- * ticket 708: Settings ▸ Data and about ▸ Labs, the renderer's side. The host owns the switches (settings table) and broadcasts `labs.changed`
+ * ticket 708: Settings ▸ Beta features, the renderer's side. The host owns the switches (settings table) and broadcasts `labs.changed`
  * to every window, so a flip in one window reaches all of them at once, with no restart. Until the host answers, or when
  * it cannot be reached, every feature reads Off (the safe answer).
  *
@@ -57,7 +57,7 @@ async function load(c: Pick<HostClient, 'call'>): Promise<void> {
   try { apply(await c.call('labs.get', {})); } catch { useLabsStore.setState({ snapshot: null, load: 'unreachable' }); }
 }
 
-/** Moves one switch (Settings ▸ Data and about ▸ Labs). On a refusal the host's answer is read again, so the screen never shows a state the host does not have. */
+/** Moves one switch (Settings ▸ Beta features). On a refusal the host's answer is read again, so the screen never shows a state the host does not have. */
 export async function setLab(params: { id: string; state?: LabState; projects?: string[]; cap?: number | null }): Promise<void> {
   if (!client) return;
   try { apply(await client.call('labs.set', params)); } catch {

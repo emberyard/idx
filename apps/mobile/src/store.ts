@@ -59,7 +59,7 @@ export interface AppState extends CoreState {
    * limits are its own account's and a figure says its age. Null = not read (an older Mac): the screens then fall back to `usage`.
    */
   accountUsage: AccountUsage[] | null;
-  /** ticket 746: the Mac's Settings ▸ Data and about ▸ Labs ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
+  /** ticket 746: the Mac's Settings ▸ Beta features ▸ Phone app v2 is on (read through `labs.get`; an older Mac, or no answer, reads Off). */
   v2: boolean;
   /** No longer drawn (no tab bar). Kept so `go` and `back` keep their saved places. */
   tab: Tab;

@@ -53,7 +53,7 @@ describe('one Settings list (IDX-1441)', () => {
     expect(settingsPageLabel('diagnostics')).toBe('Diagnostics');
     expect(lookLabelOf('about')).toBe('Data and about');
     expect(settingsPath('about')).toBe('Settings > Data and about > About and updates');
-    expect(settingsPath('labs')).toBe('Settings > Data and about > Labs');
+    expect(settingsPath('labs')).toBe('Settings > Beta features');
   });
 
   it('Labs links name pages that are on screen, spelled as the list spells them', () => {

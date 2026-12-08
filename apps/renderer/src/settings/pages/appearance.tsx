@@ -4,7 +4,7 @@ import { CliMark } from '../../ui/CliMark';
 import { formatShortcut } from '../../lib/format';
 import { usePrefs } from '../../theme/prefs';
 import { Segmented } from '../../ui';
-import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, NumberRow, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
+import { type Choice, ActionRow, AdvancedFold, NULL_IS_ON, OpenListRow, Section, Sections, SegmentedRow, SelectRow, SettingRow, SwitchRow, useHomeValue } from '../row';
 import { advancedCount } from './count';
 
 /**
@@ -18,8 +18,11 @@ const WIDTHS: readonly Choice<(typeof CHAT_WIDTH_IDS)[number]>[] = CHAT_WIDTH_ID
 const DETAILS: readonly Choice<(typeof DETAIL_LEVEL_IDS)[number]>[] = DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }));
 const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.map((id) => ({ value: id, label: CHAT_LIST.copy.orderChoices[id] }));
 
+/** IDX-1680: the one row that opens what each chat row in the sidebar shows. */
+const ROW_SHOWS = { label: 'What chat rows show', help: 'The line under a chat, its model, how long ago, its mode, its agent mark and the offer to archive empty chats.' } as const;
+const ROW_KEYS = ['rowLine', 'showRowModel', 'sidebarItems.rowAge', 'sidebarItems.modeBadge', 'sidebarItems.cliMark', 'sidebarItems.emptyChats'] as const;
+
 const MARK_COLOUR = { read: (raw: unknown) => (raw === false ? 'mono' : 'colour') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'mono' ? false : null), default: 'colour' as const };
-const PER_PROJECT = { read: (raw: unknown) => (typeof raw === 'number' ? raw : null), write: (v: number | null) => v, default: null };
 const ORDER = { read: (raw: unknown) => (raw === 'created' ? 'created' : CHAT_LIST.defaultSort) as 'recent' | 'created', write: (v: 'recent' | 'created') => (v === CHAT_LIST.defaultSort ? null : v), default: CHAT_LIST.defaultSort as 'recent' | 'created' };
 
 /** The size this window chose for itself (⌘+ / ⌘−), said under Display size with the way back. */
@@ -51,40 +54,28 @@ function CliMarkColour() {
 export function Appearance() {
   return (
     <Sections>
-      <Section name="Colour scheme" heading={false}>
+      <Section name="Appearance" heading={false}>
         <SegmentedRow<'system' | 'light' | 'dark'> k="theme" label="Theme" options={THEME} />
-      </Section>
-      <Section name="Size">
         <SelectRow<DisplaySizeId> k="displaySize" options={SIZES} />
-        <WindowSize />
-      </Section>
-      <Section name="Agent marks">
-        <CliMarkColour />
-      </Section>
-      <Section name="Chat">
         <SelectRow k="chatWidth" options={WIDTHS} />
         <SegmentedRow k="detailLevel" options={DETAILS} />
-        <SwitchRow k="chatHeaderLabels" enc={NULL_IS_ON} />
-      </Section>
-      <Section name="Chat list">
-        <SwitchRow k="rowLine" enc={NULL_IS_ON} />
-        <SwitchRow k="showRowModel" enc={NULL_IS_ON} />
-        <SwitchRow k="sidebarItems.rowAge" />
-        <SwitchRow k="sidebarItems.modeBadge" />
-        <SwitchRow k="sidebarItems.cliMark" />
-        <SwitchRow k="sidebarItems.emptyChats" />
-        <SwitchRow k="sidebarItems.chatsSection" />
-        <SwitchRow k="sidebarItems.projectsSection" />
-        <NumberRow k="chatListPerProject" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.perProject.min} max={CHAT_LIST.limits.perProject.max} placeholder={String(CHAT_LIST.perProject)} />
-        <NumberRow k="chatsSectionShown" enc={PER_PROJECT} unit="chats" min={CHAT_LIST.limits.chatsSection.min} max={CHAT_LIST.limits.chatsSection.max} placeholder={String(CHAT_LIST.chatsSection.shown)} />
-        <NumberRow k="chatIdleHideHours" enc={PER_PROJECT} unit={CHAT_LIST.copy.idleHideUnit} min={CHAT_LIST.limits.idleHideHours.min} max={CHAT_LIST.limits.idleHideHours.max} placeholder={String(CHAT_LIST.idleHideHours)} />
-        <NumberRow k="projectQuietDays" enc={PER_PROJECT} unit={CHAT_LIST.copy.quietUnit} min={CHAT_LIST.limits.projectQuietDays.min} max={CHAT_LIST.limits.projectQuietDays.max} placeholder={String(CHAT_LIST.projectQuietDays)} />
-        <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
-      </Section>
-      <Section name="Window">
-        <SwitchRow k="chatColumns" />
+        <OpenListRow name="chat-rows" label={ROW_SHOWS.label} help={ROW_SHOWS.help} keys={ROW_KEYS}>
+          <SwitchRow k="rowLine" enc={NULL_IS_ON} />
+          <SwitchRow k="showRowModel" enc={NULL_IS_ON} />
+          <SwitchRow k="sidebarItems.rowAge" />
+          <SwitchRow k="sidebarItems.modeBadge" />
+          <SwitchRow k="sidebarItems.cliMark" />
+          <SwitchRow k="sidebarItems.emptyChats" />
+        </OpenListRow>
       </Section>
       <AdvancedFold count={advancedCount('appearance')}>
+        <Section name="Size"><WindowSize /></Section>
+        <Section name="Agent marks"><CliMarkColour /></Section>
+        <Section name="Chat">
+          <SwitchRow k="chatHeaderLabels" enc={NULL_IS_ON} />
+          <SegmentedRow<'recent' | 'created'> k="chatOrder" enc={ORDER} options={ORDERS} />
+          <SwitchRow k="chatColumns" />
+        </Section>
         <Section name="Replies">
           <SwitchRow k="openBackgroundReplies" />
           <SwitchRow k="showLongAnswersInFull" />

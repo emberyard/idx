@@ -27,7 +27,7 @@ const EXPECTED: Record<SettingsTarget, unknown> = {
   about: { view: 'settings', section: 'about' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },
   instructions: { view: 'settings', section: 'rules', reveal: { section: 'Shared instructions' } },
-  context: { view: 'settings', section: 'rules', reveal: { section: 'Context pointers' } },
+  context: { view: 'settings', section: 'rules', reveal: { section: 'Notes for agents' } },
   notices: { view: 'settings', section: 'about', sub: 'notices' },
   usage: { view: 'activity' },
   time: { view: 'activity', region: 'time' },

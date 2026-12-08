@@ -106,7 +106,7 @@ describe('IDX-1628: the Beta mark', () => {
       const id = li.getAttribute('data-lab')!;
       expect(li.querySelectorAll('[data-beta-mark]').length, id).toBe(BETA_IDS.includes(id) ? 1 : 0);
     }
-    expect(document.querySelector('[data-lab="master.chat"]')).toHaveTextContent('CEO and Team Lead');
+    expect(document.querySelector('[data-lab="master.chat"]')).toHaveTextContent('Chats that hand out work');
     stop();
   });
 });

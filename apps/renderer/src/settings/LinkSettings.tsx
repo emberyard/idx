@@ -11,12 +11,21 @@ const LINK_MODES: readonly Choice<(typeof OPEN_LINKS.modes)[number]>[] = OPEN_LI
 
 /** ticket 294: Open links in (a Select: the words are longer than a segment), and the sites the person chose a side for: each listed and removable, shown only while there are any. */
 export function LinkRows() {
+  return <><LinkModeRow /><LinkSitesRow /></>;
+}
+
+/** The Open links in choice. */
+export function LinkModeRow() {
+  return <SelectRow k="linkMode" options={LINK_MODES} more={OPEN_LINKS.copy.settingHelp} />;
+}
+
+/** The sites the person chose a side for (nothing while there are none). */
+export function LinkSitesRow() {
   const C = OPEN_LINKS.copy;
   const sites = usePrefs((p) => p.linkSites);
   const entries = Object.entries(sites).sort(([a], [b]) => a.localeCompare(b));
   return (
     <>
-      <SelectRow k="linkMode" options={LINK_MODES} more={C.settingHelp} />
       {entries.length > 0 ? (
         <SettingRow k="linkSites" more={C.sitesHelp}
           below={(
@@ -36,18 +45,23 @@ export function LinkRows() {
 
 /** ticket 365 / 523: what a click on a file does, and the one place a file may be pinned elsewhere. */
 export function FileRows() {
+  return <><FileOpenRow /><FilePinRow /></>;
+}
+
+/** What a click on a file does. */
+export function FileOpenRow() {
   const C = FILE_OPEN.copy;
-  const P = OPEN_PLACE.copy;
   const editor = useEditor();
   const mode = useHomeValue<(typeof FILE_OPEN.modes)[number]>('fileOpen').value;
   const options: readonly Choice<(typeof FILE_OPEN.modes)[number]>[] = FILE_OPEN.modes.map((m) => ({ value: m, label: m === 'editor' ? editor.label : FILE_OPEN.labels[m] }));
+  return <SelectRow k="fileOpen" options={options} more={C.settingHelp(editor.label, mode, uiPlatform())} />;
+}
+
+/** The one place a file may be pinned elsewhere. */
+export function FilePinRow() {
+  const P = OPEN_PLACE.copy;
   const pins: readonly Choice<OpenTab>[] = OPEN_PLACE.allowed.file.map((t: OpenTab) => ({ value: t, label: P.tab[t] ?? t }));
-  return (
-    <>
-      <SelectRow k="fileOpen" options={options} more={C.settingHelp(editor.label, mode, uiPlatform())} />
-      <SegmentedRow<OpenTab> k="openPins.file" options={pins} more={`${P.fileHelp} ${P.noChat}`} />
-    </>
-  );
+  return <SegmentedRow<OpenTab> k="openPins.file" options={pins} more={`${P.fileHelp} ${P.noChat}`} />;
 }
 
 /**

@@ -19,11 +19,9 @@ import { BackupRetention, BackupsSection } from './BackupsCard';
 import { CLAUDE_SPEC } from './ClaudeCodePath';
 import { CliPathLine, useCliPath } from './CliPathField';
 import { ChatCopies } from './CopiesCard';
-import { EmailRows, EmailSendingRows } from './EmailRows';
 import { JiraCard } from './JiraCard';
 import { LogHealth } from './LogHealth';
 import { McpServers } from './McpServers';
-import { PhoneAlertRows } from './PhoneAlerts';
 import { PhoneSettings } from './PhoneSettings';
 import { PreviousVersion } from './PreviousVersion';
 import { RunningNow } from './RunningNow';
@@ -37,8 +35,6 @@ import { findTarget, focusRevealed, useSettingReveal } from './reveal';
 import { HostSettingsProvider, SwitchRow } from './row';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
 import { useLabsStore } from '../store/labs';
-
-const NotificationsEmail = () => <HostSettingsProvider><EmailRows /><EmailSendingRows /></HostSettingsProvider>;
 
 function hold<T>() {
   let release!: (v: T) => void;
@@ -57,28 +53,6 @@ afterEach(() => {
 });
 
 describe('IDX-1196 nested host writes', () => {
-  it('a second sender typed while the first save is in flight keeps both addresses', async () => {
-    let stored: Record<string, unknown> = { sandboxCleanupDays: 0 };
-    const pending: Array<{ p: Record<string, unknown>; release: (v: unknown) => void }> = [];
-    const client = createFakeHost({
-      'settings.get': () => stored,
-      'settings.set': (p: Record<string, unknown>) => new Promise((release) => { pending.push({ p, release }); }),
-    } as never);
-    const { user } = renderWithIdx(<NotificationsEmail />, { client });
-    const alerts = await screen.findByTestId('email-sender-alerts');
-    await user.type(alerts, 'Ops <ops@example.com>');
-    await user.tab();
-    await waitFor(() => expect(pending).toHaveLength(1));
-    expect(pending[0]!.p).toEqual({ emailSenders: { alerts: 'Ops <ops@example.com>' } });
-    await user.type(screen.getByTestId('email-sender-activity'), 'News <news@example.com>');
-    await user.tab();
-    expect(pending).toHaveLength(1);
-    stored = { ...stored, ...pending[0]!.p };
-    await act(async () => { pending[0]!.release(stored); });
-    await waitFor(() => expect(pending).toHaveLength(2));
-    expect(pending[1]!.p).toEqual({ emailSenders: { alerts: 'Ops <ops@example.com>', activity: 'News <news@example.com>' } });
-  });
-
   it('a failed reset says so and leaves the switch as it was', async () => {
     const client = createFakeHost({
       // notifyFinished defaults on (IDX-1593), so the saved value is off: the row shows Reset.
@@ -147,18 +121,6 @@ describe('IDX-1196 phone status and pairing', () => {
     expect(await screen.findByTestId('phone-pair-code')).toHaveTextContent('BBBB BBBB');
     await act(async () => { gates[1]!(code('AAAAAAAA')); gates[0]!(code('CCCCCCCC')); });
     expect(screen.getByTestId('phone-pair-code')).toHaveTextContent('BBBB BBBB');
-  });
-
-  it('phone alerts keep a device that arrived before the status call', async () => {
-    const gate = hold<PhoneRemoteStatus>();
-    const alerts = { subscribed: true, channels: ['webpush' as const], enabled: true, kinds: { approval: true, finished: true, failed: true, stopped: true, supervisor: true, limit: true, bypass: true }, custom: false };
-    const client = createFakeHost({ 'phone.status': () => gate.promise });
-    renderWithIdx(<PhoneAlertRows />, { client });
-    act(() => { client.emit('phone.changed', base({ enabled: true, devices: [{ ...phone, alerts }] })); });
-    expect(await screen.findByText('iPhone')).toBeInTheDocument();
-    await act(async () => { gate.release(base()); });
-    expect(screen.getByText('iPhone')).toBeInTheDocument();
-    expect(screen.queryByTestId('phone-alerts-none')).toBeNull();
   });
 });
 
