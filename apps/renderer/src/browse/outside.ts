@@ -63,7 +63,7 @@ export function outsideCount(index: OutsideIndex, path: string | null, inApp: re
 }
 
 /**
- * IDX-1676: the chats a count line may include, grouped by project, built once per (sessions, projects, pendingArchive) triple. Before, every project's
+ * ticket 1676: the chats a count line may include, grouped by project, built once per (sessions, projects, pendingArchive) triple. Before, every project's
  * "All chats" line filtered every chat of the app on every store change (60 x 3,000 per change, 1.4 s of a 14.7 s profile).
  */
 interface LiveChats { sessions: object; projects: object; pending: object; byProject: Map<string, Session[]>; all: Session[]; quick: Session[] }

@@ -1,7 +1,7 @@
 import type { Session } from '../host/rpc';
 
 /**
- * IDX-1676: every project row asks "which chat is my master" on every store change, and each ask walked every chat (60 projects x 3,000 chats = 180,000 steps per
+ * ticket 1676: every project row asks "which chat is my master" on every store change, and each ask walked every chat (60 projects x 3,000 chats = 180,000 steps per
  * change; 4.3 s of a 14.7 s sidebar profile). The walk is now made once per `sessions` object (the store replaces it on every change, so the cache is never stale)
  * and every ask is a lookup. Same rule as before: the newest chat that is not archived; on a tie the first one in store order.
  */
