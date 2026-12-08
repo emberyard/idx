@@ -84,11 +84,13 @@ describe('IDX-1165 Accounts & agents: every key once', () => {
 });
 
 describe('added agents on the accounts page', () => {
-  it('ticket 1383: Codex is no longer held: it has a card, and its lab switch is no longer on this page', async () => {
+  it('ticket 1383: Codex is no longer held: it has a card, and its lab switch sits under Advanced (IDX-1680)', async () => {
     useLabsStore.setState({ snapshot: { features: [codexLab('on')] } as never });
     setup({});
     expect(await screen.findByRole('region', { name: 'Claude' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Codex' })).toBeInTheDocument();
+    await openFolds();
+    expect(await screen.findByText('Codex as an agent')).toBeInTheDocument();
   });
   it('Codex takes another account by name, Add agent opens, and DeepSeek says why it stays one account', async () => {
     // ticket 1327: the Codex card is there only once its switch is on.

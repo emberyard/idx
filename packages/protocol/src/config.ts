@@ -17041,8 +17041,8 @@ export const FINISHED_LABS = [
   'browser.annotate', 'diagnostics.sync-check', 'diagnostics.health', 'windows.project-tiles', 'look.new',
   'setup.first-run', 'chats.follow-mode', 'phone.v2', 'phone.chat-v2', 'phone.new-screens', 'phone.usage', 'jobs.survive-restart',
   'supervisor', 'chats.next-step-chips', 'usage.spend-alerts', 'chats.try-n-ways', 'agents.background', 'projects.found-folders',
-  // IDX-1680: shipped On for weeks; the switch is gone (every code path still honours a stored Off through `labs.allows`, which now answers On).
-  'agents.codex', 'chats.gemini-terminal', 'approvals.away-answer', 'chats.started-agents', 'chats.context-changes', 'chats.context-review',
+  // IDX-1680: shipped On for weeks; the switch is gone (`labs.allows` now answers On, so a stored Off is no longer read).
+  'chats.gemini-terminal', 'approvals.away-answer', 'chats.started-agents', 'chats.context-changes', 'chats.context-review',
   'chats.memory-record', 'files.turn-snapshots', 'help.guide', 'chats.worktree-per-task', 'chats.memory-vectors', 'phone.voice-notes', 'run.watch',
 ] as const;
 export const finishedLab = (id: string): boolean => (FINISHED_LABS as readonly string[]).includes(id);
@@ -17054,7 +17054,7 @@ export const FINISHED_LAB_NAMES = [
   'Phone chat v2', 'Health panel and chat timeline', 'Several projects in one window', 'New look', 'Phone: new screens',
   'First-run setup', 'Follow mode', 'Simpler IDX', 'Reopen cost hint', 'Background work survives restart',
   'Supervisor', 'Next-step chips', 'Spend alerts', 'Try it N ways', 'Background agents', 'Found folders',
-  'Codex as an agent', 'Gemini runs commands through IDX', 'Answer for me when away', 'Agents a chat started', 'Context changes',
+  'Gemini runs commands through IDX', 'Answer for me when away', 'Agents a chat started', 'Context changes',
   'Review compaction and hand-off', 'Chat memory record', 'Reply snapshots', 'Guide', 'A copy per chat', 'Project memory vectors',
   'Voice notes from the phone', 'Watch running work', 'Run watch', 'CEO and Team Lead',
 ] as const;
@@ -17127,6 +17127,13 @@ export const LABS = {
    * lists as "no flag needed". IDX-705 adds the first two: auto-park (acts on its own) and the reopen cost hint; IDX-716 Chats started elsewhere follows.
    */
   features: [
+{
+      // IDX-1167 shipped it Off before any real run. Ticket 1383: it ran against a real Codex 0.171.0 (#1200), so it ships On; a stored Off stays off.
+      id: 'agents.codex', name: 'Codex as an agent',
+      what: 'Chat with Codex in a project folder. You approve each file change and each command.',
+      writes: 'Starts your own signed-in codex command as a chat in the project folder; every file change and command comes to you as a request. Never signs in for you.',
+      since: '0.1.82', ships: 'on', limited: { kind: 'projects' },
+    },
 {
       id: 'chats.auto-park', name: 'Auto-archive old chats',
       what: 'Moves a chat to Archive on its own after 7 idle days, or once the chat merged its own pull request. Never a chat that works, waits on you, is flagged, pinned or snoozed. Restore it from Archive.',

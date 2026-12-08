@@ -36,6 +36,7 @@ export const CAPABILITIES_PAGE = {
 
 /** Where a still-switchable lab is edited. An id that is missing stays on Labs (including a test row). */
 export const LAB_HOMES = {
+  'agents.codex': 'profiles',
   'chats.auto-park': 'general',
   'chats.started-elsewhere': 'data',
   'app.signals': 'data',

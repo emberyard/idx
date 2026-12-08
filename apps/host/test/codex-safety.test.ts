@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CodexDriver, offeredModes } from '@idx/adapter-codex';
-import { CODEX_CLI, LABS, finishedLab, codexModeReason, codexPermissionModes, unavailableModes } from '@idx/protocol/config';
+import { CODEX_CLI, LABS, codexModeReason, codexPermissionModes, unavailableModes } from '@idx/protocol/config';
 import { ProfileService } from '../src/profiles/profile-service.js';
 import { CodexSafetyService, allowRuleCount, mcpServerNames } from '../src/codex/codex-safety.js';
 import { probeClis } from '../src/connections/overview.js';
@@ -32,9 +32,12 @@ const addCodexChat = (db: TestEnv['deps']['db'], id: string, mode: string, write
 };
 
 describe('the Labs switch: Codex is off by default', () => {
-  it('is a finished lab (IDX-1680): always on, no switch, the safety line stays in the driver', () => {
-    expect(finishedLab(CODEX_CLI.labId)).toBe(true);
-    expect(LABS.features.find((x) => x.id === CODEX_CLI.labId)).toBeUndefined();
+  it('is registered, ships On since its real run (ticket 1383), and carries the one line of help', () => {
+    const f = LABS.features.find((x) => x.id === CODEX_CLI.labId)!;
+    expect(f.ships).toBe('on');
+    expect(f.name).toBe('Codex as an agent');
+    // Verified against the driver: sandbox read-only, approvals on request, the person is the reviewer (codex-config safeParams).
+    expect(f.what).toBe('Chat with Codex in a project folder. You approve each file change and each command.');
   });
 
   it('entry point 1 and 2 (new chat CLI chip, Accounts & CLIs, phone start): the Codex account is marked off (unavailable to every picker) while Off, and available when on', () => {

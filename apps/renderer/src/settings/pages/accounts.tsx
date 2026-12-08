@@ -21,6 +21,7 @@ import { KIMI_SPEC } from '../KimiSettings';
 import { OPENCODE_SPEC, OpenCodeCustomForm } from '../OpenCodeSettings';
 import { PickerScopeSettings } from '../PickerScopeSettings';
 import { AgentSwitches } from '../AgentSwitches';
+import { PlacedLabs } from '../LabsSettings';
 import { AdvancedFold, type Choice, Section, Sections, SelectRow, SwitchRow, useHostSettings } from '../row';
 import { advancedCount } from './count';
 import { PageActions } from './headSlot';
@@ -155,6 +156,7 @@ function Body({ tick, onChanged }: { tick: number; onChanged(): void }) {
           <SwitchRow k="showLocalModels" /><GrokClaudeSetupRow />
         </Section>
         <PickerScopeSettings />
+        <PlacedLabs home="profiles" name="Codex" />
         <PathOnlyCard spec={DSH_SPEC} title="DeepSeek Harness" version={ver('dsh')} />
         <Section name="Share setup"><ShareSetupList /></Section>
         <ResetKeysSection status={secrets} />

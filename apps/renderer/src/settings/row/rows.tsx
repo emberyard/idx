@@ -315,7 +315,7 @@ export function ListRow({ k, label, help, more, items, onAdd, onRemove, placehol
 }
 
 /**
- * IDX-1680: one row that stands for a short list of settings. Closed at rest (Show), it opens the rows in place under it (Hide). A search result or a link
+ * Ticket 1680: one row that stands for a short list of settings. Closed at rest (Show), it opens the rows in place under it (Hide). A search result or a link
  * that names one of `keys` opens it. The rows inside keep their own home keys, defaults and resets.
  */
 export function OpenListRow({ name, label, help, keys, children }: { name: string; label: string; help?: string; keys: readonly string[]; children: ReactNode }) {
