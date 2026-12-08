@@ -59,6 +59,9 @@ const COLS = 'dedupe_key, ts, day, agent, account_id, plan, model, in_tokens, ou
 export class MessageLedger {
   #lastLiveAt: number | null = null;
   #revision = 0;
+  /** IDX-1676: counts the deletions (a drop of whole-turn rows, a reset): the health totals below are only ever extended while this has not moved. */
+  #deletes = 0;
+  #healthCache: { deletes: number; top: number; src: Map<'app' | 'file', number>; agents: Map<string, { rows: number; last: number | null }> } | null = null;
   readonly #find;
   readonly #insert;
   readonly #update;
@@ -130,7 +133,7 @@ export class MessageLedger {
    * to the same time, so the turn is not counted twice. Only rows written as whole-turn rows (`includes_helpers = 1`, source app) go.
    */
   dropTurnRows(chatId: string, upToTs: number): number {
-    this.#revision++;
+    this.#revision++; this.#deletes++;
     try { return this.d.db.prepare("DELETE FROM usage_messages WHERE chat_id = ? AND source = 'app' AND includes_helpers = 1 AND dedupe_key LIKE 'app:claude-turn:%' AND ts <= ?").run(chatId, upToTs).changes; } catch { return 0; }
   }
 
@@ -146,7 +149,7 @@ export class MessageLedger {
   /** Deletes every row, in small pieces so the host's thread is never held. The archive and the file cursors stay. */
   async reset(): Promise<number> {
     let n = 0;
-    this.#revision++;
+    this.#revision++; this.#deletes++; this.#healthCache = null;
     rollupMarkEmpty(this.d.db); // IDX-1622: the rollup is emptied first and the triggers ignore the rows going; the fill brings it back for whatever is written meanwhile
     const del = this.d.db.prepare('DELETE FROM usage_messages WHERE id IN (SELECT id FROM usage_messages LIMIT ?)');
     for (;;) {
@@ -242,11 +245,17 @@ export class MessageLedger {
   async health(): Promise<{ rows: number; bySource: Array<{ source: 'app' | 'file'; rows: number }>; byAgent: Array<{ agent: string; rows: number; last: number | null }>; firstRowAt: number | null; lastLiveRowAt: number | null }> {
     const top = (this.d.db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM usage_messages').get() as { m: number }).m;
     const part = this.d.db.prepare('SELECT agent, source, COUNT(*) AS n, MAX(ts) AS last FROM usage_messages WHERE id > ? AND id <= ? GROUP BY agent, source');
-    const src = new Map<'app' | 'file', number>();
+    // IDX-1676: a full read of every reply cost 0.7 s at 750,000 rows on every Activity / Diagnostics open. Rows only ever get added (a row's agent, source and time never
+    // change; the two deleting paths bump `#deletes`), so the totals up to the last id read are kept and only the newer ids are read. Any deletion starts over.
+    const kept = this.#healthCache;
+    const reuse = kept !== null && kept.deletes === this.#deletes && kept.top <= top ? kept : null;
+    const src = new Map<'app' | 'file', number>(reuse?.src);
     const agents = new Map<string, { rows: number; last: number | null }>();
+    for (const [k, v] of reuse?.agents ?? []) agents.set(k, { ...v });
+    const deletes = this.#deletes;
     const step = 20_000;
-    for (let lo = 0; lo < top; lo += step) {
-      for (const r of part.all(lo, lo + step) as Array<{ agent: string; source: 'app' | 'file'; n: number; last: number | null }>) {
+    for (let lo = reuse?.top ?? 0; lo < top; lo += step) {
+      for (const r of part.all(lo, Math.min(lo + step, top)) as Array<{ agent: string; source: 'app' | 'file'; n: number; last: number | null }>) {
         src.set(r.source, (src.get(r.source) ?? 0) + r.n);
         const a = agents.get(r.agent) ?? { rows: 0, last: null };
         a.rows += r.n;
@@ -255,6 +264,8 @@ export class MessageLedger {
       }
       await yieldTurn();
     }
+    // Only a read that no deletion overlapped is kept (a drop during the awaits above means the totals may include rows that are gone).
+    if (deletes === this.#deletes) this.#healthCache = { deletes, top, src: new Map(src), agents: new Map([...agents].map(([k, v]) => [k, { ...v }])) };
     const first = this.d.db.prepare('SELECT MIN(ts) AS t FROM usage_messages').get() as { t: number | null };
     const liveRow = this.d.db.prepare("SELECT MAX(first_seen_at) AS t FROM usage_messages WHERE source = 'app'").get() as { t: number | null }; // covered by usage_messages_source
     const bySource = [...src.entries()].map(([source, rows]) => ({ source, rows }));

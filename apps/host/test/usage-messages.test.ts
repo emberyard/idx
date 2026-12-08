@@ -411,3 +411,30 @@ describe('the record as the host serves it', () => {
     expect(ar.stats().files).toBe(1); // Reset never deletes the archive
   });
 });
+
+// IDX-1676: the ledger's health totals are extended, not recounted; they must always equal a full count.
+describe('health totals (incremental)', () => {
+  const full = (): { rows: number; byAgent: Array<{ agent: string; rows: number }> } => {
+    const r = db.prepare('SELECT agent, COUNT(*) AS n FROM usage_messages GROUP BY agent').all() as Array<{ agent: string; n: number }>;
+    return { rows: r.reduce((n, x) => n + x.n, 0), byAgent: r.map((x) => ({ agent: x.agent, rows: x.n })).sort((a, b) => b.rows - a.rows || a.agent.localeCompare(b.agent)) };
+  };
+  const seen = async (l: MessageLedger): Promise<{ rows: number; byAgent: Array<{ agent: string; rows: number }> }> => {
+    const h = await l.health();
+    return { rows: h.rows, byAgent: h.byAgent.map((x) => ({ agent: x.agent, rows: x.rows })).sort((a, b) => b.rows - a.rows || a.agent.localeCompare(b.agent)) };
+  };
+  it('matches a full count after more rows, after a drop of whole-turn rows and after a reset', async () => {
+    const l = ledger();
+    for (let i = 0; i < 30; i++) l.upsert({ key: `claude:a${i}`, ts: T0 + i, agent: i % 3 ? 'claude' : 'gemini', source: 'file', outTokens: 5 });
+    expect(await seen(l)).toEqual(full());
+    for (let i = 0; i < 12; i++) l.upsert({ key: `claude:b${i}`, ts: T0 + 100 + i, agent: 'claude', source: 'app', outTokens: 5 });
+    expect(await seen(l)).toEqual(full()); // extended
+    l.upsert({ key: 'app:claude-turn:t1', ts: T0 + 5, agent: 'claude', source: 'app', outTokens: 5, chatId: 'c1', includesHelpers: true });
+    expect(await seen(l)).toEqual(full());
+    expect(l.dropTurnRows('c1', T0 + 10)).toBe(1);
+    expect(await seen(l)).toEqual(full()); // a drop starts over
+    await l.reset();
+    expect(await seen(l)).toEqual({ rows: 0, byAgent: [] });
+    l.upsert({ key: 'claude:c0', ts: T0, agent: 'claude', source: 'file', outTokens: 5 });
+    expect(await seen(l)).toEqual(full());
+  });
+});

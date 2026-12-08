@@ -187,7 +187,8 @@
     "live:explore": "node --no-warnings scripts/live/explore-sweep.mjs",
     "live:heavytiming": "node --no-warnings scripts/live/heavy-timing.mjs",
     "live:restart": "node --no-warnings scripts/live/restart-check.mjs",
-    "bench:chat": "node scripts/bench/chat-bench.mjs"
+    "bench:chat": "node scripts/bench/chat-bench.mjs",
+    "bench:hot": "node --no-warnings scripts/bench/host-hot-paths.mjs"
   },
   "devDependencies": {
     "typescript": "7.0.2",

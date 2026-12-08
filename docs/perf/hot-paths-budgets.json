@@ -1,0 +1,80 @@
+{
+ "note": "IDX-1676 budgets for `pnpm bench:hot --check`. medianMs = max(25, 3 x the median measured on the reference run); pauseMs = max(250, 4 x the worst pause).",
+ "rows": {
+  "Host start: spawn to ready line": {
+   "medianMs": 2731,
+   "pauseMs": 250
+  },
+  "After ready: usage rollup fill (time / longest host pause)": {
+   "medianMs": 5000,
+   "pauseMs": 250
+  },
+  "Window opens: project.list + session.list + work.counts": {
+   "medianMs": 73,
+   "pauseMs": 250
+  },
+  "session.list (all chats, archived too)": {
+   "medianMs": 84,
+   "pauseMs": 250
+  },
+  "session.list one project": {
+   "medianMs": 25,
+   "pauseMs": 250
+  },
+  "work.list (all, with chats)": {
+   "medianMs": 62,
+   "pauseMs": 250
+  },
+  "work.updates since 1 min": {
+   "medianMs": 25,
+   "pauseMs": 250
+  },
+  "profile.list + settings.get (Settings open)": {
+   "medianMs": 25,
+   "pauseMs": 250
+  },
+  "\u2318K: session.search \"billing task\"": {
+   "medianMs": 603,
+   "pauseMs": 856
+  },
+  "\u2318K: session.search one word": {
+   "medianMs": 591,
+   "pauseMs": 992
+  },
+  "search.status": {
+   "medianMs": 58,
+   "pauseMs": 268
+  },
+  "Activity Lifetime: usage.messages.activity by cli": {
+   "medianMs": 539,
+   "pauseMs": 320
+  },
+  "Activity Lifetime: usage.messages.activity by chat": {
+   "medianMs": 468,
+   "pauseMs": 250
+  },
+  "Activity 7 days: usage.messages.activity by cli": {
+   "medianMs": 1394,
+   "pauseMs": 250
+  },
+  "Activity: usage.status + time.status + usage.ledgerHealth": {
+   "medianMs": 25,
+   "pauseMs": 250
+  },
+  "Activity Time tab: time.summary (30 days)": {
+   "medianMs": 25,
+   "pauseMs": 250
+  },
+  "Activity Time tab: time.insights (30 days)": {
+   "medianMs": 25,
+   "pauseMs": 250
+  },
+  "Chat page of 100 messages (1,000-message chat)": {
+   "medianMs": 25,
+   "pauseMs": 250
+  }
+ },
+ "hostRssMB": 390,
+ "hostRssGrowthMB": 40,
+ "startReadyMs": 2731
+}
