@@ -5,7 +5,7 @@ import { BrandIcon } from './BrandIcon';
 import { cn } from '../lib/cn';
 
 /**
- * IDX-1674: the company behind a model (or a provider line): the company's mark, else the neutral one. The one component for every
+ * Ticket 1674: the company behind a model (or a provider line): the company's mark, else the neutral one. The one component for every
  * model, provider or usage line. `named` makes it the label ("OpenAI · GPT-5.5", role=img); a row that already says its name keeps it
  * decorative (`data-provider-name` still carries the words for tests and the tooltip). Monochrome by default, like every company mark;
  * Settings > Appearance > Agent marks > Colour applies through BrandIcon.
