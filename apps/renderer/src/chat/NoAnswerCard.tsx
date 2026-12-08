@@ -15,10 +15,12 @@ export function NoAnswerCard({ sessionId }: { sessionId: string }) {
   const messages = useIdx((s) => s.messages[sessionId] ?? EMPTY_MESSAGES);
   const status = useIdx((s) => s.sessions[sessionId]?.status ?? 'idle');
   const held = useIdx((s) => s.sessions[sessionId]?.restartInterrupt != null);
+  // A copy still on its way or marked Not sent has its own line and Retry.
+  const outgoing = useIdx((s) => (s.outgoing[sessionId]?.length ?? 0) > 0);
   const sa = useSessionActions();
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState(false);
-  const found = held ? null : noAnswerOf(messages, status, now);
+  const found = held || outgoing ? null : noAnswerOf(messages, status, now);
   const last = messages.at(-1);
   // Re-read the clock while a message is waiting for its answer (or its silence limit), and not otherwise.
   const waiting = !held && last !== undefined && messages.some((m) => m.role === 'user');
@@ -37,7 +39,7 @@ export function NoAnswerCard({ sessionId }: { sessionId: string }) {
     } finally { setBusy(false); }
   };
   return (
-    <div role="status" data-testid="no-answer" data-no-answer={found.kind} className="transcript-card flex items-center gap-2 border-border bg-card p-3 text-sm text-foreground">
+    <div data-testid="no-answer" data-no-answer={found.kind} className="transcript-card flex items-center gap-2 border-border bg-card p-3 text-sm text-foreground">
       <StatusGlyph kind="idle" hollow label={NO_ANSWER.copy[found.kind]} />
       <p className="min-w-0 flex-1">{NO_ANSWER.copy[found.kind]}</p>
       <Tooltip label={NO_ANSWER.copy.retryHint}>
