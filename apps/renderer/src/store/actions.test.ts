@@ -464,7 +464,7 @@ describe('actions', () => {
       sessionsLoad: { p2: { status: 'ready', error: null } },
     }));
     let answer: (() => void) | null = null;
-    host.handlers['project.open'] = () => new Promise<void>((resolve) => { answer = () => resolve(); });
+    host.handlers['project.open'] = () => new Promise((resolve) => { answer = () => resolve(makeProject({ id: 'p2', kind: 'repo' })); });
     const pending = actions.openChat('p2', 's2');
     for (let i = 0; i < 10 && !answer; i++) await Promise.resolve();
     expect(typeof answer).toBe('function'); // project.open is still waiting ...

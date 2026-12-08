@@ -4,7 +4,7 @@ type Sessions = Readonly<Record<string, Session | undefined>>;
 interface MasterIndex { byProject: Map<string, Session>; app: Session | null }
 
 /**
- * IDX-1572: one pass over the sessions per `sessions` object, not one per caller. Every project row and every window asks "which chat
+ * ticket 1572: one pass over the sessions per `sessions` object, not one per caller. Every project row and every window asks "which chat
  * is the master" on EVERY store update (a zustand selector runs for each subscriber on each change); with 3,000 chats and 60 projects
  * that was 75 ms of the 650 ms a first open of a chat spent in the window. A store update that leaves `sessions` alone now costs a
  * WeakMap lookup. The rule is unchanged: the newest master that is not archived.
