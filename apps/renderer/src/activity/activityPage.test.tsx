@@ -426,3 +426,73 @@ describe('ticket 1595: the Usage tab reads the per-reply record, with Lifetime a
     expect(screen.getByTestId('activity-not-recorded')).toHaveTextContent('Not recorded before 10 Nov 2026');
   });
 });
+
+describe('IDX-1629: All time counts every record the app knows, and the Whole Mac line says what is and is not counted', () => {
+  const health = (firstRowAt: number | null) => ({ enabled: true, rows: 5, bySource: [], byAgent: [], firstRowAt, lastLiveRowAt: null, lastFileScanAt: null, fileScanRunning: false, backfillDone: true, filesRead: 0, linesTooLong: 0, resetRows: 0, archive: { on: true, files: 0, bytes: 0, capBytes: 1, capReached: false, line: null, lastRunAt: null } });
+  const macReady = (extra: Record<string, unknown> = {}) => ({ state: 'ready' as const, done: 2760, total: 2760, lastPassAt: NOW, unreadable: [], ...extra });
+
+  it('All time starts at the first reply of the per-reply record when that is older than the first turn the app ran (it used to cut 11 Oct)', async () => {
+    const queries: ActivityQuery[] = [];
+    const jun = new Date(2026, 5, 23, 10).getTime();
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: true, rows: 30, since: '2026-10-11' }), 'usage.ledgerHealth': () => health(jun) as never }, queries), state });
+    await waitFor(() => expect(within(last7()).getByRole('radio', { name: 'Lifetime' })).toBeEnabled());
+    await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
+    expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 23 Jun 2026');
+    await waitFor(() => expect(queries.some((q) => q.sinceMs === new Date(2026, 5, 23).getTime())).toBe(true));
+  });
+
+  it('Whole Mac: All time reaches the oldest saved chat', async () => {
+    const queries: ActivityQuery[] = [];
+    const { user } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.status': () => ({ enabled: true, rows: 30, since: '2026-10-11' }), 'usage.macStatus': () => macReady({ firstDay: '2026-01-05' }) }, queries), state });
+    await waitFor(() => expect(screen.getByTestId('activity-scope-mac')).toBeInTheDocument());
+    await user.click(within(last7()).getByRole('radio', { name: 'All time' }));
+    expect(await screen.findByTestId('activity-since')).toHaveTextContent('since 5 Jan 2026');
+  });
+
+  it('Whole Mac: the saved chats found are listed per agent, the figures say what they count, and agents without tokens are named', async () => {
+    const agents = [{ cli: 'grok', chats: 1287, inApp: 0, withTokens: 0 }, { cli: 'claude', chats: 700, inApp: 100, withTokens: 700 }, { cli: 'gemini', chats: 578, inApp: 0, withTokens: 578 }, { cli: 'codex', chats: 33, inApp: 0, withTokens: 0 }];
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady({ total: 2598, agents }) }), state });
+    expect(await screen.findByTestId('activity-mac-found')).toHaveTextContent('2,598 saved chats found on this Mac: Grok 1,287, Claude 700, Gemini 578, Codex 33.');
+    expect(screen.getByTestId('activity-mac-counted')).toHaveTextContent('The figures count each Claude reply once');
+    expect(screen.getByTestId('activity-mac-no-tokens')).toHaveTextContent('1,320 saved chats (Grok, Codex) do not record tokens, so tokens read Not reported for them.');
+    expect(screen.getByTestId('activity-mac-notes')).toHaveTextContent('Cursor is not read');
+  });
+
+  it('an older host (no per-agent list) keeps the one-line count', async () => {
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.macStatus': () => macReady() }), state });
+    expect(await screen.findByTestId('activity-mac-ready')).toHaveTextContent('2,760 saved chats counted.');
+  });
+});
+
+describe('IDX-1575: the page asks again by itself when the connection to the host comes back', () => {
+  it('a call that failed while the connection was closed is asked again once it is open; the table returns without a click', async () => {
+    let calls = 0;
+    const { store } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => { calls += 1; if (calls === 1) throw new Error('Connection closed'); return led(result()); } }), state: { ...state, connection: 'closed' } });
+    const line = await screen.findByTestId('activity-usage-status');
+    await waitFor(() => expect(line).toHaveAttribute('data-state', 'failed'));
+    expect(line).toHaveTextContent('Could not refresh');
+    expect(calls).toBe(1);
+    act(() => { store.setState({ connection: 'open' }); });
+    expect(await screen.findByTestId('activity-breakdown-table')).toBeInTheDocument();
+    expect(calls).toBe(2);
+    await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'ready'));
+  });
+  it('a second failure after that stays with Try again (no loop)', async () => {
+    let calls = 0;
+    const { store } = renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => { calls += 1; throw new Error('Connection closed'); } }), state: { ...state, connection: 'closed' } });
+    await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'failed'));
+    act(() => { store.setState({ connection: 'open' }); });
+    await waitFor(() => expect(calls).toBe(2));
+    await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'failed'));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(calls).toBe(2);
+    expect(within(screen.getByTestId('activity-usage-status')).getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+  it('a failure with the connection open is not asked again by itself', async () => {
+    let calls = 0;
+    renderWithIdx(<ActivityPage />, { client: host({ 'usage.messages.activity': () => { calls += 1; throw new Error('boom'); } }), state: { ...state, connection: 'open' } });
+    await waitFor(() => expect(screen.getByTestId('activity-usage-status')).toHaveAttribute('data-state', 'failed'));
+    await new Promise((r) => setTimeout(r, 150));
+    expect(calls).toBe(1);
+  });
+});
