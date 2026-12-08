@@ -237,7 +237,7 @@ export class TerminalService {
 
   /** IDX-69: Run again / Resume on a restored tab: its saved launch, planned now (a handoff pauses the chat first). */
   /** Returns true when it typed a launch line (IDX-1446: only then did an agent start). */
-  async rerun(id: string, again = false): Promise<boolean> {
+  async rerun(id: string, again = false, replaceShell = false): Promise<boolean> {
     const e = this.#terms.get(id)
     // IDX-375: `again`: a live chat tab can be launched again too (Start this chat over: the CLI refused the chat and the shell is back at its prompt).
     const launch = e?.restored?.launch ?? (again && e?.launch?.type === 'claude-handoff' ? e.launch : undefined)
@@ -248,7 +248,7 @@ export class TerminalService {
     e.agentAt = this.#now()
     // IDX-1665 / IDX-1667: a restored tab's shell was spawned before the chat was known, or the chat moved to another account since. The shell
     // that types the launch line always has the chat profile's env; one that does not is replaced first.
-    if (!(await this.#ensureProfileShell(e, plan.profileId))) return false
+    if (!(await this.#ensureProfileShell(e, plan.profileId, replaceShell))) return false
     // IDX-68: the restored tab's account env goes on the line, as for a fresh launch.
     const line = withAccountEnv(plan.launchLine, e.unset, Object.fromEntries(Object.entries(e.env).filter(([k]) => ACCOUNTS.nonSecretEnv.includes(k))))
     e.launchTyped = true
@@ -265,13 +265,14 @@ export class TerminalService {
   /**
    * IDX-1667: before an agent CLI line is typed into a live tab, the tab's shell must have the profile's env. If its env (or removed vars)
    * differ, the shell is replaced by one started with them (same tab id, same scrollback). False = the tab went away meanwhile.
+   * IDX-1652 `force`: the shell is always replaced, which ends the CLI that runs in it (an account switch of a live terminal chat).
    */
-  async #ensureProfileShell(e: Entry, profileId: string | undefined): Promise<boolean> {
+  async #ensureProfileShell(e: Entry, profileId: string | undefined, force = false): Promise<boolean> {
     const want = await this.#profileLaunchEnv(profileId)
     if (this.#terms.get(e.id) !== e) return false
     const key = (r: Record<string, string>): string => JSON.stringify(Object.entries(r).sort())
     const same = key(want.env) === key(e.env) && JSON.stringify([...want.unset].sort()) === JSON.stringify([...e.unset].sort())
-    if (same) { e.plan = { ...e.plan, profileId }; return true }
+    if (same && !force) { e.plan = { ...e.plan, profileId }; return true }
     e.env = want.env
     e.unset = want.unset
     e.plan = { ...e.plan, profileId }
