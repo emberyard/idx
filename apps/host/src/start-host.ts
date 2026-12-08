@@ -170,6 +170,7 @@ import { MacActivityIndex } from './usage/mac-index.js';
 import { warmFixedEvents } from './usage/usage-cost-cache.js';
 import { startLoopWatch, type LoopWatch } from './health/loop-watch.js';
 import { nameTimers } from './health/timer-names.js';
+import { accountOfFileLookup } from './usage/account-of-file.js';
 import { recallHomes as defaultRecallHomes } from './recall/sources.js';
 import { samePlace } from './accounts/account-folders.js';
 import type { RecallHomes } from './recall/sources.js';
@@ -1155,7 +1156,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     skip: usageAgentsOff,
     held: (sessionId) => { const x = sessions.heldBy([sessionId]); return x ? { sessionId: x.id, projectId: x.projectId, profileId: x.profileId } : undefined; },
     projectOf: (folder) => projects.list().find((p) => !p.archived && p.path === folder)?.id,
-    accountOfFile: (file) => { const a = claudeAccountFolders().filter((x) => file.startsWith(x.folder.endsWith('/') ? x.folder : `${x.folder}/`)).sort((x, y) => y.folder.length - x.folder.length)[0]; return a ? { id: a.id, plan: a.plan } : undefined; },
+    accountOfFile: accountOfFileLookup(claudeAccountFolders, now), // IDX-1681: one folder list per 10 s, not a realpath per file
     afterPass: () => { usageResets.sweep(); },
   });
   const usageArchive = new FileArchive({

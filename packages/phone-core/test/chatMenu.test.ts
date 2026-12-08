@@ -6,7 +6,7 @@ const facts = (o: Partial<ChatMenuFacts> = {}): ChatMenuFacts => ({ pinned: fals
 
 describe('IDX-1592 chat menu', () => {
   it('uses the Mac\'s own names, in the mock\'s order', () => {
-    expect(chatMenuItems(facts()).map((i) => i.label)).toEqual([CHAT_ACTIONS.pin.label, CHAT_ACTIONS.rename.label, CHAT_ACTIONS.copyAnswer.label, CHAT_ACTIONS.putAway.label]);
+    expect(chatMenuItems(facts()).map((i) => i.label)).toEqual([CHAT_ACTIONS.pin.label, CHAT_ACTIONS.rename.label, CHAT_ACTIONS.copyAnswer.label, CHAT_ACTIONS.archive.label]);
     expect(chatMenuItems(facts()).map((i) => i.label)).toEqual(['Pin chat', 'Rename chat', 'Copy last answer', 'Archive']);
   });
   it('Unpin when pinned, Bring back when archived, Stop only while it works', () => {

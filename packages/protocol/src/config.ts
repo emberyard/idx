@@ -3227,24 +3227,9 @@ export const CHAT_ACTIONS = {
   copyTranscript: { label: 'Copy transcript', shortcut: 'session.copyTranscript', on: ['header', 'palette', 'menubar'] },
   copyMarkdown: { label: 'Copy chat as Markdown', shortcut: 'session.copyMarkdown', on: ['header', 'palette', 'menubar'] },
   runShell: { label: 'Run last shell command', shortcut: 'shell.runLast', on: ['header', 'palette', 'menubar'] },
-  /** ticket 514: Watch alerts for one chat: snooze them, or say what to expect of the chat (time or cost) so Over can be judged. */
-  snooze: { label: 'Snooze Watch alerts', on: ['header', 'sidebar'] },
-  clearSnooze: { label: 'Stop snoozing Watch alerts', on: ['header', 'sidebar'] },
-  expect: { label: 'Expect this to take or cost', on: ['header', 'sidebar'] },
   copyId: { label: 'Copy chat ID', on: ['header', 'sidebar'] },
   copyResume: { label: 'Copy resume command', on: ['header', 'sidebar'] },
-  /** IDX-502: whose turn it is. Come back to this = a flag with an optional reminder; Mark as handled = close out a finished reply. */
-  comeBack: { label: 'Come back to this', on: ['header', 'sidebar', 'palette'] },
-  clearComeBack: { label: 'Clear come-back flag', on: ['header', 'sidebar', 'palette'] },
-  markHandled: { label: 'Mark as handled', on: ['header', 'sidebar', 'palette'] },
-  /** IDX-617: park a chat (out of the lists, into the "N parked" fold; it comes back when it needs you or works) and bring it back. */
-  park: { label: 'Done with this', on: ['header', 'sidebar', 'palette'] },
-  unpark: { label: 'Bring back to the list', on: ['header', 'sidebar', 'palette'] },
-  /** IDX-698: Snooze a chat (a time, or until it replies) and Wake now. Words and presets: `SNOOZE`. */
-  snoozeChat: { label: 'Snooze', on: ['header', 'sidebar', 'palette'] },
-  wakeChat: { label: 'Wake now', on: ['header', 'sidebar', 'palette'] },
-  /** IDX-737 (Simpler IDX): the ONE lifecycle verb pair, replacing the eight rows above (park, unpark, snoozeChat, wakeChat, comeBack, clearComeBack, markHandled, snooze/expect). Words: `PUT_AWAY`. */
-  putAway: { label: 'Archive', on: ['header', 'sidebar', 'palette'] },
+  /** IDX-737: a chat that is already put away (snoozed, or parked by an older build) keeps its Bring back; nothing new is put away from a menu (Archive is the one way out of view). Words: `PUT_AWAY`. */
   bringBack: { label: 'Bring back', on: ['header', 'sidebar', 'palette'] },
   /** IDX-1132: one chat, on demand, even if it has been idle. */
   summarise: { label: 'Summarise this chat', on: ['header', 'sidebar', 'palette'] },
@@ -5537,14 +5522,12 @@ export const NEEDS_YOU = {
  * `default` is the calm default; only differences from it are stored (`prefs.sidebarItems`). Folds: `prefs.sidebarFolds`.
  */
 export const SIDEBAR_ITEMS = [
-  // IDX-630: off by default: Needs you is the one list of what needs you (Stuck and Failing included). Both stay available here.
-  { id: 'turnFilter', kind: 'section', label: 'Your reply filter', help: 'The Your reply, AI working and Come back counts under Projects.', default: false },
+  // IDX-1680: the Your reply filter (turnFilter) and the Second line on chat rows (rowMeta) are retired: a stored value for either is ignored.
   // IDX-1563: the two sections of the one column. Hide is also in the header's right-click menu.
   { id: 'chatsSection', kind: 'section', label: 'Chats section', help: 'The Chats section of the sidebar (chats with no project).', default: true },
   { id: 'projectsSection', kind: 'section', label: 'Projects section', help: 'The Projects section of the sidebar.', default: true },
   { id: 'archived', kind: 'section', label: 'Archive', help: 'The Archive entry at the bottom.', default: true },
   { id: 'cliMark', kind: 'detail', label: 'Agent mark on chat rows', help: 'Cc, Ge, Ag, Gk, Cu: which agent a chat runs on. Always in the row\u2019s hover text.', default: true },
-  { id: 'rowMeta', kind: 'detail', label: 'Second line on chat rows', help: 'Model, what the chat is about and its last words, under the title. Always in the row\u2019s hover text.', default: false },
   { id: 'modeBadge', kind: 'detail', label: 'Mode badge on chat rows', help: 'A small ink mark when this chat is not in the project\u2019s mode. The row\u2019s hover text still names the mode when the mark is off.', default: true },
   // IDX-1496 (H1): when something was last said in a chat, at the row's right edge (a row that works or needs you keeps its mark there).
   { id: 'rowAge', kind: 'detail', label: 'Time on chat rows', help: 'How long ago something was last said in each chat (2m, 3h, 4d). The exact time is in the row\u2019s hover text.', default: true },

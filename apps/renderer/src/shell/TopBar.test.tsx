@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { screen, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { CHAT_ACTIONS, TOP_BAR } from '#config';
@@ -92,4 +94,9 @@ it('the empty New chat page has no pane buttons; a chat in front has them', () =
   unmount();
   renderWithIdx(<TopBar />, { state: { ...base, view: 'chat' as const } });
   expect(screen.getByTestId('panel-toggles')).toBeInTheDocument();
+});
+
+// IDX-1680: usage shows in the chat header meter and the sidebar footer only; the top bar draws no second copy.
+it('the top bar mounts no usage strip', () => {
+  expect(readFileSync(join(__dirname, 'TopBar.tsx'), 'utf8')).not.toMatch(/UsageStrip/);
 });
