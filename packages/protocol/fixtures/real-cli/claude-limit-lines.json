@@ -1,0 +1,14 @@
+{
+  "why": "IDX-1635: sentences the real Claude CLI printed when an account hit a cap. Every fake in the repo that prints a limit sentence must print one of these shapes (packages/protocol/test/real-shapes.test.ts). Nothing here is invented: add a line only from a stored transcript or a measured run, with its source. 'class': account-window = the whole account; model-only = one model of the account is capped, the others still answer (IDX-1661, IDX-1672).",
+  "lines": [
+    { "id": "weekly-clock", "class": "account-window", "text": "You've hit your weekly limit · resets 3:30pm (Asia/Calcutta)", "source": "stored Claude transcript on the owner's Mac, text kept in LIMIT_SIM_LINES (spoken: true)" },
+    { "id": "session-no-time", "class": "account-window", "text": "You've hit your session limit", "source": "stored Claude transcript, LIMIT_SIM_LINES 'claude notime' (spoken: true)" },
+    { "id": "plain-limit-clock", "class": "account-window", "text": "You've hit your limit · resets 3pm", "source": "short form the CLI printed; used by scripts/live/fake-claude-gaps.mjs and limit-detect tests" },
+    { "id": "model-only-fable", "class": "model-only", "model": "Fable", "text": "You've hit your Fable limit · resets Dec 11 at 3:30am (Asia/Calcutta). Switch to another model, or manage usage credits at https://claude.ai/settings/usage?from=cc_cli_limit_message, to continue.", "source": "measured 5 Dec 2026 while the account's all-models window had room (IDX-1661)" },
+    { "id": "model-only-weekly-opus", "class": "model-only", "model": "Opus", "text": "Weekly Opus limit reached · resets Mon 12:00am", "source": "older CLI wording, matched by the pre-1661 detector and kept in limit-model tests" }
+  ],
+  "notLimits": [
+    "The Fable limit resets once a week, so plan your longer jobs around it.",
+    "const msg = \"You've hit your Fable limit\"; // limitStatus"
+  ]
+}
