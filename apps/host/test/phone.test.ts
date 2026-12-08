@@ -83,6 +83,21 @@ describe('phone pairing lockout (review 3)', () => {
 });
 
 describe('phone guard', () => {
+  it('IDX-1592: the chat menu calls (Rename, Pin, Bring back) pass with only their named, typed fields; nothing else rides along', async () => {
+    expect(await guardCall('session.rename', { id: 's1', title: '  New name ', path: '/etc', mode: 'bypass' }, noFolders)).toEqual({ ok: true, params: { id: 's1', title: 'New name' } });
+    expect(await guardCall('session.rename', { id: 's1', title: '   ' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.title });
+    expect(await guardCall('session.rename', { id: 's1', title: 'x'.repeat(PHONE_REMOTE.titleMaxChars + 1) }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.title });
+    expect(await guardCall('session.rename', { id: 5, title: 'a' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.title });
+    expect(await guardCall('session.setPinned', { id: 's1', pinned: true, extra: 1 }, noFolders)).toEqual({ ok: true, params: { id: 's1', pinned: true } });
+    expect(await guardCall('session.setPinned', { id: 's1', pinned: 'yes' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    expect(await guardCall('session.unarchive', { id: 's1', anything: 'else' }, noFolders)).toEqual({ ok: true, params: { id: 's1' } });
+    expect(await guardCall('session.unarchive', {}, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    // What a phone still may never do to a chat: delete it, fork it, rewind or revert its files, or change its settings.
+    for (const m of ['session.delete', 'session.fork', 'session.revert', 'session.rewind', 'session.setModel', 'session.runShell', 'session.setAccount']) {
+      expect(await guardCall(m, { id: 's1' }, noFolders)).toEqual({ ok: false, message: GUARD_COPY.method });
+    }
+  });
+
   it('refuses every method outside the allow-list', async () => {
     // IDX-746: a phone may read the Labs switches (to see whether phone.v2 is on) and never move one.
     expect(await guardCall('labs.get', {}, noFolders)).toMatchObject({ ok: true });

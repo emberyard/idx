@@ -27,7 +27,7 @@ const { chromium } = await import(pathToFileURL(join(pnpm, dir, 'node_modules/pl
 
 const scenes = [
   'empty', 'one', 'approval', 'serious', 'error', 'queued', 'offline', 'resultfail', 'bare', 'running',
-  'changes', 'usage', 'done', 'comments',
+  'changes', 'usage', 'done', 'comments', 'menu', 'menu-archived', 'details',
   'ship-changed', 'ship-pending', 'ship-passing', 'ship-failing', 'ship-merged', 'ship-held',
 ];
 const widths = [[320, 568], [360, 740], [390, 844], [414, 896], [768, 1024]];

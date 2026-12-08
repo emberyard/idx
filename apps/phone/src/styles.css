@@ -1037,3 +1037,15 @@ b, strong, .rich strong { font-weight: 600; }
 
 /* IDX-1343: Always allow is one tap, so it sits a clear gap below Deny and Allow (a thumb on either cannot reach it). */
 .always-allow { margin-top: calc(var(--s) * 2); }
+
+/* IDX-1592: the read-only Details sheet (mock area 5). A long path is cut from the left so the file name stays visible. */
+.det-head > * { white-space: nowrap; }
+.det-head > :first-child { flex: 1 1 auto; min-width: 0; }
+.det-head > :last-child { flex: none; }
+.det-head { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--s) * 3); }
+.det-body { min-height: 0; overflow-y: auto; }
+.det-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.det-file { display: flex; align-items: center; gap: calc(var(--s) * 3); min-height: 44px; border-bottom: 1px solid var(--idx-border); }
+.det-path { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; font-family: var(--idx-font-mono); font-size: var(--idx-ios-footnote); }
+.det-path bdi { direction: ltr; unicode-bidi: isolate; }
+.det-sub { margin: calc(var(--s) * 2) 0 0; font-size: var(--idx-ios-footnote); font-weight: 600; color: var(--idx-muted-foreground); }

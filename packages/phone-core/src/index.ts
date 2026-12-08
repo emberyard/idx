@@ -26,3 +26,4 @@ export * from './voice.ts';
 export * from './attachments.ts';
 export * from './first-send.ts';
 export * from '@idx/protocol/phone-ways';
+export * from './chatMenu.ts';

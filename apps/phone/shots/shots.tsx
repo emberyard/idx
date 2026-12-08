@@ -16,7 +16,9 @@ const S = q.get('s') ?? 'approval';
 const theme = q.get('theme') === 'light' ? 'light' : 'dark';
 applyTheme(theme);
 useV2.setState({ theme });
-const route = q.get('route') ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
+const CM = S === 'menu' || S === 'menu-archived' || S === 'details';
+if (CM && !q.has('open')) history.replaceState(null, '', `${location.pathname}?${q.toString()}&open=${S === 'details' ? 'details' : 'menu'}${location.hash}`);
+const route = q.get('route') ?? (CM ? '/c/s2' : null) ?? (S === 'newchat' || S === 'newchat-old' || S === 'newchat-off' ? '/new-chat' : S === 'empty' || S === 'one' || S === 'offline' || S === 'unpaired' || S === 'done' ? '/' : S === 'changes' ? '/c/s2/changes/sum1' : S === 'usage' ? '/usage' : '/c/s2');
 if (location.hash !== `#${route}`) history.replaceState(null, '', `${location.pathname}${location.search}#${route}`);
 
 const now = Date.now();
@@ -28,7 +30,9 @@ const sess = (id: string, o: Record<string, unknown>) => ({
   createdAt: now - 5 * 3600_000, updatedAt: now, lastEventAt: now - 60_000, pinned: false, archived: false, permissionMode: 'ask', preview: 'Keep the face inside the frame', ...o,
 });
 let sessions = [sess('s2', { title: 'Crop the hero', lastEventAt: now - 120_000 })];
-let attention: Record<string, unknown>[] = [
+// IDX-1592: chat menu and Details scenes (?s=menu | menu-archived | details).
+if (CM) sessions = [sess('s2', { title: 'Crop the hero', ...(S === 'menu-archived' ? { archived: true } : {}) })];
+let attention: Record<string, unknown>[] = CM ? [] : [
   { sessionId: 's2', projectId: 'p', kind: 'permission', since: now - 120_000, summary: 'Run the resize' },
 ];
 // IDX-1166 lane F: ship states. ship-changed | ship-pending | ship-passing | ship-failing | ship-merged | ship-held | comments | changes | done
@@ -110,7 +114,7 @@ const messages = () => {
     { id: 'c1', sessionId: 's2', role: 'assistant', ts: now - 80_000, parts: [{ type: 'text', text: 'Added it in src/sort/is_sorted.py.' }] },
     { id: 'c2', sessionId: 's2', role: 'user', ts: now - 40_000, parts: [{ type: 'agent_note', text: 'Note from IDX: since your last turn the owner reverted some of your changes. src/sort/__init__.py: whole file put back to before turn 1. tests/sort/test_is_sorted.py: change 2 of 3 put back (lines 4-9). Re-read these files before editing them again.' }, { type: 'text', text: 'Review comments on your changes (2). Address each one, then reply with what you changed for each number.' }, { type: 'review_comments', items: [{ id: 'k1', path: 'src/sort/is_sorted.py', line: 12, endLine: 12, text: 'Why a loop and not all()?' }, { id: 'k2', path: 'tests/sort/test_is_sorted.py', line: 3, endLine: 5, text: 'Add a case for equal neighbours.' }] }] },
   ];
-  if (SHIP) return [
+  if (SHIP || CM) return [
     { id: 'm0', sessionId: 's2', role: 'user', ts: now - 200_000, parts: [{ type: 'text', text: 'Add an is_sorted helper with tests.' }] },
     { id: 'm1', sessionId: 's2', role: 'assistant', ts: now - 40_000, parts: [{ type: 'text', text: 'Added is_sorted in src/sort and its tests.' }] },
   ];
@@ -177,6 +181,7 @@ async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
     return { text: 'Run the tests again, then fix the login page so the error shows under the field.', engine: 'assemblyai' };
   }
   if (S === 'resultfail' && (m === 'session.answerPermission' || m === 'session.result')) throw new Error('connection reset');
+  if (CM && m === 'session.result') return { ...shipResult, files: { ...shipResult.files, count: 3, add: 36, del: 8, list: [{ path: 'apps/phone/src/parts/Hero.tsx', add: 24, del: 6 }, { path: 'apps/phone/src/styles.css', add: 9, del: 2 }, { path: 'docs/guides/sorting-with-the-standard-library.md', add: 3, del: 0 }] }, detail: { ...shipResult.detail, checks: [{ id: 'test', label: 'pnpm test', ok: true }] } };
   if (SHIP && m === 'session.result') return shipResult;
   if (SHIP && m === 'session.results') return SHIP === 'done' ? [shipResult] : [];
   if (SHIP && m === 'session.diff') return diffFiles;
@@ -192,7 +197,8 @@ async function call(m: string, p: Record<string, unknown>): Promise<unknown> {
     case 'safety.get': return { trustByProject: {}, bypassConfirmed: {}, alwaysBypass: false, defaultMode: null };
     case 'session.results': return [];
     case 'labs.get': return S === 'newchat-off' ? { features: [{ id: 'phone.new-screens', state: 'off' }] } : { features: [] };
-    case 'host.hello': return S === 'newchat'
+    case 'host.hello': if (CM) return { hostVersion: '0.1.98', protocol: { current: 1, min: 1 }, features: ['chat.menu'], methods: ['session.setPinned', 'session.rename', 'session.unarchive'], events: [], deprecated: [] };
+      return S === 'newchat'
       ? { hostVersion: '0.1.85', protocol: { current: 1, min: 1 }, features: ['quick.chat'], methods: ['session.quickStart'], events: [], deprecated: [] }
       : { hostVersion: '0.1.78', protocol: { current: 1, min: 1 }, features: [], methods: [], events: [], deprecated: [] };
     case 'host.version': return { version: S === 'newchat' ? '0.1.85' : '0.1.78', protocol: 1 };
