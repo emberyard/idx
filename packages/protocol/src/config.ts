@@ -10165,7 +10165,7 @@ export const NO_ANSWER = {
     ended: 'No answer came back to your last message.',
     silent: 'No answer yet. The agent has written nothing since your message.',
     retry: 'Retry',
-    retryHint: 'Stop this turn if it is still running and send the same message again',
+    retryHint: 'Stop the reply if it is still running and send the same message again',
     working: 'Retrying…',
   },
 } as const;
