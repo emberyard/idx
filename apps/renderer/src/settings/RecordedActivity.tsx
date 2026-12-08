@@ -43,7 +43,7 @@ export function RecordedActivity() {
   );
 }
 
-/** IDX-1680: the archive size limit and the two deletes sit under Advanced; the switch above stays in view. */
+/** ticket 1680: the archive size limit and the two deletes sit under Advanced; the switch above stays in view. */
 export function LedgerRows() {
   const client = useClient();
   const usage = useAsync(() => client.call('usage.status', {}), [client]);

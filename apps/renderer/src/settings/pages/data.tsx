@@ -11,7 +11,7 @@ import { useActions } from '../../store/context';
 import { DATA_PAGE, PHONE_REMOTE } from '#config';
 
 /**
- * Data (ticket 1165, L1; IDX-1680): in view are Back up now, the record switch, the anonymous counts switch and Remove all data. Archive rules, search,
+ * Data (ticket 1165, L1; ticket 1680): in view are Back up now, the record switch, the anonymous counts switch and Remove all data. Archive rules, search,
  * ledger size and deletes, Yantra import, storage, the local-network line and backup retention sit in one closed Advanced fold.
  */
 export function Data() {

@@ -18,7 +18,7 @@ const WIDTHS: readonly Choice<(typeof CHAT_WIDTH_IDS)[number]>[] = CHAT_WIDTH_ID
 const DETAILS: readonly Choice<(typeof DETAIL_LEVEL_IDS)[number]>[] = DETAIL_LEVEL_IDS.map((id) => ({ value: id, label: DETAIL_LEVEL.labels[id] }));
 const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.map((id) => ({ value: id, label: CHAT_LIST.copy.orderChoices[id] }));
 
-/** IDX-1680: the one row that opens what each chat row in the sidebar shows. */
+/** ticket 1680: the one row that opens what each chat row in the sidebar shows. */
 const ROW_SHOWS = { label: 'What chat rows show', help: 'The line under a chat, its model, age, mode, agent mark and empty-chat offer.' } as const;
 const ROW_KEYS = ['rowLine', 'showRowModel', 'sidebarItems.rowAge', 'sidebarItems.modeBadge', 'sidebarItems.cliMark', 'sidebarItems.emptyChats'] as const;
 

@@ -19,7 +19,7 @@ const HOURS = [
   ...Array.from({ length: 24 }, (_, h) => ({ value: String(h), label: ATTENTION_INBOX.copy.hourLabel(h) })),
 ];
 
-/** IDX-1680: quiet hours are one row: from and to, two choices side by side. Each keeps its own stored key (`notifyQuietStart`, `notifyQuietEnd`). */
+/** ticket 1680: quiet hours are one row: from and to, two choices side by side. Each keeps its own stored key (`notifyQuietStart`, `notifyQuietEnd`). */
 function QuietHoursRow({ disabled }: { disabled: boolean }) {
   const start = useHomeValue<string>('notifyQuietStart', QUIET);
   const end = useHomeValue<string>('notifyQuietEnd', QUIET);

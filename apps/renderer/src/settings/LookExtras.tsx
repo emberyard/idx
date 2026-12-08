@@ -45,7 +45,7 @@ export function ReportProblem() {
   );
 }
 
-/** IDX-1680: versions and recent errors, under Advanced on the About page. */
+/** ticket 1680: versions and recent errors, under Advanced on the About page. */
 export function ReportDetails() {
   const [versions, setVersions] = useState(false);
   const [errors, setErrors] = useState(false);

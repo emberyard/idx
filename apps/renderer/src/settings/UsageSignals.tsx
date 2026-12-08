@@ -34,7 +34,7 @@ export function UsageSignals() {
   );
 }
 
-/** IDX-1680: the "see exactly what is sent" row sits under Advanced; the switch stays in view. */
+/** ticket 1680: the "see exactly what is sent" row sits under Advanced; the switch stays in view. */
 export function UsageSignalsSee() {
   const [open, setOpen] = useState(false);
   return (
