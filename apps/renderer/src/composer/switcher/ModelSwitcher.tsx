@@ -1,4 +1,4 @@
-import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, permissionModeInfo, type AgentChoice } from '#config';
+import { ACCOUNTS, AGENT_CHOICE_LABEL, agentAccountName, AGENT_PRESENCE, SHORTCUTS, STRIP_SLOTS, CAPABILITY_COPY, CLI_CHIP, MODEL_MENU, MODEL_SWITCHER, MODELS, PROVIDER_MARK_COPY, permissionModeInfo, type AgentChoice } from '#config';
 import { formatShortcut, joinSentences, relativeAge } from '../../lib/format';
 import { useUsedModelEntries } from '../../chat/usedModels';
 import { CustomModelDialog, nextCustomList } from '../CustomModelDialog';
@@ -20,6 +20,8 @@ import { chatCli, consentedIn, isAntigravityAgent, setProjectDefaultAccount } fr
 import { usePrefs } from '../../theme/prefs';
 import { BrandIcon } from '../../ui/BrandIcon';
 import { CliMark } from '../../ui/CliMark';
+import { ProviderMark } from '../../ui/ProviderMark';
+import { resolveProviderMark } from '@idx/protocol/provider-marks';
 import { ModelName } from '../../ui/ModelName';
 import { useCmdHeld } from '../../shell/useCmdHeld';
 import { Button, Dialog, IconButton, limitTextTone, Listbox, type ListboxOption, Loader, Popover as KitPopover, Row, SearchField, Tooltip, toast } from '../../ui';
@@ -159,7 +161,10 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
       <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-2 border-0 text-muted-foreground shadow-none">
-        <AgentMark agent={cli} mark={profile?.config?.acpMark} />
+        {/* Ticket 1674: on an agent that offers other companies' models the chip shows the chosen model's company (the hover names the agent). */}
+        {PROVIDER_MARK_COPY.multiCompanyAgents.includes(cli) && typeof current === 'string' && resolveProviderMark({ model: current }).known
+          ? <ProviderMark model={current} name={label} />
+          : <AgentMark agent={cli} mark={profile?.config?.acpMark} />}
         {/* ticket 1370: a long name reads short (the part after its org path), cut in the middle with its tag kept; the hover has the whole name. */}
         <span data-picker-label className="flex min-w-14 max-w-56 shrink font-medium text-foreground"><ModelName text={shortModelName(label)} className="min-w-0" /></span>
         {/* ticket 1651: a small mark when the CLI answered on another model than this chat asked for (the hover says both). */}
@@ -540,13 +545,29 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const parts = r.facts.split(MODELS.facts.separator).filter((x) => x !== MODELS.facts.local && !x.endsWith(' context'));
     return parts.length > 0 ? parts.join(MODELS.facts.separator) : undefined;
   };
+  // Ticket 1674: in an agent that offers other companies' models (OpenCode, Cursor) a model row shows the model's company; a model nobody can name
+  // gets the neutral mark when it names a provider, and the agent's own mark only when it is the agent's own.
+  const multiCompany = (r: PickRow): boolean => !r.header && PROVIDER_MARK_COPY.multiCompanyAgents.includes(r.agent);
+  const rowMark = (r: PickRow): ReactNode => {
+    if (!multiCompany(r)) return <AgentMark agent={r.agent} mark={r.mark} />;
+    const ps0 = providerSplit(r);
+    const ps = ps0 && ps0.provider.toLowerCase() === r.cliName.toLowerCase() ? null : ps0; // "OpenCode/Beam Free" is the agent's own model
+    const res = resolveProviderMark({ provider: ps?.provider, model: r.value });
+    return res.known || ps ? <ProviderMark provider={ps?.provider} model={r.value} name={ps?.name ?? r.label} /> : <AgentMark agent={r.agent} mark={r.mark} />;
+  };
   const options: ListboxOption[] = visible.map((r) => {
     if (r.header) {
       const H = r.header;
       return {
         id: r.key, label: H.provider, fit: 'model' as const, group: shownSections.find((sec) => sec.rows.includes(r))?.label ?? '',
         tip: H.open ? C.providerShut(H.provider) : C.providerOpen(H.provider), meta: C.providerRow(H.count),
-        icon: H.open ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />,
+        // Ticket 1674: the provider line carries the provider's own company mark, never the agent's.
+        icon: (
+          <span className="inline-flex items-center gap-1">
+            {H.open ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
+            {H.provider.toLowerCase() === r.cliName.toLowerCase() ? <AgentMark agent={r.agent} mark={r.mark} /> : <ProviderMark provider={H.provider} name={null} />}
+          </span>
+        ),
       };
     }
     const section = shownSections.find((sec) => sec.rows.includes(r));
@@ -562,7 +583,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const shortName = (name: string): string => { const n = ownSection ? dropAgentPrefix(name, r.cliName) : name; const ps = ownSection && section?.rows.some((x) => x.header !== undefined) ? providerSplit({ ...r, label: n }) : null; return ps ? ps.name : n; };
     const label = shortName(rowLabel(r, section?.compact === true));
     const meta = factsOf(r);
-    const tip = [label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
+    const company = multiCompany(r) ? resolveProviderMark({ provider: providerSplit(r)?.provider, model: r.value }).company : null;
+    const tip = [company ? `${company} \u00b7 ${label}` : label, !r.auto && r.value !== label ? r.value : null, r.description, r.facts, multi(r.agent) ? agentAccountName(r.cliName, r.accountLabel, ' \u00b7 ') : r.cliName].filter(Boolean).join('\n');
     const open = keyNav && active === r.key && (r.value.length > label.length || label.length > MODEL_SWITCHER.openRowChars);
     return {
       id: r.key,
@@ -570,7 +592,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       // The keyboard on a long row: the whole name on a wrapped second line, so it can be read without a pointer (and no tooltip over the rows above).
       ...(open ? { second: { text: r.auto ? (r.description ?? '') : r.value, wrap: true } } : { tip }),
       ...(section?.label ? { group: section.label } : {}),
-      icon: <AgentMark agent={r.agent} mark={r.mark} />,
+      icon: rowMark(r),
       ...(tags.length > 0 ? { tag: tags.join(' \u00b7 ') } : {}),
       ...(meta ? { meta } : {}),
       trail: (

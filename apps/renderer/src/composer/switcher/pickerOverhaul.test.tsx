@@ -155,3 +155,46 @@ describe('one-line effort', () => {
     await waitFor(() => expect(tray.querySelector('[data-switch-options]')).toBeNull());
   });
 });
+
+/** Ticket 1674: an OpenCode list of many companies shows each model's company, never the OpenCode mark on every line. */
+describe('company marks in the picker', () => {
+  const MANY: ModelInfo[] = [
+    m('openai/gpt-5.5', 'OpenAI/GPT 5.5'), m('anthropic/claude-opus-5', 'Anthropic/Opus 5'), m('google/gemini-3-pro', 'Google/Gemini 3 Pro'),
+    m('xai/grok-5', 'xAI/Grok 5'), m('mistral/mistral-large-4', 'Mistral/Large 4'), m('deepseek/deepseek-v4', 'DeepSeek/V4'),
+    m('orbit/orb-1', 'Orbit/Orb 1'), m('beam-free', 'OpenCode/Beam Free'),
+  ];
+  it('each row and each provider line carries its company; an unknown company is neutral; the agent\'s own model keeps the agent mark', async () => {
+    const saved = LISTS.oc;
+    LISTS.oc = MANY;
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
+    const tray = await openModelTray(user);
+    const marks = () => Array.from(tray.querySelectorAll('[data-provider-mark]')).map((n) => n.getAttribute('data-provider-mark'));
+    await waitFor(() => expect(marks().length).toBeGreaterThan(0));
+    for (const name of ['openai', 'anthropic', 'google', 'xai', 'mistral', 'dsh', 'generic']) expect(marks()).toContain(name);
+    const rows = within(tray).getAllByRole('option');
+    // the OpenCode mark only on the agent's own model and the group heading, never on the other companies' lines
+    const own = rows.find((o) => /Beam Free/.test(o.textContent ?? ''));
+    expect(own?.querySelector('[data-brand-icon="opencode"]')).not.toBeNull();
+    const openai = rows.find((o) => /GPT 5\.5/.test(o.textContent ?? ''));
+    expect(openai?.querySelector('[data-brand-icon="openai"]')).not.toBeNull();
+    expect(openai?.querySelector('[data-brand-icon="opencode"]')).toBeNull();
+    LISTS.oc = saved!;
+  });
+
+  it('a long list: each provider line carries its company mark (collapsed lines too)', async () => {
+    const saved = LISTS.oc;
+    LISTS.oc = [
+      ...Array.from({ length: 31 }, (_, i) => m(`openai/gpt-${i}`, `OpenAI/GPT ${i}`)),
+      ...Array.from({ length: 3 }, (_, i) => m(`anthropic/claude-${i}`, `Anthropic/Claude ${i}`)),
+      ...Array.from({ length: 3 }, (_, i) => m(`orbit/orb-${i}`, `Orbit/Orb ${i}`)),
+    ];
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: startedOn('oc', 'orbit/orb-1') });
+    const tray = await openModelTray(user);
+    const line = (name: RegExp) => within(tray).getAllByRole('option').find((o) => name.test(o.textContent ?? ''));
+    await waitFor(() => expect(line(/^OpenAI/)).toBeDefined());
+    expect(line(/^OpenAI/)?.querySelector('[data-provider-mark="openai"]')).not.toBeNull();
+    expect(line(/^Anthropic/)?.querySelector('[data-provider-mark="anthropic"]')).not.toBeNull();
+    expect(line(/^Orbit/)?.querySelector('[data-provider-mark="generic"]')).not.toBeNull();
+    LISTS.oc = saved!;
+  });
+});
