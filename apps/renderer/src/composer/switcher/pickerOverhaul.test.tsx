@@ -156,7 +156,7 @@ describe('one-line effort', () => {
   });
 });
 
-/** IDX-1674: an OpenCode list of many companies shows each model's company, never the OpenCode mark on every line. */
+/** Ticket 1674: an OpenCode list of many companies shows each model's company, never the OpenCode mark on every line. */
 describe('company marks in the picker', () => {
   const MANY: ModelInfo[] = [
     m('openai/gpt-5.5', 'OpenAI/GPT 5.5'), m('anthropic/claude-opus-5', 'Anthropic/Opus 5'), m('google/gemini-3-pro', 'Google/Gemini 3 Pro'),

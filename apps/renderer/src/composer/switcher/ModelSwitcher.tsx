@@ -161,7 +161,7 @@ export function SwitchChip({ scope, anchorRef }: { scope: string; anchorRef?: Re
       <Button look="text" ref={anchorRef} variant="ghost" data-picker="model" data-cli={cli} data-locked={locked || undefined} aria-label={`Model: ${shown}`} {...(modelTitle !== `Model: ${shown}` ? { 'aria-description': modelTitle } : {})}
         aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? trayId(scope) : undefined}
         onClick={toggle} size="sm" className="min-w-0 max-w-96 shrink gap-2 border-0 text-muted-foreground shadow-none">
-        {/* IDX-1674: on an agent that offers other companies' models the chip shows the chosen model's company (the hover names the agent). */}
+        {/* Ticket 1674: on an agent that offers other companies' models the chip shows the chosen model's company (the hover names the agent). */}
         {PROVIDER_MARK_COPY.multiCompanyAgents.includes(cli) && typeof current === 'string' && resolveProviderMark({ model: current }).known
           ? <ProviderMark model={current} name={label} />
           : <AgentMark agent={cli} mark={profile?.config?.acpMark} />}
@@ -545,7 +545,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const parts = r.facts.split(MODELS.facts.separator).filter((x) => x !== MODELS.facts.local && !x.endsWith(' context'));
     return parts.length > 0 ? parts.join(MODELS.facts.separator) : undefined;
   };
-  // IDX-1674: in an agent that offers other companies' models (OpenCode, Cursor) a model row shows the model's company; a model nobody can name
+  // Ticket 1674: in an agent that offers other companies' models (OpenCode, Cursor) a model row shows the model's company; a model nobody can name
   // gets the neutral mark when it names a provider, and the agent's own mark only when it is the agent's own.
   const multiCompany = (r: PickRow): boolean => !r.header && PROVIDER_MARK_COPY.multiCompanyAgents.includes(r.agent);
   const rowMark = (r: PickRow): ReactNode => {
@@ -561,7 +561,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
       return {
         id: r.key, label: H.provider, fit: 'model' as const, group: shownSections.find((sec) => sec.rows.includes(r))?.label ?? '',
         tip: H.open ? C.providerShut(H.provider) : C.providerOpen(H.provider), meta: C.providerRow(H.count),
-        // IDX-1674: the provider line carries the provider's own company mark, never the agent's.
+        // Ticket 1674: the provider line carries the provider's own company mark, never the agent's.
         icon: (
           <span className="inline-flex items-center gap-1">
             {H.open ? <ChevronDown aria-hidden className="size-icon-sm" /> : <ChevronRight aria-hidden className="size-icon-sm" />}
