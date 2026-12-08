@@ -47,7 +47,7 @@ export const SYNC_CHECK = {
     run: 'Check now',
     again: 'Check again',
     running: 'Checking…',
-    switchOff: 'Turn on Settings ▸ Data and about ▸ Labs ▸ Sync check to use this.',
+    switchOff: 'Turn on Settings ▸ Chats ▸ Beta features ▸ Sync check to use this.',
     notRun: 'Not checked yet. It reads each project\'s git history of the last 14 days and your chats, and starts only when you ask.',
     clean: 'Nothing has drifted in the last 14 days.',
     checked: (projects: number, commits: number, chats: number): string => `Checked ${projects} project${projects === 1 ? '' : 's'}, ${commits} merged commit${commits === 1 ? '' : 's'} and ${chats} chat${chats === 1 ? '' : 's'}.`,

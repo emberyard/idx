@@ -1,10 +1,12 @@
-import { OBSERVER, STUCK_JOBS } from '#config';
+import { OBSERVER } from '#config';
 import { screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { renderWithIdx } from '../test/render';
 import { DEFAULT_PREFS, usePrefs } from '../theme/prefs';
 import { pendingResets, DEFAULT_RESET_VALUES } from './resetModel';
-import { ObserverSettings } from './ObserverSettings';
+import { WatchFailingRow, WatchStuckRow } from './ObserverSettings';
+
+const ObserverSettings = () => <><WatchStuckRow /><WatchFailingRow /></>;
 
 /** ticket 514: Settings ▸ General ▸ Watch alerts: each rule On/Off, each threshold with its default and Reset, and the section Reset. */
 beforeEach(() => { localStorage.clear(); usePrefs.setState({ ...DEFAULT_PREFS }); });
@@ -27,22 +29,6 @@ describe('Watch alerts settings (ticket 514)', () => {
     const { user } = renderWithIdx(<ObserverSettings />);
     await user.click(screen.getByRole('button', { name: new RegExp(`Reset to default: ${OBSERVER.rules.loop.settingsLabel ?? OBSERVER.rules.loop.label}`) }));
     expect(usePrefs.getState().observerOff).toEqual([]);
-  });
-
-  it('the silent-job minutes show their default as the placeholder, reject a bad value, store a good one, and the row reset puts the default back', async () => {
-    const { user } = renderWithIdx(<ObserverSettings />);
-    const box = screen.getByRole('textbox', { name: STUCK_JOBS.copy.settingLabel });
-    expect(box).toHaveAttribute('placeholder', String(STUCK_JOBS.capMinutes));
-    await user.type(box, '0');
-    await user.tab();
-    expect(await screen.findByText(/Enter a whole number from 1 to 1440/)).toBeInTheDocument();
-    expect(usePrefs.getState().stuckJobMinutes).toBeNull();
-    await user.clear(box);
-    await user.type(box, '25');
-    await user.tab();
-    expect(usePrefs.getState().stuckJobMinutes).toBe(25);
-    await user.click(screen.getByRole('button', { name: new RegExp(`Reset to default: ${STUCK_JOBS.copy.settingLabel}`) }));
-    expect(usePrefs.getState().stuckJobMinutes).toBeNull();
   });
 
   it('the section Reset lists the change and the default restores both keys; snoozes and expectations are never touched', () => {

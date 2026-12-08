@@ -269,19 +269,3 @@ describe('IDX-1571 quiet projects', () => {
     expect(screen.queryByTestId('quiet-projects')).toBeNull();
   });
 });
-
-describe('IDX-1571 settings', () => {
-  it('both numbers have a control in Appearance > Chat list, show their default, take a valid value and Reset puts the default back', async () => {
-    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
-    for (const [label, key, def, set] of [[CHAT_LIST.copy.idleHideLabel, 'chatIdleHideHours', 24, 12], [CHAT_LIST.copy.quietLabel, 'projectQuietDays', 3, 7]] as const) {
-      const box = screen.getByRole('textbox', { name: label });
-      expect(box).toHaveAttribute('placeholder', String(def));
-      expect(usePrefs.getState()[key]).toBeNull();
-      await user.type(box, `${set}{Enter}`);
-      expect(usePrefs.getState()[key]).toBe(set);
-      const row = document.querySelector(`[data-setting-key="${key}"]`) as HTMLElement;
-      await user.click(row.querySelector('[data-testid="setting-reset"]') as HTMLElement);
-      expect(usePrefs.getState()[key]).toBeNull();
-    }
-  });
-});

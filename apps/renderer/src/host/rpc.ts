@@ -390,7 +390,7 @@ export interface RpcMap {
   'found.restore': { params: Record<string, never>; result: FoundListResult };
   'found.config': { params: Record<string, never>; result: FoundConfigSchema };
   'found.setConfig': { params: { roots?: string[]; excludes?: string[]; depth?: number; reset?: boolean }; result: FoundConfigSchema };
-  /** ticket 708: Settings ▸ Data and about ▸ Labs and the rollback kit. */
+  /** ticket 708: Settings ▸ Chats ▸ Beta features and the rollback kit. */
   'labs.get': { params: Empty; result: LabsSnapshot };
   'labs.set': { params: LabsSetParams; result: LabsSnapshot };
   /** ticket 831: Settings ▸ Connections ▸ CLI access (the state, and Undo for a change a CLI made). */

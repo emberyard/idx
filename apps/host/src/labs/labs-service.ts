@@ -7,7 +7,7 @@ interface Stored { state?: LabState; projects?: string[]; cap?: number | null }
 const isState = (v: unknown): v is LabState => typeof v === 'string' && (LAB_STATES as readonly string[]).includes(v);
 
 /**
- * IDX-708: Settings ▸ Data and about ▸ Labs, owned by the host. Each switch is one row of the `settings` table (`lab:<id>` = JSON
+ * IDX-708: Settings ▸ Chats ▸ Beta features, owned by the host. Each switch is one row of the `settings` table (`lab:<id>` = JSON
  * `{ state, projects, cap }`), so no migration is needed and an older build opens the file unchanged. Only registered
  * features are listed or stored (`LABS.features`; tests may add their own). Moving a switch never touches the feature's
  * data: Off only stops new work. Every change is broadcast (`labs.changed`) and handed to host listeners at once, so a

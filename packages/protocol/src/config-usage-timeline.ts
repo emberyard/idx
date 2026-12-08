@@ -4,7 +4,7 @@ import { SETTINGS_PAGES, settingsPath } from './config-settings-look.js';
 
 /**
  * ticket 540: "How I use <product>". A local-only look at the person's own use of the app: which features they use, when they are
- * active, and where they hit hurdles or flowed. Behind Settings > Data and about > Labs > Usage timeline (Off). Reads the usage ledger's feature
+ * active, and where they hit hurdles or flowed. Behind Settings > Chats > Beta features > Usage timeline (Off). Reads the usage ledger's feature
  * events (ticket 496) and the time ledger's spans (ticket 732); nothing is sent anywhere. Every word and limit lives here.
  */
 
@@ -80,7 +80,7 @@ export const USAGE_TIMELINE = {
     countingSince: (day: string) => `Counting since ${day}`,
     notCountingYet: 'Counting starts when this switch is on. Nothing from before is guessed.',
     recordingOff: 'Recording is off (Settings > Data and about > Recorded activity), so nothing new is counted.',
-    labOff: 'Turn on Settings > Data and about > Labs > Usage timeline to see this page.',
+    labOff: 'Turn on Settings > Chats > Beta features > Usage timeline to see this page.',
     heatmapTitle: 'When you are active',
     heatmapBlurb: 'Your own time in IDX (a window in front, with input), by weekday and hour.',
     heatmapNone: 'No active time measured in this range.',

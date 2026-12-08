@@ -18,10 +18,14 @@ describe('settings, projects, usage copy', () => {
     expect(document.querySelector('[data-dialog-scrim]')).toBeNull();
     expect(document.querySelector('[data-settings-pane]')).toHaveAttribute('data-settings-pane', 'content');
     expect(document.querySelector('.edge-fade-y')).not.toBeNull();
-    expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Agents' })).toBeInTheDocument();
     expect(screen.queryByText(/The CLI a new chat/)).toBeNull();
     expect(screen.queryByText('Accounts & CLIs')).toBeNull();
+  });
+
+  it('IDX-1680: the new-chat agent row is on the Agents page, with its one plain line', () => {
+    renderWithIdx(<SettingsShell />, { state: { view: 'settings', settingsSection: 'profiles' } });
+    expect(screen.getByText('The agent a new chat starts on. Last used follows you.')).toBeInTheDocument();
   });
 
   it('ticket 1259: opening Settings focuses the page body, not the way back (no ring, no tooltip on open)', async () => {

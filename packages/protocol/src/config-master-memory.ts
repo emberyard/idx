@@ -58,7 +58,7 @@ export const MASTER_FRESH = {
     menuHint: `The ${R.teamLead} or ${R.ceo} starts a new conversation with a short brief built from the work list, your asks and your last messages. This chat, its name and its history stay.`,
     done: 'Started fresh. The next message carries the brief.',
     blocked: {
-      off: 'Fresh starts are switched off in Settings > Data and about > Labs.',
+      off: 'Fresh starts are switched off in Settings > Chats > Beta features.',
       agent: 'This agent cannot start a new conversation inside the same chat.',
       turn: 'Wait until the reply is finished.',
       question: 'Answer the waiting question first.',

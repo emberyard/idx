@@ -14,16 +14,29 @@ const DAY = dollars(SPEND_ALERTS.defaults.dayUsd);
 const MONTH = dollars(SPEND_ALERTS.defaults.monthUsd);
 const CHAT = dollars(SPEND_ALERTS.defaults.chatUsd);
 
-/** Settings ▸ Notifications ▸ Spend alerts (ticket 747 P5): day, month and chat dollar lines and what happens at the month limit. 0 turns a line off. */
-export function SpendRows() {
+/** Settings ▸ Notifications, ticket 1680: the daily and monthly dollar lines are two of the seven rows; the per-chat line and the action at the monthly limit are in Advanced. 0 turns a line off. */
+export function SpendDayMonthRows() {
   const C = SPEND_ALERTS.copy;
-  const actions: readonly Choice<Action>[] = SPEND_ALERTS.actions.map((v) => ({ value: v, label: C.actionOptions[v] }));
   return (
     <>
       <TextRow short prefix="$" k="spendAlerts.dayUsd" enc={DAY} validate={amount} placeholder={String(SPEND_ALERTS.defaults.dayUsd)} more={C.settingsNote} />
       <TextRow short prefix="$" k="spendAlerts.monthUsd" enc={MONTH} validate={amount} placeholder={String(SPEND_ALERTS.defaults.monthUsd)} />
+    </>
+  );
+}
+
+export function SpendLimitRows() {
+  const C = SPEND_ALERTS.copy;
+  const actions: readonly Choice<Action>[] = SPEND_ALERTS.actions.map((v) => ({ value: v, label: C.actionOptions[v] }));
+  return (
+    <>
       <TextRow short prefix="$" k="spendAlerts.chatUsd" enc={CHAT} validate={amount} placeholder={String(SPEND_ALERTS.defaults.chatUsd)} more={C.chatHelp} />
       <SegmentedRow<Action> k="spendAlerts.atMonthLimit" options={actions} more={C.actionHelp} />
     </>
   );
+}
+
+/** Both groups together (the old section). */
+export function SpendRows() {
+  return <><SpendDayMonthRows /><SpendLimitRows /></>;
 }

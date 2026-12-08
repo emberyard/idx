@@ -25,7 +25,7 @@ export interface DefaultRegistryOptions {
   copyOnSelect?: { enabled(): boolean; copy(text: string): void } | undefined
   /** ticket 320: steps (px) added to the design font size (Terminal text bigger / smaller). */
   fontStep?: (() => number) | undefined
-  /** ticket 316: lines of scrollback for a terminal created now (Settings ▸ General ▸ Terminal scrollback). */
+  /** ticket 316: lines of scrollback for a terminal created now (Settings ▸ General ▸ Terminal history). */
   scrollback?: (() => number) | undefined
   /** ticket 317: file paths in output (`src/a.ts:12`): resolve, check and open them the way chat file links do. Absent = no path links. */
   fileLinks?: Omit<FileLinkDeps, 'ctx'> | undefined

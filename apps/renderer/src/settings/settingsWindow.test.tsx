@@ -116,8 +116,7 @@ describe('Settings in the whole app', () => {
     await waitFor(() => expect(document.querySelector('[data-project-row]')).not.toBeNull());
     act(() => { store.setState({ view: 'settings', settingsSection: 'labs' }); });
     await screen.findByRole('region', { name: SETTINGS_NAV.copy.title });
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Data and about'));
-    // IDX-1680: Labs is a closed row of Data and about; a link that names it opens it in place.
-    expect(document.querySelector('[data-also-toggle="labs"]')).toHaveAttribute('aria-expanded', 'true');
+    // IDX-1680: the Labs page is gone; its stored entry draws as the Beta features part of Chats.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Chats'));
   });
 });

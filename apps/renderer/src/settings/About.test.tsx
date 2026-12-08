@@ -10,11 +10,13 @@ import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import notices from '@idx/desktop/notices';
 
 const ui = <><SettingsNav /><SettingsView /></>;
+const openFolds = async (user: { click: (e: Element) => Promise<void> }) => { for (const t of document.querySelectorAll('[data-advanced-toggle][aria-expanded=false]')) await user.click(t); };
 const about = { state: { view: 'settings' as const, settingsSection: 'about' as const } };
 
 describe('Settings ▸ About (IDX-33)', () => {
   it('shows the product, version, build and the terms-page wording', async () => {
-    renderWithIdx(ui, about);
+    const { user } = renderWithIdx(ui, about);
+    await openFolds(user);
     expect(screen.getByRole('heading', { name: 'About and updates' })).toBeInTheDocument();
     expect(screen.getByText(PRODUCT_NAME)).toBeInTheDocument();
     expect(screen.getByText('0.1.0-test')).toBeInTheDocument();
@@ -26,6 +28,7 @@ describe('Settings ▸ About (IDX-33)', () => {
   });
   it('opens the site, terms, privacy and the issue tracker', async () => {
     const { user } = renderWithIdx(ui, about);
+    await openFolds(user);
     await user.click(screen.getByRole('button', { name: 'Open website' }));
     await user.click(screen.getByRole('button', { name: 'Open terms of use' }));
     await user.click(screen.getByRole('button', { name: 'Open privacy policy' }));
@@ -36,6 +39,7 @@ describe('Settings ▸ About (IDX-33)', () => {
   });
   it('IDX-1417: shows the app\'s own MIT licence and copyright, with the full text on demand', async () => {
     const { user } = renderWithIdx(ui, about);
+    await openFolds(user);
     expect(screen.getByText('MIT')).toBeInTheDocument();
     const licenceRow = screen.getByText('Licence', { selector: 'span' }).closest('[data-settings-row]') as HTMLElement;
     await user.click(within(licenceRow).getByRole('button', { name: 'More' }));
@@ -49,6 +53,7 @@ describe('Settings ▸ About (IDX-33)', () => {
   });
   it('opens the Chromium / Node.js notices, and says so when the build has none', async () => {
     const { user } = renderWithIdx(ui, about);
+    await openFolds(user);
     await user.click(screen.getByRole('button', { name: 'Open Chromium and Node.js licences' }));
     expect(pm().openRuntimeLicences).toHaveBeenCalledOnce();
     vi.mocked(pm().openRuntimeLicences).mockResolvedValue(false);
@@ -58,6 +63,7 @@ describe('Settings ▸ About (IDX-33)', () => {
   });
   it('Third-party notices: every package, searchable, licence text on expand, back to About', async () => {
     const { user, store } = renderWithIdx(ui, about);
+    await openFolds(user);
     await user.click(screen.getByRole('button', { name: 'View third-party notices' }));
     expect(store.getState()).toMatchObject({ settingsSection: 'about', settingsSub: 'notices' });
     expect(screen.getByRole('heading', { name: 'Third-party notices' })).toBeInTheDocument();
@@ -90,6 +96,7 @@ describe('Settings ▸ About (IDX-33)', () => {
   });
   it('ticket 251: licences are the one fold (chevron first, aria-expanded); Expand all opens every package, Collapse all closes them', async () => {
     const { user } = renderWithIdx(ui, about);
+    await openFolds(user);
     await user.click(screen.getByRole('button', { name: 'View third-party notices' }));
     const list = await screen.findByRole('list', { name: 'Third-party packages' });
     const heads = () => within(list).getAllByRole('button', { expanded: false }).filter((b) => b.hasAttribute('aria-expanded'));

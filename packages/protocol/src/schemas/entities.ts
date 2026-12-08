@@ -1715,7 +1715,7 @@ export const HostSettings = z.object({
   layeredDefaults: z.record(z.string().max(100), z.string().max(8000)).optional(),
   /** IDX-509: per-project layer (project id -> item id -> text); wins over the user's layer. Kept in IDX's own data, never in the project folder. */
   layeredDefaultsByProject: z.record(z.string().max(64), z.record(z.string().max(100), z.string().max(8000))).optional(),
-  /** Ticket 487: master switch for writing context pointers into projects. Absent = off. */
+  /** Ticket 487: master switch for writing notes for agents into projects. Absent = off. */
   intelFilesEnabled: z.boolean().optional(),
   /** Ticket 487: what the app added per project (project id -> record); removal reads this and nothing else. */
   intelFiles: z.record(z.string().max(64), z.object({

@@ -14,6 +14,7 @@ import { CommandPalette } from '../palette/CommandPalette';
 import { SettingsView } from '../settings/SettingsView';
 import { afterEach as afterEachLayout, beforeEach as beforeEachLayout } from 'vitest';
 import { setSimplerForTest } from '../store/labs';
+import { openFolds } from '../test/openFolds';
 import { tipOf } from '../test/tooltip';
 
 // ticket 737: these tests cover the old layout (Labs ▸ Simpler layout Off); the Simpler layout has its own tests (sidebar/simpler.test.tsx).
@@ -269,6 +270,8 @@ describe('one CliMark everywhere a chat is named (IDX-712)', () => {
 
   it('Settings ▸ Appearance ▸ agent marks: preview of every mark, Colour / Monochrome sets the pref', async () => {
     const { user } = renderWithIdx(<SettingsView />, { state: { profiles, settingsSection: 'appearance' } as never });
+    await screen.findByRole('region', { name: 'Appearance' });
+    await openFolds(); // IDX-1680: the mark colour sits in Advanced
     const section = await screen.findByRole('region', { name: CLI_MARK.copy.section });
     expect(within(section).getAllByRole('img', { name: /^Runs on / })).toHaveLength(Object.keys(CLI_MARK.marks).length);
     await user.click(within(section).getByRole('radio', { name: CLI_MARK.copy.mono }));

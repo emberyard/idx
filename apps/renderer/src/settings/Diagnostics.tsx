@@ -24,7 +24,6 @@ import { Card, Row } from './parts';
 import { PageActions } from './pages/headSlot';
 import { ActionRow, Section, Sections, SwitchRow } from './row';
 import { RunningNow } from './RunningNow';
-import { RunWatchSettings } from './RunWatchSettings';
 import { SupervisorCard } from './SupervisorCard';
 import { SyncCheckCard } from './SyncCheckCard';
 import { ListFilter, NoMatches, ShowAllButton, useCappedList } from '../ui/ListControls';
@@ -115,7 +114,7 @@ export function Diagnostics() {
           <Row label="Crash reports kept" description={OBSERVABILITY.crashes.kept} compact><Value>{String(d.main.crashDumps)}</Value></Row>
         </Section>
       ) : null}
-      <Section name={CHAT_PROCESSES.section} bare><RunningNow /><RunWatchSettings /></Section>
+      <Section name={CHAT_PROCESSES.section} bare><RunningNow /></Section>
       <Section name={SUPERVISOR.copy.section} bare><SupervisorCard /></Section>
       <Section name="Approvals log"><ApprovalsLog /></Section>
       <Section name={BYPASS_HELD.copy.logTitle} bare><BypassLog /></Section>
@@ -203,7 +202,7 @@ function ToolsPath() {
   return (
     <>
       <Row label="Tools PATH" description={shell?.path} compact><Value>{shell ? shellEnvSummary(shell) : 'Not resolved'}</Value></Row>
-      <ActionRow k="action:refreshLoginShell" action="Refresh login shell" busy={busy} onClick={() => void refresh()} />
+      <ActionRow k="action:refreshLoginShell" action="Refresh tool paths" busy={busy} onClick={() => void refresh()} />
     </>
   );
 }
@@ -238,7 +237,6 @@ function RealCliCheck() {
   const label: Record<string, string> = { pass: C.pass, fail: C.fail, 'signed-out': C.signedOut, timeout: C.timeout, missing: C.missing };
   return (
     <>
-      <SwitchRow k="dailyRealCliCheck" />
       {last ? (
         <>
           <Row label={C.lastRun(new Date(last.at).toLocaleString())} description={C.handCommand} compact><Value>{`${last.results.filter((r) => r.status === 'pass').length} of ${last.results.filter((r) => r.status !== 'missing').length} answered`}</Value></Row>

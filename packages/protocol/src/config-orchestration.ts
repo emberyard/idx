@@ -1,7 +1,7 @@
 /**
  * IDX-729 (IDX-704 plan P2/P3): orchestration. A main chat hands tasks to child chats (any CLI), a board shows them, a quota gate checks the
  * account first, and each result comes back to the main chat as one summary card. Rules only (no model). One new file so parallel work does
- * not collide. Browser-safe: no node built-ins. Ships behind Settings ▸ Data and about ▸ Labs ▸ Orchestration (Limited: the cap is "children at once").
+ * not collide. Browser-safe: no node built-ins. Ships behind Settings ▸ Chats ▸ Beta features ▸ Orchestration (Limited: the cap is "children at once").
  */
 
 const MIN = 60_000;
@@ -93,7 +93,7 @@ export const ORCHESTRATION = {
     cardFilesKept: 30,
   },
   errors: {
-    labOff: 'Orchestration is off. Turn it on in Settings > Data and about > Labs.',
+    labOff: 'Orchestration is off. Turn it on in Settings > Chats > Beta features.',
     noMain: 'The main chat is not here any more.',
     notMain: 'A worker chat cannot hand work on to another worker.',
     badCli: 'A worker must be a chat on Claude, Gemini, Grok or Cursor.',
