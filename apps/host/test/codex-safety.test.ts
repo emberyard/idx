@@ -40,14 +40,16 @@ describe('the Labs switch: Codex is off by default', () => {
     expect(f.what).toBe('Chat with Codex in a project folder. You approve each file change and each command.');
   });
 
-  it('entry point 1 and 2 (new chat CLI chip, Accounts & CLIs, phone start): the Codex account is not listed while Off, and is listed when on', () => {
+  it('entry point 1 and 2 (new chat CLI chip, Accounts & CLIs, phone start): the Codex account is marked off (unavailable to every picker) while Off, and available when on', () => {
     tenv = makeTestEnv();
     let on = false;
     const profiles = new ProfileService(tenv.deps, unlockedSecrets(tenv.deps), { codexOffered: () => on });
-    expect(profiles.listPublic().map((p) => p.id)).not.toContain('codex');
-    expect(profiles.listPublic().some((p) => p.provider === 'codex')).toBe(false);
+    // IDX-1447 / IDX-1387: the account stays in the list (its chats keep their name), marked off and unavailable; no surface offers it.
+    expect(profiles.listPublic().filter((p) => p.provider === 'codex' && p.available !== false)).toEqual([]);
+    expect(profiles.listPublic().find((p) => p.provider === 'codex')).toMatchObject({ off: true, available: false });
     on = true;
-    expect(profiles.listPublic().map((p) => p.id)).toContain('codex');
+    expect(profiles.listPublic().find((p) => p.provider === 'codex')?.available).not.toBe(false);
+    expect(profiles.listPublic().find((p) => p.provider === 'codex')?.off).not.toBe(true);
   });
 
   it('entry point 3 (a new chat, a phone start, a hand-off or a compare lane, all through session.create): refused before anything is recorded, with no Labs service and with the switch Off', async () => {

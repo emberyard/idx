@@ -57,14 +57,15 @@ describe('unset means on (IDX-1259)', () => {
     expect(bridge.state().groups?.find((g) => g.id === 'read')?.on).toBe(true);
   });
 
-  it('Kimi and OpenCode stay listed unless a stored off says otherwise', () => {
+  it('Kimi and OpenCode are available unless a stored off says otherwise (then listed, marked off)', () => {
     env = makeTestEnv();
     const secrets = unlockedSecrets(env.deps);
     const listed = new ProfileService(env.deps, secrets).listPublic().map((p) => p.provider);
     expect(listed).toContain('kimi');
     expect(listed).toContain('opencode');
     const hidden = new ProfileService(env.deps, secrets, { kimiEnabled: () => false, opencodeEnabled: () => false }).listPublic().map((p) => p.provider);
-    expect(hidden).not.toContain('kimi');
-    expect(hidden).not.toContain('opencode');
+    expect(hidden).toContain('kimi'); // IDX-1447: kept, marked off
+    const marked = new ProfileService(env.deps, secrets, { kimiEnabled: () => false, opencodeEnabled: () => false }).listPublic();
+    expect(marked.filter((p) => p.provider === 'kimi' || p.provider === 'opencode').every((p) => p.off === true && p.available === false)).toBe(true);
   });
 });
