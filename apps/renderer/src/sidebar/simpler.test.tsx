@@ -236,8 +236,9 @@ describe('Settings sections', () => {
     expect(screen.getByRole('switch', { name: 'Copy on select' })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Chats' })).toBeNull();
   });
-  it('the Chat header and Show usage switches are gone; the line under each chat is one switch on Appearance', () => {
-    renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
+  it('the Chat header and Show usage switches are gone; the line under each chat is one switch inside What chat rows show on Appearance', async () => {
+    const { user } = renderWithIdx(<SettingsView />, { state: { view: 'settings', settingsSection: 'appearance' } });
+    await user.click(document.querySelector<HTMLButtonElement>('[data-list-toggle="chat-rows"]')!); // IDX-1680: the chat-row switches are one list row
     expect(screen.getByRole('switch', { name: SIMPLER.copy.rowLineLabel })).toBeChecked();
     expect(screen.queryByRole('switch', { name: 'Chat header' })).toBeNull();
     expect(screen.queryByText('Watch')).toBeNull();

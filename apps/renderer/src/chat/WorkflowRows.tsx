@@ -66,7 +66,7 @@ function Row({ task, now }: { task: TaskPart; now: number }) {
 /**
  * ticket 237: a Claude Workflow run as one row, collapsed by default: name, state, time, tokens and steps so far; opened it lists the declared
  * phases and the transcripts folder. Current phase, per-agent progress and cost are in no Claude Code event, so they read "Not reported".
- * Settings ▸ Beta features ▸ Workflow rows (Off by default). Reads the chat's stored task rows; writes nothing.
+ * Settings ▸ Chats ▸ Beta features ▸ Workflow rows (Off by default). Reads the chat's stored task rows; writes nothing.
  */
 export function WorkflowRows({ sessionId }: { sessionId: string }) {
   const on = useLab(WORKFLOW_ROWS.labId).state !== 'off';

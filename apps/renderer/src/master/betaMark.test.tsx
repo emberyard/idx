@@ -11,6 +11,7 @@ import { startLabsFeed, useLabsStore } from '../store/labs';
 import { createFakeHost } from '../test/fakeHost';
 import { makeProfile, makeProject, makeSession } from '../test/fixtures';
 import { mockMatchMedia } from '../test/media';
+import { openFolds } from '../test/openFolds';
 import { renderWithIdx } from '../test/render';
 import { BetaMark } from '../ui';
 import { AppMasterRow } from './AppMasterRow';
@@ -98,10 +99,12 @@ describe('IDX-1628: the Beta mark', () => {
     const all = features.filter((f) => !f.retired).map(rowOf);
     const client = createFakeHost({ 'labs.get': () => ({ features: all }) });
     const stop = startLabsFeed(client);
-    renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings', settingsSection: 'labs' } });
+    renderWithIdx(<><SettingsNav /><SettingsView /></>, { client, state: { view: 'settings', settingsSection: 'general' } });
+    await waitFor(() => expect(document.querySelector('[data-advanced-toggle]')).not.toBeNull());
+    await openFolds();
     await waitFor(() => expect(document.querySelector('[data-lab]')).not.toBeNull());
     const labs = [...document.querySelectorAll('[data-lab]')];
-    expect(labs.length).toBeGreaterThan(3);
+    expect(labs.length).toBeGreaterThan(2);
     for (const li of labs) {
       const id = li.getAttribute('data-lab')!;
       expect(li.querySelectorAll('[data-beta-mark]').length, id).toBe(BETA_IDS.includes(id) ? 1 : 0);

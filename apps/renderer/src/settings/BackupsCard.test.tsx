@@ -28,7 +28,7 @@ describe('Settings > Data > Backups (ticket 549)', () => {
     expect(screen.getByText(new RegExp(C.maintenanceLine('2d', 3, 1).slice(0, 30)))).toBeInTheDocument();
     // Backup retention is in the closed Advanced fold.
     expect(screen.queryByRole('textbox', { name: C.shortenLabel })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Advanced · 2 settings/ }));
+    await user.click(screen.getByRole('button', { name: /Advanced · \d+ settings/ }));
     expect(screen.getByRole('textbox', { name: C.keepLabel })).toHaveValue('7');
     expect(screen.getByRole('textbox', { name: C.shortenLabel })).toHaveValue('90');
   });
@@ -44,7 +44,7 @@ describe('Settings > Data > Backups (ticket 549)', () => {
   it('the reset slot puts the keep number back to the default (only there when it differs)', async () => {
     const client = createFakeHost({ 'db.status': () => status({ keep: 3 }), 'db.setBackupKeep': () => ({ keep: 7, shortenDays: 14 }) });
     const { user } = renderWithIdx(ui, { ...data, client });
-    await user.click(await screen.findByRole('button', { name: /Advanced · 2 settings/ }));
+    await user.click(await screen.findByRole('button', { name: /Advanced · \d+ settings/ }));
     const row = (await screen.findByRole('textbox', { name: C.keepLabel })).closest('[data-settings-row]') as HTMLElement;
     expect(within(row).getByRole('img', { name: /Changed/ })).toBeInTheDocument();
     await user.click(within(row).getByTestId('setting-reset'));

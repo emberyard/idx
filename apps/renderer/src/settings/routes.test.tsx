@@ -22,7 +22,7 @@ const EXPECTED: Record<SettingsTarget, unknown> = {
   rules: { view: 'settings', section: 'rules' },
   permissions: { view: 'settings', section: 'permissions' },
   data: { view: 'settings', section: 'data' },
-  labs: { view: 'settings', section: 'labs' },
+  labs: { view: 'settings', section: 'general', reveal: { section: 'Beta features' } }, // IDX-1680: the Labs page is gone
   diagnostics: { view: 'settings', section: 'diagnostics' },
   about: { view: 'settings', section: 'about' },
   chats: { view: 'settings', section: 'general', reveal: { key: 'smartTitles' } },

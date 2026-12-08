@@ -19,7 +19,7 @@ const DETAILS: readonly Choice<(typeof DETAIL_LEVEL_IDS)[number]>[] = DETAIL_LEV
 const ORDERS: readonly Choice<'recent' | 'created'>[] = CHAT_LIST.settingsSorts.map((id) => ({ value: id, label: CHAT_LIST.copy.orderChoices[id] }));
 
 /** IDX-1680: the one row that opens what each chat row in the sidebar shows. */
-const ROW_SHOWS = { label: 'What chat rows show', help: 'The line under a chat, its model, how long ago, its mode, its agent mark and the offer to archive empty chats.' } as const;
+const ROW_SHOWS = { label: 'What chat rows show', help: 'The line under a chat, its model, age, mode, agent mark and empty-chat offer.' } as const;
 const ROW_KEYS = ['rowLine', 'showRowModel', 'sidebarItems.rowAge', 'sidebarItems.modeBadge', 'sidebarItems.cliMark', 'sidebarItems.emptyChats'] as const;
 
 const MARK_COLOUR = { read: (raw: unknown) => (raw === false ? 'mono' : 'colour') as 'mono' | 'colour', write: (v: 'mono' | 'colour') => (v === 'mono' ? false : null), default: 'colour' as const };

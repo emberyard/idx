@@ -3,7 +3,7 @@ import { labs } from '../store/labs';
 
 /**
  * ticket 540: the one way the window says "this feature was used". A name and a kind, never what was typed. Counted only while
- * Settings > Beta features > Usage timeline is on (the host drops a registry id otherwise, this check just spares the call). Fire and forget:
+ * Settings > Chats > Beta features > Usage timeline is on (the host drops a registry id otherwise, this check just spares the call). Fire and forget:
  * a failed call is dropped, it never reaches the person.
  */
 export type FeatureKind = 'open' | 'switch' | 'terminal' | 'search';

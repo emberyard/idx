@@ -21,7 +21,7 @@ export function jobLine(j: ScheduledJob, now: number): string {
 /**
  * ticket 235: the jobs this chat's CLI is waiting to run (/loop, CronCreate, ScheduleWakeup): when each fires next, its prompt, and Cancel,
  * which sends the CLI's own cancel as a message (the person's click; nothing else changes). Read from the chat's own tool calls; shown
- * only while the CLI runs (a stopped CLI lost its jobs). Settings ▸ Beta features ▸ Scheduled work.
+ * only while the CLI runs (a stopped CLI lost its jobs). Settings ▸ Chats ▸ Beta features ▸ Scheduled work.
  */
 export function ScheduledWork({ sessionId }: { sessionId: string }) {
   const on = useLab(SCHEDULED_WORK.labId).state !== 'off';

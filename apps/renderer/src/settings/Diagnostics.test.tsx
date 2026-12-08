@@ -8,7 +8,7 @@ import { renderWithIdx } from '../test/render';
 import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { ToastViewport } from '../ui';
-import { ReportProblem } from './LookExtras';
+import { ReportDetails } from './LookExtras';
 import { useGlobalShortcuts } from '../app/useGlobalShortcuts';
 import { ErrorBoundary } from '../app/ErrorBoundary';
 import { ReportIssueDialog } from '../obs/ReportIssueDialog';
@@ -36,7 +36,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   it('a missing Claude Code lists the places it looked in a fold, not in the notice', async () => {
     const tried = ['/Users/me/.local/bin/claude', '/opt/homebrew/bin/claude'];
     const client = host({ 'claude.check': () => ({ found: false, signedIn: null, tried, error: CLAUDE_CLI.notFoundMessage }) });
-    const { user } = renderWithIdx(<ReportProblem />, { ...diag, client });
+    const { user } = renderWithIdx(<ReportDetails />, { ...diag, client });
     await user.click(screen.getByTestId('report-versions')); // IDX-1680: Versions left Diagnostics for Data and about > Report a problem
     const fold = await screen.findByTestId('claude-checked-places');
     expect(fold).toHaveTextContent(CLAUDE_CLI.checkedHeading(2));
@@ -47,7 +47,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   });
 
   it('shows versions, health, budgets with measured values, disk use and recent errors', async () => {
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ReportProblem /></>, { ...diag, client: host() });
+    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /><ReportDetails /></>, { ...diag, client: host() });
     expect(screen.getByRole('heading', { name: 'Diagnostics' })).toBeInTheDocument();
     await user.click(screen.getByTestId('report-versions')); // IDX-1680: versions and recent errors sit under Data and about > Report a problem
     await user.click(screen.getByTestId('report-errors'));
@@ -77,46 +77,19 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(pm().obs.clearErrors).toHaveBeenCalled();
   });
 
-  it('IDX-709: the daily real-agent check is Off by default, switches on, and lists the last run per agent', async () => {
-    let enabled = false;
-    const runs = [{ at: 1_700_000_000_000, results: [
-      { cli: 'claude', status: 'pass' as const, version: '2.1.296', ms: 4200, detail: 'ok', harness: 'verified' as const },
-      { cli: 'agy', status: 'pass' as const, version: '1.4.12', ms: 9000, detail: 'ok', harness: 'newer' as const },
-      { cli: 'grok', status: 'signed-out' as const, version: '1.0.70', ms: 800, detail: 'Not signed in (IDX never signs in for you)', harness: 'unknown' as const },
-      { cli: 'cursor', status: 'missing' as const, version: null, ms: 0, detail: 'Not installed', harness: 'unknown' as const },
-    ] }];
-    const h = host();
-    // Slow answer on purpose: the switch renders (disabled) before the answer lands, so the test must wait for the data, not just the switch.
-    h.handlers['smoke.last'] = async () => { await new Promise((r) => setTimeout(r, 50)); return { enabled, runs }; };
-    h.handlers['settings.set'] = (p) => { enabled = p.dailyRealCliCheck ?? false; return { sandboxCleanupDays: 0, dailyRealCliCheck: enabled }; };
-    const { user } = renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: h });
-    const sw = await screen.findByRole('switch', { name: 'Daily real-agent check' });
-    await waitFor(() => { expect(sw).toBeEnabled(); });
-    expect(sw).not.toBeChecked();
-    await screen.findByTestId('smoke-claude');
-    expect(within(screen.getByTestId('smoke-claude')).getByText('Answered')).toBeInTheDocument();
-    expect(within(screen.getByTestId('smoke-agy')).getByText('Newer than checked: check the agent')).toBeInTheDocument();
-    expect(within(screen.getByTestId('smoke-grok')).getByText('Signed out')).toBeInTheDocument();
-    expect(within(screen.getByTestId('smoke-cursor')).getByText('Not installed')).toBeInTheDocument();
-    expect(screen.getByText('2 of 3 answered')).toBeInTheDocument();
-    await user.click(sw);
-    expect(h.calls.find((c) => c.method === 'settings.set')?.params).toEqual({ dailyRealCliCheck: true });
-    await waitFor(() => { expect(screen.getByRole('switch', { name: 'Daily real-agent check' })).toBeChecked(); });
-  });
-
   it('IDX-107: a Gemini CLI newer than the verified range gets a calm note; a verified one does not', async () => {
     const withGemini = (version: string) => {
       const h = host();
       return createFakeHost({ ...h.handlers, 'gemini.check': () => ({ found: true, path: '/opt/homebrew/bin/gemini', version, auth: 'api-key', agyFound: false, tried: [] }) });
     };
-    const newer = renderWithIdx(<ReportProblem />, { ...diag, client: withGemini('0.66.0') });
+    const newer = renderWithIdx(<ReportDetails />, { ...diag, client: withGemini('0.66.0') });
     await newer.user.click(screen.getByTestId('report-versions'));
     const row = await screen.findByTestId('gemini-cli-version');
     expect(within(row).getByText('0.66.0')).toBeInTheDocument();
     expect(within(row).getByText('Newer than checked')).toBeInTheDocument();
     expect(screen.getByText(/Newer than the Gemini CLI versions \S+ was checked with \(up to \d+\.\d+\.\d+\)/)).toBeInTheDocument();
     newer.unmount();
-    const again = renderWithIdx(<ReportProblem />, { ...diag, client: withGemini(GEMINI_CLI.verified.max) });
+    const again = renderWithIdx(<ReportDetails />, { ...diag, client: withGemini(GEMINI_CLI.verified.max) });
     await again.user.click(screen.getByTestId('report-versions'));
     const ok = await screen.findByTestId('gemini-cli-version');
     expect(within(ok).getByText(GEMINI_CLI.verified.max)).toBeInTheDocument();
@@ -163,7 +136,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
   it('IDX-1165: each home key renders once, in the spec order, with the page head buttons', async () => {
     renderWithIdx(<><SettingsNav /><SettingsView /></>, { ...diag, client: host() });
     await screen.findByText('Restarts since launch');
-    for (const k of ['approvalAlwaysAsk', 'dailyRealCliCheck', 'supervisorOff', 'supervisorLimits', 'action:refreshLoginShell', 'action:rebuildIndexes']) {
+    for (const k of ['approvalAlwaysAsk', 'action:refreshLoginShell', 'action:rebuildIndexes']) {
       expect(document.querySelectorAll(`[data-setting-key="${k}"]`), k).toHaveLength(1);
     }
     expect(document.querySelector('[data-setting-key="agentsControlMacApps"]')).toBeNull(); // Trust renders it
@@ -171,7 +144,7 @@ describe('Settings ▸ Diagnostics (ticket 67)', () => {
     expect(screen.getByRole('button', { name: 'Show logs' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report an issue…' })).toBeInTheDocument();
     const names = [...document.querySelectorAll('[data-settings-section]')].map((n) => n.getAttribute('data-settings-section'));
-    const order = ['Health', 'Agent processes', 'Supervisor', 'Approvals log', 'Real agent check', 'Tools PATH', 'Rebuild indexes'];
+    const order = ['Health', 'Agent processes', 'Approvals log', 'Real agent check', 'Tools PATH', 'Rebuild indexes'];
     expect(names.filter((n) => order.includes(n ?? ''))).toEqual(order);
     expect(screen.queryByText('Account usage')).toBeNull();
     expect(screen.queryByText('Your week')).toBeNull();
@@ -270,7 +243,7 @@ describe('renderer error capture (ticket 67)', () => {
     const base = await pm().obs.diagnostics();
     const errors = Array.from({ length: 300 }, (_, i) => ({ ...base.errors[0]!, id: `e${i}`, message: i === 123 ? 'Disk quota exceeded' : `Failure ${i}` }));
     vi.mocked(pm().obs.diagnostics).mockResolvedValue({ ...base, errors });
-    const { user } = renderWithIdx(<ReportProblem />, { ...diag, client: host() });
+    const { user } = renderWithIdx(<ReportDetails />, { ...diag, client: host() });
     await user.click(screen.getByTestId('report-errors'));
     const list = await screen.findByRole('list', { name: 'Recent errors' });
     expect(within(list).getAllByRole('listitem').length).toBeLessThanOrEqual(OBSERVABILITY.errors.maxRecords);

@@ -30,7 +30,6 @@ import { SettingsNav } from './SettingsNav';
 import { SettingsView } from './SettingsView';
 import { useSettingsSearch } from './searchStore';
 import { SpendRows } from './SpendSettings';
-import { SupervisorCard } from './SupervisorCard';
 import { findTarget, focusRevealed, useSettingReveal } from './reveal';
 import { HostSettingsProvider, SwitchRow } from './row';
 import { JIRA_LINKS } from '@idx/protocol/config-jira';
@@ -206,31 +205,6 @@ describe('IDX-1196 search index poll', () => {
     await act(async () => { poll.release(building); });
     expect(sw).not.toBeChecked();
     expect(screen.getByText(/^Off\./)).toBeInTheDocument();
-  });
-});
-
-describe('IDX-1196 supervisor', () => {
-  const list = { enabled: true, watching: 0, checkedAt: 1, chats: [] };
-  it('a late settings.get does not undo a rule the person just turned off', async () => {
-    const gate = hold<Record<string, unknown>>();
-    const client = createFakeHost({ 'supervisor.list': () => list, 'settings.get': () => gate.promise, 'settings.set': () => ({}) } as never);
-    const { user } = renderWithIdx(<SupervisorCard />, { client });
-    const sw = await screen.findByRole('switch', { name: 'Loop: Same call again and again' });
-    await user.click(sw);
-    expect(sw).not.toBeChecked();
-    await act(async () => { gate.release({}); });
-    expect(sw).not.toBeChecked();
-  });
-
-  it('a late settings.get does not replace a limit that is being typed', async () => {
-    const gate = hold<Record<string, unknown>>();
-    const client = createFakeHost({ 'supervisor.list': () => list, 'settings.get': () => gate.promise } as never);
-    const { user } = renderWithIdx(<SupervisorCard />, { client });
-    const box = await screen.findByRole('textbox', { name: 'Stuck: minutes' });
-    await user.click(box);
-    await user.type(box, '15');
-    await act(async () => { gate.release({ supervisorLimits: { stuck: 99 } }); });
-    expect(box).toHaveValue('15');
   });
 });
 

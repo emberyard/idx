@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ClaudeCheck } from '../host/rpc';
 import { createFakeHost } from '../test/fakeHost';
 import { renderWithIdx } from '../test/render';
+import { openFolds } from '../test/openFolds';
 import { CLI_PATH } from '#config';
 import { claudeStatusLine, shellEnvLine } from './ClaudeCodePath';
 import { SettingsView } from './SettingsView';
@@ -21,6 +22,7 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
         : { found: true, path: saved, source: 'setting', version: '2.1.295', signedIn: true, tried: [] }),
     });
     const { user } = open(client);
+    await openFolds();
     await screen.findByRole('textbox', { name: 'Claude Code path' });
     await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!); // IDX-1183 r2: the status line is behind Details
     expect(await screen.findByText(/Claude Code 2\.1\.295 at \/opt\/homebrew\/bin\/claude \(from your shell PATH\) · signed in/)).toBeInTheDocument();
@@ -44,12 +46,13 @@ describe('Settings ▸ Claude Code path (IDX-47)', () => {
         : { found: true, path: '/a/claude', source: 'common', version: '2.1.0', signedIn: null, tried: [] }),
     });
     const { user } = open(client);
+    await openFolds();
     await screen.findByRole('textbox', { name: 'Claude Code path' });
     await user.click((await screen.findAllByRole('button', { name: 'Details' }))[0]!); // IDX-1183 r2: the status line is behind Details
     await screen.findByText(/Claude Code 2\.1\.0 at \/a\/claude/);
     await user.type(screen.getByRole('textbox', { name: 'Claude Code path' }), '/nope/claude{Enter}');
     await waitFor(() => expect(saved).toBe('/nope/claude'));
-    const status = await screen.findByTestId('claude-path-status');
+    const status = (await screen.findAllByTestId('claude-path-status'))[0]!;
     await waitFor(() => expect(status).toHaveAttribute('data-found', 'false'));
     expect(status).toHaveTextContent('/nope/claude is set as the path but is not an executable, so it was skipped.');
   });

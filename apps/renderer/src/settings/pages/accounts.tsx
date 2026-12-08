@@ -70,6 +70,7 @@ function PathOnlyCard({ spec, title, version }: { spec: AnyCliSpec; title: strin
   return (
     <CliCard id={spec.id} title={title} brand="dsh" cli={cli} rows={(
       <>
+        <CliPathLine cli={cli} />
         {version}
         <p className="border-b border-border/70 px-4 py-2 text-xs text-muted-foreground">{ACP_ISOLATION.dsh}</p>
       </>
