@@ -13694,6 +13694,9 @@ export const MAC_ACTIVITY = {
     outside: 'outside', outsideHint: 'Saved by the agent outside this app',
     reading: (done: number, total: number) => `Reading saved chats: ${done.toLocaleString('en-US')} of ${total.toLocaleString('en-US')}`,
     ready: (n: number) => (n === 1 ? '1 saved chat counted.' : `${n.toLocaleString('en-US')} saved chats counted.`),
+    /** IDX-1629: what the index found, per agent, and which of it the figures count. `parts` are "Claude 700" style, biggest first. */
+    found: (total: number, parts: readonly string[]) => `${total.toLocaleString('en-US')} saved ${total === 1 ? 'chat' : 'chats'} found on this Mac: ${parts.join(', ')}.`,
+    countedIn: 'The figures count each Claude reply once, from the per-reply record. The other agents are in the older estimate under the table; where they record no tokens, tokens read Not reported.',
     labOff: 'Chats started elsewhere is off, so saved chats are not read. Turn it on in Settings > Labs.', labOffOpen: 'Open Labs',
     unreadable: (names: string) => `Could not read: ${names}.`,
     noTokens: (n: number, names: string) => `${n.toLocaleString('en-US')} saved ${n === 1 ? 'chat' : 'chats'} (${names}) do not record tokens, so tokens read Not reported for them.`,

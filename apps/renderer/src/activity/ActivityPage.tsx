@@ -68,15 +68,24 @@ export function ActivityPage() {
   }, [client, mac, nonce]);
   const query = useMemo(() => buildQuery(filters, anchor), [filters, anchor]);
   const time = useMemo(() => timeRangeOf(filters, anchor, TIME_LEDGER.rangeMaxDays), [filters, anchor]);
-  const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce]);
+  // IDX-1575: the two small reads below answer "nothing" on a failure, so after the connection to the host came back they ask again (the tabs do it themselves).
+  const connection = useIdx((st) => st.connection);
+  const [epoch, setEpoch] = useState(0);
+  const wasOpen = useRef(true);
+  useEffect(() => {
+    if (connection === 'open' && !wasOpen.current) setEpoch((n) => n + 1);
+    wasOpen.current = connection === 'open';
+  }, [connection]);
+  const ledger = useAsync(() => client.call('usage.status', {}).catch(() => null), [client, nonce, epoch]);
   const status = { data: ledger.data === undefined ? undefined : ledger.data?.enabled ?? null };
-  // ticket 1602: All time starts at the first record the app holds.
-  const first = ledger.data?.since ?? '';
-  useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   // ticket 1595: Lifetime starts at the first reply the per-reply record holds (read once here; the record line under the Usage tab shows the same answer).
-  const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce]);
+  const health = useAsync(() => client.call('usage.ledgerHealth', {}).catch(() => null), [client, nonce, epoch]);
   const ledgerFirst = health.data?.firstRowAt == null ? '' : dayString(health.data.firstRowAt);
   useEffect(() => { if (ledgerFirst !== filters.ledgerFirst) setFilters((f) => ({ ...f, ledgerFirst })); }, [ledgerFirst]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ticket 1602 / IDX-1629: All time starts at the earliest record any source holds: the app's own turns, the per-reply record, and (Whole Mac) the saved chats
+  // the agents wrote. It used to start at the app's first turn, which cut off every older reply the page counts under Lifetime and every older saved chat.
+  const first = [ledger.data?.since ?? '', ledgerFirst, mac ? macStatus?.firstDay ?? '' : ''].filter((d) => Number.isFinite(parseDay(d))).sort()[0] ?? '';
+  useEffect(() => { if (first !== filters.first) setFilters((f) => ({ ...f, first })); }, [first]); // eslint-disable-line react-hooks/exhaustive-deps
   // Nothing ever recorded (a new install): the page first says what it will show; the regions (live limits, schedules) follow as usual.
   const nothing = ledger.data !== undefined && ledger.data !== null && ledger.data.rows === 0 && ledger.data.since === null;
   const custom = effectiveRange(filters) === 'custom';
@@ -170,9 +179,23 @@ function MacScope({ status }: { status: MacActivityStatus | null }) {
         <p data-testid="activity-mac-labs-off">{M.labOff} <Button look="text" variant="quiet" size="sm" data-testid="activity-mac-labs-open" className="inline-flex" onClick={() => actions.openSettings('labs')}>{M.labOffOpen}</Button></p>
       ) : status?.state === 'reading' && status.total !== null && status.done !== null ? (
         <p data-testid="activity-mac-progress" role="status">{M.reading(status.done, status.total)}</p>
-      ) : status?.state === 'ready' && status.total !== null ? <p data-testid="activity-mac-ready">{M.ready(status.total)}</p> : null}
+      ) : status?.state === 'ready' && status.total !== null ? <MacFound status={status} /> : null}
       {status && status.unreadable.length > 0 ? <p data-testid="activity-mac-unreadable">{M.unreadable(status.unreadable.map((c) => cliLabel(c)).join(', '))}</p> : null}
       <p data-testid="activity-mac-notes">{M.noCost} {M.cursor}</p>
+    </>
+  );
+}
+
+/** IDX-1629: the saved chats found, per agent, and what the figures do and do not count (words from MAC_ACTIVITY.copy). A figure the agent's store does not hold is said, never shown as 0. */
+function MacFound({ status }: { status: MacActivityStatus }) {
+  const agents = (status.agents ?? []).filter((a) => a.chats > 0);
+  if (agents.length === 0 || status.total === null) return <p data-testid="activity-mac-ready">{M.ready(status.total ?? 0)}</p>;
+  const noTokens = agents.filter((a) => a.withTokens === 0 && a.chats > a.inApp);
+  return (
+    <>
+      <p data-testid="activity-mac-found">{M.found(agents.reduce((n, a) => n + a.chats, 0), agents.map((a) => `${cliLabel(a.cli)} ${a.chats.toLocaleString('en-US')}`))}</p>
+      <p data-testid="activity-mac-counted">{M.countedIn}</p>
+      {noTokens.length > 0 ? <p data-testid="activity-mac-no-tokens">{M.noTokens(noTokens.reduce((n, a) => n + a.chats - a.inApp, 0), noTokens.map((a) => cliLabel(a.cli)).join(', '))}</p> : null}
     </>
   );
 }

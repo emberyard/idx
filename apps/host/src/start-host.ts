@@ -1165,7 +1165,8 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     // IDX-1595: the Usage tab's one question asks the older source only for what the ledger does not cover.
     activity: {
       metered: (id) => { try { return profiles.isMetered(id); } catch { return undefined; } },
-      older: (q) => { if (q.scope === 'mac') { macActivity.ensureStarted(); return macActivity.query(q); } return usage.activity(q); },
+      // IDX-1575: lean = the grouped rows only (this line reads nothing else), so the host's one thread is not held for the full answer.
+      older: (q) => { if (q.scope === 'mac') { macActivity.ensureStarted(); return macActivity.query(q, true); } return usage.activity(q, true); },
       describeOutside: (cli, nativeId) => recall.describe(cli as never, nativeId),
     } });
   onAccountAnswered = (id) => { void usageMonitor.afterReply(id); };
@@ -1192,7 +1193,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   // into counts, and leaves a chat the app itself ran to the usage ledger. An agent that is off or not on this Mac is never read.
   const macActivity = new MacActivityIndex({
     db, log, now,
-    ledger: (q) => usage.activity(q),
+    ledger: (q, lean) => usage.activity(q, lean),
     describe: (cli, nativeId) => recall.describe(cli as never, nativeId),
     projects: { byPath: (folder) => { const p = projects.list().find((x) => !x.archived && x.path === folder); return p ? { id: p.id, name: p.name } : undefined; } },
     homes: () => {
