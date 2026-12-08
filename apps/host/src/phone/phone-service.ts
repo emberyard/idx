@@ -315,6 +315,7 @@ export class PhoneService {
   async close(): Promise<void> {
     if (this.changeTimer) clearTimeout(this.changeTimer);
     await this.applying;
+    this.stopTailscaleTimer();
     this.stopRelay();
     this.stopAdvert();
     this.find.close();
@@ -327,6 +328,7 @@ export class PhoneService {
     this.applying = this.applying.then(async () => {
       this.stopRelay();
       this.stopAdvert();
+      this.stopTailscaleTimer();
       this.find.close();
       const old = this.gateway;
       this.gateway = null;
@@ -364,6 +366,10 @@ export class PhoneService {
       this.startAdvert();
       this.syncRelay();
       void this.tailscale(gateway.port, true).catch(() => undefined); // learn the Tailscale name for the Host check
+      // IDX-1683: and keep it current while the phone feature is on (no need to open Settings after Tailscale is installed).
+      const gwPort = gateway.port;
+      this.tailscaleTimer = setInterval(() => { void this.tailscale(gwPort, true).catch(() => undefined); }, PHONE_REMOTE.tailscale.refreshMs);
+      this.tailscaleTimer.unref?.();
     });
     return this.applying;
   }
@@ -387,6 +393,7 @@ export class PhoneService {
       onStop: (sessionId) => this.push.noteOwnStop(sessionId),
       allowedHosts: (port) => this.allowedHosts(port),
       macLogin: () => this.tailscaleCache?.value.selfLogin,
+      refreshMacLogin: () => this.refreshLogin(port),
       awayHost: () => this.awayHost(),
       addresses: () => this.phoneAddresses(),
       onUnknownHost: (h) => { if (h.split(':')[0]!.endsWith('.ts.net')) void this.tailscale(port, false, true).catch(() => undefined); },
@@ -453,6 +460,28 @@ export class PhoneService {
   }
 
   private lastUnknownProbe = 0;
+  private lastLoginProbe = 0;
+  private loginProbe: Promise<unknown> | null = null;
+  private tailscaleTimer: ReturnType<typeof setInterval> | null = null;
+
+  /**
+   * IDX-1683: a Serve request carried a login the cached reading does not confirm (Tailscale may have been installed or signed in
+   * after the host started). Read Tailscale again, at most once per cache period, one read at a time; the gateway then checks the
+   * fresh login. A read inside the period reuses the cache, so a flood of requests cannot make the host run the CLI over and over.
+   */
+  private refreshLogin(port: number): Promise<unknown> {
+    if (this.loginProbe) return this.loginProbe;
+    if (this.deps.now() - this.lastLoginProbe < PHONE_REMOTE.tailscale.cacheMs && this.tailscaleCache) return Promise.resolve();
+    this.lastLoginProbe = this.deps.now();
+    const p = this.tailscale(port, true).catch(() => undefined).finally(() => { if (this.loginProbe === p) this.loginProbe = null; });
+    this.loginProbe = p;
+    return p;
+  }
+
+  private stopTailscaleTimer(): void {
+    if (this.tailscaleTimer) clearInterval(this.tailscaleTimer);
+    this.tailscaleTimer = null;
+  }
 
   private async tailscale(port: number, fresh = false, unknownHost = false): Promise<PhoneTailscale> {
     const c = this.tailscaleCache;
