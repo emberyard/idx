@@ -193,7 +193,10 @@ export class ClaudeDriver implements ClaudeSessionDriver {
     const imagePaths = input.imagePaths ?? [];
     // IDX-357: the commands the user ran with `!` are read before the text; the chat shows only the text.
     const unread: string[] = [];
-    const message = await buildUserMessage({ uuid: id, text: input.context ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile, unread });
+    // IDX-662: a slash command (/compact, /cost, /clear…) runs only when the message starts with '/'. Hidden context in front of it
+    // turned /compact into plain text the model answered. A command goes alone; the next ordinary message carries the context.
+    const isCommand = input.text.trimStart().startsWith('/');
+    const message = await buildUserMessage({ uuid: id, text: input.context && !isCommand ? `${input.context}\n\n${input.text}` : input.text, imagePaths, readFile: this.#cfg.readFile, unread });
     // Nothing left to send (no text, every picture gone): say which picture, never push an empty message.
     if (unread.length > 0 && unread.length === imagePaths.length && input.text.trim() === '') throw new Error(unreadablePictures(unread));
     const live = this.#requireLive('send');
