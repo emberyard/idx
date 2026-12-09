@@ -21,6 +21,15 @@ describe('ClaudeDriver context (IDX-357)', () => {
     expect(shown[0]!.parts).toEqual([{ type: 'text', text: 'what failed?' }]);
     await driver.stop();
   });
+  it('IDX-662: a slash command is sent alone, never behind the context, so the CLI runs it', async () => {
+    const t = new FakeTransport(oneTurn());
+    const { driver } = makeDriver(t);
+    await driver.start(startOpts);
+    await driver.send({ text: '/compact', context: '<system-reminder>\nIDX timing\n</system-reminder>' });
+    await until(() => t.last.inputs.length === 1, 'turn consumed');
+    expect(t.last.inputs[0]!.message.content).toBe('/compact');
+    await driver.stop();
+  });
   it('without context the message is exactly the text', async () => {
     const t = new FakeTransport(oneTurn());
     const { driver } = makeDriver(t);
