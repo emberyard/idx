@@ -13,6 +13,8 @@ export interface PinHost {
   write(): void;
   now(): number;
   later(fn: () => void, ms: number): () => void;
+  /** IDX-1690: still wanted? A pin deferred while the reader moved is dropped if they scrolled away meanwhile. */
+  wanted?(): boolean;
 }
 
 export function createPinWriter(host: PinHost, quietMs: number) {
@@ -20,6 +22,7 @@ export function createPinWriter(host: PinHost, quietMs: number) {
   let cancel: (() => void) | null = null;
   const run = () => {
     cancel = null;
+    if (host.wanted && !host.wanted()) return;
     if (Math.abs(host.distance()) <= 0.5) return;
     const wait = quietMs - (host.now() - lastInput);
     if (wait > 0) { cancel = host.later(run, wait); return; }

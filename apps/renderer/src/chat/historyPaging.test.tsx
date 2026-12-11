@@ -138,4 +138,14 @@ describe('usePrependOnly', () => {
     rerender(<Prepend messages={older} />);
     expect(screen.getByTestId('pre')).toHaveTextContent('no');
   });
+
+  it('IDX-1690: a background reload of an open chat (ready off, then on) does not pull a reader who scrolled up back down', () => {
+    const loadOlder = vi.fn();
+    const metrics = { current: null as ReturnType<typeof install> | null };
+    const { rerender } = render(<Page sessionId="a" ready messages={[msg('c')]} canLoadOlder={false} loadOlder={loadOlder} metrics={metrics} />);
+    act(() => { metrics.current!.userScroll(1200); });
+    rerender(<Page sessionId="a" ready={false} messages={[msg('c')]} canLoadOlder={false} loadOlder={loadOlder} metrics={metrics} />);
+    rerender(<Page sessionId="a" ready messages={[msg('c')]} canLoadOlder={false} loadOlder={loadOlder} metrics={metrics} />);
+    expect(metrics.current!.top()).toBe(1200);
+  });
 });

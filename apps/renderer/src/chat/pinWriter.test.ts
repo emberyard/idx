@@ -42,4 +42,13 @@ describe('IDX-1606 one writer of the bottom pin', () => {
     for (let i = 0; i < 30; i++) { r.setD(i % 2 ? 12 : 0); w.request(); r.tick(100); }
     expect(r.writes()).toBeLessThanOrEqual(15);
   });
+  it('IDX-1690: a pin deferred while the reader moved is dropped when they scrolled away meanwhile', () => {
+    const r = rig(); let wanted = true;
+    const w = createPinWriter({ ...r.host, wanted: () => wanted }, 140);
+    w.input(); w.request();
+    r.tick(16); expect(r.writes()).toBe(0);
+    wanted = false; // the reader scrolled up: no longer following
+    r.tick(400);
+    expect(r.writes()).toBe(0);
+  });
 });
