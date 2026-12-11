@@ -83,7 +83,9 @@ export async function loadAllSessions(client: HostClient, store: IdxStore): Prom
 /** First (newest) history page: bottom-first, `HISTORY.pageSize` messages plus the unresolved permissions. */
 export async function loadMessages(client: HostClient, store: IdxStore, sessionId: string): Promise<void> {
   const set = store.setState;
-  set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: LOADING } }));
+  // ticket 1690: a refresh of a chat already on screen keeps it ready (no loading flash, no scroll reset); a failed refresh keeps what is shown.
+  const wasReady = store.getState().messagesLoad[sessionId]?.status === 'ready';
+  if (!wasReady) set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: LOADING } }));
   try {
     const { messages, pendingPermissions } = await client.call('session.messages', { sessionId, limit: HISTORY.pageSize });
     set((s) => ({
@@ -93,6 +95,7 @@ export async function loadMessages(client: HostClient, store: IdxStore, sessionI
       history: { ...s.history, [sessionId]: { hasMore: messages.length >= HISTORY.pageSize, loadingOlder: false } },
     }));
   } catch (e) {
+    if (wasReady) return;
     set((s) => ({ messagesLoad: { ...s.messagesLoad, [sessionId]: failed(e) } }));
   }
 }

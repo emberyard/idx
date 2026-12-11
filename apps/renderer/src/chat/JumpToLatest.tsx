@@ -65,6 +65,8 @@ export function useFollowLatest(ref: RefObject<HTMLElement | null>, content: rea
         pinning.current = false;
       },
       now: () => performance.now(),
+      // ticket 1690: the reader scrolled up while this pin waited: never pull them back down.
+      wanted: () => following.current,
       later: (fn, ms) => { const id = window.setTimeout(fn, ms); return () => window.clearTimeout(id); },
     }, RENDERER.pinQuietMs);
     return writer.current;

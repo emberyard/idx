@@ -119,6 +119,9 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
   // A tall footer (wrapped decisions) grows after the first paint. An onScroll
   // at offset 0 must not unpin before the user has dragged, or scroll-to-end never runs.
   const dragged = useRef(false);
+  // IDX-1690: true while a finger drags the thread or its glide runs. The list grows as it builds rows above while the reader scrolls up;
+  // a follow-to-end then would yank them back down, so nothing scrolls the thread while it is in the reader's hands.
+  const handling = useRef(false);
   const flushing = useRef(false);
   // A send cut by a drop may have reached the Mac first: remember what and when, so the reconnect checks before it sends the line again.
   const maybeSent = useRef<{ text: string; at: number } | null>(null);
@@ -244,12 +247,13 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
 
   const followIfStuck = useCallback(() => {
     if (firstIdRef.current && shownFor.current !== firstIdRef.current) { showDecision(); return; }
+    if (handling.current) return;
     if (stick.current) {
       toEnd(false);
       // The decision rows measure their width after the first paint and grow the footer. Every growth fires this again;
       // one more scroll a frame after the last layout lands on the true end.
       if (followFrame.current !== null) cancelAnimationFrame(followFrame.current);
-      followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current) toEnd(false); });
+      followFrame.current = requestAnimationFrame(() => { followFrame.current = null; if (stick.current && !handling.current) toEnd(false); });
     } else setShowJump(true);
   }, [showDecision]);
 
@@ -400,7 +404,10 @@ export function ChatV2({ id, conn }: { id: string; conn: Connection }) {
             contentContainerStyle={[st.thread, { paddingBottom: SPACE.xl }]} keyboardDismissMode="interactive" testID="chat-thread"
             // Small batches often (a long answer is costly to mount), and a wider window rendered ahead while idle, so scrolling meets rows already built.
             initialNumToRender={PHONE_CHAT_V2.virtualInitial} maxToRenderPerBatch={LIST_BATCH} updateCellsBatchingPeriod={LIST_BATCH_MS} windowSize={LIST_WINDOW}
-            onScrollBeginDrag={() => { dragged.current = true; }}
+            onScrollBeginDrag={() => { dragged.current = true; handling.current = true; }}
+            onScrollEndDrag={() => { handling.current = false; }}
+            onMomentumScrollBegin={() => { handling.current = true; }}
+            onMomentumScrollEnd={() => { handling.current = false; }}
             onScroll={(e) => {
               const top = (e.nativeEvent.contentOffset?.y ?? 0) > 0;
               endGap.current = (e.nativeEvent.contentSize?.height ?? 0) - (e.nativeEvent.contentOffset?.y ?? 0) - (e.nativeEvent.layoutMeasurement?.height ?? 0);

@@ -175,6 +175,10 @@ export function ChatScreen({ id }: { id: string }) {
   const list = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // IDX-1690: the thread is never moved under the reader's finger. A finger on the thread holds every pin; a finger moving down
+  // (the thread going up) stops following at once, before the scroll event, so a pin cannot fight the swipe or its glide.
+  const touch = useRef<{ y: number } | null>(null);
+  const pinEnd = (el: HTMLElement) => { if (stick.current && !touch.current) el.scrollTop = el.scrollHeight; };
 
   useEffect(() => {
     if (!online) return;
@@ -217,7 +221,7 @@ export function ChatScreen({ id }: { id: string }) {
 
   useLayoutEffect(() => {
     const el = list.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el) pinEnd(el);
   }, [messages.length, streaming.join('').length, pending.length, result?.finishedAt, ship?.text, ship?.kind]);
 
   // A card or the result's detail that arrives after the first scroll grows the thread: while the reader is at the end, stay at the end.
@@ -225,7 +229,7 @@ export function ChatScreen({ id }: { id: string }) {
     const el = list.current;
     const fill = fillRef.current;
     if (!el || !fill || typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(() => { if (stick.current) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => pinEnd(el));
     ro.observe(fill);
     return () => ro.disconnect();
   }, [chat?.loaded]);
@@ -437,6 +441,10 @@ export function ChatScreen({ id }: { id: string }) {
       {confirming ? <BypassSheet onCancel={() => setConfirming(false)} onConfirm={() => { setConfirming(false); rememberBypass(session?.projectId); void setMode('bypass'); }} /> : null}
       <div className="chat-body">
       <div className="thread" ref={list} data-testid="thread"
+        onTouchStart={(e) => { touch.current = { y: e.touches[0]?.clientY ?? 0 }; }}
+        onTouchMove={(e) => { const y = e.touches[0]?.clientY ?? 0; if (touch.current && y > touch.current.y + 2) stick.current = false; }}
+        onTouchEnd={() => { touch.current = null; }}
+        onTouchCancel={() => { touch.current = null; }}
         onScroll={(e) => { const el = e.currentTarget; el.toggleAttribute('data-scrolled', el.scrollTop > 0); const near = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX; stick.current = near; setAtEnd((prev) => (prev === near ? prev : near)); }}>
         {chat?.loaded && more && messages.length >= A.pageSize ? <Button variant="quiet" className="load-earlier" onClick={() => void loadEarlier()}>{A.loadEarlier}</Button> : null}
         <div className="thread-fill" ref={fillRef}>
