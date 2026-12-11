@@ -13,7 +13,7 @@ export interface PinHost {
   write(): void;
   now(): number;
   later(fn: () => void, ms: number): () => void;
-  /** IDX-1690: still wanted? A pin deferred while the reader moved is dropped if they scrolled away meanwhile. */
+  /** ticket 1690: still wanted? A pin deferred while the reader moved is dropped if they scrolled away meanwhile. */
   wanted?(): boolean;
 }
 

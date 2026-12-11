@@ -59,7 +59,7 @@ export function useHistoryPaging(opts: {
     else scroller.scrollTop += scroller.scrollHeight - a.height;
   }, [firstId, logRef]);
 
-  // First page: start at the bottom. Once per chat (IDX-1690): a background reload of an open chat flips `ready` off and on and
+  // First page: start at the bottom. Once per chat (ticket 1690): a background reload of an open chat flips `ready` off and on and
   // must not pull a reader who scrolled up back down.
   const startedAt = useRef<string | null | undefined>(undefined);
   useLayoutEffect(() => {
