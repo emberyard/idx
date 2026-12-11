@@ -530,7 +530,8 @@ export function ChatScreen({ id }: { id: string }) {
             <span className="composer-mic" data-slot="mic">
               {macVoice === false ? null : canRecord() && voiceOk !== false ? <VoiceMic v={voice} /> : canDictate ? <IconButton round="quiet" className={`dictate-btn${hearing ? ' is-hot' : ''}`} data-testid="dictate" aria-pressed={hearing} aria-label={hearing ? W.composer.dictateStop : W.composer.dictate} onClick={dictate}><Icon name="mic" /></IconButton> : null}
             </span>
-            {working
+            {/* Ticket 1692: as on the iPhone, Stop shows only while the box is empty; typed text gets Send, and the Mac reads it in the same turn. */}
+            {working && !text.trim()
               ? <Button type="button" className="composer-stop" data-testid="stop" aria-label={PHONE_WORDS.buttons.stop} onClick={stop}><span className="stop-glyph" aria-hidden />{PHONE_WORDS.buttons.stop}</Button>
               : <IconButton type="submit" round="primary" className="composer-send" data-testid="send" aria-label={PHONE_WORDS.buttons.send} disabled={sending || !text.trim() || macOnly !== null}><Icon name="up" /></IconButton>}
           </div>
