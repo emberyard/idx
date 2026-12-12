@@ -25,8 +25,9 @@ let j: Journey;
 beforeEach(async () => { j = await bootJourney(); });
 afterEach(async () => { await j.close(); delete LIMIT_SIM_LINES['claude real journey-fable']; });
 
-const accountChip = () => document.querySelector<HTMLElement>('[data-account-chip]');
-const chipFigure = () => accountChip()?.querySelector('[data-account-figure]')?.textContent ?? '';
+// ticket 1707: the account control is the Account picker word; its figure is the plan figure in the folder row above the box.
+const accountChip = () => document.querySelector<HTMLElement>('[data-picker="account"]');
+const chipFigure = () => document.querySelector('[data-figure="plan"]')?.textContent ?? '';
 const openMenu = async () => { await j.user.click(await until('account chip', accountChip)); return until('account menu', () => document.querySelector<HTMLElement>('[data-account-menu]')); };
 const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-account-row="${id}"]`);
 

@@ -17,6 +17,7 @@ import { chatCli, isAntigravityAgent } from '../../store/profiles';
 import { Button, LimitMeter, limitTextTone, Popover, Tooltip } from '../../ui';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { ContextRing } from '../ContextRing';
+import { accountReaches, chatsForReach } from '../switcher/switcherModel';
 import { meterFigure, stripFigures, type Figure } from './figureModel';
 
 /**
@@ -42,9 +43,14 @@ export function useStripFigures(sessionId: string | null): Figure[] {
   const featureCli = featureCliOf(session?.kind ?? profile?.provider, agy);
   const contextReports = featureCli !== null && CONTEXT_MAP.cli[featureCli].level !== 'none';
   const model = session?.model ?? null;
-  const plan = useLimitChip(profile, model);
-  const { reach, now: limitNow } = useChatLimit(sessionId);
+  const plan = useLimitChip(profile, null); // the account as a whole (as its Account picker row reads it); a one-model cap is not the plan
+  const { now: limitNow } = useChatLimit(sessionId);
   const usage = useAccountMeta((s) => (profile ? s.usage[profile.id] : undefined));
+  // The account's own reach, as its row in the Account picker reads it: a one-model cap (Fable used up) is not the account at its limit.
+  const allUsage = useAccountMeta((s) => s.usage);
+  const sessionsAll = useIdx((s) => s.sessions);
+  const messagesAll = useIdx((s) => s.messages);
+  const reach = useMemo(() => (profile ? accountReaches([profile], allUsage, chatsForReach(sessionsAll, messagesAll), limitNow, sessionId)[profile.id] ?? null : null), [profile, allUsage, sessionsAll, messagesAll, limitNow, sessionId]);
   const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
   const perToken = profile ? capabilitiesOf(profile).billing === 'per-token' && capabilitiesOf(profile).usageStyle !== 'plan-windows' : false;
   const week = useMemo(() => {
