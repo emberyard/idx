@@ -21,6 +21,7 @@ import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import { confirmBypass, resolveMode } from '../store/modes';
 import { useClaudeDefaults } from '../store/claudeDefaults';
 import { usePrefs } from '../theme/prefs';
+import { toggleStar } from './switcher/stars';
 import { useChatSessionId } from '../store/chatScope';
 import { Button, DropdownMenu, TextLink, Tooltip, type MenuEntry } from '../ui';
 import { BilledModelConfirm } from './BilledModelConfirm';
@@ -51,6 +52,8 @@ const ChipLabel = ({ children }: { children: string }) => <span data-picker-labe
  * first row is Auto (the agent picks, explained in one line), then every other model with a short description.
  * The list comes from `useChatModels()` (the one seam), already scoped to the chat's agent and account.
  */
+const NO_STARS: readonly string[] = [];
+
 export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const actions = useActions();
   const chatId = useChatSessionId();
@@ -83,16 +86,14 @@ export function ModelPicker({ compact = false }: { compact?: boolean } = {}) {
   const customAccount = provider === 'gemini' && account?.provider === 'gemini' ? account : undefined;
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
   const sort = usePrefs((p) => p.modelListSort);
-  const pinned = usePrefs((p) => p.pinnedModels);
+  // ticket 1698: stars belong to the CLI of this account.
+  const starAgent: string = account ? kindInfo(account).agent : provider;
+  const pinned = usePrefs((p) => p.starredModels[starAgent]) ?? NO_STARS;
   const recentExtra = usePrefs((p) => p.recentModelIds);
   const sessions = useIdx((s) => s.sessions);
   const messages = useIdx((s) => s.messages);
   const stats = useMemo(() => tallyModelUse(sessions, messages, projectId), [sessions, messages, projectId]);
-  const pin = (id: string) => {
-    const cur = usePrefs.getState().pinnedModels;
-    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [id, ...cur].slice(0, MODEL_MENU.copy.pinnedMax);
-    usePrefs.getState().update({ pinnedModels: next });
-  };
+  const pin = (id: string) => toggleStar(starAgent, id);
   const remember = (id: string) => {
     const cur = usePrefs.getState().recentModelIds.filter((x) => x !== id);
     usePrefs.getState().update({ recentModelIds: [id, ...cur].slice(0, MODEL_MENU.copy.recentMax) });

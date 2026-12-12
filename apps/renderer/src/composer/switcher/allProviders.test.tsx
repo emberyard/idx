@@ -102,8 +102,8 @@ describe('search every model, from every agent', () => {
     expect(await within(tray).findByText(new RegExp(C.scopeTyped.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))).toBeInTheDocument();
   });
 
-  it('ticket 1573: an empty search opens on Starred (3 at most, from any agent), then Recent (3 at most), then every agent as a group', async () => {
-    usePrefs.getState().update({ pinnedModels: ['grok-5-heavy'], recentModelIds: ['gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
+  it('ticket 1573: an empty search opens on Starred (the stars of the CLI in use only, ticket 1698), then Recent (3 at most), then every agent as a group', async () => {
+    usePrefs.getState().update({ starredModels: { claude: ['opus'], grok: ['grok-5-heavy'] }, recentModelIds: ['gemini-3-flash', 'gpt-5.5-mini', 'cursor-fast', 'gpt-5.5-codex'] });
     const { tray } = await open();
     await waitFor(() => expect(within(tray).getByText(C.starredHeading)).toBeInTheDocument());
     const heads = within(within(tray).getByRole('listbox')).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
@@ -112,7 +112,9 @@ describe('search every model, from every agent', () => {
     expect(within(recent).getAllByRole('option').map((o) => o.textContent ?? '')).toHaveLength(MODEL_SWITCHER.recentAcross);
     expect(heads.slice(2).filter((l) => !l?.includes(' \u00b7 '))).toEqual(['Claude', 'Codex', 'Gemini', 'Grok', 'Cursor']); // Cursor's price group is its own heading
     const names = within(tray).getAllByRole('option').map((o) => o.textContent ?? '');
-    expect(names[0]).toContain('grok-5-heavy');
+    const starredNames = within(within(tray).getByRole('listbox')).getByRole('group', { name: C.starredHeading }).textContent ?? '';
+    expect(starredNames).toContain('Fam A 5.5'); // the chat's own CLI
+    expect(starredNames).not.toContain('grok-5-heavy'); // another CLI's star stays in its own group
     expect(names.some((n) => n.includes('Fam A 5.5'))).toBe(true);
     await waitFor(() => expect(within(tray).getAllByRole('option').some((o) => (o.textContent ?? '').includes('Gemini 3 Pro'))).toBe(true)); // a new chat lists every agent's models
   });
