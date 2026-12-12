@@ -224,3 +224,14 @@ export function useHintFits(ref: RefObject<HTMLElement | null>): boolean {
   }, [ref]);
   return fits;
 }
+
+/**
+ * ticket 1707: how the four picker words and the figures fit a composer row of `width` px (null = not measured yet: the wide form).
+ * At or below `mergeMaxPx` the four words merge into one chip and the figures into one meter; below `shortFiguresMaxPx` the figures drop
+ * their words (the hover keeps them).
+ */
+export function pickersFit(width: number | null, limits: { mergeMaxPx: number; shortFiguresMaxPx: number }): { merged: boolean; figures: 'full' | 'short' | 'meter' } {
+  if (width === null || width <= 0) return { merged: false, figures: 'full' };
+  if (width <= limits.mergeMaxPx) return { merged: true, figures: 'meter' };
+  return { merged: false, figures: width < limits.shortFiguresMaxPx ? 'short' : 'full' };
+}

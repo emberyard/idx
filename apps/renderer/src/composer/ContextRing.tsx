@@ -42,7 +42,7 @@ export function contextFacts(messages: readonly Message[], compacting: boolean):
  * ticket 1259 (owner issue 8): the ring is there for every chat. With no reading it is an empty ring, and the popover says plainly why
  * (this CLI never reports it, or no reply has come yet), then lists what the chat itself shows (images sent, compaction).
  */
-export function ContextRing({ sessionId: given }: { sessionId: string | null }) {
+export function ContextRing({ sessionId: given, text, short }: { sessionId: string | null; /** ticket 1707: the folder row's own words beside the ring ("34% context"); the toolbar ring shows the bare number. */ text?: string | undefined; /** The words are the short form (the hover keeps the whole). */ short?: boolean }) {
   // A new chat has no id yet: the ring is still there, empty.
   const sessionId = given ?? '';
   const ctx = useIdx((s) => latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES));
@@ -95,7 +95,8 @@ export function ContextRing({ sessionId: given }: { sessionId: string | null }) 
           ) : null}
         </svg>
         {/* ticket 1259: the ring is never a bare glyph: with a reading it carries its number; without one the popover says why. */}
-        {known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : null}
+        {text !== undefined ? <span data-context-pct={known || undefined} data-short={short || undefined} className={cn('type-meta tabular-nums whitespace-nowrap', !known && 'text-subtle-foreground')}>{text}</span>
+          : known ? <span data-context-pct className="type-meta tabular-nums">{CONTEXT_RING.pct(Math.round(pct))}</span> : null}
       </button>
       </Tooltip>
       <Popover anchor={anchor} open={open} onClose={() => setOpen(false)} label={title} side="top" align="start">

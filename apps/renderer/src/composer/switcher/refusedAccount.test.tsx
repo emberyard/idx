@@ -1,5 +1,5 @@
 import { act, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCOUNT_REFUSED, MODEL_SWITCHER } from '#config';
 import type { AccountUsage, ModelInfo } from '../../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../../test/fixtures';
@@ -38,8 +38,10 @@ describe('ticket 1649: an account the CLI refused', () => {
     } as never;
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
     const chip = await screen.findByRole('button', { name: /^Account: Second/ });
-    expect(chip.querySelector('[data-account-figure]')).toHaveTextContent(ACCOUNT_REFUSED.short);
+    // ticket 1707: the figure lives in the folder row above the box, not on the Account word.
     expect(chip.textContent).not.toMatch(/% left/);
+    await vi.waitFor(() => expect(document.querySelector('[data-figure="plan"]')).toHaveTextContent(ACCOUNT_REFUSED.short));
+    expect(document.querySelector('[data-figure="plan"]')!.textContent).not.toMatch(/% left/);
     await user.click(chip);
     const menu = await screen.findByRole('radiogroup', { name: C.account.menuLabel });
     const row = within(menu).getByRole('radio', { name: /^Second/ });

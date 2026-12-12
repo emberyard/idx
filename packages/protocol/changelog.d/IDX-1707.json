@@ -1,0 +1,14 @@
+{
+  "headline": "One message box row for every agent: Harness, Account, Model and Effort",
+  "improved": [
+    "The message box row is the same for every agent: the plus and Mode on the left; Harness, Account, Model and Effort as four quiet words on the right, each with its own picker; then the microphone and Send (or Open in terminal).",
+    "Context used, what is left of the plan and its reset, and the week now sit in the folder row above the box, on new and started chats. A figure the agent does not report says so, dimmed, and is never shown as 0.",
+    "The Harness picker has search, the project's pinned agent, recent agents, Opens as Chat or Terminal, and Add a harness. The Model picker lists the models of the agent in use, with filters only where the data exists.",
+    "A started chat's Harness and Account pickers end with Continue in another harness and Move to another account.",
+    "In a narrow window the four words become one chip that opens the four pickers side by side, and the figures become one meter with a small card.",
+    "Antigravity and the terminal Start card use the same row as the message box."
+  ],
+  "removed": [
+    "The account chip with its usage figure left the message box row: the account is the Account word, and its figures are in the folder row above the box."
+  ]
+}

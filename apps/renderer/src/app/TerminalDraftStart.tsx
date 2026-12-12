@@ -1,8 +1,10 @@
 import { AGENT_CHOICE_LABEL, GEMINI_TERMINAL_START, TERMINAL_DRAFT, TERMINAL_START } from '#config';
 import { TerminalSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { CliPicker, ModelPicker, ModePicker } from '../composer/Pickers';
-import { EffortPicker } from '../composer/ChatOptionsPickers';
+import { StartToolbar } from '../composer/pickers/StartToolbar';
+import { ContextStrip } from '../composer/ContextStrip';
+import { cn } from '../lib/cn';
+import { useReadingWidth } from '../lib/readingWidth';
 import { useActions, useIdx } from '../store/context';
 import { agentChoiceOf, canStartInTerminal } from '../store/profiles';
 import { Button } from '../ui';
@@ -30,6 +32,7 @@ export function TerminalDraftStart() {
   const [busy, setBusy] = useState(false);
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = useDraftStartFailure((s) => s.message);
+  const width = useReadingWidth();
   void preloadTerminalView();
   useEffect(() => () => setDraftStartFailure(null), []);
   useEffect(() => { startRef.current?.focus(); }, [focus]);
@@ -40,22 +43,21 @@ export function TerminalDraftStart() {
   };
   // ticket 531: a Start that failed (the CLI is missing, not signed in) shows why and the way out, never only a toast.
   if (failure !== null) return <div data-testid="terminal-draft" className="flex w-full flex-col items-center pb-4"><StartFailure sessionId={null} message={failure} surface="terminal" onRetry={start} retrying={busy} /></div>;
+  // ticket 1707: the same box and the same row as the message box (+, Mode, the four picker words, the mic); "Open in terminal" stands where Send is.
   return (
-    <div data-testid="terminal-draft" className="mx-auto flex w-full max-w-chat flex-col items-center gap-2 px-gutter pb-4 text-center">
-      <p className="flex items-center gap-2 text-sm font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
-      <p className="text-xs text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
-      <SwitchNote />
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {/* ticket 472: the same order as the composer: CLI, Model, Effort, Mode. A CLI without a terminal chat is listed as chat view only. */}
-        <CliPicker terminalStart />
-        <ModelPicker />
-        <EffortPicker />
-        <ModePicker />
-        <Button ref={startRef} size="sm" data-testid="terminal-draft-start" disabled={busy} onClick={start}>{busy ? TERMINAL_DRAFT.copy.starting : TERMINAL_DRAFT.copy.start}</Button>
+    <div data-testid="terminal-draft" className={cn('mx-auto flex w-full flex-col px-gutter pb-4 text-left', width)}>
+      <ContextStrip sessionId={null} />
+      <div className="composer-surface flex flex-col">
+        <div className="flex min-h-[calc(var(--idx-size-spacing)*19.5)] flex-col gap-1 ps-6 pe-3.5 pt-5">
+          <p className="flex items-center gap-2 text-read font-medium text-foreground"><TerminalSquare aria-hidden className="size-icon" />{TERMINAL_DRAFT.copy.title}</p>
+          <p className="type-meta text-muted-foreground">{TERMINAL_DRAFT.copy.hint(cli)}</p>
+        </div>
+        <StartToolbar onOpen={start} busy={busy} openRef={startRef} testId="terminal-draft-start" label={busy ? TERMINAL_DRAFT.copy.starting : undefined} />
       </div>
-      <p data-testid="terminal-draft-trust" className="max-w-prose text-xs text-muted-foreground">{TERMINAL_START.copy.trustNote}</p>
-      {hasGemini ? <p data-testid="terminal-draft-gemini" className="max-w-prose text-xs text-muted-foreground">{GEMINI_TERMINAL_START.card}</p> : null}
-      <Button size="sm" variant="quiet" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button>
+      <SwitchNote />
+      <p data-testid="terminal-draft-trust" className="px-6 pt-2 type-meta text-muted-foreground">{TERMINAL_START.copy.trustNote}</p>
+      {hasGemini ? <p data-testid="terminal-draft-gemini" className="px-6 pt-1 type-meta text-muted-foreground">{GEMINI_TERMINAL_START.card}</p> : null}
+      <div className="px-4 pt-1"><Button size="sm" variant="quiet" onClick={() => actions.switchDraftToChat()}>{TERMINAL_DRAFT.copy.useChat}</Button></div>
     </div>
   );
 }

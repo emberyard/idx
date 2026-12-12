@@ -66,7 +66,7 @@ describe('ticket 166: chip matrix (draft vs started x Claude vs Gemini)', () => 
     await screen.findByRole('button', { name: 'Model: Fam B 4.6' });
     await pickAgent(user, /^Gem/);
     expect(store.getState().draft.profileId).toBe('gem');
-    expect(store.getState().draft.model).toBe('auto'); // the agent's own Default row; no Claude alias reaches Gemini
+    expect([null, 'auto']).toContain(store.getState().draft.model); // the agent's own Default (ticket 1707: null until its list loads); no Claude alias reaches Gemini
     await user.keyboard('{Escape}');
     const tray = await openModelTray(user);
     const gemRows = within(within(tray).getByRole('group', { name: 'Gemini' })).getAllByRole('option').map((e) => e.textContent ?? '');

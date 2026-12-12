@@ -1,0 +1,122 @@
+import { ACCOUNT_REFUSED, AGENT_CHOICE_LABEL, CONTEXT_MAP, LIMITS_TABLE, USAGE_STRIP } from '#config';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
+import { limitBar, limitView } from '@idx/protocol/limit-view';
+import { limitTimeLeft } from '@idx/protocol/limit-table';
+import { memo, useMemo, useRef, useState } from 'react';
+import { useChatLimit } from '../../accounts/limit';
+import { capabilitiesOf } from '../../accounts/capabilities';
+import { accountRefusal, useAccountMeta } from '../../accounts/meta';
+import { agentNameOf } from '../../accounts/shortName';
+import { chatCli as featureCliOf } from '../../chat/cliFeatures';
+import { latestContext } from '../../chat/timeline';
+import { cn } from '../../lib/cn';
+import { useNow } from '../../lib/useNow';
+import { useIdx } from '../../store/context';
+import { EMPTY_MESSAGES } from '../../store/store';
+import { chatCli, isAntigravityAgent } from '../../store/profiles';
+import { LimitMeter, limitTextTone, Popover, Tooltip } from '../../ui';
+import { useLimitChip } from '../../usage/useLimitChip';
+import { ContextRing } from '../ContextRing';
+import { meterFigure, stripFigures, type Figure } from './figureModel';
+
+/**
+ * ticket 1707: the figures in the folder row above the box (context used, plan left and its reset, the week), read from the data the app
+ * already holds: the chat's own context reading, the account's plan windows and the chat's own limit notice. Nothing is estimated; a
+ * figure the harness does not report says so, dimmed.
+ */
+const F = COMPOSER_PICKERS.figures;
+const DAY = 24 * 60 * 60 * 1000;
+
+export function useStripFigures(sessionId: string | null): Figure[] {
+  const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
+  const profiles = useIdx((s) => s.profiles);
+  const draftProfileId = useIdx((s) => s.draft.profileId);
+  const { profile, cli } = chatCli(profiles, session, draftProfileId);
+  const agy = isAntigravityAgent(profile);
+  const cliName = profile ? agentNameOf(profile) : agy ? AGENT_CHOICE_LABEL.antigravity : AGENT_CHOICE_LABEL[cli];
+  const contextPct = useIdx((s) => {
+    if (!sessionId) return null;
+    const ctx = latestContext(s.messages[sessionId] ?? EMPTY_MESSAGES);
+    return ctx && ctx.maxTokens > 0 ? ctx.percentage : null;
+  });
+  const featureCli = featureCliOf(session?.kind ?? profile?.provider, agy);
+  const contextReports = featureCli !== null && CONTEXT_MAP.cli[featureCli].level !== 'none';
+  const model = session?.model ?? null;
+  const plan = useLimitChip(profile, model);
+  const { reach, now: limitNow } = useChatLimit(sessionId);
+  const usage = useAccountMeta((s) => (profile ? s.usage[profile.id] : undefined));
+  const now = useNow(usage ? USAGE_STRIP.tickMs : 0);
+  const perToken = profile ? capabilitiesOf(profile).billing === 'per-token' && capabilitiesOf(profile).usageStyle !== 'plan-windows' : false;
+  const week = useMemo(() => {
+    if (!profile || capabilitiesOf(profile).usageStyle !== 'plan-windows') return undefined;
+    const w = limitView(usage, now, { model }).windows.find((x) => x.role === 'weekly' && x.model === undefined && x.used !== undefined);
+    if (!w || w.used === undefined) return undefined;
+    const ms = w.resetsAt !== undefined ? w.resetsAt - now : undefined;
+    const left = ms === undefined || ms <= 0 ? undefined : ms >= DAY ? LIMITS_TABLE.copy.days(Math.round(ms / DAY), 0) : limitTimeLeft(w.resetsAt, now);
+    return { used: w.used, left };
+  }, [profile, usage, now, model]);
+  const refusal = accountRefusal(usage);
+  const refusedHover = refusal !== undefined && profile ? ACCOUNT_REFUSED.hover(profile.label, refusal) : undefined;
+  return useMemo(() => stripFigures({
+    cliName, refused: refusedHover !== undefined ? { short: ACCOUNT_REFUSED.short, hover: refusedHover } : undefined, contextPct, contextReports, started: sessionId !== null, perToken, week,
+    plan: plan ? { left: plan.left, resetIn: plan.resetIn, low: plan.low, reached: plan.reached } : undefined,
+    reached: reach !== null, reachedReset: reach?.resetsAt !== undefined ? limitTimeLeft(reach.resetsAt, limitNow) : undefined,
+  }), [cliName, refusedHover, contextPct, contextReports, sessionId, perToken, week, plan, reach, limitNow]);
+}
+
+const toneText = (f: Figure): string => (f.tone === 'unknown' ? 'text-subtle-foreground' : f.tone === 'reached' ? limitTextTone('reached') : f.tone === 'near' ? limitTextTone('near') : 'text-muted-foreground');
+
+function PlainFigure({ f, short }: { f: Figure; short: boolean }) {
+  return (
+    <Tooltip label={f.hover}>
+      <span tabIndex={0} data-figure={f.id} data-known={f.known || undefined} data-tone={f.tone} aria-label={f.hover}
+        className={cn('inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap tabular-nums focus-ring rounded-sm', toneText(f))}>
+        {f.id === 'plan' && f.used !== undefined ? <LimitMeter bar={limitBar({ percent: f.used, reached: f.tone === 'reached' })} label={f.hover} className="w-6" /> : null}
+        {short ? f.short : f.text}
+      </span>
+    </Tooltip>
+  );
+}
+
+/** The figures, wide (words) or short (numbers; the hover keeps the words). The context figure is the ring: a click opens its breakdown. */
+export const StripFigures = memo(function StripFigures({ sessionId, short }: { sessionId: string | null; short: boolean }) {
+  const list = useStripFigures(sessionId);
+  return (
+    <span role="group" aria-label={F.label} data-strip-figures data-short={short || undefined} className="ml-auto flex min-w-0 shrink-0 items-center gap-4">
+      {list.map((f) => (f.id === 'context'
+        ? <span key={f.id} data-figure="context" data-known={f.known || undefined} data-tone={f.tone} className="inline-flex shrink-0"><ContextRing sessionId={sessionId} text={short ? f.short : f.text} short={short} /></span>
+        : <PlainFigure key={f.id} f={f} short={short} />))}
+    </span>
+  );
+});
+
+/** Narrow: the figures merge into one meter (plan left and reset); a click opens a small card with all three. */
+export const FiguresMeter = memo(function FiguresMeter({ sessionId }: { sessionId: string | null }) {
+  const list = useStripFigures(sessionId);
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const head = meterFigure(list);
+  if (!head) return null;
+  const summary = list.map((f) => f.hover).join('; ');
+  return (
+    <>
+      <Tooltip label={summary}>
+        <button ref={anchor} type="button" data-figures-meter data-tone={head.tone} aria-haspopup="dialog" aria-expanded={open} aria-label={F.meterAria(summary)} onClick={() => setOpen((o) => !o)}
+          className={cn('ml-auto inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-2 type-meta tabular-nums hover:bg-overlay-hover focus-ring', toneText(head))}>
+          {head.used !== undefined ? <LimitMeter variant="ring" bar={limitBar({ percent: head.used, reached: head.tone === 'reached' })} label={head.hover} /> : null}
+          {head.short}
+        </button>
+      </Tooltip>
+      <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={F.label} side="top" align="end" className="p-0">
+        <dl data-figures-card className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1.5 px-3 py-2.5 type-meta">
+          {list.map((f) => (
+            <div key={f.id} data-card-figure={f.id} data-known={f.known || undefined} className="contents">
+              <dt className="text-muted-foreground">{F.cardRows[f.id]}</dt>
+              <dd className={cn('text-right tabular-nums', f.known ? 'text-foreground' : 'text-subtle-foreground')}>{f.card}</dd>
+            </div>
+          ))}
+        </dl>
+      </Popover>
+    </>
+  );
+});

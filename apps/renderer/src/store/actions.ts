@@ -92,6 +92,8 @@ export interface Actions {
   startClaudeTerminal(): Promise<Session | null>;
   /** ticket 423: turn a blank terminal draft into the chat composer (still nothing created). */
   switchDraftToChat(): void;
+  /** ticket 1707: the Harness picker's "Opens as: Terminal" on a draft whose CLI can start in a terminal (still nothing created). */
+  switchDraftToTerminal(): void;
   /** ticket 275: opens Antigravity (agy) in a terminal chat for the draft's Antigravity account. Nothing is typed for the user. */
   startAntigravity(): Promise<Session | null>;
   /** ticket 275: ⌘K / New Antigravity chat: a draft on the last-used (else the built-in) Antigravity account, ready for Open Antigravity. */
@@ -1606,6 +1608,11 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     startTerminal,
     startClaudeTerminal,
     switchDraftToChat: () => { set((st) => ({ draft: { ...st.draft, surface: undefined }, composerFocus: st.composerFocus + 1 })); },
+    switchDraftToTerminal: () => {
+      const st = get();
+      if (!st.activeProjectId || !canStartInTerminal(st.profiles.find((p) => p.id === st.draft.profileId))) return;
+      set((x) => ({ draft: { ...x.draft, surface: 'terminal' }, composerFocus: x.composerFocus + 1 }));
+    },
     startAntigravity,
     newAntigravityChat: async () => {
       const list = get().profiles.filter((p) => isAntigravityAgent(p));

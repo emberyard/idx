@@ -56,7 +56,7 @@ describe('the model panel floats', () => {
     expect(tray.querySelector('[data-switch-agent]')).toBeNull();
     expect(within(tray).queryByRole('group', { name: MODEL_SWITCHER.copy.scopeLabel })).toBeNull();
     const heads = Array.from(tray.querySelectorAll('[role="group"][aria-label]')).map((g) => g.getAttribute('aria-label'));
-    expect(heads).toEqual(['Claude', 'Gemini']);
+    expect(heads).toEqual(['Claude']); // ticket 1707: one harness per model list; the Harness picker switches harness
     for (const g of Array.from(tray.querySelectorAll('[role="group"][aria-label]'))) expect(g.querySelector('svg, [data-cli-mark]')).not.toBeNull();
     // The same family as the other menus: radius, border and shadow tokens.
     const pop = tray.closest('[data-kit="popover"]') as HTMLElement;

@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ModelInfo } from '../../host/rpc';
 import { makeProfile, makeProject, makeSession } from '../../test/fixtures';
 import { createFakeHost } from '../../test/fakeHost';
@@ -8,7 +8,7 @@ import { useAccountMeta } from '../../accounts/meta';
 import { Composer } from '../Composer';
 import { useSwitcher } from './ModelSwitcher';
 
-/** IDX-1562: beside the model name, what is left on this chat's account and the time to its reset ("39% · 2d 5h"). */
+/** ticket 1562: what is left on this chat's account and the time to its reset ("39% · 2d 5h"). Ticket 1707 moved it from the model chip to the figures in the folder row. */
 
 const H = 3_600_000;
 const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
@@ -17,6 +17,7 @@ const chat = (profiles: unknown[], profileId: string) => ({
   activeProjectId: 'p1', projects: { p1: makeProject({ id: 'p1', path: '/w' }) }, profiles,
   activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId, kind: 'claude' } as never) },
 }) as never;
+const waitForFigure = async (): Promise<HTMLElement> => { let el: HTMLElement | null = null; await vi.waitFor(() => { el = document.querySelector('[data-figure="plan"]'); expect(el).not.toBeNull(); }); return el!; };
 const work = makeProfile({ id: 'work', label: 'Work', kind: 'claude-subscription' });
 
 beforeEach(() => { act(() => { useAccountMeta.setState({ usage: {}, details: {}, loaded: true }); useSwitcher.getState().close(); }); });
@@ -27,23 +28,25 @@ describe('message box: what is left on this chat\'s account', () => {
     act(() => useAccountMeta.setState({ usage: { work: { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 61, resetsAt: now + 53 * H + 30_000, at: now }] } } } as never));
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
     const chip = await screen.findByRole('button', { name: /^Model: Opus/ });
-    const limit = chip.querySelector('[data-picker-limit]') as HTMLElement;
+    expect(chip.textContent).not.toMatch(/%/); // ticket 1707: no usage text on a picker word
+    const limit = await waitForFigure();
     expect(limit).toHaveTextContent(/^39% left · 2d 5h$/);
-    expect(limit).not.toHaveAttribute('data-low');
+    expect(limit).toHaveAttribute('data-tone', 'calm');
   });
   it('turns amber only when the account is low', async () => {
     const now = Date.now();
     act(() => useAccountMeta.setState({ usage: { work: { accountId: 'work', updatedAt: now, windows: [{ id: 'seven_day', percent: 90, resetsAt: now + 5 * H, at: now }] } } } as never));
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
-    const limit = (await screen.findByRole('button', { name: /^Model: Opus/ })).querySelector('[data-picker-limit]') as HTMLElement;
+    const limit = await waitForFigure();
     expect(limit).toHaveTextContent(/^10% left · 5h$/);
-    expect(limit).toHaveAttribute('data-low');
+    expect(limit).toHaveAttribute('data-tone', 'near');
     expect(limit.className).toContain('text-attn-text');
   });
   it('is left out when the account reports nothing (never 0)', async () => {
     renderWithIdx(<Composer />, { client: client(), state: chat([work], 'work') });
-    const chip = await screen.findByRole('button', { name: /^Model: Opus/ });
-    expect(chip.querySelector('[data-picker-limit]')).toBeNull();
-    expect(chip.textContent).not.toMatch(/0%/);
+    await screen.findByRole('button', { name: /^Model: Opus/ });
+    const limit = await waitForFigure();
+    expect(limit).not.toHaveAttribute('data-known');
+    expect(limit.textContent).not.toMatch(/0%/);
   });
 });

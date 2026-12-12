@@ -18,7 +18,7 @@ import { ContextReviewAboveSend } from '../chat/ContextReviewCard';
 import { useCliReadiness } from '../home/cliReadinessStore';
 import { type FormEvent, type KeyboardEvent, memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
-import { useNarrowerThan } from '../lib/useElementWidth';
+import { useElementWidth, useNarrowerThan } from '../lib/useElementWidth';
 import { useReadingWidth } from '../lib/readingWidth';
 import { ChatWidthButton } from '../chat/ChatWidthMenu';
 import type { SendMode } from '../store/actions';
@@ -46,8 +46,9 @@ import { ComposerPlus } from './ComposerPlus';
 import { ContextStrip } from './ContextStrip';
 
 import { ModePicker } from './Pickers';
-import { SwitchChip, SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
-import { AccountChip } from './switcher/AccountChip';
+import { SwitchTray, switcherScope, useSwitcher } from './switcher/ModelSwitcher';
+import { PickerWords } from './pickers/PickerWords';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { SwitchNote } from './SwitchNote';
 import { useChatAgent } from './models';
 import { nextMode } from './modeCycle';
@@ -65,7 +66,7 @@ import { parseQuestions } from '../chat/toolSteps';
 import { useSessionActions } from '../store/sessionActions';
 import { queuedCount as countQueued } from './stopState';
 import { useRequestStop, useStopNow } from './useRequestStop';
-import { useHintFits } from './toolbarFit';
+import { pickersFit, useHintFits } from './toolbarFit';
 import { caretRows } from './caretRows';
 import { applyCompletion, detectTrigger, isTerminalOnly, terminalCommand, type Trigger } from './trigger';
 import type { SlashCommand } from '../host/rpc';
@@ -136,8 +137,6 @@ const HighRiskArrivalsMemo = memo(HighRiskArrivals);
 const SpendBannerMemo = memo(SpendBanner);
 const ContextRingMemo = memo(ContextRing);
 const ModePickerMemo = memo(ModePicker);
-const SwitchChipMemo = memo(SwitchChip);
-const AccountChipMemo = memo(AccountChip);
 const SwitchTrayMemo = memo(SwitchTray);
 const ContextStripMemo = memo(ContextStrip);
 const ComposerPlusMemo = memo(ComposerPlus);
@@ -299,6 +298,9 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
   const hintFits = useHintFits(hintRow);
   const modelChip = useRef<HTMLButtonElement>(null);
   const compact = useNarrowerThan(hintRow, LAYOUT.composerCompactMaxWidth);
+  // ticket 1707: narrow, the four picker words merge into one chip and the figures above the box into one meter.
+  const fit = pickersFit(useElementWidth(hintRow), COMPOSER_PICKERS);
+  const stripShown = queuedCount === 0 && !shell && !coordinator;
   const readingWidth = useReadingWidth();
   // Only a NEW nudge (or this composer mounting after one) takes the caret: a column becoming the focused one because a menu
   // or the pointer went into it must not pull the caret out of that menu.
@@ -1020,7 +1022,7 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
         </div>
       ) : sessionId && !shell ? <StatusLine sessionId={sessionId} /> : null}
       {/* v5: the strip (project, where it runs, branch) is attached above the box. */}
-      {queuedCount === 0 && !shell && !coordinator ? <ContextStripMemo sessionId={sessionId} /> : null}
+      {stripShown ? <ContextStripMemo sessionId={sessionId} figures={fit.figures} /> : null}
       <div
         data-queue-lid={queuedCount > 0 ? '' : undefined}
         data-in-chat={sessionId ? '' : undefined}
@@ -1136,21 +1138,21 @@ export const Composer = memo(function Composer({ onLeave }: { onLeave?: (dir: 'f
             {/* With the chat header hidden, the running tray and the width button live here, before the plus. */}
             {statusHere ? <ChatWidthButtonMemo /> : null}
             {statusHere && sessionId ? <span data-chat-status className="flex shrink-0 items-center gap-0.5"><ChecklistChipMemo sessionId={sessionId} /><RunningTrayMemo sessionId={sessionId} /><ContextMeterMemo sessionId={sessionId} /></span> : null}
-            <ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} />
+            <span data-slot="plus" className="contents"><ComposerPlusMemo disabled={blocked} sessionId={sessionId} onAttach={() => fileInput.current?.click()} onTry={projectId && !shell ? tryWays : undefined} /></span>
             <input ref={fileInput} type="file" multiple hidden onChange={(e) => { void att.addFiles(Array.from(e.target.files ?? []), 'drop'); e.target.value = ''; }} />
-            <div role="group" aria-label="Chat settings" data-pickers className="flex min-w-0 items-center"><ModePickerMemo /></div>
+            <div role="group" aria-label="Chat settings" data-pickers data-slot="mode" className="flex min-w-0 items-center"><ModePickerMemo /></div>
           </div>
           {shell && hintFits ? <span data-shell-hint className="shrink-0 whitespace-nowrap text-2xs text-muted-foreground">{SHELL_MODE.copy.toolbarHint}</span> : null}
           {shell ? <span data-hint-probe data-text={SHELL_MODE.copy.toolbarHint} aria-hidden className="pointer-events-none invisible absolute whitespace-nowrap text-2xs before:content-[attr(data-text)]" /> : null}
           {/* The right cluster: the ring, the model chip, the mic (its recorder takes the free space) and the send family. Typing mid-turn only changes the right end, so nothing else moves. */}
           <div data-trail className="ml-auto flex min-w-0 shrink items-center gap-1.5">
             {!shell && !compact && !sessionId && text === '' && !working ? <span data-composer-hint className="type-meta shrink-0 whitespace-nowrap pe-2 text-subtle-foreground">{COMPOSER.hint}</span> : null}
-            {!ringYields ? <ContextRingMemo sessionId={sessionId} /> : null}
-            {shell ? null : <AccountChipMemo scope={switcherScope(sessionId, projectId)} />}
-            {shell ? null : <SwitchChipMemo scope={switcherScope(sessionId, projectId)} anchorRef={modelChip} />}
-            {shell ? null : <DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} />}
+            {/* ticket 1707: the context figure lives in the folder row above the box; the ring stays here only while that row is hidden. */}
+            {!ringYields && !stripShown ? <ContextRingMemo sessionId={sessionId} /> : null}
+            {shell ? null : <PickerWords scope={switcherScope(sessionId, projectId)} modelAnchor={modelChip} merged={fit.merged} />}
+            {shell ? null : <span data-slot="mic" className="contents"><DictationButton className="ml-0" box={box} disabled={blocked} onText={(t, caret) => { setText(t); textRef.current = t; requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(caret, caret); }); }} /></span>}
           {/* The send family, right-anchored. The last slot is ONE round 28 box: Send when idle, Stop while a turn runs (ticket 1177 C2), so nothing moves when a turn starts. */}
-          <div data-actions className="flex shrink-0 items-center gap-1">
+          <div data-actions data-slot="send" className="flex shrink-0 items-center gap-1">
             {sendMenuOn ? <DropdownMenu label={SEND_MENU.copy.label} entries={sendMenuEntries} anchorRef={sendAnchor} open={sendMenuOpen} onOpenChange={setSendMenuOpen} openOn="first" align="end" /> : null}
             {shell && working && text.trim() ? (
               <Tooltip label={COMPOSER.shellRunTooltip}>
