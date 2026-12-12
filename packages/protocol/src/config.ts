@@ -16058,6 +16058,8 @@ export const MODEL_SWITCHER = {
   starredAcross: 3,
   /** IDX-1657: an agent with more models than this, once opened with "All N models", is listed by provider (Venice, OpenAI...), each provider one line that opens and closes in place. */
   providerGroupMin: 30,
+  /** Ticket 1699: the opening view of a long list also shows this many models of every provider it holds (a provider the person set up, like Venice, is never hidden behind "All N models"). */
+  compactPerProvider: 2,
   /** Ticket 1573: the account menu's width. */
   accountMenuPx: 360,
   /** A row the keyboard is on opens to two lines when its name is at least this long (it may be cut on one line). */
