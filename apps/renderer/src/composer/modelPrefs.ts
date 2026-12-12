@@ -86,8 +86,8 @@ export function forgetModels(provider?: string): void {
  * Ticket 1699: the store's model list belongs to ONE account (`modelsAccount`, the one the composer last loaded). Judging another account's remembered
  * model against it called a model "not offered any more" while its own CLI still listed it. For any other account the list is not known here: empty.
  */
-export function listFor<M>(s: { models: readonly M[]; modelsAccount: string | null }, profileId: string): readonly M[] {
-  return s.modelsAccount === profileId ? s.models : [];
+export function listFor<M>(s: { models: readonly M[]; modelsAccount: string | null }, profileId: string | null | undefined): readonly M[] {
+  return profileId != null && s.modelsAccount === profileId ? s.models : [];
 }
 
 /** A remembered id still on the account's list, else null (the CLI default). An empty list means the list is not known yet, so the id stays. */
