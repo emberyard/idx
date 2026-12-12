@@ -37,7 +37,7 @@ import { type ChatSurface, rememberSurface, surfaceForProject, usePrefs, tuned }
 import { chatTerminalTab } from '../chat/chatTerminalTab';
 import { agentChoiceOf, canStartInTerminal, terminalStartProfile, isAntigravity, isAntigravityAgent, newChatAccount, profileForProject, rememberProfile, sortProfiles } from './profiles';
 import { recoverDraft, markWorking, setDraftStartFailure } from '../startfailure/failedStarts';
-import { modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
+import { listFor, modelStillListed, preferredModel, rememberModel } from '../composer/modelPrefs';
 import { pendingCopyChoice } from '../composer/copyChoiceMemory';
 import { appMasterIdOf, masterIdOf } from '../master/masterId';
 import { chatOptionsForProject, rememberChatOptions } from '../composer/chatOptionsPrefs';
@@ -495,7 +495,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
     const profileId = rec?.profileId ?? wanted;
     const profile = s.profiles.find((p) => p.id === profileId);
     const mode = rec?.mode && rec.mode !== 'bypass' && (PERMISSION_MODE_IDS as readonly string[]).includes(rec.mode) ? (rec.mode as PermissionMode) : modeForProject(projectId, agentOf(profile?.provider));
-    const settled = modelStillListed(preferredModel(projectId, profile?.provider), s.models);
+    const settled = modelStillListed(preferredModel(projectId, profile?.provider), listFor(s, profileId));
     const rememberedId = profile ? usePrefs.getState().lastProfileByCli[agentChoiceOf(profile)] : undefined;
     const accountGone = rememberedId !== undefined && !s.profiles.some((p) => p.id === rememberedId);
     const fellBack = pick?.gone && profile && !announcedGone.has(pick.gone.id) ? AGENT_PRESENCE.fellBack(AGENT_CHOICE_LABEL[agentChoiceOf(pick.gone)], AGENT_CHOICE_LABEL[agentChoiceOf(profile)]) : undefined;
@@ -2592,7 +2592,7 @@ export function createActions(client: HostClient, store: IdxStore): Actions {
         if (to !== 'antigravity' && from !== to) {
           const agent = agentOf(next.provider);
           const resolved = resolveMode(projectId, agent);
-          const settled = modelStillListed(preferredModel(projectId, next.provider), st.models);
+          const settled = modelStillListed(preferredModel(projectId, next.provider), listFor(st, profileId));
           const quiet = resolved.source === 'project' || resolved.source === 'last' ? LAST_USED.fromLastTime : undefined;
           const gone = settled.dropped ? LAST_USED.goneModel(preferredModel(projectId, next.provider) ?? 'That model', next.label) : undefined;
           set((s) => ({

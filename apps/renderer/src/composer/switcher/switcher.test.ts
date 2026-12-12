@@ -322,4 +322,13 @@ describe('v5: the limit at the right of an agent row, and the few models a panel
     const old = rows.find((r) => r.value === 'old-c')!;
     expect(compactRows(rows, m, (r) => r === old)).toContain(old);
   });
+  it('ticket 1699: the opening view also shows models of a provider the person set up (Venice), not only the newest few', () => {
+    const own = ['Big Pickle', 'Flint', 'Hy4', 'Iceman', 'Muse'].map((n) => ({ value: `opencode/${n.toLowerCase()}-free`, displayName: `OpenCode/${n} Free`, description: '' }));
+    const ven = ['alpha', 'beta', 'gamma', 'delta'].map((n) => ({ value: `venice/${n}`, displayName: `Venice/${n}`, description: '' }));
+    const m = menuFor({ provider: 'opencode' }, [...own, ...ven] as never);
+    const rows = rowsOf({ id: 'o1', agent: 'opencode', cliName: 'OpenCode', label: 'OpenCode' } as never, m);
+    const few = compactRows(rows, m, () => false).map((r) => r.value);
+    expect(few.filter((v) => v.startsWith('venice/'))).toHaveLength(2);
+    expect(few.length).toBeLessThan(rows.length);
+  });
 });
