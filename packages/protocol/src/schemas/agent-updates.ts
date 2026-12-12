@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AGENT_UPDATES } from '../config.js';
 
 /**
  * IDX-1113: the update centre's agent side. One row per agent whose newer version IDX found. IDX runs the agent's OWN update command
@@ -41,4 +42,4 @@ export type AgentUpdatesState = z.infer<typeof AgentUpdatesState>;
 export const AgentUpdatesGetParams = z.object({ fresh: z.boolean().optional() }).strict();
 export const AgentUpdatesRunParams = z.object({ ids: z.array(z.string()).max(20).optional() }).strict();
 
-export const AgentUpdatesUndoParams = z.object({ id: z.string() }).strict();
+export const AgentUpdatesUndoParams = z.object({ id: z.enum(AGENT_UPDATES.ids) }).strict();

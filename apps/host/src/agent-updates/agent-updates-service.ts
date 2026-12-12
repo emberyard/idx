@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, chmod, copyFile, mkdir, readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { AGENT_UPDATES, CLAUDE_CLI, CODEX_CLI, ENV_CLAUDE_PATH, GEMINI_CLI, GROK_CLI, OPENCODE_CLI, UPDATE_CENTRE, type UpdatableAgentId } from '@idx/protocol/config';
 import { ACP_UPDATE_MANUAL } from '@idx/protocol/config-acp-agents';
 import type { AgentInventoryRow, AgentUpdateRow, AgentUpdatesState } from '@idx/protocol/schemas';
@@ -41,29 +41,33 @@ const realFetchText = async (url: string): Promise<string | undefined> => {
   } catch { return undefined; }
 };
 
-/** IDX-1706: the few file operations a backup and an Undo need (a fake in tests; the real one is below). */
+/** IDX-1706: the few file operations a backup and an Undo need (a fake in tests; the real one is below). Copies are private to the person (0700 folders, 0600 files, 0700 programs). */
 export interface BackupFs {
-  mkdir(dir: string): Promise<void>;
-  copy(from: string, to: string): Promise<void>;
-  write(path: string, text: string): Promise<void>;
+  mkdir(dir: string, mode: number): Promise<void>;
+  copy(from: string, to: string, mode: number): Promise<void>;
+  write(path: string, text: string, mode: number): Promise<void>;
   read(path: string): Promise<string | undefined>;
   exists(path: string): Promise<boolean>;
   list(dir: string): Promise<string[]>;
+  /** The real path (symlinks resolved) of something that exists. */
+  realpath(path: string): Promise<string>;
   /** Put a copy in place of a program: written beside it, then renamed over it, then made runnable. */
   restore(from: string, to: string): Promise<void>;
 }
 export const realBackupFs: BackupFs = {
-  mkdir: async (d) => { await mkdir(d, { recursive: true }); },
-  copy: (a, b) => copyFile(a, b),
-  write: (p, t) => writeFile(p, t, 'utf8'),
+  mkdir: async (d, mode) => { await mkdir(d, { recursive: true, mode }); await chmod(d, mode); },
+  copy: async (a, b, mode) => { await copyFile(a, b); await chmod(b, mode); },
+  write: (p, t, mode) => writeFile(p, t, { encoding: 'utf8', mode }),
   read: async (p) => { try { return await readFile(p, 'utf8'); } catch { return undefined; } },
   exists: async (p) => { try { await access(p); return true; } catch { return false; } },
   list: async (d) => { try { return await readdir(d); } catch { return []; } },
+  realpath: (p) => realpath(p),
   restore: async (from, to) => { const tmp = `${to}.idx-restore`; await copyFile(from, tmp); await chmod(tmp, 0o755); await rename(tmp, to); },
 };
 
 /** What a major upgrade saved before it ran (`manifest.json` in its backup folder). */
-interface BackupManifest { agent: string; at: number; version: string; target: string; binary: string; configs: { from: string; copy: string }[] }
+/** Information only: nothing in it is ever used as a path or run. */
+interface BackupManifest { agent: string; at: number; version: string; configs: string[] }
 
 export type InstallMethod = 'npm' | 'brew' | 'own' | 'system';
 
@@ -388,52 +392,70 @@ export class AgentUpdatesService {
   }
 
   private get files(): BackupFs { return this.deps.files ?? realBackupFs; }
-  private backupRoot(id: string): string { return join(this.deps.backupDir ?? join(this.home, '.idx-agent-backups'), id); }
+  private backupBase(): string { return this.deps.backupDir ?? join(this.home, '.idx-agent-backups'); }
 
-  /** Copy the program (and the agent's settings files, when it has any) into a new folder. Kept for good. */
+  /** The folder for one agent's copies, created private, and proven to sit inside the backup root (realpath + prefix). Only a known agent id is accepted. */
+  private async agentBackupRoot(id: string): Promise<string> {
+    if (!(AGENT_UPDATES.ids as readonly string[]).includes(id) && this.deps.prefix?.id !== id) throw new Error('unknown agent');
+    const base = this.backupBase();
+    await this.files.mkdir(base, 0o700);
+    const dir = join(base, id);
+    await this.files.mkdir(dir, 0o700);
+    const realBase = await this.files.realpath(base);
+    const realDir = await this.files.realpath(dir);
+    if (!realDir.startsWith(realBase + sep)) throw new Error('backup folder outside the backup root');
+    return realDir;
+  }
+
+  /** Copy the program (and the agent's settings files, when it has any) into a new private folder. Kept for good. */
   private async backUp(id: string, found: Found): Promise<void> {
     const at = this.deps.now();
-    const dir = join(this.backupRoot(id), String(at));
-    await this.files.mkdir(dir);
-    const binary = join(dir, 'program');
-    await this.files.copy(found.realPath, binary);
-    const configs: BackupManifest['configs'] = [];
+    const root = await this.agentBackupRoot(id);
+    const dir = join(root, String(at));
+    await this.files.mkdir(dir, 0o700);
+    await this.files.copy(found.realPath, join(dir, 'program'), 0o700);
+    const configs: string[] = [];
     for (const rel of AGENT_UPDATES.major.configFiles[id] ?? []) {
       const from = join(this.home, rel);
       if (!(await this.files.exists(from))) continue;
-      const copy = join(dir, `config-${configs.length}-${rel.split('/').pop()}`);
-      await this.files.copy(from, copy);
-      configs.push({ from, copy });
+      await this.files.copy(from, join(dir, `config-${configs.length}-${rel.split('/').pop()}`), 0o600);
+      configs.push(rel);
     }
-    const manifest: BackupManifest = { agent: id, at, version: found.installed, target: found.realPath, binary, configs };
-    await this.files.write(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    const manifest: BackupManifest = { agent: id, at, version: found.installed, configs };
+    await this.files.write(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2), 0o600);
   }
 
-  private async latestBackup(id: string): Promise<BackupManifest | undefined> {
-    const root = this.backupRoot(id);
+  /** The newest backup folder that has a manifest. The program path is built from the trusted root and the folder's own number, never read from the manifest. */
+  private async latestBackup(id: string): Promise<{ binary: string } | undefined> {
+    const root = await this.agentBackupRoot(id);
     const names = (await this.files.list(root)).filter((n) => /^\d+$/.test(n)).sort((a, b) => Number(b) - Number(a));
     for (const n of names) {
-      const text = await this.files.read(join(root, n, 'manifest.json'));
-      if (!text) continue;
-      try { return JSON.parse(text) as BackupManifest; } catch { continue; }
+      if (!(await this.files.exists(join(root, n, 'manifest.json')))) continue;
+      const binary = join(root, n, 'program');
+      if (await this.files.exists(binary)) return { binary };
     }
     return undefined;
   }
 
-  /** IDX-1706: put the copied program back, then read its version to prove it. The copies stay where they are. */
+  /** IDX-1706: put the copied program back onto the agent's own program (the one IDX found itself), then read its version to prove it. The copies stay where they are. */
   async undo(id: string): Promise<AgentUpdatesState> {
     if (this.running) return this.state();
     const row = this.rows.find((r) => r.id === id);
-    const name = row?.name ?? AGENT_UPDATES.names[id as UpdatableAgentId] ?? id;
     const fail = (why: string): AgentUpdatesState => { if (row) { row.status = 'failed'; row.error = AGENT_UPDATES.major.undoFailed(why); } this.emit(); return this.state(); };
-    const m = await this.latestBackup(id);
-    if (!m || !(await this.files.exists(m.binary))) return fail(AGENT_UPDATES.major.noBackup);
-    try { await this.files.restore(m.binary, m.target); } catch (err) { this.deps.log('agent undo failed', err); return fail(lastLine(err instanceof Error ? err.message : String(err)) ?? AGENT_UPDATES.failed.generic); }
-    const found = this.found.get(id);
-    const v = await this.runner(found?.path ?? m.target, ['--version'], AGENT_UPDATES.versionTimeoutMs);
+    const spec = this.specs().find((x) => x.id === id);
+    if (!spec) return fail(AGENT_UPDATES.major.unknownAgent);
+    const name = row?.name ?? AGENT_UPDATES.names[id as UpdatableAgentId] ?? id;
+    let found = this.found.get(id);
+    if (!found) found = await this.locate(spec).catch(() => undefined);
+    if (!found) return fail(AGENT_UPDATES.major.notFound);
+    let backup: { binary: string } | undefined;
+    try { backup = await this.latestBackup(id); } catch (err) { this.deps.log('agent undo refused', err); return fail(AGENT_UPDATES.major.noBackup); }
+    if (!backup) return fail(AGENT_UPDATES.major.noBackup);
+    try { await this.files.restore(backup.binary, found.realPath); } catch (err) { this.deps.log('agent undo failed', err); return fail(lastLine(err instanceof Error ? err.message : String(err)) ?? AGENT_UPDATES.failed.generic); }
+    const v = await this.runner(found.path, ['--version'], AGENT_UPDATES.versionTimeoutMs);
     const now = v.code === 0 ? parseVersion(v.stdout) : undefined;
     if (!now) return fail(AGENT_UPDATES.failed.notStarted);
-    if (found) this.setFound(id, { ...found, installed: now });
+    this.setFound(id, { ...found, installed: now });
     this.latestCache.delete(id);
     this.record('updated', id, row?.installed ?? null, now, AGENT_UPDATES.major.undone(name, now));
     this.checkedAt = null;

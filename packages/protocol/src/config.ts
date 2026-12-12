@@ -4281,6 +4281,8 @@ export const AGENT_UPDATES = {
     undone: (name: string, version: string): string => `${name} is back on ${version}.`,
     undoFailed: (why: string): string => `Couldn't undo: ${why}`,
     noBackup: 'there is no saved copy to put back',
+    unknownAgent: 'that is not an agent the app updates',
+    notFound: 'the agent could not be found on this Mac',
     backupFailed: 'the old version could not be copied aside first, so nothing was changed',
     /** Where the copies go, under the data folder, one folder per agent and run. */
     backupFolder: 'agent-backups',
