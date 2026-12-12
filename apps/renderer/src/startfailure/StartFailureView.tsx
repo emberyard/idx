@@ -47,7 +47,7 @@ export function StartFailureView({ kind = 'unknown', copy, moreExits, idPrefix =
   const ownWords = spoken || kind === 'no-copy';
   const info0 = copy ?? (ownWords ? { ...START_FAILURE.kinds[kind], reason: message.split('\n')[0]?.replace(/^(Start|Resume|Send) failed:\s*/, '') || START_FAILURE.kinds[kind].reason } : START_FAILURE.kinds[kind]);
   const C = START_FAILURE.copy;
-  // IDX-1706: `{cli}` in a kind's words is the agent's name.
+  // ticket 1706: `{cli}` in a kind's words is the agent's name.
   const who = cliName ?? 'The agent';
   const info = { ...info0, title: info0.title, reason: info0.reason.replaceAll('{cli}', who) };
   const retryRef = useRef<HTMLButtonElement>(null);

@@ -99,7 +99,7 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startInProjectFolder(sessionId).catch(() => undefined).finally(() => setBusy(false)); } };
     fixBody = <><span>{info.reason}</span><span>{info.fixHint}</span></>;
   } else if (info.fix === 'update') {
-    // IDX-1706: a network or TLS error and a newer version of this agent is known: one click updates it (the update centre's own run).
+    // ticket 1706: a network or TLS error and a newer version of this agent is known: one click updates it (the update centre's own run).
     const row = centre.agents.rows.find((r) => r.id === cli && r.mode === 'auto');
     if (row) {
       const updating = busy || row.status === 'updating' || centre.agents.running;

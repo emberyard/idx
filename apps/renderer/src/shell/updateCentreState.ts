@@ -123,7 +123,7 @@ export interface UpdateItem {
   available: string | undefined;
   /** The person runs it (the app does not): no tick, a "Run it yourself" link, not counted. */
   manual: boolean;
-  /** IDX-1706: a new major version, and a saved copy of the old program that Undo can put back. */
+  /** ticket 1706: a new major version, and a saved copy of the old program that Undo can put back. */
   major?: boolean;
   undoable?: boolean;
   command: string | undefined;

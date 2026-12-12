@@ -144,7 +144,7 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
                 <span className="shrink-0"><Right item={item} onRetry={() => (item.kind === 'app' ? retryApp() : void startUpdate(client, [item.id], false))} onUndo={() => void client.call('agentUpdates.undo', { id: item.id }).then((agents) => setCentre({ agents, agentsLoaded: true })).catch(() => undefined)} /></span>
               </div>
               {item.major && item.state !== 'updated' ? (
-                <p className="pb-1 pl-14 type-meta text-muted-foreground" data-testid="update-centre-major" title={AGENT_UPDATES.major.hint}><span className="text-foreground">{AGENT_UPDATES.major.badge}</span>. {AGENT_UPDATES.major.hint}</p>
+                <p className="pb-1 pl-14 type-meta text-muted-foreground" data-testid="update-centre-major"><span className="text-foreground">{AGENT_UPDATES.major.badge}</span>. {AGENT_UPDATES.major.hint}</p>
               ) : null}
               {item.kind === 'app' && item.state === 'failed' && item.error ? (
                 <p className="pb-1 pl-14 type-meta text-foreground" data-testid="update-centre-app-reason">{item.error}</p>
