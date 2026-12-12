@@ -1,7 +1,7 @@
 import { RulesDialog, useChatRules } from './RulesDisclosure';
 import { isAntigravityAgent } from '../store/profiles';
 import { PanelToggles } from '../shell/PanelToggles';
-import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
+import { AGENT_CHOICE_LABEL, CHAT_IDENTITY, CHAT_MEMORY, CHAT_MENU, CHAT_SETTINGS, CHAT_TERMINAL, CLI_CHIP, CLI_FEATURES, DETAIL_LEVEL, DETAILS, GEMINI, GEMINI_CLI, keysFor, LAYOUT, MCP, NEEDS_YOU, SESSION_COPY, RENDERER, START_OVER, TASKS_CHIP, TOP_BAR, HEADER_TITLE, CHAT_ID_CARD, TURN, WORKING_RULES, KEEP_AWAKE } from '#config';
 import { useElementWidth } from '../lib/useElementWidth';
 import { formatShortcut } from '../lib/format';
 import { Archive, ArrowDownToLine, BookOpen, Coffee, ChevronLeft, ChevronRight, ExternalLink, GitBranch, GitPullRequest, ListChecks, Copy, ChevronsDownUp, Ellipsis, Gauge, GitFork, Layers, MoveHorizontal, Pencil, PictureInPicture2, Pin, PinOff, Plug, PowerOff, RotateCcw, ScrollText, Smartphone, ShieldAlert, SquareTerminal, Trash2, X } from 'lucide-react';
@@ -16,6 +16,7 @@ import type { Message, Session } from '../host/rpc';
 import { useAccountCapabilities } from '../accounts/capabilities';
 import { useActions, useClient, useIdx, useIdxStore } from '../store/context';
 import type { IdxState } from '../store/store';
+import { ChatIdCard } from './ChatIdCard';
 import { fullHistory } from '../store/hydrate';
 import { headerChatTitle } from '../sidebar/displayedTitle';
 import { hasPlaceholderName, isQuickChat, projectLabel, sessionLabel } from '../store/selectors';
@@ -237,6 +238,9 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
   const [editing, setEditingNow] = useState(false);
   // ticket 1183 (UX-25): rename hands focus back to what had it (the message box, a menu's trigger), never to the page body.
   const beforeEdit = useRef<HTMLElement | null>(null);
+  // ticket 1708: a click on the title opens the chat ID card; a double click or the card's Rename row (or the shortcut) renames.
+  const [cardOpen, setCardOpen] = useState(false);
+  const titleRef = useRef<HTMLButtonElement>(null);
   const setEditing = (on: boolean) => {
     if (on) beforeEdit.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingNow(on);
@@ -487,14 +491,16 @@ export const SessionHeader = memo(function SessionHeader({ embedded = false }: {
         ) : (
           // ticket 1207: the title never collapses (it keeps room for about 12 characters, the marks after it give way first) and a long one
           // is cut in the middle, so both its start and its end stay readable (full text on hover).
-          <Tooltip label="Rename" keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
-            <button type="button" aria-label={`Rename chat: ${shownTitle}`} onClick={() => setEditing(true)} data-testid="header-title"
+          <Tooltip label={CHAT_ID_CARD.tooltip} keys={keysFor('session.rename')} side="bottom" className={cn('max-w-full', shownTitle.length > HEADER_TITLE.minChars ? 'min-w-header-title-min shrink' : 'min-w-0 shrink-0')}>
+            <button type="button" aria-label={`Rename chat: ${shownTitle}`} ref={titleRef} onClick={() => setCardOpen((o) => !o)} onDoubleClick={() => { setCardOpen(false); setEditing(true); }} aria-haspopup="dialog" aria-expanded={cardOpen} data-testid="header-title"
               className={cn('inline-flex h-control-sm w-full min-w-0 max-w-full items-center overflow-hidden rounded-md px-1 transition-quick', multi && !focused ? 'text-muted-foreground' : 'text-foreground', inBar ? 'header-title' : 'font-medium', 'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring', noDrag)}>
               {/* ticket 632 (H8): the header has room now, so it shows the whole title (first line), ellipsised only by width. */}
               <MiddleTitle text={shownTitle} full={session.titleFull ?? shownTitle} />
             </button>
           </Tooltip>
         )}
+        {sessionId ? <ChatIdCard open={cardOpen && !editing} onOpenChange={setCardOpen} anchorRef={titleRef} sessionId={sessionId} resume={resume}
+          onCopyId={() => void copyText(sessionId, 'Chat ID')} onCopyResume={() => { if (resume) void copyText(resume, 'Resume command'); }} onRename={() => setEditing(true)} /> : null}
         {/* Owner 21 Nov (v5): no agent mark in the header. The agent shows on each reply and in the message box. */}
         <HeaderTurn sessionId={sessionId} hidden={rowW !== null && rowW < TURN.headerHideBelow} column={multi && !focused} className={noDrag} compact={rowW !== null && rowW < LAYOUT.headerPhoneLabelMinWidth} />
       </div>

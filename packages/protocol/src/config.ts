@@ -2664,6 +2664,16 @@ export const STOPPED_ASK = {
 /** IDX-1467: the kept tail starts at a word ("…after rename", not "…r rename"); it grows back to that word's start up to `tailMaxChars`, else it starts at the next word. */
 export const HEADER_TITLE = { tailChars: 8, tailMaxChars: 16, minChars: 12 } as const;
 
+/** ticket 1708: the small card under the chat title: the chat ID and the resume command, each with a Copy button, and a Rename row. Button words for the copies come from `CHAT_ACTIONS`. */
+export const CHAT_ID_CARD = {
+  label: 'Chat details',
+  tooltip: 'Chat ID, resume command, rename',
+  idLabel: 'Chat ID',
+  resumeLabel: 'Resume',
+  copy: 'Copy',
+  rename: 'Rename',
+} as const;
+
 export const TOP_BAR = {
   /**
    * IDX-1259: the right side of the header names the four panels it can open (in this order) as buttons with their shortcut on hover;
