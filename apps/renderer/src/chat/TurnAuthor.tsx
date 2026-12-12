@@ -1,4 +1,4 @@
-import { MODEL_SWITCHER, PROVENANCE } from '#config';
+import { MODEL_SWITCHER, PROVENANCE, RESTART_RESUME } from '#config';
 import { CornerDownRight } from 'lucide-react';
 import { isUnresolvedModelId, modelLabel, useTurnModelLabel } from '../composer/models';
 import { CliMark, agentOfSession } from '../ui/CliMark';
@@ -47,7 +47,7 @@ export function TurnAuthor({ sessionId, lead }: { sessionId: string; lead: Lead 
     return (
       <div data-turn-author data-self className="type-meta flex min-w-0 items-center gap-1.5 text-subtle-foreground">
         <CornerDownRight aria-hidden className="size-icon-sm shrink-0" />
-        <span data-turn-self className="shrink-0">{C.onItsOwn}</span>
+        <span data-turn-self className="shrink-0">{lead.restart ? RESTART_RESUME.copy.resumedMarker : C.onItsOwn}</span>
       </div>
     );
   }

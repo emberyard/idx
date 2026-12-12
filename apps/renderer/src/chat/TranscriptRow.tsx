@@ -1,4 +1,4 @@
-import { APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
+import { APP_MEMORY, CHAT_SYNC, echoesStopError, EDIT_PROMPT, TRANSCRIPT_REPAIR, PROVENANCE, RESTART_RESUME, MID_RUN, QUEUED_WORD, COMPACT_ROW, RENDERER, SENDING, sendingCopyFor } from '#config';
 import { SHIP_UI } from '@idx/protocol/config-review';
 import { ArrowDown, ArrowUp, CircleAlert, Ellipsis, GripVertical } from 'lucide-react';
 import { memo, useContext, useMemo, useRef, useState } from 'react';
@@ -307,7 +307,9 @@ function SyncedDivider({ item, sessionId }: { item: Extract<TimelineItem, { kind
   const [busy, setBusy] = useState(false);
   const { count } = item;
   const prefix = item.self ? CHAT_SYNC.selfMarkerPrefix : CHAT_SYNC.markerPrefix;
-  const label = item.note
+  const label = item.restart
+    ? RESTART_RESUME.copy.resumedMarker
+    : item.note
     ? prefix
     : `${prefix} · ${plural(count, 'new message', 'new messages')}`;
   return (

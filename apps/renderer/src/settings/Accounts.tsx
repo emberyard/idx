@@ -1,4 +1,4 @@
-import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
+import { CLAUDE_SIGNINS, CLI_READINESS, ACCOUNT_DIAGNOSE, ACCOUNT_KINDS, ACCOUNT_KIND_INFO, ACCOUNT_WIZARD, GOOGLE_ROUTES, googleRoute, ACCOUNTS, AGENT_CHOICE_LABEL, AGY_CHAT, agyChatDeclared, ANTIGRAVITY, CAPABILITY_COPY, DEFAULT_PROFILE_ID, LIST_CAPS, PRODUCT_NAME, type AccountKindId, type AgentChoice } from '#config';
 import { plainError, plainText } from '../lib/plainError';
 import { brandIconForAccountKind } from '@idx/protocol/brand-icons';
 import { BrandIcon } from '../ui/BrandIcon';
@@ -138,7 +138,7 @@ export { AgyPersonalChatToggle };
 /** Ticket 830: the account's type (business or personal) and, for a personal one, the chat view opt-in. */
 function AgyAccountSwitches({ account, onChanged }: { account: Profile; onChanged(): void }) {
   const business = AGY_CHAT.accountEnv in account.env || AGY_CHAT.adcEnv in account.env;
-  const chat = business || AGY_CHAT.personalChatEnv in account.env;
+  const chat = business || agyChatDeclared(Object.keys(account.env));
   return (
     <>
       <p data-testid="agy-account-kind" className="text-xs text-muted-foreground">

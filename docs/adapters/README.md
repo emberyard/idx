@@ -6,7 +6,7 @@ IDX drives six agent CLIs (the big feature table below covers the first five; Ki
 |---|---|---|
 | Claude Code | `packages/adapter-claude`: Agent SDK on your installed `claude` | none here; `docs/DEVELOPING.md` |
 | Gemini CLI | `packages/adapter-gemini`: ACP, terminal as fallback | none here; `docs/DEVELOPING.md`, `GEMINI_CLI` in config |
-| Antigravity (`agy`) | `packages/adapter-gemini`: terminal host only on consumer plans | none here; `docs/DEVELOPING.md` (Google's FAQ forbids wrapping it) |
+| Antigravity (`agy`) | `packages/adapter-gemini`: chat view by default (IDX-1705), terminal as a per-account choice | none here; `docs/DEVELOPING.md` (Google FAQ checked 13 Dec 2026: wrapping the unmodified harness is permitted) |
 | Grok Build | `packages/adapter-grok`: `grok agent --no-leader stdio` over ACP | [grok.md](grok.md) |
 | Cursor | `packages/adapter-cursor`: `cursor-agent acp` over ACP (`packages/acp`) | [cursor.md](cursor.md) |
 | Codex | `packages/adapter-codex`: `codex app-server` (JSONL JSON-RPC on stdio), own driver; always read-only, every write is an IDX approval | [codex.md](codex.md) |

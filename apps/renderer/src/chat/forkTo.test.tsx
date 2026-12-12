@@ -14,13 +14,13 @@ import { ForkToCli, forkTargets, startFork, useForkTo } from './ForkToCli';
 /** ticket 460 A3: Fork to another CLI: the dialog, the draft it opens (pack in the box, nothing sent), the menu row behind Labs. */
 
 const P = '11111111-1111-4111-8111-111111111111';
-const profiles = [makeProfile(), makeProfile({ id: 'grok1', label: 'Grok', provider: 'grok' }), makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' } as never)];
+const profiles = [makeProfile(), makeProfile({ id: 'grok1', label: 'Grok', provider: 'grok' }), makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } } as never)];
 const parent = makeSession({ id: 's1', projectId: P, kind: 'claude', title: 'Parent', providerSessionId: 'prov-1' });
 const lab = (state: 'on' | 'off'): LabsSnapshot => ({ features: [{ id: CHAT_MEMORY.labId, name: 'Chat memory record', what: 'w', writes: 'w', since: '0.1.57', ships: 'limited', limited: { kind: 'projects' }, state, projects: [], cap: null }] });
 afterEach(() => { useForkTo.getState().close(); useLabsStore.setState({ snapshot: null, load: 'loading' }); });
 
 describe('Fork to another CLI', () => {
-  it('lists every chat-view account (Antigravity is terminal-only, left out)', () => {
+  it('lists every chat-view account (an Antigravity account stored as Off, i.e. a terminal one, is left out)', () => {
     expect(forkTargets(profiles).map((p) => p.id)).toEqual(['personal', 'grok1']);
   });
 

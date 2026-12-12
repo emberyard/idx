@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, TIP_OF, clickButton, clickClaudeTerminalStart, clickProjectNewChat, hold, hostRpc, killLeftovers, launch, log, openProject, revealChatRow, rendererFor, results, skipIntro, sleep, until, livePorts } from './lib.mjs';
 
-const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
+const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(Please resume the task[^']*)'/)?.[1];
 if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
 const OUT = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'idx-restart-'));
 mkdirSync(OUT, { recursive: true });

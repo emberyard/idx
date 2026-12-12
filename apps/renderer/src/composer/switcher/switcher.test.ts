@@ -20,7 +20,7 @@ const claude = makeProfile({ id: 'c1', label: 'Personal', provider: 'claude' });
 const claude2 = makeProfile({ id: 'c2', label: 'Work', provider: 'claude' });
 const gemini = makeProfile({ id: 'g1', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
 const grok = makeProfile({ id: 'x1', label: 'Grok', provider: 'grok', kind: 'grok-default' } as never);
-const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' } as never);
+const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } } as never);
 const usage = (windows: AccountUsage['windows']): AccountUsage => ({ accountId: 'c1', windows } as AccountUsage);
 const m = (value: string, extra: Partial<ModelInfo> = {}): ModelInfo => ({ value, displayName: value, description: '', ...extra } as ModelInfo);
 const claudeModels = [m('default', { displayName: 'Default', isDefault: true, supportsEffort: true }), m('opus', { displayName: 'Opus 5.5', supportsEffort: true, effortLevels: ['low', 'medium', 'high', 'max'] as never }), m('haiku', { displayName: 'Haiku 5.5' })];

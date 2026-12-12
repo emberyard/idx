@@ -586,6 +586,7 @@ export interface RpcMap {
   /** Ticket 1113: the update centre's agent rows. */
   'agentUpdates.get': { params: { fresh?: boolean }; result: AgentUpdatesState };
   'agentUpdates.run': { params: { ids?: string[] }; result: AgentUpdatesState };
+  'agentUpdates.undo': { params: { id: string }; result: AgentUpdatesState };
   'agentUpdates.inventory': { params: Empty; result: AgentInventoryRow[] };
   'acpAgents.list': { params: Empty; result: AcpAgentRow[] };
   'acpAgents.catalog': { params: Empty; result: AcpCatalogRow[] };

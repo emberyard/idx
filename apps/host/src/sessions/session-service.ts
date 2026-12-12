@@ -3833,7 +3833,6 @@ export class SessionService {
   /** Ticket 830 / IDX-1230: terminal only when the chat-view switch is off and the account did not opt in. */
   private terminalAgy(profileId: string): boolean {
     if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return false;
-    if (AGY_CHAT.consumerChatAllowed) return false;
     return !agyChatDeclared(Object.keys(this.deps.profiles.get(profileId).env));
   }
 
@@ -5455,7 +5454,7 @@ export class SessionService {
     const chatLeaf = o.chatLeaf ?? was?.chatLeaf;
     const marker: Message = {
       id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
-      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
+      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(was?.restart || this.restart?.noteRecent(id) ? { restart: true } : {}), ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
     };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;

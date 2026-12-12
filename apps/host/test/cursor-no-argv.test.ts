@@ -14,7 +14,7 @@ const rows: PsRow[] = [
 
 describe('process detection never touches or reveals other cursor-agent processes', () => {
   it('only the recorded group is a leftover; the app\'s worker (same name, other pid) is ignored', () => {
-    const file = { hostPid: 1, writtenAt: 1, children: [{ pid: 600, kind: 'cursor', file: '/h/.local/bin/cursor-agent', sessionId: 's', startedAt: 1 }] } as never;
+    const file = { hostPid: 4_000_001, writtenAt: 1, children: [{ pid: 600, kind: 'cursor', file: '/h/.local/bin/cursor-agent', sessionId: 's', startedAt: 1 }] } as never;
     expect(leftoverGroups(file, rows, 999).map((c) => c.pid)).toEqual([600]);
   });
 
@@ -23,8 +23,8 @@ describe('process detection never touches or reveals other cursor-agent processe
     const killed: number[] = [];
     const dir = await import('node:fs').then((fs) => fs.mkdtempSync(`${process.env.TMPDIR ?? '/tmp'}/idx-argv-`));
     const path = `${dir}/children.json`;
-    (await import('node:fs')).writeFileSync(path, JSON.stringify({ hostPid: 1, writtenAt: 1, children: [{ pid: 600, kind: 'cursor', file: '/h/.local/bin/cursor-agent', sessionId: 's', startedAt: 1 }] }));
-    const reg = new ChildRegistry({ path, log: (m) => logs.push(m), ps: async () => rows, kill: async (g) => { killed.push(g); } });
+    (await import('node:fs')).writeFileSync(path, JSON.stringify({ hostPid: 4_000_001, writtenAt: 1, children: [{ pid: 600, kind: 'cursor', file: '/h/.local/bin/cursor-agent', sessionId: 's', startedAt: 1 }] }));
+    const reg = new ChildRegistry({ path, log: (m) => logs.push(m), ps: async () => rows, alive: () => false, kill: async (g) => { killed.push(g); } });
     await reg.reapPrevious();
     expect(killed).toEqual([600]);
     expect(logs.join('\n')).not.toContain(KEY);

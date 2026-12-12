@@ -238,13 +238,13 @@ describe('SessionHeader', () => {
   it('title is inline-editable: Enter renames, Esc cancels', async () => {
     const { user, client, on } = setup();
     on('session.rename', (p) => ({ ...s1, title: p.title as string }));
-    await user.click(screen.getByRole('button', { name: 'Rename chat: Add farewell' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Rename chat: Add farewell' }));
     const input = screen.getByRole('textbox', { name: 'Chat title' });
     await user.clear(input);
     await user.type(input, 'Farewell helper{Enter}');
     expect(client.calls.at(-1)).toEqual({ method: 'session.rename', params: { sessionId: 's1', title: 'Farewell helper' } });
     expect(screen.getByRole('button', { name: 'Rename chat: Farewell helper' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Rename chat: Farewell helper' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Rename chat: Farewell helper' }));
     await user.type(screen.getByRole('textbox', { name: 'Chat title' }), ' nope{Escape}');
     expect(client.calls.filter((c) => (c.method as string) === 'session.rename')).toHaveLength(1);
   });
@@ -472,7 +472,7 @@ describe('IDX-1183: the header says little after the title, and rename gives foc
   it('UX-25: after a rename (click the title, type, Enter) focus goes to the message box, not the page body', async () => {
     const { user, store } = setup();
     const before = store.getState().composerFocus;
-    await user.click(screen.getByRole('button', { name: /^Rename chat/ }));
+    await user.dblClick(screen.getByRole('button', { name: /^Rename chat/ }));
     await user.keyboard('{Control>}a{/Control}New name{Enter}');
     await waitFor(() => expect(store.getState().composerFocus).toBeGreaterThan(before));
   });
@@ -535,5 +535,46 @@ describe('IDX-1207: the header title never collapses', () => {
     renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: makeSession({ ...s1, title: 'Short one' }) } } });
     expect(screen.getByTestId('header-title').parentElement).not.toHaveClass('min-w-header-title-min');
     expect(screen.getByTestId('header-title').querySelector('[data-middle-title]')).toBeNull();
+  });
+});
+
+describe('ticket 1708: the chat ID card under the title', () => {
+  it('a click opens a card with the chat ID and the resume command, each with Copy', async () => {
+    const { user } = setup();
+    expect(screen.queryByTestId('chat-id-card')).toBeNull();
+    await user.click(screen.getByTestId('header-title'));
+    const card = screen.getByTestId('chat-id-card');
+    expect(within(card).getByTestId('chat-id-row')).toHaveTextContent('s1');
+    expect(within(card).getByTestId('chat-resume-row')).toHaveTextContent('prov-1');
+    await user.click(within(card).getByTestId('chat-id-row-copy'));
+    expect(await navigator.clipboard.readText()).toBe('s1');
+    await user.click(within(card).getByTestId('chat-resume-row-copy'));
+    expect(await navigator.clipboard.readText()).toContain('prov-1');
+  });
+  it('Enter on the focused title opens it, Esc closes it and focus goes back to the title', async () => {
+    const { user } = setup();
+    const title = screen.getByTestId('header-title');
+    title.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('chat-id-card')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByTestId('chat-id-card')).toBeNull());
+    expect(title).toHaveFocus();
+  });
+  it('a chat with no resume command shows only the ID row; Rename in the card opens the title editor', async () => {
+    const none = makeSession({ ...s1, providerSessionId: undefined });
+    renderWithIdx(<SessionHeader />, { state: { ...state, sessions: { s1: none } } });
+    const { default: userEvent } = await import('@testing-library/user-event');
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId('header-title'));
+    expect(screen.queryByTestId('chat-resume-row')).toBeNull();
+    await user.click(screen.getByTestId('chat-id-rename'));
+    expect(screen.getByRole('textbox', { name: 'Chat title' })).toBeInTheDocument();
+  });
+  it('the title still renames on a double click', async () => {
+    const { user } = setup();
+    await user.dblClick(screen.getByTestId('header-title'));
+    expect(screen.getByRole('textbox', { name: 'Chat title' })).toBeInTheDocument();
+    expect(screen.queryByTestId('chat-id-card')).toBeNull();
   });
 });

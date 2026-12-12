@@ -1,4 +1,4 @@
-import { ACCOUNT_KIND_INFO, AGY_CHAT, DEFAULT_PROFILE_ID, agyChatDeclared, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
+import { ACCOUNT_KIND_INFO, DEFAULT_PROFILE_ID, agyChatDeclared, TERMINAL_START_CLIS, type AccountKindInfo, type AgentChoice } from '#config';
 import type { Profile } from '../host/rpc';
 import { usePrefs } from '../theme/prefs';
 
@@ -11,10 +11,10 @@ export const isAntigravityAgent = (p: Pick<Profile, 'kind' | 'provider'> | undef
   p !== undefined && kindInfo(p).agent === 'antigravity';
 /**
  * ticket 275: an Antigravity account whose chats still open in the terminal.
- * Chats open in the chat view only for an account that turned on the chat view switch (or is a business account).
+ * ticket 1705: chats open in the chat view by default; only an account with a stored Off (and not a business one) is a terminal account.
  */
 export const isAntigravity = (p: (Pick<Profile, 'kind' | 'provider'> & { env?: Profile['env'] | undefined }) | undefined): boolean =>
-  isAntigravityAgent(p) && !AGY_CHAT.consumerChatAllowed && !agyChatDeclared(Object.keys(p?.env ?? {}));
+  isAntigravityAgent(p) && !agyChatDeclared(Object.keys(p?.env ?? {}));
 /** Billed per token: never auto-selected, never a fallback, one confirm per project. */
 export const isMetered = (p: Pick<Profile, 'kind' | 'provider' | 'metered'>): boolean => p.metered ?? kindInfo(p).metered;
 /** The user confirmed this metered account for this project (always true for a non-metered one). */
