@@ -643,7 +643,7 @@ section(12, 'asks, fresh start, Running now, Activity', async () => {
 // =====================================================================================================================
 section(9, 'restart', async () => {
   const lead = await leadOf(W.A); W.tlA = lead;
-  const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(IDX restarted while you were working[^']*)'/)?.[1];
+  const NOTE = readFileSync(join(ROOT, 'packages/protocol/src/config.ts'), 'utf8').match(/note: '(Please resume the task[^']*)'/)?.[1];
   if (!NOTE) throw new Error('RESTART_RESUME.note not found in config.ts');
   const t0 = Date.now();
   // Started through the host (`orchestration.delegate`, what the tool calls): a Team Lead may start only 4 Workers a minute and sections 3, 5 and 6 used its share.

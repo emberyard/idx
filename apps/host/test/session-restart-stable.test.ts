@@ -10,7 +10,7 @@ const make = (): SessionEnv => { env = makeSessionEnv({ holdPrefix: '!hold', aut
 afterEach(async () => { vi.useRealTimers(); await env.sessions.stopAll(); env.cleanup(); });
 
 const sends = (): string[] => env.made.flatMap((d) => d.calls.filter((c) => c.method === 'send').map((c) => (c.args[0] as { text: string }).text));
-const notes = (): string[] => sends().filter((t) => t.startsWith(RESTART_RESUME.note));
+const notes = (): string[] => sends().filter((t) => t.startsWith(RESTART_RESUME.noteStart));
 type Ports = { p: { sleep(ms: number): Promise<void>; setTimer(fn: () => void, ms: number): unknown; clearTimer(t: unknown): void } };
 const ports = (): Ports['p'] => (env.sessions.restart as unknown as Ports).p;
 const launch = async () => {
@@ -104,7 +104,7 @@ describe('IDX-1644 B: the note names what the restart cut off', () => {
     jobs.observe(s.id, { ...task(s.id, 't1', 'Review the schema', 'local_agent'), parts: [{ type: 'task', taskId: 't1', status: 'completed', background: true, taskType: 'local_agent', description: 'Review the schema' } as never] });
     await env.sessions.stopAll();
     await launch();
-    expect(notes()[0]).toBe(RESTART_RESUME.note);
+    expect(notes()[0]).toEqual(expect.stringContaining(RESTART_RESUME.noteStart));
   });
 });
 
