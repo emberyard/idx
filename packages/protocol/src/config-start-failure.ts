@@ -7,10 +7,10 @@ import { redactCliOutput } from './observability.js';
  */
 
 /** What went wrong, in the few ways a start can fail. Everything unrecognised is `unknown`. */
-export type StartFailureKind = 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'exited' | 'unknown';
+export type StartFailureKind = 'no-copy' | 'hung' | 'garbage' | 'silent-exit' | 'no-model' | 'cli-missing' | 'not-signed-in' | 'trust' | 'resume-failed' | 'network' | 'exited' | 'unknown';
 
 /** What "Fix it here" does for a kind: `none` hides the button. */
-export type StartFailureFix = 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'none';
+export type StartFailureFix = 'project-folder' | 'model' | 'install' | 'sign-in' | 'trust' | 'start-over' | 'update' | 'none';
 
 export const START_FAILURE = {
   /** Message text -> kind, first match wins. The host's own words (a `conflict` message, a spawn error, the CLI's refusal). */
@@ -25,6 +25,8 @@ export const START_FAILURE = {
     { kind: 'cli-missing', re: /not installed|not found|exited with code 127|ENOENT|could not be found|was not found|no such file or directory/i },
     { kind: 'not-signed-in', re: /not signed in|not logged in|sign in|log in first|login required|unauthori[sz]ed|authentication required/i },
     { kind: 'trust', re: /trust (the|this) (folder|workspace)|workspace trust|trust was (refused|declined)|declined to trust|not trusted/i },
+    // IDX-1706: the agent could not reach its server (a TLS or socket error). An old version can fail like this on a network a newer one handles.
+    { kind: 'network', re: /EPROTO|TLS handshake|\bSSL\b|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up|network (is )?unreachable|certificate/i },
     { kind: 'resume-failed', re: /exited with code 126|permission denied|EACCES|EBADF|EPIPE|spawn\b.*(failed|error)|could not resume|resume failed|no conversation found|already in use|host (restarted|was restarted)|ECONNRESET/i },
     { kind: 'exited', re: /exited with|exit code|terminated|crashed|killed by signal/i },
   ] as readonly { kind: StartFailureKind; re: RegExp }[],
@@ -38,6 +40,7 @@ export const START_FAILURE = {
     'not-signed-in': { title: 'Not signed in', reason: `The agent is installed but has no login yet. ${PRODUCT_NAME} never signs in for you.`, fix: 'sign-in', fixLabel: 'How to sign in', fixHint: 'Sign in once in a terminal, then try again.' },
     'trust': { title: 'The folder was not trusted', reason: `The agent asks to trust a folder the first time. ${PRODUCT_NAME} never answers that for you, so it stopped when you did not.`, fix: 'trust', fixLabel: 'About the trust question', fixHint: 'Start again and choose yes in the terminal when it asks.' },
     'resume-failed': { title: 'Could not pick this chat up again', reason: `The agent process could not be reopened, often after ${PRODUCT_NAME} restarted. Your earlier work is still in the agent.`, fix: 'start-over', fixLabel: 'Start the agent over', fixHint: 'Same chat, new agent process.' },
+    'network': { title: "Couldn't connect", reason: "{cli} couldn't connect. Check your network, or update {cli}.", fix: 'update', fixLabel: 'Update {cli}', fixHint: 'A newer version is available. Your chats and settings are kept.' },
     'exited': { title: 'The agent stopped right away', reason: 'It started and then closed before you could use it.', fix: 'none', fixLabel: '', fixHint: '' },
     'unknown': { title: 'Could not start', reason: 'Something went wrong while starting. The details below say what the agent reported.', fix: 'none', fixLabel: '', fixHint: '' },
   } as Readonly<Record<StartFailureKind, { title: string; reason: string; fix: StartFailureFix; fixLabel: string; fixHint: string }>>,
@@ -63,6 +66,10 @@ export const START_FAILURE = {
     chooseCli: 'Choose another agent',
     chooseCliHint: 'Starts a new chat; this one stays in the sidebar.',
     back: 'Back',
+    updateAgent: (cli: string): string => `Update ${cli}`,
+    updating: 'Updating…',
+    updateDone: (cli: string): string => `${cli} is updated. Try again.`,
+    updateFailed: (why: string): string => `Couldn't update: ${why}`,
     copyDetails: 'Copy details',
     copied: 'Details',
     keys: 'Enter tries again. Esc goes back.',

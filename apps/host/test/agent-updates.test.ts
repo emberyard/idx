@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
 import { AGENT_UPDATES } from '@idx/protocol/config';
 import { migrations } from '../src/db/database.js';
-import { AgentUpdatesService, compareVersions, installMethodOf, lastLine, parseVersion, type Runner } from '../src/agent-updates/agent-updates-service.js';
+import { AgentUpdatesService, compareVersions, installMethodOf, lastLine, parseVersion, type BackupFs, type Runner } from '../src/agent-updates/agent-updates-service.js';
 
 describe('migration v59 (IDX-1113)', () => {
   it('adds agent_updates and nothing else', () => {
@@ -40,7 +40,7 @@ describe('version helpers', () => {
 });
 
 /** A fake Mac: which agents exist at which version, what the vendors say is newest, and what each update command does. Nothing real runs. */
-function world(over: { installed?: Record<string, string>; newest?: Record<string, string>; busy?: string[]; onUpdate?: (file: string, args: readonly string[], installed: Record<string, string>) => { code: number | null; stderr?: string; timedOut?: boolean; error?: string } } = {}) {
+function world(over: { files?: BackupFs; installed?: Record<string, string>; newest?: Record<string, string>; busy?: string[]; onUpdate?: (file: string, args: readonly string[], installed: Record<string, string>) => { code: number | null; stderr?: string; timedOut?: boolean; error?: string } } = {}) {
   const installed: Record<string, string> = { claude: '2.1.322', gemini: '0.68.0', opencode: '1.19.6', grok: '1.0.92', ...(over.installed ?? {}) };
   const newest: Record<string, string> = { claude: '2.1.322', gemini: '0.70.0', opencode: '1.19.6', grok: '1.0.92', codex: '0.171.0', ...(over.newest ?? {}) };
   const dirOf: Record<string, string> = { claude: '/h/.local/bin', gemini: '/h/.nvm/bin', opencode: '/h/.opencode/bin', grok: '/h/.grok/bin', codex: '/h/.npm-global/bin' };
@@ -70,7 +70,7 @@ function world(over: { installed?: Record<string, string>; newest?: Record<strin
     db: db as never, now: () => 1_000, log: () => undefined, changed: (s) => changes.push(s.done), home: '/h', env: { SHELL: '/bin/zsh' }, io, run, fetchText,
     realpath: async (p) => (p.includes('/gemini') ? '/h/.nvm/lib/node_modules/@google/gemini-cli/bundle/gemini.js' : p),
     writable: async () => true, claudeChannel: async () => 'latest', schedule: false,
-    busy: () => new Set(over.busy ?? []),
+    busy: () => new Set(over.busy ?? []), backupDir: '/b', ...(over.files ? { files: over.files } : {}),
   });
   const settle = async () => { for (let i = 0; i < 50 && svc.state().running; i++) await new Promise((r) => setTimeout(r, 5)); };
   return { svc, db, installed, calls, settle, changes };
@@ -145,10 +145,38 @@ describe('AgentUpdatesService (IDX-1113)', () => {
     expect(svc.state().running).toBe(false);
   });
 
-  it('leaves a new major OpenCode to the person and shows the command', async () => {
-    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.2.5' } });
+  it('IDX-1706: a new major OpenCode is offered with one click, marked, and runs upgrade --major after copying the program and settings aside', async () => {
+    const mem = new Map<string, string>([['/h/.opencode/bin/opencode', 'BIN-1.19.6'], ['/h/.config/opencode/opencode.json', '{"a":1}']]);
+    const files: BackupFs = {
+      mkdir: async () => undefined, copy: async (a, b) => { const t = mem.get(a); if (t === undefined) throw new Error('no such file'); mem.set(b, t); },
+      write: async (p, t) => { mem.set(p, t); }, read: async (p) => mem.get(p), exists: async (p) => mem.has(p),
+      list: async (d) => [...new Set([...mem.keys()].filter((k) => k.startsWith(`${d}/`)).map((k) => k.slice(d.length + 1).split('/')[0]!))],
+      restore: async (a, b) => { mem.set(b, mem.get(a)!); },
+    };
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files, onUpdate: (file, args, installed) => { if (args.join(' ') === 'upgrade --major') { installed.opencode = '2.5.1'; mem.set('/h/.opencode/bin/opencode', 'BIN-2.5.1'); } return { code: 0 }; } });
     const s = await w.svc.get();
-    expect(s.rows.find((r) => r.id === 'opencode')).toMatchObject({ mode: 'manual', command: AGENT_UPDATES.commands.opencodeMajor, why: AGENT_UPDATES.why.bigJump });
+    expect(s.rows.find((r) => r.id === 'opencode')).toMatchObject({ mode: 'auto', major: true, command: AGENT_UPDATES.commands.opencodeMajor });
+    await w.svc.run({ ids: ['opencode'] }); await w.settle();
+    const row = w.svc.state().rows.find((r) => r.id === 'opencode')!;
+    expect(row).toMatchObject({ status: 'updated', installed: '2.5.1', undoable: true });
+    expect(w.calls).toContain('/h/.opencode/bin/opencode upgrade --major');
+    const backups = [...mem.keys()].filter((k) => k.startsWith('/b/opencode/'));
+    expect(mem.get(backups.find((k) => k.endsWith('/program'))!)).toBe('BIN-1.19.6');
+    expect(backups.some((k) => k.endsWith('opencode.json'))).toBe(true);
+    // The copy was made before the upgrade ran, and Undo puts the old program back and proves it.
+    w.installed.opencode = '1.19.6';
+    const after = await w.svc.undo('opencode');
+    expect(mem.get('/h/.opencode/bin/opencode')).toBe('BIN-1.19.6');
+    expect(after.rows.find((r) => r.id === 'opencode')).toMatchObject({ installed: '1.19.6', major: true });
+    expect(backups.every((k) => mem.has(k))).toBe(true); // backups are never deleted
+  });
+
+  it('IDX-1706: when the old program cannot be copied aside, nothing is run', async () => {
+    const files: BackupFs = { mkdir: async () => undefined, copy: async () => { throw new Error('disk full'); }, write: async () => undefined, read: async () => undefined, exists: async () => false, list: async () => [], restore: async () => undefined };
+    const w = world({ installed: { opencode: '1.19.6' }, newest: { opencode: '2.5.1' }, files });
+    await w.svc.get(); await w.svc.run({ ids: ['opencode'] }); await w.settle();
+    expect(w.svc.state().rows.find((r) => r.id === 'opencode')).toMatchObject({ status: 'failed', error: AGENT_UPDATES.major.backupFailed });
+    expect(w.calls.some((c) => c.includes('upgrade'))).toBe(false);
   });
 
   it('waits for a chat that uses an agent whose files are replaced in place', async () => {

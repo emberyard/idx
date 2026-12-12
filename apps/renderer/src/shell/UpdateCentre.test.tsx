@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { UPDATE_CENTRE, UPDATE_READY } from '#config';
+import { AGENT_UPDATES, UPDATE_CENTRE, UPDATE_READY } from '#config';
 import type { AgentUpdatesState } from '../host/rpc';
 import type { UpdateStatus } from '../host/preload';
 import { getPreloadMock as preloadMock } from '../test/preloadMock';
@@ -174,6 +174,22 @@ describe('update centre: screens (IDX-1113)', () => {
     expect(within(pop).getByRole('button', { name: 'Update' })).toBeTruthy();
     await user.click(within(pop).getByRole('button', { name: 'Run it yourself' }));
     expect(writeText).toHaveBeenCalledWith('curl -fsSL https://chatgpt.com/codex/install.sh | sh');
+  });
+
+  it('IDX-1706: a new major version is marked, updated with one click, and an updated one offers Undo', async () => {
+    const user = userEvent.setup();
+    const major = row({ installed: '1.19.6', available: '2.5.1', command: 'opencode upgrade --major', major: true });
+    const { host } = setup({ state: 'idle' }, agents([major]));
+    await userEvent.click(await screen.findByRole('button', { name: UPDATE_CENTRE.button }));
+    const pop = await screen.findByTestId('update-centre-popover');
+    expect(within(pop).getByTestId('update-centre-major')).toHaveTextContent(AGENT_UPDATES.major.badge);
+    await user.click(within(pop).getByRole('button', { name: 'Update' }));
+    expect(host.handlers['agentUpdates.run']).toHaveBeenCalledWith({ ids: ['opencode'] });
+    const done = agents([{ ...major, status: 'updated', installed: '2.5.1', undoable: true }], { running: false });
+    act(() => { setCentre({ agents: done, phase: 'done', ids: ['opencode'] }); });
+    host.handlers['agentUpdates.undo'] = vi.fn(async () => agents([major]));
+    await user.click(await within(pop).findByTestId('update-centre-undo'));
+    expect(host.handlers['agentUpdates.undo']).toHaveBeenCalledWith({ id: 'opencode' });
   });
 
   it('Esc closes the popover and the arrows move between the rows', async () => {

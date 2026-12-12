@@ -178,7 +178,7 @@ import type { StoreHomes } from './outside/stores.js';
 import { KeepAwakeService } from './power/keep-awake-service.js';
 import { ErrorStore } from '@idx/protocol/log-file';
 import { FRECENCY } from '@idx/protocol/config-frecency';
-import { ACCOUNT_KIND_INFO, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
+import { ACCOUNT_KIND_INFO, AGENT_UPDATES, ENV_FAKE_DRIVER, AGENT_CHOICE_LABEL, AGENT_PRESENCE, agentSwitchedOff, ANTIGRAVITY, APPROVALS, CODEX_CLI, COMPOSER, QUIET_FILES, CLI_BRIDGE, CHAT_MEMORY, CHAT_PROCESSES, CONTEXT_CHANGES, CONTEXT_INTEL, CONTEXT_REVIEW, GROK_CLI, HEALTH, LABS, LESSONS, LIMIT_CARD, OBSERVABILITY, REAL_SMOKE, TURN, UNITS, USAGE_BAR, USAGE_LEDGER, USAGE_SAMPLES, type LabFeature } from '@idx/protocol/config';
 import { TIME_LEDGER } from '@idx/protocol/config-time-ledger';
 import { describeError } from '@idx/protocol/observability';
 import { dirname, join } from 'node:path';
@@ -607,6 +607,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     changed: (state) => deps.broadcast('agentUpdates.changed', { state }),
     busy: () => new Set(snoozeStore.listSessions({}).filter((x) => x.status === 'working').map((x) => x.kind)),
     off: agentOff, // Ticket 1387: no update check for a switched-off agent
+    backupDir: join(paths.root, AGENT_UPDATES.major.backupFolder), // IDX-1706
   }) : undefined;
   const rules = new RulesService({ db: deps.db, now: deps.now, settings });
   const intel = new IntelService({ paths: deps.paths, now: deps.now, log: deps.log, settings, projects });

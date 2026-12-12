@@ -14,6 +14,7 @@ import { TerminalView } from '../terminal/TerminalView';
 import type { TerminalRegistry } from '../terminal/terminal-registry';
 import { StartFailure } from './StartFailure';
 import { StartFailureView } from './StartFailureView';
+import { resetCentre, setCentre } from '../shell/updateCentreState';
 import { clearStartFailure, markWorking, noteStartFailure, recoverDraft, useFailedStarts } from './failedStarts';
 
 vi.mock('shiki', () => ({ createCssVariablesTheme: () => ({}), codeToHtml: async (c: string) => `<pre>${c}</pre>` }));
@@ -60,6 +61,33 @@ describe('ticket 531: the shared failure screen, one exit at a time', () => {
     mount('Cursor did not answer within 15 seconds, so IDX stopped it.', { surface: 'chat' });
     expect(screen.getByTestId('start-failure')).toHaveAttribute('data-kind', 'hung');
     expect(screen.getByTestId('start-failure-reason')).toHaveTextContent('did not answer within 15 seconds');
+  });
+
+  // IDX-1706: OpenCode 1.19.6 failed every call with "EPROTO: The TLS handshake failed" on the owner's network; 2.5.1 fixed it.
+  describe('IDX-1706: a network or TLS error', () => {
+    const EPROTO = 'EPROTO: The TLS handshake failed. Does the server speak TLS on this port?';
+    const oc = makeProfile({ id: 'oc', label: 'OpenCode', provider: 'opencode', kind: 'opencode-default' });
+    const ocState = { ...state, profiles: [...profiles, oc], sessions: { ...state.sessions, bad: { ...failed, profileId: 'oc', kind: 'opencode' as never } } };
+    const agentsState = (rows: never[]) => ({ rows, running: false, done: 0, total: 0, current: null, checkedAt: 1 });
+    afterEach(() => resetCentre());
+    it('classifies it', () => { expect(classifyStartFailure(EPROTO)).toBe('network'); expect(classifyStartFailure('read ECONNRESET')).toBe('network'); });
+    it('says it plainly, offers Update <CLI> when a newer one is known, and keeps the raw error under Details', async () => {
+      const row = { id: 'opencode', name: 'OpenCode', installed: '1.19.6', available: '2.5.1', mode: 'auto', status: 'ready', command: 'opencode upgrade --major', major: true } as never;
+      setCentre({ agents: agentsState([row]), agentsLoaded: true });
+      const client = createFakeHost({ 'agentUpdates.run': () => agentsState([row]) });
+      renderWithIdx(<StartFailure sessionId="bad" message={EPROTO} surface="chat" onRetry={vi.fn()} />, { client, state: ocState });
+      expect(screen.getByTestId('start-failure-reason')).toHaveTextContent("OpenCode couldn't connect. Check your network, or update OpenCode.");
+      expect(screen.getByTestId('start-failure-message')).toHaveTextContent('EPROTO');
+      expect(screen.getByTestId('start-failure-update-versions')).toHaveTextContent('1.19.6 → 2.5.1');
+      fireEvent.click(screen.getByRole('button', { name: 'Update OpenCode' }));
+      await waitFor(() => expect(client.calls.filter((c) => c.method === 'agentUpdates.run')).toEqual([{ method: 'agentUpdates.run', params: { ids: ['opencode'] } }]));
+    });
+    it('offers no Update when no newer version is known', () => {
+      setCentre({ agents: agentsState([]), agentsLoaded: true });
+      renderWithIdx(<StartFailure sessionId="bad" message={EPROTO} surface="chat" onRetry={vi.fn()} />, { client: createFakeHost({}), state: ocState });
+      expect(screen.getByTestId('start-failure-reason')).toHaveTextContent("couldn't connect");
+      expect(screen.queryByRole('button', { name: /^Update / })).toBeNull();
+    });
   });
 
   it('exits come in the fixed order: Retry, Switch, Choose another agent, Back, Copy details (Fix only when a fix exists)', () => {

@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, readFile, realpath } from 'node:fs/promises';
+import { access, chmod, copyFile, mkdir, readdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AGENT_UPDATES, CLAUDE_CLI, CODEX_CLI, ENV_CLAUDE_PATH, GEMINI_CLI, GROK_CLI, OPENCODE_CLI, UPDATE_CENTRE, type UpdatableAgentId } from '@idx/protocol/config';
@@ -41,6 +41,30 @@ const realFetchText = async (url: string): Promise<string | undefined> => {
   } catch { return undefined; }
 };
 
+/** IDX-1706: the few file operations a backup and an Undo need (a fake in tests; the real one is below). */
+export interface BackupFs {
+  mkdir(dir: string): Promise<void>;
+  copy(from: string, to: string): Promise<void>;
+  write(path: string, text: string): Promise<void>;
+  read(path: string): Promise<string | undefined>;
+  exists(path: string): Promise<boolean>;
+  list(dir: string): Promise<string[]>;
+  /** Put a copy in place of a program: written beside it, then renamed over it, then made runnable. */
+  restore(from: string, to: string): Promise<void>;
+}
+export const realBackupFs: BackupFs = {
+  mkdir: async (d) => { await mkdir(d, { recursive: true }); },
+  copy: (a, b) => copyFile(a, b),
+  write: (p, t) => writeFile(p, t, 'utf8'),
+  read: async (p) => { try { return await readFile(p, 'utf8'); } catch { return undefined; } },
+  exists: async (p) => { try { await access(p); return true; } catch { return false; } },
+  list: async (d) => { try { return await readdir(d); } catch { return []; } },
+  restore: async (from, to) => { const tmp = `${to}.idx-restore`; await copyFile(from, tmp); await chmod(tmp, 0o755); await rename(tmp, to); },
+};
+
+/** What a major upgrade saved before it ran (`manifest.json` in its backup folder). */
+interface BackupManifest { agent: string; at: number; version: string; target: string; binary: string; configs: { from: string; copy: string }[] }
+
 export type InstallMethod = 'npm' | 'brew' | 'own' | 'system';
 
 /** How an agent was installed, read from where its file really lives. */
@@ -65,7 +89,7 @@ export function compareVersions(a: string, b: string): number {
 const major = (v: string): number => Number(/^v?(\d+)/.exec(v)?.[1] ?? 0);
 
 /** What to do for one agent that is behind. */
-export type Plan = { kind: 'run'; file: string; args: string[]; command: string } | { kind: 'show'; command: string; why: string };
+export type Plan = { kind: 'run'; file: string; args: string[]; command: string; /** IDX-1706: a new major version: copy the program and the settings aside first, offer Undo after. */ major?: true } | { kind: 'show'; command: string; why: string };
 
 interface Found { path: string; realPath: string; method: InstallMethod; installed: string }
 interface Latest { version: string | undefined }
@@ -118,8 +142,8 @@ const SPECS: Spec[] = [
     id: 'opencode',
     cli: { binaryName: OPENCODE_CLI.binaryNames[0]!, envPath: OPENCODE_CLI.envPath, candidateDirs: OPENCODE_CLI.candidateDirs },
     latest: async (d) => ({ version: await d.npmVersion(AGENT_UPDATES.sources.opencode.npm) }),
-    // `opencode upgrade` picks the install method itself; a new major version replaces the old one, so that is left to the person.
-    plan: (d, f, latest) => major(latest) > major(f.installed) ? show(AGENT_UPDATES.commands.opencodeMajor, AGENT_UPDATES.why.bigJump) : own(f, ['upgrade'], AGENT_UPDATES.commands.opencode),
+    // `opencode upgrade` picks the install method itself; a new major version needs `--major` and is run with a backup and Undo (IDX-1706).
+    plan: (d, f, latest) => major(latest) > major(f.installed) ? { ...own(f, ['upgrade', '--major'], AGENT_UPDATES.commands.opencodeMajor), major: true } : own(f, ['upgrade'], AGENT_UPDATES.commands.opencode),
   },
   {
     id: 'grok',
@@ -144,6 +168,9 @@ export interface AgentUpdatesDeps {
   busy?: (() => ReadonlySet<string>) | undefined;
   /** Ticket 1387: an agent the person switched off is never checked for updates. */
   off?: ((id: string) => boolean) | undefined;
+  /** IDX-1706: where the copies made before a major upgrade are kept (never deleted by the app). */
+  backupDir?: string | undefined;
+  files?: BackupFs | undefined;
   home?: string | undefined;
   env?: Readonly<Record<string, string | undefined>> | undefined;
   platform?: string | undefined;
@@ -306,6 +333,7 @@ export class AgentUpdatesService {
     // An install in a folder the person cannot write to would need a password: show the command instead of trying.
     if (plan.kind === 'run' && !(await this.env.writable(dirname(found.realPath)))) plan = show(plan.command, AGENT_UPDATES.why.needsPassword);
     const base = { id: spec.id, name, installed: found.installed, available: latest };
+    if (plan.kind === 'run' && plan.major) return { ...base, mode: 'auto', status: 'ready', command: plan.command, major: true };
     if (plan.kind === 'show') return { ...base, mode: 'manual', status: 'ready', command: plan.command, why: plan.why };
     return { ...base, mode: 'auto', status: 'ready', command: plan.command };
   }
@@ -343,6 +371,10 @@ export class AgentUpdatesService {
     if (plan.kind !== 'run') { row.status = 'failed'; row.error = plan.why; return; }
     if (spec.replacesInPlace?.(found) && this.deps.busy?.().has(spec.id)) { row.status = 'blocked'; row.error = AGENT_UPDATES.why.chatWorking; return; }
     row.status = 'updating'; this.current = row.name; this.emit();
+    if (plan.major) {
+      // IDX-1706: the old program and its settings are copied aside first; if that fails nothing is changed.
+      try { await this.backUp(spec.id, found); row.undoable = true; } catch (err) { this.deps.log('agent backup failed', err); return this.fail(row, AGENT_UPDATES.major.backupFailed); }
+    }
     const r = await this.runner(plan.file, plan.args, AGENT_UPDATES.runTimeoutMs);
     if (r.code !== 0) return this.fail(row, r.timedOut ? AGENT_UPDATES.failed.timedOut : r.code === null && r.error ? AGENT_UPDATES.failed.notStarted : lastLine(r.stderr) ?? lastLine(r.stdout) ?? AGENT_UPDATES.failed.generic);
     // Proof, not a claim: read the version again.
@@ -353,6 +385,61 @@ export class AgentUpdatesService {
     this.latestCache.delete(spec.id);
     this.setFound(spec.id, { ...found, installed: now });
     this.record('updated', row.id, found.installed, now, UPDATE_CENTRE.log.updated(row.name, found.installed, now));
+  }
+
+  private get files(): BackupFs { return this.deps.files ?? realBackupFs; }
+  private backupRoot(id: string): string { return join(this.deps.backupDir ?? join(this.home, '.idx-agent-backups'), id); }
+
+  /** Copy the program (and the agent's settings files, when it has any) into a new folder. Kept for good. */
+  private async backUp(id: string, found: Found): Promise<void> {
+    const at = this.deps.now();
+    const dir = join(this.backupRoot(id), String(at));
+    await this.files.mkdir(dir);
+    const binary = join(dir, 'program');
+    await this.files.copy(found.realPath, binary);
+    const configs: BackupManifest['configs'] = [];
+    for (const rel of AGENT_UPDATES.major.configFiles[id] ?? []) {
+      const from = join(this.home, rel);
+      if (!(await this.files.exists(from))) continue;
+      const copy = join(dir, `config-${configs.length}-${rel.split('/').pop()}`);
+      await this.files.copy(from, copy);
+      configs.push({ from, copy });
+    }
+    const manifest: BackupManifest = { agent: id, at, version: found.installed, target: found.realPath, binary, configs };
+    await this.files.write(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2));
+  }
+
+  private async latestBackup(id: string): Promise<BackupManifest | undefined> {
+    const root = this.backupRoot(id);
+    const names = (await this.files.list(root)).filter((n) => /^\d+$/.test(n)).sort((a, b) => Number(b) - Number(a));
+    for (const n of names) {
+      const text = await this.files.read(join(root, n, 'manifest.json'));
+      if (!text) continue;
+      try { return JSON.parse(text) as BackupManifest; } catch { continue; }
+    }
+    return undefined;
+  }
+
+  /** IDX-1706: put the copied program back, then read its version to prove it. The copies stay where they are. */
+  async undo(id: string): Promise<AgentUpdatesState> {
+    if (this.running) return this.state();
+    const row = this.rows.find((r) => r.id === id);
+    const name = row?.name ?? AGENT_UPDATES.names[id as UpdatableAgentId] ?? id;
+    const fail = (why: string): AgentUpdatesState => { if (row) { row.status = 'failed'; row.error = AGENT_UPDATES.major.undoFailed(why); } this.emit(); return this.state(); };
+    const m = await this.latestBackup(id);
+    if (!m || !(await this.files.exists(m.binary))) return fail(AGENT_UPDATES.major.noBackup);
+    try { await this.files.restore(m.binary, m.target); } catch (err) { this.deps.log('agent undo failed', err); return fail(lastLine(err instanceof Error ? err.message : String(err)) ?? AGENT_UPDATES.failed.generic); }
+    const found = this.found.get(id);
+    const v = await this.runner(found?.path ?? m.target, ['--version'], AGENT_UPDATES.versionTimeoutMs);
+    const now = v.code === 0 ? parseVersion(v.stdout) : undefined;
+    if (!now) return fail(AGENT_UPDATES.failed.notStarted);
+    if (found) this.setFound(id, { ...found, installed: now });
+    this.latestCache.delete(id);
+    this.record('updated', id, row?.installed ?? null, now, AGENT_UPDATES.major.undone(name, now));
+    this.checkedAt = null;
+    await this.check();
+    this.emit();
+    return this.state();
   }
 
   private fail(row: RowState, why: string): void {

@@ -1,4 +1,4 @@
-import { PRODUCT_NAME, UPDATE_CENTRE } from '#config';
+import { AGENT_UPDATES, PRODUCT_NAME, UPDATE_CENTRE } from '#config';
 import { BRAND_ICON_IDS, type BrandIconId } from '@idx/protocol/brand-icons';
 import { Check as Tick, Download, X } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent } from 'react';
@@ -72,7 +72,8 @@ function Lead({ item, ticked, onTick, running }: { item: UpdateItem; ticked: boo
   return <Check checked={ticked} onChange={onTick} aria-label={P.pick(item.name)} data-update-focus="" />;
 }
 
-function Right({ item, onRetry }: { item: UpdateItem; onRetry: () => void }) {
+function Right({ item, onRetry, onUndo }: { item: UpdateItem; onRetry: () => void; onUndo: () => void }) {
+  if (item.state === 'updated' && item.undoable) return <Button size="sm" variant="quiet" onClick={onUndo} data-update-focus="" data-testid="update-centre-undo">{AGENT_UPDATES.major.undo}</Button>;
   if (item.state === 'failed') {
     return (
       <Tooltip bare label={item.error ?? ''}>
@@ -140,8 +141,11 @@ export function UpdatePopover({ view, anchor, open }: { view: CentreView; anchor
                 <span className="grid size-control-xs shrink-0 place-items-center"><Lead item={item} ticked={!s.unticked.includes(item.id)} onTick={() => toggleTick(item.id)} running={running} /></span>
                 <span className="grid size-icon shrink-0 place-items-center"><Mark item={item} /></span>
                 <Tooltip bare label={item.name}><span className="min-w-0 flex-1 truncate type-ui text-foreground">{item.name}</span></Tooltip>
-                <span className="shrink-0"><Right item={item} onRetry={() => (item.kind === 'app' ? retryApp() : void startUpdate(client, [item.id], false))} /></span>
+                <span className="shrink-0"><Right item={item} onRetry={() => (item.kind === 'app' ? retryApp() : void startUpdate(client, [item.id], false))} onUndo={() => void client.call('agentUpdates.undo', { id: item.id }).then((agents) => setCentre({ agents, agentsLoaded: true })).catch(() => undefined)} /></span>
               </div>
+              {item.major && item.state !== 'updated' ? (
+                <p className="pb-1 pl-14 type-meta text-muted-foreground" data-testid="update-centre-major" title={AGENT_UPDATES.major.hint}><span className="text-foreground">{AGENT_UPDATES.major.badge}</span>. {AGENT_UPDATES.major.hint}</p>
+              ) : null}
               {item.kind === 'app' && item.state === 'failed' && item.error ? (
                 <p className="pb-1 pl-14 type-meta text-foreground" data-testid="update-centre-app-reason">{item.error}</p>
               ) : null}
