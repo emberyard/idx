@@ -1,3 +1,4 @@
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { LAYOUT, PANES } from '#config';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -223,9 +224,9 @@ describe('composer: the model chip keeps its name on a compact slab', () => {
     const toolbar = screen.getByRole('group', { name: 'Message options' });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth - 1);
     expect(toolbar).toHaveAttribute('data-compact', 'true');
-    const model = screen.getByRole('button', { name: /^Model:/ });
-    expect(model.querySelector('[data-model-name]')).not.toBeNull();
-    expect(model.querySelector('[data-model-name]')!.textContent).not.toBe('');
+    // ticket 1707: a narrow box merges the four picker words into one chip; it leads with the model's name.
+    const merged = document.querySelector('[data-picker="all"][data-merged]') as HTMLElement;
+    expect(merged.querySelector('[data-picker-label]')!.textContent).not.toBe('');
     // The mode chip keeps its label: it is the safety-relevant one.
     expect(screen.getByRole('button', { name: /^Mode:/ })).toHaveTextContent(/\w/);
   });
@@ -233,6 +234,7 @@ describe('composer: the model chip keeps its name on a compact slab', () => {
     renderWithIdx(<Composer />, { state: { ...chat, activeSessionByProject: {}, draft: { model: null, mode: 'ask' as const, profileId: 'personal' } } });
     ro.resizeAll(LAYOUT.composerCompactMaxWidth);
     expect(screen.getByRole('group', { name: 'Message options' })).not.toHaveAttribute('data-compact');
+    ro.resizeAll(COMPOSER_PICKERS.mergeMaxPx + 1); // ticket 1707: wide enough for the four words
     expect(screen.getByRole('button', { name: /^Model:/ }).querySelector('[data-model-name]')).not.toBeNull();
   });
 });

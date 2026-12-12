@@ -1,5 +1,5 @@
 import { act, screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMIT_CONTINUE_COPY, MODEL_SWITCHER } from '#config';
 import type { AccountUsage, Message, ModelInfo } from '../../host/rpc';
 import { makeMessage, makeProfile, makeProject, makeSession, textPart } from '../../test/fixtures';
@@ -69,10 +69,10 @@ describe('C: a row never shows room the limit bar denies', () => {
     } as never;
     const models: ModelInfo[] = [{ value: 'opus', displayName: 'Opus', description: '' } as ModelInfo];
     const { user } = renderWithIdx(<Composer />, { client: createFakeHost({ 'account.models': () => ({ models, source: 'cli' }), 'session.models': () => models } as never), state });
-    // ticket 1573: the account control (left of the model chip) shows the limit state in the one limit colour; its menu marks the account in use.
+    // ticket 1707: the limit state is a figure in the folder row above the box, in the one limit colour; the Account word's menu marks the account in use.
     const chip = await screen.findByRole('button', { name: /^Account: Personal/ });
-    expect(chip).toHaveAttribute('data-reached');
-    expect(chip.querySelector('[data-account-figure]')!.className).toContain('text-danger-text');
+    await vi.waitFor(() => expect(document.querySelector('[data-figure="plan"]')).toHaveAttribute('data-tone', 'reached'));
+    expect(document.querySelector('[data-figure="plan"]')!.className).toContain('text-danger-text');
     await user.click(chip);
     const menu = await screen.findByRole('radiogroup', { name: C.account.menuLabel });
     const mine = within(menu).getByRole('radio', { name: /^Personal/ });

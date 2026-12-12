@@ -135,12 +135,12 @@ describe('favourites and recent on top', () => {
     expect(within(tray).getAllByRole('option').filter((o) => /^Fam H/.test(o.textContent ?? ''))).toHaveLength(1); // listed once
   });
 
-  it('a new chat lists the agent in use first, then the others', async () => {
+  it('a new chat lists the agent in use, and only it (ticket 1707: the Harness picker holds the others)', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft('oc', 'orbit/orb-1') });
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     const tray = await screen.findByRole('dialog', { name: C.label });
-    await waitFor(() => expect(heads(tray).length).toBeGreaterThan(1));
-    expect(heads(tray)).toEqual(['OpenCode', 'Claude']);
+    await waitFor(() => expect(heads(tray).length).toBeGreaterThan(0));
+    expect(heads(tray)).toEqual(['OpenCode']);
   });
 });
 

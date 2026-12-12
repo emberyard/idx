@@ -48,21 +48,22 @@ const openAccounts = async (user: ReturnType<typeof renderWithIdx>['user']) => {
 };
 
 describe('ticket 1573 three accounts of one agent', () => {
-  it('the model chip names the model only; the account control names the account and what is left, once', async () => {
+  it('ticket 1707: the model word names the model only, the account word the account; what is left shows once, in the row above the box', async () => {
     renderWithIdx(<Composer />, { client: host(), state: started() });
     const chip = await screen.findByRole('button', { name: 'Model: Opus 5.5' });
     expect(chip.querySelector('[data-picker-account]')).toBeNull();
     expect(chip.querySelector('[data-picker-limit]')).toBeNull();
-    const acct = await screen.findByRole('button', { name: /^Account: Dubmate, 92% left/ });
-    expect(acct.querySelector('[data-account-figure]')?.textContent).toMatch(/^92% left/);
-    expect(document.querySelectorAll('[data-account-figure]')).toHaveLength(1);
+    const acct = await screen.findByRole('button', { name: 'Account: Dubmate' });
+    expect(acct.querySelector('[data-account-figure]')).toBeNull();
+    expect(document.querySelectorAll('[data-figure="plan"]')).toHaveLength(1);
+    expect(document.querySelector('[data-figure="plan"]')?.textContent).toMatch(/^92% left/);
   });
 
   it('the account menu groups by agent, higher plans first, with a bar that fills with what is USED and the words for what is left', async () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
     const menu = await openAccounts(user);
     const groups = within(menu).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-    expect(groups).toEqual(['Claude', 'Gemini']);
+    expect(groups).toEqual(['Claude']); // ticket 1707: other harnesses are the Harness picker's
     const claude = within(menu).getByRole('group', { name: 'Claude' });
     const rows = within(claude).getAllByRole('radio');
     expect(rows.map((r) => r.querySelector('[data-account-name]')?.textContent)).toEqual(['Dubmate', 'Second', 'Main']); // Max 20x, Max 5x, Pro
@@ -74,25 +75,27 @@ describe('ticket 1573 three accounts of one agent', () => {
   });
 
   it('an account with no plan figure says Not reported', async () => {
-    const { user } = renderWithIdx(<Composer />, { client: host(), state: draft() });
+    const gemDraft = { ...base, activeSessionByProject: { p1: null }, draft: { model: null, mode: 'ask' as const, profileId: 'gem' } } as never;
+    const { user } = renderWithIdx(<Composer />, { client: host(), state: gemDraft });
     const menu = await openAccounts(user);
     const gemRow = within(within(menu).getByRole('group', { name: 'Gemini' })).getByRole('radio');
     expect(gemRow.querySelector('[data-account-left]')?.textContent).toBe(LIMITS_TABLE.copy.notReported);
   });
 
-  it('the account control is hidden when the agent has one account', async () => {
+  it('ticket 1707: the account word shows even when the harness has one account (the same slots for every harness)', async () => {
     const one = { ...base, profiles: [dub, gem], activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'dub' }) } } as never;
     renderWithIdx(<Composer />, { client: host(), state: one });
     await screen.findByRole('button', { name: /^Model: / });
-    expect(screen.queryByRole('button', { name: /^Account: / })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Account: / })).toBeInTheDocument();
   });
 
-  it('with one account the model chip keeps the figure and no account tag (it still shows once)', async () => {
+  it('with one account the figure shows once, in the row above the box, never on a chip', async () => {
     const one = { ...base, profiles: [dub, gem], activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', model: 'opus', profileId: 'dub' }) } } as never;
     renderWithIdx(<Composer />, { client: host(), state: one });
     const chip = await screen.findByRole('button', { name: 'Model: Opus 5.5' });
-    expect(chip.querySelector('[data-picker-limit]')?.textContent).toMatch(/^92% left/);
-    expect(document.querySelectorAll('[data-account-figure], [data-picker-limit]')).toHaveLength(1);
+    expect(chip.querySelector('[data-picker-limit]')).toBeNull();
+    expect(document.querySelector('[data-figure="plan"]')?.textContent).toMatch(/^92% left/);
+    expect(document.querySelectorAll('[data-account-figure], [data-picker-limit]')).toHaveLength(0);
   });
 
   it('the model picker shows each model ONCE and has no account row', async () => {
@@ -123,10 +126,11 @@ describe('ticket 1573 three accounts of one agent', () => {
     expect(await screen.findByRole('button', { name: /^Account: Second/ })).toBeInTheDocument();
   });
 
-  it('a new chat can take an account of another agent from the account menu', async () => {
+  it('ticket 1707: a new chat takes another harness from the Harness picker', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draft() });
-    const menu = await openAccounts(user);
-    await user.click(within(menu).getByRole('radio', { name: /^Gemini/ }));
+    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+    const row = await screen.findByRole('radio', { name: /^Gemini/ });
+    await user.click(row);
     expect(store.getState().draft.profileId).toBe('gem');
   });
 
@@ -178,7 +182,7 @@ describe('ticket 1573 three accounts of one agent', () => {
     const { user } = renderWithIdx(<Composer />, { client: host(), state: st });
     const menu = await openAccounts(user);
     const groups = within(menu).getAllByRole('group');
-    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', 'Gemini', A.localGroup]);
+    expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Claude', A.localGroup]);
     const keyRow = within(within(menu).getByRole('group', { name: 'Claude' })).getByRole('radio', { name: /^Work key/ });
     expect(keyRow.querySelector('[data-account-left]')?.textContent).toBe(LIMITS_TABLE.copy.payPerUse);
     expect(keyRow.querySelector('[data-account-bar]')).toBeNull();

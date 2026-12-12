@@ -42,34 +42,38 @@ const startedState = () => ({
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
 describe('ticket 1697: the agent is a visible choice', () => {
-  it('the chip names the agent before the model', async () => {
+  it('ticket 1707: the harness is its own word before the model', async () => {
     renderWithIdx(<Composer />, { client: host(), state: draftState() });
+    const harness = await screen.findByRole('button', { name: 'Harness: Claude' });
     const chip = await screen.findByRole('button', { name: /^Model: / });
-    await waitFor(() => expect(chip.querySelector('[data-picker-cli]')?.textContent).toBe('Claude ·'));
+    expect(harness.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(chip.querySelector('[data-picker-label]')).not.toBeNull();
   });
 
-  it('a new chat has an Agent switch; clicking an agent moves the draft to it', async () => {
+  it('ticket 1707: a new chat picks its harness in the Harness picker; the draft moves and the Model picker lists that harness', async () => {
     const { user, store } = renderWithIdx(<Composer />, { client: host(), state: draftState() });
+    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+    const picker = await screen.findByRole('dialog', { name: 'Harness' });
+    expect(within(picker).getAllByRole('radio').filter((r) => r.hasAttribute('data-harness-row')).map((r) => r.getAttribute('data-harness-row'))).toEqual(['claude', 'gemini', 'grok']);
+    expect(picker.querySelector('[data-harness-row="claude"]')).toHaveAttribute('aria-checked', 'true');
+    await user.click(picker.querySelector('[data-harness-row="grok"]')!);
+    await waitFor(() => expect(store.getState().draft.profileId).toBe('gk'));
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
     const tray = await screen.findByRole('dialog', { name: C.label });
-    const sw = within(tray).getByTestId('agent-switch');
-    expect(within(sw).getAllByRole('button').map((b) => b.textContent)).toEqual(['Claude', 'Gemini', 'Grok']);
-    expect(within(sw).getByTestId('agent-switch-claude')).toHaveAttribute('aria-pressed', 'true');
-    await user.click(within(sw).getByTestId('agent-switch-grok'));
-    await waitFor(() => expect(store.getState().draft.profileId).toBe('gk'));
-    await waitFor(() => expect(within(tray).getByTestId('agent-switch-grok')).toHaveAttribute('aria-pressed', 'true'));
+    expect(within(tray).queryByTestId('agent-switch')).toBeNull();
     await waitFor(() => expect(within(tray).getAllByRole('option').map((o) => o.textContent).join('|')).toMatch(/Grok 5/));
   });
 
-  it('a started chat has no Agent switch, but offers Continue in another agent; a model there opens a draft with the brief and sends nothing', async () => {
+  it('a started chat: the Harness picker ends with Hand off; Continue in another harness opens the other harnesses; a model there opens a draft with the brief and sends nothing', async () => {
     const { user, store, client } = renderWithIdx(<Composer />, { client: host(), state: startedState() });
     const put: string[] = []; // the box takes the text at once, so it is read as it is put
     store.subscribe((st) => { if (st.composerPut) put.push(st.composerPut.text); });
     await user.click(await screen.findByRole('button', { name: /^Model: / }));
+    const own = await screen.findByRole('dialog', { name: C.label });
+    expect(within(own).queryByTestId('agent-switch')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: /^Harness: / }));
+    await user.click(await screen.findByTestId('hand-off-continue'));
     const tray = await screen.findByRole('dialog', { name: C.label });
-    expect(within(tray).queryByTestId('agent-switch')).toBeNull();
-    await user.click(await within(tray).findByTestId('continue-elsewhere'));
     const sw = within(tray).getByTestId('agent-switch');
     expect(within(sw).getAllByRole('button').filter((b) => b.hasAttribute('data-agent-option')).map((b) => b.textContent)).toEqual(['Gemini', 'Grok']);
     await user.click(within(sw).getByTestId('agent-switch-grok'));

@@ -15,6 +15,7 @@ import { Composer } from './Composer';
 import { CliPicker } from './Pickers';
 import { buildModelMenu, cursorAutoTarget } from './models';
 import { tipOf } from '../test/tooltip';
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 
 /** ticket 472: the CLI chip comes first (CLI, Model, Effort, Mode) on every surface, is fixed once a chat starts, and a billed Cursor model asks once per project. */
 const inc = (v: string) => ({ value: v, displayName: v, description: CURSOR_CLI.copy.includedBadge });
@@ -42,26 +43,23 @@ const order = () => Array.from(document.querySelectorAll<HTMLElement>('[data-pic
 beforeEach(() => usePrefs.setState(sanitizePrefs({ latestModelsFirst: false })));
 
 describe('ticket 472: agent chip first, named by the agent', () => {
-  it('v5: the message box row is the mode at the left and the one model chip (agent mark, model, effort) at the right; no sliders chip', async () => {
+  it('ticket 1707: the message box row is the mode at the left and the four picker words (harness, account, model, effort) at the right; no sliders chip', async () => {
     renderWithIdx(<Composer />, { client: host(CLAUDE), state: draftState('personal') as never });
     await waitFor(() => expect(document.querySelector('[data-picker=mode]')).not.toBeNull());
-    const visible = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    // ticket 1266: effort is part of the one model choice (named on the model chip, set in its tray), not a chip of its own.
     const shown = Array.from(document.querySelectorAll<HTMLElement>('[data-picker]')).filter((e) => !e.closest('[data-composer-palette]')).map((e) => e.dataset.picker);
-    expect(shown).toEqual(['mode', 'model']);
-    expect(visible.slice(0, 2)).toEqual(['mode', 'model']);
+    expect(shown).toEqual(['mode', 'harness', 'account', 'model', 'effort']);
     expect(document.querySelector('[data-composer-palette] [data-picker=profile]')).toBeNull();
     expect(document.querySelector('[data-composer-palette] [data-picker=effort]')).toBeNull();
   });
-  it('the Start card keeps the same order (agent, Model, Effort, Mode)', async () => {
+  it('ticket 1707: the terminal Start card has the same row as the message box', async () => {
     renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     await waitFor(() => expect(document.querySelector('[data-picker=effort]')).not.toBeNull());
-    expect(order()).toEqual(['profile', 'model', 'effort', 'mode']);
+    expect(order()).toEqual(['mode', 'harness', 'account', 'model', 'effort']);
   });
-  it('the Antigravity card leads with the agent chip', () => {
-    renderWithIdx(<AntigravityStart />, { state: draftState('agy') as never });
-    expect(order()).toEqual(['profile', 'mode']); // IDX-734: the Antigravity card has a Mode menu
-    expect(screen.getByRole('button', { name: 'Agent: Antigravity' })).toBeInTheDocument();
+  it('ticket 1707: the Antigravity card has the same row (IDX-734: its Mode menu included)', async () => {
+    renderWithIdx(<AntigravityStart />, { client: host(CLAUDE), state: draftState('agy') as never });
+    await waitFor(() => expect(order()).toEqual(['mode', 'harness', 'account', 'model', 'effort']));
+    expect(screen.getByRole('button', { name: 'Harness: Antigravity' })).toBeInTheDocument();
   });
   for (const [id, cli] of [['personal', 'claude'], ['gem', 'gemini'], ['agy', 'antigravity'], ['grok', 'grok'], ['cur', 'cursor']] as const) {
     it(`the chip reads "${AGENT_CHOICE_LABEL[cli]}" for ${cli}`, () => {
@@ -146,15 +144,14 @@ describe('ticket 472 / ticket 476: the Start card only offers agents that can st
   it('Claude, Antigravity, Grok and Cursor are pickable; Gemini says why it is chat view only and cannot be picked', async () => {
     const { user, store } = renderWithIdx(<TerminalDraftStart />, { client: host(CLAUDE), state: draftState('personal', { surface: 'terminal' }) as never });
     expect(TERMINAL_START_CLIS).toEqual({ claude: true, codex: false, antigravity: true, gemini: false, grok: true, cursor: true, kimi: false, opencode: false, dsh: false, acp: false });
-    await user.click(screen.getByRole('button', { name: /^Agent: / }));
-    const menu = screen.getByRole('menu', { name: CLI_CHIP.menuLabel });
-    const row = within(menu).getByRole('menuitemcheckbox', { name: /^Gemini/ });
-    expect(row).toHaveAttribute('aria-disabled', 'true');
-    expect(row).toHaveTextContent(CLI_CHIP.chatViewOnlyTag);
-    expect(row).not.toHaveAttribute('title');
-    expect(tipOf(row)).toContain('Gemini');
-    for (const name of ['Antigravity', 'Grok', 'Cursor']) expect(within(menu).getByRole('menuitemcheckbox', { name: new RegExp(`^${name}`) })).not.toHaveAttribute('aria-disabled');
-    await user.click(within(menu).getByRole('menuitemcheckbox', { name: /^Grok/ }));
+    // ticket 1707: the Harness picker; on a terminal draft a harness that cannot start there is dimmed with the reason.
+    await user.click(screen.getByRole('button', { name: /^Harness: / }));
+    const menu = await screen.findByRole('dialog', { name: 'Harness' });
+    const row = menu.querySelector<HTMLElement>('[data-harness-row="gemini"]')!;
+    expect(row).toBeDisabled();
+    expect(menu).toHaveTextContent(COMPOSER_PICKERS.copy.noTerminal('Gemini'));
+    for (const id of ['antigravity', 'grok', 'cursor']) expect(menu.querySelector(`[data-harness-row="${id}"]`)).not.toBeDisabled();
+    await user.click(menu.querySelector<HTMLElement>('[data-harness-row="grok"]')!);
     expect(store.getState().draft.profileId).toBe('grok');
     expect(store.getState().draft.surface).toBe('terminal'); // still the terminal Start card
     expect(screen.getByTestId('terminal-draft')).toHaveTextContent('Runs the Grok agent in a terminal');

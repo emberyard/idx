@@ -1,3 +1,4 @@
+import { COMPOSER_PICKERS } from '@idx/protocol/config-pickers';
 import { COMPOSER, PROJECTS_PAGE } from '#config';
 import { CHAT_SURFACE, branchChipText } from '@idx/protocol/config-chatstd';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -57,12 +58,13 @@ describe('design v5: the context strip attached above the message box', () => {
     expect(await screen.findByRole('menuitemcheckbox', { name: PROJECTS_PAGE.noProject })).toBeInTheDocument();
   });
 
-  it('ticket 1467: a started chat whose project the header names has no strip (it only repeated the crumb), the box keeps its place', async () => {
+  it('ticket 1707: a started chat whose project the header names keeps the strip (it carries the chat\'s figures), the box keeps its place', async () => {
     const client = createFakeHost({ 'branch.badges': () => ({ badges: [{ sessionId: 's1', branch: 'feat/upload-retry', worktree: false, dirty: false, ahead: null, behind: null, copy: false }] }) } as never);
     renderWithIdx(<Composer />, { client, state: draft({ sidebarOpen: true, view: 'chat', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1' }) } }) });
     await waitFor(() => expect(client.calls.some((c) => c.method === 'branch.badges')).toBe(true));
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    expect(screen.queryByRole('group', { name: COMPOSER.strip.label })).toBeNull();
+    expect(screen.getByRole('group', { name: COMPOSER.strip.label })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: COMPOSER_PICKERS.figures.label })).toBeInTheDocument();
     expect(document.querySelector('.composer-surface')).not.toBeNull();
   });
 

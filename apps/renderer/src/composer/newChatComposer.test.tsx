@@ -27,11 +27,11 @@ describe('IDX-1162: new chat and message box', () => {
     expect(within(strip).getByRole('button', { name: new RegExp(COMPOSER.strip.thisMac) })).toBeInTheDocument();
     expect(screen.queryByTestId('in-chip')).toBeNull();
   });
-  it('a started chat has no place chip in its option row; its strip names the project when the header does not', () => {
+  it('a started chat has no place chip in its option row; its strip names the project', () => {
     const named = renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, sidebarOpen: true, view: 'chat', activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
     expect(screen.queryByTestId('in-chip')).toBeNull();
-    // ticket 1467: the header's crumb names the project, so the strip would only repeat it.
-    expect(screen.queryByRole('group', { name: COMPOSER.strip.label })).toBeNull();
+    // ticket 1707: the strip stays on a started chat (it carries the figures), naming the project too.
+    expect(screen.getByRole('group', { name: COMPOSER.strip.label })).toBeInTheDocument();
     named.unmount();
     renderWithIdx(<Composer />, { client: createFakeHost({}), state: { ...base, sidebarOpen: false, activeSessionByProject: { p1: 's1' }, sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'gem' }) } } as never });
     expect(within(screen.getByRole('group', { name: COMPOSER.strip.label })).getByRole('button', { name: /Checkout app/ })).toBeInTheDocument();

@@ -8,12 +8,18 @@ import { copyText } from '../lib/clipboard';
 import { ProjectMenu, useDraftBranch } from '../newchat/InRow';
 import { useProjectCardsSync } from '../projects/cards';
 import { PlaceIcon } from '../shell/PlaceIcon';
-import { useHeaderCrumb } from '../shell/headerCrumb';
 import { useClient, useIdx } from '../store/context';
 import { homeTargetProject, isQuickChat, projectLabel } from '../store/selectors';
 import { Button, DropdownMenu, Truncate, toast } from '../ui';
 import type { MenuEntry } from '../ui/DropdownMenu';
 import { setPendingCopyChoice } from './copyChoiceMemory';
+import { FiguresMeter, StripFigures } from './pickers/Figures';
+
+/** ticket 1707: how the figures sit at the right of the row: with their words, short (numbers only), or merged into one meter (narrow). */
+export type FiguresFit = 'full' | 'short' | 'meter';
+function Figures({ sessionId, fit }: { sessionId: string | null; fit: FiguresFit }) {
+  return fit === 'meter' ? <FiguresMeter sessionId={sessionId} /> : <StripFigures sessionId={sessionId} short={fit === 'short'} />;
+}
 
 /** One item of the strip: a quiet button (it opens its chooser), the icon and the words. */
 const item = 'min-w-0 max-w-full gap-2 px-1.5 text-muted-foreground transition-quick hover:text-foreground aria-expanded:text-foreground focus-ring';
@@ -23,10 +29,10 @@ const item = 'min-w-0 max-w-full gap-2 px-1.5 text-muted-foreground transition-q
  * project only). It replaces the "project · branch" text that sat in the bottom row. On a new chat each item opens its chooser (the project chooser,
  * where it runs, the branch); a started chat keeps its project and says so, and its branch menu copies the name.
  */
-export function ContextStrip({ sessionId }: { sessionId: string | null }) {
+export function ContextStrip({ sessionId, figures = 'full' }: { sessionId: string | null; figures?: FiguresFit }) {
   // The branch chip reads the project card. The sidebar is not always mounted, so the strip asks for the card itself.
   useProjectCardsSync();
-  return sessionId ? <StartedStrip sessionId={sessionId} /> : <DraftStrip />;
+  return sessionId ? <StartedStrip sessionId={sessionId} figures={figures} /> : <DraftStrip figures={figures} />;
 }
 
 function Shell({ children, chat = false }: { children: ReactNode; chat?: boolean }) {
@@ -39,7 +45,7 @@ function Shell({ children, chat = false }: { children: ReactNode; chat?: boolean
   );
 }
 
-function DraftStrip() {
+function DraftStrip({ figures }: { figures: FiguresFit }) {
   const client = useClient();
   const projects = useIdx((s) => s.projects);
   const target = useIdx((s) => homeTargetProject(s));
@@ -88,11 +94,12 @@ function DraftStrip() {
           <Button variant="ghost" size="sm" look="text" {...p} data-strip="branch" aria-label={`${COMPOSER.strip.branch}: ${chip}`} className={`${item} shrink-0`}><GitBranch aria-hidden className="size-icon-sm shrink-0" /><Truncate text={chip} /></Button>
         )} />
       ) : null}
+      <Figures sessionId={null} fit={figures} />
     </Shell>
   );
 }
 
-function StartedStrip({ sessionId }: { sessionId: string }) {
+function StartedStrip({ sessionId, figures }: { sessionId: string; figures: FiguresFit }) {
   const client = useClient();
   const project = useIdx((s) => {
     const id = s.sessions[sessionId]?.projectId;
@@ -100,14 +107,11 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
   });
   const badge = useBranchBadge(sessionId);
   const card = useIdx((st) => (project ? st.projectCards[project.id] : undefined));
-  const crumb = useHeaderCrumb();
-  if (!project) return null;
+  // ticket 1707: the row shows on a started chat too: it carries the chat's figures. A chat with no project shows the figures alone.
+  if (!project) return <Shell chat><Figures sessionId={sessionId} fit={figures} /></Shell>;
   const place = isQuickChat(project) ? PROJECTS_PAGE.noProject : projectLabel(project);
   const branchName = badge?.branch ?? null;
   const ownCopy = branchName ? isOwnCopyBranch({ copy: badge?.copy ?? false, branch: branchName }) : false;
-  // The header already names this chat's project (its crumb opens the project switcher) and a started chat cannot move, so the strip
-  // would only repeat it. The branch name is in the chat's ⋯ menu. A chat on its own copy keeps the strip: Bring in lives in its branch menu.
-  if (crumb?.id === project.id && !ownCopy) return null;
   const projectBranch = card?.git && card.branch ? shortBranch(card.branch) : null;
   const visible = ownCopy ? projectBranch : (branchName && !ownCopy ? shortBranch(branchName) : projectBranch);
   const showBranch = card?.git === true && visible !== null;
@@ -152,6 +156,7 @@ function StartedStrip({ sessionId }: { sessionId: string }) {
           </Button>
         )} />
       ) : null}
+      <Figures sessionId={sessionId} fit={figures} />
     </Shell>
   );
 }
