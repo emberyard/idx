@@ -5455,7 +5455,7 @@ export class SessionService {
     const chatLeaf = o.chatLeaf ?? was?.chatLeaf;
     const marker: Message = {
       id: markerId, sessionId: id, role: 'system', ts: this.store.getMessage(markerId)?.ts ?? o.now,
-      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
+      parts: [{ type: 'synced', source: o.source ?? 'terminal', count: (was?.count ?? 0) + o.count, ...(was?.restart || this.restart?.noteRecent(id) ? { restart: true } : {}), ...(o.note ? { note: o.note } : {}), ...(fork ? { fork: true } : {}), ...(chatLeaf ? { chatLeaf } : {}) }],
     };
     this.emit(id, { type: 'message', message: this.store.upsertMessage(marker) });
     const followed = this.get(id).handoff ? this.followSet(id) : undefined;
