@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { preload } from '../host/preload';
 import { useRewind } from '../rewind/rewindStore';
 import { useActions, useClient, useIdxStore } from '../store/context';
-import { popOutSpecOf } from '../store/selectors';
+import { popOutSpecOf, selectActiveSessionId } from '../store/selectors';
 import { useSessionActions } from '../store/sessionActions';
 import type { ChatActionOps } from './chatActions';
 import { useOpenInTerminalConfirm } from './OpenInTerminalConfirm';
@@ -11,6 +11,7 @@ import { lastAnswerMarkdown } from './transcriptMarkdown';
 import { useStopChat } from './stopChat';
 import { usePutAwayOps } from '../store/putAway';
 import { startFork, useForkTo } from './ForkToCli';
+import { switcherScope, useSwitcher } from '../composer/switcher/ModelSwitcher';
 import { errorMessage } from '../lib/useAsync';
 import { SMART_TITLES } from '@idx/protocol/config';
 import { toast } from '../ui';
@@ -45,6 +46,15 @@ export function useChatActionOps(handoff: Pick<ReturnType<typeof useOpenInTermin
       },
       // ticket 460 A3: Fork to another CLI opens its dialog (one per window).
       forkTo: () => useForkTo.getState().open(sessionId),
+      // ticket 1697: the model picker of this chat, opened on the other agents (the chat comes to the front first when it is not).
+      continueElsewhere: () => {
+        const s = session();
+        if (!s) return;
+        void (async () => {
+          if (selectActiveSessionId(store.getState()) !== sessionId) await actions.openChat(s.projectId, sessionId);
+          useSwitcher.getState().open(switcherScope(sessionId, s.projectId), 'search', null, true);
+        })();
+      },
       retry: (promptId) => void sa.retryPrompt(sessionId, promptId),
       rewind: () => useRewind.getState().open(sessionId),
       stop: () => void stopChat(sessionId),
