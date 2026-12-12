@@ -27,7 +27,7 @@ const P = COMPOSER_PICKERS;
 const K = P.copy;
 const MENU_MARGIN = 8;
 
-const wordClass = 'min-w-0 shrink gap-1.5 border-0 px-1 text-muted-foreground shadow-none hover:text-foreground aria-expanded:text-foreground';
+const wordClass = 'min-w-0 shrink gap-1.5 border-0 text-muted-foreground shadow-none hover:text-foreground aria-expanded:text-foreground';
 const Dot = () => <span aria-hidden className="shrink-0 text-subtle-foreground">{'·'}</span>;
 
 function Word({ id, label, value, open, onClick, anchor, children, dimmed = false, reason }: {
@@ -157,7 +157,7 @@ export const PickerWords = memo(function PickerWords({ scope, modelAnchor, merge
         <span hidden><SwitchChip scope={scope} anchorRef={hiddenModel} /></span>
         <Tooltip label={K.merged(summary)} className="min-w-0 shrink">
           <Button look="text" ref={modelAnchor} variant="ghost" size="sm" data-picker="all" data-slot="pickers" data-merged aria-label={K.merged(summary)} aria-haspopup="dialog" aria-expanded={which === 'all' || modelOpen}
-            onClick={() => toggle('all')} className={cn(wordClass, 'gap-2 rounded-full bg-overlay-hover px-2.5 text-foreground')}>
+            onClick={() => toggle('all')} className={cn(wordClass, 'gap-2 text-foreground')}>
             {mark}
             <span data-picker-label className="min-w-6 truncate font-medium whitespace-nowrap">{modelName}</span>
             <span className={cn('shrink-0 whitespace-nowrap', effort.dimmed ? 'text-subtle-foreground' : 'text-muted-foreground')}>{effort.word}</span>

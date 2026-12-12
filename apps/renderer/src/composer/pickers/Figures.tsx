@@ -14,7 +14,7 @@ import { useNow } from '../../lib/useNow';
 import { useIdx } from '../../store/context';
 import { EMPTY_MESSAGES } from '../../store/store';
 import { chatCli, isAntigravityAgent } from '../../store/profiles';
-import { LimitMeter, limitTextTone, Popover, Tooltip } from '../../ui';
+import { Button, LimitMeter, limitTextTone, Popover, Tooltip } from '../../ui';
 import { useLimitChip } from '../../usage/useLimitChip';
 import { ContextRing } from '../ContextRing';
 import { meterFigure, stripFigures, type Figure } from './figureModel';
@@ -101,11 +101,11 @@ export const FiguresMeter = memo(function FiguresMeter({ sessionId }: { sessionI
   return (
     <>
       <Tooltip label={summary}>
-        <button ref={anchor} type="button" data-figures-meter data-tone={head.tone} aria-haspopup="dialog" aria-expanded={open} aria-label={F.meterAria(summary)} onClick={() => setOpen((o) => !o)}
-          className={cn('ml-auto inline-flex h-control shrink-0 items-center gap-1.5 rounded-full px-2 type-meta tabular-nums hover:bg-overlay-hover focus-ring', toneText(head))}>
+        <Button look="text" ref={anchor} variant="ghost" size="sm" data-figures-meter data-tone={head.tone} aria-haspopup="dialog" aria-expanded={open} aria-label={F.meterAria(summary)} onClick={() => setOpen((o) => !o)}
+          className={cn('ml-auto shrink-0 gap-1.5 border-0 tabular-nums shadow-none', toneText(head))}>
           {head.used !== undefined ? <LimitMeter variant="ring" bar={limitBar({ percent: head.used, reached: head.tone === 'reached' })} label={head.hover} /> : null}
           {head.short}
-        </button>
+        </Button>
       </Tooltip>
       <Popover open={open} onOpenChange={setOpen} anchorRef={anchor} label={F.label} side="top" align="end" className="p-0">
         <dl data-figures-card className="grid grid-cols-[auto_auto] gap-x-6 gap-y-1.5 px-3 py-2.5 type-meta">
