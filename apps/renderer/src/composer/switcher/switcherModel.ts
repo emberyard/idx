@@ -479,7 +479,19 @@ export function limitShort(l: LimitState): { text: string; hot: boolean } {
  */
 export function compactRows(all: readonly PickRow[], menu: ModelMenu, inUse: (r: PickRow) => boolean, max = 6): PickRow[] {
   const latest = splitLatest(menu).latest.flatMap((m) => all.filter((r) => !r.auto && r.value === m.value));
-  const rows = latest.length > 0 ? latest : all.slice(0, max);
+  const base = latest.length > 0 ? latest : all.slice(0, max);
+  // Ticket 1699: every provider the list holds shows a few of its own models, so a provider the person set up (Venice under OpenCode) is not hidden behind "All N models".
+  const seen = new Set(base.map((r) => providerSplit(r)?.provider).filter((p): p is string => p !== undefined));
+  const taken = new Map<string, number>();
+  const extra = all.filter((r) => {
+    const p = r.auto || r.header ? undefined : providerSplit(r)?.provider;
+    if (p === undefined || seen.has(p)) return false;
+    const n = taken.get(p) ?? 0;
+    if (n >= MODEL_SWITCHER.compactPerProvider) return false;
+    taken.set(p, n + 1);
+    return true;
+  });
+  const rows = [...base, ...extra];
   const cur = all.find(inUse);
   return cur && !rows.includes(cur) ? [cur, ...rows] : rows;
 }

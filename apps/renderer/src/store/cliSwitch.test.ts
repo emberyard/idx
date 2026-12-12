@@ -180,7 +180,8 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
   });
   it('a CLI with no memory starts on its own default, and a vanished model falls back quietly', async () => {
     const { store, actions } = setup('auto', 'opus');
-    store.setState({ models: [{ value: 'sonnet', displayName: 'Sonnet' }] });
+    // ticket 1699: the list in the store is judged only for the account it belongs to.
+    store.setState({ models: [{ value: 'sonnet', displayName: 'Sonnet' }], modelsAccount: 'cur' });
     rememberModel('p1', 'gone-model', 'cursor');
     actions.setDraftProfile('cur');
     expect(store.getState().draft.model).toBeNull();

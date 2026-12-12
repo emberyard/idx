@@ -117,3 +117,35 @@ describe('IDX-78: the model picker reads the per-account model API', () => {
     await vi.waitFor(() => expect(client.calls.some((c) => c.method === 'session.models')).toBe(true));
   });
 });
+
+describe('ticket 1699: a remembered model is judged against its own account\'s list', () => {
+  const claude = makeProfile({ id: 'claude-1', label: 'Claude', provider: 'claude' });
+  const oc = makeProfile({ id: 'oc-1', label: 'OpenCode', provider: 'opencode', kind: 'opencode-default' });
+  const venice = 'venice/deepseek-v4-1-flash-1017-uncensored';
+  it('switching the draft to OpenCode keeps its Venice model while the store holds Claude\'s list', () => {
+    rememberModel('p1', venice, 'opencode');
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', windowProjectIds: ['p1'], profiles: [claude, oc],
+      models, modelsAccount: 'claude-1',
+      draft: { model: null, mode: 'ask', profileId: 'claude-1' }, boot: { status: 'ready', error: null },
+    });
+    const actions = createActions(createFakeHost({}), store);
+    actions.setDraftProfile('oc-1');
+    expect(store.getState().draft.model).toBe(venice);
+    expect(store.getState().draft.switchNote ?? '').not.toMatch(/not offered any more/);
+    actions.dispose();
+  });
+  it('a model really missing from the OpenCode list is still dropped, with the note', () => {
+    rememberModel('p1', venice, 'opencode');
+    const store = createIdxStore('w1', {
+      activeProjectId: 'p1', windowProjectIds: ['p1'], profiles: [claude, oc],
+      models: [{ value: 'opencode/big-pickle', displayName: 'Big Pickle' }], modelsAccount: 'oc-1',
+      draft: { model: null, mode: 'ask', profileId: 'claude-1' }, boot: { status: 'ready', error: null },
+    });
+    const actions = createActions(createFakeHost({}), store);
+    actions.setDraftProfile('oc-1');
+    expect(store.getState().draft.model).toBeNull();
+    expect(store.getState().draft.switchNote).toMatch(/not offered any more/);
+    actions.dispose();
+  });
+});
