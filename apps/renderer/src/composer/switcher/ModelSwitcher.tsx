@@ -787,7 +787,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
                   return (
                     <Button key={groupKey(g)} variant="quiet" size="sm" aria-pressed={on} data-agent-option={groupKey(g)} data-testid={`agent-switch-${groupKey(g)}`}
                       onClick={() => { if (handoff) { setHandoffKey(groupKey(g)); setQuery(''); search.current?.focus(); } else switchDraftAgent(g); }}
-                      className={cn('gap-1.5', on && 'bg-overlay-hover font-medium text-foreground')}>
+                      className={cn('gap-1.5', on && 'font-medium text-foreground')}>
                       {mark(g.agent, g.accounts[0]?.mark)}{g.name}
                     </Button>
                   );
