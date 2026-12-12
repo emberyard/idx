@@ -42,13 +42,14 @@ describe('Antigravity account env', () => {
     expect(env('x', 'antigravity-google').unset).toEqual(['AGY_ADC_AUTH']);
   });
 
-  it('ticket 830: terminal-only by default; only a business flag, ADC or the personal account\'s own chat switch opens the chat view', () => {
+  it('IDX-1705: chat view by default for an Antigravity account; a stored Off keeps the terminal; business and ADC always chat', () => {
     expect(isAntigravityAccount({ IDX_AGENT: 'antigravity' })).toBe(true);
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity' })).toBe(false);
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT: 'off' })).toBe(false);
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_ACCOUNT: 'business' })).toBe(true);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity' })).toBe(true);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT_OFF: 'off' })).toBe(false);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_ACCOUNT: 'business', IDX_AGY_PERSONAL_CHAT_OFF: 'off' })).toBe(true);
     expect(agyChatAllowed({ IDX_AGENT: 'antigravity', AGY_ADC_AUTH: 'true' })).toBe(true);
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT: 'on' })).toBe(true);
+    // A plain Gemini profile (not an Antigravity account) never gets agy by this default.
+    expect(agyChatAllowed({})).toBe(false);
   });
 
   it('is a consumer or Workspace Google account: both kinds are labels only, not metered, and never an API key', () => {
@@ -192,6 +193,7 @@ describe('Antigravity chats in the session service', () => {
     s = makeSessionEnv({ gemini: true });
     const a = await s.profiles.create('antigravity-google', 'Pro one');
     const b = await s.profiles.create('antigravity-google', 'Pro two');
+    await s.profiles.setEnv(a.id, 'IDX_AGY_PERSONAL_CHAT_OFF', 'off'); // IDX-1705: the chat view is the default; this is the terminal choice
     const chat = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
     expect(chat.title).toMatch(/· Antigravity \d\d:\d\d$/);
     expect(s.sessions.liveChats().find((c) => c.id === chat.id)?.busy).toBe('Antigravity is open in a terminal');
@@ -202,24 +204,24 @@ describe('Antigravity chats in the session service', () => {
 });
 
 describe('IDX-1230: the chat view switch', () => {
-  it('is off by default and per account: only an account that turned it on (or is business) opens in the chat view', () => {
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity' })).toBe(false);
+  it('IDX-1705: is on by default and per account: only a stored Off opens the terminal', () => {
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity' })).toBe(true);
     expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT: 'on' })).toBe(true);
-    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT: 'off' })).toBe(false);
+    expect(agyChatAllowed({ IDX_AGENT: 'antigravity', IDX_AGY_PERSONAL_CHAT_OFF: 'off' })).toBe(false);
   });
 
-  it('switch off: the chat is open in a terminal; switch on: it is a normal chat', async () => {
+  it('IDX-1705: a new Antigravity account opens in the chat view by default; a stored Off stays terminal', async () => {
     const s = makeSessionEnv({ gemini: true });
     try {
       const a = await s.profiles.create('antigravity-google', 'Pro one');
-      const off = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
-      expect(s.sessions.liveChats().find((c) => c.id === off.id)?.busy).toBe('Antigravity is open in a terminal');
-      await s.profiles.setEnv(a.id, 'IDX_AGY_PERSONAL_CHAT', 'on');
-      const on = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
+      const dflt = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
       // The chat really started (it is live) and is not the terminal one.
-      const live = s.sessions.liveChats().find((c) => c.id === on.id);
+      const live = s.sessions.liveChats().find((c) => c.id === dflt.id);
       expect(live).toBeDefined();
       expect(live?.busy).not.toBe('Antigravity is open in a terminal');
+      await s.profiles.setEnv(a.id, 'IDX_AGY_PERSONAL_CHAT_OFF', 'off');
+      const off = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
+      expect(s.sessions.liveChats().find((c) => c.id === off.id)?.busy).toBe('Antigravity is open in a terminal');
     } finally { s.cleanup(); }
   });
 
@@ -227,7 +229,6 @@ describe('IDX-1230: the chat view switch', () => {
     const s = makeSessionEnv({ gemini: true });
     try {
       const a = await s.profiles.create('antigravity-google', 'Pro one');
-      await s.profiles.setEnv(a.id, 'IDX_AGY_PERSONAL_CHAT', 'on');
       expect(s.sessions.waitingOnAccount(a.id)).toBe(false);
       const chat = await s.sessions.create({ projectId: s.projectId, profileId: a.id, kind: 'gemini', permissionMode: 'ask' });
       s.lastDriver().requestPermission({ id: 'p1', tool: 'Bash', input: { command: 'rm -rf build' } });

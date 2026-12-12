@@ -120,7 +120,7 @@ describe('IDX-471: which CLI a new chat starts on', () => {
   const gem = makeProfile({ id: 'gem', label: 'Gem', provider: 'gemini', kind: 'gemini-default' });
   const grok = makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' });
   const cursor = makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' });
-  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' });
+  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } });
   const all = [claude, gem, agy, grok, cursor];
 
   it('default is Last used: unchanged behaviour (the last account used wins)', () => {
@@ -159,7 +159,7 @@ describe('IDX-471: switching CLI in a blank chat (actions)', () => {
   const claude = makeProfile({ id: 'personal', label: 'Personal' });
   const grok = makeProfile({ id: 'grok', label: 'Grok', provider: 'grok', kind: 'grok-default' });
   const cursor = makeProfile({ id: 'cur', label: 'Cursor', provider: 'cursor', kind: 'cursor-default' });
-  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default' });
+  const agy = makeProfile({ id: 'agy', label: 'Agy', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } });
   const setup = (mode: PermissionModeId, model: string | null = null) => {
     const store = createIdxStore('w1', {
       activeProjectId: 'p1', windowProjectIds: ['p1'], profiles: [claude, agy, grok, cursor], boot: { status: 'ready', error: null },

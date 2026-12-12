@@ -147,7 +147,7 @@ describe('ticket 504: Chat settings', () => {
   });
 
   it('an Antigravity chat has no composer: the header carries the chip, and every CLI-owned setting says so', async () => {
-    const agy = makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' });
+    const agy = makeProfile({ id: 'agy', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default', env: { IDX_AGY_PERSONAL_CHAT_OFF: '••••' } });
     const { user } = renderWithIdx(<SessionHeader />, { client: host('gem'), state: { ...state('gem', 'started', MODELS.autoAlias), profiles: [agy], sessions: { s1: makeSession({ id: 's1', projectId: 'p1', kind: 'gemini', profileId: 'agy', providerSessionId: 'x' }) } } });
     await openFromHeader(user);
     expect(row('cli')).toHaveTextContent('Antigravity');

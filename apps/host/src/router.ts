@@ -492,7 +492,7 @@ export function registerCoreHandlers(
   server.handle('profile.list', () => { s.agentPresence?.refreshIfStale(); return s.profiles.listPublic(); });
   server.handle('profile.setEnv', (p) => {
     // Leaving the Antigravity chat view would end the live turn and cancel its waiting request: refuse until it is answered.
-    if (p.name === AGY_CHAT.personalChatEnv && p.value !== AGY_CHAT.personalChatValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
+    if (p.name === AGY_CHAT.personalChatOffEnv && p.value === AGY_CHAT.personalChatOffValue && s.sessions.waitingOnAccount(p.id)) throw new Error(AGY_CHAT.copy.switchOffWaiting);
     return s.profiles.setEnv(p.id, p.name, p.value);
   });
   server.handle('gemini.adoptShellKey', async (p) => {
