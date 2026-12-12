@@ -231,15 +231,15 @@ export function oneRowPerModel(rows: readonly PickRow[], groupOf: (r: PickRow) =
 }
 
 /**
- * Favourites across agents: the starred ids, each under the account in front for its agent (the chat's own account when it is that
- * agent's, else the agent's first account). A model id two agents share shows once per agent.
+ * Favourites of one CLI (ticket 1698): the starred ids of each group's own CLI, each under the account in front for it (the chat's own
+ * account when it is that agent's, else the agent's first account). Another CLI's stars never show here.
  */
-export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], pinned: readonly string[], currentAccountId: string | null): PickRow[] {
+export function favouriteRows(byAccount: ReadonlyMap<string, readonly PickRow[]>, groups: readonly AgentGroup[], starred: Readonly<Record<string, readonly string[]>>, currentAccountId: string | null): PickRow[] {
   const out: PickRow[] = [];
   for (const g of groups) {
     const acc = g.accounts.find((a) => a.id === currentAccountId) ?? g.accounts[0];
     if (!acc) continue;
-    for (const id of pinned) {
+    for (const id of starred[g.agent] ?? []) {
       const row = byAccount.get(acc.id)?.find((r) => r.value === id && !r.auto);
       if (row && !out.some((o) => o.key === row.key)) out.push(row);
     }

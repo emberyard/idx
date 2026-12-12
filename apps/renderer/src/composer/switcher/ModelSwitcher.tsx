@@ -33,6 +33,7 @@ import { tallyModelUse } from '../modelUse';
 import { useChatOptionsState } from '../ChatOptionsPickers';
 import { oneRowPerModel, autoResolvedValue, chipNameOf, compactRows, concreteModelLabel, limitShort, carryMode, effortShown, effortWord, favouriteRows, groupResults, providerRows, providerSplit, recentRows, isCurrentRow, menuFor, modelInfoOf, modesOf, moveHighlight, optionsFor, planSwitch, rowsOf, searchRows, sectionsOf, shortcutOf, tokensText, agentGroups, pickerProfiles, accountReaches, chatsForReach, type AgentGroup, type PickRow, type RowSection, type SwitchAccount, type SwitchPlan, } from './switcherModel';
 import { continueInAgent } from './carry';
+import { migratedStars, starsOf, toggleStar as toggleStarOf } from './stars';
 import { accountKey, agentKey, applyScope, hasQuota, isLocalRow, LOCAL_KEY, onlyThese, parseTypedScope, passes, QUOTA_KEY, scopeWords, toggleKey, type ScopeState } from './pickerScope';
 import { selectActiveSessionId } from '../../store/selectors';
 import { latestUsage } from '../../chat/usage';
@@ -292,7 +293,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
 
   const latestFirst = usePrefs((p) => p.latestModelsFirst);
   const sort = usePrefs((p) => p.modelListSort);
-  const pinned = usePrefs((p) => p.pinnedModels);
+  const starred = usePrefs((p) => p.starredModels);
+  const legacyStars = usePrefs((p) => p.pinnedModels);
   const recent = usePrefs((p) => p.recentModelIds);
   const sessions = useIdx((s) => s.sessions);
   const messages = useIdx((s) => s.messages);
@@ -319,6 +321,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     return list.find((a) => a.id === suggested?.id) ?? list.find((a) => a.id === currentId) ?? list.find((a) => !isLocalAccount(a.profile)) ?? list[0];
   };
   const groupOfAccount = (id: string | undefined): AgentGroup | undefined => groups.find((g) => g.accounts.some((a) => a.id === id));
+  /** Ticket 1698: a row is starred when its own CLI starred that model id. */
+  const isStarred = (r: PickRow): boolean => { const g = groupOfAccount(r.accountId); return g !== undefined && starsOf(starred, g.agent).includes(r.value); };
+  // The old flat star list moves once, each id to the CLI whose catalogue lists it; an id no catalogue lists yet stays in the old list.
+  useEffect(() => {
+    const m = migratedStars(legacyStars, starred, groups, rowsBy);
+    if (m) usePrefs.getState().update({ pinnedModels: m.legacy, starredModels: m.starred });
+  }, [legacyStars, starred, groups, rowsBy]);
   /** The account whose list the status lines, the custom-model button and the used-models note belong to: the suggested one, else the chat's own. */
   const railAccount: SwitchAccount | undefined = suggested ?? accounts.find((a) => a.id === currentId) ?? accounts[0];
   const rail = railAccount?.id ?? 'fav';
@@ -328,13 +337,13 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
   const scopeState: ScopeState = reveal ? { include: scopeQ.include, hidden: scopeQ.exclude } : { include: [...quick, ...scopeQ.include], hidden: [...hiddenPref, ...scopeQ.exclude] };
   const searchResult = useMemo(() => {
     if (!searching) return { shown: [], left: 0 };
-    const scoped = applyScope(searchRows(allRows, scopeQ.text, (x) => (pinned.includes(x.value) ? 2 : recent.includes(x.value) ? 1 : 0)), scopeState, accountOf);
+    const scoped = applyScope(searchRows(allRows, scopeQ.text, (x) => (isStarred(x) ? 2 : recent.includes(x.value) ? 1 : 0)), scopeState, accountOf);
     const shown = oneRowPerModel(scoped.shown, (x) => {
       const g = groupOfAccount(x.accountId);
       return g && g.accounts.length > 1 ? { group: groupKey(g), view: viewAccount(g)?.id ?? null } : null;
     });
     return { shown, left: scoped.left };
-  }, [searching, allRows, scopeQ, pinned, recent, include, hiddenPref, reveal, currentId, suggested]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searching, allRows, scopeQ, starred, recent, include, hiddenPref, reveal, currentId, suggested]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The agent groups the list draws: a new chat lists every agent; a started chat only its own (the CLI is fixed after the first send; search still reaches the others). */
   const agentViews = useMemo(() => {
     const out: { key: string; label: string; local: boolean; account: SwitchAccount; extra: SwitchAccount[]; mark: SwitchAccount }[] = [];
@@ -362,10 +371,12 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const keep = (r: PickRow) => passes(r, { include: [], hidden: hiddenPref }, accountOf);
     const listed = groups.filter((g) => agentViews.some((v) => v.key === groupKey(g) || (v.key === 'local' && shownAccounts(g).some((a) => isLocalAccount(a.profile)))));
     const taken = new Set<string>();
-    const starred = favouriteRows(rowsBy, listed, pinned, currentId).filter((r) => keep(r) && !taken.has(r.key) && (taken.add(r.key), true)).slice(0, MODEL_SWITCHER.starredAcross);
-    const lately = recentRows(rowsBy, listed, recent, currentId, new Set(starred.map((r) => r.key)), MODEL_SWITCHER.recentAcross + starred.length).filter(keep).slice(0, MODEL_SWITCHER.recentAcross);
-    return [...(starred.length > 0 ? [{ id: 'starred', label: C.starredHeading, rows: starred }] : []), ...(lately.length > 0 ? [{ id: 'recent', label: C.recentHeading, rows: lately }] : [])];
-  }, [searching, hiddenPref, rowsBy, groups, agentViews, pinned, recent, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
+    // ticket 1698: Starred is the stars of the CLI in use only (a draft: the one on the CLI chip).
+    const own = listed.filter((g) => g.accounts.some((a) => a.id === currentId));
+    const stars = favouriteRows(rowsBy, own, starred, currentId).filter((r) => keep(r) && !taken.has(r.key) && (taken.add(r.key), true)).slice(0, MODEL_SWITCHER.starredAcross);
+    const lately = recentRows(rowsBy, listed, recent, currentId, new Set(stars.map((r) => r.key)), MODEL_SWITCHER.recentAcross + stars.length).filter(keep).slice(0, MODEL_SWITCHER.recentAcross);
+    return [...(stars.length > 0 ? [{ id: 'starred', label: C.starredHeading, rows: stars }] : []), ...(lately.length > 0 ? [{ id: 'recent', label: C.recentHeading, rows: lately }] : [])];
+  }, [searching, hiddenPref, rowsBy, groups, agentViews, starred, recent, currentId]); // eslint-disable-line react-hooks/exhaustive-deps
   // a long agent list (OpenCode) is provider, then model: each provider is one line that opens in place; the one holding the model in use starts open.
   const [providerToggled, setProviderToggled] = useState<ReadonlyMap<string, boolean>>(() => new Map());
   const toggleProvider = (key: string, to: boolean) => setProviderToggled((m) => new Map(m).set(key, to));
@@ -396,10 +407,10 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
         (() => { const c = viewRows(accts[0]!).find((r) => isCur(r)); return c ? providerSplit(c)?.provider ?? null : null; })()) : null;
       if (long && expandedGroups.has(v.key)) { add(v.label, long, false); continue; }
       // A short or opened list is drawn whole, in the agent's own sections (Included / Billed, Latest / Older...), each under the agent's heading.
-      for (const a of accts) for (const sec of sectionsOf(a, menus.get(a.id)!, { latestFirst, stats, sort, pinned, recent })) add(priceGroups.includes(sec.label) ? `${v.label} \u00b7 ${sec.label}` : v.label, sec.rows, false);
+      for (const a of accts) for (const sec of sectionsOf(a, menus.get(a.id)!, { latestFirst, stats, sort, pinned: starsOf(starred, a.agent), recent })) add(priceGroups.includes(sec.label) ? `${v.label} \u00b7 ${sec.label}` : v.label, sec.rows, false);
     }
     return out;
-  }, [searching, searchResult, topSections, agentViews, rowsBy, menus, expandedGroups, providerToggled, current, resolved, latestFirst, stats, sort, pinned, recent]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searching, searchResult, topSections, agentViews, rowsBy, menus, expandedGroups, providerToggled, current, resolved, latestFirst, stats, sort, starred, recent]); // eslint-disable-line react-hooks/exhaustive-deps
   const shownSections = sections;
   const visible = useMemo(() => shownSections.flatMap((s) => s.rows), [shownSections]);
   /** The models of the list as drawn (provider lines are not models): ⌘1–⌘9 count these. */
@@ -484,9 +495,8 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     setCarry({ row, account: a, effort });
   };
   const toggleStar = (row: PickRow) => {
-    const cur = usePrefs.getState().pinnedModels;
-    const next = cur.includes(row.value) ? cur.filter((x) => x !== row.value) : [row.value, ...cur].slice(0, MODEL_MENU.copy.pinnedMax);
-    usePrefs.getState().update({ pinnedModels: next });
+    const agent = groupOfAccount(row.accountId)?.agent;
+    if (agent) toggleStarOf(agent, row.value);
   };
   // ⌘1–⌘9 pick the first nine rows as drawn; the app's project switch yields while the tray is open.
   const setSlot = useSwitcher((s) => s.setSlot);
@@ -576,7 +586,7 @@ function TrayBody({ scope, anchorRef, typed, takeText, focusComposer, askAccount
     const acct = accountOf(r.accountId);
     const flag = !across || !acct ? '' : plan(acct).kind === 'blocked' ? C.notReady : acct.limit.tone === 'limited' ? limitShort(acct.limit).text : '';
     const tags = [...tagsOf(r), ...(flag ? [flag] : [])];
-    const starred = !r.auto && pinned.includes(r.value);
+    const starred = !r.auto && isStarred(r);
     // Ticket 1388: inside an agent's own section the agent's name is the heading, so "OpenCode/Beam Free" reads "Beam Free"; the mixed top sections and search keep it.
     const ownSection = !searching && section !== undefined && section.id.startsWith('agent:');
     // under its provider line a model is named without the provider.

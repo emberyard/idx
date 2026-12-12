@@ -163,6 +163,7 @@ export const SETTING_HOMES: Readonly<Record<string, Home>> = {
   latestModelsFirst: adv('general', 'Terminals', 'Latest models first', 'Newest models lead the model menu.'),
   modelListSort: state('The model menu’s own sort, chosen in that menu.'),
   pinnedModels: state('Models pinned from the model menu.'),
+  starredModels: state('Models starred in the model menu, kept per agent.'),
   pickerInclude: state('Providers the model search shows only (its filter chips).'),
   pickerHidden: adv('profiles', 'Model picker', 'Show in model picker', 'Agents and accounts left out of the model picker.'),
   pickerOnlyModels: adv('profiles', 'Model picker', 'Only these models', 'Per account, the only models the picker lists.'),

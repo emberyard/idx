@@ -68,10 +68,10 @@ describe('rows, search, favourites, shortcuts', () => {
     expect([...grouped.map((s) => s.label)].sort()).toEqual(['Claude', 'Gemini']);
   });
 
-  it('favourites span agents, under the account in front for each agent', () => {
+  it('favourites are per CLI: each agent\'s own stars, under the account in front for it', () => {
     const groups = agentGroups([claude, gemini], {}, [], NOW, when);
-    const fav = favouriteRows(new Map([['c1', rc], ['g1', rg]]), groups, ['opus', 'gemini-2.5-pro'], 'c1');
-    expect(fav.map((r) => r.key)).toEqual(['c1:opus', 'g1:gemini-2.5-pro']);
+    const fav = favouriteRows(new Map([['c1', rc], ['g1', rg]]), groups, { claude: ['opus', 'gemini-2.5-pro'], gemini: ['gemini-2.5-pro', 'opus'] }, 'c1');
+    expect(fav.map((r) => r.key)).toEqual(['c1:opus', 'g1:gemini-2.5-pro']); // a model id starred under the other CLI never shows here
   });
 
   it('⌘1–⌘9 label only the first nine rows; arrows move and stop at the ends', () => {

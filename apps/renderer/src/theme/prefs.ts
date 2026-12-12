@@ -59,7 +59,9 @@ export interface Prefs {
   latestModelsFirst: boolean;
   /** Model menu order. */
   modelListSort: 'recent' | 'most' | 'az';
-  /** Starred model ids. */
+  /** Ticket 1698: starred model ids per CLI (agent id -> ids, newest first). A star belongs to its CLI. */
+  starredModels: Record<string, string[]>;
+  /** The old flat starred list: ids not yet placed under a CLI (they move once their catalogue is seen; never dropped). */
   pinnedModels: string[];
   /** Models picked in this app, newest first. Not a use count. */
   recentModelIds: string[];
@@ -284,7 +286,7 @@ function parseGrokPin(v: unknown): GrokPin | null {
 }
 const parseGrokStart = (v: unknown): GrokStart => { const p = parseGrokPin(v); return { model: p?.model ?? null, effort: p?.effort ?? null }; };
 export const DEFAULT_PREFS: Prefs = {
-defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: true, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], recentModelIds: [], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
+defaultMode: trustLevelMode(DEFAULT_TRUST_LEVEL), defaultProfileId: null, chatWidth: CHAT_WIDTH.default, chatWidthByProject: {}, chatWidthByWindow: {}, detailLevel: DETAIL_LEVEL.default, sessionHeader: true, showTurnUsage: false, openBackgroundReplies: true, showLongAnswersInFull: true, latestModelsFirst: true, modelListSort: 'recent', pinnedModels: [], starredModels: {}, recentModelIds: [], pickerInclude: [], pickerHidden: [], pickerOnlyModels: {}, profileByProject: {}, defaultAccountByProject: {}, accentByProject: {}, modeByProject: {}, bypassConfirmed: {}, billedModelsConfirmed: {}, alwaysBypass: false, alwaysBypassIntroduced: false,
   lastModel: null, lastMode: null, lastGeminiMode: null, lastGrokMode: null, lastCursorMode: null, lastKimiMode: null, lastOpenCodeMode: null, lastDshMode: null, lastAcpMode: null, newChatCli: NEW_CHAT_CLI.default, newChatCliByProject: {}, grokStart: { model: null, effort: null }, grokContextWindow: grokContextWindow(undefined), grokStartByProject: {}, lastProfileId: null, lastProfileByCli: {}, lastTerminalProfileId: null, lastWorking: null, editor: null, geminiSignIn: {},
   chatSurface: OPEN_MODE.default, chatSurfaceChosen: false, chatSurfaceByProject: {}, lastSurfaceByProject: {}, autoResumeClaude: true, showShortcutHints: true, prefsChosen: [], bypassNoticeDismissed: false, runWithoutAskingSeen: false, moreModesInMenu: false, shortcutHintMode: SHORTCUT_LEARNING.hints.defaultMode, trustByProject: {}, rememberModeChoice: true, permissionsIntroSeen: false, firstRunSeen: false, tuning: {}, permissionsSeenGranted: {}, permissionsDriftHidden: {},
   displaySize: DISPLAY.default, displaySizeByWindow: {}, chatColumns: true, stopWithSingleEsc: false, terminalScrollback: TERMINAL.scrollbackLines, terminalCopyOnSelect: true, terminalFontStep: 0, linkMode: OPEN_LINKS.default, linkModeChosen: false, fileOpen: FILE_OPEN.default, openPins: {}, linkSites: {}, runShellEnabled: true, runShellConfirmAll: false, runShellOff: [], runShellCustom: [], browserSearch: null, browserStart: null, browserAttachErrors: null, chatListPerProject: null, chatsSectionShown: null, chatIdleHideHours: null, projectQuietDays: null, sidebarSectionOrder: [], chatOrder: null, chatAboutLine: null, chatHeaderLabels: null, chatAboutChars: null, endOfTurnSeconds: null, endOfTurnSteps: null, stuckJobMinutes: null, recapOn: true, recapMinutes: null, newChatSuggest: true, autoParkStamps: {}, cliMarkColour: null, showRowModel: null, autoParkConfirmed: false, turnMarks: {}, observerOff: [], observerOn: [], parked: {}, sidebarItems: {}, sidebarFolds: {}, infoTabOrder: [], infoTabHidden: [], nestFolds: {}, chatSections: [], observerLimits: {}, observerSnooze: {}, observerExpect: {}, putAwayMigrated: null, putAwayArchived: null, simplerSeenAt: null, rowLine: null, usageStrip: USAGE_STRIP.default, usageCredit: {},
@@ -411,6 +413,7 @@ function sanitizeKnown(raw: unknown): Prefs {
     latestModelsFirst: r.latestModelsFirst !== false,
     modelListSort: r.modelListSort === 'most' || r.modelListSort === 'az' ? r.modelListSort : 'recent',
     pinnedModels: Array.isArray(r.pinnedModels) ? r.pinnedModels.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, MODEL_MENU.copy.pinnedMax) : [],
+    starredModels: isRecord(r.starredModels) ? Object.fromEntries(Object.entries(r.starredModels as Record<string, unknown>).map(([k, v]) => [k, Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, MODEL_MENU.copy.pinnedMax) : []] as const).filter(([, v]) => v.length > 0)) : {},
     recentModelIds: Array.isArray(r.recentModelIds) ? r.recentModelIds.filter((id): id is string => typeof id === 'string' && id.length > 0).slice(0, MODEL_MENU.copy.recentMax) : [],
     pickerInclude: cleanKeys(r.pickerInclude),
     pickerHidden: cleanKeys(r.pickerHidden),
