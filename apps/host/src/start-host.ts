@@ -1761,7 +1761,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   void phone.start();
   // IDX-158: a previous host that died hard left its process groups recorded; stop them before anything starts.
   phase('backups', () => { backups.start(); }, undefined);
-  const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), log: (m) => log(m) });
+  const childRegistry = new ChildRegistry({ path: join(paths.root, CHAT_PROCESSES.childrenFile), dataDir: paths.root, log: (m) => log(m) });
   const reapedGroups = childRegistry.start().catch((err: unknown) => { log('child reap failed', err); return []; });
   phase('resource budget', () => { budget.start(envNumber(CHAT_PROCESSES.envCheckIntervalMs)); }, undefined);
   // IDX-192: the v0.1.17/18 blank-chat leftovers are archived once (with the usual notice); after that only if the person opts in.
