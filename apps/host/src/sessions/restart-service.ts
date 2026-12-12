@@ -3,7 +3,7 @@ import { PERF, RESTART_RESUME, type RestartHeld } from '@idx/protocol/config';
 import type { HostSettings, Message, Session } from '@idx/protocol/schemas';
 import { conflict } from '../errors.js';
 import {
-  autoContinueOn, classifyInterrupted, crashLoop, heldNeedsYou, heldReason, mayAutoContinue, noteLaunch, parseCutTasks, progressSince, lastUserTask, restartAbility, restartNoteFor, stoppedByUser, transcriptTail,
+  autoContinueOn, classifyInterrupted, crashLoop, heldNeedsYou, heldReason, mayAutoContinue, noteLaunch, parseCutTasks, progressSince, restartAbility, restartNoteFor, stoppedByUser, transcriptTail,
   type AutoRun, type CutTask, type InterruptKind,
 } from './restart-resume.js';
 import type { SessionStore } from './session-store.js';
@@ -202,8 +202,7 @@ export class RestartService {
         if (r.typed !== 'later') this.continued(sessionId, opts.auto === true, startedAt);
         return r;
       }
-      this.noteSentAt.set(sessionId, this.p.now());
-      await this.p.send(sessionId, restartNoteFor(this.cutTasks(sessionId), lastUserTask(this.recent(sessionId))));
+      await this.p.send(sessionId, restartNoteFor(this.cutTasks(sessionId)));
       this.dropCut(sessionId);
       this.p.log(`session ${sessionId}: restart note sent${opts.auto ? ' (auto)' : ''}`);
       this.continued(sessionId, opts.auto === true, startedAt);
@@ -314,7 +313,7 @@ export class RestartService {
     const sleep = this.p.sleep ?? wait;
     await sleep(RESTART_RESUME.terminalTypeDelayMs);
     if (!terminals.has(terminalId)) return false;
-    terminals.write(terminalId, restartNoteFor(sessionId === undefined ? [] : this.cutTasks(sessionId), sessionId === undefined ? undefined : lastUserTask(this.recent(sessionId))));
+    terminals.write(terminalId, restartNoteFor(sessionId === undefined ? [] : this.cutTasks(sessionId)));
     await sleep(RESTART_RESUME.terminalTypeDelayMs); // typed text and Enter apart: Claude Code reads one chunk as a paste
     if (!terminals.has(terminalId)) return false;
     terminals.write(terminalId, '\r');
@@ -342,14 +341,6 @@ export class RestartService {
       const v = JSON.parse(this.p.store.ledgerGet(`${RESTART_RESUME.ledger.autoPrefix}${sessionId}`) ?? 'null') as AutoRun | null;
       return v && typeof v.n === 'number' && typeof v.since === 'number' ? v : undefined;
     } catch { return undefined; }
-  }
-
-  /** IDX-1703: when the restart note last went to each chat (memory only). */
-  private readonly noteSentAt = new Map<string, number>();
-  /** IDX-1703: the note went to this chat lately, so rows read back from its own store answer it. */
-  noteRecent(sessionId: string): boolean {
-    const at = this.noteSentAt.get(sessionId);
-    return at !== undefined && this.p.now() - at <= RESTART_RESUME.markerWindowMs;
   }
 
   private recent(sessionId: string): Message[] {

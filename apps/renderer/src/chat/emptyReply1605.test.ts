@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_REPLIES, RESTART_RESUME } from '#config';
+import { EMPTY_REPLIES } from '#config';
 import type { Message } from '../host/rpc';
 import { buildTimeline } from './timeline';
 
@@ -44,24 +44,5 @@ describe('IDX-1605 the account-switch thinking notice is one quiet line', () => 
     expect(row?.kind === 'notice' && row.part.title).toBe('Switched account: earlier private reasoning cannot be reused. The chat continues.');
     expect(row?.kind === 'notice' && row.part.tone).toBe('info');
     expect(row?.kind === 'notice' && row.part.detail).toContain("can't use thinking from another organization");
-  });
-});
-
-describe('IDX-1703 the turn that answers the restart note', () => {
-  const restarted = m('r1', 'system', [{ type: 'notice', kind: 'restarted', title: RESTART_RESUME.copy.continuedRow, detail: RESTART_RESUME.copy.continuedAuto, tone: 'info' }], 3);
-  it('an empty acknowledgement after the restart line says the app restarted, not "Continued on its own"', () => {
-    const msgs = [...turn([{ type: 'text', text: 'done again' }]).slice(0, 3), restarted, m('a3', 'assistant', [{ type: 'text', text: 'No response requested.' }], 4)];
-    const last = buildTimeline(msgs, false).at(-1)!;
-    expect(last.kind === 'notice' && last.part.title).toBe('App restarted \u00b7 resumed this chat');
-  });
-  it('a real reply after the restart line is labelled the same way above its text', () => {
-    const msgs = [...turn([{ type: 'text', text: 'x' }]).slice(0, 3), restarted, m('a3', 'assistant', [{ type: 'text', text: 'Back on it: the build is running.' }], 4)];
-    const text = buildTimeline(msgs, false).find((i) => i.kind === 'text' && i.text.startsWith('Back on it'));
-    expect(text?.kind === 'text' && text.lead?.self && text.lead.restart).toBe(true);
-  });
-  it('the synced marker of this restart carries the flag', () => {
-    const msgs = [m('u1', 'user', [{ type: 'text', text: 'go' }], 1), m('s1', 'system', [{ type: 'synced', source: 'terminal', count: 1, restart: true }], 2), m('a1', 'assistant', [{ type: 'text', text: 'ok' }], 2)];
-    const row = buildTimeline(msgs, false).find((i) => i.kind === 'synced');
-    expect(row?.kind === 'synced' && row.restart).toBe(true);
   });
 });

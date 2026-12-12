@@ -1,4 +1,4 @@
-import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, INTERRUPT, PROVENANCE, RESTART_RESUME, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
+import { AGENT_ACTIVITY, APPROVALS, STEP_ROWS, CHAT_LINKS, CLI_MARKUP, COMPACT_ROW, EMPTY_REPLIES, INTERRUPT, PROVENANCE, THINKING_SWITCH, LIMIT_CONTINUE_COPY, MODELS, TRANSCRIPT_REPAIR } from '#config';
 import { isRunningWork } from './runningWork';
 import { formatTokens } from '../lib/format';
 import { isHookBlockNotice, sameBlock } from './hookBlock';
@@ -37,7 +37,7 @@ export type TimelineItem =
   /** `queued` (ticket 63): sent mid-turn, not yet delivered to Claude; always shown last, editable / cancellable. */
   | { kind: 'user'; id: string; text: string; images: string[]; queued?: true; /** ticket 199: how it was sent, and who holds it until the agent reads it. */ queuedAs?: 'next' | 'now'; heldBy?: 'cli' | 'host'; /** ticket 505: Grok: queued messages ahead of this one. */ queuePosition?: number; /** ticket 148: a name per image ("Screenshot 2"). */ imageNames?: string[]; /** ticket 739: sent while the agent worked and now received by it. */ delivered?: true; /** ticket 823: typed on the paired phone. */ via?: 'phone'; /** A picture stayed on the message and was not sent. Stays under the bubble. */ note?: string; noteTone?: 'info' | 'warning' | 'error'; /** The pictures on this message were not sent. */ held?: true; /** ticket 1166: line comments this message carries (the text is what the agent got; the bubble shows the rows). */ reviewComments?: { id: string; path: string; line: number; endLine: number; text: string }[]; /** ticket 1166: the note put in front of this message after a revert (shown as a muted line above it). */ agentNote?: string }
   /** ticket 63: "Updated from terminal": the turns after it were read back from a terminal session. */
-  | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true; /** ticket 1703: the turns answer the note sent after an app restart. */ restart?: true }
+  | { kind: 'synced'; id: string; count: number; note?: string | undefined; fork?: boolean | undefined; branchable?: boolean | undefined; /** ticket 650: turns the chat's own CLI ran on its own (a timer or background job woke it). */ self?: true }
   /** Rows a CLI replay repeated are left out of the view (`hidden`), or shown as stored (`raw`); the divider offers the other view. */
   | { kind: 'repaired'; id: string; hidden: number; raw: boolean }
   | { kind: 'work'; id: string; lead?: Lead; /** ticket 505: the turn's changed-file count, said once on this row. */ fileCount?: number; /** Message id for Open diff, when the host kept snapshots. The files card is not drawn again. */ diffMessageId?: string; durationMs: number | null; startedAt: number; /** ticket 661: a reply split by the agent's sentences: when this run of steps began (`durationMs` is then the run's own). */ runStartedAt?: number; entries: WorkEntry[]; live: boolean; usage?: Usage; /** ticket 380: the reply's sent files show under its answer text, not under this row. */ sentBelow?: true; /** ticket 187: a finished turn with no prose answer (tool-only, error, thought only): its footer sits under this row. */ footer?: true; sameModel?: true; /** ticket 693: the last row of a finished turn whose CLI reported a cost: the row shows it (metered accounts only). */ turnEnd?: true; /** ticket 693: the agent's own "Expected: …" for this reply against the app's clock for the whole turn. */ expected?: TurnExpected }
@@ -58,7 +58,7 @@ export interface TurnExpected { label: string; actualMs: number; over: boolean; 
 
 /** ticket 823: the first agent row of a turn names who wrote it: the usage of the turn (its model), and `self` when no prompt began the turn. */
 export interface Lead {
-  usage?: Usage; self?: true; /** ticket 1703: the turn answers the restart note (label "App restarted · resumed this chat"). */ restart?: true;
+  usage?: Usage; self?: true;
   /**
    * ticket 1380: the model that wrote this turn, from its own record (usage, else its Worked row), or derived from the chat's
    * "Model changed to …" lines for an older turn with no record (`derived`). `id` is a model id; `name` is a display name read from
@@ -290,7 +290,7 @@ function foldTurn(turn: Turn, live: boolean, side: Side, working: boolean, summa
   return items;
 }
 
-interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean; /** ticket 1703 */ restart?: boolean }
+interface Group { prompt: Message | null; startedAt: number; msgs: Message[]; closed: boolean }
 interface Cached { lim: string; startedAt: number; msgs: readonly Message[]; deps: readonly Message[]; live: boolean; working: boolean; items: TimelineItem[] }
 
 /**
@@ -539,7 +539,6 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
   const rememberClosed = (after: Message | null) => {
     if (g?.prompt && g.closed) closedSpan.set(g.prompt, { msgs: g.msgs, startedAt: g.startedAt, after });
   };
-  let afterRestart = false;
   for (let i = 0; i < messages.length; i++) {
     const m = messages[i]!;
     // ticket 63: a queued message is not part of any turn yet (Claude has not seen it): it waits at the bottom.
@@ -553,13 +552,10 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     const synced = syncedPart(m);
     if (synced?.type === 'synced') {
       rememberClosed(m);
-      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}), ...(synced.source === 'self' ? { self: true as const } : {}), ...(synced.restart ? { restart: true as const } : {}) } });
-      afterRestart = synced.restart === true;
+      groups.push({ synced: { kind: 'synced', id: m.id, count: synced.count, ...(synced.note ? { note: synced.note } : {}), ...(synced.fork ? { fork: true } : {}), ...(synced.fork && synced.chatLeaf ? { branchable: true } : {}), ...(synced.source === 'self' ? { self: true as const } : {}) } });
       g = null;
       continue;
     }
-    if (m.role === 'system' && m.parts.some((p) => p.type === 'notice' && p.kind === 'restarted' && p.title === RESTART_RESUME.copy.continuedRow)) afterRestart = true;
-    else if (isPrompt(m)) afterRestart = false;
     if (isPrompt(m)) {
       const hit = closedSpan.get(m);
       const end = hit ? i + 1 + hit.msgs.length : -1;
@@ -585,7 +581,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     } else if (!g || (g.closed && !isMeta(m))) {
       // A reply after a finished turn with no prompt of its own: Claude went on by itself (a background task finished).
       rememberClosed(m);
-      g = { prompt: null, startedAt: m.ts, msgs: [m], closed: closesTurn(m), ...(afterRestart ? { restart: true } : {}) };
+      g = { prompt: null, startedAt: m.ts, msgs: [m], closed: closesTurn(m) };
       groups.push(g);
     } else {
       g.msgs.push(m);
@@ -603,7 +599,7 @@ export function buildTimeline(stored: readonly Message[], working: boolean, summ
     else {
       const live = i === lastTurn && working;
       const items = groupItems(grp, live, working, side, taskMsgs, names, summaryLimits);
-      out.push(...((!live && grp.prompt === null ? foldEmptyReply(items, grp.restart === true) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live, grp.restart === true)));
+      out.push(...((!live && grp.prompt === null ? foldEmptyReply(items) : null) ?? withLead(items, grp.prompt === null, replyModels[i], live)));
     }
   });
   foldCompactions(out);
@@ -706,30 +702,25 @@ function foldHelperJobs(out: TimelineItem[], tasks: readonly TaskPart[]): void {
  * that opens to the text, never an answer bubble. Anything else in the turn (a tool step, a second text, a summary) keeps the turn as it is.
  */
 const emptyReplyCache = new WeakMap<TimelineItem, TimelineItem>();
-const emptyRestartCache = new WeakMap<TimelineItem, TimelineItem>();
-function foldEmptyReply(items: TimelineItem[], restart = false): TimelineItem[] | null {
-  // ticket 1703: the "Continued after restart" line may share the group; it stays, the empty reply after it folds.
-  const isRestartLine = (i: TimelineItem): boolean => i.kind === 'notice' && i.part.type === 'notice' && i.part.kind === 'restarted';
-  const rest = items.filter((i) => !isRestartLine(i));
-  const only = rest.length === 1 ? rest[0]! : undefined;
+function foldEmptyReply(items: TimelineItem[]): TimelineItem[] | null {
+  const only = items.length === 1 ? items[0]! : undefined;
   if (only?.kind !== 'text' || only.streaming || !EMPTY_REPLIES.isEmpty(only.text)) return null;
-  const cache = restart ? emptyRestartCache : emptyReplyCache;
-  let row = cache.get(only);
-  if (!row) { row = { kind: 'notice', id: only.id, part: { type: 'notice', kind: 'info', title: restart ? RESTART_RESUME.copy.resumedMarker : PROVENANCE.copy.onItsOwn, ...(only.text.trim() ? { detail: only.text.trim() } : {}) } }; cache.set(only, row); }
-  return [...items.filter(isRestartLine), row];
+  let row = emptyReplyCache.get(only);
+  if (!row) { row = { kind: 'notice', id: only.id, part: { type: 'notice', kind: 'info', title: PROVENANCE.copy.onItsOwn, ...(only.text.trim() ? { detail: only.text.trim() } : {}) } }; emptyReplyCache.set(only, row); }
+  return [row];
 }
 
 const leadCache = new WeakMap<TimelineItem, Map<string, TimelineItem>>();
-function withLead(items: TimelineItem[], self: boolean, model?: ReplyModel, live = false, restart = false): TimelineItem[] {
+function withLead(items: TimelineItem[], self: boolean, model?: ReplyModel, live = false): TimelineItem[] {
   const at = items.findIndex((i) => i.kind === 'work' || i.kind === 'text');
   if (at < 0) return items;
   const usage = items.map(footerUsage).find((u): u is Usage => u !== undefined);
   const src = items[at]!;
-  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}|${model?.id ?? ''}|${model?.name ?? ''}|${model?.derived ? 1 : 0}|${live}|${restart ? 1 : 0}`;
+  const key = `${self}|${usage?.model ?? ''}|${usage?.requestedModel ?? ''}|${usage?.profileId ?? ''}|${model?.id ?? ''}|${model?.name ?? ''}|${model?.derived ? 1 : 0}|${live}`;
   let per = leadCache.get(src);
   if (!per) { per = new Map(); leadCache.set(src, per); }
   let lead = per.get(key);
-  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}), ...(self && restart ? { restart: true as const } : {}), ...(model ? { model } : {}), ...(live ? { live: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
+  if (!lead) { lead = { ...src, lead: { ...(usage ? { usage } : {}), ...(self ? { self: true as const } : {}), ...(model ? { model } : {}), ...(live ? { live: true as const } : {}) } } as TimelineItem; per.set(key, lead); }
   const out = items.slice();
   out[at] = lead;
   return out;
