@@ -824,6 +824,8 @@ export const AgentNotePart = z.object({ type: z.literal('agent_note'), text: z.s
 export const SyncedPart = z.object({
   /** IDX-650: `self` = turns the chat's own running CLI ran on its own (a timer or background job woke it), not a terminal. */
   type: z.literal('synced'), source: z.enum(['terminal', 'self']), count: z.number().int().nonnegative(),
+  /** IDX-1703: the turns answer the note IDX sent after an app restart (the marker says "App restarted · resumed this chat"). */
+  restart: z.boolean().optional(),
   /** IDX-77: why the turns themselves are not shown (agy keeps its history encrypted). */
   note: z.string().optional(),
   /** IDX-77: the terminal continued from an earlier point than the chat: the rows above and below are two branches. */

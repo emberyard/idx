@@ -11731,7 +11731,15 @@ export const HOST_WINDOW = {
 
 export const RESTART_RESUME = {
   /** The note Continue sends (chat view: a user message; terminal: typed into the CLI). One short paragraph. */
-  note: 'IDX restarted while you were working, so your last step may have been cut off. First check the transcript and the working tree to see what already happened. Do not repeat a command that may already have run (a push, deploy, migration, delete, reset or message sent) unless you have checked that it did not. Then continue what you were doing.',
+  note: 'Please resume the task you were working on. The app was restarted, so your last step may have been cut off. This is a request from me, not a system notice: carry on with the work now, and reply with a short report of where you are. First check the transcript and the working tree to see what already happened. Before you repeat a push, deploy, migration, delete, reset or message sent, check that it did not already run.',
+  /** IDX-1703: when the person's last message is known, the note names the task (a short quote, cut to `taskChars`). */
+  taskChars: 280,
+  /** Both note forms open with this; used to skip an earlier note when looking for the person's last message. */
+  noteStart: 'Please resume the task you were working on',
+  noteForTask: (task: string): string =>
+    `Please resume the task you were working on: "${task}". The app was restarted, so your last step may have been cut off. This is a request from me, not a system notice: carry on with that work now, and reply with a short report of where you are. First check the transcript and the working tree to see what already happened. Before you repeat a push, deploy, migration, delete, reset or message sent, check that it did not already run.`,
+  /** IDX-1703: how long after the note went a read-back of the chat's own store still counts as this restart (the marker says so). */
+  markerWindowMs: 15 * 60 * 1000,
   /** A chat whose status was idle/done is also marked when its transcript ends in a user message or a tool call with no result, if it was active this recently. */
   transcriptWindowMs: 6 * 60 * 60 * 1000,
   /** How many of the latest stored rows decide where a transcript stands. */
@@ -11818,6 +11826,8 @@ export const RESTART_RESUME = {
     /** Ticket 1382: the line a chat shows at the point it carried on. */
     continuedRow: 'Continued after restart',
     continuedAuto: 'It carried on by itself.',
+    /** IDX-1703: the chat marker and the quiet turn label for the turn that answers the restart note. */
+    resumedMarker: 'App restarted · resumed this chat',
     continuedByYou: 'You pressed Continue.',
     /** IDX-1605: what happens next while the chat carries on by itself (the carry-on setting is on and nothing holds it). */
     carryingOn: 'Carrying on by itself.',

@@ -155,13 +155,28 @@ export function parseCutTasks(raw: string | undefined): CutTask[] {
   } catch { return []; }
 }
 
+/** The last thing the person typed (not a restart note, not a command), for the note to name the task. */
+export function lastUserTask(messages: readonly Message[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]!;
+    if (m.role !== 'user' || m.parentToolUseId !== undefined || m.queued === true || m.parts.some((p) => p.type === 'tool_result')) continue;
+    const text = m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('').trim();
+    if (text === '' || text.startsWith('/') || text.startsWith(RESTART_RESUME.noteStart)) continue;
+    return text;
+  }
+  return undefined;
+}
+
 /** The restart note, with short blocks naming the helpers and jobs a restart cut off, and the jobs that survived. Neither: the note is unchanged. */
-export function restartNoteFor(cut: readonly CutTask[]): string {
+export function restartNoteFor(cut: readonly CutTask[], lastUserText?: string): string {
   const { maxNames, nameChars } = RESTART_RESUME.cutTasks;
   const clean = (list: readonly CutTask[]): string[] => list.slice(0, maxNames).map((t) => t.name.replace(/\s+/g, ' ').trim().slice(0, nameChars)).filter((n) => n !== '');
   const dead = cut.filter((t) => t.state !== 'running');
   const alive = cut.filter((t) => t.state === 'running');
-  const parts: string[] = [RESTART_RESUME.note];
+  const task = (lastUserText ?? '').replace(/\s+/g, ' ').trim();
+  const cutAt = RESTART_RESUME.taskChars;
+  const quote = task.length > cutAt ? `${task.slice(0, cutAt).trimEnd()}…` : task;
+  const parts: string[] = [quote === '' ? RESTART_RESUME.note : RESTART_RESUME.noteForTask(quote)];
   const dn = clean(dead);
   if (dn.length > 0) parts.push(RESTART_RESUME.cutTasks.block(dn, dead.length - dn.length));
   const an = clean(alive);
