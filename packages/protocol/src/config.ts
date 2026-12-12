@@ -4276,9 +4276,28 @@ export const AGENT_UPDATES = {
   /** Why an update is shown but not run. */
   why: {
     needsPassword: `It needs your password, so ${PRODUCT_NAME} leaves it to you.`,
-    bigJump: 'It is a new major version that replaces the old one.',
     unknownInstall: `It was installed in a way ${PRODUCT_NAME} does not update.`,
     chatWorking: 'A chat is using it. Update when that chat finishes.',
+  },
+  /**
+   * IDX-1706: a new MAJOR version is offered like any update, marked as one. Before it runs the app copies the program and the agent's
+   * settings files aside (kept, never deleted), runs the agent's own upgrade, checks `--version`, and offers Undo (puts the copied program back).
+   */
+  major: {
+    badge: 'New major version',
+    hint: 'Replaces the old version. A copy of the old one and its settings is kept first, so you can undo.',
+    undo: 'Undo',
+    undoing: 'Undoing…',
+    undone: (name: string, version: string): string => `${name} is back on ${version}.`,
+    undoFailed: (why: string): string => `Couldn't undo: ${why}`,
+    noBackup: 'there is no saved copy to put back',
+    unknownAgent: 'that is not an agent the app updates',
+    notFound: 'the agent could not be found on this Mac',
+    backupFailed: 'the old version could not be copied aside first, so nothing was changed',
+    /** Where the copies go, under the data folder, one folder per agent and run. */
+    backupFolder: 'agent-backups',
+    /** Settings files copied aside before a major upgrade (relative to the home folder). Missing ones are skipped. */
+    configFiles: { opencode: ['.config/opencode/opencode.json', '.config/opencode/opencode.jsonc', '.config/opencode/tui.json'] } as Readonly<Record<string, readonly string[]>>,
   },
   /** IDX-1567: a chat's CLI keeps the version it started with until it stops. Words for the quiet line in Details and the Diagnostics list. */
   running: {

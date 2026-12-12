@@ -41,7 +41,7 @@ import { LabsSetParams, LabsSnapshot, RollbackLosses, RollbackLossesParams } fro
 import { Snooze, SnoozeSetParams } from './snooze.js';
 import { ChatAgentProc } from './chat-agents.js';
 import { LimitResume, LimitResumeArmParams } from './limit-resume.js';
-import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState } from './agent-updates.js';
+import { AgentUpdatesGetParams, AgentUpdatesRunParams, AgentUpdatesState, AgentUpdatesUndoParams } from './agent-updates.js';
 import { AcpAgentRow, AcpAgentsAddParams, AcpAgentsRemoveParams, AcpCatalogRow, AgentInventoryRow } from './acp-agents.js';
 import { ChatTimeline, HealthSummary, HealthSummaryParams } from './health.js';
 import { Annotation, AnnotateAddParams, AnnotateListParams, AnnotateRemoveParams, AnnotateResolveParams } from './annotation.js';
@@ -1123,6 +1123,7 @@ export const methods = {
    */
   'agentUpdates.get': { params: AgentUpdatesGetParams, result: AgentUpdatesState },
   'agentUpdates.run': { params: AgentUpdatesRunParams, result: AgentUpdatesState },
+  'agentUpdates.undo': { params: AgentUpdatesUndoParams, result: AgentUpdatesState },
   /** Installed against newest, including agents that are already current. */
   'agentUpdates.inventory': { params: Empty, result: z.array(AgentInventoryRow) },
   /** Agents added by command. `list` is what is saved; `catalog` is the public registry; `add` stores a row and does not download. */

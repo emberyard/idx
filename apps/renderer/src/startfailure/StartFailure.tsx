@@ -1,12 +1,14 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AGENT_CHOICE_LABEL, CLI_CHIP, CLI_READINESS, FIRST_RUN, TERMINAL_START } from '#config';
+import { AGENT_CHOICE_LABEL, AGENT_UPDATES, CLI_CHIP, CLI_READINESS, FIRST_RUN, TERMINAL_START } from '#config';
 import { classifyStartFailure, START_FAILURE, type StartFailureKind } from '@idx/protocol/config-start-failure';
 import { copyText } from '../lib/clipboard';
 import { ModelPicker } from '../composer/Pickers';
 import { chatTerminalToggle } from '../chat/chatTerminalToggle';
 import { ChatScopeProvider } from '../store/chatScope';
-import { useActions, useIdx } from '../store/context';
+import { useActions, useClient, useIdx } from '../store/context';
+import { startUpdate } from '../shell/UpdateCentre';
+import { useCentre } from '../shell/updateCentreState';
 import { agentChoiceOf, canStartInTerminal, isMetered } from '../store/profiles';
 import { useTryHideRev } from '../compare/tryHide';
 import { projectChats } from '../store/selectors';
@@ -35,6 +37,8 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
   canSwitch?: boolean | undefined;
 }) {
   const actions = useActions();
+  const client = useClient();
+  const centre = useCentre();
   const kind = kindIn ?? classifyStartFailure(message);
   const session = useIdx((s) => (sessionId ? s.sessions[sessionId] : undefined));
   const profiles = useIdx((s) => s.profiles);
@@ -94,6 +98,22 @@ export function StartFailure({ sessionId, message, kind: kindIn, surface, onRetr
     // Never runs in the shared folder by itself: only this click starts the chat there (this chat only).
     fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startInProjectFolder(sessionId).catch(() => undefined).finally(() => setBusy(false)); } };
     fixBody = <><span>{info.reason}</span><span>{info.fixHint}</span></>;
+  } else if (info.fix === 'update') {
+    // ticket 1706: a network or TLS error and a newer version of this agent is known: one click updates it (the update centre's own run).
+    const row = centre.agents.rows.find((r) => r.id === cli && r.mode === 'auto');
+    if (row) {
+      const updating = busy || row.status === 'updating' || centre.agents.running;
+      fix = { label: C.updateAgent(cliName), busy: updating, onClick: () => { setBusy(true); void startUpdate(client, [row.id], false).finally(() => setBusy(false)); } };
+      fixBody = (
+        <>
+          <span>{info.fixHint}</span>
+          <span className="type-code tabular-nums" data-testid="start-failure-update-versions">{row.installed} → {row.available}</span>
+          {row.major ? <span data-testid="start-failure-update-major">{AGENT_UPDATES.major.badge}. {AGENT_UPDATES.major.hint}</span> : null}
+          {row.status === 'updated' ? <span data-testid="start-failure-update-done">{C.updateDone(cliName)}</span> : null}
+          {row.status === 'failed' && row.error ? <span data-testid="start-failure-update-failed">{C.updateFailed(row.error)}</span> : null}
+        </>
+      );
+    }
   } else if (info.fix === 'start-over' && sessionId && cli === 'claude') {
     fix = { label: info.fixLabel, busy, onClick: () => { setBusy(true); void actions.startChatOver(sessionId).then(onRetry, () => undefined).finally(() => setBusy(false)); } };
     fixBody = <span>{info.fixHint}</span>;

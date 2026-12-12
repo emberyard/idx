@@ -337,6 +337,7 @@ export function registerCoreHandlers(
   const noUpdates = { rows: [], running: false, done: 0, total: 0, current: null, checkedAt: null };
   server.handle('agentUpdates.get', (p) => s.agentUpdates?.get(p) ?? noUpdates);
   server.handle('agentUpdates.run', (p) => s.agentUpdates?.run(p) ?? noUpdates);
+  server.handle('agentUpdates.undo', (p) => s.agentUpdates?.undo(p.id) ?? noUpdates);
   server.handle('agentUpdates.inventory', () => s.agentUpdates?.inventory() ?? []);
   const added = (): AcpAgentService => { if (!s.acpAgents) throw new RpcError(RpcErrorCode.Conflict, 'Added agents are not available'); return s.acpAgents; };
   server.handle('acpAgents.list', () => added().list());
