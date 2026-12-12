@@ -19,7 +19,7 @@ export function ChatIdCard({ open, onOpenChange, anchorRef, sessionId, resume, o
   const row = (testid: string, label: string, value: string, action: string, onCopy: () => void) => (
     <div data-testid={testid} className="flex min-w-0 items-center gap-2">
       <span className="shrink-0 text-muted-foreground">{label}</span>
-      <code className="min-w-0 flex-1 select-text truncate font-mono text-xs" title={value}>{value}</code>
+      <code className="min-w-0 flex-1 select-text type-code wrap-anywhere">{value}</code>
       <Button size="sm" variant="quiet" aria-label={action} data-testid={`${testid}-copy`} onClick={() => { onCopy(); }}>{CHAT_ID_CARD.copy}</Button>
     </div>
   );
