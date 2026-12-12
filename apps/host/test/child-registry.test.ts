@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -69,6 +69,48 @@ describe('IDX-158 ChildRegistry', () => {
     expect(logs.join('\n')).toMatch(/stopped 1 process group/);
     expect((JSON.parse(readFileSync(path, 'utf8')) as ChildrenFile).hostPid).toBe(process.pid);
     reg.stop();
+  });
+});
+
+describe('IDX-1702 a live host or another folder owns its groups', () => {
+  let dir = '';
+  afterEach(() => { if (dir) rmSync(dir, { recursive: true, force: true }); });
+  const setup = (extra: Record<string, unknown>) => {
+    dir = mkdtempSync(join(tmpdir(), 'idx-reap2-'));
+    const path = join(dir, 'children.json');
+    writeFileSync(path, JSON.stringify({ hostPid: 4_000_001, writtenAt: 0, children: [{ pid: 4_000_002, kind: 'claude', file: '/bin/sh', startedAt: 0 }], ...extra }));
+    const rows = parsePsRows('4000002 4000002 10 /bin/sh -c x\n');
+    const killed: number[] = [];
+    const logs: string[] = [];
+    return { path, killed, logs, mk: (o: { alive: (p: number) => boolean; dataDir?: string }) => new ChildRegistry({ path, log: (m) => logs.push(m), ps: async () => rows, kill: async (g) => { killed.push(g); }, ...o }) };
+  };
+
+  it('a live other host (two hosts) is never reaped', async () => {
+    const t = setup({});
+    const reg = t.mk({ alive: (p) => p === 4_000_001 });
+    expect(await reg.reapPrevious()).toEqual([]);
+    expect(t.killed).toEqual([]);
+    expect(t.logs.join()).toMatch(/still running/);
+  });
+
+  it('a copied file from another data folder is skipped, not reaped', async () => {
+    const t = setup({ dataDir: '/somewhere/else/Nightly' });
+    const reg = t.mk({ alive: () => false });
+    expect(await reg.reapPrevious()).toEqual([]);
+    expect(t.killed).toEqual([]);
+    expect(t.logs.join()).toMatch(/another data folder/);
+  });
+
+  it('a dead host of this folder still has its orphans cleaned, and the record names the folder', async () => {
+    const t = setup({});
+    const reg = t.mk({ alive: () => false });
+    expect(await reg.reapPrevious()).toEqual([4_000_002]);
+    expect(t.killed).toEqual([4_000_002]);
+    reg.write();
+    expect((JSON.parse(readFileSync(t.path, 'utf8')) as ChildrenFile).dataDir).toBe(realpathSync(dir));
+    const same = setup({});
+    writeFileSync(same.path, JSON.stringify({ hostPid: 4_000_001, writtenAt: 0, dataDir: realpathSync(dir), children: [{ pid: 4_000_002, kind: 'claude', file: '/bin/sh', startedAt: 0 }] }));
+    expect(await same.mk({ alive: () => false }).reapPrevious()).toEqual([4_000_002]);
   });
 });
 
