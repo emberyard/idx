@@ -645,7 +645,7 @@ How verified (this section only, 20 Nov 2026, against `origin/dev`): a ✅ row w
 | Add account wizard | Adds an account of any addable kind to a CLI | ✅ done | apps/renderer/src/accounts/AddAccountWizard.tsx | IDX-276 |
 | Claude (first class) | Claude Code through the Agent SDK; six modes, fork, rewind, resume, plan meter, context map | ✅ done | docs/adapters/README.md |  |
 | Gemini (first class) | Gemini CLI over ACP; four modes, resume, no plan usage; shell commands through IDX is Labs | ✅ done | docs/adapters/README.md |  |
-| Antigravity (terminal only) | agy opens as a terminal you type into; no chat view on consumer plans, usage read optional | 🟡 partial | docs/adapters/README.md | IDX-302 |
+| Antigravity | chat view by default over agy (IDX-1705); the terminal is a per-account choice, usage read optional | 🟡 partial | docs/adapters/README.md | IDX-302 |
 | Grok Build (first class) | grok over ACP; five modes, resume, tokens and cost, optional plan usage read | ✅ done | docs/adapters/grok.md |  |
 | Cursor (first class) | cursor-agent over ACP; included and billed models, plan usage read optional, no usage over ACP | ✅ done | docs/adapters/cursor.md |  |
 | Kimi Code (off until enabled) | kimi over ACP; shown in the CLI picker only after its switch is turned on | 🟡 partial | docs/adapters/kimi.md | IDX-969 |

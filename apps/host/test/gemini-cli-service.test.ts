@@ -54,18 +54,18 @@ describe('GeminiCliService (IDX-38)', () => {
     expect(await machine(['/nvm/bin/agy']).svc().choose({ IDX_AGY_ACCOUNT: 'business' })).toBe('agy-stream');
     expect(await machine(['/nvm/bin/agy']).svc().choose({ AGY_ADC_AUTH: 'true' })).toBe('agy-stream');
     expect(await machine(both).svc().choose({ IDX_AGY_ACCOUNT: 'business', GEMINI_API_KEY: 'k' })).toBe('acp');
-    // A personal login (no declaration, or any other value) stays in the terminal.
+    // A plain Gemini profile (not an Antigravity account) with agy installed still never defaults to agy (IDX-1705 changes Antigravity accounts only).
     expect(await machine(['/nvm/bin/agy']).svc().choose({})).toBe('terminal');
     expect(await machine(['/nvm/bin/agy']).svc().choose({ IDX_AGY_ACCOUNT: 'personal' })).toBe('terminal');
     // Business declared but agy missing: gemini decides.
     expect(await machine(['/nvm/bin/gemini']).svc().choose({ IDX_AGY_ACCOUNT: 'business' })).toBe('acp');
   });
 
-  it('ticket 830: an Antigravity account opens the chat view only when business or opted in; a personal one is the terminal by default', async () => {
+  it('IDX-1705: an Antigravity account opens the chat view by default; a stored Off is the terminal', async () => {
     const agy = ['/nvm/bin/agy'];
     const mk = (extra: Record<string, string>) => ({ IDX_AGENT: 'antigravity', ...extra });
-    expect(await machine(agy).svc().choose(mk({}))).toBe('terminal');
-    expect(await machine(agy).svc().choose(mk({ IDX_AGY_PERSONAL_CHAT: 'on' }))).toBe('agy-stream');
+    expect(await machine(agy).svc().choose(mk({}))).toBe('agy-stream');
+    expect(await machine(agy).svc().choose(mk({ IDX_AGY_PERSONAL_CHAT_OFF: 'off' }))).toBe('terminal');
     expect(await machine(agy).svc().choose(mk({ IDX_AGY_ACCOUNT: 'business' }))).toBe('agy-stream');
     // A Gemini key in the account never turns an Antigravity account into ACP.
     expect(await machine(['/nvm/bin/gemini', ...agy]).svc().choose(mk({ IDX_AGY_ACCOUNT: 'business', GEMINI_API_KEY: 'k' }))).toBe('agy-stream');

@@ -3833,7 +3833,6 @@ export class SessionService {
   /** Ticket 830 / IDX-1230: terminal only when the chat-view switch is off and the account did not opt in. */
   private terminalAgy(profileId: string): boolean {
     if (ACCOUNT_KIND_INFO[this.deps.profiles.kind(profileId)].agent !== 'antigravity') return false;
-    if (AGY_CHAT.consumerChatAllowed) return false;
     return !agyChatDeclared(Object.keys(this.deps.profiles.get(profileId).env));
   }
 

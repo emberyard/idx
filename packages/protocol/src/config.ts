@@ -7504,33 +7504,25 @@ export const REAL_SMOKE = {
 export type RealSmokeCliId = (typeof REAL_SMOKE.clis)[number]['id'];
 
 /**
- * IDX-70 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-verified live on 2026-10-13.
+ * IDX-70 / IDX-1230 / IDX-1705 — Antigravity CLI (`agy`) in the chat view: the terms gate, re-checked 13 Dec 2026.
  *
- * - FAQ (https://antigravity.google/docs/faq/), "Can I use Antigravity CLI headless mode in third-party coding agents
- *   or automate account switching?": "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI
- *   workflows. Wrapping `agy` inside third-party coding agents or applications, or automating account rotation, is
- *   not supported under consumer plans."
- * - Same FAQ: "Using third-party software, tools, or services to access Antigravity is a violation of our Terms of
- *   Service … Such actions can result in suspension or termination of your account." (recommends "a Gemini
- *   Enterprise or Google AI Studio API key").
- * - Antigravity Additional Terms §6 (https://antigravity.google/terms/): "You must not abuse, harm, interfere with, or
- *   disrupt the Service. This includes, but is not limited to, using the Service in connection with products not
- *   provided by us. Using third party software, tools, or services to access the Service (e.g. using OpenClaw with
- *   Antigravity OAuth) is a breach of this Agreement." The same terms say Gemini Enterprise (Google Cloud), Gemini
- *   Enterprise for Business and Google Workspace users are "subject to the terms of use accepted or signed by your
- *   administrator" instead.
- * - Enterprise docs (https://antigravity.google/docs/enterprise/): business sign-in ("Business account" → Google
- *   Cloud SSO / Workforce Identity Federation, or ADC via `AGY_ADC_AUTH=true`) is "subject to the Google Cloud Terms
- *   of Service".
- * - Counterpoint, NOT official policy: a Google AI Developers Forum moderator (staff badge, 2026-09-30,
- *   https://discuss.ai.google.dev/t/185992) wrote that spawning the unmodified `agy` binary locally as a single-user
- *   child process with its documented headless flags "is a supported use of the CLI". The follow-up asking for an
- *   official confirmation is unanswered and the FAQ above was unchanged on 2026-10-13.
+ * - FAQ (https://antigravity.google/docs/faq/), checked 13 Dec 2026: "Running the unmodified Antigravity harness through
+ *   its supported interfaces is permitted", for example "wrapping it with a third-party UI (for example, via Agent Client
+ *   Protocol)" and "calling it as a tool or subagent from another harness"; headless `agy -p` is "permitted under our
+ *   Terms of Service". This replaces the 13 Oct 2026 FAQ text, which said wrapping `agy` in third-party applications was
+ *   "not supported under consumer plans".
+ * - Still prohibited (same FAQ): using Antigravity OAuth tokens directly in third-party software, modifying or bypassing
+ *   the runtime, using it as a raw model proxy, and sharing or pooling entitlements. A violation means an Antigravity
+ *   suspension with an appeal; it has no effect on the Google account.
+ * - ACP docs (https://antigravity.google/docs/ide/extensions/acp/): `agy acp` is official; Zed, JetBrains, Android Studio
+ *   and Xcode support it natively.
+ * - Antigravity Additional Terms §6 (https://antigravity.google/terms/) and the business terms (Gemini Enterprise,
+ *   Google Cloud, Workspace: the administrator's terms) are unchanged.
  *
- * IDX-1230 (owner, 20 Nov 2026): the chat view runs over ACP (`agy acp`), the same as the other CLIs, but only
- * for an account that turned on "Use Antigravity in the chat view" in Settings (off by default, per account).
- * `consumerChatAllowed` stays false: it is the global switch to flip if Google's FAQ changes. Off = the terminal.
- * IDX still never starts a sign-in and never rotates accounts.
+ * Decision (IDX-1705): the chat view over ACP (`agy acp`) is the DEFAULT for every Antigravity account
+ * (`consumerChatAllowed` true). The per-account "Use Antigravity in the chat view" setting stays; it now reads On unless
+ * the person stored Off (`personalChatOffEnv`). The terminal stays a choice. Unchanged: IDX never rotates accounts,
+ * never reads or reuses agy's tokens, never starts a sign-in and never adds `-p`.
  */
 /**
  * Ticket 770: plan-usage readers run when the person checks and when a chat on that account replies.
@@ -7759,15 +7751,19 @@ export const AGY_CHAT = {
   binaryName: 'agy',
   /** Explicit path override for the host process (mirrors IDX_GEMINI_PATH). */
   envPath: 'IDX_AGY_PATH',
-  consumerChatAllowed: false,
+  /** IDX-1705: true since the FAQ check of 13 Dec 2026 (see the block above). The global switch to flip if Google's FAQ changes. */
+  consumerChatAllowed: true,
   /** Profile env (not a secret) that declares the account type of the profile's `agy` sign-in. */
   accountEnv: 'IDX_AGY_ACCOUNT',
   businessValue: 'business',
   /** agy's own switch for ADC (headless enterprise) sign-in; it implies a business account. */
   adcEnv: 'AGY_ADC_AUTH',
-  /** Profile env (not a secret), ticket 830: a personal account's own opt-in to the chat view. Absent = terminal only. */
+  /** Profile env (not a secret), ticket 830: the old opt-in to the chat view. Since IDX-1705 the chat view is the default, so this no longer decides anything. */
   personalChatEnv: 'IDX_AGY_PERSONAL_CHAT',
   personalChatValue: 'on',
+  /** IDX-1705: the person's stored Off (their account opens in the terminal). Absent = chat view. Only the name is visible to a window. */
+  personalChatOffEnv: 'IDX_AGY_PERSONAL_CHAT_OFF',
+  personalChatOffValue: 'off',
   /**
    * agy 1.3.3 `--help` + antigravity.google/docs/cli/headless: one NDJSON message per stdin line runs a turn
    * ({"event":"user","message":{"content":"…"}}), events come back as NDJSON. No `-p`: with -p agy ignores stdin.
@@ -7797,20 +7793,20 @@ export const AGY_CHAT = {
   deniedTitle: 'Antigravity skipped an action it needs approval for',
   deniedBody: 'agy runs without prompts here, so it skipped this. Allow it to re-run the reply with approvals on, or open the chat in the terminal to approve each step.',
   copy: {
-    consumerTerminalOnly: 'Antigravity opens in the terminal for this account. Turn on "Use Antigravity in the chat view" in Settings to chat here.',
+    consumerTerminalOnly: 'Antigravity opens in the terminal for this account because you turned the chat view off. Turn on "Use Antigravity in the chat view" in Settings to chat here.',
     businessChat: 'Antigravity chats open in the chat view.',
     signedOut: 'Antigravity CLI is installed but not signed in.',
     /** Settings ▸ Agents, on a Gemini sign-in account: declares agy's sign-in a business one (IDX_AGY_ACCOUNT). */
     businessToggle: 'Antigravity sign-in is a business account',
     businessToggleHint: 'Gemini Enterprise, Google Cloud or Workspace: Antigravity chats open in the chat view and your administrator\'s terms apply. Leave off for a personal Google account.',
-    /** Ticket 830, personal accounts only: off by default; the help text quotes Google's FAQ and the suspension risk. */
+    /** Ticket 830, personal accounts only: on by default (IDX-1705). */
     personalChatToggle: 'Use Antigravity in the chat view',
     /** The quiet start state of an Antigravity draft that opens in a terminal. */
     terminalLine: 'Antigravity opens in a terminal on this account. Your draft stays here.',
     chatViewLink: 'Use the chat view',
     openInTerminal: 'Open in terminal',
-    chatViewRisk: 'Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
-    personalChatHint: 'Off: chats with this account open in the terminal. On: they open in the chat view, which runs Antigravity for you. Google says running Antigravity inside other apps is not supported on personal accounts, so your Google account may be at risk.',
+    chatViewRisk: 'Google permits running the unmodified Antigravity CLI inside another app. Breaking its rules (for example reusing its sign-in tokens) can suspend Antigravity for you, with an appeal; your Google account is not affected.',
+    personalChatHint: 'On (default): chats with this account open in the chat view, which runs the unmodified Antigravity CLI for you. Off: they open in the terminal. Google permits this; misuse can suspend Antigravity for you, with an appeal, and does not affect your Google account.',
     /** Turning the chat view off while a chat of this account waits on the person: refused, so nothing is cancelled. */
     switchOffWaiting: 'A chat with this account is waiting for you. Answer it first, then switch back to the terminal.',
     kindBusiness: 'Business account',
@@ -7821,22 +7817,24 @@ export const AGY_CHAT = {
   },
 } as const;
 
-/** Ticket 830: whether an account's env (names only) opens its Antigravity chats in the chat view: a business or ADC sign-in, or a personal account that opted in. */
+/** Ticket 830: whether an account's env (names only) opens its Antigravity chats in the chat view: a business or ADC sign-in, or a personal account unless it stored Off (IDX-1705). */
 export function agyChatDeclared(envNames: Iterable<string>): boolean {
   const names = new Set(envNames);
-  return names.has(AGY_CHAT.accountEnv) || names.has(AGY_CHAT.adcEnv) || names.has(AGY_CHAT.personalChatEnv);
+  if (names.has(AGY_CHAT.accountEnv) || names.has(AGY_CHAT.adcEnv)) return true;
+  // IDX-1705: chat view by default; only the person's stored Off keeps an account in the terminal.
+  return AGY_CHAT.consumerChatAllowed && !names.has(AGY_CHAT.personalChatOffEnv);
 }
 
 /**
  * How a Gemini profile signs in (Settings ▸ Profiles). The API key is the primary, default path (setting it switches
- * the driver to `gemini`). A personal `agy` login stays terminal-only and a business one runs in the chat view
+ * the driver to `gemini`). An `agy` login opens in the chat view by default (IDX-1705; the terminal stays a choice)
  * (AGY_CHAT above has the evidence).
  */
 export const GEMINI_SIGN_IN = {
   methods: [
     { id: 'api-key', label: 'Gemini API key (recommended by Google)', description: 'Runs the gemini agent with your own key from Google AI Studio.' },
     { id: 'agy-business', label: 'Antigravity — business account (Gemini Enterprise, Google Cloud or Workspace)', description: 'Runs agy in the chat view. Your administrator\'s terms apply. Sign in to agy with "Business account" first.' },
-    { id: 'agy', label: 'Antigravity', description: 'Opens in the terminal. Turn on "Use Antigravity in the chat view" in Settings to chat here.' },
+    { id: 'agy', label: 'Antigravity', description: 'Opens in the chat view by default. Turn off "Use Antigravity in the chat view" in Settings to use the terminal.' },
   ],
 } as const;
 export type GeminiSignIn = (typeof GEMINI_SIGN_IN.methods)[number]['id'];
@@ -12058,7 +12056,10 @@ export const DMG_LAYOUT = {
 } as const;
 
 /**
- * IDX-275 — Antigravity CLI (`agy`) as a first-class agent, TERMINAL ONLY. Evidence read live on 2026-10-15:
+ * IDX-275 — Antigravity CLI (`agy`) as a first-class agent. IDX-1705 (13 Dec 2026): the chat view over `agy acp` is now the
+ * default and the terminal below is the choice an account stores with Off; see the AGY_CHAT block for the current FAQ text
+ * (the quotes below are the 15 Oct 2026 reading, kept as history). The terminal design rules still hold for terminal chats.
+ * Evidence read live on 2026-10-15:
  * - Google FAQ (https://antigravity.google/docs/faq): "Using third-party software, tools, or services to access
  *   Antigravity is a violation of our Terms of Service and severely degrades the experience for legitimate product
  *   users." and "Antigravity CLI headless mode (`agy -p`) is intended for direct scripting and CI workflows. Wrapping
@@ -12092,15 +12093,15 @@ export const ANTIGRAVITY = {
   copy: {
     agentLabel: 'Antigravity (Google)',
     /** The one plain sentence under the agent everywhere (picker tooltip, Settings, empty state). */
-    explain: `${PRODUCT_NAME} opens Antigravity in a terminal; you sign in there.`,
-    boundary: 'Google does not allow wrapping agy inside other apps or switching accounts automatically on personal plans. IDX only hosts the terminal you type into. It never sends prompts for you, never signs in for you, never switches accounts for you and never talks to Antigravity itself.',
-    noRotation: 'IDX never rotates accounts for you, Google does not allow it. Pick the account for each project yourself.',
+    explain: `${PRODUCT_NAME} opens Antigravity in the chat view (or a terminal if you choose it); you sign in in a terminal.`,
+    boundary: 'Google permits running the unmodified agy inside another app, but not reusing its sign-in tokens, modifying it, using it as a raw model proxy or pooling accounts. IDX never signs in for you, never reads its tokens, never switches accounts for you and never talks to Antigravity\'s servers itself.',
+    noRotation: 'IDX never rotates accounts for you; Google does not allow pooling or sharing. Pick the account for each project yourself.',
     faqLink: 'Google\'s FAQ',
     unknownCheck: 'Usage unknown',
     signedInFolder: 'A saved sign-in is in this account\'s folder (IDX did not open it and cannot tell if it has expired).',
     noSignInFile: 'No saved sign-in found in this account\'s folder. If you just signed in, IDX cannot see it: run agy and look.',
     signInHint: 'Sign in opens agy in a terminal. Choose your Google account there; IDX never types for you.',
-    typeInTerminal: 'Type in the terminal. IDX does not send anything to Antigravity.',
+    typeInTerminal: 'Type in the terminal. IDX does not type into it.',
     resume: 'Resume in the terminal',
     resumeHint: 'Runs agy --conversation <id> in a terminal, only when you click.',
     notFound: 'Antigravity CLI (agy) was not found. Install it from antigravity.google, then try again.',
@@ -12490,8 +12491,8 @@ export const ACCOUNT_KIND_INFO: Record<AccountKindId, AccountKindInfo> = {
   'kimi-default': { provider: 'kimi', agent: 'kimi', label: 'Kimi (your setup)', description: 'Whatever plain `kimi` is signed in with on this Mac. Sign in with `kimi login` in a terminal.', metered: false, signIn: false, addable: false },
   'opencode-default': { provider: 'opencode', agent: 'opencode', label: 'OpenCode (your setup)', description: 'Whatever plain `opencode` is signed in with on this Mac. Sign in with `opencode login` in a terminal.', metered: false, signIn: false, addable: false },
   'dsh-default': { provider: 'dsh', agent: 'dsh', label: 'DeepSeek Harness (preview)', description: 'Whatever plain `dsh` is set up with on this Mac. Preview: it may change or break between versions. It runs on a DeepSeek API key that you add yourself (DEEPSEEK_API_KEY or its credentials file) and is billed to that key.', metered: false, signIn: false, addable: false },
-  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: false },
-  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in a terminal unless you turn on the chat view in Settings.', metered: false, signIn: true, addable: true },
+  'antigravity-default': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity (your setup)', description: 'Whatever plain `agy` uses on this Mac. Opens in the chat view unless you turn that off in Settings.', metered: false, signIn: true, addable: false },
+  'antigravity-google': { provider: 'gemini', agent: 'antigravity', label: 'Antigravity Google sign-in', description: 'A personal or Workspace Google account, kept in its own folder so several can be signed in side by side. Opens in the chat view unless you turn that off in Settings.', metered: false, signIn: true, addable: true },
   'grok-default': { provider: 'grok', agent: 'grok', label: 'Grok (your setup)', description: 'Whatever plain `grok` uses on this Mac. Run `grok` once in a terminal to sign in.', metered: false, signIn: false, addable: false },
   'codex-home': { provider: 'codex', agent: 'codex', label: 'Codex account', description: 'Another Codex sign-in, kept in its own folder (CODEX_HOME). Sign in with codex login in a terminal.', metered: false, signIn: false, addable: false },
   'kimi-home': { provider: 'kimi', agent: 'kimi', label: 'Kimi account', description: 'Another Kimi sign-in, kept in its own folder (KIMI_CODE_HOME). Sign in with kimi login in a terminal.', metered: false, signIn: false, addable: false },
@@ -12707,7 +12708,7 @@ export const ACCOUNT_WIZARD = {
       signIn: 'outside', signInText: 'Uses the cloud sign-in you already made outside IDX (for Google Cloud, gcloud opens your browser).',
     },
     {
-      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity', pitch: 'Google AI Pro, Ultra or free. Opens in a terminal; the chat view is a switch in Settings.',
+      id: 'antigravity-google', kinds: ['antigravity-google'], title: 'Antigravity', pitch: 'Google AI Pro, Ultra or free. Opens in the chat view; the terminal is a switch in Settings.',
       signIn: 'browser', signInText: 'Sign in opens agy in a terminal, then your browser for the Google page.',
       warn: 'Terminal only on personal plans until you turn on the chat view in Settings. No automatic switching.',
     },
@@ -12751,7 +12752,7 @@ export const GOOGLE_ROUTES = {
     keyOk: 'Gemini CLI still serves paid API keys and Google Cloud (Vertex) sign-ins.',
     licenced: 'You noted a Code Assist licence. Gemini CLI still serves accounts with one; if a chat is refused, this note is wrong for this account.',
     unconfirmed: "Google's pages do not say that Gemini included in a Workspace plan works here. Free, Google AI Pro and Google AI Ultra accounts moved to Antigravity on 18 Jun 2026. Add it as a note below if it has a Code Assist licence, or use Antigravity.",
-    antigravity: 'Opens in a terminal unless you turn on the chat view, with no automatic switching.',
+    antigravity: 'Opens in the chat view (or the terminal if you turn that off), with no automatic switching.',
     own: 'Depends on how your own setup signs in.',
     twoRoutes: 'The same Google login can be added once per route: two accounts, two folders, named so you can tell them apart.',
   },
@@ -13202,7 +13203,7 @@ export const ACCOUNTS = {
     compliance: {
       claude: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
       gemini: 'Each account is yours and is used by hand. Nothing switches accounts for you when a limit is reached.',
-      antigravity: 'Terminal only for personal plans. No automation, no switching on limits.',
+      antigravity: 'Chat view by default, or the terminal. Your own sign-in only: no token reuse, no switching on limits.',
       grok: 'Your own `grok` sign-in, used by hand. Nothing switches accounts for you.',
           cursor: 'Your own Cursor sign-in, used by hand. IDX never signs in for you and never switches accounts.',
     kimi: 'Your own Kimi sign-in, used by hand. IDX never signs in for you and never switches accounts.',

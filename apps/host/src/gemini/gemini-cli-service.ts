@@ -20,10 +20,10 @@ const AGY_SPEC: CliSpec = { binaryName: AGY_CHAT.binaryName, envPath: AGY_CHAT.e
  */
 export function agyChatAllowed(profileEnv: Readonly<Record<string, string | undefined>>): boolean {
   // Ticket 830: an Antigravity account is a terminal unless it declares a business sign-in or opts in (personal chat switch, off by default).
-  return AGY_CHAT.consumerChatAllowed
-    || profileEnv[AGY_CHAT.accountEnv] === AGY_CHAT.businessValue
+  // IDX-1705: the chat view is the default; only a stored Off (personalChatOffEnv) keeps a non-business account in the terminal.
+  return profileEnv[AGY_CHAT.accountEnv] === AGY_CHAT.businessValue
     || profileEnv[AGY_CHAT.adcEnv] === 'true'
-    || profileEnv[AGY_CHAT.personalChatEnv] === AGY_CHAT.personalChatValue;
+    || (AGY_CHAT.consumerChatAllowed && isAntigravityAccount(profileEnv) && profileEnv[AGY_CHAT.personalChatOffEnv] !== AGY_CHAT.personalChatOffValue);
 }
 
 /** IDX-275: the account (an Antigravity kind) asked for the terminal; its env carries the routing marker. */

@@ -45,34 +45,33 @@ describe('ticket 70 toggle: a quick second click is not lost', () => {
   });
 });
 
-describe('ticket 830: a personal Antigravity account opts in to the chat view on its own', () => {
-  it('off by default; the help says the Google account may be at risk; turning it on sets the account\'s own variable', async () => {
+describe('IDX-1705: a personal Antigravity account uses the chat view by default and can switch it off', () => {
+  it('on by default; turning it off stores the explicit Off marker', async () => {
     const acc = makeProfile({ id: 'a1', label: 'Personal agy', provider: 'gemini', kind: 'antigravity-google', env: {} });
     const client = createFakeHost({ 'profile.setEnv': () => acc });
     const { user } = renderWithIdx(<AgyPersonalChatToggle account={acc} onChanged={() => undefined} />, { client });
     const box = screen.getByRole('switch', { name: AGY_CHAT.copy.personalChatToggle });
-    expect(box).not.toBeChecked();
-    expect(screen.getByText(/not supported on personal accounts/)).toBeInTheDocument();
-    expect(screen.getByText(/Google account may be at risk/)).toBeInTheDocument();
+    expect(box).toBeChecked();
+    expect(screen.getByText(/Google permits this/)).toBeInTheDocument();
     await user.click(box);
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'a1', name: AGY_CHAT.personalChatEnv, value: AGY_CHAT.personalChatValue }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'a1', name: AGY_CHAT.personalChatOffEnv, value: AGY_CHAT.personalChatOffValue }));
   });
 
-  it('turning the switch off clears the account\'s own variable', async () => {
-    const acc = makeProfile({ id: 'a2', label: 'Personal agy', provider: 'gemini', kind: 'antigravity-google', env: { [AGY_CHAT.personalChatEnv]: '••••' } });
+  it('a stored Off reads Off, and turning the switch on clears the marker', async () => {
+    const acc = makeProfile({ id: 'a2', label: 'Personal agy', provider: 'gemini', kind: 'antigravity-google', env: { [AGY_CHAT.personalChatOffEnv]: '••••' } });
     const client = createFakeHost({ 'profile.setEnv': () => acc });
     const { user } = renderWithIdx(<AgyPersonalChatToggle account={acc} onChanged={() => undefined} />, { client });
     const box = screen.getByRole('switch', { name: 'Use Antigravity in the chat view' });
-    expect(box).toBeChecked();
+    expect(box).not.toBeChecked();
     await user.click(box);
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'a2', name: AGY_CHAT.personalChatEnv, value: null }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'a2', name: AGY_CHAT.personalChatOffEnv, value: null }));
   });
 
-  it('an Antigravity account is a terminal account until it declares business or opts in', () => {
+  it('an Antigravity account is a terminal account only with a stored Off (business always chats)', () => {
     const base = { kind: 'antigravity-google', provider: 'gemini' } as const;
-    expect(isAntigravity({ ...base, env: {} })).toBe(true);
-    expect(isAntigravity({ ...base, env: { [AGY_CHAT.accountEnv]: '••••' } })).toBe(false);
-    expect(isAntigravity({ ...base, env: { [AGY_CHAT.personalChatEnv]: '••••' } })).toBe(false);
+    expect(isAntigravity({ ...base, env: {} })).toBe(false);
+    expect(isAntigravity({ ...base, env: { [AGY_CHAT.personalChatOffEnv]: '••••' } })).toBe(true);
+    expect(isAntigravity({ ...base, env: { [AGY_CHAT.accountEnv]: '••••', [AGY_CHAT.personalChatOffEnv]: '••••' } })).toBe(false);
     expect(isAntigravity({ kind: 'gemini-google', provider: 'gemini', env: {} })).toBe(false);
   });
 });

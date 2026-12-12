@@ -16,7 +16,8 @@ const PROJECT = '11111111-1111-4111-8111-111111111111';
 const personal = makeProfile({ id: 'personal', label: 'Personal', kind: 'claude-default' });
 const gemini = makeProfile({ id: 'gemini', label: 'Gemini', provider: 'gemini', kind: 'gemini-default' });
 const agy = makeProfile({ id: 'antigravity', label: 'Antigravity', provider: 'gemini', kind: 'antigravity-default' });
-const agyPro = makeProfile({ id: 'pro1', label: 'Pro one', provider: 'gemini', kind: 'antigravity-google', folder: '/d/accounts/pro1/agy-home' });
+// IDX-1705: the chat view is the default, so the terminal accounts of these tests store the explicit Off.
+const agyPro = makeProfile({ id: 'pro1', label: 'Pro one', provider: 'gemini', kind: 'antigravity-google', folder: '/d/accounts/pro1/agy-home', env: { [AGY_CHAT.personalChatOffEnv]: '••••' } });
 
 beforeEach(() => usePrefs.setState(sanitizePrefs({})));
 
@@ -27,7 +28,7 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     });
     const trigger = screen.getByRole('button', { name: 'Agent: Antigravity · Pro one' });
     expect(trigger.getAttribute('aria-description')).toContain(ANTIGRAVITY.copy.explain);
-    expect(trigger.getAttribute('aria-description')).toContain('does not allow wrapping agy');
+    expect(trigger.getAttribute('aria-description')).toContain(ANTIGRAVITY.copy.boundary);
     expect(trigger).not.toHaveAttribute('title');
     await user.click(trigger);
     const menu = screen.getByRole('menu');
@@ -36,6 +37,22 @@ describe('ticket 275: Antigravity is a first-class agent in the account picker',
     expect(row).toHaveTextContent('Opens in a terminal');
     expect(row).not.toHaveAttribute('title');
     expect(tipOf(row)).toContain(ANTIGRAVITY.copy.explain);
+  });
+});
+
+describe('IDX-1705: Antigravity opens in the chat view by default', () => {
+  it('a new Antigravity account (no stored Off) is not a terminal account; a stored Off is', async () => {
+    const { isAntigravity } = await import('../store/profiles');
+    const fresh = makeProfile({ id: 'new1', label: 'New', provider: 'gemini', kind: 'antigravity-google', env: {} });
+    expect(isAntigravity(fresh)).toBe(false);
+    expect(isAntigravity(agyPro)).toBe(true);
+    const { user } = renderWithIdx(<ProfilePicker />, {
+      state: { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, gemini, fresh, agyPro], draft: { model: null, mode: 'ask', profileId: 'new1' } },
+    });
+    await user.click(screen.getByRole('button', { name: 'Agent: Antigravity · New' }));
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^New/ })).toHaveTextContent('Opens in the chat view');
+    expect(within(menu).getByRole('menuitemcheckbox', { name: /^Pro one/ })).toHaveTextContent('Opens in a terminal');
   });
 });
 
@@ -87,8 +104,8 @@ describe('ticket 275: the Antigravity note and start surface', () => {
   });
 });
 
-describe('ticket 1259: the start card offers the chat view switch', () => {
-  it('shows "Use Antigravity in the chat view" with its risk wording, and turning it on saves the account opt-in', async () => {
+describe('ticket 1259 / IDX-1705: the start card offers the chat view switch', () => {
+  it('shows "Use Antigravity in the chat view" with its wording, and turning it on clears the stored Off', async () => {
     const client = createFakeHost({ 'profile.setEnv': () => ({ ok: true }) } as never);
     const store = createIdxStore('w1', { activeProjectId: PROJECT, projects: { [PROJECT]: makeProject({ id: PROJECT }) }, profiles: [personal, agyPro], draft: { model: null, mode: 'ask', profileId: 'pro1' } });
     const { user } = renderWithIdx(<AntigravityStart />, { store, client });
@@ -98,6 +115,6 @@ describe('ticket 1259: the start card offers the chat view switch', () => {
     expect(box).toHaveTextContent(AGY_CHAT.copy.personalChatHint);
     expect(box).toHaveTextContent(AGY_CHAT.copy.chatViewRisk);
     await user.click(within(box).getByRole('switch', { name: AGY_CHAT.copy.personalChatToggle }));
-    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'pro1', name: AGY_CHAT.personalChatEnv, value: AGY_CHAT.personalChatValue }));
+    await waitFor(() => expect(client.calls.find((c) => c.method === 'profile.setEnv')?.params).toEqual({ profileId: 'pro1', name: AGY_CHAT.personalChatOffEnv, value: null }));
   });
 });
