@@ -80,7 +80,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
     const more = [...pick('runShell'), ...(x.more ?? [])];
     const top = x.surface === 'header' ? pick('rename', 'pin', 'fork', 'showTerminal', 'showChat', 'archive') : pick('rename', 'pin', 'showTerminal', 'showChat', 'archive', 'popOut');
     const buried = tidyChatMenu([
-      ...pick('openColumn', 'useDefaultName', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo'] as const) : (['forkTo'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
+      ...pick('openColumn', 'useDefaultName', 'bringBack', ...(x.surface === 'sidebar' ? (['fork', 'forkTo', 'continueElsewhere'] as const) : (['forkTo', 'continueElsewhere'] as const)), ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', ...(x.surface === 'header' ? (['popOut'] as const) : [])),
       ...(x.ship ?? []),
       ...(x.order ?? []),
       ...(x.extra ?? []),
@@ -96,7 +96,7 @@ export function buildFullChatMenu(acts: readonly ChatAction[], x: ChatMenuExtras
   return oneLine(tidyChatMenu([
     ...pick('openColumn'),
     sep('sep-column'),
-    ...pick('rename', 'useDefaultName', 'pin', 'bringBack', 'fork', 'forkTo', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
+    ...pick('rename', 'useDefaultName', 'pin', 'bringBack', 'fork', 'forkTo', 'continueElsewhere', ...(x.inFront ? (['retry'] as const) : []), 'goToWindow', 'dockBack', 'popOut'),
     ...(x.ship && x.ship.length > 0 ? [sep('sep-ship'), ...x.ship] : []),
     sep('sep-groups'),
     { kind: 'item', id: 'copy-group', label: CHAT_MENU.copy, icon: Copy, submenu: copy, onSelect: () => undefined },

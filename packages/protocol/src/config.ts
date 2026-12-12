@@ -3248,6 +3248,8 @@ export const CHAT_ACTIONS = {
   fork: { label: 'Fork chat', shortcut: 'session.fork', on: ALL_SURFACES },
   /** IDX-460 A3: hand the chat to another CLI (new chat draft with a hand-off pack). Behind Labs ▸ Chat memory record. */
   forkTo: { label: 'Fork to another agent\u2026', on: ['header', 'sidebar', 'palette'] },
+  /** ticket 1697: open the model picker on the other agents; picking a model opens a new chat draft in this project with a brief in the box. Nothing is sent. */
+  continueElsewhere: { label: 'Continue in another agent\u2026', on: ['header', 'sidebar', 'palette'] },
   retry: { label: 'Retry last answer', command: 'chat-retry', on: ALL_SURFACES },
   rewind: { label: 'Rewind\u2026', command: 'chat-rewind', on: ALL_SURFACES },
   // ticket 1183 (R2A2, UX-23): one idea, two verbs: Archive (hide, restorable) and Stop (end the process); the row says no "chat" (the menu is the chat's). "Put away" (hide until it replies) is left: it is the snooze engine, a third meaning the owner decides on.
@@ -16196,6 +16198,11 @@ export const MODEL_SWITCHER = {
     noOptions: 'Nothing to set for this model.',
     optionsLater: 'Options show once this agent lists the model.',
     otherAgent: (cli: string) => `Pick a model to continue this chat in ${cli}.`,
+    /** ticket 1697: the Agent switch (one button per agent on this Mac), the chip's agent name, and Continue in another agent. */
+    agentSwitch: { label: 'Agent', hint: 'Choose the agent first, then its model.' },
+    chipAgentSeparator: ' \u00b7 ',
+    continueElsewhere: { row: 'Continue in another agent\u2026', rowHint: 'Start a new chat in this project on another agent, with a short brief of this one in the box. Nothing is sent.',
+      heading: (title: string): string => `Continue \u201c${title}\u201d in another agent`, back: 'Back to this chat\u2019s models', none: 'No other agent is set up on this Mac.', failed: 'Could not start the new chat' },
     footerMode: 'Mode',
     footerKeys: '↑↓ move · ←→ column · Enter choose · Esc back',
     /**

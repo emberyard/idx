@@ -1,4 +1,4 @@
-import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
+import { CHAT_ACTIONS, CHAT_MEMORY, CHAT_STOP, CLI_FEATURES, MENU_DANGER, MODEL_SWITCHER, OBSERVER, TURN, type ChatActionId, type ChatActionSurface, keysFor, type ShortcutId } from '#config';
 import { Archive, ArrowDownToLine, Undo2, Columns2, Copy, GitBranch, GitFork, MessageSquare, Pencil, PictureInPicture2, Pin, PinOff, Play, PowerOff, RefreshCw, Rewind, SquareTerminal, type LucideIcon } from 'lucide-react';
 import type { MenuEntry } from '../ui';
 import type { Message } from '../host/rpc';
@@ -83,6 +83,8 @@ export interface ChatActionOps {
   forkSummary?(): void;
   /** ticket 460 A3: Fork to another CLI (opens its dialog). */
   forkTo?(): void;
+  /** ticket 1697: open the model picker on the other agents; a pick opens a new chat draft with a brief in the box (nothing is sent). */
+  continueElsewhere?(): void;
   retry(promptId: string): void;
   rewind(): void;
   stop(): void;
@@ -231,6 +233,11 @@ function addTail(f: ChatFacts, ops: ChatActionOps, add: Add): void {
   if (ops.forkTo && f.forkToCli) {
     const ready = f.started || f.hasMessages;
     add('forkTo', ops.forkTo, { disabled: !ready, ...(ready ? {} : { reason: R.forkToCliOnly }) });
+  }
+  // ticket 1697: the same hand-off without the Labs switch, from the model picker (the person chooses the agent and the model there).
+  if (ops.continueElsewhere) {
+    const ready = f.started || f.hasMessages;
+    add('continueElsewhere', ops.continueElsewhere, { disabled: !ready, ...(ready ? { hint: MODEL_SWITCHER.copy.continueElsewhere.rowHint } : { reason: R.forkToCliOnly }) });
   }
   // Retry and Rewind work on the transcript in front; a chat in its own window has no transcript here.
   const where = !f.inFront ? R.notInFront : f.poppedViewId !== null && !f.inViewWindow ? R.inOwnWindow : undefined;
