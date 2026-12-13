@@ -4,7 +4,7 @@ import { MarkdownPage } from './MarkdownPage';
 export function ReplyView({ id, title, text }: { id: string; title: string; text: string }) {
   return (
     <div data-details-reply={id} className="flex min-w-0 flex-col gap-2">
-      <h2 className="text-sm font-medium text-foreground">{title}</h2>
+      <h2 className="section-title text-pretty">{title}</h2>
       <MarkdownPage text={text} path="/" />
     </div>
   );

@@ -40,7 +40,7 @@ export function resolveItem(items: readonly TimelineItem[], ref: ItemRef): Resol
   // ticket 1724: a finished reply is a notice row of the thread; its text is read from the stored row.
   if (ref.kind === 'reply') {
     const row = items.find((i) => i.kind === 'notice' && i.id === ref.id);
-    return row && row.kind === 'notice' && row.part.detail ? { kind: 'reply', id: ref.id, title: row.part.kind === 'task_done' && taskEnd(row.part).generic ? BACKGROUND_REPLY.endTitle(taskEnd(row.part).name, taskEnd(row.part).verb) : row.part.title, text: row.part.detail, failed: row.part.tone === 'error' } : undefined;
+    return row && row.kind === 'notice' && row.part.detail ? { kind: 'reply', id: ref.id, title: row.part.kind === 'task_done' && taskEnd(row.part).generic ? BACKGROUND_REPLY.endTitle(taskEnd(row.part).name ?? row.part.title, taskEnd(row.part).verb) : row.part.title, text: row.part.detail, failed: row.part.tone === 'error' } : undefined;
   }
   const hit = findCall(items, ref.id);
   return hit ? { kind: ref.kind, call: hit.call, live: hit.live } : undefined;

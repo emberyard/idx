@@ -11344,7 +11344,7 @@ export const BACKGROUND_REPLY = {
   hideReply: 'Hide reply',
   setting: {
     label: 'Open replies from background work',
-    description: 'Off (default): a finished background reply is one line; click it to read the full report in Details, or use the arrow to open it in the thread. On: it shows in full in the thread.',
+    description: 'Off (default): a finished background reply is one line; click it to read the full report in Details, or use the arrow to open it in the chat. On: it shows in full in the thread.',
   },
   /** Ticket 1724: the Details tab and viewer for a finished reply. */
   details: { tab: (name: string): string => `Report \u00b7 ${name}`, untitled: 'Finished reply', openHint: 'Open the full report in Details', gone: 'This reply is no longer in the chat.' },

@@ -8,7 +8,7 @@ import { cn } from '../lib/cn';
 import { formatDuration, formatTokens, plural } from '../lib/format';
 import { useNow } from '../lib/useNow';
 import { useActions, useIdx, useIdxOr } from '../store/context';
-import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
+import { Button, Fold, FOLD_HEADER, FoldChevron, type GlyphKind, IconButton, StatusGlyph, Tooltip, Truncate, useFold } from '../ui';
 import type { NoticePart, TaskPart, TimelineItem } from './timeline';
 import { Entry } from './WorkRow';
 import { useFoldDefault } from './detailLevel';
@@ -220,6 +220,20 @@ function HookBlockNotice({ part, id, repeat }: { part: NoticePart; id: string | 
   );
 }
 
+/** ticket 1724: a finished reply's one line: the arrow opens the report in the thread, the rest of the line reads it in Details (a click never moves focus). */
+function ReplyHead({ chat, refId, open, toggle, controls, children }: { chat: string; refId: string; open: boolean; toggle: () => void; controls: string | undefined; children: React.ReactNode }) {
+  const details = useDetails(chat);
+  const ref = { kind: 'reply' as const, id: refId };
+  return (
+    <div className="flex min-w-0 items-center">
+      <IconButton label={open ? BACKGROUND_REPLY.hideReply : BACKGROUND_REPLY.showReply} size="sm" variant="quiet" aria-expanded={open} aria-controls={controls} onClick={toggle}><FoldChevron open={open} /></IconButton>
+      <Tooltip label={BACKGROUND_REPLY.details.openHint}>
+        <Button look="text" variant="quiet" size="sm" data-reply-open={refId} onClick={(e) => details.toggle(ref, e.detail === 0 ? 'keyboard' : 'mouse')} className="min-w-0 flex-1 justify-start gap-1.5">{children}</Button>
+      </Tooltip>
+    </div>
+  );
+}
+
 /** ticket 926: a finished background task whose summary is a reply written for the person (not a one-line status). */
 export const isBackgroundReply = (p: NoticePart): boolean => isReplyText(p.kind === 'task_done' ? noticeDetail(p) : undefined);
 /** ticket 1599: the task part a notice belongs to, when the chat still holds it. */
@@ -260,7 +274,6 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
   const open = fold.open;
   // ticket 1724: a finished reply is one line in the thread; a click on the line reads the full report in Details, the chevron opens it in place.
   const detailsChat = reply && !!detail && !!sessionId && !!id ? sessionId : null;
-  const details = useDetails(detailsChat);
   const replyRef = useRef<HTMLDivElement>(null);
   useFindHidden(replyRef, reply && !!detail && !open, () => detail ?? '', () => { if (!fold.open) fold.toggle(); });
   if (asJob) return <JobEndRow part={part} task={jobTask} id={id} />;
@@ -310,17 +323,7 @@ function NoticeRowImpl({ part, group, id, repeat = 1, sessionId }: { part: Notic
             </Button>
           );
         }
-        const ref = { kind: 'reply' as const, id: id!.replace(/^calm:/, '') };
-        return (
-          <div className="flex min-w-0 items-center">
-            <Button look="text" variant="quiet" size="sm" {...fold.buttonProps} aria-label={open ? BACKGROUND_REPLY.hideReply : BACKGROUND_REPLY.showReply} className="shrink-0 px-1"><FoldChevron open={open} /></Button>
-            <Tooltip label={BACKGROUND_REPLY.details.openHint}>
-              <Button look="text" variant="quiet" size="sm" data-reply-open={ref.id} onClick={(e) => details.toggle(ref, e.detail === 0 ? 'keyboard' : 'mouse')} className="min-w-0 flex-1 justify-start gap-1.5">
-                {label}
-              </Button>
-            </Tooltip>
-          </div>
-        );
+        return <ReplyHead chat={detailsChat} refId={id!.replace(/^calm:/, '')} open={open} toggle={fold.toggle} controls={fold.buttonProps['aria-controls']}>{label}</ReplyHead>;
       })()}
       {open && problem ? <p data-hook-source className="mb-1 ml-6 text-xs text-muted-foreground">{QUIET_WORK.hookSource}</p> : null}
       {open && detail && reply ? (
