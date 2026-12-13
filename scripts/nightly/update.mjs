@@ -23,7 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APPLY, applyStaged, bundleSwap, manifestAfterCrash, repairHalfSwap } from './apply.mjs';
 import { classifyAppProcesses } from './process-match.mjs';
-import { classifyChanges, decideBuild, tokensMainReach } from './quick-path.mjs';
+import { classifyChanges, decideBuild, designatedRequirement, pickDeveloperId, tokensMainReach } from './quick-path.mjs';
 import { realDeps, verifyDevRange } from './verify-dev.mjs';
 
 const HOME = homedir();
@@ -260,10 +260,20 @@ function phoneBundle(sha, protocol) {
 /** The Developer ID Application identity on this Mac (name only; never prints a key), or IDX_NIGHTLY_IDENTITY, or null = ad hoc. */
 function signingIdentity() {
   if (process.env.IDX_NIGHTLY_IDENTITY) return process.env.IDX_NIGHTLY_IDENTITY === 'adhoc' ? null : process.env.IDX_NIGHTLY_IDENTITY;
+  const p = developerId();
+  if (!p) { say('no Developer ID Application identity on this Mac: signing ad hoc (macOS will ask for permissions again after each update)'); return null; }
+  return p.name;
+}
+
+/** IDX-1714: the identity's SHA-1 hash for codesign (a name is a substring match); null when none or IDX_NIGHTLY_IDENTITY overrides. */
+function codesignIdentity(name) {
+  if (!name) return null;
+  const p = developerId();
+  return p && p.name === name ? p.hash : name;
+}
+function developerId() {
   const r = spawnSync('security', ['find-identity', '-v', '-p', 'codesigning'], { encoding: 'utf8' });
-  const m = /"Developer ID Application: ([^"]+)"/.exec(r.stdout ?? '');
-  if (!m) { say('no Developer ID Application identity on this Mac: signing ad hoc (macOS will ask for permissions again after each update)'); return null; }
-  return m[1];
+  return pickDeveloperId(r.stdout);
 }
 
 function lockHash() { return createHash('sha256').update(readFileSync(join(REPO, 'pnpm-lock.yaml'))).digest('hex'); }
@@ -314,10 +324,14 @@ async function quickBuild(target, m) {
     const info = { ...base.info, sha, short, builtAt: new Date().toISOString(), protocolVersion: protocolVersion(), prs, previous: m?.sha ? { sha: m.sha, builtAt: m.builtAt } : null, quickFrom: base.sha.slice(0, 9) };
     writeFileSync(join(tmp, INFO_IN_APP), `${JSON.stringify(info, null, 2)}\n`);
     // The seal covers the swapped files and the info file, so the bundle is re-sealed (nested code keeps its own signatures).
-    run('codesign', ['--force', '--sign', identity ?? '-', ...(identity ? ['--options', 'runtime', '--timestamp'] : []), '--preserve-metadata=entitlements,requirements,flags,runtime', tmp]);
+    run('codesign', ['--force', '--sign', codesignIdentity(identity) ?? '-', ...(identity ? ['--options', 'runtime', '--timestamp'] : []), '--preserve-metadata=entitlements,requirements,flags,runtime', tmp]);
     run('codesign', ['--verify', '--deep', '--strict', tmp]);
-    const dr = (app) => (`${spawnSync('codesign', ['-d', '-r-', app], { encoding: 'utf8' }).stderr}`.match(/designated => (.*)/) ?? [])[1];
-    if (identity && (!dr(tmp) || dr(tmp) !== dr(base.app))) throw new Error('the designated requirement changed after re-signing');
+    const dr = (app) => designatedRequirement(spawnSync('codesign', ['-d', '-r-', app], { encoding: 'utf8' }));
+    if (identity) {
+      const [after, before] = [dr(tmp), dr(base.app)];
+      if (!after || !before) throw new Error('could not read the designated requirement to compare');
+      if (after !== before) throw new Error(`the designated requirement changed after re-signing: ${before} -> ${after}`);
+    }
     const s = await smoke(tmp);
     if (!s.ok) throw new Error(`smoke start failed: ${s.why}`);
     say(`smoke ok: ${s.why}`);
