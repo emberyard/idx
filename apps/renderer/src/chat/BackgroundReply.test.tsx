@@ -29,14 +29,13 @@ describe('ticket 926: background task reply', () => {
     expect(container.querySelector('[data-reply-summary]')!.textContent).toBe('· Cross-cutting');
     fireEvent.click(screen.getByRole('button', { name: /Background task finished/ }));
     expect(container.querySelector('[data-background-reply]')).not.toBeNull();
-    usePrefs.getState().update({ openBackgroundReplies: true });
   });
 
-  it('IDX-1593: a background reply starts open by default; an explicit Off stays Off', () => {
-    expect(DEFAULT_PREFS.openBackgroundReplies).toBe(true);
-    expect(sanitizePrefs({}).openBackgroundReplies).toBe(true);
-    expect(sanitizePrefs({ openBackgroundReplies: false, prefsChosen: ['openBackgroundReplies'] }).openBackgroundReplies).toBe(false);
-    expect(sanitizePrefs({ openBackgroundReplies: true }).openBackgroundReplies).toBe(true);
+  it('IDX-1724: a background reply starts folded by default; an explicit On stays On', () => {
+    expect(DEFAULT_PREFS.openBackgroundReplies).toBe(false);
+    expect(sanitizePrefs({}).openBackgroundReplies).toBe(false);
+    expect(sanitizePrefs({ openBackgroundReplies: true, prefsChosen: ['openBackgroundReplies'] }).openBackgroundReplies).toBe(true);
+    expect(sanitizePrefs({ openBackgroundReplies: true }).openBackgroundReplies).toBe(false);
   });
 
   it('a short status line stays inline and folded (it is a log line, not a reply)', () => {
