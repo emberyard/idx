@@ -11344,8 +11344,10 @@ export const BACKGROUND_REPLY = {
   hideReply: 'Hide reply',
   setting: {
     label: 'Open replies from background work',
-    description: 'On: a finished background reply shows in full. Off: it starts as one line.',
+    description: 'Off (default): a finished background reply is one line; click it to read the full report in Details, or use the arrow to open it in the thread. On: it shows in full in the thread.',
   },
+  /** Ticket 1724: the Details tab and viewer for a finished reply. */
+  details: { tab: (name: string): string => `Report \u00b7 ${name}`, untitled: 'Finished reply', openHint: 'Open the full report in Details', gone: 'This reply is no longer in the chat.' },
 } as const;
 
 export const QUIET_WORK = {
@@ -15005,7 +15007,7 @@ export const DETAILS = {
     followHint: 'Show the running sub-agent here as it works. Off by default; it never moves your focus or the chat.',
     /** The one word a thread chip or step button says (a sub-agent chip says it with a chevron). */
     openIn: 'Open in Details',
-    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File', job: 'Log' } as Readonly<Record<string, string>>,
+    kindLabel: { agent: 'Sub-agent', output: 'Output', diff: 'Changes', plan: 'Plan', todos: 'To-do', file: 'File', job: 'Log', reply: 'Report' } as Readonly<Record<string, string>>,
     /** ticket 261: the long-output chip in a tool step and the viewer's controls. */
     openOutput: 'Open full output',
     /** IDX-1161: the end of a new file's short preview in a chat. */
