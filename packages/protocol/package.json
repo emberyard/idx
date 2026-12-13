@@ -94,6 +94,8 @@
     "./config-signals": { "@idx/source": "./src/config-signals.ts", "types": "./dist/config-signals.d.ts", "default": "./dist/config-signals.js" },
     "./signals": { "@idx/source": "./src/signals.ts", "types": "./dist/signals.d.ts", "default": "./dist/signals.js" },
     "./config-time-ledger": { "@idx/source": "./src/config-time-ledger.ts", "types": "./dist/config-time-ledger.d.ts", "default": "./dist/config-time-ledger.js" },
+    "./config-event-feed": { "@idx/source": "./src/config-event-feed.ts", "types": "./dist/config-event-feed.d.ts", "default": "./dist/config-event-feed.js" },
+    "./event-feed": { "@idx/source": "./src/event-feed.ts", "types": "./dist/event-feed.d.ts", "default": "./dist/event-feed.js" },
     "./config-usage-timeline": { "@idx/source": "./src/config-usage-timeline.ts", "types": "./dist/config-usage-timeline.d.ts", "default": "./dist/config-usage-timeline.js" },
     "./usage-timeline": { "@idx/source": "./src/usage-timeline.ts", "types": "./dist/usage-timeline.d.ts", "default": "./dist/usage-timeline.js" },
     "./time-ledger": { "@idx/source": "./src/time-ledger.ts", "types": "./dist/time-ledger.d.ts", "default": "./dist/time-ledger.js" },
