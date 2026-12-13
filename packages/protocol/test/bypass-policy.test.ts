@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bypassVerdict, substitutions, type BypassContext } from '../src/bypass-policy.js';
+import { needsProcessList, selfKillHit, shellCommandOf, type ProcRow } from '../src/self-kill.js';
+import { SELF_KILL } from '../src/config-self-kill.js';
 import { BYPASS_HELD, heldCategoryOf, heldKeyLabel, type HeldCategory } from '../src/config-bypass.js';
 
 const ctx: BypassContext = { cwd: '/Users/me/proj', home: '/Users/me' };
@@ -214,5 +216,94 @@ describe('IDX-1643: no notice for a step that only reads', () => {
   it('a real delete of a path IDX cannot resolve still says so', () => {
     expect(kinds('rm -rf "$X"/out')).toEqual(['delete-outside']);
     expect(kinds('for D in $(ls /tmp); do rm -rf $D; done')).toEqual(['delete-outside']);
+  });
+});
+
+describe('IDX-1719: a kill by name that would stop IDX is held in every mode', () => {
+  const roots = { pid: 5000, ppid: 4000 };
+  // A fake process list, never the real one. 4000 is the Electron app, 5000 the host (its child), 4101 a renderer window.
+  const procs: ProcRow[] = [
+    { pid: 4000, ppid: 1, name: 'Electron', command: '/Users/me/idx-wt/x/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron /Users/me/idx-wt/x/apps/desktop' },
+    { pid: 4101, ppid: 4000, name: 'Electron Helper', command: '/Users/me/idx-wt/x/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (Renderer).app/Contents/MacOS/Electron Helper (Renderer) --type=renderer --idx-window-id=w-0356180123' },
+    { pid: 4102, ppid: 4000, name: 'Electron Helper', command: '/Users/me/idx-wt/x/node_modules/electron/dist/Electron.app/Contents/Frameworks/Electron Helper (GPU).app/Contents/MacOS/Electron Helper (GPU) --type=gpu-process' },
+    { pid: 5000, ppid: 4000, name: 'node', command: '/usr/local/bin/node /Users/me/idx-wt/x/apps/host/dist/main.js' },
+    { pid: 5100, ppid: 5000, name: 'node', command: 'node /Users/me/idx-wt/x/apps/host/dist/idx-mcp.js' },
+    { pid: 6001, ppid: 900, name: 'Slack Helper', command: '/Applications/Slack.app/Contents/Frameworks/Slack Helper (Renderer).app/Contents/MacOS/Slack Helper (Renderer) --type=renderer' },
+    { pid: 6002, ppid: 900, name: 'python3', command: 'python3 server.py --port 8000' },
+    { pid: 6003, ppid: 900, name: 'node', command: 'node /Users/me/proj/my-server.js' },
+  ];
+  const hit = (command: string, list: readonly ProcRow[] | null = procs) => selfKillHit(command, list, roots);
+
+  it('the exact incident: the stray -0 is a second pattern and matches an IDX window', () => {
+    const h = hit('pkill -f "server.py" -0');
+    expect(h).toMatchObject({ kind: 'window', pattern: '-0', pid: 4101 });
+    expect(h?.reason).toBe('This would close an IDX window. It matches “-0”.');
+    // With the signal first it is a signal, sends nothing and is not held.
+    expect(hit('pkill -0 -f "server.py"')).toBeNull();
+    expect(hit('pkill -f "server.py"')).toBeNull();
+  });
+  it('killall by name, pkill -f idx and pkill by name', () => {
+    expect(hit('killall Electron')).toMatchObject({ kind: 'app', pid: 4000 });
+    expect(hit('killall "Electron Helper"')).toMatchObject({ kind: 'window', pid: 4101 });
+    expect(hit('killall "Electron Helper"', procs.filter((p) => p.pid !== 4101))).toMatchObject({ kind: 'helper', pid: 4102 });
+    expect(hit('pkill -f idx')).toMatchObject({ pattern: 'idx' });
+    expect(hit('pkill -9 -f idx-mcp')).toMatchObject({ kind: 'mcp' });
+    expect(hit('pkill -x Electron')).toMatchObject({ kind: 'app' });
+    expect(hit('killall node')).toMatchObject({ kind: 'host' }); // the host is a node process
+    expect(hit('sudo -n killall Electron')).toMatchObject({ kind: 'app' });
+  });
+  it('a pattern that cannot match an IDX process keeps today’s behaviour', () => {
+    for (const c of ['pkill -f my-server', 'pkill -f "server.py"', 'killall python3', 'killall Slack', 'pkill -f "Slack Helper"', 'kill 12345', 'kill -9 $(cat /tmp/app.pid)', 'ls -la', 'pgrep -f idx']) expect(hit(c), c).toBeNull();
+  });
+  it('is found through bash -c, eval, xargs, $( ), back-ticks, groups and loops', () => {
+    for (const c of [
+      `bash -c 'pkill -f idx'`, `sh -c "killall Electron"`, `eval "pkill -f idx"`, `bash -c "bash -c 'killall Electron'"`,
+      'echo go; pkill -f idx', '(pkill -f idx) &', 'true || killall Electron', 'for n in a; do pkill -f idx; done',
+      'echo x | xargs pkill -f idx', 'nohup pkill -f idx &', 'env X=1 pkill -f idx', 'echo $(pkill -f idx)',
+    ]) expect(hit(c), c).not.toBeNull();
+  });
+  it('kill of pgrep / pidof / ps | grep output is found; reading them is not held', () => {
+    for (const c of [
+      'kill $(pgrep -f idx)', 'kill -9 `pgrep -f idx`', 'pgrep -f idx | xargs kill', 'pgrep -f idx | xargs -r kill -9', 'kill $(pidof Electron)',
+      "ps aux | grep idx | grep -v grep | awk '{print $2}' | xargs kill", "kill $(ps -ax | grep Electron | awk '{print $1}')",
+      'for p in $(pgrep -f idx); do kill $p; done', 'bash -c "kill $(pgrep -f idx)"',
+    ]) expect(hit(c), c).not.toBeNull();
+    for (const c of ['kill $(pgrep -f my-server)', 'pgrep -f idx', 'pgrep -f idx | wc -l', 'kill -0 $(pgrep -f idx)', 'ps aux | grep idx', "ps aux | grep my-server | awk '{print $2}' | xargs kill"]) expect(hit(c), c).toBeNull();
+  });
+  it('several patterns: any of them counts; flags after the pattern are patterns too', () => {
+    expect(hit('pkill -f my-server idx')).toMatchObject({ pattern: 'idx' });
+    expect(hit('pkill my-server -f')).toBeNull(); // "-f" only a pattern; "-f" is not in any process name
+  });
+  it('patterns are POSIX-regex like pgrep: anchors, classes, -x, -i, -v', () => {
+    expect(hit('pkill -f "idx-window-id=w-[[:digit:]]+"')).toMatchObject({ kind: 'window' });
+    expect(hit('pkill -f "^python3 server"')).toBeNull();
+    expect(hit('pkill -fi "IDX-WINDOW"')).toMatchObject({ kind: 'window' });
+    expect(hit('pkill -x Elec')).toBeNull();
+    expect(hit('pkill -f -v my-server')).not.toBeNull(); // everything except my-server includes IDX
+  });
+  it('holds when the patterns cannot be evaluated or the process list cannot be read', () => {
+    expect(hit('pkill -f "$NAME"')).toMatchObject({ kind: 'unreadable', reason: SELF_KILL.copy.unreadable });
+    expect(hit('pkill -f "$(cat /tmp/n)"')).toMatchObject({ kind: 'unreadable' });
+    expect(hit('pkill -f "[unclosed"')).toMatchObject({ kind: 'unreadable' });
+    expect(hit("ps aux | awk '/server/ {print $2}' | xargs kill")).toMatchObject({ kind: 'unreadable' });
+    expect(hit('pkill -u me')).toMatchObject({ kind: 'unreadable' });
+    expect(hit('pkill -f my-server', null)).toMatchObject({ kind: 'unreadable' });
+    expect(hit('ls', null)).toBeNull(); // no kill in it: the list is not even needed
+  });
+  it('the process list is read only when a command kills by name', () => {
+    expect(needsProcessList('pkill -f idx')).toBe(true);
+    expect(needsProcessList('kill $(pgrep -f x)')).toBe(true);
+    expect(needsProcessList('kill 123')).toBe(false);
+    expect(needsProcessList('pnpm test')).toBe(false);
+    expect(needsProcessList('git log --grep=skill')).toBe(false);
+  });
+  it('reads the command of a shell tool in every CLI, and nothing else', () => {
+    expect(shellCommandOf('Bash', { command: 'pkill x' })).toBe('pkill x');
+    expect(shellCommandOf('run_shell_command', { command: 'pkill x' })).toBe('pkill x');
+    expect(shellCommandOf('Write', { file_path: '/x', content: 'pkill x' })).toBeNull();
+  });
+  it('leaves the existing Bypass kinds as they were: kill by name is still its own, opt-in kind', () => {
+    expect(sh('pkill -f idx', { ...ctx, heldCategories: BYPASS_HELD.defaultHeld })).toMatchObject({ held: false });
+    expect(sh('pkill -f idx', { ...ctx, heldCategories: ['system'] })).toMatchObject({ held: true, category: 'system' });
   });
 });

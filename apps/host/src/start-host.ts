@@ -128,6 +128,7 @@ import { ShipRunner, ghBinaryFor } from './git/git-run.js';
 import { buildShipHost } from './git/ship-wiring.js';
 import { PrService } from './links/pr-service.js';
 import { shipHoldReason } from './git/ship-hold.js';
+import { SelfKillGuard } from './approvals/self-kill-guard.js';
 import { SyncCheckService } from './sync/sync-check-service.js';
 import { ChatRecapReader } from './recap/chat-recap.js';
 import { SafetyPrefsService } from './safety/safety-prefs.js';
@@ -737,7 +738,9 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
   }
   // IDX-1166: the chat's ship hold (table `ship_state`), read on every request of a Claude chat in Bypass and by the approval service.
   const shipStore = new ShipStore(db);
-  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input); } }) : options.drivers;
+  // IDX-1719: a kill by name that would stop IDX itself (read against the live process list) is held in every mode, Bypass included.
+  const selfKillGuard = new SelfKillGuard({ log });
+  const given = typeof options.drivers === 'function' ? options.drivers({ claudeCli, settings, paths, labs, shipHold: (sid, tool, input) => { let held = true; try { held = shipStore.held(sid); } catch { /* a failing lookup holds a push rather than letting it through */ } return shipHoldReason(held, tool, input) ?? selfKillGuard.reason(tool, input); } }) : options.drivers;
   // Mutable on purpose: subsystem E adds its drivers after the services exist (SessionService keeps this reference).
   const drivers: DriverRegistry = { ...given };
   const modelProbe = options.modelProbe?.({ claudeCli, paths });
@@ -793,6 +796,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     ran: (r) => bypassNotifier.add(r),
     // IDX-1166: the agent's own push and PR writes are held in every mode while the chat's ship hold is on.
     shipHeld: (sid) => shipStore.held(sid),
+    selfKill: (tool, input) => selfKillGuard.reason(tool, input),
   });
   let sessionsRef: SessionService | null = null;
   let masterFreshRef: MasterFresh | null = null;
@@ -923,6 +927,7 @@ export async function startHost(options: StartHostOptions = {}): Promise<Running
     toolboxHandsServer: (kind, chatId) => toolboxRef.current?.handsServer(kind, chatId) === true,
     toolboxCommands: (kind, projectId) => toolboxRef.current?.commands(kind, projectId) ?? [],
     ship: shipStore,
+    selfKill: (tool, input) => selfKillGuard.reason(tool, input),
     jobHistory: history,
     laneWorkspace: (sessionId) => laneWorktreeOf(db, sessionId),
     copyWorkspace: (sessionId) => copies?.pathFor(sessionId) ?? null,
