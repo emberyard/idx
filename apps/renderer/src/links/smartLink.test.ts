@@ -33,6 +33,14 @@ describe('smart links: look-alikes that must not become links', () => {
   it('not web addresses', () => {
     for (const s of ['javascript:alert(1)', 'data:text/html,hi', 'ftp://example.com/x', 'IDX-1247', '#1162', 'not a url']) expect(smartLink(s)).toBeNull();
   });
+  it('IDX-1715: a SHA-256 commit id (64 hex) is a commit, shown short; a 65-hex or 6-hex id is not', () => {
+    const sha256 = 'a1b2c3d4'.repeat(8);
+    expect(smartLink(`https://github.com/emberyard/idx/commit/${sha256}`)).toMatchObject({ kind: 'commit', label: 'idx@a1b2c3d' });
+    expect(smartLink(`https://github.com/emberyard/idx/commit/${sha256.toUpperCase()}`)).toMatchObject({ kind: 'commit' });
+    expect(smartLink(`https://github.com/emberyard/idx/commit/${'a'.repeat(40)}`)).toMatchObject({ kind: 'commit' });
+    expect(smartLink(`https://github.com/emberyard/idx/commit/${sha256}a`)).toMatchObject({ kind: 'web' });
+    expect(smartLink('https://github.com/emberyard/idx/commit/abcdef')).toMatchObject({ kind: 'web' });
+  });
   it('a GitHub path that is not an issue, PR, commit or branch is a plain page', () => {
     expect(smartLink('https://github.com/emberyard/idx/pull/abc')).toMatchObject({ kind: 'web' });
     expect(smartLink('https://github.com/emberyard/idx/commit/xyz')).toMatchObject({ kind: 'web' });
