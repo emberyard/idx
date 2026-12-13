@@ -73,8 +73,8 @@ export const EVENT_FEED = {
   tools: { rangeMaxDays: 31, limitDefault: 100 },
   copy: {
     eventsHelp: 'Lines of the daily event file (events/YYYY-MM-DD.jsonl): replies, tool calls, tests, builds, file changes, commits, approvals, waits on the person, agent time, jobs, limit hits, errors, crashes. Ids, times, counts and cost only, never text. Filter by day or since/until (ms), kinds, project, chat. Pages: pass nextCursor as cursor.',
-    summaryHelp: 'One local day in numbers, computed from the same lines as the daily event file: replies, tool calls, tests and builds (and how many failed), approvals asked and answered, time waiting on the person, time agents worked, tokens and cost where the agent reported them (null = not reported), errors and crashes. Totals, per project and per CLI.',
-    off: 'The event feed is off. It follows Record usage in Settings > Diagnostics and its own switch in Settings > Data.',
+    summaryHelp: 'One local day in numbers, computed from the same lines as the daily event file: replies, tool calls, tests and builds (and how many failed), approvals asked and answered, time waiting on the person, time agents worked, tokens and cost where the agent reported them (null = not reported), errors and crashes. Totals, per project and per agent.',
+    off: 'The event feed is off: it is written only while both Record usage and Daily event file are on in Settings.',
     badDay: 'day must be a date like 2026-12-13.',
     badRange: (max: number) => `since must be before until, and the range at most ${max} days.`,
   },
