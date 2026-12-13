@@ -96,7 +96,7 @@ export const matchesFilter = (c: AllChatItem, f: AllChatsFilter): boolean =>
         : f === 'pinned' ? c.pinned
           : true;
 
-// IDX-1711: the project name is searched too ("idx" finds that project's chats, its tab open or closed).
+// ticket 1711: the project name is searched too (a project name finds that project's chats, its tab open or closed).
 const blob = (c: AllChatItem): string => `${c.title}\n${c.summary}\n${c.projectName}`.toLowerCase();
 
 /** The chats a query shows: every word must match (any order) in the title, the one line of what the chat did or the project name. Newest first. */

@@ -38,7 +38,7 @@ const RANK: Record<State, number> = { needs: 0, working: 1, failed: 2, done: 3 }
 
 /**
  * Design v5, New chat: under the message box, ONE section: up to five chats, the ones that need you first, then the ones working, then the ones that
- * failed, then the finished by time, from every project (closed ones too). Each row: its state mark, the title, its project (IDX-1711), one line of what it
+ * failed, then the finished by time, from every project (closed ones too). Each row: its state mark, the title, its project (ticket 1711), one line of what it
  * is doing or its last result, and its age. With no chats
  * the section is absent. It steps aside while the person types (the matching-chat suggestions take that place).
  */
@@ -96,8 +96,8 @@ export function RecentChats() {
                   x.state === 'done' ? 'text-subtle-foreground' : 'text-foreground')}>
                 <span className="grid place-items-center">{mark ? <RowMark kind={mark} label={WORD[x.state]} /> : null}</span>
                 <span data-recent-title className="flex min-w-0 items-center gap-2"><RowAgentMark session={x.session} /><span className="min-w-0 truncate">{x.title}</span></span>
-                {/* IDX-1711: the project, its tab open or closed (a click reopens it), so the latest chats of every project read at a glance. */}
-                <span data-recent-place data-testid="recent-chat-project" title={x.place} className="min-w-0 truncate text-muted-foreground">{x.place}</span>
+                {/* ticket 1711: the project, its tab open or closed (a click reopens it), so the latest chats of every project read at a glance. */}
+                <span data-recent-place data-testid="recent-chat-project" className="min-w-0 truncate text-muted-foreground">{x.place}</span>
                 <span data-recent-line className="min-w-0 truncate text-muted-foreground">{step}</span>
                 <time data-recent-age className="type-caption font-mono tabular-nums text-subtle-foreground">{age}</time>
               </Button>

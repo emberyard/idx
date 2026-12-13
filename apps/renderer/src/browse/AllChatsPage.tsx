@@ -74,7 +74,7 @@ function PriorityCell({ item, title }: { item: WorkRow; title: string }) {
   );
 }
 
-interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; workOn: boolean; view: PageView; link: WorkRow | undefined; /** IDX-1711: the Project column, on the every-project page only. */ showProject: boolean }
+interface RowProps { c: AllChatItem; idx: number; domId: string; now: number; active: boolean; onOpen(idx: number): void; onHover(idx: number): void; workOn: boolean; view: PageView; link: WorkRow | undefined; /** ticket 1711: the Project column, on the every-project page only. */ showProject: boolean }
 
 /** One chat: agent mark, title over the one line of what it did, where it started, its state, the time, and Pin to sidebar / Open on hover or keyboard focus. */
 const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHover, workOn, view, link, showProject }: RowProps) {
@@ -107,8 +107,8 @@ const ChatRow = memo(function ChatRow({ c, idx, domId, now, active, onOpen, onHo
         </span>
         {c.summary ? <span data-chat-summary className="min-w-0 truncate type-meta text-muted-foreground">{c.summary}</span> : null}
       </span>
-      {/* IDX-1711: the project a chat lives in, open as a tab or closed, so the latest chats of every project read at a glance. */}
-      {showProject ? <span data-col="project" data-testid="all-chats-project" title={c.projectName} className="hidden w-36 shrink-0 truncate type-meta text-muted-foreground @xl/list:block">{c.projectName}</span> : null}
+      {/* ticket 1711: the project a chat lives in, open as a tab or closed, so the latest chats of every project read at a glance. */}
+      {showProject ? <span data-col="project" data-testid="all-chats-project" className="hidden w-36 shrink-0 type-meta text-muted-foreground @xl/list:flex"><Truncate text={c.projectName} /></span> : null}
       <span data-col="where" className={cn('hidden w-32 shrink-0 items-center gap-1.5 truncate type-meta text-muted-foreground', view === 'chats' ? '@3xl/list:flex' : '')}>
         {outside ? <Tooltip bare label={C.outsideHint} className="flex min-w-0"><span className="inline-flex items-center gap-1.5"><SquareArrowOutUpRight aria-hidden className="size-icon-status" />{C.where.outside}</span></Tooltip> : C.where.app}
       </span>
